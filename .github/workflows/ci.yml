@@ -95,6 +95,7 @@ jobs:
         run: |
           rustup toolchain install 1.98.0 --profile minimal
           python3 support/build-validation-checker.py strict-checker
+          python3 -B src/test/integration/validation-evidence.py verify-bundle strict-checker
           python3 -B src/test/integration/strict-checker-controls.py strict-checker/bin/forge-dwarf-check --results build/test-results/strict-checker
 
       - uses: actions/upload-artifact@v7

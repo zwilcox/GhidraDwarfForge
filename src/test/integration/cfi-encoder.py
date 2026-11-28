@@ -245,7 +245,10 @@ def main():
             with (case / ('invalid-' + label + '-driver.log')).open('wb') as stream:
                 result = subprocess.run(list(map(str, command)), stdout=stream, stderr=subprocess.STDOUT, timeout=60)
             assert result.returncode == 1, (label, result.returncode)
-        assert json.loads((case / 'invalid-strict.log.check.json').read_text())['exit_status'] == 0
+        failure = json.loads((case / 'invalid-strict.log.check.json').read_text())
+        assert failure['status'] == 'FAILED' and failure['exit_status'] == 1, failure
+        diagnostic = (case / 'invalid-strict.log.stderr').read_text()
+        assert 'no entry at offset: 0x123456' in diagnostic, diagnostic
         return {'directory': str(case), 'inputSha256': before, 'frameSha256': hashlib.sha256(plain).hexdigest()}
 
     for width in (4, 8):

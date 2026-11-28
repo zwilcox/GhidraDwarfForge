@@ -27,10 +27,10 @@ TOOL_TOTAL = 256 * 1024 * 1024
 PINS = {
     "source/Cargo.lock": "34ecabd53391a41bdd28d8912b0088c610d86343ea41d39a9484df45c83f7a6a",
     "source/Cargo.toml": "89b15ced010d004b1a2413aedb3b164b4a775b3934be48f005c5ed5a4b6e34cc",
-    "source/src/elf.rs": "8aad3ef7b6081bea256860e0fb117125fe526337c9a279f7d398ae07793383b7",
-    "source/src/frames.rs": "d9530e33167590c7d563493d66a0ab3c678884eb2f14498c202badf39aa1a189",
-    "source/src/main.rs": "19621d724b0ac36267fbef688e6061813029bc059abb20f15cec2fe095fc0f5d",
-    "source/src/units.rs": "7e8306b94bd882426cff622d944f3b69b27233209a34966bad6ca70a1b4d7e3a"
+    "source/src/elf.rs": "cc8dfa7d708483f6ffff7184207762ef300cd23cf1656e134da7be9ba7be4340",
+    "source/src/frames.rs": "f11b362fd23cd1b044853887f916d812da8748baaab56ffa01262fba787285c9",
+    "source/src/main.rs": "dda3266584d8cade82327a10b1a60bf930e290e44de1f2c85fb6bcd0dfe12fce",
+    "source/src/units.rs": "97a1b6f82253eb592bd9e612bc6203989c758731db158188939fc292cca58f02"
 }
 PROFILE = "forge-dwarf-check-1.0.0-and-llvm-verify"
 
@@ -765,6 +765,8 @@ def create_index(target, captures, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
+    bundle = modes.add_parser("verify-bundle", help="verify the checker before publishing it to target jobs")
+    bundle.add_argument("path", type=Path)
     tools = modes.add_parser("tools")
     for option in ("bundle", "llvm", "llvm-notices", "output"):
         tools.add_argument("--" + option, type=Path, required=True)
@@ -776,7 +778,10 @@ def main():
     index.add_argument("--capture", action="append", required=True)
     index.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if args.mode == "tools":
+    if args.mode == "verify-bundle":
+        manifest_files(args.path)
+        result = args.path
+    elif args.mode == "tools":
         result = create_tools(args.bundle, args.llvm, args.llvm_notices, args.output)
     elif args.mode == "capture":
         result = capture(args.original, args.sidecar, args.toolset, args.output)
