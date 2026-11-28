@@ -21,15 +21,13 @@ def main():
     parser.add_argument('compiler_cases', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--ghidra', required=True, type=Path)
-    parser.add_argument('--libdwarf', required=True, type=Path)
-    parser.add_argument('--libdwarfp', required=True, type=Path)
     parser.add_argument('--dwarfdump', required=True)
     args = parser.parse_args()
     work = args.output.resolve(); work.mkdir(parents=True, exist_ok=False)
     prior = json.loads((args.compiler_cases / 'result.json').read_text())
     assert prior['status'] == 'PASS_CONDITIONED_COMPILER_EXPORT'
     outcomes = []
-    protected = {str(p.resolve()): digest(p) for p in (args.libdwarf, args.libdwarfp,
+    protected = {str(p.resolve()): digest(p) for p in (
         args.ghidra / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar')}
     for item in prior['cases']:
         target, role = item['target'], item['role']
@@ -40,7 +38,7 @@ def main():
             assert digest(path) == prior['protectedSha256'][str(path)]
             protected[str(path)] = digest(path)
         common = [ROOT / 'support/ghidra-dwarf-forge-headless', '--ghidra-dir=' + str(args.ghidra.resolve()),
-            '--import=' + str(original), '--libdwarf=' + str(args.libdwarf.resolve()), '--libdwarfp=' + str(args.libdwarfp.resolve())]
+            '--import=' + str(original)]
         variants = []
         for mode in ('off', 'strict', 'conditioned', 'compressed'):
             artifact = case / (mode + '.dbg')

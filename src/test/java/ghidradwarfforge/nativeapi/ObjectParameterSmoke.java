@@ -64,11 +64,11 @@ public final class ObjectParameterSmoke {
         if (args.length == 0) {
             return;
         }
-        if (args.length != 6) {
-            throw new IllegalArgumentException("consumer producer input output entry size");
+        if (args.length != 4) {
+            throw new IllegalArgumentException("input output entry size");
         }
-        long entry = Long.decode(args[4]);
-        long size = Long.decode(args[5]);
+        long entry = Long.decode(args[2]);
+        long size = Long.decode(args[3]);
         if (size < 2) {
             throw new IllegalArgumentException("fixture too short");
         }
@@ -84,14 +84,14 @@ public final class ObjectParameterSmoke {
             new ghidradwarfforge.locations.VariableStorageModel(List.of()), List.of(), List.of(
                 new ProgramTypeModel.FunctionDeclaration("external", "Counter::external", INTEGER,
                     List.of(object), false, false, "default", "USER_DEFINED")));
-        Path input = Path.of(args[2]);
+        Path input = Path.of(args[0]);
         byte[] original = Files.readAllBytes(input);
         var exporter = new MinimalDwarfSidecarExporter();
         byte[] previous = null;
         for (int iteration = 0; iteration < 2; iteration++) {
-            exporter.export(input, Path.of(args[3]),
+            exporter.export(input, Path.of(args[1]),
                 functions, null, model);
-            byte[] current = Files.readAllBytes(Path.of(args[3]));
+            byte[] current = Files.readAllBytes(Path.of(args[1]));
             if (previous != null && !java.util.Arrays.equals(previous, current)) {
                 throw new AssertionError("nondeterministic object reference");
             }
@@ -99,7 +99,7 @@ public final class ObjectParameterSmoke {
         }
         var failure = SyntheticSourceFile.build("fixture", "fixture", List.of(
             new SyntheticSourceFile.FunctionText("Counter::method", entry, null, "controlled failure")));
-        exporter.export(input, Path.of(args[3] + ".failed"),
+        exporter.export(input, Path.of(args[1] + ".failed"),
             functions, failure, model);
         if (!java.util.Arrays.equals(original, Files.readAllBytes(input))) {
             throw new AssertionError("input changed");

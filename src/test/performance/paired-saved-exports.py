@@ -166,7 +166,7 @@ def main():
             write('samples.json', samples)
     if args.synthetic_functions is not None:
         support.validate(binary, output, case / 'validation', args.synthetic_functions)
-        strict_result = case / 'validation/libdwarf-checks.log.check.json'
+        strict_result = case / 'validation/strict-checks.log.check.json'
     else:
         # Every sample produced the same bytes; validate that unique artifact once.
         for name, command in [('llvm', ['llvm-dwarfdump', '--verify', output]),

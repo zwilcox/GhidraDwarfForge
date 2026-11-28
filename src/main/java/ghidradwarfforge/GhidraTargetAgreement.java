@@ -36,7 +36,7 @@ public final class GhidraTargetAgreement {
                 ", byte-order=" + byteOrder(littleEndian) +
                 ", language=" + language.getLanguageID() +
                 ", compiler=" + program.getCompilerSpec().getCompilerSpecID() +
-                "; export stopped before extraction and native production");
+                "; export stopped before extraction and DWARF production");
         }
         ByteOrder instructionOrder = target.requiredInstructionByteOrder(elf);
         if (instructionOrder != null) {
@@ -47,7 +47,7 @@ public final class GhidraTargetAgreement {
                     elf.machine() + ", flags=0x" + Long.toHexString(elf.flags()) +
                     ", expected=" + expected + "; Ghidra instruction-byte-order=" + actual +
                     ", language=" + language.getLanguageID() +
-                    "; export stopped before extraction and native production");
+                    "; export stopped before extraction and DWARF production");
             }
         }
         return target;

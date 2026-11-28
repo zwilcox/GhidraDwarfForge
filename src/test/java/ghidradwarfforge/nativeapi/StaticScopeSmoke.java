@@ -16,9 +16,9 @@ import ghidradwarfforge.types.TypeGraph;
 /** Isolated producer exercised with independently observed compiler addresses. */
 public final class StaticScopeSmoke {
     public static void main(String[] args) throws Exception {
-        if (args.length != 6) throw new IllegalArgumentException("consumer producer original output labels objects");
-        var labels = JsonParser.parseString(Files.readString(Path.of(args[4]))).getAsJsonObject();
-        var objects = JsonParser.parseString(Files.readString(Path.of(args[5]))).getAsJsonObject();
+        if (args.length != 4) throw new IllegalArgumentException("original output labels objects");
+        var labels = JsonParser.parseString(Files.readString(Path.of(args[2]))).getAsJsonObject();
+        var objects = JsonParser.parseString(Files.readString(Path.of(args[3]))).getAsJsonObject();
         var functions = new ArrayList<FunctionSymbol>();
         var signatures = new ArrayList<ProgramTypeModel.FunctionSignature>();
         var type = new TypeGraph.TypeRef("int");
@@ -47,7 +47,7 @@ public final class StaticScopeSmoke {
         var model = new ProgramTypeModel(graph, signatures,
             List.of(new ProgramTypeModel.GlobalVariable("shadow", objects.get("global").getAsLong(), 4, type, false, "USER_DEFINED")),
             new VariableStorageModel(List.of()), statics, List.of(), List.of(scopes));
-        new MinimalDwarfSidecarExporter().export(Path.of(args[2]), Path.of(args[3]), functions, null, model);
+        new MinimalDwarfSidecarExporter().export(Path.of(args[0]), Path.of(args[1]), functions, null, model);
         System.out.println("static-scope-native=PASS");
     }
 }

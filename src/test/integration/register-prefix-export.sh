@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export LC_ALL=C
-if [[ $# -lt 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp> [x86_64 aarch64 ...]" >&2
+if [[ $# -lt 1 ]]; then
+    echo "usage: $0 <ghidra-dir> [x86_64 aarch64 ...]" >&2
     exit 2
 fi
 ghidra=$(realpath "$1")
-consumer=$(realpath "$2")
-producer=$(realpath "$3")
-shift 3
+shift
 targets=("$@")
 if [[ ${#targets[@]} -eq 0 ]]; then targets=(x86_64 aarch64); fi
 repository=$(realpath "$(dirname "$0")/../../..")
@@ -105,7 +103,7 @@ for target in "${targets[@]}"; do
                 -deleteProject -import "$input" -analysisTimeoutPerFile 120 \
                 -scriptPath "$repository/src/test/integration/ghidra_scripts" "${rebase[@]}" \
                 -postScript PrepareRegisterPrefix.java "$entry" "$sink" "$register" \
-                -postScript GhidraDwarfForge.java "--libdwarf=$consumer" "--libdwarfp=$producer" \
+                -postScript GhidraDwarfForge.java --export \
                 "--output=$output" >"$sample/headless.txt" 2>&1
             grep -Fq 'register-prefix-preparation=PASS' "$sample/headless.txt"
             grep -Fq 'GhidraDwarfForge symbol export PASS' "$sample/headless.txt"

@@ -40,14 +40,12 @@ def oracle(record, evidence):
         and evidence.get('compilerGdb') == evidence.get('exportedGdb') == 'PASS'
         and evidence.get('deterministic') is True and evidence.get('inputPreserved') is True
         and hash_value(evidence.get('sidecarSha256')), 'location-width behavior incomplete')
-    sources, native, protected = (evidence.get(key) for key in ('harnessSha256', 'nativeSha256', 'protectedSha256'))
+    sources, protected = (evidence.get(key) for key in ('harnessSha256', 'protectedSha256'))
     require(isinstance(sources, dict) and set(sources) == SOURCES
         and all(hash_value(value) for value in sources.values()), 'location-width source hashes missing')
-    require(isinstance(native, dict) and set(native) == {'consumer', 'producer'}
-        and all(hash_value(value) for value in native.values()), 'location-width native hashes missing')
-    require(isinstance(protected, dict) and len(protected) == 10
+    require(isinstance(protected, dict) and len(protected) == 8
         and all(isinstance(key, str) and key and hash_value(value) for key, value in protected.items())
-        and {evidence['productionJarSha256'], *sources.values(), *native.values()}.issubset(protected.values()),
+        and {evidence['productionJarSha256'], *sources.values()}.issubset(protected.values()),
         'location-width protected inputs missing')
     return target, role, mode
 

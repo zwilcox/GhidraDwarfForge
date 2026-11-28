@@ -88,7 +88,7 @@ def main():
         def export(label, enabled):
             command = common + (['-Formatters', selection, '-GdbLoader', '-SynthesizeUnwind', 'strict'] if enabled else [])
             text = run(command, work / (label + '.log'))
-            assert 'GhidraDwarfForge symbol export PASS' in text and 'verified packaged libraries' in text
+            assert 'GhidraDwarfForge symbol export PASS' in text and 'DWARF producer: GhidraDwarfForge Java DWARF 5' in text
             assert digest(selection) == selection_hash and digest(original) == record['sha256']['original']
             if args.source_lines is not None:
                 name, = [line.removeprefix(' * Manifest: ') for line in source.read_text(encoding='utf-8').splitlines()
@@ -132,7 +132,7 @@ def main():
             'defaultSha256': baseline})
     assert protected == {path: digest(Path(path)) for path in protected}
     (root / 'result.json').write_text(json.dumps({'status': 'PASS_WINDOWS_FORMATTER_PRODUCER',
-        'host': platform.system(), 'packagedNatives': True, 'artifacts': outputs, 'protectedSha256': protected,
+        'host': platform.system(), 'producer': 'GhidraDwarfForge Java DWARF 5', 'artifacts': outputs, 'protectedSha256': protected,
         'strictValidation': 'DEFERRED_TO_LINUX_CONSUMER', 'debuggers': 'DEFERRED_TO_LINUX_CONSUMER'}, indent=4) + '\n', encoding='utf-8')
     print('formatter-windows=PASS native Windows producer; consumers pending')
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp>" >&2
+if [[ $# -ne 1 ]]; then
+    echo "usage: $0 <ghidra-dir>" >&2
     exit 2
 fi
 
@@ -18,7 +18,7 @@ gdb_results="$repository_dir/build/test-results/qemu-gdb-symbols"
 active_case=""
 stage=preparation
 
-for tool in objcopy gdb-add-index readelf llvm-dwarfdump dwarfdump gdb-multiarch; do
+for tool in objcopy gdb-add-index readelf llvm-dwarfdump "${DWARFDUMP:-forge-dwarf-check}" gdb-multiarch; do
     command -v "$tool" >/dev/null
 done
 test -f "$reference"

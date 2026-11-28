@@ -144,7 +144,7 @@ def main():
             '--index', Path(str(sidecar) + '.c'), '--work', case / 'attachment-source-binding',
             '--java', args.java or shutil.which('java')])
         if args.role == 'exec':
-            strict = os.environ.get('DWARFDUMP') or shutil.which('dwarfdump')
+            strict = os.environ.get('DWARFDUMP') or shutil.which('forge-dwarf-check')
             assert strict, 'split-source installation requires the pinned strict validator'
             run('build-id-source-bundle', ['python3', harness / 'build-id-source-bundle.py',
                 '--export', case, '--ghidra', ghidra, '--jar', module / 'lib/GhidraDwarfForge.jar',

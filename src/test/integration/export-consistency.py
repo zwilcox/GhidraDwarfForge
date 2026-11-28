@@ -36,39 +36,42 @@ def verify_saved_project_log(ghidra, project, original, copy, output, source):
     print('headless-export-failure=PASS recorded-original-as-log', flush=True)
 
 
-def verify_export_failures(ghidra, project, original, consumer, producer, work):
+def verify_export_failures(ghidra, project, original, work):
     work.mkdir()
     copy = work / 'selected-input'
     shutil.copyfile(original, copy)
     project_marker = project / 'Consistency.rep' / 'forge-owned-sentinel'
     project_marker.write_text('saved project sentinel')
-    fake = work / 'invalid.so'
-    fake.write_text('not a native library')
-    native_alias = work / 'native-output.dbg.c'
-    os.link(fake, native_alias)
+    source_alias = work / 'alias.dbg.c'
+    os.link(copy, source_alias)
+    sidecar_alias = work / 'alias-to-import.dbg'
+    os.link(original, sidecar_alias)
+    changed = work / 'changed-input.elf'
+    data = bytearray(original.read_bytes())
+    data[18:20] = bytes(2)
+    changed.write_bytes(data)
     output = work / 'existing.dbg'
     source = Path(str(output) + '.c')
     output.write_text('previous sidecar')
     source.write_text('previous source')
     cases = [
-        ('original-import', copy, original, consumer, producer, 'protected input'),
-        ('project-directory', original, project_marker, consumer, producer, 'inside the saved project'),
-        ('native-sidecar', original, fake, fake, producer, 'protected input'),
-        ('native-source', original, work / 'native-output.dbg', fake, producer, 'protected input'),
-        ('invalid-library', original, output, fake, producer, 'Could not load or call libdwarf'),
-        ('missing-producer-symbol', original, output, consumer, consumer, 'Could not load or call libdwarf'),
+        ('original-import', copy, original, 'protected input'),
+        ('project-directory', original, project_marker, 'inside the saved project'),
+        ('sidecar-hardlink', copy, sidecar_alias, 'protected input'),
+        ('source-hardlink', copy, work / 'alias.dbg', 'synthetic source path aliases the original ELF'),
+        ('changed-input', changed, output, "does not match Ghidra's imported executable SHA-256"),
     ]
     try:
         verify_saved_project_log(ghidra, project, original, copy, output, source)
-        for name, selected, artifact, lib, libp, message in cases:
-            protected = {original, copy, project_marker, fake, native_alias, output, source, consumer, producer,
+        for name, selected, artifact, message in cases:
+            protected = {original, copy, project_marker, changed, source_alias, sidecar_alias, output, source,
                          artifact, Path(str(artifact) + '.c')}
             before = {p: digest(p) if p.exists() else None for p in protected}
             log = work / (name + '.log')
             command = [ROOT / 'support/ghidra-dwarf-forge-headless', '--ghidra-dir=' + str(ghidra),
                        '--project-dir=' + str(project), '--project-name=Consistency', '--program=/' + original.name,
-                       '--input=' + str(selected), '--output=' + str(artifact), '--libdwarf=' + str(lib),
-                       '--libdwarfp=' + str(libp), '--log=' + str(log)]
+                       '--input=' + str(selected), '--output=' + str(artifact),
+                       '--log=' + str(log)]
             with (work / (name + '.stdout')).open('w') as stdout:
                 run = subprocess.run(command, stdout=stdout, stderr=subprocess.STDOUT, timeout=180)
             reports = report_records(log.read_text())
@@ -87,19 +90,13 @@ def main():
     parser.add_argument('target', choices=('x86_64', 'aarch64'))
     parser.add_argument('output', type=Path)
     parser.add_argument('--dwarfdump', required=True)
-    parser.add_argument('--libdwarf', type=Path)
-    parser.add_argument('--libdwarfp', type=Path)
     args = parser.parse_args()
-    assert bool(args.libdwarf) == bool(args.libdwarfp)
     work = args.output.resolve(); work.mkdir(parents=True, exist_ok=False)
     ghidra = args.ghidra.resolve(strict=True)
     module = ghidra / 'Ghidra/Extensions/GhidraDwarfForge'
-    natives = module / 'os/linux_x86_64'
-    consumer = args.libdwarf or next(natives.glob('libdwarf.so.*.*.*'))
-    producer = args.libdwarfp or next(natives.glob('libdwarfp.so.*.*.*'))
     fixture = ROOT / 'build/fixtures' / args.target / 'semantic.exec.reference'
     protected = {str(p): digest(p) for p in (fixture, module / 'lib/GhidraDwarfForge.jar',
-        module / 'ghidra_scripts/GhidraDwarfForge.java', consumer, producer)}
+        module / 'ghidra_scripts/GhidraDwarfForge.java')}
     original = work / 'original'; shutil.copy2(fixture, original)
     project = work / 'project'; project.mkdir()
     commands = []
@@ -115,7 +112,7 @@ def main():
 
     log = run('export', [ghidra / 'support/analyzeHeadless', project, 'Consistency', '-import', original,
         '-scriptPath', SCRIPTS / 'ghidra_scripts', '-postScript', 'ExportConsistencyControls.java',
-        original, work / 'outputs', consumer, producer])
+        original, work / 'outputs'])
     assert 'export-consistency-controls=PASS controls=6' in log
     assert log.count('export-consistency-control=PASS companion=') == 6
     assert 'Original ELF changed during export' in log and 'Ghidra program changed during export' in log
@@ -142,7 +139,7 @@ def main():
         r'warning: BFD: warning: system-supplied DSO at 0x[0-9a-f]+ has a corrupt string table index', line)
         for line in reference_warnings), reference_warnings
     if args.target == 'x86_64':
-        verify_export_failures(ghidra, project, original, consumer, producer, work / 'failed-exports')
+        verify_export_failures(ghidra, project, original, work / 'failed-exports')
     artifacts = []
     for mode in ('pair', 'companion'):
         artifact = work / 'outputs' / mode / 'forge.dbg'

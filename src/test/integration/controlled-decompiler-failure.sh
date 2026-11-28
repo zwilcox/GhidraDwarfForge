@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp>" >&2
+if [[ $# != 1 ]]; then
+    echo "usage: $0 <ghidra-dir>" >&2
     exit 2
 fi
 
 ghidra_dir=$(realpath "$1")
-consumer=$(realpath "$2")
-producer=$(realpath "$3")
 repository_dir=$(realpath "$(dirname "$0")/../../..")
 fixture_dir="$repository_dir/build/fixtures/x86_64"
 input="$fixture_dir/semantic.exec.stripped"
@@ -16,11 +14,12 @@ reference="$fixture_dir/semantic.exec.reference"
 output="$fixture_dir/semantic.exec.controlled-failure.dbg"
 source="$output.c"
 result_dir="$repository_dir/build/test-results/controlled-decompiler-failure"
-temporary_projects=$(mktemp -d -t ghidra-dwarf-forge-failure.XXXXXXXX)
+temporary_root=$(realpath -- "${TMPDIR:-/tmp}")
+temporary_projects=$(mktemp -d -- "$temporary_root/ghidra-dwarf-forge-failure.XXXXXXXX")
 
 cleanup() {
     case "$temporary_projects" in
-        /tmp/ghidra-dwarf-forge-failure.*) rm -rf -- "$temporary_projects" ;;
+        "$temporary_root"/ghidra-dwarf-forge-failure.*) rm -rf -- "$temporary_projects" ;;
         *) echo "refusing to remove unexpected path: $temporary_projects" >&2 ;;
     esac
 }
@@ -56,13 +55,13 @@ scoped_global_address=$(readelf -Ws "$reference" |
     -postScript RenameFixtureFunction.java "$add_address" "$variadic_address" \
         "$noreturn_address" recovered_add "$global_address" "$composite_address" \
         "$scoped_global_address" \
-    -postScript ControlledDecompilerFailureExport.java "$consumer" "$producer" \
+    -postScript ControlledDecompilerFailureExport.java \
         "$output" recovered_add "$global_address" "$scoped_global_address" \
         2>&1 | tee "$result_dir/headless.log"
 
 test "$before" = "$(sha256sum "$input" | cut -d' ' -f1)"
 grep -q 'controlled-decompiler-failure-export=PASS' "$result_dir/headless.log"
-grep -Fq 'GhidraDwarfForge report: {"schemaVersion":1,"status":"PARTIAL"' \
+grep -Fq 'GhidraDwarfForge report: {"schemaVersion":3,"status":"PARTIAL"' \
     "$result_dir/headless.log"
 grep -Fq '"functionsFailed":1' "$result_dir/headless.log"
 grep -Fq '"functionStaticVariables":1' "$result_dir/headless.log"

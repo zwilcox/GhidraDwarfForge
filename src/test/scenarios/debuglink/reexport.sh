@@ -70,8 +70,9 @@ readelf -h -S -n --debug-dump=info --debug-dump=abbrev --debug-dump=aranges \
     --debug-dump=decodedline --debug-dump=Ranges --debug-dump=loc "$output" \
     > "$work/readelf.txt" 2> "$work/readelf.stderr"
 llvm-dwarfdump --verify "$output" > "$work/llvm.txt" 2> "$work/llvm.stderr"
-dwarfdump "$output" > "$work/dwarfdump.txt" 2> "$work/dwarfdump.stderr"
-for validator in readelf llvm dwarfdump; do
+python3 "$repository/src/test/integration/check-dwarfdump.py" "$output" "$work/strict-raw.log" \
+    --original "$backup" > "$work/strict.txt" 2> "$work/strict.stderr"
+for validator in readelf llvm strict; do
     test ! -s "$work/$validator.stderr"
     if grep -Ei 'warning:|error:' "$work/$validator.txt"; then
         echo "unexpected $validator diagnostic" >&2

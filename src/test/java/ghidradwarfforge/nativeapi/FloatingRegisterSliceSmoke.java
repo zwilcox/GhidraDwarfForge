@@ -23,11 +23,11 @@ import ghidradwarfforge.types.TypeGraph.TypeRef;
 /** Isolated native emission of a scalar in the upper half of a canonical ARM D register. */
 public final class FloatingRegisterSliceSmoke {
     public static void main(String[] args) throws Exception {
-        if (args.length != 4) {
+        if (args.length != 2) {
             throw new IllegalArgumentException(
-                "usage: FloatingRegisterSliceSmoke <libdwarf> <libdwarfp> <ARM ELF> <output>");
+                "usage: FloatingRegisterSliceSmoke <ARM ELF> <output>");
         }
-        Path input = Path.of(args[2]);
+        Path input = Path.of(args[0]);
         var elf = ElfImage.read(input);
         if (!DwarfTarget.fromElf(elf).name().equals("arm")) {
             throw new IllegalArgumentException("slice smoke requires the ARM32 target");
@@ -44,7 +44,7 @@ public final class FloatingRegisterSliceSmoke {
                 new Evidence(Confidence.USER_DEFINED, "isolated scalar slice producer smoke"))));
         var model = new ProgramTypeModel(types, List.of(signature), List.of(),
             new VariableStorageModel(List.of(location)));
-        new MinimalDwarfSidecarExporter().export(input, Path.of(args[3]), List.of(new FunctionSymbol("scalar_slice", address, 16)),
+        new MinimalDwarfSidecarExporter().export(input, Path.of(args[1]), List.of(new FunctionSymbol("scalar_slice", address, 16)),
             null, model);
         System.out.println("floating-register-slice-smoke=PASS");
     }

@@ -22,7 +22,7 @@ def snapshot(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('ghidra', 'consumer', 'producer', 'results'):
+    for name in ('ghidra', 'results'):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     harness = Path(__file__).resolve().parent
@@ -36,7 +36,7 @@ def main():
     shutil.copy2(helper, scripts)
     module = args.ghidra / 'Ghidra/Extensions/GhidraDwarfForge'
     source = harness.parent / 'fixtures/intrinsic-context-x86_64.c'
-    protected = {str(p.resolve()): digest(p) for p in [source, helper, Path(__file__), args.consumer, args.producer,
+    protected = {str(p.resolve()): digest(p) for p in [source, helper, Path(__file__),
         harness / 'intrinsic-context-gdb.py', module / 'lib/GhidraDwarfForge.jar',
         module / 'ghidra_scripts/GhidraDwarfForge.java']}
     commands = []
@@ -70,7 +70,7 @@ def main():
             log = run(mode + '-' + phase, common + ['-process', 'original', '-noanalysis', '-readOnly',
                 '-postScript', helper.name, root / (mode + '-' + phase + '.json'),
                 '-postScript', 'GhidraDwarfForge.java', '--input', original, '--output', output,
-                '--libdwarf', args.consumer, '--libdwarfp', args.producer, '--source-context=' + mode])
+                '--export', '--source-context=' + mode])
             assert 'intrinsic-context-observation=PASS' in log and 'GhidraDwarfForge symbol export PASS' in log
             assert 'ERROR REPORT SCRIPT ERROR' not in log
             origin, = re.findall(r'(?m)^INFO  SCRIPT: (.+GhidraDwarfForge\.java) \(HeadlessAnalyzer\)', log)

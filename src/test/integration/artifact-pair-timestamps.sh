@@ -8,7 +8,7 @@ if [[ ! -f "$jna" ]]; then
     echo 'Set GHIDRA_INSTALL_DIR or supply the JNA 5.14.0 JAR in FORGE_JNA_JAR.' >&2
     exit 1
 fi
-for tool in gcc objcopy javac java gdb readelf llvm-dwarfdump dwarfdump python3; do
+for tool in gcc objcopy javac java gdb readelf llvm-dwarfdump "${FORGE_DWARF_CHECK:-${DWARFDUMP:-forge-dwarf-check}}" python3; do
     command -v "$tool" >/dev/null
 done
 root="$repository/build/test-results/artifact-pair-timestamps"

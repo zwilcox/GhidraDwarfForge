@@ -27,16 +27,16 @@ import ghidradwarfforge.types.TypeGraph.*;
 final class TypePairEmissionSmoke {
     private TypePairEmissionSmoke() { }
 
-    static void run(Path input, Path directory, Path consumer, Path producer, Map<String, Long> symbols)
+    static void run(Path input, Path directory, Map<String, Long> symbols)
             throws Exception {
         byte[] original = Files.readAllBytes(input);
         for (String phase : List.of("before", "after", "unattached")) {
             Path output = directory.resolve("type-" + phase + ".dbg");
-            produce(input, output, consumer, producer, symbols, phase);
+            produce(input, output, symbols, phase);
             var paths = List.of(output, Path.of(output + ".c"), Path.of(output + ".report.json"));
             var first = new java.util.ArrayList<byte[]>();
             for (Path path : paths) first.add(Files.readAllBytes(path));
-            produce(input, output, consumer, producer, symbols, phase);
+            produce(input, output, symbols, phase);
             for (int i = 0; i < paths.size(); i++) {
                 if (!Arrays.equals(first.get(i), Files.readAllBytes(paths.get(i)))) {
                     throw new AssertionError("nondeterministic type pair " + paths.get(i));
@@ -68,7 +68,7 @@ final class TypePairEmissionSmoke {
         }
     }
 
-    private static void produce(Path input, Path output, Path consumer, Path producer,
+    private static void produce(Path input, Path output,
             Map<String, Long> symbols, String phase) throws Exception {
         long entry = symbols.get("observed"), end = symbols.get("observed_end");
         var scalar = new TypeRef("u64");

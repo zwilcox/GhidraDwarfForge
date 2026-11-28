@@ -236,7 +236,11 @@ fn attributes(
                     if !(range.begin == 0 && range.end == u64::MAX)
                         && !code.contains(range.begin, range.end)
                     {
-                        return Err("location outside a valid .text range".into());
+                        return Err(format!(
+                            "location 0x{:x}..0x{:x} outside a valid .text range",
+                            range.begin, range.end
+                        )
+                        .into());
                     }
                     counts.locations += 1;
                     expression(location.data, unit.encoding(), counts)?;

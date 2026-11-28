@@ -429,8 +429,6 @@ def inspect_annotations(case):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('ghidra', type=Path)
-    parser.add_argument('consumer', type=Path)
-    parser.add_argument('producer', type=Path)
     parser.add_argument('--annotations', action='store_true', help='Validate controlled annotation composition through the producer')
     parser.add_argument('--results', type=Path, help='Override the retained test-results directory')
     parser.add_argument('--gradle-init', type=Path, help='Optional Gradle build-directory configuration')
@@ -456,14 +454,14 @@ def main():
     run('strip', ['objcopy', '--strip-all', case / 'reference', case / 'input'])
     run('symbols', ['nm', '-n', case / 'reference'])
     run('disassembly', ['objdump', '-d', case / 'reference'])
-    protected = {str(p): digest(p) for p in [*sources, case / 'reference', case / 'input', args.consumer, args.producer]}
+    protected = {str(p): digest(p) for p in [*sources, case / 'reference', case / 'input']}
     gradle_options = ['--no-daemon', '--project-cache-dir', str(case / 'gradle-cache')]
     if args.gradle_init:
         gradle_options.extend(['--init-script', str(args.gradle_init.resolve(strict=True))])
     native_command = [repository / 'src/test/integration/run-isolated-native-smoke.sh', case / 'native-process',
         repository / 'gradlew', *gradle_options, 'emissionEvidenceSmoke',
-        '-PemissionAnnotations=' + str(args.annotations).lower(), '-PlibdwarfPath=' + str(args.consumer.resolve()),
-        '-PlibdwarfpPath=' + str(args.producer.resolve()), '-PsidecarInput=' + str(case / 'input'),
+        '-PemissionAnnotations=' + str(args.annotations).lower(),
+        '-PsidecarInput=' + str(case / 'input'),
         '-PsidecarOutput=' + str(case / 'forge.dbg'), '-PfixtureSymbols=' + str(case / 'symbols.log')]
     run('native', native_command)
     assert 'emission-evidence-native=PASS' in (case / 'native.log').read_text()

@@ -62,7 +62,7 @@ def main():
                 log = run(label + '-' + iteration, [args.ghidra.resolve() / 'support/analyzeHeadless', host, 'FailureHost',
                     '-deleteProject', '-noanalysis', '-scriptPath', HERE,
                     '-postScript', 'InheritanceDecompilerFailureExport.java', project, 'Inheritance',
-                    output, os.environ['LIBDWARF'], os.environ['LIBDWARFP']])
+                    output])
                 assert 'inheritance-decompiler-failure=PASS' in log, label
                 assert 'Flow exceeded maximum allowable instructions' in log
                 assert not re.search(r'REPORT SCRIPT ERROR|Error running script|Exception in thread', log)

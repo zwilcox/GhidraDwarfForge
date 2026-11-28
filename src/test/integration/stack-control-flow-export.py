@@ -175,7 +175,7 @@ def main():
     if collection.enabled:
         write('coverage-oracle.json', {**result, 'status': 'PASS_STACK_CONTROL_FLOW_MEASUREMENT',
             'harnessSha256': source_hashes, 'protected': after,
-            'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'],
+            'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'],
             'labels': labels, 'prepared': json.loads((case / 'prepared.json').read_text()),
             'locations': json.loads((case / 'locations.json').read_text()),
             'debugger': {variant: json.loads((case / (variant + '-gdb.json')).read_text())

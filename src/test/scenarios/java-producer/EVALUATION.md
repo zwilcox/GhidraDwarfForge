@@ -1,5 +1,7 @@
 # Java DWARF producer evaluation
 
+**HISTORICAL.** The measurements below compare the original evaluation writer with the libdwarf-backed release tested at the time. The current comparison harness exercises the standalone writer and the packaged Java exporter.
+
 ## Comparison baselines
 
 | Input | Pinned revision | Role |

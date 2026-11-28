@@ -20,9 +20,9 @@ import ghidradwarfforge.types.TypeGraph.*;
 /** Isolated native producer, driven by independently decoded compiler fixture evidence. */
 public final class InheritanceProducerProbe {
     public static void main(String[] args) throws Exception {
-        if (args.length != 5) throw new IllegalArgumentException("consumer producer input model output");
-        Path input = Path.of(args[2]), output = Path.of(args[4]);
-        var evidence = JsonParser.parseString(Files.readString(Path.of(args[3]))).getAsJsonObject();
+        if (args.length != 3) throw new IllegalArgumentException("input model output");
+        Path input = Path.of(args[0]), output = Path.of(args[2]);
+        var evidence = JsonParser.parseString(Files.readString(Path.of(args[1]))).getAsJsonObject();
         var elf = ElfImage.read(input);
         var abi = CxxAbiProfile.valueOf(evidence.get("abi").getAsString());
         abi.requireTarget(elf.machine(), elf.is64Bit() ? 8 : 4, elf.byteOrder());

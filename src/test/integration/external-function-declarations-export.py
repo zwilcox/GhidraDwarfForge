@@ -131,7 +131,7 @@ def main():
     result = json.loads((case / 'result.json').read_text())
     assert result['status'] == 'PASS'
     evidence = {**result, 'status': 'PASS_EXTERNAL_DECLARATIONS_MEASUREMENT', 'target': 'x86_64', 'role': 'exec',
-        'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'],
+        'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'],
         'phaseOutputs': pairs, 'projectBefore': project_before, 'projectAfter': project_after,
         'projectMetadataChanges': changes}
     oracle = case / 'coverage-oracle.json'

@@ -33,24 +33,24 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     source = args.input.resolve(strict=True)
-    libraries, java = prepare(args.extension, args.ghidra, output)
+    jar, java = prepare(args.extension, args.ghidra, output)
     symbols = inventory(source)
     listing = output / "symbols.tsv"
     listing.write_text("\n".join(symbols) + "\n")
     report = {"input": source.name, "inputSha256": digest(source), "symbols": len(symbols),
-              "jarSha256": digest(libraries / "GhidraDwarfForge.jar"), "host": platform.platform(),
+              "jarSha256": digest(jar), "host": platform.platform(),
               "cpu": next(row.split(":", 1)[1].strip() for row in Path("/proc/cpuinfo").read_text().splitlines()
                           if row.startswith("model name")), "jvm": run(["java", "-version"]).splitlines()[0],
               "flags": ["-Xms128m", "-Xmx512m"], "backends": {}}
     observations = {}
-    for series, order in enumerate([("java", "libdwarf"), ("libdwarf", "java")]):
+    for series, order in enumerate([("standalone", "packaged"), ("packaged", "standalone")]):
         for backend in order:
             dest = output / backend
             dest.mkdir(exist_ok=True)
             side = dest / "symbols.dbg"
             rss = dest / f"rss-{series}.txt"
             raw = run(["/usr/bin/time", "-f", "%M", "-o", rss, *java, *report["flags"],
-                       "evaluation.SymbolBenchmark", backend, source, side, libraries, listing, "7"],
+                       "evaluation.SymbolBenchmark", backend, source, side, listing, "7"],
                       log=dest / f"export-{series}.log")
             ms = [int(row.split("=")[1]) / 1e6 for row in raw.splitlines() if row.startswith("export-ns=")]
             assert len(ms) == 7
@@ -66,7 +66,7 @@ def main():
             observations[backend] = decoded_functions(rows)
             assert digest(source) == report["inputSha256"]
     expected = {name: (int(a, 16), int(s, 16)) for a, s, name in (line.split("\t") for line in symbols)}
-    assert observations["java"] == observations["libdwarf"] == expected
+    assert observations["standalone"] == observations["packaged"] == expected
     for values in report["backends"].values():
         values["medianMs"] = statistics.median(t for s in values["series"] for t in s["sampleMs"])
     (output / "benchmark.json").write_text(json.dumps(report, indent=2) + "\n")

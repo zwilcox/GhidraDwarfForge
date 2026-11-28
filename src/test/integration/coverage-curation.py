@@ -90,7 +90,7 @@ def main():
         (case / 'compiler-gdb.log').read_text().splitlines() if re.match(r'\s*(warning:|error:)', line, re.I))
     for phase, report in by_phase.items():
         sidecar = work / 'exports' / (phase + '.dbg')
-        assert report['schemaVersion'] == 2 and report['coverage']['definitionVersion'] == 2
+        assert report['schemaVersion'] == 4 and report['coverage']['definitionVersion'] == 2
         assert report['status'] in ['SUCCESS', 'PARTIAL'] and report['validation'] == {'status': 'NOT_RUN'}
         for role, path in [('input', case / 'stripped'), ('output', sidecar), ('source', Path(str(sidecar) + '.c'))]:
             assert report['artifacts'][role + 'Path'] == str(path) and report['artifacts'][role + 'Sha256'] == digest(path)

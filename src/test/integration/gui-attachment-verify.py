@@ -143,7 +143,7 @@ else:
     (work / 'verification.json').write_text(json.dumps({'status': 'PASS', 'hostContract': host_contract,
         'sourceRelocatedFromWindows': windows_transfer, 'checks':
         ['native GUI initial/refresh/recovery', 'retained receipt chain', 'changed target-endian CRC',
-         'both pairs GNU/LLVM/pinned libdwarf', 'fresh automatic GDB source/type/break/next/step/exit',
+         'both pairs GNU/LLVM/gimli', 'fresh automatic GDB source/type/break/next/step/exit',
          'both CRC negative controls']}, indent=4) + '\n')
     print('native-gui-attachment-verification=PASS')
 

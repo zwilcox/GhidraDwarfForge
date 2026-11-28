@@ -3,7 +3,7 @@ set -euo pipefail
 
 if [[ $# -ne 4 ]]; then
     echo "usage: $0 <ghidra-dir> <installed-extension-module> <fixture.stripped> <fixture.reference>" >&2
-    echo "requires Linux, Xvfb (or XVFB_BIN), Openbox (or OPENBOX_BIN), xprop/xwininfo, GUI Java 25+ (or JAVA_BIN), javac, Python 3, GNU/LLVM/libdwarf and GDB" >&2
+    echo "requires Linux, Xvfb (or XVFB_BIN), Openbox (or OPENBOX_BIN), xprop/xwininfo, GUI Java 25+ (or JAVA_BIN), javac, Python 3, GNU/LLVM/forge-dwarf-check and GDB" >&2
     exit 64
 fi
 repository=$(realpath "$(dirname "$0")/../../..")
@@ -19,7 +19,7 @@ reference=$(realpath "$4")
 xvfb=${XVFB_BIN:-Xvfb}
 openbox=${OPENBOX_BIN:-openbox}
 java=${JAVA_BIN:-java}
-for dependency in "$xvfb" "$openbox" xprop xwininfo "$java" javac python3 readelf llvm-dwarfdump dwarfdump gdb timeout; do
+for dependency in "$xvfb" "$openbox" xprop xwininfo "$java" javac python3 readelf llvm-dwarfdump "${DWARFDUMP:-forge-dwarf-check}" gdb timeout; do
     command -v "$dependency" >/dev/null
 done
 test -s "$module/ghidra_scripts/GhidraDwarfForge.java"

@@ -49,9 +49,9 @@ public final class FunctionEntrySmoke {
         reject(0x1010); // A hole between real ranges is not an entry.
         reject(0x1028); // Nor is the exclusive range end.
         reject(0xfff);
-        if (arguments.length == 4) {
-            Path input = Path.of(arguments[2]);
-            Path output = Path.of(arguments[3]);
+        if (arguments.length == 2) {
+            Path input = Path.of(arguments[0]);
+            Path output = Path.of(arguments[1]);
             Files.createDirectories(output.toAbsolutePath().getParent());
             ElfImage elf = ElfImage.read(input);
             // Synthetic addresses exercise the producer and all relocation
@@ -64,7 +64,7 @@ public final class FunctionEntrySmoke {
         }
         else if (arguments.length != 0) {
             throw new IllegalArgumentException(
-                "usage: FunctionEntrySmoke [<libdwarf> <libdwarfp> <input> <output>]");
+                "usage: FunctionEntrySmoke [<input> <output>]");
         }
         System.out.println("function-entry-smoke=PASS");
     }

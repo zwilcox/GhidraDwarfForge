@@ -16,16 +16,16 @@ import java.util.Objects;
 /** Actual producer regression for an explicit compiler-fixture memory object, not extraction. */
 public final class LocationWidthProducerProbe {
     public static void main(String[] args) throws Exception {
-        if (args.length != 8 && args.length != 9) {
-            throw new IllegalArgumentException("consumer producer input output address size object split [listed|stable]");
+        if (args.length != 6 && args.length != 7) {
+            throw new IllegalArgumentException("input output address size object split [listed|stable]");
         }
-        String mode = args.length == 9 ? args[8] : "listed";
+        String mode = args.length == 7 ? args[6] : "listed";
         if (!List.of("listed", "stable", "listed-indirect", "stable-indirect").contains(mode)) {
             throw new IllegalArgumentException("invalid location mode");
         }
-        Path consumer = Path.of(args[0]), producer = Path.of(args[1]), input = Path.of(args[2]), output = Path.of(args[3]);
-        long address = Long.decode(args[4]), size = Long.decode(args[5]);
-        long object = Long.decode(args[6]), split = Long.decode(args[7]);
+        Path input = Path.of(args[0]), output = Path.of(args[1]);
+        long address = Long.decode(args[2]), size = Long.decode(args[3]);
+        long object = Long.decode(args[4]), split = Long.decode(args[5]);
         if (!(address < split && split < address + size)) throw new AssertionError("split outside compiler function");
         byte[] original = Files.readAllBytes(input);
         var originalIdentity = Files.readAttributes(input, BasicFileAttributes.class);
@@ -40,12 +40,7 @@ public final class LocationWidthProducerProbe {
         Storage storage = new MemoryStorage(object);
         if (mode.endsWith("-indirect")) storage = new IndirectMemoryStorage(storage);
         var valid = model(address, size, split, storage, mode);
-        try {
-            exporter.export(input, output, functions, text, valid);
-        }
-        catch (IllegalStateException rejected) {
-            throw new AssertionError("valid fixture memory location was rejected", rejected);
-        }
+        exporter.export(input, output, functions, text, valid);
         byte[] baseline = Files.readAllBytes(output);
         exporter.export(input, output, functions, text, valid);
         require(Arrays.equals(baseline, Files.readAllBytes(output)), "valid export not deterministic");
@@ -62,13 +57,9 @@ public final class LocationWidthProducerProbe {
                         throw new AssertionError("producer accepted a truncated memory location");
                     }
                     catch (IllegalArgumentException expected) {
-                        require(expected.getMessage().equals(mode.startsWith("stable")
-                            ? "location address exceeds target width" : "location-list value exceeds serialized width"),
+                        require(expected.getMessage().equals("location-list value exceeds serialized width"),
                             "wrong rejection");
                         failures++;
-                    }
-                    catch (IllegalStateException serialized) {
-                        throw new AssertionError("oversized location reached native relocation validation", serialized);
                     }
                     require(Files.exists(output) == existing, "failure changed final artifact presence");
                     if (existing) {

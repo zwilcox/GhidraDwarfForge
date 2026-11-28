@@ -4,13 +4,7 @@ import java.util.Objects;
 
 import ghidra.program.model.listing.Program;
 
-/**
- * Safe, native-free checks shared by the GUI and headless entry points.
- *
- * <p>The libdwarfp producer is intentionally not reachable from this class.
- * Native export remains disabled until packaged-native loading and the ELF
- * sidecar strategy have independent validation.</p>
- */
+/** Checks the selected program before starting a GUI or headless export. */
 public final class ExporterPreflight {
 
     private ExporterPreflight() {

@@ -147,7 +147,7 @@ def main():
             project.mkdir()
             produced = case / 'forge-vtables.dbg'
             output_args = [
-                '--libdwarf=' + os.environ['LIBDWARF'], '--libdwarfp=' + os.environ['LIBDWARFP'],
+                '--export',
                 '--output=' + str(produced)]
             phase_outputs, phase_reports = [], []
             for phase in ('curate', 'reopen'):

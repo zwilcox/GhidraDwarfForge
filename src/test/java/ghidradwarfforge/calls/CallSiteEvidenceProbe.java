@@ -256,7 +256,7 @@ public final class CallSiteEvidenceProbe {
                     result.put("refinedParameterLocations", composed.types().variableStorage().variables().stream()
                         .filter(v -> v.kind() == ghidradwarfforge.locations.VariableStorageModel.VariableKind.PARAMETER)
                         .map(Object::toString).toList());
-                    if (args.length == 8) {
+                    if (args.length == 7 && args[6].equals("--export")) {
                         var source = ghidradwarfforge.GhidraSyntheticSource.decompile(program, symbols, delta, TaskMonitor.DUMMY);
                         Path sidecar = Path.of(args[3] + ".dbg");
                         Files.createDirectories(sidecar.getParent());

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -lt 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp> [target ...]" >&2
+if [[ $# -lt 1 ]]; then
+    echo "usage: $0 <ghidra-dir> [target ...]" >&2
     echo "generate inputs first: java src/test/integration/ElfLayoutFixtures.java build/fixtures [target ...]" >&2
     exit 2
 fi
@@ -10,15 +10,13 @@ export LC_ALL=C
 repository_dir=$(realpath "$(dirname "$0")/../../..")
 source "$repository_dir/src/test/integration/elf-layout-gdb-oracle.sh"
 ghidra_dir=$(realpath "$1")
-consumer=$(realpath "$2")
-producer=$(realpath "$3")
-shift 3
+shift
 if [[ $# -eq 0 ]]; then
     targets=(x86_64 mips32be)
 else
     targets=("$@")
 fi
-for tool in java readelf llvm-dwarfdump dwarfdump gdb-multiarch sha256sum cmp; do
+for tool in java readelf llvm-dwarfdump "${DWARFDUMP:-forge-dwarf-check}" gdb-multiarch sha256sum cmp; do
     command -v "$tool" >/dev/null
 done
 fixture_dir="$repository_dir/build/fixtures"

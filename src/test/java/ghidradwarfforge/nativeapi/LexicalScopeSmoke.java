@@ -17,9 +17,9 @@ import ghidradwarfforge.types.TypeGraph;
 /** Isolated producer coverage; physical values are tested by the real Ghidra fixture. */
 public final class LexicalScopeSmoke {
     public static void main(String[] args) throws Exception {
-        if (args.length != 6) throw new IllegalArgumentException("consumer producer input output entry size");
-        long entry = Long.decode(args[4]);
-        long size = Long.decode(args[5]);
+        if (args.length != 4) throw new IllegalArgumentException("input output entry size");
+        long entry = Long.decode(args[2]);
+        long size = Long.decode(args[3]);
         if (size < 48) throw new AssertionError("native fixture too short");
         var body = List.of(new FunctionRange(entry, size));
         var inner = List.of(new FunctionRange(entry + 8, 8), new FunctionRange(entry + 32, 8));
@@ -56,13 +56,13 @@ public final class LexicalScopeSmoke {
                 }
             }
         }
-        Path input = Path.of(args[2]);
+        Path input = Path.of(args[0]);
         byte[] original = Files.readAllBytes(input);
         var exporter = new MinimalDwarfSidecarExporter();
-        exporter.export(input, Path.of(args[3]), List.of(function), null, model);
+        exporter.export(input, Path.of(args[1]), List.of(function), null, model);
         var failedSource = ghidradwarfforge.source.SyntheticSourceFile.build("fixture", "fixture",
             List.of(new ghidradwarfforge.source.SyntheticSourceFile.FunctionText("scoped", entry, null, "controlled failure")));
-        var failed = exporter.export(input, Path.of(args[3] + ".failed"),
+        var failed = exporter.export(input, Path.of(args[1] + ".failed"),
             List.of(function), failedSource, model);
         if (failed.sectionNames().contains(".debug_loclists") || failed.sectionNames().contains(".debug_rnglists")) {
             throw new AssertionError("symbol-only function retained orphan scope/location lists");

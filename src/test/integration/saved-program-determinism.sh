@@ -19,7 +19,7 @@ echo "saved-program-results=$work"
     gdb-multiarch --version
     readelf --version
     llvm-dwarfdump --version
-    dwarfdump --version
+    "${DWARFDUMP:-forge-dwarf-check}" --version
 } > "$work/versions.txt" 2>&1
 sha256sum "$ghidra/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
     > "$work/exporter.sha256"

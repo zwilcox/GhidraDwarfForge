@@ -16,15 +16,10 @@ def fixture():
         'productionJarSha256': 'a' * 64, 'sessions': [{'label': mode} for mode in admission.MODES],
         'unmeasuredForcedHalts': []}
     evidence = {'status': 'PASS_ISOLATED_PRODUCER_FAILURES', 'target': 'x86_64', 'host': 'linux',
-        'sourceCommit': 'af7b278c6aa2ae9daad94fb7f8bffdc0e9980993',
-        'sourceArchiveSha256': admission.ARCHIVE_SHA256, 'headersSha256': dict(admission.HEADERS),
-        'productionJarSha256': 'a' * 64, 'shimSha256': 'b' * 64,
-        'nativeSha256': {'consumer': 'c' * 64, 'producer': 'd' * 64},
-        'protected': {'jar': 'a' * 64, 'consumer': 'c' * 64, 'producer': 'd' * 64,
-            'archive': admission.ARCHIVE_SHA256, 'input': 'e' * 64},
+        'producer': 'GhidraDwarfForge Java DWARF 5', 'productionJarSha256': 'a' * 64, 'inputSha256': 'e' * 64,
+        'protected': {'jar': 'a' * 64, 'input': 'e' * 64},
         'harnessSha256': {name: 'f' * 64 for name in admission.SOURCES},
-        'controls': [{'mode': mode, 'faults': 2, 'starts': 2 if mode.startswith('init-') else 4,
-            'finishes': 2 if mode.startswith('init-') else 4, 'existingPreserved': True,
+        'controls': [{'mode': mode, 'faults': 2, 'existingPreserved': True,
             'absentPreserved': True, 'retryIdentical': True, 'validators': ['readelf', 'llvm', 'strict'],
             'gdb': 'PASS', 'sidecarSha256': '1' * 64, 'sourceSha256': '2' * 64} for mode in admission.MODES]}
     return record, evidence
@@ -61,18 +56,15 @@ class Admission(unittest.TestCase):
 
     def test_lifecycle_and_behavior(self):
         for index in range(len(admission.MODES)):
-            for key, value in [('faults', 1), ('faults', True), ('starts', 0), ('finishes', 0),
+            for key, value in [('faults', 1), ('faults', True),
                     ('existingPreserved', False), ('absentPreserved', False), ('retryIdentical', False),
                     ('validators', ['readelf', 'llvm']), ('gdb', 'SKIPPED'),
                     ('sidecarSha256', ''), ('sourceSha256', '')]:
                 with self.subTest(index=index, key=key):
                     self.reject(lambda r, e: e['controls'][index].update({key: value}))
 
-    def test_pinned_headers_and_build(self):
-        for name in admission.HEADERS:
-            self.reject(lambda r, e: e['headersSha256'].pop(name))
-            self.reject(lambda r, e: e['headersSha256'].update({name: '0' * 64}))
-        for key in ('sourceCommit', 'sourceArchiveSha256', 'productionJarSha256', 'shimSha256'):
+    def test_producer_and_build(self):
+        for key in ('producer', 'inputSha256', 'productionJarSha256'):
             self.reject(lambda r, e: e.update({key: ''}))
         self.reject(lambda r, e: r.update(productionJarSha256='9' * 64))
 
@@ -80,11 +72,9 @@ class Admission(unittest.TestCase):
         for name in admission.SOURCES:
             self.reject(lambda r, e: e['harnessSha256'].pop(name))
             self.reject(lambda r, e: e['harnessSha256'].update({name: 'not-a-hash'}))
-        for name in ('jar', 'consumer', 'producer', 'archive', 'input'):
+        for name in ('jar', 'input'):
             self.reject(lambda r, e: e['protected'].pop(name))
             self.reject(lambda r, e: e['protected'].update({name: ''}))
-        self.reject(lambda r, e: e['nativeSha256'].update(consumer='8' * 64))
-        self.reject(lambda r, e: e['nativeSha256'].pop('producer'))
 
 
 if __name__ == '__main__':

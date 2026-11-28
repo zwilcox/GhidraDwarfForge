@@ -23,7 +23,7 @@ def snapshot(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('ghidra', 'curation', 'consumer', 'producer'):
+    for name in ('ghidra', 'curation'):
         parser.add_argument(name, type=Path)
     parser.add_argument('--placement-control', type=Path,
         help='successful controlled placement export for exact unannotated GDB warning comparison')
@@ -44,7 +44,7 @@ def main():
     module = ghidra / 'Ghidra/Extensions/GhidraDwarfForge'
     coverage = Collection('annotation-export', module / 'lib/GhidraDwarfForge.jar', 'headless')
     protected_paths = [reference / 'stripped', reference / 'reference', reference / 'labels.json',
-        curation / 'read1.json', args.consumer, args.producer, module / 'lib/GhidraDwarfForge.jar',
+        curation / 'read1.json', module / 'lib/GhidraDwarfForge.jar',
         module / 'ghidra_scripts/GhidraDwarfForge.java', Path(__file__),
         harness / 'annotation-default-gdb.py', harness / 'annotation-default-gdb.sh',
         harness / 'ghidra_scripts/CancelDuringAnnotations.java']
@@ -69,7 +69,7 @@ def main():
     command = [ghidra / 'support/analyzeHeadless', project, 'Annotations',
         '-process', 'stripped', '-readOnly', '-noanalysis', '-scriptPath', module / 'ghidra_scripts',
         '-postScript', 'GhidraDwarfForge.java', '--input', reference / 'stripped', '--output', output,
-        '--libdwarf', args.consumer, '--libdwarfp', args.producer]
+        '--export']
     if args.source_context != 'off':
         command += ['--source-context=' + args.source_context]
     generations, states = [], [snapshot(project)]
@@ -201,7 +201,7 @@ def main():
         cancel = run('cancellation', [ghidra / 'support/analyzeHeadless', project, 'Annotations',
             '-process', 'stripped', '-readOnly', '-noanalysis', '-scriptPath',
             str(scripts) + ';' + str(module / 'ghidra_scripts'), '-postScript', 'CancelDuringAnnotations.java',
-            reference / 'stripped', output, args.consumer, args.producer, args.source_context])
+            reference / 'stripped', output, args.source_context])
         expected_stages = 7 if args.source_context == 'off' else 11
         assert 'annotation-cancellation-recovery=PASS stages=' + str(expected_stages) in cancel
         assert cancel.count('annotation-cancellation-stage=PASS ') == expected_stages

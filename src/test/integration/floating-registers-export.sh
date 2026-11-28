@@ -3,14 +3,12 @@ set -euo pipefail
 # Keep stable English diagnostics while Java's native filesystem paths remain
 # UTF-8 for the audited Linux directory and derived-artifact validation hosts.
 export LC_ALL=C.UTF-8
-if [[ $# -lt 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp> [target ...]" >&2
+if [[ $# -lt 1 ]]; then
+    echo "usage: $0 <ghidra-dir> [target ...]" >&2
     exit 64
 fi
 ghidra=$(realpath "$1")
-consumer=$(realpath "$2")
-producer=$(realpath "$3")
-shift 3
+shift
 abi_profile=${FORGE_FP_ABI_PROFILE:-default}
 if [[ "$abi_profile" != default && "$abi_profile" != mips-fp32 ]]; then
     echo 'FORGE_FP_ABI_PROFILE must be default or mips-fp32' >&2
@@ -67,14 +65,14 @@ cleanup() {
 trap cleanup EXIT
 echo "floating-register-results=$results"
 snapshot_fp32_inputs() {
-    python3 - "$repository" "$ghidra" "$consumer" "$producer" "$results" "$1" <<'PYTHON'
+    python3 - "$repository" "$ghidra" "$results" "$1" <<'PYTHON'
 import hashlib
 import json
 from pathlib import Path
 import sys
-repository, ghidra, consumer, producer, results = map(Path, sys.argv[1:6])
-phase = sys.argv[6]
-files = [consumer, producer] + [repository / name for name in (
+repository, ghidra, results = map(Path, sys.argv[1:4])
+phase = sys.argv[4]
+files = [repository / name for name in (
     'src/test/fixtures/fp_register_aliases.c',
     'src/test/integration/floating-registers-export.sh',
     'src/test/integration/floating-registers-gdb.py',
@@ -202,7 +200,7 @@ for target in "${targets[@]}"; do
                 -deleteProject -import "$input" -analysisTimeoutPerFile 120 \
                 -scriptPath "$repository/src/test/integration/ghidra_scripts" "${rebase[@]}" \
                 -postScript PrepareFloatingRegisters.java "$target" "$case_root/labels.txt" \
-                -postScript GhidraDwarfForge.java "--libdwarf=$consumer" "--libdwarfp=$producer" \
+                -postScript GhidraDwarfForge.java --export \
                 "--output=$output" "${export_options[@]}" >"$case_dir/headless.txt" 2>&1
             grep -Fq 'floating-register-preparation=PASS' "$case_dir/headless.txt"
             if [[ "$abi_profile" == mips-fp32 ]]; then

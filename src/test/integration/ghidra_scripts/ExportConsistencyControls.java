@@ -16,7 +16,7 @@ import java.util.Map;
 public class ExportConsistencyControls extends GhidraScript {
     @Override protected void run() throws Exception {
         String[] args = getScriptArgs();
-        if (args.length != 4) throw new IllegalArgumentException("input new-output-directory libdwarf libdwarfp");
+        if (args.length != 2) throw new IllegalArgumentException("input new-output-directory");
         Path input = Path.of(args[0]), root = Path.of(args[1]);
         Files.createDirectory(root);
         byte[] originalBytes = Files.readAllBytes(input);
@@ -30,7 +30,7 @@ public class ExportConsistencyControls extends GhidraScript {
             Path directory = Files.createDirectory(root.resolve(companion ? "companion" : "pair"));
             Path output = directory.resolve("forge.dbg");
             var options = new ArrayList<>(List.of("--input=" + input, "--output=" + output,
-                "--libdwarf=" + args[2], "--libdwarfp=" + args[3]));
+                "--export"));
             if (companion) options.add("--gdb-loader");
             runScript("GhidraDwarfForge.java", options.toArray(String[]::new));
             var baseline = snapshot(directory);

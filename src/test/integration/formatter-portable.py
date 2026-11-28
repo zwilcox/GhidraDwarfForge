@@ -79,7 +79,7 @@ def main():
     prior = json.loads((incoming / 'result.json').read_text())
     if args.producer_host == 'Windows':
         assert prior['status'] == 'PASS_WINDOWS_FORMATTER_PRODUCER' and prior['host'] == 'Windows'
-        assert prior['packagedNatives']
+        assert prior['producer'] == 'GhidraDwarfForge Java DWARF 5'
         records = [(incoming / item['role'], item) for item in prior['artifacts']]
         assert {item['role'] for _, item in records} == {'exec', 'pie'}
     else:

@@ -18,13 +18,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--ghidra', required=True, type=Path)
-    parser.add_argument('--libdwarf', required=True, type=Path)
-    parser.add_argument('--libdwarfp', required=True, type=Path)
     parser.add_argument('--target', choices=('x86_64', 'aarch64', 'all'), default='all')
     args = parser.parse_args()
     work = args.output.resolve(); work.mkdir(parents=True, exist_ok=False)
     source = ROOT / 'src/test/fixtures/synthetic-cfi.c'
-    protected = {str(p.resolve()): digest(p) for p in (source, args.libdwarf, args.libdwarfp,
+    protected = {str(p.resolve()): digest(p) for p in (source,
         args.ghidra / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar',
         SCRIPTS / 'ghidra_scripts/ExportRecoveredFrames.java', SCRIPTS / 'ghidra_scripts/RecoveredPointerRefusals.java')}
     results = []
@@ -51,7 +49,7 @@ def main():
             outputs = case / 'outputs'; outputs.mkdir()
             text = run([args.ghidra.resolve() / 'support/analyzeHeadless', project, 'PointerRefusals', '-import', original,
                 '-scriptPath', SCRIPTS / 'ghidra_scripts', '-postScript', 'RecoveredPointerRefusals.java',
-                args.libdwarf.resolve(), args.libdwarfp.resolve(), outputs, condition, extra], case / 'export.log')
+                outputs, condition, extra], case / 'export.log')
             count = 2 if extra == 'none' else 3
             assert f'pointer-refusal-controls=PASS count={count}' in text and text.count('pointer-refusal=PASS ') == count
             assert digest(original) == before and 'native-frame-export=PASS' not in text

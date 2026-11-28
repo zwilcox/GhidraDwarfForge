@@ -36,7 +36,7 @@ public class ExportAnnotationPlacement extends GhidraScript {
     @Override
     public void run() throws Exception {
         String[] args = getScriptArgs();
-        if (args.length != 5) throw new IllegalArgumentException("labels input output consumer producer");
+        if (args.length != 3) throw new IllegalArgumentException("labels input output");
         var labels = JsonParser.parseString(Files.readString(Path.of(args[0]))).getAsJsonObject();
         long delta = Math.subtractExact(currentProgram.getImageBase().getOffset(),
             labels.getAsJsonObject("_imageBase").get("address").getAsLong());

@@ -29,7 +29,7 @@ def main():
     parser.add_argument('target', choices=TARGETS)
     parser.add_argument('--role', choices=['shared', 'shared-rebased'], default='shared')
     parser.add_argument('--java', type=Path, help='explicit Java runtime with isolated script caches')
-    parser.add_argument('--dwarfdump', default=os.environ.get('DWARFDUMP', 'dwarfdump'))
+    parser.add_argument('--dwarfdump', default=os.environ.get('DWARFDUMP', 'forge-dwarf-check'))
     args = parser.parse_args()
     ghidra = args.ghidra.resolve(strict=True)
     harness = Path(__file__).resolve().parent

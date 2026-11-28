@@ -85,7 +85,7 @@ def main():
                 names_file.write_text(json.dumps(expected, indent=4) + '\n')
                 debug = case / 'producer.dbg'
                 run(label + '-producer', [java, '-cp', classpath, 'ghidradwarfforge.nativeapi.InheritanceProducerProbe',
-                    os.environ['LIBDWARF'], os.environ['LIBDWARFP'], runtime, model_file, debug])
+                    runtime, model_file, debug])
                 tables = json.loads((supplied / 'vtables.json').read_text())
                 for table in tables:
                     original_name, = re.findall(r'^_ZTV\d+(.*)$', table['name'])

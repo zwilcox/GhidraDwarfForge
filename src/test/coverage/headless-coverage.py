@@ -102,8 +102,7 @@ def collect(args):
                 temporary, 'coverage', '-deleteProject', '-import', fixture,
                 '-analysisTimeoutPerFile', '120', '-scriptPath', ROOT / 'ghidra_scripts',
                 '-postScript', 'GhidraDwarfForge.java',
-                '--libdwarf=' + str(args.consumer.resolve()),
-                '--libdwarfp=' + str(args.producer.resolve()), '--output=' + str(sidecar)],
+                '--export', '--output=' + str(sidecar)],
                 output, f'headless-{index}')
             if 'GhidraDwarfForge symbol export PASS' not in log or '"status":"FATAL"' in log:
                 raise ValueError('headless exporter did not complete successfully')
@@ -120,7 +119,7 @@ def collect(args):
     run_logged(['readelf', '-h', '-S', '-n',
         '--debug-dump=info,abbrev,aranges,decodedline', sidecar], output, 'readelf')
     run_logged(['readelf', '-h', '-S', '-n', fixture], output, 'original-identity')
-    # The repository parser handles libdwarf's exit-zero error reports too.
+    # The repository parser handles the independent checker summaries.
     run_logged(['python3', ROOT / 'src/test/integration/check-dwarfdump.py',
         sidecar, output / 'dwarfdump-check.txt', '--tool', args.dwarfdump,
         '--original', fixture], output, 'dwarfdump')
@@ -150,8 +149,6 @@ def main():
     parser.add_argument('--jar', type=Path)
     parser.add_argument('--ghidra', type=Path)
     parser.add_argument('--agent', type=Path)
-    parser.add_argument('--consumer', type=Path)
-    parser.add_argument('--producer', type=Path)
     parser.add_argument('--llvm', default='llvm-dwarfdump')
     parser.add_argument('--dwarfdump', default='dwarfdump')
     args = parser.parse_args()
@@ -160,7 +157,7 @@ def main():
             parser.error('--validate requires --jar')
         validate_receipt(args.output, args.jar)
     else:
-        if any(getattr(args, name) is None for name in ('ghidra', 'agent', 'consumer', 'producer')):
+        if any(getattr(args, name) is None for name in ('ghidra', 'agent')):
             parser.error('collection requires --ghidra, --agent, --consumer and --producer')
         collect(args)
 

@@ -266,7 +266,7 @@ def untyped_oracle(info, symbol, parser_path, source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('jar', 'consumer', 'producer', 'ghidra', 'results', 'java-home'):
+    for name in ('jar', 'ghidra', 'results', 'java-home'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--dwarfdump', required=True)
     args = parser.parse_args()
@@ -279,7 +279,7 @@ def main():
     harnesses = [java_source, Path(__file__), parser_path,
         Path(__file__).with_name('check-dwarfdump.py'), Path(__file__).with_name('integration_coverage.py')]
     paths = [p.resolve(strict=True) for p in
-        (args.jar, args.consumer, args.producer, *harnesses)]
+        (args.jar, *harnesses)]
     protected = {str(p): digest(p) for p in paths}
     commands = []
 
@@ -327,7 +327,7 @@ def main():
         test_classes=('ghidradwarfforge.nativeapi.QualifiedTypeProducerProbe',))
     sidecar = root / 'input.dbg'
     marker = run('producer', [args.java_home / 'bin/java', '--enable-native-access=ALL-UNNAMED', '-cp', cp,
-        'ghidradwarfforge.nativeapi.QualifiedTypeProducerProbe', args.consumer.resolve(), args.producer.resolve(),
+        'ghidradwarfforge.nativeapi.QualifiedTypeProducerProbe',
         binary, sidecar, request], coverage)
     assert 'qualified-type-producer=PASS globals=15 deterministic=true original-preserved=true' in marker
     assert 'untyped-producer=PASS variants=2 invalid-source-names=5 deterministic=true retry=true' in marker
@@ -394,8 +394,7 @@ def main():
         'untypedExports': untyped, 'invalidSourceNames': [None, '', ' ', 'nested/file.c', 'nested\\file.c'],
         'typedRetryAfterUntypedAndFailures': True,
         'harnessSha256': {str(p.resolve().relative_to(repo)): digest(p) for p in harnesses},
-        'nativeSha256': {'consumer': digest(args.consumer), 'producer': digest(args.producer)},
-        'scope': 'explicit compiler fixture type model; native serialization and debugger values, not Ghidra extraction'}
+        'scope': 'explicit compiler fixture type model; Java serialization and debugger values, not Ghidra extraction'}
     (root / 'result.json').write_text(json.dumps(result, indent=4) + '\n')
     coverage.finish(root / 'result.json')
     print('qualified-type-producer=PASS', flush=True)

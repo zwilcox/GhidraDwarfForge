@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Linux x86-64 integration against the installed GNU coreutils, without fixture
 # preparation or analyst changes. Requires Ghidra 12.2 with a native-inclusive
-# Forge extension, GNU readelf/coreutils, LLVM llvm-dwarfdump, libdwarf dwarfdump,
+# Forge extension, GNU readelf/coreutils, LLVM llvm-dwarfdump, forge-dwarf-check,
 # and Python-enabled gdb-multiarch. The host must permit debugging child processes.
 # Results are retained, including on failure; no system executable is modified.
 if [[ $# -ne 1 ]]; then
@@ -16,7 +16,7 @@ if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
     echo "real-world-export requires a Linux x86-64 host" >&2
     exit 1
 fi
-for dependency in realpath sha256sum readelf llvm-dwarfdump dwarfdump \
+for dependency in realpath sha256sum readelf llvm-dwarfdump "${DWARFDUMP:-forge-dwarf-check}" \
         gdb-multiarch timeout cmp; do
     command -v "$dependency" >/dev/null
 done
@@ -51,7 +51,7 @@ trap finish EXIT
     uname -a
     readelf --version
     llvm-dwarfdump --version
-    dwarfdump --version
+    "${DWARFDUMP:-forge-dwarf-check}" --version
     gdb-multiarch --version
 } > "$result_dir/tool-versions.txt" 2>&1
 
@@ -122,7 +122,7 @@ for input in "${inputs[@]}"; do
             > "$case_dir/$iteration.wrapper.txt" 2>&1
         test -s "$output"
         test -s "$output.c"
-        grep -Fq 'native policy: verified packaged libraries' \
+        grep -Fq 'DWARF producer: GhidraDwarfForge Java DWARF 5' \
             "$case_dir/$iteration.export.log"
         grep -Fq 'This is decompiler output, not recovered original source' "$output.c"
         grep -Eq '"status":"(SUCCESS|PARTIAL)"' "$case_dir/$iteration.export.log"

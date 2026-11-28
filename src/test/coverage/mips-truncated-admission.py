@@ -41,9 +41,9 @@ def oracle(record, evidence):
     sources, protected = evidence.get('harnessSha256'), evidence.get('protected')
     require(isinstance(sources, dict) and set(sources) == SOURCES
         and all(hash_value(value) for value in sources.values()), 'MIPS STORE harness provenance missing')
-    require(isinstance(protected, dict) and len(protected) == 4
-        and all(isinstance(key, str) and key and hash_value(value) for key, value in protected.items())
-        and evidence['productionJarSha256'] in protected.values(), 'MIPS STORE protected inputs missing')
+    require(isinstance(protected, dict) and set(protected) == {'jar', 'script'}
+        and all(hash_value(value) for value in protected.values())
+        and evidence['productionJarSha256'] == protected['jar'], 'MIPS STORE protected inputs missing')
     cases = evidence.get('cases')
     require(isinstance(cases, list) and len(cases) == 2, 'MIPS STORE ABI cases missing')
     for abi, case in zip(('o32', 'n32'), cases):

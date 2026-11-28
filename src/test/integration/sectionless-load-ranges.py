@@ -162,7 +162,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("original", type=Path)
     parser.add_argument("sidecar", type=Path)
-    parser.add_argument("--tool", default=os.environ.get("DWARFDUMP", "dwarfdump"))
+    parser.add_argument("--tool", default=os.environ.get("DWARFDUMP", "forge-dwarf-check"))
     parser.add_argument("--frame-reference", type=Path)
     args = parser.parse_args()
     original_path = args.original.resolve(strict=True)
@@ -204,14 +204,11 @@ def main():
     bad = work / "outside-load-location.dbg"
     bad.write_bytes(corrupted)
     status, negative_metadata, text = check(bad, "outside-load-location")
-    diagnostic = re.compile(r"^\*\*\* DWARF CHECK: \.debug_loc\[lists\]: Address outside a "
-        r"valid \.text range:.* final lowpc 0x([0-9a-f]+)\s+final hipc 0x([0-9a-f]+)", re.MULTILINE)
-    endpoints = [(int(low, 16), int(high, 16)) for low, high in diagnostic.findall(text)]
+    diagnostic = f"forge-dwarf-check: location 0x{outside:x}..0x{outside + 0x10:x} outside a valid .text range"
     require(status != 0 and negative_metadata["status"] == "FAILED" and
-        negative_metadata["exit_status"] == 0 and
-        Path(negative_metadata["stderr_log"]).stat().st_size == 0 and
-        negative_metadata["failure"] == "checker reported a diagnostic" and
-        (outside, outside + 0x10) in endpoints, "strict checker missed corrupted location interval")
+        negative_metadata["exit_status"] == 1 and not text and
+        Path(negative_metadata["stderr_log"]).read_text().splitlines() == [diagnostic],
+        "strict checker missed corrupted location interval")
 
     inflated = bytearray(sidecar.data)
     section_index = sections[".forge.load." + str(next(iter(loads)))][0]

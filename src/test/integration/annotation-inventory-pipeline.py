@@ -13,11 +13,8 @@ def main():
     parser.add_argument('ghidra', type=Path)
     parser.add_argument('target', choices=['x86_64', 'aarch64', 'mips32be', 'mips32le'])
     parser.add_argument('--results', type=Path)
-    parser.add_argument('--consumer', type=Path)
-    parser.add_argument('--producer', type=Path)
+    parser.add_argument('--export', action='store_true', help='also export and validate the saved annotation fixtures')
     args = parser.parse_args()
-    if bool(args.consumer) != bool(args.producer):
-        parser.error('--consumer and --producer must be supplied together')
     harness = Path(__file__).resolve().parent
     parent = (args.results or harness.parents[2] / 'build/test-results/annotation-inventory').resolve()
     parent.mkdir(parents=True, exist_ok=True)
@@ -52,7 +49,7 @@ def main():
     context_export = None
     failed_source = None
     multifile_failed_source = None
-    if args.consumer:
+    if args.export:
         classes = root / 'classes'
         classes.mkdir()
         java_home = Path(os.environ['JAVA_HOME'])
@@ -64,22 +61,18 @@ def main():
             harness.parent / 'java/ghidradwarfforge/nativeapi/EquateConstantsSmoke.java'])
         run('constants', ['python3', harness / 'equate-constants.py', case, equate_evidence / 'read1.json', root,
             '--classpath', classpath, '--java', java_home / 'bin/java',
-            '--consumer', args.consumer.resolve(strict=True), '--producer', args.producer.resolve(strict=True),
-            '--dwarfdump', os.environ.get('DWARFDUMP', 'dwarfdump')])
+            '--dwarfdump', os.environ.get('DWARFDUMP', 'forge-dwarf-check')])
         constants, = root.glob('equate-constants-*')
         assert json.loads((constants / 'result.json').read_text())['status'] == 'PASS_ISOLATED_PRODUCTION_CONSTANTS'
-        run('placement', ['python3', harness / 'annotation-placement.py', args.ghidra, curation,
-            args.consumer.resolve(strict=True), args.producer.resolve(strict=True)])
+        run('placement', ['python3', harness / 'annotation-placement.py', args.ghidra, curation])
         placement, = curation.glob('placement-*')
         assert json.loads((placement / 'result.json').read_text())['status'] == 'PASS_SAVED_COMMENT_PLACEMENT'
         run('default-export', ['python3', harness / 'annotation-default-export.py', args.ghidra, curation,
-            args.consumer.resolve(strict=True), args.producer.resolve(strict=True),
             '--placement-control', placement, '--equate-evidence', equate_evidence / 'read1.json'])
         default_export, = curation.glob('default-export-*')
         assert json.loads((default_export / 'result.json').read_text())['status'] == 'PASS_INSTALLED_DEFAULT_COMMENTS'
         existing_exports = set(curation.glob('default-export-*'))
         run('context-export', ['python3', harness / 'annotation-default-export.py', args.ghidra, curation,
-            args.consumer.resolve(strict=True), args.producer.resolve(strict=True),
             '--placement-control', placement, '--equate-evidence', equate_evidence / 'read1.json',
             '--source-context', 'both'])
         context_export, = set(curation.glob('default-export-*')) - existing_exports
@@ -87,12 +80,11 @@ def main():
         assert context_result['status'] == 'PASS_INSTALLED_DEFAULT_COMMENTS'
         assert context_result['sourceContext'] == 'both' and context_result['contextRows'] > 0
         assert context_result['cancellationStages'] == 11
-        run('failed-source', ['python3', harness / 'failed-source-context.py', args.ghidra, curation,
-            args.consumer.resolve(strict=True), args.producer.resolve(strict=True)])
+        run('failed-source', ['python3', harness / 'failed-source-context.py', args.ghidra, curation])
         failed_source, = curation.glob('failed-source-*')
         assert json.loads((failed_source / 'result.json').read_text())['status'] == 'PASS_NATIVE_FAILED_SOURCE_EXPORT'
         run('multifile-failed-source', ['python3', harness / 'failed-source-context.py', args.ghidra, curation,
-            args.consumer.resolve(strict=True), args.producer.resolve(strict=True), '--source-lines', '8',
+            '--source-lines', '8',
             '--results', root / 'multifile-failed-source'])
         multifile_failed_source, = (root / 'multifile-failed-source').glob('failed-source-*')
         multifile_result = json.loads((multifile_failed_source / 'result.json').read_text())
@@ -101,7 +93,7 @@ def main():
         assert {case['mode'] for case in multifile_result['semanticComparisons']} == {'all', 'mixed', 'empty'}
         if args.target == 'x86_64':
             run('retained-names', ['python3', harness / 'equate-retained-names.py', args.ghidra,
-                args.consumer.resolve(strict=True), args.producer.resolve(strict=True), root])
+                root])
             retained_names, = root.glob('retained-equates-*')
             assert json.loads((retained_names / 'result.json').read_text())['status'] == 'PASS_RETAINED_DEMANGLED_EQUATES'
     (root / 'result.json').write_text(json.dumps({'status': result['status'], 'target': args.target,

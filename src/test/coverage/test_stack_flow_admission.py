@@ -81,7 +81,7 @@ def fixture(width=32, role='exec'):
     evidence = {'status': 'PASS_STACK_CONTROL_FLOW_MEASUREMENT', 'target': 'x86_64',
         'width': width, 'role': role, 'previousPackageCompared': False, 'jarSha256': 'a' * 64,
         'harnessSha256': sources, 'protected': {'input': 'b' * 64}, 'artifactSha256': ['c' * 64, 'd' * 64],
-        'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'], 'projectBackupChanges': [],
+        'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'], 'projectBackupChanges': [],
         'labels': {'order': names, 'width': width // 8, 'initial': initial, 'functions': labels},
         'locations': locations, 'prepared': prepared, 'debugger': debugger}
     record = {'suite': 'stack-control-flow', 'layer': 'headless', 'host': 'posix',

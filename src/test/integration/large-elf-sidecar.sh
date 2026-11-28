@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Linux x86-64 compiler-DWARF container oracle, independent of Ghidra/native producers.
-# Requires Java 25+, a C compiler, GNU binutils, LLVM dwarfdump, libdwarf dwarfdump,
+# Requires Java 25+, a C compiler, GNU binutils, LLVM dwarfdump, forge-dwarf-check,
 # and gdb-multiarch (or gdb). About 5 GiB of temporary disk space is needed; the
 # large sparse input and sidecars are removed after validation, including failures.
 # This bounds source-copy memory, not Ghidra analysis or generated DWARF/model memory.
@@ -28,7 +28,7 @@ debugger=${GDB:-gdb-multiarch}
 if ! command -v "$debugger" >/dev/null 2>&1; then
     debugger=gdb
 fi
-for dependency in java javac cc readelf llvm-dwarfdump dwarfdump "$debugger"; do
+for dependency in java javac cc readelf llvm-dwarfdump "${FORGE_DWARF_CHECK:-${DWARFDUMP:-forge-dwarf-check}}" "$debugger"; do
     command -v "$dependency" >/dev/null || {
         echo "missing dependency: $dependency" >&2
         exit 69

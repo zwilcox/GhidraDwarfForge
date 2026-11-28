@@ -18,9 +18,9 @@ public final class QualifiedTypeProducerProbe {
     private record Request(Symbol function, List<Symbol> globals) { }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 5) throw new IllegalArgumentException("consumer producer input output request");
-        Path input = Path.of(args[2]), output = Path.of(args[3]);
-        var json = JsonParser.parseString(Files.readString(Path.of(args[4]))).getAsJsonObject();
+        if (args.length != 3) throw new IllegalArgumentException("input output request");
+        Path input = Path.of(args[0]), output = Path.of(args[1]);
+        var json = JsonParser.parseString(Files.readString(Path.of(args[2]))).getAsJsonObject();
         var requestedGlobals = new ArrayList<Symbol>();
         for (var item : json.getAsJsonArray("globals")) requestedGlobals.add(symbol(item.getAsJsonObject()));
         Request request = new Request(symbol(json.getAsJsonObject("function")), List.copyOf(requestedGlobals));

@@ -62,10 +62,11 @@ UNWIND_ARITHMETIC_MUTANTS = [
     ("unwind-arithmetic-exceeds-target-offset-width", UNWIND_ARITHMETIC, UNWIND_ARITHMETIC_TEST,
      "bytes < 8 && (offset <", "false && (offset <"),
 ]
-REPAIR = "ghidradwarfforge/dwarf/Dwarf32InfoRepair.java"
+UNIT = "ghidradwarfforge/dwarf/DwarfCompilationUnit.java"
+DWARF_OUTPUT = "ghidradwarfforge/dwarf/DwarfOutput.java"
 RELOCATE = "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java"
 PUBLISH = "ghidradwarfforge/output/CompanionArtifactPublisher.java"
-REPAIR_TEST = "ghidradwarfforge.dwarf.Dwarf32InfoRepairBoundarySmoke"
+UNIT_TEST = "ghidradwarfforge.dwarf.DwarfCompilationUnitSmoke"
 RELOCATE_TEST = "ghidradwarfforge.dwarf.SyntheticSourceRelocationBoundarySmoke"
 PUBLISH_TEST = "ghidradwarfforge.output.CompanionPublicationFailureSmoke"
 PROTECT = "ghidradwarfforge/GhidraProjectOutputProtection.java"
@@ -1706,11 +1707,11 @@ MUTANTS = [
      "value >>= 7;", "value >>>= 7;"),
     ("inheritance-accepts-excessive-slot", INHERITANCE, INHERITANCE_TEST,
      "slot >= 65536", "slot > 65536"),
-    ("repair-offset-truncation", REPAIR, REPAIR_TEST,
-     "if ((buffer.getLong(cursor.offset) & 0xffffffff00000000L) != 0)", "if (false)"),
-    ("repair-reference-not-adjusted", REPAIR, REPAIR_TEST,
-     "long adjusted = adjust(reference.target(), deletions);", "long adjusted = reference.target();"),
-    ("repair-wrong-byte-order", REPAIR, REPAIR_TEST,
+    ("unit-offset-truncation", DWARF_OUTPUT, UNIT_TEST,
+     "fixed(offset, 4);", "fixed(Integer.toUnsignedLong((int) offset), 4);"),
+    ("unit-reference-off-by-one", UNIT, UNIT_TEST,
+     "patch.putInt(reference.position, offset);", "patch.putInt(reference.position, offset + 1);"),
+    ("unit-wrong-byte-order", DWARF_OUTPUT, UNIT_TEST,
      "order == ByteOrder.LITTLE_ENDIAN", "order == ByteOrder.BIG_ENDIAN"),
     ('relocation-rejects-exact-attribute-cap', RELOCATE, RELOCATE_TEST,
      'attributes.size() < 128', 'attributes.size() < 127'),
@@ -1809,10 +1810,10 @@ REGISTER_SLICE_MUTANTS = [
 NATIVE_MANIFEST_MUTANTS = [
     ('native-manifest-allows-duplicate-entry', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
      'result.put(name, hash) != null', '(result.put(name, hash) != null && false)'),
-    ('native-manifest-allows-uncovered-producer', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
-     '!expectedHashes.containsKey(producerName)', 'false'),
-    ('native-manifest-allows-dot-name', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
-     'value.equals(".")', 'false'),
+    ('native-manifest-allows-missing-supervisor', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
+     '!expectedHashes.containsKey(name) || !Files.isRegularFile(helper, java.nio.file.LinkOption.NOFOLLOW_LINKS)', 'false'),
+    ('native-manifest-ignores-content-mismatch', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
+     '!actualHash.equals(entry.getValue())', 'false'),
 ]
 
 DIRECT_CALL_SHAPE_MUTANTS = [

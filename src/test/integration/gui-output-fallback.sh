@@ -16,7 +16,7 @@ reference=$(realpath "$4")
 xvfb_bin=${XVFB_BIN:-Xvfb}
 java_bin=${JAVA_BIN:-java}
 command -v "$xvfb_bin" >/dev/null
-for dependency in "$java_bin" javac readelf llvm-dwarfdump dwarfdump gdb timeout; do
+for dependency in "$java_bin" javac readelf llvm-dwarfdump "${DWARFDUMP:-forge-dwarf-check}" gdb timeout; do
     command -v "$dependency" >/dev/null
 done
 if [[ $(id -u) == 0 ]]; then
@@ -67,8 +67,6 @@ for attempt in {1..100}; do
 done
 test -s "$result_dir/display.txt"
 display_number=$(<"$result_dir/display.txt")
-consumer="$module_dir/os/linux_x86_64/libdwarf.so.2.3.2"
-producer="$module_dir/os/linux_x86_64/libdwarfp.so.2.3.2"
 function_address=$(readelf -Ws "$reference" | awk \
     '$8 == "recovered_add" { print $2; exit }')
 test -n "$function_address"
@@ -79,7 +77,7 @@ DISPLAY=":$display_number" timeout 240 "$java_bin" --enable-native-access=ALL-UN
     -Dapplication.cachedir="$result_dir/cache" \
     -Dapplication.tempdir="$result_dir/tmp" -Djava.io.tmpdir="$result_dir/tmp" \
     -cp "$result_dir/classes:$classpath" GuiOutputFallbackSmoke \
-    "$ghidra_dir" "$module_dir" "$fixture" "$consumer" "$producer" \
+    "$ghidra_dir" "$module_dir" "$fixture" \
     "$result_dir" "$function_address" 2>&1 | tee "$result_dir/gui.log"
 
 input="$result_dir/select/readonly/fixture"

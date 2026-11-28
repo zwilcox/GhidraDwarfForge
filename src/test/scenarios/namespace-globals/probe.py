@@ -19,58 +19,49 @@ def main():
     ghidra, jdk = args.ghidra.resolve(strict=True), args.jdk.resolve(strict=True)
     module = ghidra / 'Ghidra/Extensions/GhidraDwarfForge'
     jar = module / 'lib/GhidraDwarfForge.jar'
-    native = module / 'os/linux_x86_64'
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     production = root / 'src/main/java/ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java'
-    # Preserve the pre-fix exporter as the experiment baseline even after the
-    # production implementation changes. Its source is in repository history.
-    baseline_commit = 'ad8f5fb3c854ffe99e393f33a6d66173fe20413c'
-    text = subprocess.check_output(['git', 'show', baseline_commit + ':' + production.relative_to(root).as_posix()], cwd=root, text=True)
-    (out / 'baseline-exporter.java').write_text(text)
-    start = text.index('                for (ProgramTypeModel.GlobalVariable global : typeModel.globals()) {')
-    stop = text.index('\n            }\n            for (var alias : aliases)', start)
-    original = text[start:stop]
-    required = 'namespaceParent(global.namespace(), namespaceDies, unit), errorOut);'
-    assert required in original
-    variants = {'baseline': original}
-    variants['imported-qualified'] = original.replace('                    if (global.declaration()) {', '''                    if (!global.namespace().isEmpty()) {
-                        Die alias = newDie(producer, consumer, debug, DW_TAG_IMPORTED_DECLARATION, unit, errorOut);
-                        addName(producer, consumer, alias, String.join("::", global.namespace()) + "::" + global.name(), errorOut);
-                        addReference(producer, consumer, debug, alias, DW_AT_IMPORT, die, errorOut);
-                    }
-                    if (global.declaration()) {''')
-    variants['qualified-name'] = original.replace('addName(producer, consumer, die, global.name(), errorOut);',
-        'addName(producer, consumer, die, global.namespace().isEmpty() ? global.name() : String.join("::", global.namespace()) + "::" + global.name(), errorOut);')
-    root_spec = original.replace('                    if (global.declaration()) {', '''                    if (!global.namespace().isEmpty() && !global.declaration()) {
-                        addFlag(producer, consumer, debug, die, DW_AT_DECLARATION, true, errorOut);
-                        Die declaration = die;
-                        die = newDie(producer, consumer, debug, DW_TAG_VARIABLE, unit, errorOut);
-                        addName(producer, consumer, die, String.join("::", global.namespace()) + "::" + global.name(), errorOut);
-                        addReference(producer, consumer, debug, die, DW_AT_SPECIFICATION, declaration, errorOut);
-                    }
-                    if (global.declaration()) {''')
-    variants['root-spec'] = root_spec
-    variants['root-spec-import'] = root_spec.replace('                        addReference(producer, consumer, debug, die, DW_AT_SPECIFICATION, declaration, errorOut);', '''                        addReference(producer, consumer, debug, die, DW_AT_SPECIFICATION, declaration, errorOut);
-                        if (global.name().equals("unique_value")) {
-                            Die alias = newDie(producer, consumer, debug, DW_TAG_IMPORTED_DECLARATION, unit, errorOut);
-                            addName(producer, consumer, alias, global.name(), errorOut);
-                            addReference(producer, consumer, debug, alias, DW_AT_IMPORT, die, errorOut);
-                        }''')
-    variants['root-qualified'] = variants['qualified-name'].replace(required, 'unit, errorOut);')
-    variants['root-spec-type'] = root_spec.replace('                        addReference(producer, consumer, debug, die, DW_AT_SPECIFICATION, declaration, errorOut);', '''                        addReference(producer, consumer, debug, die, DW_AT_SPECIFICATION, declaration, errorOut);
-                        addTypeReference(producer, consumer, debug, die, global.type(), typeModel.types(), allocatedTypes, errorOut);''')
-    variants['root-spec-external'] = root_spec.replace('                        addReference(producer, consumer, debug, die, DW_AT_SPECIFICATION, declaration, errorOut);', '''                        addReference(producer, consumer, debug, die, DW_AT_SPECIFICATION, declaration, errorOut);
-                        addFlag(producer, consumer, debug, die, DW_AT_EXTERNAL, true, errorOut);''')
-    variants['root-qualified-import'] = variants['root-qualified'].replace('                    if (global.declaration()) {', '''                    if (!global.namespace().isEmpty()) {
-                        Die alias = newDie(producer, consumer, debug, DW_TAG_IMPORTED_DECLARATION,
-                            namespaceParent(global.namespace(), namespaceDies, unit), errorOut);
-                        if (typeModel.globals().stream().filter(g -> g.name().equals(global.name())).count() == 1) {
-                            addName(producer, consumer, alias, global.name(), errorOut);
-                        }
-                        addReference(producer, consumer, debug, alias, DW_AT_IMPORT, die, errorOut);
-                    }
-                    if (global.declaration()) {''')
+    text = production.read_text()
+    start = text.index('                boolean qualified = globalNames.qualified().contains(global);')
+    stop = text.index('                if (global.declaration()) {', start)
+    variable_type = '                addTypeReference(die, global.type(), typeModel.types(), allocatedTypes);\n'
+    namespace = 'namespaceParent(global.namespace(), namespaceDies, unit)'
+    qualified = 'GlobalScopeNames.qualifiedName(global)'
+    short = 'global.name()'
+
+    def definition(parent, name):
+        return (f'                Die die = {parent}.child(DW_TAG_VARIABLE);\n'
+            f'                die.string(DW_AT_NAME, {name});\n' + variable_type)
+
+    def imported(parent, name):
+        return (f'                    Die imported = {parent}.child(DW_TAG_IMPORTED_DECLARATION);\n'
+            f'                    imported.string(DW_AT_NAME, {name});\n'
+            '                    imported.reference(DW_AT_IMPORT, die);\n')
+
+    baseline = definition(namespace, short)
+    alias = '                if (!global.namespace().isEmpty()) {\n' + imported('unit', qualified) + '                }\n'
+    spec = (baseline + '                if (!global.namespace().isEmpty() && !global.declaration()) {\n'
+        '                    die.flag(DW_AT_DECLARATION, true);\n'
+        '                    Die declaration = die;\n'
+        '                    die = unit.child(DW_TAG_VARIABLE);\n'
+        f'                    die.string(DW_AT_NAME, {qualified});\n'
+        '                    die.reference(DW_AT_SPECIFICATION, declaration);\n')
+    end = '                }\n'
+    variants = {
+        'baseline': baseline,
+        'imported-qualified': baseline + alias,
+        'qualified-name': definition(namespace, qualified),
+        'root-qualified': definition('unit', qualified),
+        'root-spec': spec + end,
+        'root-spec-import': spec + '                    if (global.name().equals("unique_value")) {\n' +
+            imported('unit', short) + '                    }\n' + end,
+        'root-spec-type': spec +
+            '                    addTypeReference(die, global.type(), typeModel.types(), allocatedTypes);\n' + end,
+        'root-spec-external': spec + '                    die.flag(DW_AT_EXTERNAL, true);\n' + end,
+        'root-qualified-import': text[start:stop],
+    }
+    (out / 'baseline-exporter.java').write_text(text[:start] + baseline + text[stop:])
     sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
     protected = {str(p): sha(p) for p in [production, jar, *directory.iterdir()] if p.is_file()}
     commands = []
@@ -116,8 +107,7 @@ def main():
             label = target + '-' + variant
             artifact = case / (variant + '.dbg')
             produced = run(label + '-producer', [jdk / 'bin/java', '--enable-native-access=ALL-UNNAMED', '-cp', cp,
-                'ghidradwarfforge.nativeapi.NamespaceGlobalProducer', native / 'libdwarf.so.2.3.2',
-                native / 'libdwarfp.so.2.3.2', case / 'input', artifact, case / 'symbols.json'])
+                'ghidradwarfforge.nativeapi.NamespaceGlobalProducer', case / 'input', artifact, case / 'symbols.json'])
             assert 'PASS java=25.' in produced.stdout and str(out / variant) in produced.stdout
             run(label + '-info', ['readelf', '--debug-dump=info', artifact])
             verified = run(label + '-verify', ['llvm-dwarfdump', '--verify', artifact], required=False)
@@ -157,7 +147,7 @@ def main():
         acceptance.append({'target': target, 'compiler': compiler, 'selected': selected})
     assert protected == {p: sha(Path(p)) for p in protected}
     (out / 'observations.json').write_text(json.dumps({'status': 'OBSERVATIONS_ONLY', 'protected': protected,
-        'results': results, 'productionAcceptance': False, 'selectedRuntime': acceptance, 'baselineCommit': baseline_commit,
+        'results': results, 'productionAcceptance': False, 'selectedRuntime': acceptance, 'productionSourceSha256': sha(production),
         'baselineSourceSha256': sha(out / 'baseline-exporter.java')}, indent=4) + '\n')
 
 

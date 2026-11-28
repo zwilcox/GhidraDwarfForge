@@ -24,10 +24,7 @@ def main():
     parser.add_argument('--powershell', default='pwsh')
     parser.add_argument('--readelf', default='readelf')
     parser.add_argument('--llvm', default='llvm-dwarfdump')
-    parser.add_argument('--libdwarf', type=Path)
-    parser.add_argument('--libdwarfp', type=Path)
     args = parser.parse_args()
-    assert bool(args.libdwarf) == bool(args.libdwarfp)
     prior = json.loads((args.reference_directory / 'result.json').read_text())
     assert prior['status'] == 'PASS_COMPILER_REFERENCE' and prior['target'] == 'x86_64' and prior['role'] == 'exec'
     work = args.output.resolve(); work.mkdir(parents=True, exist_ok=False)
@@ -52,8 +49,6 @@ def main():
     condition = f'{address:x}:{address + size - 1:x}'
     common = [args.powershell, '-NoLogo', '-NoProfile', '-File', wrapper,
         '-GhidraDirectory', args.ghidra.resolve(), '-Import', original]
-    if args.libdwarf:
-        common += ['-Libdwarf', args.libdwarf.resolve(), '-Libdwarfp', args.libdwarfp.resolve()]
     artifacts = []
     for mode in ('off', 'strict', 'conditioned', 'compressed'):
         artifact = work / (mode + '.dbg')
@@ -68,7 +63,7 @@ def main():
         assert report['status'] in ('SUCCESS', 'PARTIAL')
         assert report['artifacts']['outputSha256'] == digest(artifact)
         assert report['artifacts']['sourceSha256'] == digest(Path(str(artifact) + '.c'))
-        if not args.libdwarf: assert 'verified packaged libraries' in transcript
+        assert 'GhidraDwarfForge Java DWARF 5' in transcript
         frames = [s for s in metadata(artifact)['sections'] if s['name'] == '.debug_frame']
         evidence_path = Path(str(artifact) + '.unwind.json')
         if mode == 'off':
@@ -107,7 +102,7 @@ def main():
     assert digest(original) == protected[str(args.reference_directory.resolve() / 'without-cfi')]
     assert digest(reference) == protected[str(args.reference_directory.resolve() / 'reference')]
     (work / 'result.json').write_text(json.dumps({'status': 'PASS_POWERSHELL_UNWIND_EXPORT',
-        'host': platform.system(), 'packagedNatives': not bool(args.libdwarf), 'exports': 5, 'invalidControls': 1,
+        'host': platform.system(), 'producer': 'GhidraDwarfForge Java DWARF 5', 'exports': 5, 'invalidControls': 1,
         'artifacts': artifacts, 'generationSha256': hashes, 'originalSha256': digest(original),
         'referenceSha256': digest(reference), 'protectedSha256': protected,
         'gdb': 'NOT_RUN_PRODUCER_HOST', 'pinnedStrict': 'DEFERRED_TO_LINUX_CONSUMER'}, indent=4) + '\n')

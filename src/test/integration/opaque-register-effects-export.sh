@@ -55,8 +55,6 @@ echo "opaque-register-results=$results expectation=$expectation"
 printf 'expectation=%s\nghidra=%s\n' "$expectation" "$ghidra" > "$results/inputs.txt"
 sha256sum "$repository/src/test/fixtures/opaque-register-effects.c" \
     "$ghidra/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
-    "$ghidra/Ghidra/Extensions/GhidraDwarfForge/os/linux_x86_64/libdwarf.so.2.3.2" \
-    "$ghidra/Ghidra/Extensions/GhidraDwarfForge/os/linux_x86_64/libdwarfp.so.2.3.2" \
     "$repository/src/test/integration/opaque-register-effects-export.sh" \
     "$repository/src/test/integration/opaque-register-effects-gdb.py" \
     "$repository/src/test/integration/ghidra_scripts/PrepareOpaqueRegisterEffects.java" \

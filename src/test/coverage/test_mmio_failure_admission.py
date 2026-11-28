@@ -16,8 +16,7 @@ def fixture(target='x86_64'):
         'source': 'firmware.dbg.c', 'profile': 'firmware.dbg.mmio.json'}.items()}
     protected = {p: digest for p in paths.values()}
     protected.update({'/repo/' + n: digest for n in admission.SOURCES})
-    protected.update({'/module/' + p: digest for p in ('lib/GhidraDwarfForge.jar',
-        'os/linux_x86_64/libdwarf.so.2.3.2', 'os/linux_x86_64/libdwarfp.so.2.3.2')})
+    protected['/module/lib/GhidraDwarfForge.jar'] = digest
     fields = [5, 5, 41, 52, -3, 57997] if target == 'mips32be' else [5, 17, 13, 10, -1, 42405]
     evidence = {'status': 'PASS_MMIO_FAILURE_MEASUREMENT', 'target': target, 'rawFirmware': False,
         'checks': 16, 'protectedBefore': protected, 'protectedAfter': dict(protected),

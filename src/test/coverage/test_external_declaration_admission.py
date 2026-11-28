@@ -39,7 +39,7 @@ def fixture():
     project = {'ExternalDeclarations.gpr': '1' * 64,
         'ExternalDeclarations.rep/idata/00/~00000000.db/db.1.gbf': '2' * 64}
     evidence = {'status': 'PASS_EXTERNAL_DECLARATIONS_MEASUREMENT', 'target': 'x86_64', 'role': 'exec',
-        'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'],
+        'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'],
         'harnessSha256': {name: 'b' * 64 for name in admission.SOURCES}, 'protectedUnchanged': True,
         'protected': protected, 'strict': {'status': 'PASS', 'uncorroborated_errors': 0},
         'modelHashes': ['f' * 64] * 2, 'phaseOutputs': [['d' * 64, 'e' * 64] for _ in range(2)],

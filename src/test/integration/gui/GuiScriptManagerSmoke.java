@@ -251,7 +251,7 @@ public final class GuiScriptManagerSmoke {
                             for (var item : preserved.entrySet()) GuiTestSupport.require(item.getValue().equals(GuiTestSupport.sha256(item.getKey())), "chooser cancellation changed previous files");
                         }
                         else {
-                            GuiTestSupport.require(transcript.contains("symbol export PASS") && transcript.contains("verified packaged libraries") &&
+                            GuiTestSupport.require(transcript.contains("symbol export PASS") && transcript.contains("DWARF producer: GhidraDwarfForge Java DWARF 5") &&
                                 !transcript.contains("\"status\":\"FATAL\""), "GUI unwind export failed");
                             var coverage = GuiTestSupport.dialog(ghidradwarfforge.output.CoverageReportGui.TITLE);
                             var robot = new Robot();

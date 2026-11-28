@@ -13,9 +13,9 @@ import ghidradwarfforge.types.TypeGraph;
 /** Explicit C fixture signatures; tests native serialization, not decompiler recovery. */
 public final class CallableTypeProducerProbe {
     public static void main(String[] args) throws Exception {
-        if (args.length != 5) throw new IllegalArgumentException("consumer producer input directory request");
-        Path input = Path.of(args[2]), directory = Path.of(args[3]);
-        var request = JsonParser.parseString(Files.readString(Path.of(args[4]))).getAsJsonObject();
+        if (args.length != 3) throw new IllegalArgumentException("input directory request");
+        Path input = Path.of(args[0]), directory = Path.of(args[1]);
+        var request = JsonParser.parseString(Files.readString(Path.of(args[2]))).getAsJsonObject();
         var symbols = new java.util.ArrayList<MinimalDwarfSidecarExporter.FunctionSymbol>();
         var texts = new java.util.ArrayList<SyntheticSourceFile.FunctionText>();
         for (String name : List.of("forge_probe", "forge_variadic")) {

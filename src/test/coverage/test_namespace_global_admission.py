@@ -21,8 +21,7 @@ def fixture(target='x86_64'):
         'oracleStatus': 'NAMESPACE_GLOBAL_NATIVE_PASS', 'target': target,
         'jarSha256': 'a' * 64, 'symbols': symbols,
         'harnessSha256': {name: 'b' * 64 for name in admission.SOURCES},
-        'nativeSha256': {'consumer': 'c' * 64, 'producer': 'd' * 64},
-        'protected': {'jar': 'a' * 64, 'harness': 'b' * 64, 'consumer': 'c' * 64, 'producer': 'd' * 64},
+        'protected': {'jar': 'a' * 64, 'harness': 'b' * 64},
         'artifacts': [{'variant': variant, 'sha256': 'e' * 64,
             'validators': ['readelf', 'llvm', 'strict'],
             'coldQueries': admission.queries(variant, symbols),
@@ -90,11 +89,10 @@ class Admission(unittest.TestCase):
         self.reject(lambda r, e: e['artifacts'].reverse())
 
     def test_protected_sources_and_native_pair(self):
-        for key in ('harnessSha256', 'nativeSha256', 'protected'):
+        for key in ('harnessSha256', 'protected'):
             for name in fixture()[1][key]:
                 self.reject(lambda r, e: e[key].pop(name))
                 self.reject(lambda r, e: e[key].update({name: ''}))
-        self.reject(lambda r, e: e['nativeSha256'].update(producer='9' * 64))
 
 
 if __name__ == '__main__':

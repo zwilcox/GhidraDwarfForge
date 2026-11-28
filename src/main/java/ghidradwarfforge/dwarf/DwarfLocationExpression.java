@@ -17,8 +17,7 @@ import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
 
 /**
  * Native-independent plan for one stable DWARF variable-location expression.
- * The plan deliberately keeps address operations distinct because libdwarf's
- * producer uses a relocation-aware API for {@code DW_OP_addr}.
+ * Address operands carry the target width and byte order into serialization.
  */
 public final class DwarfLocationExpression {
     public static final int DW_OP_DEREF = 0x06;
@@ -33,7 +32,7 @@ public final class DwarfLocationExpression {
     public sealed interface Operation permits GenericOperation, AddressOperation {
     }
 
-    /** Operands are passed to libdwarf's audited dwarf_add_expr_gen_a API. */
+    /** Opcode with numeric operands encoded according to the DWARF expression format. */
     public record GenericOperation(int opcode, long operand1,
             long operand2) implements Operation {
         public GenericOperation {

@@ -76,7 +76,7 @@ public class VerifyContextBoundaries extends GhidraScript {
             "cancellationPoints", probe.checks, "diagnostics", snapshot.diagnostics()));
     }
 
-    private void export(Function function, Path output, Path consumer, Path producer) throws Exception {
+    private void export(Function function, Path output) throws Exception {
         var functions = GhidraFunctionSymbols.extract(currentProgram, monitor, ignored -> {}, 0).stream()
             .filter(symbol -> symbol.name().equals(function.getName())).toList();
         require(functions.size() == 1, "selected function missing");
@@ -100,7 +100,7 @@ public class VerifyContextBoundaries extends GhidraScript {
 
     @Override protected void run() throws Exception {
         String[] args = getScriptArgs();
-        require(args.length == 4, "target output-directory consumer producer");
+        require(args.length == 2, "target output-directory");
         boolean arm = args[0].equals("arm32");
         Path output = Path.of(args[1]); Files.createDirectories(output);
         var function = getGlobalFunctions(arm ? "recovered_mixed_body" : "delay_context").getFirst();
@@ -118,7 +118,7 @@ public class VerifyContextBoundaries extends GhidraScript {
                     observations.put("mode-" + offset, observe(function, offset, GhidraInstructionContext.Limits.DEFAULT, true, null));
                 }
                 require(!body.contains(entry.add(4)), "ARM literal gap control missing");
-                export(function, output.resolve("full.dbg"), Path.of(args[2]), Path.of(args[3]));
+                export(function, output.resolve("full.dbg"));
             }
             else {
                 var branch = getInstructionAt(entry);
@@ -132,15 +132,15 @@ public class VerifyContextBoundaries extends GhidraScript {
                     "DELAY_SLOT_BYTES_NOT_OBSERVED"));
                 observations.put("instructions", observe(function, 0, new GhidraInstructionContext.Limits(1, 64, 64, 64), false,
                     "DELAY_SLOT_BYTES_NOT_OBSERVED"));
-                export(function, output.resolve("full.dbg"), Path.of(args[2]), Path.of(args[3]));
+                export(function, output.resolve("full.dbg"));
                 var split = new AddressSet(body); split.delete(slot.getMinAddress(), slot.getMaxAddress()); function.setBody(split);
                 observations.put("gap", observe(function, 0, GhidraInstructionContext.Limits.DEFAULT, false,
                     "DELAY_SLOT_OUTSIDE_SELECTED_BODY_RANGE"));
-                export(function, output.resolve("gap.dbg"), Path.of(args[2]), Path.of(args[3]));
+                export(function, output.resolve("gap.dbg"));
                 var partial = new AddressSet(body); partial.delete(entry.add(6), entry.add(7)); function.setBody(partial);
                 observations.put("partial", observe(function, 0, GhidraInstructionContext.Limits.DEFAULT, false,
                     "INCOMPLETE_DELAY_SLOT_CONTEXT"));
-                export(function, output.resolve("partial.dbg"), Path.of(args[2]), Path.of(args[3]));
+                export(function, output.resolve("partial.dbg"));
             }
         }
         finally { function.setBody(body); }

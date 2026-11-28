@@ -82,7 +82,7 @@ public final class GhidraArmBe8ProfileSmoke {
         }
         catch (IllegalStateException expected) {
             require(!accepted, "matching language rejected: " + id);
-            require(expected.getMessage().contains("before extraction and native production"),
+            require(expected.getMessage().contains("before extraction and DWARF production"),
                 "preflight failure boundary");
             require(expected.getMessage().contains("language=" + id), "diagnostic language identity");
             if (id.contains(":BE:")) {

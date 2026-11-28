@@ -420,7 +420,7 @@ jobs:
               stackFirstUseSmoke \
               opaqueRegisterEffectsSmoke registerBodyCoverageSmoke outsideBodyFlowSmoke mixedParameterPrefixSmoke mipsAbiFlagsSmoke arm32CallPolicySmoke cortexM3ProfileSmoke ghidraCortexM3ProfileSmoke firmwareMemoryMapSmoke ghidraFirmwareMemoryMapSmoke ghidraMmioEvidenceSmoke firmwareInputsSmoke mipsFp32PairSmoke qualifiedFunctionNameSmoke externalFunctionInventorySmoke \
               callOriginSymbolsSmoke functionAliasSymbolsSmoke dynamicSymbolMirrorSmoke sectionlessDynamicSymbolsSmoke sectionlessUnwindSmoke mipsFunctionAliasSymbolsSmoke arm32FunctionAliasSymbolsSmoke ghidraFunctionAliasesSmoke localSymbolMergeSmoke arm32ModeSymbolsSmoke ghidraArm32FunctionModesSmoke arm32SectionModesSmoke ghidraArm32SectionModesSmoke ghidraArmBe8ProfileSmoke dynamicParameterStorageSmoke indirectParameterStorageSmoke curatedThunkSmoke functionRelationsSmoke functionRelationExtractionSmoke callingConventionPolicySmoke functionPointerCallPolicySmoke customCallStorageSmoke compilerCallPolicySmoke i386AbiSelectionSmoke aarch64AbiSelectionSmoke aarch64ParameterAllocationSmoke i386ParameterAllocationSmoke allocationDecompilerSmoke floatingTypeLayoutSmoke mipsN32ParameterAllocationSmoke delayedReturnPrefixSmoke truncatedStackDepthSmoke mipsFloatingCallPolicySmoke mipsAggregateCallPolicySmoke mipsWideCallPolicySmoke formalFunctionReturnSmoke recoveredReturnSmoke recoveredParameterSmoke dynamicCompositeOrderSmoke truncatedSpaceStoreSmoke \
-              dwarfInfoRepairSmoke dwarfInfoRepairBoundarySmoke sourceRelocationBoundarySmoke companionPublicationFailureSmoke dwarfLineTableSmoke dwarfRangeListsSmoke functionEntrySmoke \
+              dwarfCompilationUnitSmoke sourceRelocationBoundarySmoke companionPublicationFailureSmoke dwarfLineTableSmoke dwarfRangeListsSmoke functionEntrySmoke \
               dwarfAddressRangesSmoke \
               dwarfLocationListsSmoke artifactPairPublisherSmoke \
               packagedNativeLibrariesSmoke existingDebugSidecarSmoke callFrameEncoderSmoke unwindFlowSmoke ghidraUnwindInstructionsSmoke unwindAbiProfileSmoke \
@@ -886,13 +886,9 @@ jobs:
           results="$PWD/build/test-results/inheritance/$TARGET"
           python3 -B src/test/scenarios/inheritance/reference.py \
               --targets "$TARGET" --results "$results/reference"
-          LIBDWARF="$PWD/native-integration/libdwarf.so.2.3.2" \
-          LIBDWARFP="$PWD/native-integration/libdwarfp.so.2.3.2" \
               python3 -B src/test/scenarios/inheritance/produce.py \
                   --targets "$TARGET" --references "$results/reference" \
                   --classpath build/inheritance-classpath.txt --results "$results/producer"
-          LIBDWARF="$PWD/native-integration/libdwarf.so.2.3.2" \
-          LIBDWARFP="$PWD/native-integration/libdwarfp.so.2.3.2" \
               python3 -B src/test/scenarios/inheritance/names.py \
                   --targets "$TARGET" --models "$results/producer" \
                   --classpath build/inheritance-classpath.txt --results "$results/vtable-names"
@@ -911,8 +907,7 @@ jobs:
               python3 -B src/test/integration/call-site-serialization.py "$TARGET" \
                   "build/test-results/call-site-reference/$TARGET-$role" \
                   "build/test-results/call-site-serialization/$TARGET-$role" \
-                  --consumer "$PWD/native-integration/libdwarf.so.2.3.2" \
-                  --producer "$PWD/native-integration/libdwarfp.so.2.3.2" --dwarfdump "$DWARFDUMP"
+                  --dwarfdump "$DWARFDUMP"
               python3 src/test/integration/call-site-evidence.py \
                   "build/test-results/call-site-reference/$TARGET-$role" \
                   "build/test-results/call-site-capture/$TARGET-$role" --ghidra "$GHIDRA_INSTALL_DIR"
@@ -920,16 +915,14 @@ jobs:
                   "build/test-results/call-site-reference/$TARGET-$role" \
                   "build/test-results/call-site-capture/$TARGET-$role" --ghidra "$GHIDRA_INSTALL_DIR" \
                   --reuse-project --report-name forge-plan --bind-parameters \
-                  --consumer "$PWD/native-integration/libdwarf.so.2.3.2" \
-                  --producer "$PWD/native-integration/libdwarfp.so.2.3.2" --dwarfdump "$DWARFDUMP"
+                  --dwarfdump "$DWARFDUMP"
               runtime_report=forge-plan
               if [[ "$TARGET" == x86_64 ]]; then
                   python3 -B src/test/integration/call-site-evidence.py \
                       "build/test-results/call-site-reference/$TARGET-$role" \
                       "build/test-results/call-site-capture/$TARGET-$role" --ghidra "$GHIDRA_INSTALL_DIR" \
                       --reuse-project --report-name switch-plan --bind-parameters --correct-driver-body \
-                      --consumer "$PWD/native-integration/libdwarf.so.2.3.2" \
-                      --producer "$PWD/native-integration/libdwarfp.so.2.3.2" --dwarfdump "$DWARFDUMP"
+                      --dwarfdump "$DWARFDUMP"
                   runtime_report=switch-plan
               fi
               python3 -B src/test/integration/call-site-recovered.py \
@@ -961,8 +954,6 @@ jobs:
                   python3 -B src/test/integration/location-width-producer.py \
                       --target "$TARGET" --role "$role" --mode "$mode" \
                       --results "$PWD/build/test-results/location-width-producer/$TARGET/$role/$mode" \
-                      --consumer "$PWD/native-integration/libdwarf.so.2.3.2" \
-                      --producer "$PWD/native-integration/libdwarfp.so.2.3.2" \
                       --jar "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
                       --ghidra "$GHIDRA_INSTALL_DIR" --java-home "$JAVA_HOME" --dwarfdump "$DWARFDUMP"
               done
@@ -979,9 +970,6 @@ jobs:
         run: |
           python3 -B src/test/integration/producer-failures.py \
               --output "$PWD/build/test-results/producer-failures" \
-              --source-archive "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/third_party/libdwarf/source/libdwarf-2.3.2.tar.xz" \
-              --consumer "$PWD/native-integration/libdwarf.so.2.3.2" \
-              --producer "$PWD/native-integration/libdwarfp.so.2.3.2" \
               --jar "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
               --test-classes "$PWD/build/classes/java/test" --ghidra "$GHIDRA_INSTALL_DIR" \
               --java "$JAVA_HOME/bin/java" --dwarfdump "$DWARFDUMP"
@@ -991,8 +979,6 @@ jobs:
         run: |
           python3 -B src/test/integration/qualified-type-producer.py \
               --results "$PWD/build/test-results/qualified-type-producer" \
-              --consumer "$PWD/native-integration/libdwarf.so.2.3.2" \
-              --producer "$PWD/native-integration/libdwarfp.so.2.3.2" \
               --jar "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
               --ghidra "$GHIDRA_INSTALL_DIR" --java-home "$JAVA_HOME" --dwarfdump "$DWARFDUMP"
           python3 -B src/test/coverage/qualified-type-mutations.py \
@@ -1005,8 +991,6 @@ jobs:
         run: |
           python3 -B src/test/integration/callable-type-producer.py \
               --results "$PWD/build/test-results/callable-type-producer" \
-              --consumer "$PWD/native-integration/libdwarf.so.2.3.2" \
-              --producer "$PWD/native-integration/libdwarfp.so.2.3.2" \
               --jar "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
               --ghidra "$GHIDRA_INSTALL_DIR" --java-home "$JAVA_HOME" --dwarfdump "$DWARFDUMP"
           python3 -B src/test/coverage/callable-type-mutations.py \
@@ -1014,7 +998,7 @@ jobs:
               --output "$PWD/build/test-results/callable-type-mutations" \
               --java-home "$JAVA_HOME" --ghidra "$GHIDRA_INSTALL_DIR"
 
-      - name: "[target-031] Producer cleanup and buffer-bound mutation controls"
+      - name: "[target-031] Producer reference cancellation and section-bound mutation controls"
         if: contains(fromJSON(matrix.steps), 'target-031') && (matrix.target == 'x86_64')
         run: |
           python3 -B src/test/coverage/producer-failure-mutations.py \
@@ -1032,28 +1016,20 @@ jobs:
           python3 -B src/test/scenarios/inheritance/storage.py --bindings \
               --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" \
               --models "$results/producer" --results "$results/vtable-storage"
-          LIBDWARF="$PWD/native-integration/libdwarf.so.2.3.2" \
-          LIBDWARFP="$PWD/native-integration/libdwarfp.so.2.3.2" \
               python3 -B src/test/scenarios/inheritance/extract.py \
                   --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" \
                   --references "$results/reference" --models "$results/producer" \
                   --adjustment-thunks --results "$results/extraction"
-          LIBDWARF="$PWD/native-integration/libdwarf.so.2.3.2" \
-          LIBDWARFP="$PWD/native-integration/libdwarfp.so.2.3.2" \
               python3 -B src/test/scenarios/inheritance/extract.py \
                   --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" --roles pie pie-no-rtti --rebase \
                   --references "$results/reference" --models "$results/producer" \
                   --adjustment-thunks --results "$results/extraction-rebased"
           for source in extraction extraction-rebased; do
-              LIBDWARF="$PWD/native-integration/libdwarf.so.2.3.2" \
-              LIBDWARFP="$PWD/native-integration/libdwarfp.so.2.3.2" \
                   python3 -B src/test/scenarios/inheritance/failure.py \
                       --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" \
                       --extraction "$results/$source" --results "$results/$source-failure"
           done
           for variant in missing stale conflict renamed qualified duplicate retained; do
-              LIBDWARF="$PWD/native-integration/libdwarf.so.2.3.2" \
-              LIBDWARFP="$PWD/native-integration/libdwarfp.so.2.3.2" \
                   python3 -B src/test/scenarios/inheritance/extract.py \
                       --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" --rebase --variant "$variant" \
                       --references "$results/reference" --models "$results/producer" \
@@ -1133,8 +1109,6 @@ jobs:
           ./gradlew --no-daemon --offline -PtestCoverage=true prepareHeadlessCoverage
           python3 -B src/test/coverage/headless-coverage.py \
             --ghidra "$GHIDRA_INSTALL_DIR" \
-            --consumer "$PWD/native-integration/libdwarf.so.2.3.2" \
-            --producer "$PWD/native-integration/libdwarfp.so.2.3.2" \
             --agent "$PWD/build/test-coverage-tools/jacocoagent.jar" \
             --output "$PWD/build/headless-coverage" --dwarfdump "$DWARFDUMP"
           ./gradlew --no-daemon -PtestCoverage=true headlessCoverageReport
@@ -1257,15 +1231,11 @@ jobs:
             if [[ "$role" == shared ]]; then options+=(--relocated-pointers); fi
             python3 src/test/integration/compiler-unwind-export.py \
               "build/test-results/compiler-unwind-export/$TARGET/$role" --target "$TARGET" --role "$role" "${options[@]}" \
-              --ghidra "$GHIDRA_INSTALL_DIR" --dwarfdump "$DWARFDUMP" \
-              --libdwarf "$PWD/native-integration/libdwarf.so.2.3.2" \
-              --libdwarfp "$PWD/native-integration/libdwarfp.so.2.3.2"
+              --ghidra "$GHIDRA_INSTALL_DIR" --dwarfdump "$DWARFDUMP"
             python3 src/test/integration/production-unwind-export.py \
               "build/test-results/compiler-unwind-export/$TARGET/$role" \
               "build/test-results/production-unwind-export/$TARGET/$role" \
-              --ghidra "$GHIDRA_INSTALL_DIR" --dwarfdump "$DWARFDUMP" \
-              --libdwarf "$PWD/native-integration/libdwarf.so.2.3.2" \
-              --libdwarfp "$PWD/native-integration/libdwarfp.so.2.3.2"
+              --ghidra "$GHIDRA_INSTALL_DIR" --dwarfdump "$DWARFDUMP"
             python3 src/test/integration/production-unwind-companion.py \
               "build/test-results/production-unwind-export/$TARGET/$role" \
               "build/test-results/compiler-unwind-export/$TARGET/$role" \
@@ -1274,14 +1244,10 @@ jobs:
           python3 src/test/integration/production-unwind-controls.py \
             "build/test-results/compiler-unwind-export/$TARGET/shared" \
             "build/test-results/production-unwind-controls/$TARGET" \
-            --ghidra "$GHIDRA_INSTALL_DIR" --dwarfdump "$DWARFDUMP" \
-            --libdwarf "$PWD/native-integration/libdwarf.so.2.3.2" \
-            --libdwarfp "$PWD/native-integration/libdwarfp.so.2.3.2"
+            --ghidra "$GHIDRA_INSTALL_DIR" --dwarfdump "$DWARFDUMP"
           python3 src/test/integration/compiler-pointer-refusals.py \
             "build/test-results/compiler-pointer-refusals/$TARGET" --target "$TARGET" \
-            --ghidra "$GHIDRA_INSTALL_DIR" \
-            --libdwarf "$PWD/native-integration/libdwarf.so.2.3.2" \
-            --libdwarfp "$PWD/native-integration/libdwarfp.so.2.3.2"
+            --ghidra "$GHIDRA_INSTALL_DIR"
 
       - name: "[target-050] Compare LLDB caller frames with independent compiler references"
         if: contains(fromJSON(matrix.steps), 'target-050') && (matrix.target == 'x86_64' || matrix.target == 'aarch64')
@@ -1300,15 +1266,11 @@ jobs:
         run: |
           python3 src/test/integration/compiler-unwind-export.py \
             "build/test-results/compiler-frame-pointer/$TARGET" --target "$TARGET" --frame-pointer keep \
-            --ghidra "$GHIDRA_INSTALL_DIR" --dwarfdump "$DWARFDUMP" \
-            --libdwarf "$PWD/native-integration/libdwarf.so.2.3.2" \
-            --libdwarfp "$PWD/native-integration/libdwarfp.so.2.3.2"
+            --ghidra "$GHIDRA_INSTALL_DIR" --dwarfdump "$DWARFDUMP"
           python3 src/test/integration/production-unwind-export.py \
             "build/test-results/compiler-frame-pointer/$TARGET" \
             "build/test-results/production-frame-pointer/$TARGET" \
-            --ghidra "$GHIDRA_INSTALL_DIR" --dwarfdump "$DWARFDUMP" \
-            --libdwarf "$PWD/native-integration/libdwarf.so.2.3.2" \
-            --libdwarfp "$PWD/native-integration/libdwarfp.so.2.3.2"
+            --ghidra "$GHIDRA_INSTALL_DIR" --dwarfdump "$DWARFDUMP"
           python3 src/test/integration/frame-pointer-gdb.py \
             "build/test-results/compiler-frame-pointer/$TARGET" \
             "build/test-results/production-frame-pointer/$TARGET" \
@@ -1539,10 +1501,7 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew extendedSectionNumberingSmoke -PfixtureTarget="$TARGET"
-          src/test/integration/extended-sections-export.sh \
-            "$GHIDRA_INSTALL_DIR" \
-            "$PWD/native-integration/libdwarf.so.2.3.2" \
-            "$PWD/native-integration/libdwarfp.so.2.3.2" "$TARGET"
+          src/test/integration/extended-sections-export.sh "$GHIDRA_INSTALL_DIR" "$TARGET"
 
       - name: "[target-069] Unnamed sections and extended program tables through export and GDB"
         if: contains(fromJSON(matrix.steps), 'target-069')
@@ -1551,20 +1510,14 @@ jobs:
         run: |
           set -euo pipefail
           java src/test/integration/ElfLayoutFixtures.java build/fixtures "$TARGET"
-          src/test/integration/elf-layout-export.sh \
-            "$GHIDRA_INSTALL_DIR" \
-            "$PWD/native-integration/libdwarf.so.2.3.2" \
-            "$PWD/native-integration/libdwarfp.so.2.3.2" "$TARGET"
+          src/test/integration/elf-layout-export.sh "$GHIDRA_INSTALL_DIR" "$TARGET"
 
       - name: "[target-070] Large ELF bounded-memory container and real exporter"
         if: contains(fromJSON(matrix.steps), 'target-070') && (matrix.target == 'x86_64')
         run: |
           set -euo pipefail
           src/test/integration/large-elf-sidecar.sh
-          src/test/integration/large-headless-export.sh \
-            "$GHIDRA_INSTALL_DIR" \
-            "$PWD/native-integration/libdwarf.so.2.3.2" \
-            "$PWD/native-integration/libdwarfp.so.2.3.2"
+          src/test/integration/large-headless-export.sh "$GHIDRA_INSTALL_DIR"
           src/test/integration/copy-cancellation-export.sh "$GHIDRA_INSTALL_DIR"
           GHIDRA_GDB_LOADER=1 src/test/integration/copy-cancellation-export.sh "$GHIDRA_INSTALL_DIR"
 
@@ -1580,8 +1533,6 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          consumer="$PWD/native-integration/libdwarf.so.2.3.2"
-          producer="$PWD/native-integration/libdwarfp.so.2.3.2"
           mkdir -p "$PWD/build/test-results/validation-evidence"
           evidence_root=$(mktemp -d "$PWD/build/test-results/validation-evidence/$TARGET.XXXXXXXX")
           python3 src/test/integration/validation-evidence.py tools \
@@ -1711,8 +1662,7 @@ jobs:
                   test "$first" = "$second"
                   test "$first_source" = "$second_source"
                   test "$first_companion" = "$(sha256sum "$sidecar.gdb.py" | cut -d' ' -f1)"
-                  src/test/integration/controlled-decompiler-failure.sh \
-                      "$GHIDRA_INSTALL_DIR" "$consumer" "$producer"
+                  src/test/integration/controlled-decompiler-failure.sh "$GHIDRA_INSTALL_DIR"
               fi
           done
           python3 src/test/integration/validation-evidence.py index --target "$TARGET" \
@@ -1750,8 +1700,6 @@ jobs:
         run: |
           set -euo pipefail
           export FORGE_SYMBOL_RESULTS="$PWD/build/test-results/gdb-companion-rebased-export"
-          consumer="$PWD/native-integration/libdwarf.so.2.3.2"
-          producer="$PWD/native-integration/libdwarfp.so.2.3.2"
           for role in pie shared; do
               FIXTURE_ROLE="$role" src/test/integration/headless-symbol-export.sh \
                   "$GHIDRA_INSTALL_DIR" "$TARGET"
@@ -2072,10 +2020,7 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          src/test/integration/register-prefix-export.sh \
-            "$GHIDRA_INSTALL_DIR" \
-            "$PWD/native-integration/libdwarf.so.2.3.2" \
-            "$PWD/native-integration/libdwarfp.so.2.3.2" "$TARGET"
+          src/test/integration/register-prefix-export.sh "$GHIDRA_INSTALL_DIR" "$TARGET"
 
       - name: "[target-103] Opaque supervisor-call register effects remain unavailable"
         if: contains(fromJSON(matrix.steps), 'target-103') && (matrix.target == 'aarch64')
@@ -2341,7 +2286,7 @@ jobs:
         run: |
           module="$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge"
           python3 src/test/scenarios/function-relationships/probe.py \
-              "$GHIDRA_INSTALL_DIR" "$JAVA_HOME" "$module/os/linux_x86_64" \
+              "$GHIDRA_INSTALL_DIR" "$JAVA_HOME" \
               "build/test-results/function-relationships/$TARGET" \
               --target "$TARGET" --jar "$module/lib/GhidraDwarfForge.jar"
 
@@ -2540,10 +2485,7 @@ jobs:
       - name: "[target-150] Nonzero load-segment file offset and explicit rebase"
         if: contains(fromJSON(matrix.steps), 'target-150') && (matrix.target == 'x86_64')
         run: |
-          src/test/integration/nonzero-load-offset-export.sh \
-            "$GHIDRA_INSTALL_DIR" \
-            "$PWD/native-integration/libdwarf.so.2.3.2" \
-            "$PWD/native-integration/libdwarfp.so.2.3.2"
+          src/test/integration/nonzero-load-offset-export.sh "$GHIDRA_INSTALL_DIR"
 
       - name: "[target-151] BE8 scalar data and instruction encoding"
         if: contains(fromJSON(matrix.steps), 'target-151') && (matrix.target == 'arm32')
@@ -2595,16 +2537,12 @@ jobs:
       - name: "[target-156] Actual emission evidence matches raw DWARF and debugger behavior"
         if: contains(fromJSON(matrix.steps), 'target-156') && (matrix.target == 'x86_64')
         run: |
-          python3 src/test/integration/emission-evidence.py "$GHIDRA_INSTALL_DIR" \
-              "$PWD/native-integration/libdwarf.so.2.3.2" \
-              "$PWD/native-integration/libdwarfp.so.2.3.2"
+          python3 src/test/integration/emission-evidence.py "$GHIDRA_INSTALL_DIR"
 
       - name: "[target-157] Annotation composition preserves executable lines and debugger lookup"
         if: contains(fromJSON(matrix.steps), 'target-157') && (matrix.target == 'x86_64')
         run: |
-          python3 src/test/integration/emission-evidence.py "$GHIDRA_INSTALL_DIR" \
-              "$PWD/native-integration/libdwarf.so.2.3.2" \
-              "$PWD/native-integration/libdwarfp.so.2.3.2" --annotations
+          python3 src/test/integration/emission-evidence.py "$GHIDRA_INSTALL_DIR" --annotations
 
       - name: "[target-158] Bounded instruction context and native diagnostic source composition"
         if: contains(fromJSON(matrix.steps), 'target-158')
@@ -2621,8 +2559,7 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           python3 src/test/integration/annotation-inventory-pipeline.py "$GHIDRA_INSTALL_DIR" "$TARGET" \
-              --consumer "$PWD/native-integration/libdwarf.so.2.3.2" \
-              --producer "$PWD/native-integration/libdwarfp.so.2.3.2"
+              --export
 
       - name: "[target-160] Instruction context preserves ARM modes and delay-slot body boundaries"
         if: contains(fromJSON(matrix.steps), 'target-160') && (matrix.target == 'arm32' || matrix.target == 'mips32be' || matrix.target == 'mips32le')
@@ -2632,16 +2569,12 @@ jobs:
           export FORGE_INTEGRATION_COVERAGE_AGENT="$PWD/build/test-coverage-tools/jacocoagent.jar"
           export FORGE_INTEGRATION_COVERAGE_OUTPUT="$PWD/build/integration-coverage/collections"
           python3 src/test/integration/context-boundaries.py "$TARGET" "$GHIDRA_INSTALL_DIR" \
-              "$PWD/native-integration/libdwarf.so.2.3.2" \
-              "$PWD/native-integration/libdwarfp.so.2.3.2" \
               "$PWD/build/test-results/context-boundaries/$TARGET"
 
       - name: "[target-161] Intrinsic instruction context and same-spelled ordinary calls"
         if: contains(fromJSON(matrix.steps), 'target-161') && (matrix.target == 'x86_64')
         run: |
           python3 src/test/integration/intrinsic-context.py "$GHIDRA_INSTALL_DIR" \
-              "$PWD/native-integration/libdwarf.so.2.3.2" \
-              "$PWD/native-integration/libdwarfp.so.2.3.2" \
               "$PWD/build/test-results/intrinsic-context"
 
       - name: "[target-162] Isolated indirect pointer producer and operand-free dereference"
@@ -2651,8 +2584,6 @@ jobs:
           mkdir -p "$results"
           src/test/integration/run-isolated-native-smoke.sh "$results" \
             ./gradlew indirectStorageSmoke \
-            -PlibdwarfPath="$PWD/native-integration/libdwarf.so.2.3.2" \
-            -PlibdwarfpPath="$PWD/native-integration/libdwarfp.so.2.3.2" \
             -PsidecarInput="$PWD/build/fixtures/aarch64/semantic.exec.stripped" \
             -PsidecarOutput="$results/indirect.dbg"
           readelf --debug-dump=info,loc "$results/indirect.dbg" >"$results/info.txt" \
@@ -2886,8 +2817,6 @@ jobs:
           mkdir -p "$results"
           src/test/integration/run-isolated-native-smoke.sh "$results" \
             ./gradlew floatingRegisterSliceSmoke \
-            -PlibdwarfPath="$PWD/native-integration/libdwarf.so.2.3.2" \
-            -PlibdwarfpPath="$PWD/native-integration/libdwarfp.so.2.3.2" \
             -PsidecarInput="$PWD/build/fixtures/arm32/semantic.exec.stripped" \
             -PsidecarOutput="$results/slice.dbg"
           readelf --debug-dump=info "$results/slice.dbg" >"$results/info.txt" \
@@ -2916,10 +2845,7 @@ jobs:
           export FORGE_SOURCE_RELOCATION_JAR="$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar"
           export FORGE_DERIVED_TEST_CLASSES="$PWD/build/classes/java/test"
           for compression in none zlib; do
-              GHIDRA_DEBUG_COMPRESSION="$compression" src/test/integration/floating-registers-export.sh \
-                "$GHIDRA_INSTALL_DIR" \
-                "$PWD/native-integration/libdwarf.so.2.3.2" \
-                "$PWD/native-integration/libdwarfp.so.2.3.2" "$TARGET" \
+              GHIDRA_DEBUG_COMPRESSION="$compression" src/test/integration/floating-registers-export.sh "$GHIDRA_INSTALL_DIR" "$TARGET" \
                 | tee "build/test-results/build-id/floating-$compression.log"
           done
           none_run=$(sed -n 's/^floating-register-results=//p' build/test-results/build-id/floating-none.log)
@@ -3001,15 +2927,9 @@ jobs:
           FORGE_FP_ABI_PROFILE: mips-fp32
         run: |
           for storage in register-alias explicit-pieces; do
-              FORGE_FP_STORAGE_FORM="$storage" src/test/integration/floating-registers-export.sh \
-                  "$GHIDRA_INSTALL_DIR" \
-                  "$PWD/native-integration/libdwarf.so.2.3.2" \
-                  "$PWD/native-integration/libdwarfp.so.2.3.2" "$TARGET"
+              FORGE_FP_STORAGE_FORM="$storage" src/test/integration/floating-registers-export.sh "$GHIDRA_INSTALL_DIR" "$TARGET"
           done
-          FORGE_FP_ELF_LAYOUT=sectionless src/test/integration/floating-registers-export.sh \
-              "$GHIDRA_INSTALL_DIR" \
-              "$PWD/native-integration/libdwarf.so.2.3.2" \
-              "$PWD/native-integration/libdwarfp.so.2.3.2" "$TARGET"
+          FORGE_FP_ELF_LAYOUT=sectionless src/test/integration/floating-registers-export.sh "$GHIDRA_INSTALL_DIR" "$TARGET"
 
       - name: "[target-180] Function entry producer and validators"
         if: contains(fromJSON(matrix.steps), 'target-180')
@@ -3020,8 +2940,6 @@ jobs:
           mkdir -p "$results"
           src/test/integration/run-isolated-native-smoke.sh "$results" \
             ./gradlew functionEntrySmoke \
-            -PlibdwarfPath="$PWD/native-integration/libdwarf.so.2.3.2" \
-            -PlibdwarfpPath="$PWD/native-integration/libdwarfp.so.2.3.2" \
             -PsidecarInput="$PWD/build/fixtures/$TARGET/semantic.exec.stripped" \
             -PsidecarOutput="$results/entry.dbg"
           readelf --debug-dump=info "$results/entry.dbg" >"$results/info.txt" \
@@ -3036,28 +2954,19 @@ jobs:
       - name: "[target-181] True function entry below-entry body ranges and rebases"
         if: contains(fromJSON(matrix.steps), 'target-181') && (matrix.target == 'x86_64')
         run: |
-          src/test/integration/function-entry-export.sh \
-            "$GHIDRA_INSTALL_DIR" \
-            "$PWD/native-integration/libdwarf.so.2.3.2" \
-            "$PWD/native-integration/libdwarfp.so.2.3.2"
+          src/test/integration/function-entry-export.sh "$GHIDRA_INSTALL_DIR"
 
       - name: "[target-182] Analyst aliases retain discontiguous and below-entry function bodies"
         if: contains(fromJSON(matrix.steps), 'target-182') && (matrix.target == 'x86_64')
         env:
           FORGE_ENTRY_ALIASES: 1
         run: |
-          src/test/integration/function-entry-export.sh \
-            "$GHIDRA_INSTALL_DIR" \
-            "$PWD/native-integration/libdwarf.so.2.3.2" \
-            "$PWD/native-integration/libdwarfp.so.2.3.2"
+          src/test/integration/function-entry-export.sh "$GHIDRA_INSTALL_DIR"
 
       - name: "[target-183] Existing compiler DWARF replacement"
         if: contains(fromJSON(matrix.steps), 'target-183') && (matrix.target == 'x86_64')
         run: |
-          src/test/integration/existing-debug-export.sh \
-            "$GHIDRA_INSTALL_DIR" \
-            "$PWD/native-integration/libdwarf.so.2.3.2" \
-            "$PWD/native-integration/libdwarfp.so.2.3.2"
+          src/test/integration/existing-debug-export.sh "$GHIDRA_INSTALL_DIR"
 
       - name: "[target-184] Opt-in compressed DWARF equivalence, determinism and GDB"
         if: contains(fromJSON(matrix.steps), 'target-184')
@@ -3158,18 +3067,12 @@ jobs:
       - name: "[target-191] Rebased Ghidra project normalization"
         if: contains(fromJSON(matrix.steps), 'target-191') && (matrix.target == 'x86_64')
         run: |
-          src/test/integration/rebased-program-export.sh \
-            "$GHIDRA_INSTALL_DIR" \
-            "$PWD/native-integration/libdwarf.so.2.3.2" \
-            "$PWD/native-integration/libdwarfp.so.2.3.2"
+          src/test/integration/rebased-program-export.sh "$GHIDRA_INSTALL_DIR"
 
       - name: "[target-192] Default and stale executable path policy"
         if: contains(fromJSON(matrix.steps), 'target-192') && (matrix.target == 'x86_64')
         run: |
-          src/test/integration/output-path-policy.sh \
-            "$GHIDRA_INSTALL_DIR" \
-            "$PWD/native-integration/libdwarf.so.2.3.2" \
-            "$PWD/native-integration/libdwarfp.so.2.3.2"
+          src/test/integration/output-path-policy.sh "$GHIDRA_INSTALL_DIR"
 
       - name: "[target-193] Actual filesystem traversal through saved-program export and source lookup"
         if: contains(fromJSON(matrix.steps), 'target-193') && (matrix.target == 'x86_64')
@@ -3850,7 +3753,7 @@ jobs:
             Tee-Object -FilePath "$resultDirectory\headless-wrapper.log"
           if ($LASTEXITCODE -ne 0) { throw "PowerShell wrapper checks failed with exit code $LASTEXITCODE" }
           & .\gradlew.bat formatterPlanSmoke exportPhaseSmoke dwarfTargetSmoke variableStorageSmoke addressNormalizerSmoke outputPathPolicySmoke companionArtifactPublisherSmoke strictDwarfReportSmoke attachmentProtocolSmoke attachmentInvocationSmoke attachmentHelperSmoke attachmentGuiProcessSmoke attachmentPreparationSmoke attachmentRecoveryInvocationSmoke exportReportSmoke `
-            dwarfInfoRepairSmoke dwarfInfoRepairBoundarySmoke sourceRelocationBoundarySmoke `
+            dwarfCompilationUnitSmoke sourceRelocationBoundarySmoke `
             syntheticSourceSmoke sourcePartitionSmoke sourceBundleSmoke sourceBundleStoreSmoke sourceBundleFilesSmoke buildIdRecordsSmoke buildIdHelperSmoke annotationTextSmoke annotatedSourceSmoke artifactPairPublisherSmoke ghidraTargetAgreementSmoke `
             opaqueRegisterEffectsSmoke registerBodyCoverageSmoke outsideBodyFlowSmoke mixedParameterPrefixSmoke mipsAbiFlagsSmoke arm32CallPolicySmoke cortexM3ProfileSmoke ghidraCortexM3ProfileSmoke firmwareMemoryMapSmoke ghidraFirmwareMemoryMapSmoke ghidraMmioEvidenceSmoke firmwareInputsSmoke mipsFp32PairSmoke qualifiedFunctionNameSmoke externalFunctionInventorySmoke dwarfAddressRangesSmoke `
             callOriginSymbolsSmoke functionAliasSymbolsSmoke dynamicSymbolMirrorSmoke sectionlessDynamicSymbolsSmoke sectionlessUnwindSmoke mipsFunctionAliasSymbolsSmoke arm32FunctionAliasSymbolsSmoke ghidraFunctionAliasesSmoke localSymbolMergeSmoke arm32ModeSymbolsSmoke ghidraArm32FunctionModesSmoke arm32SectionModesSmoke ghidraArm32SectionModesSmoke ghidraArmBe8ProfileSmoke dynamicParameterStorageSmoke indirectParameterStorageSmoke curatedThunkSmoke functionRelationsSmoke functionRelationExtractionSmoke callingConventionPolicySmoke functionPointerCallPolicySmoke customCallStorageSmoke compilerCallPolicySmoke i386AbiSelectionSmoke aarch64AbiSelectionSmoke aarch64ParameterAllocationSmoke i386ParameterAllocationSmoke allocationDecompilerSmoke floatingTypeLayoutSmoke mipsN32ParameterAllocationSmoke delayedReturnPrefixSmoke truncatedStackDepthSmoke mipsFloatingCallPolicySmoke mipsAggregateCallPolicySmoke mipsWideCallPolicySmoke formalFunctionReturnSmoke recoveredReturnSmoke recoveredParameterSmoke dynamicCompositeOrderSmoke truncatedSpaceStoreSmoke `

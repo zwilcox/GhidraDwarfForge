@@ -24,7 +24,7 @@ def main():
     parser.add_argument('--work', required=True, type=Path)
     parser.add_argument('--artifacts', type=Path)
     parser.add_argument('--java', type=Path)
-    parser.add_argument('--dwarfdump', default=os.environ.get('DWARFDUMP', 'dwarfdump'))
+    parser.add_argument('--dwarfdump', default=os.environ.get('DWARFDUMP', 'forge-dwarf-check'))
     args = parser.parse_args()
     work = args.work.resolve(); work.mkdir(parents=True, exist_ok=False)
     artifacts = args.artifacts.resolve() if args.artifacts else work / 'artifacts'

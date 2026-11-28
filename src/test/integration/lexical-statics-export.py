@@ -92,8 +92,7 @@ def main():
         repository / 'src/test/java/ghidradwarfforge/nativeapi/StaticScopeSmoke.java'])
     native = module.parent.parent / 'os/linux_x86_64'
     run('isolated-producer', ['java', '--enable-native-access=ALL-UNNAMED', '-cp', classpath,
-        'ghidradwarfforge.nativeapi.StaticScopeSmoke', native / 'libdwarf.so.2.3.2', native / 'libdwarfp.so.2.3.2',
-        stripped, case / 'isolated.dbg', case / 'labels.json', case / 'compiler-objects.json'])
+        'ghidradwarfforge.nativeapi.StaticScopeSmoke', stripped, case / 'isolated.dbg', case / 'labels.json', case / 'compiler-objects.json'])
     run('isolated-llvm', ['llvm-dwarfdump', '--verify', case / 'isolated.dbg'])
     run('isolated-strict', ['python3', harness / 'check-dwarfdump.py', case / 'isolated.dbg', case / 'isolated-dwarfdump.log', '--original', stripped])
     run('isolated-gdb', ['bash', harness / 'lexical-statics-gdb.sh', case, target, 'isolated', case / 'isolated.dbg'])

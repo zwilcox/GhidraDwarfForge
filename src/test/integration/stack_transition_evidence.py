@@ -61,7 +61,7 @@ def finish_measurement(measured, case, repository, module, before, after, projec
         if Path(name).is_relative_to(repository) and Path(name).relative_to(repository).parts[0] in ('src', 'ghidra_scripts')}
     assert digest(module / 'ghidra_scripts/GhidraDwarfForge.java') == digest(repository / 'ghidra_scripts/GhidraDwarfForge.java')
     evidence = {**result, 'status': 'PASS_STACK_TRANSITION_MEASUREMENT',
-        'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'], 'harnessSha256': harness,
+        'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'], 'harnessSha256': harness,
         'protectedBefore': before, 'protectedAfter': after, 'projectBefore': project_before, 'projectAfter': project_after,
         'modelHashes': model_hashes, 'reports': reports, 'functions': functions, 'locations': locations,
         'strict': strict, 'runtime': runtime, 'historicalComparisonMeasured': False}

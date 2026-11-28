@@ -11,7 +11,7 @@ import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 /** Isolated producer process: no Ghidra API or native decompiler on its classpath. */
 public final class EquateConstantsSmoke {
     public static void main(String[] args) throws Exception {
-        var observations = JsonParser.parseString(Files.readString(Path.of(args[4]))).getAsJsonObject();
+        var observations = JsonParser.parseString(Files.readString(Path.of(args[2]))).getAsJsonObject();
         var constants = new ArrayList<SyntheticConstant>();
         for (var entry : observations.getAsJsonArray("constants")) {
             for (var row : entry.getAsJsonObject().getAsJsonArray("constants")) {
@@ -28,7 +28,7 @@ public final class EquateConstantsSmoke {
             constants.add(new SyntheticConstant("width_unsigned_" + bits, bits, false, -1L >>> (64 - bits)));
         }
         constants.add(new SyntheticConstant("forge_equate_type_u64", 64, false, 99));
-        var functions = List.of(new FunctionSymbol("annotation_probe", Long.parseLong(args[5]), Long.parseLong(args[6])));
+        var functions = List.of(new FunctionSymbol("annotation_probe", Long.parseLong(args[3]), Long.parseLong(args[4])));
         var result = new MinimalDwarfSidecarExporter().export(Path.of(args[0]), Path.of(args[1]), functions, null, null, "equates.c", () -> false,
             List.of(), List.of(), List.of(), List.of(), constants, System.err::println);
         if (result.functionCount() != 1) throw new AssertionError("constant changed function count");

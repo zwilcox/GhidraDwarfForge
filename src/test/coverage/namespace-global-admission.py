@@ -77,14 +77,12 @@ def oracle(record, evidence):
         logs = artifact.get('coldLogSha256')
         require(isinstance(logs, list) and len(logs) == len(artifact['coldQueries'])
             and all(hash_value(value) for value in logs), 'namespace cold debugger logs are incomplete')
-    harnesses, native, protected = (evidence.get(name) for name in ('harnessSha256', 'nativeSha256', 'protected'))
+    harnesses, protected = (evidence.get(name) for name in ('harnessSha256', 'protected'))
     require(isinstance(harnesses, dict) and set(harnesses) == SOURCES
         and all(hash_value(value) for value in harnesses.values()), 'namespace source inventory differs')
-    require(isinstance(native, dict) and set(native) == {'consumer', 'producer'}
-        and all(hash_value(value) for value in native.values()), 'namespace native inventory differs')
     require(isinstance(protected, dict) and protected
         and all(isinstance(name, str) and name and hash_value(value) for name, value in protected.items())
-        and {evidence['jarSha256'], *native.values(), *harnesses.values()} <= set(protected.values()),
+        and {evidence['jarSha256'], *harnesses.values()} <= set(protected.values()),
         'namespace protected inputs differ')
     return evidence['target']
 

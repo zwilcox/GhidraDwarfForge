@@ -23,8 +23,6 @@ def main():
     parser.add_argument('output_parent', type=Path)
     parser.add_argument('--classpath', required=True)
     parser.add_argument('--java', required=True)
-    parser.add_argument('--consumer', type=Path, required=True)
-    parser.add_argument('--producer', type=Path, required=True)
     parser.add_argument('--dwarfdump', required=True)
     args = parser.parse_args()
     root = Path(tempfile.mkdtemp(prefix='equate-constants-', dir=args.output_parent)).resolve()
@@ -37,7 +35,7 @@ def main():
     fixture = args.fixture.resolve(strict=True)
     original = fixture / 'stripped'
     observations = args.observations.resolve(strict=True)
-    protected = {str(p): digest(p) for p in [original, observations, args.consumer, args.producer]}
+    protected = {str(p): digest(p) for p in [original, observations]}
     commands = []
 
     def run(label, command):
@@ -57,7 +55,7 @@ def main():
     (root / 'equates.c').write_text('/* Synthetic equate lookup; no executable source rows. */\n')
     for generation in ('one', 'two'):
         run(generation, [args.java, '-cp', args.classpath, 'ghidradwarfforge.nativeapi.EquateConstantsSmoke',
-            original, root / (generation + '.dbg'), args.consumer, args.producer, observations,
+            original, root / (generation + '.dbg'), observations,
             labels['address'], labels['bytes']])
     sidecar = root / 'one.dbg'
     assert sidecar.read_bytes() == (root / 'two.dbg').read_bytes()

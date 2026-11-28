@@ -25,7 +25,7 @@ def snapshot(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('target', choices=['arm32', 'mips32be', 'mips32le'])
-    for name in ('ghidra', 'consumer', 'producer', 'results'):
+    for name in ('ghidra', 'results'):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     harness = Path(__file__).resolve().parent
@@ -45,7 +45,7 @@ def main():
         ('fixtures/' + ('arm-mixed-body-driver.c' if arm else stem + '.c'))]
     protected = {str(p.resolve()): digest(p) for p in [*sources, helper, prepare, Path(__file__),
         harness / 'context-boundaries-gdb.sh', harness / 'context-boundaries-gdb.py',
-        module / 'lib/GhidraDwarfForge.jar', args.consumer, args.producer]}
+        module / 'lib/GhidraDwarfForge.jar']}
     commands = []
 
     def run(label, command):
@@ -74,7 +74,7 @@ def main():
     states = [snapshot(project)]; generations = []
     for phase in ('first', 'second'):
         log = run(phase, common + ['-process', 'original', '-readOnly', '-noanalysis', '-postScript', helper.name,
-            args.target, root, args.consumer, args.producer])
+            args.target, root])
         assert 'context-boundaries=PASS' in log and 'ERROR REPORT SCRIPT ERROR' not in log
         generations.append({p.name: digest(p) for p in root.iterdir() if p.name.endswith(('.dbg', '.dbg.c')) or p.name == 'observations.json'})
         states.append(snapshot(project))

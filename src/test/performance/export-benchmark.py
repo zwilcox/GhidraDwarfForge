@@ -122,8 +122,8 @@ def validate(binary, sidecar, directory, count):
             ("elf-sections", ["readelf", "-SW", sidecar]),
             ("elf-notes", ["readelf", "-n", sidecar]),
             ("llvm", ["llvm-dwarfdump", "--verify", sidecar]),
-            ("libdwarf", [sys.executable, strict_helper, sidecar,
-                          directory / "libdwarf-checks.log", "--original", binary]),
+            ("strict", [sys.executable, strict_helper, sidecar,
+                          directory / "strict-checks.log", "--original", binary]),
             *[(f"dwarf-{kind}", ["readelf", f"--debug-dump={kind}", sidecar])
               for kind in ("info", "abbrev", "aranges", "decodedline", "Ranges", "loc")]]:
         output = directory / f"{name}.log"

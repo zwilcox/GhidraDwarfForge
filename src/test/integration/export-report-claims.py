@@ -32,6 +32,21 @@ CARDINALITIES = {
 }
 
 
+def terminal_report(base, status):
+    terminal = copy.deepcopy(base)
+    terminal.update(status=status, target=None, artifacts=None, counts=None,
+                    failure={"type": "fixture", "message": "fixture"})
+    if terminal["schemaVersion"] < 3:
+        terminal["native"] = {"libdwarfVersion": None}
+    else:
+        terminal["producer"] = None
+    if terminal["schemaVersion"] in (2, 4):
+        terminal["coverage"] = None
+    for key in ("sections", *CARDINALITIES.values()):
+        terminal[key] = []
+    return terminal
+
+
 def require(condition, message):
     if not condition:
         raise AssertionError(message)
@@ -432,17 +447,7 @@ def main():
         mutate(changed)
         negatives[name] = encoded(changed)
     for status in ("CANCELLED", "FATAL"):
-        terminal = copy.deepcopy(base)
-        terminal.update(status=status, target=None, artifacts=None, counts=None,
-                        failure={"type": "fixture", "message": "fixture"})
-        if terminal["schemaVersion"] < 3:
-            terminal["native"] = {"libdwarfVersion": None}
-        else:
-            terminal["producer"] = None
-        if terminal["schemaVersion"] in (2, 4):
-            terminal["coverage"] = None
-        for key in ("sections", *CARDINALITIES.values()):
-            terminal[key] = []
+        terminal = terminal_report(base, status)
         negatives[status.lower() + "-no-claims"] = encoded(terminal)
         terminal["failure"] = None
         negatives[status.lower() + "-malformed-terminal"] = encoded(terminal)

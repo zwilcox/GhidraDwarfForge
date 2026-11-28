@@ -63,8 +63,6 @@ def main():
     parser.add_argument("target", choices=("x86_64", "aarch64"))
     parser.add_argument("reference", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--consumer", type=Path, required=True)
-    parser.add_argument("--producer", type=Path, required=True)
     parser.add_argument("--dwarfdump", type=Path, required=True)
     args = parser.parse_args()
     work = args.output.resolve()
@@ -78,7 +76,7 @@ def main():
     java = ["java", "--enable-native-access=ALL-UNNAMED",
             "-Djava.io.tmpdir=" + tempfile.gettempdir(), "-Djna.tmpdir=" + tempfile.gettempdir(),
             "-cp", classpath, "ghidradwarfforge.nativeapi.CallSiteSerializationProbe",
-            args.consumer.resolve(), args.producer.resolve(), binary]
+            binary]
     rows = []
     for variant in ("complete", "partial", "tails", "failed", "empty", "no-values", "cancel"):
         directory = work / variant

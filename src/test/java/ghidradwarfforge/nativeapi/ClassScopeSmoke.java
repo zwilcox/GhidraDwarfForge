@@ -17,9 +17,9 @@ import ghidradwarfforge.types.TypeGraph.*;
 /** Isolated producer: class declarations, exact specifications and independent names. */
 public final class ClassScopeSmoke {
     public static void main(String[] args) throws Exception {
-        if (args.length != 0 && args.length != 6) throw new IllegalArgumentException("consumer producer input output entry size");
-        long entry = args.length == 0 ? 0x401106 : Long.decode(args[4]);
-        long size = args.length == 0 ? 0x4f : Long.decode(args[5]);
+        if (args.length != 0 && args.length != 4) throw new IllegalArgumentException("input output entry size");
+        long entry = args.length == 0 ? 0x401106 : Long.decode(args[2]);
+        long size = args.length == 0 ? 0x4f : Long.decode(args[3]);
         long half = size / 2;
         var integer = new TypeRef("int");
         var object = new TypeRef("object");
@@ -63,8 +63,8 @@ public final class ClassScopeSmoke {
             System.out.println("class-scope-fixture-model=PASS");
             return;
         }
-        Path input = Path.of(args[2]);
-        Path output = Path.of(args[3]);
+        Path input = Path.of(args[0]);
+        Path output = Path.of(args[1]);
         byte[] original = Files.readAllBytes(input);
         var exporter = new MinimalDwarfSidecarExporter();
         byte[] first = null;
@@ -76,13 +76,13 @@ public final class ClassScopeSmoke {
         }
         var failure = SyntheticSourceFile.build("fixture", "fixture", List.of(
             new SyntheticSourceFile.FunctionText(method, entry, null, "controlled failure")));
-        exporter.export(input, Path.of(args[3] + ".failed"), functions, failure, model);
+        exporter.export(input, Path.of(args[1] + ".failed"), functions, failure, model);
         var extendedTypes = new java.util.ArrayList<TypeGraph.TypeNode>(graph.nodes());
         extendedTypes.add(new AggregateType("unrelated", "Counter", 8, AggregateKind.STRUCTURE,
             List.of(new Member("first", integer, 0), new Member("second", integer, 4))));
         var collision = new ProgramTypeModel(new TypeGraph(extendedTypes), signatures, List.of(),
             new VariableStorageModel(List.of()), List.of(), declarations, List.of(), classes);
-        exporter.export(input, Path.of(args[3] + ".collision"), functions, null, collision);
+        exporter.export(input, Path.of(args[1] + ".collision"), functions, null, collision);
         extendedTypes.set(extendedTypes.size() - 1, new AggregateType("unrelated", "OtherLayout", 8,
             AggregateKind.STRUCTURE, List.of(new Member("first", integer, 0), new Member("second", integer, 4))));
         var extendedScopes = new java.util.ArrayList<ClassScopeModel.Scope>(classes.scopes());
@@ -93,12 +93,12 @@ public final class ClassScopeSmoke {
         var ambiguous = new ProgramTypeModel(new TypeGraph(extendedTypes), signatures, List.of(),
             new VariableStorageModel(List.of()), List.of(), declarations, List.of(),
             new ClassScopeModel(extendedScopes, extendedBindings, classes.methods()));
-        exporter.export(input, Path.of(args[3] + ".ambiguous"), functions, null, ambiguous);
+        exporter.export(input, Path.of(args[1] + ".ambiguous"), functions, null, ambiguous);
         extendedTypes.set(extendedTypes.size() - 1, new AggregateType("unrelated", "outer::Counter::Nested", 8,
             AggregateKind.STRUCTURE, List.of(new Member("first", integer, 0), new Member("second", integer, 4))));
         var unboundCollision = new ProgramTypeModel(new TypeGraph(extendedTypes), signatures, List.of(),
             new VariableStorageModel(List.of()), List.of(), declarations, List.of(), classes);
-        exporter.export(input, Path.of(args[3] + ".unbound-collision"), functions, null, unboundCollision);
+        exporter.export(input, Path.of(args[1] + ".unbound-collision"), functions, null, unboundCollision);
         if (!Arrays.equals(original, Files.readAllBytes(input))) throw new AssertionError("input modified");
         System.out.println("class-scope-native=PASS");
     }

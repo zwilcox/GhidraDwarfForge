@@ -144,7 +144,7 @@ def main():
     save(root / 'result.json', {'status': 'PASS_FUNCTION_ENTRY_MEASUREMENT', 'aliases': aliases,
         'target': 'x86_64', 'cases': cases, 'protected': protected, 'oracleLogSha256': digest(log),
         'productionJarSha256': digest(coverage.jar), 'resultDirectory': str(work),
-        'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'],
+        'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'],
         'scope': 'Six actual headless exports, original preservation, deterministic reruns, '
             'true-entry breakpoints, backward bodies, discontiguous ranges, gaps, values and stepping.'})
     coverage.finish(root / 'result.json')

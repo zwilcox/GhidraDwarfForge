@@ -46,9 +46,6 @@ def oracle(record, evidence):
             'MMIO harness provenance differs')
     require([v for k, v in before.items() if k.endswith('/lib/GhidraDwarfForge.jar')]
         == [record.get('productionJarSha256')], 'MMIO measured JAR differs')
-    for library in ('libdwarf.so.2.3.2', 'libdwarfp.so.2.3.2'):
-        require(len([v for k, v in before.items() if k.endswith('/os/linux_x86_64/' + library)]) == 1,
-            'missing MMIO native provenance')
     project = evidence.get('projectBefore')
     require(hashes(project) and project == evidence.get('projectAfter')
         and any(name.startswith('Mmio.rep/idata/') and name.endswith('.gbf') for name in project),

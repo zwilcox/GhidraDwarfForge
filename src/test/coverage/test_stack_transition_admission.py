@@ -45,7 +45,7 @@ def fixture(target='x86_64', role='exec'):
         runs.append({'variant': variant, 'status': 'PASS', 'exitCodes': [0], 'rawSha256': '2' * 64,
             'navigation': [{'command': 'next', 'pc': 100}, {'command': 'step', 'pc': 101}], 'cases': cases})
     evidence = {'status': 'PASS_STACK_TRANSITION_MEASUREMENT', 'target': target, 'role': role,
-        'historicalComparisonMeasured': False, 'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'],
+        'historicalComparisonMeasured': False, 'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'],
         'protectedUnchanged': True, 'protectedBefore': protected, 'protectedAfter': copy.deepcopy(protected),
         'harnessSha256': {name: 'b' * 64 for name in admission.SOURCES}, 'inputSha256': 'c' * 64,
         'projectBefore': project, 'projectAfter': copy.deepcopy(project), 'projectBackupChanges': [],

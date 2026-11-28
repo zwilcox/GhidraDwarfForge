@@ -84,7 +84,7 @@ def main():
     else:
         assert len(reports) == 24 and statuses['FATAL'] == statuses['CANCELLED'] == 10
     for index, report in enumerate(reports):
-        assert report['schemaVersion'] == 2 and report['validation'] == {'status': 'NOT_RUN'}
+        assert report['schemaVersion'] == 4 and report['validation'] == {'status': 'NOT_RUN'}
         if report['status'] in ('FATAL', 'CANCELLED'):
             assert report['coverage'] is None and report['artifacts'] is None and report['failure']
         else:

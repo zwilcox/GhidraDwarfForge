@@ -92,7 +92,7 @@ public final class GhidraTargetAgreementSmoke {
                     "expected-processor=" + expectedProcessor,
                     "Ghidra processor=" + actual.processor(),
                     "pointer-bits=" + (actual.bytes() * 8), "language=" + actual.language(),
-                    "compiler=" + actual.compiler(), "before extraction and native production")) {
+                    "compiler=" + actual.compiler(), "before extraction and DWARF production")) {
                 if (!expected.getMessage().contains(text)) {
                     throw new AssertionError("missing diagnostic identity " + text, expected);
                 }

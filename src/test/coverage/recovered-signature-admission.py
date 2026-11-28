@@ -54,7 +54,7 @@ def oracle(record, evidence):
         and not record.get('launcherInvocations') and not record.get('unmeasuredForcedHalts')
         and evidence.get('historicalComparisonMeasured') is False, 'missing or mixed-version analyzer sessions')
     require(evidence.get('status') == 'PASS_RECOVERED_SIGNATURE_MEASUREMENT'
-        and evidence.get('validators') == ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer']
+        and evidence.get('validators') == ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check']
         and evidence.get('protectedUnchanged') is True, 'incomplete recovered-signature oracle')
     before, after = evidence.get('protectedBefore'), evidence.get('protectedAfter')
     harness = evidence.get('harnessSha256')

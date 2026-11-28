@@ -221,17 +221,9 @@ def add_runtime_frames(case, target, role, family, expected, dwarfdump, processo
         text = run(['readelf', '-h', '-S', '--debug-dump=frames', path], case / (name + '-gnu.log'))
         assert not re.search(r'warning:|error:', text, re.IGNORECASE)
         run(['llvm-dwarfdump', '--verify', path], case / (name + '-llvm.log'))
-        frames = run([dwarfdump, '--no-follow-debuglink', '--print-eh-frame', '--print-frame', path],
-            case / (name + '-frames.log'))
-        assert '\nfde:\n' in frames and '\ncie:\n' in frames
-        assert not re.search(r'DW_DLE_|\b(?:warning|error|fatal):', frames, re.IGNORECASE)
-        text = run([dwarfdump, '--no-follow-debuglink', '-ka', '-ki', '-kd', path], case / (name + '-strict.log'))
-        # Assembler controls have no compilation units; exported sidecars below
-        # still use the ordinary nonzero-CU strict validation contract.
-        # GNU runtime FDEs are four-byte aligned. The pinned libdwarf checker
-        # also diagnoses records not aligned to the eight-byte address size.
-        # Independently reconstruct every such notice from the actual input
-        # bytes; do not accept an arbitrary diagnostic merely because it exists.
+        assert re.search(r'\bCIE\b', text) and re.search(r'\bFDE\b', text)
+        text = run([dwarfdump, '--verify-original', path], case / (name + '-strict.log'))
+        # Compute the expected alignment notices independently from the fixture bytes.
         unused, raw = checker['elf_frame_identity'](path)
         offset, notices = 0, []
         while offset < len(raw):
@@ -243,12 +235,9 @@ def add_runtime_frames(case, target, role, family, expected, dwarfdump, processo
             assert 4 <= length < 0xfffffff0 and offset + total <= len(raw) and total % 4 == 0
             if total % 8:
                 kind = 'cie' if raw[offset + 4:offset + 8] == b'\0' * 4 else 'fde'
-                notices.append('*** DWARF CHECK: DW_DLE_DEBUG_FRAME_LENGTH_NOT_MULTIPLE '
-                    f'len=0x{length:08x}, len size=0x00000004, extn size=0x00000000, '
-                    f'totl length=0x{total:08x}, addr size=0x00000008, mod=0x{total % 8:08x} '
-                    f'must be zero in {kind}, offset 0x{offset:08x}. ***')
+                notices.append(f'frame_alignment section=.eh_frame kind={kind} offset={offset} size={total} address_size=8')
             offset += total
-        checked = checker['validate_output'](text, notices, original=True)
+        checked = checker['forge_output'](text, notices, original=True)
         checked['inputFrameNoticesConfirmedFromBytes'] = notices
         (case / (name + '-input-validation.json')).write_text(json.dumps(checked, indent=4) + '\n')
     return expected, original_range
@@ -260,8 +249,6 @@ def main():
     parser.add_argument('recovery_cases', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--dwarfdump', required=True)
-    parser.add_argument('--libdwarf', type=Path)
-    parser.add_argument('--libdwarfp', type=Path)
     parser.add_argument('--target', choices=('x86_64', 'aarch64', 'all'), default='all')
     parser.add_argument('--roles', nargs='+', choices=('exec', 'pie', 'shared'), default=('exec', 'pie', 'shared'))
     parser.add_argument('--failed-source-name', default='none')
@@ -275,15 +262,11 @@ def main():
     args = parser.parse_args()
     if args.runtime_section_type == 'processor' and (not args.original_runtime or args.target != 'x86_64'):
         parser.error('processor section type requires --original-runtime --target x86_64')
-    assert bool(args.libdwarf) == bool(args.libdwarfp)
     work = args.output.resolve(); work.mkdir(parents=True, exist_ok=False)
     ghidra = args.ghidra.resolve(strict=True)
-    natives = ghidra / 'Ghidra/Extensions/GhidraDwarfForge/os/linux_x86_64'
-    args.libdwarf = args.libdwarf or next(natives.glob('libdwarf.so.*.*.*'))
-    args.libdwarfp = args.libdwarfp or next(natives.glob('libdwarfp.so.*.*.*'))
     prior = json.loads((args.recovery_cases / 'result.json').read_text())
     assert prior['status'] == 'PASS_NATIVE_RECOVERED_CFI'
-    protected = {str(p.resolve()): digest(p) for p in (args.libdwarf, args.libdwarfp,
+    protected = {str(p.resolve()): digest(p) for p in (
         ghidra / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar',
         SCRIPTS / 'ghidra_scripts/ExportRecoveredFrames.java',
         SCRIPTS / 'ghidra_scripts/RecoveredFrameExportControls.java')}
@@ -320,7 +303,7 @@ def main():
         before = {str(case / name): digest(case / name) for name in inputs}
         log = run([ghidra / 'support/analyzeHeadless', project, 'Frames', '-import', original,
             '-scriptPath', SCRIPTS / 'ghidra_scripts', '-postScript', 'RecoveredFrameExportControls.java',
-            args.libdwarf.resolve(), args.libdwarfp.resolve(), outputs, args.failed_source_name], case / 'export.log')
+            outputs, args.failed_source_name], case / 'export.log')
         assert 'native-frame-export-controls=PASS successful=9 controls=4' in log
         assert log.count('native-frame-export=PASS ') == 9
         assert log.count('native-frame-staging-control=PASS ') == 4
@@ -452,7 +435,7 @@ def main():
         'failedSourceName': args.failed_source_name, 'originalEncoding': args.original_encoding, 'cases': outcomes,
         'originalRuntime': args.original_runtime,
         'runtimeSectionType': args.runtime_section_type,
-        'scope': 'Real ELF import, decompiler, native producer and staged frame writer; explicit test entry, not enabled CLI synthesis'}, indent=4) + '\n')
+        'scope': 'Real ELF import, decompiler, Java DWARF producer and staged frame writer; explicit test entry, not enabled CLI synthesis'}, indent=4) + '\n')
 
 
 if __name__ == '__main__':

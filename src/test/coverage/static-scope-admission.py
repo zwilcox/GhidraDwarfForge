@@ -66,7 +66,7 @@ def oracle(record, evidence):
     require(record.get('host') == 'posix', 'static measurement requires the actual Linux harness host')
     require(layer in ('headless', 'native-java') and (layer == 'headless' or suite == 'lexical-statics'),
         'static measurement uses wrong JVM layer')
-    require(evidence.get('validators') == ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer']
+    require(evidence.get('validators') == ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check']
         and evidence.get('debugger') == DEBUGGER and hashes(evidence.get('protected'))
         and hashes(evidence.get('harnessSha256')), 'static measurement lacks validators, source or preservation evidence')
     required_sources = {'src/test/integration/' + name for name in (

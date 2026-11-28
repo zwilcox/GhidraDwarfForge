@@ -58,7 +58,6 @@
             "ghidradwarfforge/calls/GhidraCallSiteEvidence.java",
             "ghidradwarfforge/calls/GhidraCallSitePlan.java",
             "ghidradwarfforge/calls/GhidraTailStateProof.java",
-            "ghidradwarfforge/dwarf/Dwarf32InfoRepair.java",
             "ghidradwarfforge/dwarf/Dwarf5LineTable.java",
             "ghidradwarfforge/dwarf/DwarfCompilationUnit.java",
             "ghidradwarfforge/dwarf/DwarfOutput.java",

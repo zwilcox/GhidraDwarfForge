@@ -59,8 +59,7 @@ def main():
     run('javac', ['javac', '--release', '25', '-proc:none', '-cp', classpath, '-d', classes, test])
     output = case / 'class.dbg'
     run('producer', ['java', '--enable-native-access=ALL-UNNAMED', '-cp', classpath,
-        'ghidradwarfforge.nativeapi.ClassScopeSmoke', native / 'libdwarf.so.2.3.2',
-        native / 'libdwarfp.so.2.3.2', original, output, '0x' + address, '0x' + size], coverage)
+        'ghidradwarfforge.nativeapi.ClassScopeSmoke', original, output, '0x' + address, '0x' + size], coverage)
     artifacts = []
     for variant in ['normal', 'failed', 'collision', 'ambiguous', 'unbound-collision']:
         artifact = output if variant == 'normal' else Path(str(output) + '.' + variant)

@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp>" >&2
+if [[ $# -ne 1 ]]; then
+    echo "usage: $0 <ghidra-dir>" >&2
     exit 2
 fi
 
 export LC_ALL=C
 repository_dir=$(realpath "$(dirname "$0")/../../..")
 ghidra_dir=$(realpath "$1")
-consumer=$(realpath "$2")
-producer=$(realpath "$3")
 fixture_dir="$repository_dir/build/fixtures/x86_64"
 result_root="$repository_dir/build/test-results/large-headless-export"
 mkdir -p "$result_root"

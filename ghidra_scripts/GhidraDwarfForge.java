@@ -270,8 +270,6 @@ public class GhidraDwarfForge extends GhidraScript {
             if (targetProfile != null) {
                 ghidradwarfforge.GhidraCortexM3Profile.requireAgreement(currentProgram, originalElf, monitor);
             }
-            // Resolving protected native paths requires their parent directories to exist.
-            // Diagnose a wrong target before that check, while outputs are still untouched.
             if (firmware != null) protectedInputs.addAll(firmware.protectedInputs());
             CompanionArtifactPublisher.validate(input, generation, protectedInputs.toArray(Path[]::new));
             long importedImageBase = firmware == null ? GhidraImageBase.originalImageBase(currentProgram) :

@@ -3,10 +3,10 @@
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 HERE = Path(__file__).resolve().parent
 
@@ -109,8 +109,9 @@ def main():
                     named = {(kind, name) for kind, name in entries if kind != 'SECTION'}
                     assert named == {('OBJECT', row[0]) for row in vtables}, named
                 run(label + '-' + variant + '-llvm', ['llvm-dwarfdump', '--verify', artifact])
-                strict = run(label + '-' + variant + '-strict', [os.environ.get('DWARFDUMP', 'dwarfdump'), artifact])
-                assert not re.search(r'warning:|error:', strict, re.I), strict
+                run(label + '-' + variant + '-validate', [sys.executable,
+                    HERE.parents[1] / 'integration/check-dwarfdump.py', artifact, case / (variant + '-strict.log'),
+                    '--original', runtime])
                 run(label + '-' + variant + '-gdb', ['bash', HERE / 'gdb.sh', case, target, variant])
                 observed = json.loads((case / (variant + '.gdb.json')).read_text())
                 assert observed['status'] == 'PASS_REFERENCE_OBSERVATION'

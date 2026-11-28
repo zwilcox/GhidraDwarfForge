@@ -2,6 +2,7 @@ package ghidradwarfforge.dwarf;
 
 import ghidradwarfforge.calls.CallValue;
 import ghidradwarfforge.dwarf.DwarfCompilationUnit.Die;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -91,7 +92,23 @@ public final class DwarfCompilationUnitSmoke {
         }
     }
 
+    private static void checkRef4AndSectionOffset(Profile profile) {
+        var unit = Die.compilationUnit();
+        unit.reference(DW_AT_TYPE, unit.child(DW_TAG_BASE_TYPE));
+        unit.sectionOffset(DW_AT_STMT_LIST, ".debug_line", 7);
+        byte[] info = DwarfCompilationUnit.write(unit, profile.width, profile.order,
+            Map.of(".debug_line", new byte[8]), () -> false).get(".debug_info");
+        // One CU and one child. The 12-byte unit header and both four-byte
+        // attributes put the child at CU-relative offset 21 for either target width.
+        var expected = ByteBuffer.allocate(23).order(profile.order);
+        expected.putInt(19).putShort((short) 5).put((byte) 1).put((byte) profile.width).putInt(0);
+        expected.put((byte) 1).putInt(21).putInt(7).put((byte) 2).put((byte) 0);
+        if (!Arrays.equals(expected.array(), info)) throw new AssertionError("DWARF32 reference or section offset encoding");
+        rejected(() -> new DwarfOutput(profile.width, profile.order).offset(0x1_0000_0007L));
+    }
+
     private static Map<String, byte[]> check(Profile profile) {
+        checkRef4AndSectionOffset(profile);
         Die first = calls("call-site.c", profile);
         Map<String, byte[]> baseline = write(first, profile, () -> false);
         Die other = calls("independent-export.c", profile);
