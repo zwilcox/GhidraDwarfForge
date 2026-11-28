@@ -4,6 +4,7 @@ import ghidradwarfforge.calls.CallValue;
 import ghidradwarfforge.dwarf.DwarfCompilationUnit.Die;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -92,6 +93,39 @@ public final class DwarfCompilationUnitSmoke {
         }
     }
 
+    private static void checkUnitBoundaries(Profile profile) {
+        Die unit = Die.compilationUnit();
+        Die child = unit.child(DW_TAG_SUBPROGRAM);
+        rejected(() -> write(child, profile, () -> false));
+        rejected(() -> child.child(DW_TAG_COMPILE_UNIT));
+        rejected(() -> child.child(0));
+        rejected(() -> child.string(0, "invalid attribute"));
+        rejected(() -> DwarfCompilationUnit.write(unit, 2, profile.order, Map.of(), () -> false));
+
+        String name = "analyse_λ_🔍";
+        unit.string(DW_AT_NAME, name);
+        child.string(DW_AT_NAME, name);
+        byte[] expected = (name + "\0").getBytes(StandardCharsets.UTF_8);
+        if (!Arrays.equals(expected, write(unit, profile, () -> false).get(".debug_str"))) {
+            throw new AssertionError("expected one complete UTF-8 string shared by both DIEs");
+        }
+        for (String invalid : List.of("cut\0off", "\uD800")) {
+            Die badName = Die.compilationUnit();
+            badName.string(DW_AT_NAME, invalid);
+            rejected(() -> write(badName, profile, () -> false));
+        }
+
+        Die missing = Die.compilationUnit();
+        missing.sectionOffset(DW_AT_STMT_LIST, ".debug_line", 0);
+        rejected(() -> write(missing, profile, () -> false));
+        for (long offset : new long[] { -1, 8 }) {
+            Die atBoundary = Die.compilationUnit();
+            atBoundary.sectionOffset(DW_AT_STMT_LIST, ".debug_line", offset);
+            rejected(() -> DwarfCompilationUnit.write(atBoundary, profile.width, profile.order,
+                Map.of(".debug_line", new byte[8]), () -> false));
+        }
+    }
+
     private static void checkRef4AndSectionOffset(Profile profile) {
         var unit = Die.compilationUnit();
         unit.reference(DW_AT_TYPE, unit.child(DW_TAG_BASE_TYPE));
@@ -108,6 +142,7 @@ public final class DwarfCompilationUnitSmoke {
     }
 
     private static Map<String, byte[]> check(Profile profile) {
+        checkUnitBoundaries(profile);
         checkRef4AndSectionOffset(profile);
         Die first = calls("call-site.c", profile);
         Map<String, byte[]> baseline = write(first, profile, () -> false);

@@ -60,6 +60,10 @@ public final class ExportReportCoverageSmoke {
                 var retained = read(historical.toString(), 2, LIMITS, () -> false);
                 require(retained.claims().producer().equals("2.3.2") &&
                     (retained.coverage() != null) == (schema == 2), "historical producer or coverage changed");
+                historical.add("producer", report.get("producer"));
+                rejectAll(historical.toString(), LIMITS);
+                historical.remove("native");
+                rejectAll(historical.toString(), LIMITS);
             }
             require(claims.claims().schemaVersion() == 4 && claims.coverage().profile().equals(profile) &&
                 claims.coverage().coverage().equals(evidence), "schema two dropped claims");
@@ -100,8 +104,13 @@ public final class ExportReportCoverageSmoke {
             rejectAll(bad.toString(), LIMITS);
             bad.add("coverage", JsonNull.INSTANCE);
             rejectAll(bad.toString(), LIMITS);
+            for (int unsupported : List.of(0, 5)) {
+                bad = report.deepCopy();
+                bad.addProperty("schemaVersion", unsupported);
+                rejectAll(bad.toString(), LIMITS);
+            }
             bad = report.deepCopy();
-            bad.addProperty("schemaVersion", 5);
+            bad.remove("producer");
             rejectAll(bad.toString(), LIMITS);
             bad = report.deepCopy();
             bad.getAsJsonObject("counts").addProperty("functionsExported", 2);

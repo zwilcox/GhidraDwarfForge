@@ -268,8 +268,10 @@ public final class ExportReportClaimsSmoke {
             expect(IllegalArgumentException.class, () -> new ExportReportClaims(valid.schemaVersion(), status,
                 valid.target(), valid.artifacts(), valid.counts(), valid.validationStatus(), valid.producer()));
         }
-        expect(IllegalArgumentException.class, () -> new ExportReportClaims(5, valid.status(),
-            valid.target(), valid.artifacts(), valid.counts(), valid.validationStatus(), valid.producer()));
+        for (int unsupported : List.of(0, 5)) {
+            expect(IllegalArgumentException.class, () -> new ExportReportClaims(unsupported, valid.status(),
+                valid.target(), valid.artifacts(), valid.counts(), valid.validationStatus(), valid.producer()));
+        }
         for (String version : new String[] {null, " "}) {
             expect(IllegalArgumentException.class, () -> new ExportReportClaims(valid.schemaVersion(), valid.status(),
                 valid.target(), valid.artifacts(), valid.counts(), valid.validationStatus(), version));
