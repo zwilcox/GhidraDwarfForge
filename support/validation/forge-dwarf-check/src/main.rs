@@ -1,14 +1,28 @@
 use std::{env, error::Error, ffi::OsStr, fs, path::Path, process::ExitCode};
 
-use gimli::{DwarfSections, EndianSlice, RunTimeEndian};
-use object::{Object, ObjectSection};
+use gimli::{DwarfSections, EndianSlice, Relocate, RelocateReader, RunTimeEndian};
+use object::{Object, ObjectKind, ObjectSection, RelocationMap};
 
 mod elf;
 mod frames;
 mod units;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-type Reader<'a> = EndianSlice<'a, RunTimeEndian>;
+type Reader<'a> = RelocateReader<EndianSlice<'a, RunTimeEndian>, DwarfRelocations<'a>>;
+
+#[derive(Debug, Clone, Copy)]
+struct DwarfRelocations<'a>(&'a RelocationMap);
+
+impl Relocate for DwarfRelocations<'_> {
+    fn relocate_address(&self, offset: usize, value: u64) -> gimli::Result<u64> {
+        Ok(self.0.relocate(offset as u64, value))
+    }
+
+    fn relocate_offset(&self, offset: usize, value: usize) -> gimli::Result<usize> {
+        usize::try_from(self.0.relocate(offset as u64, value as u64))
+            .map_err(|_| gimli::Error::UnsupportedOffset)
+    }
+}
 
 fn verify(path: &Path, original: bool) -> Result<()> {
     let bytes = fs::read(path)?;
@@ -21,11 +35,26 @@ fn verify(path: &Path, original: bool) -> Result<()> {
     };
     let sections = DwarfSections::load(|id| -> Result<_> {
         match file.section_by_name(id.name()) {
-            Some(section) => Ok(section.uncompressed_data()?),
-            None => Ok(std::borrow::Cow::Borrowed(&[][..])),
+            Some(section) => {
+                let relocations = if file.kind() == ObjectKind::Relocatable {
+                    section.relocation_map()?
+                } else {
+                    RelocationMap::default()
+                };
+                Ok((section.uncompressed_data()?, relocations))
+            }
+            None => Ok((
+                std::borrow::Cow::Borrowed(&[][..]),
+                RelocationMap::default(),
+            )),
         }
     })?;
-    let dwarf = sections.borrow(|bytes| EndianSlice::new(bytes, endian));
+    let dwarf = sections.borrow(|(bytes, relocations)| {
+        RelocateReader::new(
+            EndianSlice::new(bytes, endian),
+            DwarfRelocations(relocations),
+        )
+    });
     let counts = units::verify(&dwarf, &code, original)?;
     let frames = frames::verify(&file, endian)?;
     for record in &frames.alignment {

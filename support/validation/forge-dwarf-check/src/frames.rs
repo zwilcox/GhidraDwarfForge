@@ -1,4 +1,4 @@
-use crate::{Reader, Result};
+use crate::Result;
 use gimli::{
     BaseAddresses, CieOrFde, DebugFrame, EhFrame, Endianity, RunTimeEndian, UnwindOffset,
     UnwindSection,
@@ -12,7 +12,7 @@ pub struct Frames {
 }
 
 impl Frames {
-    fn entries<'a, S: UnwindSection<Reader<'a>>>(
+    fn entries<'a, S: UnwindSection<gimli::EndianSlice<'a, RunTimeEndian>>>(
         &mut self,
         section: &S,
         bases: &BaseAddresses,

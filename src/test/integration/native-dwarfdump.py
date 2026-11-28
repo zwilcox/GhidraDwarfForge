@@ -68,7 +68,8 @@ def main():
         version.stdout.splitlines() == [b"forge-dwarf-check 1.0.0"], "unexpected checker version")
     command = [executable, "--verify"]
     valid = run("valid", [*command, artifact], environment)
-    require(valid.returncode == 0 and not valid.stderr, "checker failed on compiler ELF")
+    require(valid.returncode == 0 and not valid.stderr,
+        f"checker failed on compiler ELF (exit {valid.returncode}): {valid.stderr.decode(errors='replace').strip()}")
     checker.forge_output(valid.stdout.decode("utf-8"))
     # Exercise Unicode ancestors separately from the already checked ASCII
     # baseline. No alternate basename or path fallback may select another file.
