@@ -341,7 +341,7 @@ public final class GuiScriptManagerSmoke {
                     awaitConsole(console, "Finished!");
                     String preflight = consoleText(console);
                     GuiTestSupport.require(!preflight.contains("DWARF producer:"),
-                        "native-free preflight loaded the native producer");
+                        "preflight invoked the DWARF producer");
                     Files.writeString(caseDirectory.resolve("preflight-console.txt"), preflight);
                     clearConsole(console);
                     CompletableFuture<Void> interaction = CompletableFuture.runAsync(() -> {
@@ -497,7 +497,7 @@ public final class GuiScriptManagerSmoke {
             Files.writeString(work.resolve("console.txt"), transcript);
             if (mode.equals("cancel") || mode.equals("invalid")) {
                 try (var files = Files.list(output)) { GuiTestSupport.require(files.count() == 0, "refused source choice wrote outputs"); }
-                GuiTestSupport.require(!transcript.contains("DWARF producer:"), "refused source choice loaded native producer");
+                GuiTestSupport.require(!transcript.contains("DWARF producer:"), "refused source choice invoked the DWARF producer");
                 if (mode.equals("invalid")) GuiTestSupport.require(transcript.contains("--source-lines requires a positive integer"),
                     "invalid source choice lacks diagnostic");
             }

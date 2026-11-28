@@ -116,7 +116,7 @@ public class GhidraDwarfForge extends GhidraScript {
         println(ExporterPreflight.describe(currentProgram));
         String[] arguments = getScriptArgs();
         if (arguments.length == 0) {
-            println("Preflight completed. Pass --export to write the DWARF sidecar and generated source.");
+            println("Symbol export was not requested. Pass --export to write the DWARF sidecar and generated source.");
             return;
         }
 
