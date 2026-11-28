@@ -3,12 +3,8 @@ name: Performance measurement controls
 on:
     workflow_dispatch:
         inputs:
-            historical:
-                description: Replay the original Ghidra 12.0.3 coverage measurement
-                type: boolean
-                default: false
             baseline:
-                description: Optional full Ghidra 12.2 baseline commit with retained production CI packages
+                description: Optional full Java-producer baseline SHA with retained Ghidra 12.2 CI packages
                 type: string
     pull_request:
         paths:
@@ -21,10 +17,10 @@ permissions:
 
 env:
     PERFORMANCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-    PERFORMANCE_CANDIDATE: ${{ inputs.historical && 'f4609efbca5e0c45fe199b162d0051e8bb5017d1' || github.event.pull_request.head.sha || github.sha }}
-    GHIDRA_VERSION: ${{ inputs.historical && '12.0.3' || '12.2' }}
-    GHIDRA_ARCHIVE: ${{ inputs.historical && 'ghidra_12.0.3_PUBLIC_20260210.zip' || 'ghidra_12.2_PUBLIC_20261016.zip' }}
-    GHIDRA_ARCHIVE_SHA256: ${{ inputs.historical && '90d3fffb20b00030dcef8d2a24dd0f422d3a61e432b3ad43f77233ac6d667981' || '2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67' }}
+    PERFORMANCE_CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
+    GHIDRA_VERSION: '12.2'
+    GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
+    GHIDRA_ARCHIVE_SHA256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
 
 jobs:
     windows-measurement:
@@ -125,24 +121,32 @@ jobs:
               with:
                   persist-credentials: false
                   ref: ${{ env.PERFORMANCE_HEAD }}
-            - name: Fetch exact-head CI artifacts without rebuilding production natives
+            - name: Select two Java-producer revisions and fetch their production CI artifacts
               id: packages
               env:
                   GH_TOKEN: ${{ github.token }}
-                  REQUESTED_BASELINE: ${{ inputs.historical && '1bb4c14c550d277817315cf0ed97853a949e1e03' || inputs.baseline }}
+                  REQUESTED_BASELINE: ${{ inputs.baseline }}
                   PR_BASE: ${{ github.event.pull_request.base.sha }}
               run: |
                   set -euo pipefail
                   baseline="$REQUESTED_BASELINE"
                   if [[ -z "$baseline" ]]; then
                       baseline=${PR_BASE:-$(gh api "repos/$GITHUB_REPOSITORY/commits/$PERFORMANCE_HEAD" --jq '.parents[0].sha')}
-                      gh api -H 'Accept: application/vnd.github.raw+json' \
-                          "repos/$GITHUB_REPOSITORY/contents/.github/workflows/ci.yml?ref=$baseline" > "$RUNNER_TEMP/base-ci.yml"
-                      if ! grep -Fxq "  GHIDRA_ARCHIVE: $GHIDRA_ARCHIVE" "$RUNNER_TEMP/base-ci.yml"; then
-                          # The migration PR's base still builds for the previous SDK.
-                          baseline=bc702d094f7f691e20425e5c17eb50d78a6201cc
-                      fi
                   fi
+                  [[ "$baseline" =~ ^[0-9a-f]{40}$ ]]
+                  gh api -H 'Accept: application/vnd.github.raw+json' \
+                      "repos/$GITHUB_REPOSITORY/contents/.github/workflows/ci.yml?ref=$baseline" > "$RUNNER_TEMP/base-ci.yml"
+                  if ! grep -Fq 'name: forge-dwarf-check-windows' "$RUNNER_TEMP/base-ci.yml" ||
+                          ! grep -Fxq "  GHIDRA_ARCHIVE: $GHIDRA_ARCHIVE" "$RUNNER_TEMP/base-ci.yml"; then
+                      if [[ -n "$REQUESTED_BASELINE" ]]; then
+                          echo "Select a Java-producer baseline built for Ghidra $GHIDRA_VERSION." >&2
+                          exit 1
+                      fi
+                      # The migration PR's main-branch base predates the Java writer.
+                      # Compare two actual Java releases, including their individual CI receipts.
+                      baseline=f22d51428d0c700f9551171276903edbf923124b
+                  fi
+                  [[ "$PERFORMANCE_CANDIDATE" != "$baseline" ]]
                   python3 src/test/performance/fetch-ci-packages.py \
                       "$PERFORMANCE_CANDIDATE" "$baseline" build/performance-packages
                   echo "baseline=$baseline" >> "$GITHUB_OUTPUT"
@@ -168,7 +172,7 @@ jobs:
             - uses: actions/setup-java@v6
               with:
                   distribution: temurin
-                  java-version: ${{ inputs.historical && '21' || '25' }}
+                  java-version: '25'
             - uses: msys2/setup-msys2@v2
               id: msys2
               with:
@@ -220,30 +224,9 @@ jobs:
                       [IO.File]::WriteAllText($launchProperties, $configuration, [Text.UTF8Encoding]::new($false))
                       $extensions = @(Get-ChildItem "packages/$role" -Filter '*.zip')
                       if ($extensions.Count -ne 1) { throw "ambiguous $role extension" }
-                      if ($role -eq 'baseline' -and $env:GHIDRA_VERSION -eq '12.0.3') {
-                          # Preserve the original production module outside Ghidra's
-                          # search path; derive a separately receipted control below.
-                          $production = Join-Path $env:RUNNER_TEMP 'performance-baseline-production'
-                          Expand-Archive $extensions[0].FullName -DestinationPath $production
-                          "PERFORMANCE_BASELINE_PRODUCTION=$production" | Out-File $env:GITHUB_ENV -Append
-                      }
-                      else {
-                          Expand-Archive $extensions[0].FullName -DestinationPath (Join-Path $ghidra 'Ghidra/Extensions')
-                      }
+                      Expand-Archive $extensions[0].FullName -DestinationPath (Join-Path $ghidra 'Ghidra/Extensions')
                       "PERFORMANCE_$($role.ToUpperInvariant())_DIR=$ghidra" | Out-File $env:GITHUB_ENV -Append
                   }
-            - name: Derive audited array-corrected baseline measurement control
-              if: inputs.historical
-              shell: pwsh
-              run: |
-                  $ErrorActionPreference = 'Stop'
-                  python src/test/performance/coverage-measurement-package.py `
-                      (Join-Path $env:PERFORMANCE_BASELINE_PRODUCTION 'GhidraDwarfForge') `
-                      (Join-Path $env:PERFORMANCE_CANDIDATE_DIR 'Ghidra/Extensions/GhidraDwarfForge') `
-                      $env:PERFORMANCE_BASELINE_DIR `
-                      (Join-Path $env:PERFORMANCE_BASELINE_DIR 'Ghidra/Extensions/GhidraDwarfForge') `
-                      build/test-results/windows-workloads/baseline-control
-                  if ($LASTEXITCODE -ne 0) { throw 'baseline measurement control failed' }
             - name: Measure actual Windows imports, paired exports, phases and validators
               shell: pwsh
               env:
@@ -252,15 +235,10 @@ jobs:
                   $ErrorActionPreference = 'Stop'
                   $env:PATH = "$(Join-Path $env:MSYS2_LOCATION 'mingw64/bin');$env:PATH"
                   $env:DWARFDUMP = (Resolve-Path 'packages/checker-windows/bin/forge-dwarf-check.exe').Path
-                  $study = if ($env:GHIDRA_VERSION -eq '12.0.3') {
-                      @('--baseline-control-receipt', 'build/test-results/windows-workloads/baseline-control/receipt.json')
-                  } else {
-                      @('--production-packages', 'packages')
-                  }
                   python src/test/performance/windows-workloads.py corpus `
                       $env:PERFORMANCE_BASELINE_DIR $env:PERFORMANCE_CANDIDATE_DIR `
                       measurement/windows-measure.exe build/test-results/windows-workloads --pairs 5 `
-                      @study
+                      --production-packages packages
                   if ($LASTEXITCODE -ne 0) { throw 'Windows workload measurement/validation failed' }
             - uses: actions/upload-artifact@v7
               if: always()

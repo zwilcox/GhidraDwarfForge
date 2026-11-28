@@ -1,20 +1,9 @@
 #!/usr/bin/env python3
-"""Audit coverage revision deltas and derive the explicit array-corrected measurement control."""
-import argparse
+"""Verify installed performance packages and audit their production class and source changes."""
 import hashlib
 import json
-import os
 from pathlib import Path
-import shutil
-import subprocess
-import tempfile
 import zipfile
-
-TYPE_SOURCE = 'src/main/java/ghidradwarfforge/GhidraTypeGraph.java'
-BASELINE_SOURCE_SHA = '294d9566bc2be167e1a362c380de555f11fc17e23333c3c9c148c7431664f40b'
-CORRECTED_SOURCE_SHA = '7f3f5238927bb16822cd0ac821ea99036778d9f1300002cdea9f77c8abafc112'
-TYPE_CLASSES = {'ghidradwarfforge/GhidraTypeGraph' + suffix + '.class'
-    for suffix in ('', '$1', '$Extractor')}
 
 
 def digest(value):
@@ -59,6 +48,16 @@ def source_for(class_name):
     return class_name.removesuffix('.class').split('$', 1)[0] + '.java'
 
 
+def require_java_producer(module, files):
+    native_names = ('dwarf.dll', 'dwarfp.dll', 'libdwarf', 'libdwarfp')
+    assert not any(Path(name).name.lower().startswith(native_names) for name in files), 'native DWARF library in package'
+    with zipfile.ZipFile(module / 'lib/GhidraDwarfForge.jar') as jar:
+        classes = set(jar.namelist())
+    assert 'ghidradwarfforge/dwarf/DwarfCompilationUnit.class' in classes, 'Java DWARF writer missing'
+    assert not any(name.startswith(('ghidradwarfforge/nativeapi/LibDwarf',
+        'ghidradwarfforge/nativeapi/DwarfNativeTypes')) for name in classes), 'native DWARF binding in package'
+
+
 def installed_production(packages, installations, expected_commits):
     """Bind each installed module to the release from its recorded production CI run."""
     receipts = json.loads((packages / 'receipts.json').read_text(encoding='utf-8'))
@@ -79,8 +78,10 @@ def installed_production(packages, installations, expected_commits):
         with zipfile.ZipFile(release) as extension:
             assert extension.read('GhidraDwarfForge/RELEASE-SHA256SUMS') == (module / 'RELEASE-SHA256SUMS').read_bytes()
         assert 'version=12.2' in (module / 'extension.properties').read_text().splitlines()
+        files = manifest(module)
+        require_java_producer(module, files)
         result[role] = {'commit': receipt['requestedSha'], 'runId': receipt['run']['id'],
-            'artifactSha256': archive_hash, 'installedFiles': manifest(module)}
+            'artifactSha256': archive_hash, 'installedFiles': files}
     return result
 
 
@@ -114,101 +115,3 @@ def audit(baseline, candidate, class_major=65):
         'candidateSha256': new_manifest.get(name)}
         for name in sorted(old_manifest.keys() | new_manifest.keys()) if name.startswith('os/')}
     return result
-
-
-def rewrite_archive(path, replacements):
-    temporary = path.with_suffix(path.suffix + '.control')
-    with zipfile.ZipFile(path) as source, zipfile.ZipFile(temporary, 'x') as destination:
-        assert replacements.keys() <= set(source.namelist())
-        for entry in source.infolist():
-            destination.writestr(entry, replacements.get(entry.filename, source.read(entry.filename)))
-    os.replace(temporary, path)
-
-
-def derive(source, candidate, ghidra, destination, evidence):
-    """Create a new non-release module; never modify either production module."""
-    assert not destination.exists(), 'measurement control destination already exists'
-    assert all(not output.is_relative_to(original) for output in (destination, evidence)
-        for original in (source, candidate)), 'control/evidence must be outside production modules'
-    evidence.mkdir(parents=True, exist_ok=False)
-    before = manifest(source)
-    candidate_before = manifest(candidate)
-    source_zip = packed(source / 'lib/GhidraDwarfForge-src.zip')
-    current_zip = packed(candidate / 'lib/GhidraDwarfForge-src.zip')
-    old = source_zip[TYPE_SOURCE]
-    corrected = current_zip[TYPE_SOURCE]
-    assert digest(old) == BASELINE_SOURCE_SHA, 'unexpected pinned baseline source'
-    assert digest(corrected) == CORRECTED_SOURCE_SHA, 'unexpected array correction'
-    # The exact reviewed source hashes bound the correction independently of
-    # candidate checkout contents. Retain both source versions for inspection.
-    (evidence / 'GhidraTypeGraph.before.java').write_bytes(old)
-    (evidence / 'GhidraTypeGraph.java').write_bytes(corrected)
-    classes = evidence / 'classes'
-    classes.mkdir()
-    jars = [source / 'lib/GhidraDwarfForge.jar']
-    for parent, directories, files in os.walk(ghidra / 'Ghidra', followlinks=True):
-        directories[:] = sorted(name for name in directories if name not in ('Extensions', 'data'))
-        jars.extend(Path(parent) / name for name in sorted(files) if name.endswith('.jar'))
-    javac = Path(os.environ['JAVA_HOME']) / 'bin' / ('javac.exe' if os.name == 'nt' else 'javac')
-    version = subprocess.check_output([str(javac), '-version'], stderr=subprocess.STDOUT, text=True).strip()
-    assert version.startswith('javac 21.'), version
-    args = ['-g', '--release', '21', '-encoding', 'UTF-8', '-cp', os.pathsep.join(map(str, jars)),
-        '-d', str(classes), str(evidence / 'GhidraTypeGraph.java')]
-    argfile = evidence / 'javac.args'
-    argfile.write_text('\n'.join('"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
-        for value in args) + '\n', encoding='utf-8')
-    with (evidence / 'compile.log').open('w', encoding='utf-8') as log:
-        subprocess.run([str(javac), '@' + str(argfile)], stdout=log, stderr=subprocess.STDOUT,
-            check=True, timeout=180)
-    replacements = {p.relative_to(classes).as_posix(): p.read_bytes() for p in classes.rglob('*.class')}
-    assert replacements.keys() == TYPE_CLASSES, 'unexpected correction class population'
-    candidate_classes, _ = inventory(candidate)
-    assert all(candidate_classes[name] == value for name, value in replacements.items()), \
-        'isolated compiler output differs from actual candidate class bytes'
-    # Private staging prevents publishing a partially constructed control.
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='forge-control-', dir=destination.parent) as temporary:
-        stage = Path(temporary) / 'GhidraDwarfForge'
-        shutil.copytree(source, stage)
-        rewrite_archive(stage / 'lib/GhidraDwarfForge.jar', replacements)
-        rewrite_archive(stage / 'lib/GhidraDwarfForge-src.zip', {TYPE_SOURCE: corrected})
-        after = {p.relative_to(stage).as_posix(): digest(p.read_bytes()) for p in stage.rglob('*')
-            if p.is_file() and p.name != 'RELEASE-SHA256SUMS'}
-        assert before.keys() == after.keys()
-        assert {name for name in before if before[name] != after[name]} == {
-            'lib/GhidraDwarfForge.jar', 'lib/GhidraDwarfForge-src.zip'}
-        old_jar = packed(source / 'lib/GhidraDwarfForge.jar')
-        new_jar = packed(stage / 'lib/GhidraDwarfForge.jar')
-        assert old_jar.keys() == new_jar.keys()
-        assert {name for name in old_jar if old_jar[name] != new_jar[name]} <= TYPE_CLASSES
-        (stage / 'RELEASE-SHA256SUMS').write_text(''.join(value + '  ' + name + '\n'
-            for name, value in sorted(after.items())), encoding='utf-8')
-        assert manifest(source) == before and manifest(candidate) == candidate_before
-        manifest(stage)
-        receipt = {'status': 'PASS', 'scope': 'Measurement-only baseline control; not a production release.',
-            'baselineCommit': '1bb4c14c550d277817315cf0ed97853a949e1e03',
-            'sourceModule': str(source), 'candidateModule': str(candidate), 'controlModule': str(destination),
-            'javac': version, 'originalFiles': before, 'controlFiles': after,
-            'baselineSourceSha256': digest(old), 'correctedSourceSha256': digest(corrected),
-            'correctedClasses': {name: digest(value) for name, value in sorted(replacements.items())},
-            'compiledClassesMatchCandidate': True, 'productionInputsUnchanged': True}
-        (evidence / 'receipt.json').write_text(json.dumps(receipt, indent=4) + '\n', encoding='utf-8')
-        stage.rename(destination)
-    return receipt
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('source', type=Path)
-    parser.add_argument('candidate', type=Path)
-    parser.add_argument('ghidra', type=Path)
-    parser.add_argument('destination', type=Path)
-    parser.add_argument('evidence', type=Path)
-    args = parser.parse_args()
-    derive(*(path.resolve() for path in (args.source, args.candidate, args.ghidra,
-        args.destination, args.evidence)))
-    print('coverage-measurement-control=PASS ' + str(args.evidence))
-
-
-if __name__ == '__main__':
-    main()

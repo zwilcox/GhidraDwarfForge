@@ -134,7 +134,7 @@ def main():
                 label = str(pair) + '-' + layout
                 options = [] if layout == 'single' else ['--source-lines=' + str(args.source_lines)]
                 measured = run(case, label, [*headless, project, 'Benchmark', '-process', 'benchmark',
-                    '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives',
+                    '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export',
                     '--output=' + str(sidecar), *options], measured=True)
                 measured['runtime'] = support.verify_headless(case / (label + '.log'), module, exported=True)
                 bodies = [line.split('GhidraDwarfForge report: ', 1)[1] for line in
