@@ -3620,6 +3620,7 @@ jobs:
     if: ${{ always() && !cancelled() && needs.release-package.result == 'success' && needs.native-windows.result == 'success' && needs.cortex-m-profile.result == 'success' }}
     runs-on: windows-latest
     env:
+      FORGE_GUI_CHECKER_BUNDLE: ${{ github.workspace }}/validation-tool-windows
       FORGE_COVERAGE_TOOLS_BUNDLE: ${{ github.workspace }}/build/coverage-tools-input
     steps:
       - uses: actions/checkout@v7
@@ -3972,7 +3973,6 @@ jobs:
           $mingwBin = Join-Path $env:MSYS2_LOCATION 'mingw64\bin'
           $env:PATH = "$mingwBin;$env:PATH"
           $env:GHIDRA_GUI_NATIVE_ATTACHMENT = '1'
-          $env:FORGE_GUI_CHECKER_BUNDLE = (Resolve-Path 'validation-tool-windows').Path
           .\src\test\integration\windows-gui-script-manager.ps1 `
             -GhidraDirectory $env:GHIDRA_INSTALL_DIR `
             -ModuleDirectory (Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra\Extensions\GhidraDwarfForge') `

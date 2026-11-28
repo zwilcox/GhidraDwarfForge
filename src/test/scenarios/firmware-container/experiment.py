@@ -12,6 +12,7 @@ from pathlib import Path
 import runpy
 import struct
 import subprocess
+import sys
 
 
 def digest(path):
@@ -91,9 +92,11 @@ def main():
     run('readelf', ['readelf', '-hSWn', str(symbols)])
     run('readelf-dwarf', ['readelf', '--debug-dump=info,abbrev,aranges,decodedline', str(symbols)])
     run('llvm', ['llvm-dwarfdump', '--verify', str(symbols)])
-    run('dwarfdump', ['dwarfdump', str(symbols)])
+    integration = Path(__file__).resolve().parents[2] / 'integration'
+    run('strict', [sys.executable, str(integration / 'check-dwarfdump.py'), str(symbols),
+        str(output / 'strict-check.txt'), '--original', str(reference)])
     assert 'Build ID:' not in (output / 'readelf.log').read_text()
-    runtime = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'integration/cortex-m-runtime.py'))
+    runtime = runpy.run_path(str(integration / 'cortex-m-runtime.py'))
     observed = runtime['debugger'](case, symbols, output, 'compiler', raw_input=raw)
     assert digest(reference) == before and digest(raw) == raw_hash
     (output / 'result.json').write_text(json.dumps({

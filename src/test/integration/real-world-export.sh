@@ -2,12 +2,12 @@
 set -euo pipefail
 
 # Linux x86-64 integration against the installed GNU coreutils, without fixture
-# preparation or analyst changes. Requires Ghidra 12.2 with a native-inclusive
+# preparation or analyst changes. Requires Ghidra 12.2 with the installed
 # Forge extension, GNU readelf/coreutils, LLVM llvm-dwarfdump, forge-dwarf-check,
 # and Python-enabled gdb-multiarch. The host must permit debugging child processes.
 # Results are retained, including on failure; no system executable is modified.
 if [[ $# -ne 1 ]]; then
-    echo "usage: $0 <ghidra-dir-with-installed-native-inclusive-extension>" >&2
+    echo "usage: $0 <ghidra-dir-with-installed-extension>" >&2
     exit 64
 fi
 

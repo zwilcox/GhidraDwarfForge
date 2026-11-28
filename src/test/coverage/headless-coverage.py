@@ -150,7 +150,8 @@ def main():
     parser.add_argument('--ghidra', type=Path)
     parser.add_argument('--agent', type=Path)
     parser.add_argument('--llvm', default='llvm-dwarfdump')
-    parser.add_argument('--dwarfdump', default='dwarfdump')
+    parser.add_argument('--dwarfdump', default=os.environ.get('FORGE_DWARF_CHECK',
+        os.environ.get('DWARFDUMP', 'forge-dwarf-check')))
     args = parser.parse_args()
     if args.validate:
         if args.jar is None:
@@ -158,7 +159,7 @@ def main():
         validate_receipt(args.output, args.jar)
     else:
         if any(getattr(args, name) is None for name in ('ghidra', 'agent')):
-            parser.error('collection requires --ghidra, --agent, --consumer and --producer')
+            parser.error('collection requires --ghidra and --agent')
         collect(args)
 
 

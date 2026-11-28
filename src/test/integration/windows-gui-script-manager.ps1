@@ -14,6 +14,12 @@ $module = (Resolve-Path -LiteralPath $ModuleDirectory).ProviderPath
 $fixturePath = (Resolve-Path -LiteralPath $Fixture).ProviderPath
 $referencePath = (Resolve-Path -LiteralPath $Reference).ProviderPath
 $repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).ProviderPath
+$strictChecker = if ($env:FORGE_GUI_CHECKER_BUNDLE) {
+    (Resolve-Path -LiteralPath (Join-Path $env:FORGE_GUI_CHECKER_BUNDLE 'bin/forge-dwarf-check.exe')).ProviderPath
+}
+else {
+    (Get-Command forge-dwarf-check.exe -CommandType Application -ErrorAction Stop).Source
+}
 foreach ($tool in @('java', 'javac', 'readelf.exe', 'llvm-dwarfdump.exe')) {
     Get-Command $tool -ErrorAction Stop | Out-Null
 }
@@ -97,22 +103,21 @@ if ($env:GHIDRA_GUI_UNWIND -eq '1') {
     $last = $first + [UInt64]::Parse($fields[2]) - 1
     $functionAddress = $first.ToString('x') + ':' + $last.ToString('x')
 }
+function Invoke-StrictDwarfCheck {
+    param([string] $Sidecar, [string] $Original, [string] $Log)
+    & python (Join-Path $PSScriptRoot 'check-dwarfdump.py') $Sidecar $Log --tool $strictChecker --original $Original
+    if ($LASTEXITCODE -ne 0) { throw "Strict DWARF validation failed for $Sidecar. See $Log" }
+}
+
 if ($env:GHIDRA_GUI_NATIVE_ATTACHMENT -eq '1') {
-    if ([string]::IsNullOrWhiteSpace($env:FORGE_GUI_CHECKER_BUNDLE)) {
-        throw 'Explicit pinned checker bundle required for native GUI attachment'
-    }
-    $checker = (Resolve-Path -LiteralPath $env:FORGE_GUI_CHECKER_BUNDLE).ProviderPath
     $env:FORGE_GUI_READELF = (Get-Command readelf.exe).Source
     $env:FORGE_GUI_LLVM = (Get-Command llvm-dwarfdump.exe).Source
-    $env:FORGE_GUI_STRICT = Join-Path $checker 'bin/forge-dwarf-check.exe'
+    $env:FORGE_GUI_STRICT = $strictChecker
     $env:FORGE_GUI_POWERSHELL = (Get-Command pwsh.exe).Source
     $env:FORGE_GUI_CANCEL_VALIDATOR = Join-Path $work 'cancel-validator.exe'
     & gcc -std=c11 -O2 -Wall -Wextra -Werror -municode -static-libgcc `
         (Join-Path $repository 'src/test/native/attachment-cancel-validator.c') -o $env:FORGE_GUI_CANCEL_VALIDATOR
     if ($LASTEXITCODE -ne 0) { throw 'Cancellation validator fixture compilation failed' }
-    if (-not (Test-Path -LiteralPath $env:FORGE_GUI_STRICT -PathType Leaf)) {
-        throw "Missing native GUI tool: $env:FORGE_GUI_STRICT"
-    }
 }
 $runArgs = Join-Path $work 'java.args'
 Write-JavaArguments $runArgs @('--enable-native-access=ALL-UNNAMED',
@@ -134,12 +139,13 @@ if ($env:GHIDRA_GUI_UNWIND -eq '1') {
         $artifact = Join-Path $work "$mode/output/fixture.dbg"
         Invoke-Validator 'readelf.exe' @('-h', '-S', '--debug-dump=frames,info,abbrev,aranges,decodedline', $artifact) "$mode-gnu"
         Invoke-Validator 'llvm-dwarfdump.exe' @('--verify', $artifact) "$mode-llvm"
+        Invoke-StrictDwarfCheck $artifact $fixturePath (Join-Path $work "$mode-strict.txt")
     }
     Copy-Item -LiteralPath $referencePath -Destination (Join-Path $work 'compiler-reference')
     $referenceHash = (Get-FileHash -LiteralPath $referencePath -Algorithm SHA256).Hash
     @('windows-unwind-structural-validation=PASS',
         'gdb-linux-elf-runtime=NOT_RUN_ON_WINDOWS_HOST',
-        'pinned-strict-validation=DEFERRED_TO_LINUX_CONSUMER',
+        'pinned-strict-validation=PASS',
         "source-fixture-sha256=$before",
         "compiler-reference-sha256=$referenceHash") | Add-Content -LiteralPath (Join-Path $work 'result.txt')
     Write-Output 'windows-gui-unwind-integration=PASS'
@@ -167,16 +173,9 @@ function Test-ExportedPair {
             throw "Windows GUI sidecar ELF identity mismatch: $field"
         }
     }
-    $independent = Get-Command dwarfdump.exe -ErrorAction SilentlyContinue
-    if ($null -eq $independent) {
-        'independent-dwarfdump=UNAVAILABLE_ON_WINDOWS_RUNNER' |
-            Add-Content -LiteralPath (Join-Path $work 'result.txt')
-    }
-    else {
-        Invoke-Validator $independent.Source @($sidecar) 'dwarfdump'
-        'independent-dwarfdump=PASS' | Add-Content -LiteralPath (Join-Path $work 'result.txt')
-    }
+    Invoke-StrictDwarfCheck $sidecar $inputElf (Join-Path $work 'strict-check.txt')
     @('windows-script-manager-structural-validation=PASS',
+        'pinned-strict-validation=PASS',
         'gdb-linux-elf-runtime=NOT_RUN_ON_WINDOWS_HOST',
         "source-fixture-sha256=$before") | Add-Content -LiteralPath (Join-Path $work 'result.txt')
 }
