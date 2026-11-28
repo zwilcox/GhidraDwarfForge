@@ -11,7 +11,7 @@ public class ExportGhidraDwarfForgeWithUnwind extends GhidraScript {
         if (isRunningHeadless()) throw new IllegalStateException("Use --synthesize-unwind with the headless wrapper");
         String choice = askChoice("Call-frame recovery", "Recover ordinary frames where instruction evidence permits",
             List.of("Off", "Strict", "Explicit memory conditions"), "Off");
-        var options = new ArrayList<>(List.of("--packaged-natives"));
+        var options = new ArrayList<>(List.of("--export"));
         switch (choice) {
             case "Off" -> options.add("--synthesize-unwind=off");
             case "Strict" -> options.add("--synthesize-unwind=strict");

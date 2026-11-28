@@ -59,7 +59,7 @@ public final class MinimalDwarfSidecarSmoke {
         boolean[] requestedGc = {false};
         var walker = StackWalker.getInstance();
         var result = new MinimalDwarfSidecarExporter().export(Path.of(args[2]),
-            Path.of(args[3]), Path.of(args[0]), Path.of(args[1]),
+            Path.of(args[3]),
             List.of(new FunctionSymbol(args[4], address, 0x40)), source, typeModel,
             Path.of(args[3]).getFileName() + ".c", () -> {
                 if (!requestedGc[0] && walker.walk(frames -> frames.anyMatch(frame ->

@@ -92,9 +92,9 @@ finally {
 $logText = Get-Content -Raw $log
 foreach ($pattern in @(
         'GhidraDwarfForge symbol export PASS',
-        'GhidraDwarfForge report: {"schemaVersion":2,"status":"PARTIAL"',
+        'GhidraDwarfForge report: {"schemaVersion":4,"status":"PARTIAL"',
         '"validation":{"status":"NOT_RUN"}',
-        '"native":{"libdwarfVersion":"2.3.2"}',
+        '"producer":"GhidraDwarfForge Java DWARF 5"',
         'REPORT: Import succeeded',
         'Applied USER_DEFINED extern int external_counter declaration',
         'Applied USER_DEFINED int analyst_scope::scoped_counter at')) {

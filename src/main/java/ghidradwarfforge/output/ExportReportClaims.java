@@ -21,15 +21,16 @@ import java.util.function.BooleanSupplier;
  * opened. Artifact paths and hashes retain their exporting-host spelling;
  * referenced artifacts are never opened, resolved, normalized or compared.
  *
- * The reader accepts schema two and the current schema-one shape, including the required
+ * Schemas 1 and 2 retain historical native producer metadata. Schemas 3 and 4
+ * identify the DWARF producer directly. All four require the
  * functionStaticVariables count. Older schema-one shapes are unsupported;
  * version/field presence cannot attest exporter version or count semantics.
  * The lightweight read methods validate and discard inventories. Their five explicit cardinalities
  * and SUCCESS/PARTIAL status rule are checked without inferring relationships
  * between independently supplied legacy function, type, or variable counts.
- * Schema two additionally validates its required coverage payload, even in
+ * Each coverage-bearing schema validates its required coverage payload, even in
  * lightweight reads. Only readWithCoverage retains that payload in its result;
- * schema one's coverage is explicitly unavailable. Coverage is informational.
+ * basic reports omit coverage. Coverage is informational.
  *
  * Reader resource limits, not writer/JSON format constraints: 64 MiB input
  * (plus at most one byte to detect overflow), 65536 UTF-16 units per string,
@@ -48,8 +49,12 @@ import java.util.function.BooleanSupplier;
 public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
         ExportReport.TargetInfo target, ExportReport.Artifacts artifacts,
         ExportReport.Counts counts, ExportReport.ValidationStatus validationStatus,
-        String libdwarfVersion) {
-    private static final int CURRENT_SCHEMA = 2;
+        String producer) {
+    private static final int CURRENT_SCHEMA = ExportReport.COVERAGE_SCHEMA_VERSION;
+
+    public static boolean hasCoverage(int schemaVersion) {
+        return schemaVersion == 2 || schemaVersion == CURRENT_SCHEMA;
+    }
 
     /** Reported inventory values in input order, without classification or normalization. */
     public record Inventories(List<ExportReport.FunctionFailure> failedFunctions,
@@ -90,11 +95,11 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
         }
     }
 
-    /** Reported coverage from the same complete parse; null means schema one, not zero coverage. */
+    /** Reported coverage from the same complete parse; null means the basic report omitted coverage. */
     public record WithCoverage(ExportReportClaims claims, CoverageReportClaims coverage) {
         public WithCoverage {
             Objects.requireNonNull(claims, "claims");
-            if ((claims.schemaVersion() == 2) != (coverage != null)) {
+            if (hasCoverage(claims.schemaVersion()) != (coverage != null)) {
                 throw new IllegalArgumentException("coverage availability differs from report schema");
             }
         }
@@ -112,7 +117,7 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
     }
 
     public ExportReportClaims {
-        if ((schemaVersion != 1 && schemaVersion != CURRENT_SCHEMA) ||
+        if ((schemaVersion < 1 || schemaVersion > CURRENT_SCHEMA) ||
                 (status != ExportReport.Status.SUCCESS && status != ExportReport.Status.PARTIAL)) {
             throw new IllegalArgumentException("completed current-schema report claims are required");
         }
@@ -120,8 +125,8 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
         Objects.requireNonNull(artifacts, "artifacts");
         Objects.requireNonNull(counts, "counts");
         Objects.requireNonNull(validationStatus, "validationStatus");
-        if (libdwarfVersion == null || libdwarfVersion.isBlank()) {
-            throw new IllegalArgumentException("reported libdwarf version is required");
+        if (producer == null || producer.isBlank()) {
+            throw new IllegalArgumentException("reported DWARF producer is required");
         }
     }
 
@@ -249,7 +254,7 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
     private static final class Parser extends ReportValueReader {
         private static final Set<String> ROOT_FIELDS = Set.of("schemaVersion", "status", "target",
             "artifacts", "counts", "sections", "failedFunctions", "skippedFunctions",
-            "omittedLocations", "unsupportedConstructs", "diagnostics", "validation", "native", "failure");
+            "omittedLocations", "unsupportedConstructs", "diagnostics", "validation", "failure");
         private static final List<String> COUNT_FIELDS = List.of("functionsExported", "functionsDecompiled",
             "functionsFailed", "functionsSkipped", "functionSignatures", "parameters", "localVariables",
             "globalVariables", "functionStaticVariables", "canonicalTypes", "defensibleVariableLocations",
@@ -263,7 +268,7 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
         private ExportReport.TargetInfo target;
         private ExportReport.Artifacts artifacts;
         private ExportReport.Counts counts;
-        private String nativeVersion;
+        private String producer;
         private boolean failure;
         private int sections;
         private int failed;
@@ -280,11 +285,11 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
         }
 
         private WithCoverage read() throws IOException {
-            Set<String> present = object("report", ROOT_FIELDS, Set.of("coverage"), name -> {
+            Set<String> present = object("report", ROOT_FIELDS, Set.of("coverage", "native", "producer"), name -> {
                 switch (name) {
                     case "schemaVersion" -> {
                         schema = integer();
-                        if (schema != 1 && schema != CURRENT_SCHEMA) {
+                        if (schema < 1 || schema > CURRENT_SCHEMA) {
                             throw new UnsupportedReportShapeException("unsupported report schema version " + schema);
                         }
                     }
@@ -312,8 +317,9 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
                             throw invalid("report validation status must remain NOT_RUN");
                         }
                     });
+                    case "producer" -> producer = nullable(() -> text(true));
                     case "native" -> object("native", Set.of("libdwarfVersion"),
-                        ignored -> nativeVersion = nullable(() -> text(true)));
+                        ignored -> producer = nullable(() -> text(true)));
                     case "failure" -> failure = nullable(() -> {
                         textObject("failure", Set.of("type", "message"));
                         return Boolean.TRUE;
@@ -321,29 +327,33 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
                     default -> throw new AssertionError("unhandled known report field");
                 }
             });
-            if (schema == 1 && present.contains("coverage")) {
-                throw invalid("schema one cannot contain coverage");
+            if (!hasCoverage(schema) && present.contains("coverage")) {
+                throw invalid("basic report cannot contain coverage");
             }
-            if (schema == 2 && !present.contains("coverage")) {
-                throw new UnsupportedReportShapeException("schema two requires its coverage field");
+            if (hasCoverage(schema) && !present.contains("coverage")) {
+                throw new UnsupportedReportShapeException("report schema requires its coverage field");
+            }
+            boolean legacy = schema <= 2;
+            if (present.contains("native") != legacy || present.contains("producer") == legacy) {
+                throw invalid("producer field differs from report schema " + schema);
             }
             if (json.peek() != JsonToken.END_DOCUMENT) {
                 throw invalid("trailing content after report");
             }
             ReportJsonReader.checkCancelled(cancelled);
             if (status == ExportReport.Status.CANCELLED || status == ExportReport.Status.FATAL) {
-                if (target != null || artifacts != null || counts != null || nativeVersion != null ||
+                if (target != null || artifacts != null || counts != null || producer != null ||
                         !failure || sections != 0 || failed != 0 || skipped != 0 || omitted != 0 ||
                         unsupported != 0 || diagnostics != 0 || coverage != null) {
                     throw invalid("terminal report has inconsistent fields or inventories");
                 }
                 throw new TerminalReportException(status);
             }
-            if (target == null || artifacts == null || counts == null || nativeVersion == null || failure) {
-                throw invalid("completed report requires target, artifacts, counts, native version and null failure");
+            if (target == null || artifacts == null || counts == null || producer == null || failure) {
+                throw invalid("completed report requires target, artifacts, counts, producer and null failure");
             }
-            if (schema == 2 && coverage == null) {
-                throw invalid("completed schema two requires coverage claims");
+            if (hasCoverage(schema) && coverage == null) {
+                throw invalid("completed report requires coverage claims");
             }
             if (coverage != null && coverage.coverage().functions().size() != counts.functionsExported()) {
                 throw invalid("coverage function population differs from exported count");
@@ -358,7 +368,7 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
                 throw invalid("SUCCESS/PARTIAL status disagrees with report inventories");
             }
             return new WithCoverage(new ExportReportClaims(schema, status, target, artifacts, counts,
-                ExportReport.ValidationStatus.NOT_RUN, nativeVersion), coverage);
+                ExportReport.ValidationStatus.NOT_RUN, producer), coverage);
         }
 
         private ExportReport.TargetInfo target() throws IOException {

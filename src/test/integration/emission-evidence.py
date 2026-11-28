@@ -336,7 +336,7 @@ def inspect(case):
         row = roots[function['function']['address']]
         assert row['recovered'] == expected_roots and row['emitted'] == actual_roots
     report = json.loads((case / 'forge.dbg.report.json').read_text())
-    assert report['schemaVersion'] == 2 and report['coverage'] == wire
+    assert report['schemaVersion'] == 4 and report['coverage'] == wire
     assert report['status'] == 'PARTIAL' and report['validation']['status'] == 'NOT_RUN'
     assert report['counts']['functionsExported'] == len(scorecards['functions']) == 3
     for role, name in [('input', 'input'), ('output', 'forge.dbg'), ('source', 'forge.dbg.c')]:

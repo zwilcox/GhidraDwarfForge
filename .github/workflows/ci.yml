@@ -1957,7 +1957,7 @@ jobs:
                   capture+=("GHIDRA_GDB_LOADER=1")
               fi
               env "${capture[@]}" FIXTURE_ROLE="$role" src/test/integration/headless-symbol-export.sh \
-                  "$GHIDRA_INSTALL_DIR" "$consumer" "$producer" "$TARGET"
+                  "$GHIDRA_INSTALL_DIR" "$TARGET"
               if [[ "$role" == exec || "$role" == pie || "$role" == exec.no-build-id ]]; then
                   basename_args=()
                   if [[ "$TARGET" == x86_64 && "$role" == exec.no-build-id ]]; then
@@ -2062,7 +2062,7 @@ jobs:
                   first_source=$(sha256sum "$source_file" | cut -d' ' -f1)
                   first_companion=$(sha256sum "$sidecar.gdb.py" | cut -d' ' -f1)
                   GHIDRA_GDB_LOADER=1 FIXTURE_ROLE="exec" src/test/integration/headless-symbol-export.sh \
-                      "$GHIDRA_INSTALL_DIR" "$consumer" "$producer" x86_64
+                      "$GHIDRA_INSTALL_DIR" x86_64
                   second=$(sha256sum "$sidecar" | cut -d' ' -f1)
                   second_source=$(sha256sum "$source_file" | cut -d' ' -f1)
                   test "$first" = "$second"
@@ -2111,7 +2111,7 @@ jobs:
           producer="$PWD/native-integration/libdwarfp.so.2.3.2"
           for role in pie shared; do
               FIXTURE_ROLE="$role" src/test/integration/headless-symbol-export.sh \
-                  "$GHIDRA_INSTALL_DIR" "$consumer" "$producer" "$TARGET"
+                  "$GHIDRA_INSTALL_DIR" "$TARGET"
               if [[ "$role" == shared ]]; then
                   src/test/integration/gdb-companion-shared.sh "$TARGET" ambiguous
                   if [[ "$TARGET" == x86_64 || "$TARGET" == aarch64 ]]; then
@@ -3312,8 +3312,7 @@ jobs:
           for role in shared exec.no-sections; do
               FORGE_SYMBOL_FIXTURES="$layout_root/fixtures" FORGE_SYMBOL_RESULTS="$layout_root/exports" \
                   FIXTURE_ROLE="$role" src/test/integration/headless-symbol-export.sh \
-                  "$GHIDRA_INSTALL_DIR" "$PWD/native-integration/libdwarf.so.2.3.2" \
-                  "$PWD/native-integration/libdwarfp.so.2.3.2" "$TARGET"
+                  "$GHIDRA_INSTALL_DIR" "$TARGET"
               layout_options=()
               if [[ "$role" == exec.no-sections ]]; then
                   layout_options+=(--sectionless-discovery-limit)
@@ -3929,8 +3928,7 @@ jobs:
           unzip -q dist/*.zip -d "$GHIDRA_INSTALL_DIR/Ghidra/Extensions"
           make -C src/test/fixtures x86_64
           FIXTURE_ROLE=exec GHIDRA_GDB_LOADER=1 src/test/integration/headless-symbol-export.sh \
-              "$GHIDRA_INSTALL_DIR" "$PWD/native-integration/libdwarf.so.2.3.2" \
-              "$PWD/native-integration/libdwarfp.so.2.3.2" x86_64
+              "$GHIDRA_INSTALL_DIR" x86_64
 
       - uses: actions/upload-artifact@v7
         with:

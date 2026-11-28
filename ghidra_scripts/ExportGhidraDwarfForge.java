@@ -1,4 +1,4 @@
-// Export the current program as a DWARF sidecar and synthetic C using packaged natives.
+// Export the current program as a DWARF sidecar and synthetic C using the Java DWARF writer.
 // Open a program, then run this script from Script Manager. Results appear in the Console.
 // @category DWARF
 
@@ -11,6 +11,6 @@ public class ExportGhidraDwarfForge extends GhidraScript {
             throw new IllegalStateException(
                 "Run ExportGhidraDwarfForge from Script Manager; use the packaged wrapper headlessly");
         }
-        runScript("GhidraDwarfForge.java", new String[] { "--packaged-natives" });
+        runScript("GhidraDwarfForge.java", new String[] { "--export" });
     }
 }

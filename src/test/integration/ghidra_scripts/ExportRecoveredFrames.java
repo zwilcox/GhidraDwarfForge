@@ -100,7 +100,7 @@ public class ExportRecoveredFrames extends GhidraScript {
         var unwindJson = new String[1];
         ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
             staged -> { stagedFiles[0] = staged; result[0] = new MinimalDwarfSidecarExporter(DebugSectionCompression.parse(args[3])).exportWithFrames(
-                input, staged, Path.of(args[0]), Path.of(args[1]), functions, source, model,
+                input, staged, functions, source, model,
                 sourceOutput.getFileName().toString(), monitor::isCancelled, modes, aliases, aliasModes, sectionModes, diagnostic, plan); },
             staged -> { stagedFiles[1] = staged; source.writeAtomically(staged); },
             () -> {
@@ -109,7 +109,7 @@ public class ExportRecoveredFrames extends GhidraScript {
                     FileDigests.read(stagedFiles[0]).sha256(), FileDigests.read(stagedFiles[1]).sha256(), monitor::isCancelled);
             });
         if (!result[0].sectionNames().contains(".debug_frame")) throw new AssertionError("frame section missing from exporter result");
-        var report = ExportReport.completed(result[0].target(), result[0].libdwarfVersion(), input,
+        var report = ExportReport.completed(result[0].target(), result[0].producer(), input,
             consistency.inputSha256(), output, FileDigests.read(output).sha256(), sourceOutput, FileDigests.read(sourceOutput).sha256(),
             result[0].functionCount(), result[0].sectionNames(), source, model, extraction.skippedFunctions(), diagnostics);
         Files.writeString(Path.of(output + ".report.json"), report.toJson() + "\n");

@@ -124,7 +124,7 @@ public final class EmissionEvidenceSmoke {
         var exporter = new MinimalDwarfSidecarExporter();
         // These direct-producer fixtures bypass the publisher's source freshness adjustment.
         Files.write(Path.of(output + ".c"), source.utf8());
-        var result = exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, source, model);
+        var result = exporter.export(input, output, functions, source, model);
         if (args.length == 6 && args[5].equals("--export-only")) {
             // This branch intentionally uses only the parent revision's API.
             System.out.println("emission-export-only=PASS");
@@ -240,7 +240,7 @@ public final class EmissionEvidenceSmoke {
         require(ghidradwarfforge.output.CoverageReportJson.write(claims, () -> false)
             .equals(Files.readString(Path.of(output + ".coverage.json"))), "strict coverage roundtrip preserves exact payload bytes");
         Path sourcePath = Path.of(output + ".c");
-        var report = ghidradwarfforge.output.ExportReport.completed(result.target(), result.libdwarfVersion(),
+        var report = ghidradwarfforge.output.ExportReport.completed(result.target(), result.producer(),
             input, ghidradwarfforge.output.FileDigests.read(input).sha256(),
             output, ghidradwarfforge.output.FileDigests.read(output).sha256(),
             sourcePath, ghidradwarfforge.output.FileDigests.read(sourcePath).sha256(),
@@ -260,7 +260,7 @@ public final class EmissionEvidenceSmoke {
         byte[] previous = "previous artifact".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(cancelled, previous);
         try {
-            exporter.export(input, cancelled, Path.of(args[0]), Path.of(args[1]), functions, source, model,
+            exporter.export(input, cancelled, functions, source, model,
                 output.getFileName() + ".c", () -> Arrays.stream(Thread.currentThread().getStackTrace())
                     .anyMatch(frame -> frame.getMethodName().equals("populateTypes")));
             throw new AssertionError("native-phase cancellation ignored");
@@ -269,7 +269,7 @@ public final class EmissionEvidenceSmoke {
             require(Arrays.equals(previous, Files.readAllBytes(cancelled)), "cancelled native phase preserves prior artifact");
         }
         byte[] first = Files.readAllBytes(output);
-        var repeated = exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, source, model);
+        var repeated = exporter.export(input, output, functions, source, model);
         require(Arrays.equals(first, Files.readAllBytes(output)), "deterministic repeat after native cancellation");
         require(gson.toJson(repeated.emission()).equals(gson.toJson(facts)), "deterministic emission evidence");
         require(Arrays.equals(original, Files.readAllBytes(input)), "original input unchanged");

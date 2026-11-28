@@ -45,8 +45,7 @@ final class SymbolBenchmark {
             long start = System.nanoTime();
             switch (args[0]) {
                 case "java" -> javaExport(input, output, functions);
-                case "libdwarf" -> new MinimalDwarfSidecarExporter().export(input, output,
-                    libraries.resolve("libdwarf.so.2"), libraries.resolve("libdwarfp.so.2.3.2"), functions);
+                case "libdwarf" -> new MinimalDwarfSidecarExporter().export(input, output, functions);
                 default -> throw new IllegalArgumentException("unknown producer " + args[0]);
             }
             System.out.println("export-ns=" + (System.nanoTime() - start));

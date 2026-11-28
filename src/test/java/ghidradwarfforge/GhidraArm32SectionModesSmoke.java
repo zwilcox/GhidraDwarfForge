@@ -36,7 +36,7 @@ import ghidradwarfforge.nativeapi.DwarfTarget;
 
 /** Real listing and immutable decode context, with controlled inconsistent current contexts. */
 public final class GhidraArm32SectionModesSmoke {
-    private static final DwarfTarget TARGET = new DwarfTarget("arm", "arm", 4, true, "ARM");
+    private static final DwarfTarget TARGET = new DwarfTarget("arm", 4, true, "ARM");
     private static int checks;
 
     public static void main(String[] args) throws Exception {

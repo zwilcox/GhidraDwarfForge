@@ -18,9 +18,6 @@ ghidra_scripts/GhidraDwarfForgeReadOnly.java
 ghidra_scripts/RecoverGhidraDwarfForgeAttachment.java
 lib/GhidraDwarfForge-src.zip
 lib/GhidraDwarfForge.jar
-native/libdwarf/PROVENANCE.md
-native/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch
-native/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch
 native/supervisor/forge-supervisor-linux.c
 native/supervisor/forge-supervisor-windows.c
 support/ghidra-dwarf-forge-attach
@@ -32,4 +29,3 @@ support/ghidra-dwarf-forge-headless.ps1
 support/ghidra-dwarf-forge-report
 support/ghidra-dwarf-forge-report.ps1
 support/mmio/forge_mmio.py
-third_party/CORRESPONDING_SOURCE.md

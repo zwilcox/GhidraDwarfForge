@@ -51,7 +51,7 @@ for iteration in first repeat; do
     # arbitrary bytes in this ELF and can exhaust its heap before ELF import.
     GHIDRA_FORCE_ELF_LOADER=1 FIXTURE_INPUT_SUFFIX="$suffix" FIXTURE_ROLE=exec \
         "$repository_dir/src/test/integration/headless-symbol-export.sh" \
-        "$ghidra_dir" "$consumer" "$producer" x86_64 \
+        "$ghidra_dir" x86_64 \
         >"$result_dir/$iteration.export.txt" 2>&1
     cp -- "$repository_dir/build/test-results/headless-symbol-export/x86_64.exec."* \
         "$result_dir/"

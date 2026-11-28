@@ -47,7 +47,7 @@ public final class StaticScopeSmoke {
         var model = new ProgramTypeModel(graph, signatures,
             List.of(new ProgramTypeModel.GlobalVariable("shadow", objects.get("global").getAsLong(), 4, type, false, "USER_DEFINED")),
             new VariableStorageModel(List.of()), statics, List.of(), List.of(scopes));
-        new MinimalDwarfSidecarExporter().export(Path.of(args[2]), Path.of(args[3]), Path.of(args[0]), Path.of(args[1]), functions, null, model);
+        new MinimalDwarfSidecarExporter().export(Path.of(args[2]), Path.of(args[3]), functions, null, model);
         System.out.println("static-scope-native=PASS");
     }
 }

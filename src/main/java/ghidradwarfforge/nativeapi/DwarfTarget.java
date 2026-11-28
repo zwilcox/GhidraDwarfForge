@@ -1,11 +1,5 @@
 package ghidradwarfforge.nativeapi;
 
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_DLC_OFFSET32;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_DLC_POINTER32;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_DLC_POINTER64;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_DLC_SYMBOLIC_RELOCATIONS;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_DLC_TARGET_BIGENDIAN;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_DLC_TARGET_LITTLEENDIAN;
 
 import java.io.IOException;
 import java.nio.ByteOrder;
@@ -29,8 +23,8 @@ import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.DebuggerCallRestrictions;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 
-/** Table-driven libdwarf target description derived from the original ELF. */
-public record DwarfTarget(String name, String producerIsa, int addressBytes,
+/** Table-driven DWARF target description derived from the original ELF. */
+public record DwarfTarget(String name, int addressBytes,
         boolean littleEndian, String ghidraProcessor) {
     private static final int EM_386 = 3;
     private static final int EM_MIPS = 8;
@@ -46,18 +40,18 @@ public record DwarfTarget(String name, String producerIsa, int addressBytes,
     // Processor identities follow the supported SDK's ELF .opinion and .ldefs files.
     // Language variants and compiler-spec IDs are not portable ABI identifiers.
     private static final Map<Integer, List<TargetDescription>> TARGETS = Map.of(
-        EM_386, List.of(new TargetDescription("i386", 4, "x86", null, "x86", false, "x86")),
+        EM_386, List.of(new TargetDescription("i386", 4, "x86", null, false, "x86")),
         EM_MIPS, List.of(
-            new TargetDescription("MIPS32", 4, "mipsel", "mips", "mips", true, "MIPS"),
-            new TargetDescription("MIPS64", 8, "mips64el", "mips64", "mips", true, "MIPS")),
-        EM_ARM, List.of(new TargetDescription("ARM", 4, "arm", "arm", "arm", true, "ARM")),
+            new TargetDescription("MIPS32", 4, "mipsel", "mips", true, "MIPS"),
+            new TargetDescription("MIPS64", 8, "mips64el", "mips64", true, "MIPS")),
+        EM_ARM, List.of(new TargetDescription("ARM", 4, "arm", "arm", true, "ARM")),
         EM_X86_64, List.of(
-            new TargetDescription("x86-64", 8, "x86_64", null, "x86_64", false, "x86")),
+            new TargetDescription("x86-64", 8, "x86_64", null, false, "x86")),
         EM_AARCH64, List.of(
-            new TargetDescription("AArch64", 8, "aarch64", null, "arm64", false, "AARCH64")));
+            new TargetDescription("AArch64", 8, "aarch64", null, false, "AARCH64")));
 
     private record TargetDescription(String displayName, int addressBytes,
-            String littleEndianName, String bigEndianName, String producerIsa,
+            String littleEndianName, String bigEndianName,
             boolean bigEndianSupported, String ghidraProcessor) {
 
         private DwarfTarget create(int actualAddressBytes, ByteOrder byteOrder) {
@@ -75,14 +69,13 @@ public record DwarfTarget(String name, String producerIsa, int addressBytes,
                 throw new IllegalArgumentException(displayName +
                     " byte order has no audited target description");
             }
-            return new DwarfTarget(targetName, producerIsa, addressBytes, littleEndian,
+            return new DwarfTarget(targetName, addressBytes, littleEndian,
                 ghidraProcessor);
         }
     }
 
     public DwarfTarget {
-        if (name == null || name.isBlank() || producerIsa == null ||
-                producerIsa.isBlank() || (addressBytes != 4 && addressBytes != 8) ||
+        if (name == null || name.isBlank() || (addressBytes != 4 && addressBytes != 8) ||
                 ghidraProcessor == null || ghidraProcessor.isBlank()) {
             throw new IllegalArgumentException("invalid DWARF target description");
         }
@@ -107,20 +100,12 @@ public record DwarfTarget(String name, String producerIsa, int addressBytes,
         List<TargetDescription> descriptions = TARGETS.get(machine);
         if (descriptions == null) {
             throw new IllegalArgumentException("unsupported ELF machine " + machine +
-                "; add an audited libdwarf target description before exporting");
+                "; add an audited DWARF target description before exporting");
         }
         TargetDescription description = descriptions.stream()
             .filter(candidate -> candidate.addressBytes() == addressBytes)
             .findFirst().orElse(descriptions.getFirst());
         return description.create(addressBytes, byteOrder);
-    }
-
-    public long producerFlags() {
-        long pointerFlag = addressBytes == 8 ? DW_DLC_POINTER64 : DW_DLC_POINTER32;
-        long byteOrderFlag = littleEndian
-                ? DW_DLC_TARGET_LITTLEENDIAN : DW_DLC_TARGET_BIGENDIAN;
-        return pointerFlag | DW_DLC_OFFSET32 | DW_DLC_SYMBOLIC_RELOCATIONS |
-            byteOrderFlag;
     }
 
     /** A program-default name is not proof of the original ELF consumer's ABI. */

@@ -57,8 +57,7 @@ public final class FunctionEntrySmoke {
             // Synthetic addresses exercise the producer and all relocation
             // widths. Executable code is independently checked by headless/GDB.
             long base = Math.addExact(elf.preferredImageBase(), 0x1000);
-            var result = new MinimalDwarfSidecarExporter().export(input, output,
-                Path.of(arguments[0]), Path.of(arguments[1]), functions(base));
+            var result = new MinimalDwarfSidecarExporter().export(input, output, functions(base));
             System.out.printf("entry-producer=PASS target=%s split-entry=0x%x " +
                 "middle-entry=0x%x middle-low=0x%x%n", result.target().name(),
                 base + 0x22, base + 0x44, base + 0x40);

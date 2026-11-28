@@ -247,7 +247,7 @@ public final class GuiScriptManagerSmoke {
                         String transcript = consoleText(console);
                         Files.writeString(work.resolve("console.txt"), transcript);
                         if (cancel) {
-                            GuiTestSupport.require(!transcript.contains("native policy:") && !transcript.contains("symbol export PASS"), "cancelled chooser started exporter");
+                            GuiTestSupport.require(!transcript.contains("DWARF producer:") && !transcript.contains("symbol export PASS"), "cancelled chooser started exporter");
                             for (var item : preserved.entrySet()) GuiTestSupport.require(item.getValue().equals(GuiTestSupport.sha256(item.getKey())), "chooser cancellation changed previous files");
                         }
                         else {
@@ -340,7 +340,7 @@ public final class GuiScriptManagerSmoke {
                     awaitConsole(console, "Symbol export was not requested.");
                     awaitConsole(console, "Finished!");
                     String preflight = consoleText(console);
-                    GuiTestSupport.require(!preflight.contains("native policy:"),
+                    GuiTestSupport.require(!preflight.contains("DWARF producer:"),
                         "native-free preflight loaded the native producer");
                     Files.writeString(caseDirectory.resolve("preflight-console.txt"), preflight);
                     clearConsole(console);
@@ -359,8 +359,8 @@ public final class GuiScriptManagerSmoke {
                     awaitConsole(console, cancel ? "User cancelled script." : "Finished!");
                     String transcript = consoleText(console);
                     Files.writeString(caseDirectory.resolve("export-console.txt"), transcript);
-                    GuiTestSupport.require(transcript.contains("native policy: verified packaged libraries"),
-                        "GUI export did not verify the installed native pair");
+                    GuiTestSupport.require(transcript.contains("DWARF producer: GhidraDwarfForge Java DWARF 5"),
+                        "GUI export did not select the Java DWARF writer");
                     GuiTestSupport.require(transcript.contains(cancel ? "\"status\":\"CANCELLED\"" :
                         "GhidraDwarfForge symbol export PASS"), "missing expected GUI export result");
                     GuiTestSupport.require(!transcript.contains("\"status\":\"FATAL\""),
@@ -497,7 +497,7 @@ public final class GuiScriptManagerSmoke {
             Files.writeString(work.resolve("console.txt"), transcript);
             if (mode.equals("cancel") || mode.equals("invalid")) {
                 try (var files = Files.list(output)) { GuiTestSupport.require(files.count() == 0, "refused source choice wrote outputs"); }
-                GuiTestSupport.require(!transcript.contains("native policy:"), "refused source choice loaded native producer");
+                GuiTestSupport.require(!transcript.contains("DWARF producer:"), "refused source choice loaded native producer");
                 if (mode.equals("invalid")) GuiTestSupport.require(transcript.contains("--source-lines requires a positive integer"),
                     "invalid source choice lacks diagnostic");
             }
@@ -599,7 +599,7 @@ public final class GuiScriptManagerSmoke {
                 GuiTestSupport.require(paths.count() == (mode.equals("Cancel") ? 0 : 2), "context artifact count differs");
             }
             if (mode.equals("Cancel")) {
-                GuiTestSupport.require(!transcript.contains("native policy:") &&
+                GuiTestSupport.require(!transcript.contains("DWARF producer:") &&
                     !transcript.contains("GhidraDwarfForge symbol export PASS"), "cancelled choice started export");
             }
             else {
@@ -658,7 +658,7 @@ public final class GuiScriptManagerSmoke {
             return status.getText().startsWith("Report saved:") ? Boolean.TRUE : null;
         });
         var retained = ghidradwarfforge.output.ExportReportClaims.readWithCoverage(report, () -> false);
-        GuiTestSupport.require(retained.claims().schemaVersion() == 2 && retained.coverage() != null,
+        GuiTestSupport.require(retained.claims().schemaVersion() == 4 && retained.coverage() != null,
             "saved report lost schema-two coverage");
         GuiTestSupport.onSwing(() -> {
             var table = (javax.swing.JTable) GuiTestSupport.find(dialog,
@@ -685,6 +685,10 @@ public final class GuiScriptManagerSmoke {
         var legacy = com.google.gson.JsonParser.parseString(original).getAsJsonObject();
         legacy.addProperty("schemaVersion", 1);
         legacy.remove("coverage");
+        legacy.remove("producer");
+        var historicalProducer = new com.google.gson.JsonObject();
+        historicalProducer.addProperty("libdwarfVersion", "2.3.2");
+        legacy.add("native", historicalProducer);
         Path legacyFile = Files.writeString(directory.resolve("coverage-legacy.json"), legacy.toString());
         chooseCoverageComparison(dialog, robot, legacyFile);
         checkCoverageComparison(robot, directory.resolve("comparison-incomparable.txt"), "INCOMPARABLE", "Coverage unavailable");
@@ -906,7 +910,7 @@ public final class GuiScriptManagerSmoke {
             target, request.operation().sidecar(), request.operation().source());
         var reported = ghidradwarfforge.output.ExportReportClaims.readWithCoverage(
             request.operation().exportReport(), () -> false);
-        GuiTestSupport.require(reported.claims().schemaVersion() == 2 && reported.coverage() != null &&
+        GuiTestSupport.require(reported.claims().schemaVersion() == 4 && reported.coverage() != null &&
             reported.claims().counts().functionsExported() == reported.coverage().coverage().functions().size(),
             "prepared GUI generation did not retain its schema-two coverage report");
         for (var artifact : java.util.List.of(binding.original(), binding.sidecar(), binding.source())) {

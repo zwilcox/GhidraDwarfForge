@@ -94,7 +94,7 @@ public class VerifyContextBoundaries extends GhidraScript {
         var diagnostic = context.compose(source, 0, 4 * 1024 * 1024, monitor);
         require(diagnostic.mappedLines().isEmpty(), "failed diagnostic source invented executable rows");
         diagnostic.writeAtomically(Path.of(output + ".c"));
-        new MinimalDwarfSidecarExporter().export(Path.of(currentProgram.getExecutablePath()), output, consumer, producer,
+        new MinimalDwarfSidecarExporter().export(Path.of(currentProgram.getExecutablePath()), output,
             functions, diagnostic);
     }
 

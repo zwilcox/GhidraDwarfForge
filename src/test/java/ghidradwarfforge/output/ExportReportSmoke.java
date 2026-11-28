@@ -79,7 +79,7 @@ public final class ExportReportSmoke {
             throw new AssertionError("report status/order is not deterministic");
         }
         String json = first.toJson();
-        requireContains(json, "\"schemaVersion\":1,\"status\":\"PARTIAL\"");
+        requireContains(json, "\"schemaVersion\":3,\"status\":\"PARTIAL\"");
         requireContains(json, "\"functionsExported\":2");
         requireContains(json, "\"functionsFailed\":1");
         requireContains(json, "\"functionsSkipped\":2");
@@ -99,7 +99,7 @@ public final class ExportReportSmoke {
             "\"diagnostic\":\"unsupported\\nshape\"");
         requireContains(json, "\"diagnostics\":[\"a diagnostic\",\"z diagnostic\"]");
         requireContains(json, "\"validation\":{\"status\":\"NOT_RUN\"}");
-        requireContains(json, "\"native\":{\"libdwarfVersion\":\"2.3.2\"}");
+        requireContains(json, "\"producer\":\"2.3.2\"");
 
         ProgramTypeModel failedStaticModel = new ProgramTypeModel(types,
             List.of(signature, new FunctionSignature("failed", 0x2000, signedInt,
@@ -120,12 +120,12 @@ public final class ExportReportSmoke {
 
         ExportReport fatal = ExportReport.terminal(ExportReport.Status.FATAL,
             new IllegalStateException("unsafe \"value\"\nline"));
-        String expectedFatal = "{\"schemaVersion\":1,\"status\":\"FATAL\"," +
+        String expectedFatal = "{\"schemaVersion\":3,\"status\":\"FATAL\"," +
             "\"target\":null,\"artifacts\":null,\"counts\":null,\"sections\":[]," +
             "\"failedFunctions\":[],\"skippedFunctions\":[],\"omittedLocations\":[]," +
             "\"unsupportedConstructs\":[],\"diagnostics\":[]," +
             "\"validation\":{\"status\":\"NOT_RUN\"}," +
-            "\"native\":{\"libdwarfVersion\":null}," +
+            "\"producer\":null," +
             "\"failure\":{\"type\":\"java.lang.IllegalStateException\"," +
             "\"message\":\"unsafe \\\"value\\\"\\nline\"}}";
         if (!fatal.toJson().equals(expectedFatal)) {
@@ -154,7 +154,7 @@ public final class ExportReportSmoke {
         // changes: a parent may no longer exist when an export is reported.
         Path unresolved = Path.of("unresolved-parent", "..", "fixture.elf");
         String pathReport = ExportReport.completed(
-            new DwarfTarget("x86_64", "x86_64", 8, true, "x86"), "2.3.2",
+            new DwarfTarget("x86_64", 8, true, "x86"), "2.3.2",
             unresolved, A_HASH, unresolved, B_HASH, unresolved, C_HASH,
             source.functions().size(), List.of(".debug_info"), source, typeModel,
             skipped, diagnostics).toJson();
@@ -190,7 +190,7 @@ public final class ExportReportSmoke {
             Path input = Path.of("unopened", component + ".elf");
             Path sidecar = Path.of("unopened", component + ".dbg");
             Path synthetic = Path.of("unopened", component + ".dbg.c");
-            var report = ExportReport.completed(new DwarfTarget("x86_64", "x86_64", 8, true, "x86"),
+            var report = ExportReport.completed(new DwarfTarget("x86_64", 8, true, "x86"),
                 "2.3.2", input, A_HASH, sidecar, B_HASH, synthetic, C_HASH,
                 source.functions().size(), List.of(".debug_info"), source, model, List.of(), List.of(value));
             String text = report.toJson();
@@ -275,7 +275,7 @@ public final class ExportReportSmoke {
     private static ExportReport report(ProgramTypeModel typeModel,
             SyntheticSourceFile source, List<SkippedFunction> skipped,
             List<String> diagnostics) {
-        return ExportReport.completed(new DwarfTarget("x86_64", "x86_64", 8, true, "x86"),
+        return ExportReport.completed(new DwarfTarget("x86_64", 8, true, "x86"),
             "2.3.2", Path.of("fixture.elf"), A_HASH, Path.of("fixture.elf.dbg"), B_HASH,
             Path.of("fixture.elf.dbg.c"), C_HASH, source.functions().size(),
             List.of(".debug_line", ".debug_abbrev", ".debug_info"), source, typeModel,

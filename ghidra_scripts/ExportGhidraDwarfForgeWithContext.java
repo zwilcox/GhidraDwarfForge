@@ -19,6 +19,6 @@ public class ExportGhidraDwarfForgeWithContext extends GhidraScript {
             case "Both" -> "both";
             default -> throw new IllegalArgumentException("unknown source context choice");
         };
-        runScript("GhidraDwarfForge.java", new String[] {"--packaged-natives", "--source-context=" + mode});
+        runScript("GhidraDwarfForge.java", new String[] {"--export", "--source-context=" + mode});
     }
 }

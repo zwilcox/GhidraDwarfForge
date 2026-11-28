@@ -85,8 +85,7 @@ public class ExportFailedSourceContext extends GhidraScript {
                 if (bundle != null) installed[0] = SourceBundleStore.install(source, bundle,
                     List.of(Path.of(args[1]), output, source, Path.of(args[3]), Path.of(args[4])), monitor::isCancelled);
                 produced[0] = new MinimalDwarfSidecarExporter(DebugSectionCompression.NONE, Map.of(),
-                    bundle == null ? null : bundle.fileLayout()).export(Path.of(args[1]), staged,
-                        Path.of(args[3]), Path.of(args[4]), functions, annotated.source(), types,
+                    bundle == null ? null : bundle.fileLayout()).export(Path.of(args[1]), staged, functions, annotated.source(), types,
                         source.getFileName().toString(), monitor::isCancelled);
                 if (bundle != null) installed[0].synchronizeSidecarTime(staged, monitor::isCancelled);
             }, staged -> {
@@ -108,8 +107,7 @@ public class ExportFailedSourceContext extends GhidraScript {
                     try {
                         ArtifactPairPublisher.stageAndPublish(rejected, rejectedSource,
                             staged -> new MinimalDwarfSidecarExporter(DebugSectionCompression.NONE, Map.of(),
-                                bundle == null ? null : bundle.fileLayout()).export(Path.of(args[1]), staged,
-                                    Path.of(args[3]), Path.of(args[4]), List.of(), annotated.source(), types),
+                                bundle == null ? null : bundle.fileLayout()).export(Path.of(args[1]), staged, List.of(), annotated.source(), types),
                             staged -> Files.writeString(staged, "unexpected source publication"), monitor::checkCancelled);
                     }
                     catch (IllegalArgumentException expected) {

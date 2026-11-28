@@ -98,7 +98,7 @@ public final class CallSiteSerializationProbe {
         // Write source first so GDB never sees it as newer than its debug objfile.
         source.writeAtomically(Path.of(args[3] + ".c"));
         var polls = new java.util.concurrent.atomic.AtomicInteger();
-        exporter.export(Path.of(args[2]), output, Path.of(args[0]), Path.of(args[1]), functions, source, model,
+        exporter.export(Path.of(args[2]), output, functions, source, model,
             output.getFileName() + ".c", () -> { polls.incrementAndGet(); return false; });
         if (variant.equals("cancel")) {
             int total = polls.get();
@@ -109,7 +109,7 @@ public final class CallSiteSerializationProbe {
                 polls.set(0);
                 final int stop = at;
                 try {
-                    exporter.export(Path.of(args[2]), output, Path.of(args[0]), Path.of(args[1]), functions, source, model,
+                    exporter.export(Path.of(args[2]), output, functions, source, model,
                         output.getFileName() + ".c", () -> polls.incrementAndGet() >= stop);
                     throw new AssertionError("ignored cancellation at " + stop);
                 }
@@ -125,7 +125,7 @@ public final class CallSiteSerializationProbe {
                 }
             }
             // A successful lifecycle after cancellation also checks producer cleanup.
-            exporter.export(Path.of(args[2]), output, Path.of(args[0]), Path.of(args[1]), functions, source, model);
+            exporter.export(Path.of(args[2]), output, functions, source, model);
             System.out.println("PASS_CANCEL_POLLS " + total);
         }
         System.out.println("PASS_SERIALIZATION_PROBE " + args[5] + " " + variant);

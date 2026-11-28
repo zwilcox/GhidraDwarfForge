@@ -400,7 +400,7 @@ public final class ExportReportDetailsSmoke {
         expect(IllegalArgumentException.class, () -> new Detailed(success.claims(), partial.inventories()));
         var p = partial.claims();
         var falseSuccess = new ExportReportClaims(p.schemaVersion(), ExportReport.Status.SUCCESS, p.target(),
-            p.artifacts(), p.counts(), p.validationStatus(), p.libdwarfVersion());
+            p.artifacts(), p.counts(), p.validationStatus(), p.producer());
         expect(IllegalArgumentException.class, () -> new Detailed(falseSuccess, partial.inventories()));
         var mutable = new ArrayList<>(partial.inventories().diagnostics());
         Inventories copied = new Inventories(partial.inventories().failedFunctions(), partial.inventories().skippedFunctions(),
@@ -432,7 +432,7 @@ public final class ExportReportDetailsSmoke {
             var claims = valid.claims();
             var opposite = new ExportReportClaims(claims.schemaVersion(), mask == 0 ?
                 ExportReport.Status.PARTIAL : ExportReport.Status.SUCCESS, claims.target(),
-                claims.artifacts(), claims.counts(), claims.validationStatus(), claims.libdwarfVersion());
+                claims.artifacts(), claims.counts(), claims.validationStatus(), claims.producer());
             expect(IllegalArgumentException.class, () -> new Detailed(opposite, valid.inventories()));
             JsonObject wrongStatus = document.deepCopy();
             wrongStatus.addProperty("status", opposite.status().name());

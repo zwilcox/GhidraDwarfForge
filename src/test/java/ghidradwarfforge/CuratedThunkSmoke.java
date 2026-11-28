@@ -170,7 +170,7 @@ public final class CuratedThunkSmoke {
         require(statics.exported().size() == 1 && statics.exported().get(0).ownerAddress() == 0x1100 &&
             statics.diagnostics().size() == 1, "intentional omission suppressed curated static or retained failed owner");
         var language = program.getLanguage();
-        var dwarfTarget = new DwarfTarget(target.map(), "test-only", language.getLanguageDescription().getSize() / 8,
+        var dwarfTarget = new DwarfTarget(target.map(), language.getLanguageDescription().getSize() / 8,
             !language.isBigEndian(), language.getProcessor().toString());
         var report = ExportReport.completed(dwarfTarget, "test-only", directory.resolve("original"), "a".repeat(64),
             directory.resolve("original.dbg"), "b".repeat(64), directory.resolve("original.dbg.c"), "c".repeat(64),

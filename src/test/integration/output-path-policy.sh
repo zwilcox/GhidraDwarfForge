@@ -18,7 +18,7 @@ test ! -e "$missing"
 before=$(sha256sum "$fixture" | cut -d' ' -f1)
 GHIDRA_USE_DEFAULT_OUTPUT=1 GHIDRA_STALE_EXECUTABLE_PATH="$missing" \
     FIXTURE_ROLE=exec "$repository_dir/src/test/integration/headless-symbol-export.sh" \
-    "$1" "$2" "$3" x86_64
+    "$1" x86_64
 after=$(sha256sum "$fixture" | cut -d' ' -f1)
 test "$before" = "$after"
 test -s "$sidecar"

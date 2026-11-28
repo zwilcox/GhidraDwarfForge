@@ -15,18 +15,9 @@ public final class PackagedNativeLibrariesSmoke {
         try {
             Path directory = root.resolve("os/linux_x86_64");
             Files.createDirectories(directory);
-            write(directory.resolve("libdwarf.so.2.3.2"), "consumer");
-            write(directory.resolve("libdwarfp.so.2.3.2"), "producer");
-            write(directory.resolve("NATIVE-PAIR.properties"),
-                "consumer=libdwarf.so.2.3.2\nproducer=libdwarfp.so.2.3.2\n");
             write(directory.resolve("forge-validator-supervisor"), "supervisor");
+            write(directory.resolve("SUPERVISOR-BUILD-METADATA.txt"), "build metadata");
             writeManifest(directory);
-
-            var pair = PackagedNativeLibraries.resolve(root, "linux_x86_64");
-            require(pair.consumer().getFileName().toString().equals("libdwarf.so.2.3.2"),
-                "consumer resolution failed");
-            require(pair.producer().getFileName().toString().equals("libdwarfp.so.2.3.2"),
-                "producer resolution failed");
             require(PackagedNativeLibraries.resolveSupervisor(root, "linux_x86_64").equals(
                 directory.resolve("forge-validator-supervisor")), "supervisor resolution failed");
 
@@ -34,26 +25,17 @@ public final class PackagedNativeLibrariesSmoke {
             expectFailure(() -> PackagedNativeLibraries.resolveSupervisor(root, "linux_x86_64"), "SHA-256 mismatch");
             write(directory.resolve("forge-validator-supervisor"), "supervisor");
 
-            write(pair.producer(), "tampered");
-            expectFailure(() -> PackagedNativeLibraries.resolve(root, "linux_x86_64"),
-                "SHA-256 mismatch");
-            expectFailure(() -> PackagedNativeLibraries.resolve(root, "linux_arm_64"),
+            expectFailure(() -> PackagedNativeLibraries.resolveSupervisor(root, "linux_arm_64"),
                 "unavailable for host platform");
-            write(pair.producer(), "producer");
             metadataControls(root, directory);
 
-            // Resolve Windows package names on any host without loading fake DLLs.
             Path windows = Files.createDirectories(root.resolve("os/win_x86_64"));
-            write(windows.resolve("consumer.dll"), "consumer fixture");
-            write(windows.resolve("producer.dll"), "producer fixture");
-            write(windows.resolve("forge-validator-supervisor.exe"), "supervisor fixture");
-            write(windows.resolve("NATIVE-PAIR.properties"), "consumer=consumer.dll\nproducer=producer.dll\n");
+            Path exe = windows.resolve("forge-validator-supervisor.exe");
+            write(exe, "windows supervisor");
             writeManifest(windows);
-            var winPair = PackagedNativeLibraries.resolve(root, "win_x86_64");
-            require(winPair.consumer().equals(windows.toRealPath().resolve("consumer.dll")) &&
-                winPair.producer().equals(windows.toRealPath().resolve("producer.dll")), "Windows pair names changed");
-            require(PackagedNativeLibraries.resolveSupervisor(root, "win_x86_64").equals(
-                windows.toRealPath().resolve("forge-validator-supervisor.exe")), "Windows supervisor suffix lost");
+            require(PackagedNativeLibraries.resolveSupervisor(root, "win_x86_64").equals(exe),
+                "Windows supervisor resolution failed");
+            System.out.println("packaged-supervisor-smoke=PASS");
         }
         finally {
             deleteTree(root);
@@ -62,44 +44,24 @@ public final class PackagedNativeLibrariesSmoke {
     }
 
     private static void metadataControls(Path root, Path directory) throws Exception {
-        Path pairFile = directory.resolve("NATIVE-PAIR.properties");
         Path sums = directory.resolve("SHA256SUMS");
-        String pairText = Files.readString(pairFile);
         String manifest = Files.readString(sums);
-        for (Path missing : java.util.List.of(pairFile, sums)) {
-            String contents = Files.readString(missing);
-            Files.delete(missing);
-            expectFailure(() -> PackagedNativeLibraries.resolve(root, "linux_x86_64"), "metadata is missing");
-            write(missing, contents);
-        }
-        for (String key : java.util.List.of("consumer", "producer")) {
-            for (String invalid : java.util.Arrays.asList(null, "", " ", ".", "..", "../outside", "/absolute")) {
-                String other = key.equals("consumer") ? "producer=libdwarfp.so.2.3.2\n" : "consumer=libdwarf.so.2.3.2\n";
-                write(pairFile, other + (invalid == null ? "" : key + "=" + invalid + "\n"));
-                writeManifest(directory);
-                expectFailure(() -> PackagedNativeLibraries.resolve(root, "linux_x86_64"), "invalid " + key + " entry");
-            }
-            write(pairFile, pairText.replace(key + "=" + (key.equals("consumer") ? "libdwarf.so.2.3.2" : "libdwarfp.so.2.3.2"),
-                key + "=absent-library"));
-            writeManifest(directory);
-            expectFailure(() -> PackagedNativeLibraries.resolve(root, "linux_x86_64"), "native pair is not covered");
-        }
-        write(pairFile, pairText);
-        write(sums, manifest);
+        Files.delete(sums);
+        expectFailure(() -> PackagedNativeLibraries.resolveSupervisor(root, "linux_x86_64"), "metadata is missing");
         for (String invalid : java.util.List.of("", "\n \t\n", "bad checksum line\n", "a".repeat(64) + " file\n",
                 "a".repeat(64) + "  ../outside\n", "a".repeat(64) + "  sub\\name\n",
                 "a".repeat(64) + "  SHA256SUMS\n", manifest + manifest)) {
             write(sums, invalid);
-            expectFailure(() -> PackagedNativeLibraries.resolve(root, "linux_x86_64"),
+            expectFailure(() -> PackagedNativeLibraries.resolveSupervisor(root, "linux_x86_64"),
                 invalid.isBlank() ? "empty packaged" : invalid.contains("SHA256SUMS") || invalid.equals(manifest + manifest) ?
                     "duplicate/invalid checksum" : "invalid checksum line");
         }
         write(sums, "\n \t\n" + manifest + "\n");
-        require(PackagedNativeLibraries.resolve(root, "linux_x86_64").directory().equals(directory.toRealPath()),
-            "blank manifest lines changed native pair resolution");
+        require(PackagedNativeLibraries.resolveSupervisor(root, "linux_x86_64").getParent().equals(directory.toRealPath()),
+            "blank manifest lines changed supervisor resolution");
         Path extra = directory.resolve("unmanifested-library");
         write(extra, "not covered");
-        expectFailure(() -> PackagedNativeLibraries.resolve(root, "linux_x86_64"), "file set does not match");
+        expectFailure(() -> PackagedNativeLibraries.resolveSupervisor(root, "linux_x86_64"), "file set does not match");
         Files.delete(extra);
         Path supervisor = directory.resolve("forge-validator-supervisor");
         Files.delete(supervisor);
@@ -108,7 +70,6 @@ public final class PackagedNativeLibrariesSmoke {
         write(supervisor, "supervisor");
         writeManifest(directory);
         require(Files.readString(sums).equals(manifest), "retry changed deterministic package manifest");
-        require(Files.readString(pairFile).equals(pairText), "native metadata controls lost original pair declaration");
     }
 
     private static void writeManifest(Path directory) throws Exception {

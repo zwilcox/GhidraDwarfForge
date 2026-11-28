@@ -118,7 +118,7 @@ public final class InheritanceProducerProbe {
         if (Files.exists(output)) throw new IllegalArgumentException("output must be new");
         byte[] first = null;
         for (int iteration = 0; iteration < 2; iteration++) {
-            exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, null, model);
+            exporter.export(input, output, functions, null, model);
             byte[] current = Files.readAllBytes(output);
             if ((first != null && !java.util.Arrays.equals(first, current)) ||
                     !original.equals(FileDigests.read(input).sha256())) {
@@ -127,7 +127,7 @@ public final class InheritanceProducerProbe {
             first = current;
         }
         var visits = new java.util.concurrent.atomic.AtomicInteger();
-        exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, null, model,
+        exporter.export(input, output, functions, null, model,
             output.getFileName() + ".c", () -> { visits.incrementAndGet(); return false; });
         for (boolean existing : List.of(false, true)) {
             Path destination = existing ? output : output.resolveSibling("cancelled.dbg");
@@ -135,7 +135,7 @@ public final class InheritanceProducerProbe {
             for (int stop : List.of(1, visits.get() / 2, visits.get() - 5)) {
                 var counter = new java.util.concurrent.atomic.AtomicInteger();
                 try {
-                    exporter.export(input, destination, Path.of(args[0]), Path.of(args[1]), functions, null, model,
+                    exporter.export(input, destination, functions, null, model,
                         output.getFileName() + ".c", () -> counter.incrementAndGet() >= stop);
                     throw new AssertionError("native export ignored cancellation");
                 }
@@ -152,7 +152,7 @@ public final class InheritanceProducerProbe {
         var wrongModel = new ProgramTypeModel(model.types(), signatures, globals, model.variableStorage(),
             List.of(), declarations, List.of(), wrongClasses);
         try {
-            exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, null, wrongModel);
+            exporter.export(input, output, functions, null, wrongModel);
             throw new AssertionError("wrong C++ target profile accepted");
         }
         catch (IllegalArgumentException expected) {

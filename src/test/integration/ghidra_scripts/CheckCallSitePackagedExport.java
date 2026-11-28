@@ -17,7 +17,6 @@ import ghidradwarfforge.AddressNormalizer;
 import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.nativeapi.PackagedNativeLibraries;
 import ghidradwarfforge.output.FileDigests;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -60,7 +59,6 @@ public class CheckCallSitePackagedExport extends GhidraScript {
         if (!module.equals(expectedModule) || !origin.equals(module.resolve("lib/GhidraDwarfForge.jar").toRealPath())) {
             throw new AssertionError("exporter did not load from the expected installed JAR");
         }
-        var libraries = PackagedNativeLibraries.resolve();
         var elf = ElfImage.read(input);
         if (elf.machine() != 62 && elf.machine() != 183) throw new AssertionError("unexpected fixture target");
         Files.createDirectory(output);
@@ -124,8 +122,7 @@ public class CheckCallSitePackagedExport extends GhidraScript {
             result.put("classOrigin", origin.toString());
             result.put("jarSha256", hash(origin));
             result.put("scriptSha256", hash(module.resolve("ghidra_scripts/GhidraDwarfForge.java")));
-            result.put("consumerSha256", hash(libraries.consumer()));
-            result.put("producerSha256", hash(libraries.producer()));
+            result.put("producer", MinimalDwarfSidecarExporter.PRODUCER_VERSION);
             result.put("inputSha256", originalHash);
             result.put("sidecarSha256", sidecarHash);
             result.put("sourceSha256", sourceHash);

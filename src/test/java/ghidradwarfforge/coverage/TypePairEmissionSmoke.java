@@ -92,14 +92,14 @@ final class TypePairEmissionSmoke {
         var source = SyntheticSourceFile.build("type-pair fixture", "controlled recovered type definitions", List.of(text));
         Path sourcePath = Path.of(output + ".c");
         Files.write(sourcePath, source.utf8());
-        var result = new MinimalDwarfSidecarExporter().export(input, output, consumer, producer,
+        var result = new MinimalDwarfSidecarExporter().export(input, output,
             List.of(function), source, model);
         var decoded = List.of(new DecodedInstructions(function,
             List.of(entry, symbols.get("observed_moved"), symbols.get("observed_return")), ""));
         var coverage = ExportCoverage.build(model, source, decoded, result.emission(), () -> false);
         var claims = new CoverageReportClaims(new CoverageReportJson.Profile("x86:LE:64:default", "gcc"), coverage,
             CoverageTypeEvidence.capture(model, result.emission(), coverage, () -> false));
-        var report = ExportReport.completed(result.target(), result.libdwarfVersion(),
+        var report = ExportReport.completed(result.target(), result.producer(),
             input, FileDigests.read(input).sha256(), output, FileDigests.read(output).sha256(),
             sourcePath, FileDigests.read(sourcePath).sha256(), result.functionCount(), result.sectionNames(),
             source, model, List.of(), List.of());

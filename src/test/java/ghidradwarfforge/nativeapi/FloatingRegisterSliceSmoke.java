@@ -44,8 +44,7 @@ public final class FloatingRegisterSliceSmoke {
                 new Evidence(Confidence.USER_DEFINED, "isolated scalar slice producer smoke"))));
         var model = new ProgramTypeModel(types, List.of(signature), List.of(),
             new VariableStorageModel(List.of(location)));
-        new MinimalDwarfSidecarExporter().export(input, Path.of(args[3]), Path.of(args[0]),
-            Path.of(args[1]), List.of(new FunctionSymbol("scalar_slice", address, 16)),
+        new MinimalDwarfSidecarExporter().export(input, Path.of(args[3]), List.of(new FunctionSymbol("scalar_slice", address, 16)),
             null, model);
         System.out.println("floating-register-slice-smoke=PASS");
     }

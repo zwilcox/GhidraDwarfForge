@@ -29,8 +29,7 @@ public final class EquateConstantsSmoke {
         }
         constants.add(new SyntheticConstant("forge_equate_type_u64", 64, false, 99));
         var functions = List.of(new FunctionSymbol("annotation_probe", Long.parseLong(args[5]), Long.parseLong(args[6])));
-        var result = new MinimalDwarfSidecarExporter().export(Path.of(args[0]), Path.of(args[1]),
-            Path.of(args[2]), Path.of(args[3]), functions, null, null, "equates.c", () -> false,
+        var result = new MinimalDwarfSidecarExporter().export(Path.of(args[0]), Path.of(args[1]), functions, null, null, "equates.c", () -> false,
             List.of(), List.of(), List.of(), List.of(), constants, System.err::println);
         if (result.functionCount() != 1) throw new AssertionError("constant changed function count");
         if (!result.emission().types().nodes().isEmpty() ||
@@ -41,16 +40,14 @@ public final class EquateConstantsSmoke {
         for (var bad : List.of(List.of(constants.getFirst(), constants.getFirst()),
                 List.of(new SyntheticConstant("annotation_probe", 8, false, 1)))) {
             try {
-                new MinimalDwarfSidecarExporter().export(Path.of(args[0]), Path.of(args[1]),
-                    Path.of(args[2]), Path.of(args[3]), functions, null, null, "equates.c", () -> false,
+                new MinimalDwarfSidecarExporter().export(Path.of(args[0]), Path.of(args[1]), functions, null, null, "equates.c", () -> false,
                     List.of(), List.of(), List.of(), List.of(), bad, ignored -> { });
                 throw new AssertionError("conflicting constant accepted");
             }
             catch (IllegalArgumentException expected) { }
         }
         try {
-            new MinimalDwarfSidecarExporter().export(Path.of(args[0]), Path.of(args[1]),
-                Path.of(args[2]), Path.of(args[3]), functions, null, null, "equates.c", () -> true,
+            new MinimalDwarfSidecarExporter().export(Path.of(args[0]), Path.of(args[1]), functions, null, null, "equates.c", () -> true,
                 List.of(), List.of(), List.of(), List.of(), constants, ignored -> { });
             throw new AssertionError("cancelled export accepted");
         }

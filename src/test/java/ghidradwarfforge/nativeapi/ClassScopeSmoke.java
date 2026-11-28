@@ -69,20 +69,20 @@ public final class ClassScopeSmoke {
         var exporter = new MinimalDwarfSidecarExporter();
         byte[] first = null;
         for (int iteration = 0; iteration < 2; iteration++) {
-            exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, null, model);
+            exporter.export(input, output, functions, null, model);
             byte[] bytes = Files.readAllBytes(output);
             if (first != null && !Arrays.equals(first, bytes)) throw new AssertionError("nondeterministic class emission");
             first = bytes;
         }
         var failure = SyntheticSourceFile.build("fixture", "fixture", List.of(
             new SyntheticSourceFile.FunctionText(method, entry, null, "controlled failure")));
-        exporter.export(input, Path.of(args[3] + ".failed"), Path.of(args[0]), Path.of(args[1]), functions, failure, model);
+        exporter.export(input, Path.of(args[3] + ".failed"), functions, failure, model);
         var extendedTypes = new java.util.ArrayList<TypeGraph.TypeNode>(graph.nodes());
         extendedTypes.add(new AggregateType("unrelated", "Counter", 8, AggregateKind.STRUCTURE,
             List.of(new Member("first", integer, 0), new Member("second", integer, 4))));
         var collision = new ProgramTypeModel(new TypeGraph(extendedTypes), signatures, List.of(),
             new VariableStorageModel(List.of()), List.of(), declarations, List.of(), classes);
-        exporter.export(input, Path.of(args[3] + ".collision"), Path.of(args[0]), Path.of(args[1]), functions, null, collision);
+        exporter.export(input, Path.of(args[3] + ".collision"), functions, null, collision);
         extendedTypes.set(extendedTypes.size() - 1, new AggregateType("unrelated", "OtherLayout", 8,
             AggregateKind.STRUCTURE, List.of(new Member("first", integer, 0), new Member("second", integer, 4))));
         var extendedScopes = new java.util.ArrayList<ClassScopeModel.Scope>(classes.scopes());
@@ -93,12 +93,12 @@ public final class ClassScopeSmoke {
         var ambiguous = new ProgramTypeModel(new TypeGraph(extendedTypes), signatures, List.of(),
             new VariableStorageModel(List.of()), List.of(), declarations, List.of(),
             new ClassScopeModel(extendedScopes, extendedBindings, classes.methods()));
-        exporter.export(input, Path.of(args[3] + ".ambiguous"), Path.of(args[0]), Path.of(args[1]), functions, null, ambiguous);
+        exporter.export(input, Path.of(args[3] + ".ambiguous"), functions, null, ambiguous);
         extendedTypes.set(extendedTypes.size() - 1, new AggregateType("unrelated", "outer::Counter::Nested", 8,
             AggregateKind.STRUCTURE, List.of(new Member("first", integer, 0), new Member("second", integer, 4))));
         var unboundCollision = new ProgramTypeModel(new TypeGraph(extendedTypes), signatures, List.of(),
             new VariableStorageModel(List.of()), List.of(), declarations, List.of(), classes);
-        exporter.export(input, Path.of(args[3] + ".unbound-collision"), Path.of(args[0]), Path.of(args[1]), functions, null, unboundCollision);
+        exporter.export(input, Path.of(args[3] + ".unbound-collision"), functions, null, unboundCollision);
         if (!Arrays.equals(original, Files.readAllBytes(input))) throw new AssertionError("input modified");
         System.out.println("class-scope-native=PASS");
     }

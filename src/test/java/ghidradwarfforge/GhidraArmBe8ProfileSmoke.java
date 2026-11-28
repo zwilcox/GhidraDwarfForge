@@ -31,7 +31,7 @@ public final class GhidraArmBe8ProfileSmoke {
                 var elf = ElfImage.read(input);
                 var target = DwarfTarget.fromElf(elf);
                 require(target.addressBytes() == 4 && !target.littleEndian(), "BE8 data representation");
-                require(target.producerIsa().equals("arm"), "audited producer ISA");
+                require(target.ghidraProcessor().equals("ARM"), "ARM Ghidra processor");
                 require(target.requiredInstructionByteOrder(elf) == ByteOrder.LITTLE_ENDIAN,
                     "BE8 instruction representation");
                 var callModel = CompilerCallPolicySmoke.fixtureModel();

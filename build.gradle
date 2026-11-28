@@ -74,57 +74,6 @@ tasks.named("test") {
     failOnNoDiscoveredTests = false
 }
 
-tasks.register("nativeProducerSmoke", JavaExec) {
-    group = "verification"
-    description = "Runs the libdwarf producer ABI smoke test in an isolated JVM"
-    mainClass = "ghidradwarfforge.nativeapi.DwarfProducerSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-    if (project.hasProperty("nativeIterations")) {
-        systemProperty "ghidradwarfforge.nativeSmokeIterations",
-            project.property("nativeIterations")
-    }
-
-    doFirst {
-        if (!project.hasProperty("libdwarfPath") ||
-                !project.hasProperty("libdwarfpPath")) {
-            throw new GradleException(
-                "Set -PlibdwarfPath=<absolute path> and -PlibdwarfpPath=<absolute path>")
-        }
-        args project.property("libdwarfPath"), project.property("libdwarfpPath"),
-            project.findProperty("targetProfile") ?: "x86_64"
-        def sidecarProperties = ["sidecarInput", "sidecarOutput", "functionAddress"]
-        def configuredSidecarProperties = sidecarProperties.findAll {
-            project.hasProperty(it)
-        }
-        if (!configuredSidecarProperties.isEmpty() &&
-                configuredSidecarProperties.size() != sidecarProperties.size()) {
-            throw new GradleException(
-                "Set all of -PsidecarInput, -PsidecarOutput, and -PfunctionAddress")
-        }
-        if (configuredSidecarProperties.size() == sidecarProperties.size()) {
-            args sidecarProperties.collect { project.property(it) }
-        }
-    }
-}
-
-tasks.register("callSiteProducerSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises call-site producer bindings and block ownership in an isolated JVM"
-    mainClass = "ghidradwarfforge.nativeapi.CallSiteProducerSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-    if (System.env.TMPDIR) {
-        systemProperty "jna.tmpdir", System.env.TMPDIR
-    }
-    doFirst {
-        if (!project.hasProperty("libdwarfPath") || !project.hasProperty("libdwarfpPath") ||
-                !project.hasProperty("callSiteOutput")) {
-            throw new GradleException("Set libdwarfPath, libdwarfpPath and an empty callSiteOutput")
-        }
-        args project.property("libdwarfPath"), project.property("libdwarfpPath"),
-            project.findProperty("targetProfile") ?: "x86_64", project.property("callSiteOutput")
-    }
-}
-
 tasks.register("prepareCallSiteSerializationHarness") {
     group = "verification"
     dependsOn testClasses
@@ -418,26 +367,6 @@ tasks.register("unwindAbiProfileSmoke", JavaExec) {
     systemProperty "application.cachedir", file("build/tmp/unwind-profiles/cache").absolutePath
 }
 
-tasks.register("packagedNativeProducerSmoke", JavaExec) {
-    group = "verification"
-    description = "Resolves and runs the packaged libdwarf pair in an isolated JVM"
-    mainClass = "ghidradwarfforge.nativeapi.PackagedNativeProducerSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-    if (project.hasProperty("nativeIterations")) {
-        systemProperty "ghidradwarfforge.nativeSmokeIterations",
-            project.property("nativeIterations")
-    }
-
-    doFirst {
-        def required = ["packagedModuleRoot", "packagedPlatform", "targetProfile"]
-        def missing = required.findAll { !project.hasProperty(it) }
-        if (!missing.isEmpty()) {
-            throw new GradleException("Missing Gradle properties: " + missing.join(", "))
-        }
-        args required.collect { project.property(it) }
-    }
-}
-
 tasks.register("sectionlessSidecarSmoke", JavaExec) {
     group = "verification"
     description = "Builds matched sidecars from ELF files with no section headers"
@@ -624,6 +553,18 @@ tasks.register("elfCopyCancellationSmoke", JavaExec) {
     description = "Checks cancellation during streamed copy and before atomic publication"
     mainClass = "ghidradwarfforge.elf.ElfCopyCancellationSmoke"
     maxHeapSize = "64m"
+}
+
+tasks.register("dwarfCompilationUnitSmoke", JavaExec) {
+    group = "verification"
+    description = "Checks CU layout, reference resolution, isolated lifetimes and cancellation"
+    mainClass = "ghidradwarfforge.dwarf.DwarfCompilationUnitSmoke"
+    doFirst {
+        if (project.hasProperty("targetProfile")) {
+            args project.property("targetProfile")
+            if (project.hasProperty("callSiteOutput")) args project.property("callSiteOutput")
+        }
+    }
 }
 
 tasks.register("minimalDwarfSidecarSmoke", JavaExec) {

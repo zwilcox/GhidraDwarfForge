@@ -80,12 +80,11 @@ public class ControlledDecompilerFailureExport extends GhidraScript {
         var resultHolder = new MinimalDwarfSidecarExporter.ExportResult[1];
         ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
             stagedOutput -> resultHolder[0] = new MinimalDwarfSidecarExporter().export(
-                input, stagedOutput,
-                consumer, producer, functions, source, typeModel,
+                input, stagedOutput, functions, source, typeModel,
                 sourceOutput.getFileName().toString()),
             source::writeAtomically, monitor::checkCancelled);
         var result = resultHolder[0];
-        var report = ExportReport.completed(result.target(), result.libdwarfVersion(), input,
+        var report = ExportReport.completed(result.target(), result.producer(), input,
             sha256(input), output, sha256(output), sourceOutput, sha256(sourceOutput),
             result.functionCount(), result.sectionNames(), source, typeModel,
             extraction.skippedFunctions(), diagnostics);

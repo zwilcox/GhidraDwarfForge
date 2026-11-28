@@ -89,7 +89,7 @@ public final class ObjectParameterSmoke {
         var exporter = new MinimalDwarfSidecarExporter();
         byte[] previous = null;
         for (int iteration = 0; iteration < 2; iteration++) {
-            exporter.export(input, Path.of(args[3]), Path.of(args[0]), Path.of(args[1]),
+            exporter.export(input, Path.of(args[3]),
                 functions, null, model);
             byte[] current = Files.readAllBytes(Path.of(args[3]));
             if (previous != null && !java.util.Arrays.equals(previous, current)) {
@@ -99,7 +99,7 @@ public final class ObjectParameterSmoke {
         }
         var failure = SyntheticSourceFile.build("fixture", "fixture", List.of(
             new SyntheticSourceFile.FunctionText("Counter::method", entry, null, "controlled failure")));
-        exporter.export(input, Path.of(args[3] + ".failed"), Path.of(args[0]), Path.of(args[1]),
+        exporter.export(input, Path.of(args[3] + ".failed"),
             functions, failure, model);
         if (!java.util.Arrays.equals(original, Files.readAllBytes(input))) {
             throw new AssertionError("input changed");

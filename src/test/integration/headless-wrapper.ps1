@@ -32,8 +32,7 @@ function Assert-Preserved {
 }
 
 function Invoke-Wrapper([int] $Expected, [string[]] $Options, [string] $WorkingDirectory = '') {
-    $wrapperArguments = @('-GhidraDirectory', $fakeGhidra,
-        '-Libdwarf', $consumer, '-Libdwarfp', $producer) + $Options
+    $wrapperArguments = @('-GhidraDirectory', $fakeGhidra) + $Options
     if ([string]::IsNullOrEmpty($WorkingDirectory)) {
         $arguments = @('-NoLogo', '-NoProfile', '-File', $wrapper) + $wrapperArguments
     }
@@ -95,8 +94,6 @@ exit /b %FAKE_HEADLESS_EXIT%
     $env:FAKE_ARGUMENT_LOG = $argumentLog
     $env:FAKE_REPORT_STATUS = 'SUCCESS'
     $env:FAKE_HEADLESS_EXIT = '0'
-    $consumer = Join-Path $work 'libdwarf.dll'
-    $producer = Join-Path $work 'libdwarfp.dll'
     $inputElf = Join-Path $work 'fixture input.elf'
     $override = Join-Path $work 'override.elf'
     $output = Join-Path $work 'explicit.dbg'
@@ -108,9 +105,9 @@ exit /b %FAKE_HEADLESS_EXIT%
     $databaseDirectory = Join-Path $project 'Existing.rep'
     $database = Join-Path $databaseDirectory 'db.1'
     $packagedDirectory = Join-Path $fakeGhidra 'Ghidra\Extensions\GhidraDwarfForge\os\win_x86_64'
-    $packagedLibrary = Join-Path $packagedDirectory 'libdwarf.dll'
+    $packagedLibrary = Join-Path $packagedDirectory 'forge-validator-supervisor.exe'
     New-Item -ItemType Directory -Path $databaseDirectory, $packagedDirectory -Force | Out-Null
-    foreach ($path in @($consumer, $producer, $inputElf, $override, $output, $selection, $formatterOutput, "$output.c", "$output.gdb.py", "$output.unwind.json",
+    foreach ($path in @($inputElf, $override, $output, $selection, $formatterOutput, "$output.c", "$output.gdb.py", "$output.unwind.json",
             "$inputElf.dbg", "$inputElf.dbg.c", "$inputElf.dbg.gdb.py", "$inputElf.dbg.unwind.json",
             "$override.dbg", "$override.dbg.c", "$override.dbg.gdb.py", "$override.dbg.unwind.json",
             (Join-Path $project 'Existing.gpr'), (Join-Path $project 'Existing.lock'),
@@ -317,7 +314,7 @@ exit /b %FAKE_HEADLESS_EXIT%
     Assert-RejectedLog "$newOutput.c" ($importOptions + @('-Output', $newOutput))
     Assert-Condition (-not (Test-Path -LiteralPath $newOutput)) 'collision created output'
     Assert-Condition (-not (Test-Path -LiteralPath "$newOutput.c")) 'collision created source'
-    foreach ($log in @($consumer, $producer, $launcher, $packagedLibrary)) {
+    foreach ($log in @($launcher, $packagedLibrary)) {
         Assert-RejectedLog $log $importOptions
     }
     foreach ($log in @((Join-Path $project 'Existing.gpr'),
@@ -325,7 +322,7 @@ exit /b %FAKE_HEADLESS_EXIT%
             (Join-Path $databaseDirectory 'new-file'))) {
         Assert-RejectedLog $log $projectOptions
     }
-    foreach ($path in @($inputElf, $output, "$output.c", $producer, $packagedLibrary, $database)) {
+    foreach ($path in @($inputElf, $output, "$output.c", $packagedLibrary, $database)) {
         $link = Join-Path $work "hardlink-$([guid]::NewGuid()).log"
         New-Item -ItemType HardLink -Path $link -Target $path | Out-Null
         $options = if ($path -eq $database) { $projectOptions } else {

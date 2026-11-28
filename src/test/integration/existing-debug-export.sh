@@ -117,7 +117,7 @@ for variant in plain zlib zlib-gnu indexed; do
     touch "$active_case/export-started"
     FIXTURE_ROLE=partial FIXTURE_INPUT_SUFFIX="$suffix" \
         "$repository_dir/src/test/integration/headless-symbol-export.sh" \
-        "$1" "$2" "$3" x86_64 >"$active_case/headless-console.txt" 2>&1
+        "$1" x86_64 >"$active_case/headless-console.txt" 2>&1
     stage=section-policy
     test "$before" = "$(sha256sum "$input" | cut -d' ' -f1)"
     section_names "$output" >"$active_case/output-section-names.txt"

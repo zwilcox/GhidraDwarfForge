@@ -145,7 +145,7 @@ for target in "${targets[@]}"; do
             echo "extended-sections-export: $target $role $iteration import/export"
             FIXTURE_ROLE="$role" FIXTURE_INPUT_SUFFIX=extended-sections \
                 "$repository_dir/src/test/integration/headless-symbol-export.sh" \
-                "$ghidra_dir" "$consumer" "$producer" "$target" \
+                "$ghidra_dir" "$target" \
                 >"$active_case/headless-console.txt" 2>&1
 
             stage=extended-metadata

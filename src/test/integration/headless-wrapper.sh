@@ -18,13 +18,9 @@ trap cleanup EXIT
 python3 "$repository_dir/src/test/integration/headless-wrapper-fixture.py" \
     "${GHIDRA_INSTALL_DIR:?select the test Ghidra installation}" "$repository_dir/build/libs/GhidraDwarfForge.jar" "$fake_ghidra"
 
-consumer="$work/libdwarf.so"
-producer="$work/libdwarfp.so"
 input="$work/fixture.elf"
 output="$work/fixture.elf.dbg"
 argument_log="$work/arguments.txt"
-printf 'consumer sentinel\n' >"$consumer"
-printf 'producer sentinel\n' >"$producer"
 printf 'input sentinel\n' >"$input"
 
 run_status() {
@@ -33,7 +29,7 @@ run_status() {
     set +e
     FAKE_ARGUMENT_LOG="$argument_log" FAKE_REPORT_STATUS="$report_status" \
         FAKE_HEADLESS_EXIT="$launcher_status" "$wrapper" \
-        --ghidra-dir="$fake_ghidra" --libdwarf="$consumer" --libdwarfp="$producer" \
+        --ghidra-dir="$fake_ghidra" \
         "$@" >"$work/output.txt" 2>"$work/error.txt"
     local actual=$?
     set -e
@@ -208,19 +204,19 @@ FAKE_ARGUMENT_LOG="$argument_log" FAKE_REPORT_STATUS=SUCCESS FAKE_HEADLESS_EXIT=
 packaged_status=$?
 set -e
 test "$packaged_status" = 0
-grep -Fxq -- '--packaged-natives' "$argument_log"
+grep -Fxq -- '--export' "$argument_log"
 
 override="$work/override.elf"
 explicit_output="$work/explicit.dbg"
 project_database="$project_dir/Existing.rep/db.1"
-packaged_library="$fake_ghidra/Ghidra/Extensions/GhidraDwarfForge/os/linux_x86_64/libdwarf.so"
+packaged_library="$fake_ghidra/Ghidra/Extensions/GhidraDwarfForge/os/linux_x86_64/forge-validator-supervisor"
 mkdir -p "$(dirname "$project_database")" "$(dirname "$packaged_library")"
 mkdir -p "$work/lexical" "$work/physical/child"
 ln -s "$work/physical/child" "$work/lexical/alias"
 ambiguous_input="$work/lexical/alias/../original.elf"
 formatter_hash=$(printf '%s' "$(basename "$explicit_output")" | sha256sum | cut -d ' ' -f 1)
 formatter_output="$work/forge_formatters_$formatter_hash.py"
-protected=("$input" "$consumer" "$producer" "$selection" "$fake_ghidra/support/analyzeHeadless")
+protected=("$input" "$selection" "$fake_ghidra/support/analyzeHeadless")
 for protected_file in "$override" "$output" "$output.c" "$output.gdb.py" "$output.unwind.json" \
         "$override.dbg" "$override.dbg.c" "$override.dbg.gdb.py" "$override.dbg.unwind.json" \
         "$explicit_output" "$explicit_output.c" "$explicit_output.gdb.py" "$explicit_output.unwind.json" \
@@ -351,9 +347,6 @@ test ! -e "$work/new.dbg.gdb.py"
 ln -s "$work/new.dbg" "$work/dangling-output.log"
 reject_log "$work/dangling-output.log" --import="$input" --output="$work/new.dbg"
 test ! -e "$work/new.dbg"
-reject_log "$consumer" --import="$input"
-ln "$producer" "$work/producer-hardlink.log"
-reject_log "$work/producer-hardlink.log" --import="$input"
 reject_log "$fake_ghidra/support/analyzeHeadless" --import="$input"
 reject_log "$packaged_library" --import="$input"
 ln "$packaged_library" "$work/packaged-hardlink.log"

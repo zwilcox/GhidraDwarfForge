@@ -59,7 +59,7 @@ public final class FunctionRelationshipProducer {
             args[5].equals("bad-hash") ? "0".repeat(64) : hash));
         var source = args[5].equals("failed") ? SyntheticSourceFile.build("fixture", "fixture", List.of(
             new SyntheticSourceFile.FunctionText("analyst_gateway", start, null, "controlled producer fixture failure"))) : null;
-        new MinimalDwarfSidecarExporter().export(input, output, Path.of(args[0]), Path.of(args[1]),
+        new MinimalDwarfSidecarExporter().export(input, output,
             functions, source, model, output.getFileName() + ".c", () -> false, List.of(), aliases, System.out::println);
         System.out.println("function-relationship-producer=" + args[5] + " PASS java=" + System.getProperty("java.version"));
     }

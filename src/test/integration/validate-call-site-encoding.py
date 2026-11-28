@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independently check sections from CallSiteProducerSmoke; no runtime ABI claim."""
+"""Independently check sections from DwarfCompilationUnitSmoke; no runtime ABI claim."""
 import argparse
 import hashlib
 import json
@@ -46,7 +46,7 @@ def main():
     command = ["llvm-objcopy", "-I", "binary", "-O", target]
     sections = sorted(args.sections.resolve().glob(".debug_*"))
     if not {".debug_info", ".debug_abbrev"}.issubset({p.name for p in sections}):
-        raise RuntimeError("missing required JNA section output")
+        raise RuntimeError("missing compilation-unit sections")
     for section in sections:
         command.extend(["--add-section", section.name + "=" + str(section)])
     command.extend([str(envelope), str(object_path)])
@@ -67,7 +67,7 @@ def main():
             assert len(value) == int(match[1]), line
             values.append(value)
     assert len(values) == 2 and values[0] == bytes.fromhex("a30150"), "missing original/generated copied expressions"
-    evaluate = runpy.run_path(str(Path(__file__).resolve().parents[1] / "integration/check-call-values.py"))["evaluate"]
+    evaluate = runpy.run_path(str(Path(__file__).with_name("check-call-values.py")))["evaluate"]
     mask = (1 << (width * 8)) - 1
     generated_checks = 0
     for first in (0, 1, 127, 128, 255, 0xffffffff, 0xffffffffffffffff):
@@ -101,12 +101,12 @@ def main():
     report = {"profile": args.profile, "status": "PASS", "addressBytes": width,
               "blockCopyVerified": True, "referencesVerified": True, "sectionsSha256": {},
               "generatedExpressionChecks": generated_checks,
-              "scope": "Producer/JNA/serialized forms only; not Ghidra extraction or GDB runtime"}
+              "scope": "Production Java call-site encoding and expression evaluation"}
     for section in sections:
         with section.open("rb") as stream:
             report["sectionsSha256"][section.name] = hashlib.file_digest(stream, "sha256").hexdigest()
     (output / "summary.json").write_text(json.dumps(report, indent=4) + "\n")
-    print(f"call-site-jna-forms=PASS profile={args.profile} copied-buffer=true references=true")
+    print(f"call-site-encoding=PASS profile={args.profile} copied-buffer=true references=true")
 
 
 if __name__ == "__main__":

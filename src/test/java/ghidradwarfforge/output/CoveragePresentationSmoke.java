@@ -174,7 +174,7 @@ public final class CoveragePresentationSmoke {
         // Exercise the same strict reader and CLI path used by saved reports.
         var emptySource = new SyntheticSourceFile(new byte[0], List.of(), List.of());
         var emptyModel = new ProgramTypeModel(graph, List.of(), List.of());
-        var report = ExportReport.completed(new DwarfTarget("x86_64", "x86_64", 8, true, "x86"),
+        var report = ExportReport.completed(new DwarfTarget("x86_64", 8, true, "x86"),
             "fixture", Path.of("unopened-input"), "a".repeat(64), Path.of("unopened-sidecar"), "b".repeat(64),
             Path.of("unopened-source"), "c".repeat(64), 1, List.of(".debug_info"), emptySource, emptyModel,
             List.of(), List.of("recovery unavailable"));

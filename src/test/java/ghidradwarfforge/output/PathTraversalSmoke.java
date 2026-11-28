@@ -214,13 +214,8 @@ public final class PathTraversalSmoke {
         invalidClass[4] = 3;
         Files.write(expected.resolve("standalone-input"), invalidClass);
         Files.write(other.resolve("standalone-input"), new byte[16]);
-        Files.writeString(expected.resolve("consumer"), "not a native library");
-        Files.writeString(expected.resolve("producer"), "not a native library");
-        // These regular files satisfy preflight. The precise ELF diagnostic
-        // proves the requested input was reached before any native loading.
         reject(() -> new MinimalDwarfSidecarExporter().export(
             traversal.resolve("standalone-input"), traversal.resolve("never-written.dbg"),
-            traversal.resolve("consumer"), traversal.resolve("producer"),
             List.of(new FunctionSymbol("fixture", 0x1000, 4))), "unsupported ELF class 3");
         require(!Files.exists(expected.resolve("never-written.dbg")) &&
             !Files.exists(other.resolve("never-written.dbg")), "rejected export wrote output");
@@ -230,21 +225,12 @@ public final class PathTraversalSmoke {
 
     private static void packagedLookup(Path traversal, Path expected) throws Exception {
         Path directory = Files.createDirectories(expected.resolve("os/linux_x86_64"));
-        Files.writeString(directory.resolve("libdwarf.so"), "consumer");
-        Files.writeString(directory.resolve("libdwarfp.so"), "producer");
-        Files.writeString(directory.resolve("NATIVE-PAIR.properties"),
-            "consumer=libdwarf.so\nproducer=libdwarfp.so\n");
-        StringBuilder manifest = new StringBuilder();
-        for (String name : List.of("NATIVE-PAIR.properties", "libdwarf.so", "libdwarfp.so")) {
-            manifest.append(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(Files.readAllBytes(directory.resolve(name)))))
-                .append("  ").append(name).append('\n');
-        }
-        Files.writeString(directory.resolve("SHA256SUMS"), manifest);
-        var pair = PackagedNativeLibraries.resolve(traversal, "linux_x86_64");
-        require(pair.directory().equals(directory), "packaged native directory changed traversal");
-        text(pair.consumer(), "consumer");
-        text(pair.producer(), "producer");
+        Path helper = directory.resolve("forge-validator-supervisor");
+        Files.writeString(helper, "helper");
+        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(helper)));
+        Files.writeString(directory.resolve("SHA256SUMS"), hash + "  forge-validator-supervisor\n");
+        require(PackagedNativeLibraries.resolveSupervisor(traversal, "linux_x86_64").equals(helper),
+            "packaged helper lookup changed traversal");
     }
 
     private static void aliases(Path root) throws Exception {

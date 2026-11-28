@@ -15,7 +15,6 @@ import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.nativeapi.DwarfTarget;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.nativeapi.PackagedNativeLibraries;
 import ghidradwarfforge.output.ArtifactPairPublisher;
 
 public class AbiDecompilerFailureExport extends GhidraScript {
@@ -31,7 +30,6 @@ public class AbiDecompilerFailureExport extends GhidraScript {
         Path output = Path.of(getScriptArgs()[0]);
         var elf = ElfImage.read(input);
         var target = DwarfTarget.fromElf(elf);
-        var natives = PackagedNativeLibraries.resolve();
         long delta = AddressNormalizer.rebaseDelta(currentProgram.getImageBase().getOffset(),
             GhidraImageBase.originalImageBase(currentProgram));
         String failedName;
@@ -88,7 +86,7 @@ public class AbiDecompilerFailureExport extends GhidraScript {
             elf, functions, target, delta, monitor, this::println);
         Path sourceOutput = Path.of(output + ".c");
         ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
-            staged -> new MinimalDwarfSidecarExporter().export(input, staged, natives.consumer(), natives.producer(),
+            staged -> new MinimalDwarfSidecarExporter().export(input, staged,
                 functions, source, model, sourceOutput.getFileName().toString(), monitor::isCancelled,
                 modeCues, java.util.List.of(), java.util.List.of(), sectionModes, this::println),
             source::writeAtomically, monitor::checkCancelled);

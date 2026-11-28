@@ -41,7 +41,7 @@ public final class ExportReportClaimsProbe {
                 result.put("artifacts", claims.artifacts());
                 result.put("counts", claims.counts());
                 result.put("validationStatus", claims.validationStatus().name());
-                result.put("libdwarfVersion", claims.libdwarfVersion());
+                result.put("producer", claims.producer());
                 // Keep the test protocol independent of stdout's host charset.
                 System.out.println("claims-base64=" + Base64.getEncoder().encodeToString(
                     gson.toJson(result).getBytes(StandardCharsets.UTF_8)));

@@ -156,7 +156,7 @@ for target in "${targets[@]}"; do
                 echo "elf-layout-export: $target $role $variant $iteration"
                 FIXTURE_ROLE="$role" FIXTURE_INPUT_SUFFIX="$variant" GHIDRA_REBASE_DELTA="$rebase_delta" \
                     "$repository_dir/src/test/integration/headless-symbol-export.sh" \
-                    "$ghidra_dir" "$consumer" "$producer" "$target" \
+                    "$ghidra_dir" "$target" \
                     >"$active_case/headless-console.txt" 2>&1
                 if [[ "$variant" == extended-programs ]]; then
                     # All LOAD headers lie after Ghidra's first-20-header scan;

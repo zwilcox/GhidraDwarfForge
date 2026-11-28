@@ -41,13 +41,13 @@ public final class LocationWidthProducerProbe {
         if (mode.endsWith("-indirect")) storage = new IndirectMemoryStorage(storage);
         var valid = model(address, size, split, storage, mode);
         try {
-            exporter.export(input, output, consumer, producer, functions, text, valid);
+            exporter.export(input, output, functions, text, valid);
         }
         catch (IllegalStateException rejected) {
             throw new AssertionError("valid fixture memory location was rejected", rejected);
         }
         byte[] baseline = Files.readAllBytes(output);
-        exporter.export(input, output, consumer, producer, functions, text, valid);
+        exporter.export(input, output, functions, text, valid);
         require(Arrays.equals(baseline, Files.readAllBytes(output)), "valid export not deterministic");
         int failures = 0;
         if (DwarfTarget.fromElf(ElfImage.read(input)).addressBytes() == 4) {
@@ -57,7 +57,7 @@ public final class LocationWidthProducerProbe {
                     if (!existing) Files.delete(output);
                     var before = existing ? Files.readAttributes(output, BasicFileAttributes.class) : null;
                     try {
-                        exporter.export(input, output, consumer, producer, functions, text,
+                        exporter.export(input, output, functions, text,
                             model(address, size, split, bad, mode));
                         throw new AssertionError("producer accepted a truncated memory location");
                     }
@@ -80,7 +80,7 @@ public final class LocationWidthProducerProbe {
                     try (var paths = Files.list(output.getParent())) {
                         require(paths.count() == (existing ? 2 : 1), "failed export left staging data");
                     }
-                    exporter.export(input, output, consumer, producer, functions, text, valid);
+                    exporter.export(input, output, functions, text, valid);
                     require(Arrays.equals(baseline, Files.readAllBytes(output)), "retry differs after rejected overflow");
                 }
             }

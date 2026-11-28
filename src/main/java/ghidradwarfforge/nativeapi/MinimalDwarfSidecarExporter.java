@@ -38,16 +38,16 @@ import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_DATA_MEMBER_LOCATI
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_ENCODING;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_EXTERNAL;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_NORETURN;
+import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_NAME;
+import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_COMP_DIR;
+import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_PRODUCER;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_PROTOTYPED;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_TYPE;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_SPECIFICATION;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_IMPORT;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_TRAMPOLINE;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_IMPORTED_DECLARATION;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_DLV_OK;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_FORM_STRP;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_LANG_C11;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_COMPILE_UNIT;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_SUBPROGRAM;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_ARRAY_TYPE;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_ATOMIC_TYPE;
@@ -81,11 +81,8 @@ import static ghidradwarfforge.nativeapi.DwarfConstants.DW_ATE_UNSIGNED_CHAR;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_ATE_UTF;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_CC_NORMAL;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_CC_NOCALL;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DWARF_DRD_BUFFER_VERSION;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -100,12 +97,6 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
-import com.sun.jna.Native;
-import com.sun.jna.Pointer;
-import com.sun.jna.Structure;
-import com.sun.jna.ptr.IntByReference;
-import com.sun.jna.ptr.LongByReference;
-import com.sun.jna.ptr.PointerByReference;
 
 import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.elf.ElfImage;
@@ -123,22 +114,17 @@ import ghidradwarfforge.elf.MatchedElfSidecarWriter;
 import ghidradwarfforge.elf.ElfFunctionModeCue;
 import ghidradwarfforge.elf.ElfLocalFunctionSymbol;
 import ghidradwarfforge.elf.ElfFunctionAlias;
+import ghidradwarfforge.dwarf.DwarfCompilationUnit;
+import ghidradwarfforge.dwarf.DwarfCompilationUnit.Die;
 import ghidradwarfforge.dwarf.Dwarf5LineTable;
 import ghidradwarfforge.dwarf.Dwarf5LocationLists;
 import ghidradwarfforge.dwarf.Dwarf5RangeLists;
 import ghidradwarfforge.dwarf.DwarfAddressRanges;
-import ghidradwarfforge.dwarf.Dwarf32InfoRepair;
 import ghidradwarfforge.dwarf.DwarfLocationExpression;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.AddressOperation;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.Expression;
-import ghidradwarfforge.dwarf.DwarfLocationExpression.GenericOperation;
-import ghidradwarfforge.dwarf.DwarfLocationExpression.Operation;
 import ghidradwarfforge.locations.VariableStorageModel.VariableKind;
 import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
-import ghidradwarfforge.nativeapi.DwarfNativeTypes.Debug;
-import ghidradwarfforge.nativeapi.DwarfNativeTypes.Die;
-import ghidradwarfforge.nativeapi.DwarfNativeTypes.Error;
-import ghidradwarfforge.nativeapi.DwarfNativeTypes.Expr;
 import ghidradwarfforge.output.FileSystemPaths;
 import ghidradwarfforge.performance.ExportPhase;
 import ghidradwarfforge.source.SyntheticSourceFile;
@@ -169,8 +155,7 @@ import ghidradwarfforge.types.TypeGraph.VoidType;
  * supplied by the canonical model. Ghidra storage extraction remains separate.
  */
 public final class MinimalDwarfSidecarExporter {
-    private static final String LIBDWARF_VERSION = "2.3.2";
-    private static final long TEXT_SYMBOL_INDEX = 0x1001L;
+    public static final String PRODUCER_VERSION = "GhidraDwarfForge Java DWARF 5";
 
     public record FunctionRange(long address, long size) {
         public FunctionRange {
@@ -277,7 +262,7 @@ public final class MinimalDwarfSidecarExporter {
     }
 
     public record ExportResult(DwarfTarget target, int functionCount,
-            List<String> sectionNames, String libdwarfVersion,
+            List<String> sectionNames, String producer,
             ExportEmission emission) {
     }
 
@@ -285,29 +270,10 @@ public final class MinimalDwarfSidecarExporter {
             ExportEmission emission) {
     }
 
-    private record SectionRecord(String name, long symbolIndex) {
-    }
-
     private record AllocatedType(Die primary, List<Die> related) {
     }
 
     private record VariableKey(long functionAddress, VariableKind kind, String name) {
-    }
-
-    @Structure.FieldOrder({ "type", "length", "offset", "symbolIndex" })
-    public static final class RelocationData extends Structure {
-        public byte type;
-        public byte length;
-        public long offset;
-        public long symbolIndex;
-
-        public RelocationData() {
-        }
-
-        public RelocationData(Pointer pointer) {
-            super(pointer);
-            read();
-        }
     }
 
     private final ghidradwarfforge.elf.DebugSectionCompression compression;
@@ -349,7 +315,7 @@ public final class MinimalDwarfSidecarExporter {
     }
 
     /** Inputs used to emit a single staged sidecar. The destination is chosen by its publisher. */
-    public record ExportRequest(Path consumerLibrary, Path producerLibrary, List<FunctionSymbol> functions,
+    public record ExportRequest(List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel, String sourceFileName,
             BooleanSupplier cancelled, List<ElfFunctionModeCue> modeCues, List<ElfFunctionAlias> aliases,
             List<ElfFunctionModeCue> aliasModeCues, List<ghidradwarfforge.elf.Arm32SectionModes.Evidence> sectionModes,
@@ -370,103 +336,92 @@ public final class MinimalDwarfSidecarExporter {
         return exportInternal(input, output, request, null);
     }
 
-    public ExportResult export(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions) throws IOException {
-        return export(input, output, consumerLibrary, producerLibrary, functions, null, null);
+    public ExportResult export(Path input, Path output, List<FunctionSymbol> functions) throws IOException {
+        return export(input, output, functions, null, null);
     }
 
-    public ExportResult export(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions,
+    public ExportResult export(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource) throws IOException {
-        return export(input, output, consumerLibrary, producerLibrary, functions,
+        return export(input, output, functions,
             syntheticSource, null);
     }
 
-    public ExportResult export(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions,
+    public ExportResult export(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel)
             throws IOException {
-        return export(input, output, consumerLibrary, producerLibrary, functions,
+        return export(input, output, functions,
             syntheticSource, typeModel,
             output.getFileName() + ".c");
     }
 
-    public ExportResult export(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions,
+    public ExportResult export(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
             String sourceFileName) throws IOException {
-        return export(input, output, consumerLibrary, producerLibrary, functions,
+        return export(input, output, functions,
             syntheticSource, typeModel, sourceFileName, () -> false);
     }
 
-    public ExportResult export(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions,
+    public ExportResult export(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
             String sourceFileName, BooleanSupplier cancelled) throws IOException {
-        return export(input, output, consumerLibrary, producerLibrary, functions,
+        return export(input, output, functions,
             syntheticSource, typeModel, sourceFileName, cancelled, List.of(), ignored -> { });
     }
 
-    public ExportResult export(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions,
+    public ExportResult export(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
             String sourceFileName, BooleanSupplier cancelled, List<ElfFunctionModeCue> modeCues,
             java.util.function.Consumer<String> diagnostic) throws IOException {
-        return export(input, output, consumerLibrary, producerLibrary, functions, syntheticSource,
+        return export(input, output, functions, syntheticSource,
             typeModel, sourceFileName, cancelled, modeCues, List.of(), diagnostic);
     }
 
-    public ExportResult export(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions,
+    public ExportResult export(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
             String sourceFileName, BooleanSupplier cancelled, List<ElfFunctionModeCue> modeCues,
             List<ElfFunctionAlias> aliases, java.util.function.Consumer<String> diagnostic) throws IOException {
-        return export(input, output, consumerLibrary, producerLibrary, functions, syntheticSource,
+        return export(input, output, functions, syntheticSource,
             typeModel, sourceFileName, cancelled, modeCues, aliases, List.of(), diagnostic);
     }
 
-    public ExportResult export(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions,
+    public ExportResult export(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
             String sourceFileName, BooleanSupplier cancelled, List<ElfFunctionModeCue> modeCues,
             List<ElfFunctionAlias> aliases, List<ElfFunctionModeCue> aliasModeCues,
             java.util.function.Consumer<String> diagnostic) throws IOException {
-        return export(input, output, consumerLibrary, producerLibrary, functions, syntheticSource,
+        return export(input, output, functions, syntheticSource,
             typeModel, sourceFileName, cancelled, modeCues, aliases, aliasModeCues, List.of(), diagnostic);
     }
 
-    public ExportResult export(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions,
+    public ExportResult export(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
             String sourceFileName, BooleanSupplier cancelled, List<ElfFunctionModeCue> modeCues,
             List<ElfFunctionAlias> aliases, List<ElfFunctionModeCue> aliasModeCues,
             List<ghidradwarfforge.elf.Arm32SectionModes.Evidence> sectionModes,
             java.util.function.Consumer<String> diagnostic) throws IOException {
-        return export(input, output, consumerLibrary, producerLibrary, functions, syntheticSource,
+        return export(input, output, functions, syntheticSource,
             typeModel, sourceFileName, cancelled, modeCues, aliases, aliasModeCues, sectionModes,
             List.of(), diagnostic);
     }
 
-    public ExportResult export(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions,
+    public ExportResult export(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
             String sourceFileName, BooleanSupplier cancelled, List<ElfFunctionModeCue> modeCues,
             List<ElfFunctionAlias> aliases, List<ElfFunctionModeCue> aliasModeCues,
             List<ghidradwarfforge.elf.Arm32SectionModes.Evidence> sectionModes,
             List<SyntheticConstant> constants, java.util.function.Consumer<String> diagnostic) throws IOException {
-        return export(input, output, consumerLibrary, producerLibrary, functions, syntheticSource,
+        return export(input, output, functions, syntheticSource,
             typeModel, sourceFileName, cancelled, modeCues, aliases, aliasModeCues, sectionModes,
             new SyntheticConstants(constants, Set.of()), diagnostic);
     }
 
-    public ExportResult export(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions,
+    public ExportResult export(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
             String sourceFileName, BooleanSupplier cancelled, List<ElfFunctionModeCue> modeCues,
             List<ElfFunctionAlias> aliases, List<ElfFunctionModeCue> aliasModeCues,
             List<ghidradwarfforge.elf.Arm32SectionModes.Evidence> sectionModes,
             SyntheticConstants syntheticConstants, java.util.function.Consumer<String> diagnostic) throws IOException {
-        return export(input, output, new ExportRequest(consumerLibrary, producerLibrary, functions,
+        return export(input, output, new ExportRequest(functions,
             syntheticSource, typeModel, sourceFileName, cancelled, modeCues, aliases, aliasModeCues,
             sectionModes, syntheticConstants, diagnostic, null));
     }
@@ -476,21 +431,19 @@ public final class MinimalDwarfSidecarExporter {
      * must bind the plan to its Ghidra/input evidence and guard staged publication.
      * The export script uses this path when opted-in unwind recovery produces a frame plan.
      */
-    public ExportResult exportWithFrames(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions,
+    public ExportResult exportWithFrames(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
             String sourceFileName, BooleanSupplier cancelled, List<ElfFunctionModeCue> modeCues,
             List<ElfFunctionAlias> aliases, List<ElfFunctionModeCue> aliasModeCues,
             List<ghidradwarfforge.elf.Arm32SectionModes.Evidence> sectionModes,
             java.util.function.Consumer<String> diagnostic, ghidradwarfforge.unwind.CallFramePlan framePlan) throws IOException {
-        return exportWithFrames(input, output, consumerLibrary, producerLibrary, functions, syntheticSource,
+        return exportWithFrames(input, output, functions, syntheticSource,
             typeModel, sourceFileName, cancelled, modeCues, aliases, aliasModeCues, sectionModes,
             new SyntheticConstants(List.of(), Set.of()), diagnostic, framePlan);
     }
 
     /** Retains analyst constants when adding independently recovered frame rules. */
-    public ExportResult exportWithFrames(Path input, Path output, Path consumerLibrary,
-            Path producerLibrary, List<FunctionSymbol> functions,
+    public ExportResult exportWithFrames(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
             String sourceFileName, BooleanSupplier cancelled, List<ElfFunctionModeCue> modeCues,
             List<ElfFunctionAlias> aliases, List<ElfFunctionModeCue> aliasModeCues,
@@ -498,7 +451,7 @@ public final class MinimalDwarfSidecarExporter {
             SyntheticConstants syntheticConstants, java.util.function.Consumer<String> diagnostic,
             ghidradwarfforge.unwind.CallFramePlan framePlan) throws IOException {
         Objects.requireNonNull(framePlan, "proved frame plan");
-        return export(input, output, new ExportRequest(consumerLibrary, producerLibrary, functions,
+        return export(input, output, new ExportRequest(functions,
             syntheticSource, typeModel, sourceFileName, cancelled, modeCues, aliases, aliasModeCues,
             sectionModes, syntheticConstants, diagnostic, framePlan));
     }
@@ -508,14 +461,14 @@ public final class MinimalDwarfSidecarExporter {
      * New callers can pass the same settings in an {@link ExportRequest}.
      */
     public ExportResult exportFirmware(ghidradwarfforge.firmware.FirmwareExportImage firmware,
-            Path output, Path consumerLibrary, Path producerLibrary, List<FunctionSymbol> functions,
+            Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
             String sourceFileName, BooleanSupplier cancelled, List<ElfFunctionModeCue> modeCues,
             List<ElfFunctionAlias> aliases, List<ElfFunctionModeCue> aliasModeCues,
             List<ghidradwarfforge.elf.Arm32SectionModes.Evidence> sectionModes,
             SyntheticConstants syntheticConstants, java.util.function.Consumer<String> diagnostic,
             ghidradwarfforge.unwind.CallFramePlan framePlan) throws IOException {
-        return exportFirmware(firmware, output, new ExportRequest(consumerLibrary, producerLibrary, functions,
+        return exportFirmware(firmware, output, new ExportRequest(functions,
             syntheticSource, typeModel, sourceFileName, cancelled, modeCues, aliases, aliasModeCues,
             sectionModes, syntheticConstants, diagnostic, framePlan));
     }
@@ -529,12 +482,6 @@ public final class MinimalDwarfSidecarExporter {
             Path output, ExportRequest request) throws IOException {
         Objects.requireNonNull(firmware, "explicit firmware image");
         firmware.requireSafeOutput(output);
-        Path destination = FileSystemPaths.resolveLeaf(output, "firmware output");
-        for (Path library : List.of(request.consumerLibrary(), request.producerLibrary())) {
-            if (FileSystemPaths.aliases(destination, library.toRealPath())) {
-                throw new IOException("firmware output aliases a native library");
-            }
-        }
         firmware.requireInputsUnchanged(request.cancelled());
         var result = exportInternal(firmware.witnessPath(), output, request, firmware);
         firmware.requireInputsUnchanged(request.cancelled());
@@ -560,8 +507,6 @@ public final class MinimalDwarfSidecarExporter {
             throw new CancellationException("DWARF export cancelled");
         }
         Path source = requireFile(input, firmware == null ? "input ELF" : "private firmware byte witness");
-        Path consumerPath = requireFile(request.consumerLibrary(), "libdwarf");
-        Path producerPath = requireFile(request.producerLibrary(), "libdwarfp");
         if (request.functions().isEmpty()) {
             throw new IllegalArgumentException("at least one function is required");
         }
@@ -571,11 +516,6 @@ public final class MinimalDwarfSidecarExporter {
         FunctionSymbol.validateDisplayNames(ordered);
         Path destination = FileSystemPaths.resolveLeaf(output, "DWARF sidecar path");
 
-        for (Path library : List.of(consumerPath, producerPath)) {
-            if (FileSystemPaths.aliases(destination, library)) {
-                throw new IOException("DWARF sidecar aliases a native library: " + library);
-            }
-        }
         ElfImage elf = ElfImage.readForExport(source);
         DwarfTarget target = DwarfTarget.fromElf(elf);
         if (typeModel != null && typeModel.classScopes().inheritance().abi() !=
@@ -717,24 +657,12 @@ public final class MinimalDwarfSidecarExporter {
         Dwarf5LocationLists.Result locationLists = Dwarf5LocationLists.build(boundedVariables,
             target.addressBytes(), elf.byteOrder(), cancelled);
         ProductionResult production;
-        String version;
-        try (var phase = ExportPhase.start("native-production")) {
-            LibDwarfConsumer consumer = Native.load(consumerPath.toString(), LibDwarfConsumer.class);
-            LibDwarfProducer producer = Native.load(producerPath.toString(), LibDwarfProducer.class);
-            version = consumer.dwarf_package_version();
-            if (!LIBDWARF_VERSION.equals(version)) {
-                throw new IllegalStateException(
-                    "expected libdwarf " + LIBDWARF_VERSION + ", found " + version);
-            }
-            production = produce(producer, consumer, target, ordered,
+        try (var phase = ExportPhase.start("dwarf-production")) {
+            production = produce(target, ordered,
                 unitName, directoryName, syntheticSource, typeModel, lineTable, rangeLists, locationLists,
                 elf.byteOrder(), relatedAliases, globalNames, linePlan, constants, constantTypeNames, formatterAliases,
                 callSites, originSymbols, cancelled);
             phase.completed = true;
-        }
-        catch (UnsatisfiedLinkError failure) {
-            throw new IOException("Could not load or call libdwarf (" + consumerPath +
-                ") and libdwarfp (" + producerPath + "): " + failure.getMessage(), failure);
         }
         Map<String, byte[]> sections = production.sections();
         if (sections.putIfAbsent(".debug_aranges", addressRanges) != null) {
@@ -752,11 +680,10 @@ public final class MinimalDwarfSidecarExporter {
         var emittedSections = new ArrayList<>(sections.keySet());
         if (framePlan != null && !framePlan.frames().isEmpty()) emittedSections.add(".debug_frame");
         return new ExportResult(target, ordered.size(), List.copyOf(emittedSections),
-            version, production.emission());
+            PRODUCER_VERSION, production.emission());
     }
 
-    private static ProductionResult produce(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, DwarfTarget target, List<FunctionSymbol> functions,
+    private static ProductionResult produce(DwarfTarget target, List<FunctionSymbol> functions,
             String unitName, String directoryName, SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
             byte[] lineTable, Dwarf5RangeLists.Result rangeLists,
             Dwarf5LocationLists.Result locationLists,
@@ -765,435 +692,331 @@ public final class MinimalDwarfSidecarExporter {
             Map<Integer, String> constantTypeNames, Map<String, String> formatterAliases,
             ghidradwarfforge.calls.CallSitePlan callSites, List<ElfLocalFunctionSymbol> originSymbols,
             BooleanSupplier cancelled) {
-        Map<Long, SectionRecord> sections = new LinkedHashMap<>();
-        long[] nextSection = { 1 };
-        long[] nextSymbol = { 1 };
-        LibDwarfProducer.SectionCallback callback = (name, size, type, flags, link, info,
-                sectionSymbol, userData, callbackError) -> {
-            long index = nextSection[0]++;
-            long symbol = nextSymbol[0]++;
-            sectionSymbol.setValue(symbol);
-            sections.put(index, new SectionRecord(Objects.requireNonNull(name), symbol));
-            return Math.toIntExact(index);
-        };
-
-        PointerByReference errorOut = new PointerByReference();
-        PointerByReference debugOut = new PointerByReference();
-        check(producer.dwarf_producer_init(target.producerFlags(), callback, null, null,
-            null, target.producerIsa(), "V5", "", debugOut, errorOut),
-            "dwarf_producer_init", errorOut, consumer);
-        Debug debug = new Debug(pointer(debugOut, "producer debug"));
-        boolean finished = false;
-        try {
-            check(producer.dwarf_pro_set_default_string_form(debug, DW_FORM_STRP, errorOut),
-                "dwarf_pro_set_default_string_form", errorOut, consumer);
-            Die unit = newDie(producer, consumer, debug, DW_TAG_COMPILE_UNIT, null, errorOut);
-            addName(producer, consumer, unit, unitName, errorOut);
-            // This is the generated source's directory, not an inferred original
-            // compiler working directory. Keep CU and line-table lookup aligned.
-            addCompilationDirectory(producer, consumer, unit, directoryName, errorOut);
-            addProducer(producer, consumer, unit, errorOut);
-            addUnsigned(producer, consumer, debug, unit, DW_AT_LANGUAGE, DW_LANG_C11,
-                errorOut);
-            emitSyntheticConstants(producer, consumer, debug, unit, constants, constantTypeNames, byteOrder, errorOut, cancelled);
-            Map<List<String>, Die> namespaceDies = allocateNamespaces(producer, consumer,
-                debug, unit, typeModel, errorOut);
-            ClassAllocation classes = allocateClassScopes(producer, consumer, debug, unit,
-                typeModel, namespaceDies, errorOut);
-            Map<String, AllocatedType> allocatedTypes = allocateTypes(producer, consumer,
-                debug, unit, typeModel, classes.types(), errorOut);
-            var typeReferences = populateTypes(producer, consumer, debug, typeModel, allocatedTypes, byteOrder,
-                errorOut, cancelled);
-            for (var witness : formatterAliases.entrySet()) {
-                checkCancelled(cancelled);
-                var canonical = allocatedTypes.get(witness.getKey());
-                if (canonical == null) {
-                    throw new IllegalArgumentException("missing or conflicting formatter canonical type witness");
-                }
-                Die alias = newDie(producer, consumer, debug, DW_TAG_TYPEDEF, unit, errorOut);
-                addName(producer, consumer, alias, witness.getValue(), errorOut);
-                addReference(producer, consumer, debug, alias, DW_AT_TYPE, canonical.primary(), errorOut);
+        Die unit = Die.compilationUnit();
+        unit.string(DW_AT_NAME, unitName);
+        // This is the generated source's directory, not an inferred original
+        // compiler working directory. Keep CU and line-table lookup aligned.
+        unit.string(DW_AT_COMP_DIR, directoryName);
+        unit.string(DW_AT_PRODUCER, PRODUCER_VERSION);
+        unit.constant(DW_AT_LANGUAGE, DW_LANG_C11);
+        emitSyntheticConstants(unit, constants, constantTypeNames, byteOrder, cancelled);
+        Map<List<String>, Die> namespaceDies = allocateNamespaces(unit, typeModel);
+        ClassAllocation classes = allocateClassScopes(unit,
+            typeModel, namespaceDies);
+        Map<String, AllocatedType> allocatedTypes = allocateTypes(unit, typeModel, classes.types());
+        var typeReferences = populateTypes(typeModel, allocatedTypes, byteOrder, cancelled);
+        for (var witness : formatterAliases.entrySet()) {
+            checkCancelled(cancelled);
+            var canonical = allocatedTypes.get(witness.getKey());
+            if (canonical == null) {
+                throw new IllegalArgumentException("missing or conflicting formatter canonical type witness");
             }
-            Map<FunctionKey, FunctionLines> sourceFunctions = sourceFunctions(syntheticSource);
-            var declarationLines = declarationLines(syntheticSource, cancelled);
-            var scopesByAddress = new HashMap<Long, ghidradwarfforge.types.LexicalScopeModel>();
-            if (typeModel != null) {
-                for (var scope : typeModel.lexicalScopes()) {
+            Die alias = unit.child(DW_TAG_TYPEDEF);
+            alias.string(DW_AT_NAME, witness.getValue());
+            alias.reference(DW_AT_TYPE, canonical.primary());
+        }
+        Map<FunctionKey, FunctionLines> sourceFunctions = sourceFunctions(syntheticSource);
+        var declarationLines = declarationLines(syntheticSource, cancelled);
+        var scopesByAddress = new HashMap<Long, ghidradwarfforge.types.LexicalScopeModel>();
+        if (typeModel != null) {
+            for (var scope : typeModel.lexicalScopes()) {
+                checkCancelled(cancelled);
+                scopesByAddress.put(scope.functionAddress(), scope);
+            }
+        }
+        Map<FunctionKey, ProgramTypeModel.FunctionSignature> signatures =
+            emittedFunctionSignatures(functions, typeModel, syntheticSource);
+        Map<ClassScopeModel.FunctionReference, Die> methodDeclarations = allocateMethodDeclarations(
+            typeModel, classes.scopes(), allocatedTypes, signatures);
+        emitInheritance(typeModel, classes.scopes(), methodDeclarations, cancelled);
+        Map<VariableKey, VariableLocation> variableLocations =
+            variableLocations(typeModel);
+        Map<Long, Die> functionDies = new HashMap<>();
+        Map<Long, Die> callOrigins = new HashMap<>();
+        Map<Long, String> originNames = new HashMap<>();
+        for (var symbol : originSymbols) originNames.put(symbol.value(), symbol.name());
+        for (var function : functions) {
+            checkCancelled(cancelled);
+            String aliasName = originNames.get(function.address());
+            if (aliasName == null) continue;
+            // A generated declaration for a sidecar-local ELF alias. It is
+            // not the analyst's declaration and claims no original linkage,
+            // body, signature or source coordinates. Its ELF symbol names
+            // exactly the canonical function entry; its definition remains
+            // the existing function DIE with all original body ranges.
+            Die declaration = unit.child(DW_TAG_SUBPROGRAM);
+            declaration.string(DW_AT_NAME, aliasName);
+            declaration.flag(DW_AT_DECLARATION, true);
+            declaration.flag(DW_AT_ARTIFICIAL, true);
+            callOrigins.put(function.address(), declaration);
+        }
+        Map<Long, Map<Integer, Die>> formalDies = new HashMap<>();
+        Set<Long> sourceFailedFunctions = new java.util.HashSet<>();
+        Map<FunctionKey, List<VariableEmission>> emittedVariables = new LinkedHashMap<>();
+        Map<Long, FunctionKey> emittedOwners = new HashMap<>();
+        Map<ClassScopeModel.FunctionReference, Die> relatedFunctions = new HashMap<>();
+        Map<ghidradwarfforge.types.LexicalScopeModel.Key, Die> lexicalOwners = new HashMap<>();
+        var functionStatics = FunctionStaticPolicy.select(typeModel, syntheticSource)
+            .exported();
+        if (lineTable.length != 0) {
+            unit.sectionOffset(DW_AT_STMT_LIST, ".debug_line", 0);
+        }
+        if (!rangeLists.empty()) {
+            unit.sectionOffset(DW_AT_RANGES, ".debug_rnglists", rangeLists.compilationUnitOffset());
+        }
+        for (FunctionSymbol function : functions) {
+            checkCancelled(cancelled);
+            List<VariableEmission> declarations = new ArrayList<>();
+            emittedVariables.put(FunctionKey.of(function), declarations);
+            emittedOwners.put(function.address(), FunctionKey.of(function));
+            Die die = unit.child(DW_TAG_SUBPROGRAM);
+            functionDies.put(function.address(), die);
+            relatedFunctions.put(ClassScopeModel.FunctionReference.definition(function.name(), function.address()), die);
+            // C11 stays truthful. Plain analyst scopes are a flat display
+            // name on the CU-owned definition, not guessed language scopes.
+            die.string(DW_AT_NAME, function.qualifiedDisplayName());
+            callOrigins.putIfAbsent(function.address(), die);
+            if (!function.usesRangeList()) {
+                die.address(DW_AT_LOW_PC, function.ranges().get(0).address());
+                die.constant(DW_AT_HIGH_PC, function.size());
+            }
+            else {
+                Long offset = rangeLists.functionOffsets().get(function);
+                if (offset == null) {
+                    throw new IllegalStateException("missing range list for " + function.name());
+                }
+                die.sectionOffset(DW_AT_RANGES, ".debug_rnglists", offset);
+            }
+            // DWARF 5 section 2.18: coverage and the actual execution entry
+            // are independent. Retain the explicit entry even for readers
+            // that also derive it from our first serialized range.
+            if (function.address() != function.ranges().get(0).address()) {
+                die.address(DW_AT_ENTRY_PC, function.address());
+            }
+            FunctionLines sourceFunction = sourceFunctions.get(FunctionKey.of(function));
+            boolean sourceFailed = sourceFunction != null && sourceFunction.failureDiagnostic() != null;
+            if (sourceFunction != null && sourceFunction.decompiled()) {
+                var declarationPosition = linePlan.files().locate(declarationLines.get(sourceFunction));
+                die.constant(DW_AT_DECL_FILE, declarationPosition.file());
+                die.constant(DW_AT_DECL_LINE, declarationPosition.line());
+            }
+            ProgramTypeModel.FunctionSignature signature = sourceFailed ? null :
+                signatures.get(FunctionKey.of(function));
+            if (sourceFailed) sourceFailedFunctions.add(function.address());
+            if (signature != null) {
+                Die declaration = methodDeclarations.get(ClassScopeModel.FunctionReference.definition(
+                    function.name(), function.address()));
+                if (declaration != null) {
+                    die.reference(DW_AT_SPECIFICATION, declaration);
+                }
+                // A DEFAULT listing signature does not establish a complete
+                // argument list, even when its scalar return was recovered.
+                if (!signature.signatureSource().equals("DEFAULT")) {
+                    die.flag(DW_AT_PROTOTYPED, true);
+                }
+                if (knownCallingConvention(signature.callingConvention()) || signature.debuggerCallsDisabled()) {
+                    die.constant(DW_AT_CALLING_CONVENTION, signature.debuggerCallsDisabled()
+                            ? DW_CC_NOCALL : DW_CC_NORMAL);
+                }
+                addTypeReference(die,
+                    signature.returnType(), typeModel.types(), allocatedTypes);
+                if (signature.noReturn()) {
+                    die.flag(DW_AT_NORETURN, true);
+                }
+                for (int ordinal = 0; ordinal < signature.parameters().size(); ordinal++) {
                     checkCancelled(cancelled);
-                    scopesByAddress.put(scope.functionAddress(), scope);
+                    TypeGraph.Parameter parameter = signature.parameters().get(ordinal);
+                    // GDB derives return-buffer transport from the formal return
+                    // type. Listing it as another argument shifts injected calls.
+                    // Preserve the known carrier as an artificial scoped variable.
+                    Die parameterDie = die.child(parameter.returnStorage() ? DW_TAG_VARIABLE : DW_TAG_FORMAL_PARAMETER);
+                    if (!parameter.returnStorage()) {
+                        formalDies.computeIfAbsent(function.address(), ignored -> new HashMap<>()).put(ordinal, parameterDie);
+                    }
+                    if (!parameter.name().isBlank()) {
+                        parameterDie.string(DW_AT_NAME, parameter.name());
+                    }
+                    addTypeReference(parameterDie,
+                        parameter.type(), typeModel.types(), allocatedTypes);
+                    if (parameter.artificial()) {
+                        parameterDie.flag(DW_AT_ARTIFICIAL, true);
+                    }
+                    Location location = addVariableLocation(parameterDie,
+                        variableLocations.get(new VariableKey(function.address(),
+                            VariableKind.PARAMETER, parameter.name())), locationLists, target.addressBytes(), byteOrder, cancelled);
+                    if (parameter.objectPointer()) {
+                        die.reference(DW_AT_OBJECT_POINTER, parameterDie);
+                    }
+                    declarations.add(new VariableEmission(Kind.PARAMETER, ordinal,
+                        parameter.name(), parameter.name(), "", parameter.type(),
+                        parameter.artificial(), parameter.returnStorage(), location));
+                }
+                if (signature.variadic()) {
+                    die.child(DW_TAG_UNSPECIFIED_PARAMETERS);
+                }
+                var scopes = scopesByAddress.get(function.address());
+                Map<String, Die> lexicalDies = new HashMap<>();
+                lexicalDies.put("", die);
+                if (scopes != null) {
+                    for (var block : scopes.blocks()) {
+                        Die parent = Objects.requireNonNull(lexicalDies.get(block.parent()), "lexical parent");
+                        Die blockDie = parent.child(DW_TAG_LEXICAL_BLOCK);
+                        lexicalDies.put(block.id(), blockDie);
+                        lexicalOwners.put(new ghidradwarfforge.types.LexicalScopeModel.Key(function.address(), block.id()), blockDie);
+                        if (block.ranges().size() == 1) {
+                            var range = block.ranges().getFirst();
+                            blockDie.address(DW_AT_LOW_PC, range.address());
+                            blockDie.constant(DW_AT_HIGH_PC, range.size());
+                        }
+                        else {
+                            Long offset = rangeLists.lexicalOffsets().get(
+                                new ghidradwarfforge.types.LexicalScopeModel.Key(function.address(), block.id()));
+                            blockDie.sectionOffset(DW_AT_RANGES, ".debug_rnglists", Objects.requireNonNull(offset, "lexical ranges"));
+                        }
+                    }
+                }
+                for (ProgramTypeModel.LocalVariable local : signature.locals()) {
+                    checkCancelled(cancelled);
+                    var binding = scopes == null ? null : scopes.local(local.name());
+                    Die parent = binding == null ? die : Objects.requireNonNull(lexicalDies.get(binding.block()));
+                    Die localDie = parent.child(DW_TAG_VARIABLE);
+                    localDie.string(DW_AT_NAME, binding == null ? local.name() : binding.displayName());
+                    addTypeReference(localDie, local.type(),
+                        typeModel.types(), allocatedTypes);
+                    Location location = addVariableLocation(localDie,
+                        variableLocations.get(new VariableKey(function.address(),
+                            VariableKind.LOCAL, local.name())), locationLists, target.addressBytes(), byteOrder, cancelled);
+                    declarations.add(new VariableEmission(Kind.LOCAL, -1, local.name(),
+                        binding == null ? local.name() : binding.displayName(),
+                        binding == null ? "" : binding.block(), local.type(), false, false, location));
                 }
             }
-            Map<FunctionKey, ProgramTypeModel.FunctionSignature> signatures =
-                emittedFunctionSignatures(functions, typeModel, syntheticSource);
-            Map<ClassScopeModel.FunctionReference, Die> methodDeclarations = allocateMethodDeclarations(
-                producer, consumer, debug, typeModel, classes.scopes(), allocatedTypes, signatures, errorOut);
-            emitInheritance(producer, consumer, debug, typeModel, classes.scopes(), methodDeclarations, errorOut, cancelled);
-            Map<VariableKey, VariableLocation> variableLocations =
-                variableLocations(typeModel);
-            Map<Long, Die> functionDies = new HashMap<>();
-            Map<Long, Die> callOrigins = new HashMap<>();
-            Map<Long, String> originNames = new HashMap<>();
-            for (var symbol : originSymbols) originNames.put(symbol.value(), symbol.name());
-            for (var function : functions) {
+        }
+        if (typeModel != null) {
+            for (ProgramTypeModel.FunctionDeclaration declaration : typeModel.functionDeclarations()) {
+                Die die = unit.child(DW_TAG_SUBPROGRAM);
+                relatedFunctions.put(ClassScopeModel.FunctionReference.declaration(declaration.name(), declaration.key()), die);
+                die.string(DW_AT_NAME, declaration.name());
+                Die methodDeclaration = methodDeclarations.get(ClassScopeModel.FunctionReference.declaration(
+                    declaration.name(), declaration.key()));
+                if (methodDeclaration != null) {
+                    die.reference(DW_AT_SPECIFICATION, methodDeclaration);
+                }
+                die.flag(DW_AT_DECLARATION, true);
+                die.flag(DW_AT_EXTERNAL, true);
+                die.flag(DW_AT_PROTOTYPED, true);
+                addTypeReference(die,
+                    declaration.returnType(), typeModel.types(), allocatedTypes);
+                if (knownCallingConvention(declaration.callingConvention()) || declaration.debuggerCallsDisabled()) {
+                    die.constant(DW_AT_CALLING_CONVENTION, declaration.debuggerCallsDisabled()
+                            ? DW_CC_NOCALL : DW_CC_NORMAL);
+                }
+                if (declaration.noReturn()) {
+                    die.flag(DW_AT_NORETURN, true);
+                }
+                for (TypeGraph.Parameter parameter : declaration.parameters()) {
+                    // GDB derives return-buffer transport from the formal return
+                    // type. Listing it as another argument shifts injected calls.
+                    // Preserve the known carrier as an artificial scoped variable.
+                    Die parameterDie = die.child(parameter.returnStorage() ? DW_TAG_VARIABLE : DW_TAG_FORMAL_PARAMETER);
+                    if (!parameter.name().isBlank()) {
+                        parameterDie.string(DW_AT_NAME, parameter.name());
+                    }
+                    addTypeReference(parameterDie,
+                        parameter.type(), typeModel.types(), allocatedTypes);
+                    if (parameter.artificial()) {
+                        parameterDie.flag(DW_AT_ARTIFICIAL, true);
+                    }
+                    if (parameter.objectPointer()) {
+                        die.reference(DW_AT_OBJECT_POINTER, parameterDie);
+                    }
+                }
+                if (declaration.variadic()) {
+                    die.child(DW_TAG_UNSPECIFIED_PARAMETERS);
+                }
+            }
+            for (ProgramTypeModel.FunctionStaticVariable variable :
+                    functionStatics) {
                 checkCancelled(cancelled);
-                String aliasName = originNames.get(function.address());
-                if (aliasName == null) continue;
-                // A generated declaration for a sidecar-local ELF alias. It is
-                // not the analyst's declaration and claims no original linkage,
-                // body, signature or source coordinates. Its ELF symbol names
-                // exactly the canonical function entry; its definition remains
-                // the existing function DIE with all original body ranges.
-                Die declaration = newDie(producer, consumer, debug, DW_TAG_SUBPROGRAM, unit, errorOut);
-                addName(producer, consumer, declaration, aliasName, errorOut);
-                addFlag(producer, consumer, debug, declaration, DW_AT_DECLARATION, true, errorOut);
-                addFlag(producer, consumer, debug, declaration, DW_AT_ARTIFICIAL, true, errorOut);
-                callOrigins.put(function.address(), declaration);
+                Die owner = variable.block().isEmpty() ? functionDies.get(variable.ownerAddress()) :
+                    lexicalOwners.get(new ghidradwarfforge.types.LexicalScopeModel.Key(variable.ownerAddress(), variable.block()));
+                if (owner == null) {
+                    throw new IllegalArgumentException("missing exported owner for static " +
+                        variable.name());
+                }
+                Die die = owner.child(DW_TAG_VARIABLE);
+                die.string(DW_AT_NAME, variable.name());
+                addTypeReference(die, variable.type(),
+                    typeModel.types(), allocatedTypes);
+                addAddressLocation(die, variable.address(), target.addressBytes(), byteOrder, cancelled);
+                emittedVariables.get(Objects.requireNonNull(emittedOwners.get(variable.ownerAddress())))
+                    .add(new VariableEmission(Kind.FUNCTION_STATIC, -1, variable.name(),
+                        variable.name(), variable.block(), variable.type(), false, false,
+                        new ExpressionLocation(new Expression(List.of(new AddressOperation(variable.address()))))));
             }
-            Map<Long, Map<Integer, Die>> formalDies = new HashMap<>();
-            Set<Long> sourceFailedFunctions = new java.util.HashSet<>();
-            Map<FunctionKey, List<VariableEmission>> emittedVariables = new LinkedHashMap<>();
-            Map<Long, FunctionKey> emittedOwners = new HashMap<>();
-            Map<ClassScopeModel.FunctionReference, Die> relatedFunctions = new HashMap<>();
-            Map<ghidradwarfforge.types.LexicalScopeModel.Key, Die> lexicalOwners = new HashMap<>();
-            Set<Long> lexicalAddresses = new java.util.HashSet<>();
-            var functionStatics = FunctionStaticPolicy.select(typeModel, syntheticSource)
-                .exported();
-            if (lineTable.length != 0) {
-                addSectionOffset(producer, consumer, debug, unit, DW_AT_STMT_LIST, 0,
-                    errorOut);
+            for (var thunk : typeModel.functionRelations().thunks()) {
+                Die origin = relatedFunctions.get(thunk.function());
+                Die destination = relatedFunctions.get(thunk.target());
+                if (origin != null && destination != null) {
+                    origin.reference(DW_AT_TRAMPOLINE, destination);
+                }
             }
-            if (!rangeLists.empty()) {
-                addSectionOffset(producer, consumer, debug, unit, DW_AT_RANGES,
-                    rangeLists.compilationUnitOffset(), errorOut);
-            }
-            for (FunctionSymbol function : functions) {
-                checkCancelled(cancelled);
-                List<VariableEmission> declarations = new ArrayList<>();
-                emittedVariables.put(FunctionKey.of(function), declarations);
-                emittedOwners.put(function.address(), FunctionKey.of(function));
-                Die die = newDie(producer, consumer, debug, DW_TAG_SUBPROGRAM, unit, errorOut);
-                functionDies.put(function.address(), die);
-                relatedFunctions.put(ClassScopeModel.FunctionReference.definition(function.name(), function.address()), die);
-                // C11 stays truthful. Plain analyst scopes are a flat display
-                // name on the CU-owned definition, not guessed language scopes.
-                addName(producer, consumer, die, function.qualifiedDisplayName(), errorOut);
-                callOrigins.putIfAbsent(function.address(), die);
-                if (!function.usesRangeList()) {
-                    addAddress(producer, consumer, debug, die, DW_AT_LOW_PC,
-                        function.ranges().get(0).address(), errorOut);
-                    addUnsigned(producer, consumer, debug, die, DW_AT_HIGH_PC, function.size(),
-                        errorOut);
+            for (ProgramTypeModel.GlobalVariable global : typeModel.globals()) {
+                boolean qualified = globalNames.qualified().contains(global);
+                Die die = (qualified ? unit : namespaceParent(global.namespace(), namespaceDies, unit)).child(DW_TAG_VARIABLE);
+                die.string(DW_AT_NAME, qualified ? GlobalScopeNames.qualifiedName(global) : global.name());
+                if (qualified) {
+                    // A synthetic lookup import records the actual namespace
+                    // association without duplicating the variable's location.
+                    Die association = namespaceParent(global.namespace(), namespaceDies, unit).child(DW_TAG_IMPORTED_DECLARATION);
+                    if (globalNames.shortAliases().contains(global)) association.string(DW_AT_NAME, global.name());
+                    association.reference(DW_AT_IMPORT, die);
+                }
+                addTypeReference(die, global.type(),
+                    typeModel.types(), allocatedTypes);
+                if (global.declaration()) {
+                    die.flag(DW_AT_DECLARATION, true);
+                    die.flag(DW_AT_EXTERNAL, true);
                 }
                 else {
-                    Long offset = rangeLists.functionOffsets().get(function);
-                    if (offset == null) {
-                        throw new IllegalStateException("missing range list for " + function.name());
-                    }
-                    addSectionOffset(producer, consumer, debug, die, DW_AT_RANGES, offset,
-                        errorOut);
+                    addAddressLocation(die, global.address(), target.addressBytes(), byteOrder, cancelled);
                 }
-                // DWARF 5 section 2.18: coverage and the actual execution entry
-                // are independent. Retain the explicit entry even for readers
-                // that also derive it from our first serialized range.
-                if (function.address() != function.ranges().get(0).address()) {
-                    addAddress(producer, consumer, debug, die, DW_AT_ENTRY_PC,
-                        function.address(), errorOut);
-                }
-                FunctionLines sourceFunction = sourceFunctions.get(FunctionKey.of(function));
-                boolean sourceFailed = sourceFunction != null && sourceFunction.failureDiagnostic() != null;
-                if (sourceFunction != null && sourceFunction.decompiled()) {
-                    var declarationPosition = linePlan.files().locate(declarationLines.get(sourceFunction));
-                    addUnsigned(producer, consumer, debug, die, DW_AT_DECL_FILE, declarationPosition.file(),
-                        errorOut);
-                    addUnsigned(producer, consumer, debug, die, DW_AT_DECL_LINE,
-                        declarationPosition.line(), errorOut);
-                }
-                ProgramTypeModel.FunctionSignature signature = sourceFailed ? null :
-                    signatures.get(FunctionKey.of(function));
-                if (sourceFailed) sourceFailedFunctions.add(function.address());
-                if (signature != null) {
-                    Die declaration = methodDeclarations.get(ClassScopeModel.FunctionReference.definition(
-                        function.name(), function.address()));
-                    if (declaration != null) {
-                        addReference(producer, consumer, debug, die, DW_AT_SPECIFICATION, declaration, errorOut);
-                    }
-                    // A DEFAULT listing signature does not establish a complete
-                    // argument list, even when its scalar return was recovered.
-                    if (!signature.signatureSource().equals("DEFAULT")) {
-                        addFlag(producer, consumer, debug, die, DW_AT_PROTOTYPED, true,
-                            errorOut);
-                    }
-                    if (knownCallingConvention(signature.callingConvention()) || signature.debuggerCallsDisabled()) {
-                        addUnsigned(producer, consumer, debug, die,
-                            DW_AT_CALLING_CONVENTION, signature.debuggerCallsDisabled()
-                                ? DW_CC_NOCALL : DW_CC_NORMAL, errorOut);
-                    }
-                    addTypeReference(producer, consumer, debug, die,
-                        signature.returnType(), typeModel.types(), allocatedTypes, errorOut);
-                    if (signature.noReturn()) {
-                        addFlag(producer, consumer, debug, die, DW_AT_NORETURN, true,
-                            errorOut);
-                    }
-                    for (int ordinal = 0; ordinal < signature.parameters().size(); ordinal++) {
-                        checkCancelled(cancelled);
-                        TypeGraph.Parameter parameter = signature.parameters().get(ordinal);
-                        // GDB derives return-buffer transport from the formal return
-                        // type. Listing it as another argument shifts injected calls.
-                        // Preserve the known carrier as an artificial scoped variable.
-                        Die parameterDie = newDie(producer, consumer, debug,
-                            parameter.returnStorage() ? DW_TAG_VARIABLE : DW_TAG_FORMAL_PARAMETER,
-                            die, errorOut);
-                        if (!parameter.returnStorage()) {
-                            formalDies.computeIfAbsent(function.address(), ignored -> new HashMap<>()).put(ordinal, parameterDie);
-                        }
-                        if (!parameter.name().isBlank()) {
-                            addName(producer, consumer, parameterDie, parameter.name(), errorOut);
-                        }
-                        addTypeReference(producer, consumer, debug, parameterDie,
-                            parameter.type(), typeModel.types(), allocatedTypes, errorOut);
-                        if (parameter.artificial()) {
-                            addFlag(producer, consumer, debug, parameterDie,
-                                DW_AT_ARTIFICIAL, true, errorOut);
-                        }
-                        Location location = addVariableLocation(producer, consumer, debug, parameterDie,
-                            variableLocations.get(new VariableKey(function.address(),
-                                VariableKind.PARAMETER, parameter.name())), locationLists, target.addressBytes(),
-                            errorOut);
-                        if (parameter.objectPointer()) {
-                            addReference(producer, consumer, debug, die,
-                                DW_AT_OBJECT_POINTER, parameterDie, errorOut);
-                        }
-                        declarations.add(new VariableEmission(Kind.PARAMETER, ordinal,
-                            parameter.name(), parameter.name(), "", parameter.type(),
-                            parameter.artificial(), parameter.returnStorage(), location));
-                    }
-                    if (signature.variadic()) {
-                        newDie(producer, consumer, debug, DW_TAG_UNSPECIFIED_PARAMETERS,
-                            die, errorOut);
-                    }
-                    var scopes = scopesByAddress.get(function.address());
-                    Map<String, Die> lexicalDies = new HashMap<>();
-                    lexicalDies.put("", die);
-                    if (scopes != null) {
-                        for (var block : scopes.blocks()) {
-                            Die parent = Objects.requireNonNull(lexicalDies.get(block.parent()), "lexical parent");
-                            Die blockDie = newDie(producer, consumer, debug, DW_TAG_LEXICAL_BLOCK, parent, errorOut);
-                            lexicalDies.put(block.id(), blockDie);
-                            lexicalOwners.put(new ghidradwarfforge.types.LexicalScopeModel.Key(function.address(), block.id()), blockDie);
-                            if (block.ranges().size() == 1) {
-                                var range = block.ranges().getFirst();
-                                lexicalAddresses.add(range.address());
-                                addAddress(producer, consumer, debug, blockDie, DW_AT_LOW_PC, range.address(), errorOut);
-                                addUnsigned(producer, consumer, debug, blockDie, DW_AT_HIGH_PC, range.size(), errorOut);
-                            }
-                            else {
-                                Long offset = rangeLists.lexicalOffsets().get(
-                                    new ghidradwarfforge.types.LexicalScopeModel.Key(function.address(), block.id()));
-                                addSectionOffset(producer, consumer, debug, blockDie, DW_AT_RANGES,
-                                    Objects.requireNonNull(offset, "lexical ranges"), errorOut);
-                            }
-                        }
-                    }
-                    for (ProgramTypeModel.LocalVariable local : signature.locals()) {
-                        checkCancelled(cancelled);
-                        var binding = scopes == null ? null : scopes.local(local.name());
-                        Die parent = binding == null ? die : Objects.requireNonNull(lexicalDies.get(binding.block()));
-                        Die localDie = newDie(producer, consumer, debug, DW_TAG_VARIABLE, parent, errorOut);
-                        addName(producer, consumer, localDie, binding == null ? local.name() : binding.displayName(), errorOut);
-                        addTypeReference(producer, consumer, debug, localDie, local.type(),
-                            typeModel.types(), allocatedTypes, errorOut);
-                        Location location = addVariableLocation(producer, consumer, debug, localDie,
-                            variableLocations.get(new VariableKey(function.address(),
-                                VariableKind.LOCAL, local.name())), locationLists, target.addressBytes(), errorOut);
-                        declarations.add(new VariableEmission(Kind.LOCAL, -1, local.name(),
-                            binding == null ? local.name() : binding.displayName(),
-                            binding == null ? "" : binding.block(), local.type(), false, false, location));
-                    }
-                }
-            }
-            if (typeModel != null) {
-                for (ProgramTypeModel.FunctionDeclaration declaration : typeModel.functionDeclarations()) {
-                    Die die = newDie(producer, consumer, debug, DW_TAG_SUBPROGRAM, unit, errorOut);
-                    relatedFunctions.put(ClassScopeModel.FunctionReference.declaration(declaration.name(), declaration.key()), die);
-                    addName(producer, consumer, die, declaration.name(), errorOut);
-                    Die methodDeclaration = methodDeclarations.get(ClassScopeModel.FunctionReference.declaration(
-                        declaration.name(), declaration.key()));
-                    if (methodDeclaration != null) {
-                        addReference(producer, consumer, debug, die, DW_AT_SPECIFICATION, methodDeclaration, errorOut);
-                    }
-                    addFlag(producer, consumer, debug, die, DW_AT_DECLARATION, true, errorOut);
-                    addFlag(producer, consumer, debug, die, DW_AT_EXTERNAL, true, errorOut);
-                    addFlag(producer, consumer, debug, die, DW_AT_PROTOTYPED, true, errorOut);
-                    addTypeReference(producer, consumer, debug, die,
-                        declaration.returnType(), typeModel.types(), allocatedTypes, errorOut);
-                    if (knownCallingConvention(declaration.callingConvention()) || declaration.debuggerCallsDisabled()) {
-                        addUnsigned(producer, consumer, debug, die,
-                            DW_AT_CALLING_CONVENTION, declaration.debuggerCallsDisabled()
-                                ? DW_CC_NOCALL : DW_CC_NORMAL, errorOut);
-                    }
-                    if (declaration.noReturn()) {
-                        addFlag(producer, consumer, debug, die, DW_AT_NORETURN, true, errorOut);
-                    }
-                    for (TypeGraph.Parameter parameter : declaration.parameters()) {
-                        // GDB derives return-buffer transport from the formal return
-                        // type. Listing it as another argument shifts injected calls.
-                        // Preserve the known carrier as an artificial scoped variable.
-                        Die parameterDie = newDie(producer, consumer, debug,
-                            parameter.returnStorage() ? DW_TAG_VARIABLE : DW_TAG_FORMAL_PARAMETER,
-                            die, errorOut);
-                        if (!parameter.name().isBlank()) {
-                            addName(producer, consumer, parameterDie, parameter.name(), errorOut);
-                        }
-                        addTypeReference(producer, consumer, debug, parameterDie,
-                            parameter.type(), typeModel.types(), allocatedTypes, errorOut);
-                        if (parameter.artificial()) {
-                            addFlag(producer, consumer, debug, parameterDie, DW_AT_ARTIFICIAL, true, errorOut);
-                        }
-                        if (parameter.objectPointer()) {
-                            addReference(producer, consumer, debug, die,
-                                DW_AT_OBJECT_POINTER, parameterDie, errorOut);
-                        }
-                    }
-                    if (declaration.variadic()) {
-                        newDie(producer, consumer, debug, DW_TAG_UNSPECIFIED_PARAMETERS, die, errorOut);
-                    }
-                }
-                for (ProgramTypeModel.FunctionStaticVariable variable :
-                        functionStatics) {
-                    checkCancelled(cancelled);
-                    Die owner = variable.block().isEmpty() ? functionDies.get(variable.ownerAddress()) :
-                        lexicalOwners.get(new ghidradwarfforge.types.LexicalScopeModel.Key(variable.ownerAddress(), variable.block()));
-                    if (owner == null) {
-                        throw new IllegalArgumentException("missing exported owner for static " +
-                            variable.name());
-                    }
-                    Die die = newDie(producer, consumer, debug, DW_TAG_VARIABLE, owner, errorOut);
-                    addName(producer, consumer, die, variable.name(), errorOut);
-                    addTypeReference(producer, consumer, debug, die, variable.type(),
-                        typeModel.types(), allocatedTypes, errorOut);
-                    addAddressLocation(producer, consumer, debug, die, variable.address(),
-                        errorOut);
-                    emittedVariables.get(Objects.requireNonNull(emittedOwners.get(variable.ownerAddress())))
-                        .add(new VariableEmission(Kind.FUNCTION_STATIC, -1, variable.name(),
-                            variable.name(), variable.block(), variable.type(), false, false,
-                            new ExpressionLocation(new Expression(List.of(new AddressOperation(variable.address()))))));
-                }
-                for (var thunk : typeModel.functionRelations().thunks()) {
-                    Die origin = relatedFunctions.get(thunk.function());
-                    Die destination = relatedFunctions.get(thunk.target());
-                    if (origin != null && destination != null) {
-                        addReference(producer, consumer, debug, origin, DW_AT_TRAMPOLINE, destination, errorOut);
-                    }
-                }
-                for (ProgramTypeModel.GlobalVariable global : typeModel.globals()) {
-                    boolean qualified = globalNames.qualified().contains(global);
-                    Die die = newDie(producer, consumer, debug, DW_TAG_VARIABLE,
-                        qualified ? unit : namespaceParent(global.namespace(), namespaceDies, unit), errorOut);
-                    addName(producer, consumer, die, qualified ? GlobalScopeNames.qualifiedName(global) : global.name(), errorOut);
-                    if (qualified) {
-                        // A synthetic lookup import records the actual namespace
-                        // association without duplicating the variable's location.
-                        Die association = newDie(producer, consumer, debug, DW_TAG_IMPORTED_DECLARATION,
-                            namespaceParent(global.namespace(), namespaceDies, unit), errorOut);
-                        if (globalNames.shortAliases().contains(global)) addName(producer, consumer, association, global.name(), errorOut);
-                        addReference(producer, consumer, debug, association, DW_AT_IMPORT, die, errorOut);
-                    }
-                    addTypeReference(producer, consumer, debug, die, global.type(),
-                        typeModel.types(), allocatedTypes, errorOut);
-                    if (global.declaration()) {
-                        addFlag(producer, consumer, debug, die, DW_AT_DECLARATION, true,
-                            errorOut);
-                        addFlag(producer, consumer, debug, die, DW_AT_EXTERNAL, true,
-                            errorOut);
-                    }
-                    else {
-                        addAddressLocation(producer, consumer, debug, die, global.address(),
-                            errorOut);
-                    }
-                }
-            }
-            for (var alias : aliases) {
-                Die owner = functionDies.get(alias.address());
-                if (owner == null) throw new IllegalStateException("accepted alias has no emitted primary");
-                Die imported = newDie(producer, consumer, debug, DW_TAG_IMPORTED_DECLARATION, unit, errorOut);
-                addName(producer, consumer, imported, alias.name(), errorOut);
-                addReference(producer, consumer, debug, imported, DW_AT_IMPORT, owner, errorOut);
-            }
-            Set<Long> callAddresses = emitCallSites(producer, consumer, debug, callSites, functionDies, callOrigins,
-                formalDies, sourceFailedFunctions, target.addressBytes(), byteOrder, cancelled, errorOut);
-            check(producer.dwarf_add_die_to_debug_a(debug, unit, errorOut),
-                "dwarf_add_die_to_debug_a", errorOut, consumer);
-
-            LongByReference bufferCount = new LongByReference();
-            check(producer.dwarf_transform_to_disk_form_a(debug, bufferCount, errorOut),
-                "dwarf_transform_to_disk_form_a", errorOut, consumer);
-            Map<Long, byte[]> bytes = collect(producer, consumer, debug, errorOut,
-                bufferCount.getValue(), sections);
-            validateRelocations(producer, consumer, debug, errorOut, sections, bytes,
-                functions, typeModel, functionStatics, lexicalAddresses, callAddresses,
-                emittedVariables, target.addressBytes(), byteOrder);
-
-            Map<String, byte[]> result = new LinkedHashMap<>();
-            sections.forEach((index, section) -> {
-                byte[] data = bytes.get(index);
-                if (section.name().startsWith(".debug_") && data != null && data.length != 0) {
-                    if (result.put(section.name(), data) != null) {
-                        throw new IllegalStateException("duplicate section " + section.name());
-                    }
-                }
-            });
-            if (lineTable.length != 0 || !rangeLists.empty() || !locationLists.empty()) {
-                result.put(".debug_info", Dwarf32InfoRepair.repair(
-                    Objects.requireNonNull(result.get(".debug_info"), ".debug_info"),
-                    Objects.requireNonNull(result.get(".debug_abbrev"), ".debug_abbrev"),
-                    target.addressBytes(), byteOrder));
-            }
-            if (lineTable.length != 0) {
-                result.put(".debug_line", lineTable.clone());
-            }
-            if (!rangeLists.empty()) {
-                result.put(".debug_rnglists", rangeLists.section());
-            }
-            if (!locationLists.empty()) {
-                result.put(".debug_loclists", locationLists.section());
-            }
-            if (!result.containsKey(".debug_info") ||
-                    !result.containsKey(".debug_abbrev") ||
-                    !result.containsKey(".debug_str")) {
-                throw new IllegalStateException("producer omitted required DWARF sections");
-            }
-
-            check(producer.dwarf_producer_finish_a(debug, errorOut),
-                "dwarf_producer_finish_a", errorOut, consumer);
-            finished = true;
-            List<FunctionEmission> emittedFunctions = new ArrayList<>();
-            for (FunctionSymbol function : functions) {
-                checkCancelled(cancelled);
-                emittedFunctions.add(new FunctionEmission(function, signatures.get(FunctionKey.of(function)),
-                    emittedVariables.get(FunctionKey.of(function))));
-            }
-            return new ProductionResult(result, new ExportEmission(
-                typeModel == null ? new TypeGraph(List.of()) : typeModel.types(), typeReferences,
-                linePlan, emittedFunctions));
-        }
-        finally {
-            try {
-                if (!finished) {
-                    producer.dwarf_producer_finish_a(debug, new PointerByReference());
-                }
-            }
-            finally {
-                // The producer retains the callback pointer until finish, including error cleanup.
-                java.lang.ref.Reference.reachabilityFence(callback);
             }
         }
+        for (var alias : aliases) {
+            Die owner = functionDies.get(alias.address());
+            if (owner == null) throw new IllegalStateException("accepted alias has no emitted primary");
+            Die imported = unit.child(DW_TAG_IMPORTED_DECLARATION);
+            imported.string(DW_AT_NAME, alias.name());
+            imported.reference(DW_AT_IMPORT, owner);
+        }
+        emitCallSites(callSites, functionDies, callOrigins,
+            formalDies, sourceFailedFunctions, target.addressBytes(), byteOrder, cancelled);
+        Map<String, byte[]> supplemental = new LinkedHashMap<>();
+        if (lineTable.length != 0) {
+            supplemental.put(".debug_line", lineTable.clone());
+        }
+        if (!rangeLists.empty()) {
+            supplemental.put(".debug_rnglists", rangeLists.section());
+        }
+        if (!locationLists.empty()) {
+            supplemental.put(".debug_loclists", locationLists.section());
+        }
+        var result = DwarfCompilationUnit.write(unit, target.addressBytes(), byteOrder, supplemental, cancelled);
+        List<FunctionEmission> emittedFunctions = new ArrayList<>();
+        for (FunctionSymbol function : functions) {
+            checkCancelled(cancelled);
+            emittedFunctions.add(new FunctionEmission(function, signatures.get(FunctionKey.of(function)),
+                emittedVariables.get(FunctionKey.of(function))));
+        }
+        return new ProductionResult(result, new ExportEmission(
+            typeModel == null ? new TypeGraph(List.of()) : typeModel.types(), typeReferences,
+            linePlan, emittedFunctions));
     }
 
-    private static Set<Long> emitCallSites(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Debug debug, ghidradwarfforge.calls.CallSitePlan plan, Map<Long, Die> functions, Map<Long, Die> origins,
+    private static void emitCallSites(ghidradwarfforge.calls.CallSitePlan plan, Map<Long, Die> functions, Map<Long, Die> origins,
             Map<Long, Map<Integer, Die>> formals, Set<Long> sourceFailures, int addressBytes,
-            ByteOrder byteOrder, BooleanSupplier cancelled, PointerByReference errorOut) {
-        var addresses = new java.util.HashSet<Long>();
+            ByteOrder byteOrder, BooleanSupplier cancelled) {
         for (var function : plan.functions()) {
             checkCancelled(cancelled);
             // A failed decompilation retains the promised symbol-only function.
@@ -1203,25 +1026,21 @@ public final class MinimalDwarfSidecarExporter {
                 DW_AT_CALL_ALL_TAIL_CALLS : DW_AT_CALL_ALL_CALLS;
             // False is semantically absent in DWARF. It does not assert coverage;
             // it also permits partial inventories under LLVM's attribute-presence check.
-            addFlag(producer, consumer, debug, owner, completeness,
-                function.completeness() != ghidradwarfforge.calls.CallSitePlan.Completeness.PARTIAL, errorOut);
+            owner.flag(completeness, function.completeness() != ghidradwarfforge.calls.CallSitePlan.Completeness.PARTIAL);
             for (var site : function.sites()) {
                 checkCancelled(cancelled);
-                Die die = newDie(producer, consumer, debug, DW_TAG_CALL_SITE, owner, errorOut);
-                addAddress(producer, consumer, debug, die, DW_AT_CALL_PC, site.instructionAddress(), errorOut);
-                addAddress(producer, consumer, debug, die, DW_AT_CALL_RETURN_PC, site.returnPc(), errorOut);
-                addresses.add(site.instructionAddress());
-                addresses.add(site.returnPc());
-                if (site.tail()) addFlag(producer, consumer, debug, die, DW_AT_CALL_TAIL_CALL, true, errorOut);
+                Die die = owner.child(DW_TAG_CALL_SITE);
+                die.address(DW_AT_CALL_PC, site.instructionAddress());
+                die.address(DW_AT_CALL_RETURN_PC, site.returnPc());
+                if (site.tail()) die.flag(DW_AT_CALL_TAIL_CALL, true);
                 if (site.callee() != null) {
-                    addReference(producer, consumer, debug, die, DW_AT_CALL_ORIGIN,
-                        Objects.requireNonNull(origins.get(site.callee())), errorOut);
+                    die.reference(DW_AT_CALL_ORIGIN, Objects.requireNonNull(origins.get(site.callee())));
                 }
                 for (var argument : site.arguments()) {
                     checkCancelled(cancelled);
                     Die formal = formals.getOrDefault(site.callee(), Map.of()).get(argument.ordinal());
                     if (formal == null) continue;
-                    Die child = newDie(producer, consumer, debug, DW_TAG_CALL_SITE_PARAMETER, die, errorOut);
+                    Die child = die.child(DW_TAG_CALL_SITE_PARAMETER);
                     var location = new java.io.ByteArrayOutputStream();
                     location.write(0x90); // DW_OP_regx
                     int register = argument.dwarfRegister();
@@ -1230,31 +1049,20 @@ public final class MinimalDwarfSidecarExporter {
                         register >>>= 7;
                         location.write(part | (register == 0 ? 0 : 0x80));
                     } while (register != 0);
-                    addBlock(producer, consumer, debug, child, DW_AT_LOCATION, location.toByteArray(), errorOut);
-                    addBlock(producer, consumer, debug, child, DW_AT_CALL_VALUE,
-                        argument.value().dwarf(addressBytes, byteOrder), errorOut);
+                    child.expression(DW_AT_LOCATION, location.toByteArray());
+                    child.expression(DW_AT_CALL_VALUE, argument.value().dwarf(addressBytes, byteOrder));
                     // GDB 15.1 accepts either register location or formal reference,
                     // rejecting a parameter with both. The plan already validates
                     // formal identity; register entry values use the location form.
                 }
             }
         }
-        return Set.copyOf(addresses);
-    }
-
-    private static void addBlock(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Debug debug, Die die, short attribute, byte[] bytes, PointerByReference errorOut) {
-        PointerByReference result = new PointerByReference();
-        check(producer.dwarf_add_AT_block_a(debug, die, attribute, bytes, bytes.length, result, errorOut),
-            "dwarf_add_AT_block_a", errorOut, consumer);
-        pointer(result, "expression attribute");
     }
 
     private record ClassAllocation(Map<Long, Die> scopes, Map<String, Die> types) { }
 
-    private static ClassAllocation allocateClassScopes(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Debug debug, Die unit, ProgramTypeModel model,
-            Map<List<String>, Die> namespaces, PointerByReference errorOut) {
+    private static ClassAllocation allocateClassScopes(Die unit, ProgramTypeModel model,
+            Map<List<String>, Die> namespaces) {
         var scopes = new LinkedHashMap<Long, Die>();
         var declarations = new HashMap<Long, Die>();
         var types = new LinkedHashMap<String, Die>();
@@ -1274,8 +1082,8 @@ public final class MinimalDwarfSidecarExporter {
             if (scope.kind() == ClassScopeModel.Kind.NAMESPACE) {
                 die = namespaces.get(path);
                 if (die == null) {
-                    die = newDie(producer, consumer, debug, DW_TAG_NAMESPACE, parent, errorOut);
-                    addName(producer, consumer, die, scope.name(), errorOut);
+                    die = parent.child(DW_TAG_NAMESPACE);
+                    die.string(DW_AT_NAME, scope.name());
                     namespaces.put(path, die);
                 }
                 declarations.put(scope.id(), die);
@@ -1284,43 +1092,42 @@ public final class MinimalDwarfSidecarExporter {
                 // Preserve real lexical ownership on the declaration. Keep the
                 // canonical definition at CU scope: GDB's C11 cooked index and
                 // full reader disagree on names of namespace-nested types.
-                Die declaration = newDie(producer, consumer, debug, DW_TAG_STRUCTURE_TYPE, parent, errorOut);
-                addName(producer, consumer, declaration, scope.name(), errorOut);
-                addFlag(producer, consumer, debug, declaration, DW_AT_DECLARATION, true, errorOut);
+                Die declaration = parent.child(DW_TAG_STRUCTURE_TYPE);
+                declaration.string(DW_AT_NAME, scope.name());
+                declaration.flag(DW_AT_DECLARATION, true);
                 declarations.put(scope.id(), declaration);
-                die = newDie(producer, consumer, debug, DW_TAG_STRUCTURE_TYPE, unit, errorOut);
-                addReference(producer, consumer, debug, die, DW_AT_SPECIFICATION, declaration, errorOut);
+                die = unit.child(DW_TAG_STRUCTURE_TYPE);
+                die.reference(DW_AT_SPECIFICATION, declaration);
                 var binding = bindings.get(scope.id());
                 if (binding == null) {
-                    addName(producer, consumer, die, names.names().get(scope.id()), errorOut);
-                    addFlag(producer, consumer, debug, die, DW_AT_DECLARATION, true, errorOut);
+                    die.string(DW_AT_NAME, names.names().get(scope.id()));
+                    die.flag(DW_AT_DECLARATION, true);
                     // GDB's C index omits declaration-only structure names.
                     // A typedef exposes the already collision-checked spelling
                     // while its target remains incomplete; do not invent a size.
-                    typeAlias(producer, consumer, debug, unit, die,
-                        names.names().get(scope.id()), errorOut);
+                    typeAlias(unit, die,
+                        names.names().get(scope.id()));
                 }
                 else types.put(binding.type().key(), die);
             }
             scopes.put(scope.id(), die);
         }
         for (var alias : names.aliases()) {
-            typeAlias(producer, consumer, debug, unit, scopes.get(alias.classId()), alias.name(), errorOut);
+            typeAlias(unit, scopes.get(alias.classId()), alias.name());
         }
         return new ClassAllocation(scopes, types);
     }
 
-    private static void typeAlias(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Debug debug, Die parent, Die target, String name, PointerByReference errorOut) {
-        Die alias = newDie(producer, consumer, debug, DW_TAG_TYPEDEF, parent, errorOut);
-        addName(producer, consumer, alias, name, errorOut);
-        addReference(producer, consumer, debug, alias, DW_AT_TYPE, target, errorOut);
+    private static void typeAlias(Die parent, Die target, String name) {
+        Die alias = parent.child(DW_TAG_TYPEDEF);
+        alias.string(DW_AT_NAME, name);
+        alias.reference(DW_AT_TYPE, target);
     }
 
     private static Map<ClassScopeModel.FunctionReference, Die> allocateMethodDeclarations(
-            LibDwarfProducer producer, LibDwarfConsumer consumer, Debug debug, ProgramTypeModel model,
+            ProgramTypeModel model,
             Map<Long, Die> scopes, Map<String, AllocatedType> types,
-            Map<FunctionKey, ProgramTypeModel.FunctionSignature> emitted, PointerByReference errorOut) {
+            Map<FunctionKey, ProgramTypeModel.FunctionSignature> emitted) {
         var result = new LinkedHashMap<ClassScopeModel.FunctionReference, Die>();
         if (model == null) return result;
         var external = new HashMap<ClassScopeModel.FunctionReference, ProgramTypeModel.FunctionDeclaration>();
@@ -1340,37 +1147,33 @@ public final class MinimalDwarfSidecarExporter {
             boolean noReturn = definition != null ? definition.noReturn() : declaration.noReturn();
             String convention = definition != null ? definition.callingConvention() : declaration.callingConvention();
             boolean disabled = definition != null ? definition.debuggerCallsDisabled() : declaration.debuggerCallsDisabled();
-            Die die = newDie(producer, consumer, debug, DW_TAG_SUBPROGRAM,
-                Objects.requireNonNull(scopes.get(method.classId())), errorOut);
-            addName(producer, consumer, die, method.name(), errorOut);
-            addFlag(producer, consumer, debug, die, DW_AT_DECLARATION, true, errorOut);
-            addFlag(producer, consumer, debug, die, DW_AT_EXTERNAL, true, errorOut);
+            Die die = Objects.requireNonNull(scopes.get(method.classId())).child(DW_TAG_SUBPROGRAM);
+            die.string(DW_AT_NAME, method.name());
+            die.flag(DW_AT_DECLARATION, true);
+            die.flag(DW_AT_EXTERNAL, true);
             if (definition == null || !definition.signatureSource().equals("DEFAULT")) {
-                addFlag(producer, consumer, debug, die, DW_AT_PROTOTYPED, true, errorOut);
+                die.flag(DW_AT_PROTOTYPED, true);
             }
-            addTypeReference(producer, consumer, debug, die, returnType, model.types(), types, errorOut);
+            addTypeReference(die, returnType, model.types(), types);
             if (knownCallingConvention(convention) || disabled) {
-                addUnsigned(producer, consumer, debug, die, DW_AT_CALLING_CONVENTION,
-                    disabled ? DW_CC_NOCALL : DW_CC_NORMAL, errorOut);
+                die.constant(DW_AT_CALLING_CONVENTION, disabled ? DW_CC_NOCALL : DW_CC_NORMAL);
             }
-            if (noReturn) addFlag(producer, consumer, debug, die, DW_AT_NORETURN, true, errorOut);
+            if (noReturn) die.flag(DW_AT_NORETURN, true);
             for (var parameter : parameters) {
-                Die child = newDie(producer, consumer, debug,
-                    parameter.returnStorage() ? DW_TAG_VARIABLE : DW_TAG_FORMAL_PARAMETER, die, errorOut);
-                if (!parameter.name().isBlank()) addName(producer, consumer, child, parameter.name(), errorOut);
-                addTypeReference(producer, consumer, debug, child, parameter.type(), model.types(), types, errorOut);
-                if (parameter.artificial()) addFlag(producer, consumer, debug, child, DW_AT_ARTIFICIAL, true, errorOut);
-                if (parameter.objectPointer()) addReference(producer, consumer, debug, die, DW_AT_OBJECT_POINTER, child, errorOut);
+                Die child = die.child(parameter.returnStorage() ? DW_TAG_VARIABLE : DW_TAG_FORMAL_PARAMETER);
+                if (!parameter.name().isBlank()) child.string(DW_AT_NAME, parameter.name());
+                addTypeReference(child, parameter.type(), model.types(), types);
+                if (parameter.artificial()) child.flag(DW_AT_ARTIFICIAL, true);
+                if (parameter.objectPointer()) die.reference(DW_AT_OBJECT_POINTER, child);
             }
-            if (variadic) newDie(producer, consumer, debug, DW_TAG_UNSPECIFIED_PARAMETERS, die, errorOut);
+            if (variadic) die.child(DW_TAG_UNSPECIFIED_PARAMETERS);
             result.put(target, die);
         }
         return result;
     }
 
-    private static void emitInheritance(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Debug debug, ProgramTypeModel model, Map<Long, Die> classes,
-            Map<ClassScopeModel.FunctionReference, Die> methods, PointerByReference errorOut,
+    private static void emitInheritance(ProgramTypeModel model, Map<Long, Die> classes,
+            Map<ClassScopeModel.FunctionReference, Die> methods,
             BooleanSupplier cancelled) {
         if (model == null) return;
         var inheritance = model.classScopes().inheritance();
@@ -1384,18 +1187,16 @@ public final class MinimalDwarfSidecarExporter {
         for (var base : inheritance.bases()) {
             checkCancelled(cancelled);
             Die owner = Objects.requireNonNull(classes.get(base.derivedClassId()));
-            Die die = newDie(producer, consumer, debug, DW_TAG_INHERITANCE, owner, errorOut);
-            addReference(producer, consumer, debug, die, DW_AT_TYPE,
-                Objects.requireNonNull(classes.get(base.baseClassId())), errorOut);
-            addUnsigned(producer, consumer, debug, die, DW_AT_ACCESSIBILITY, accessibility(base.access()), errorOut);
+            Die die = owner.child(DW_TAG_INHERITANCE);
+            die.reference(DW_AT_TYPE, Objects.requireNonNull(classes.get(base.baseClassId())));
+            die.constant(DW_AT_ACCESSIBILITY, accessibility(base.access()));
             if (base.location() instanceof ghidradwarfforge.types.InheritanceModel.FixedBase fixed) {
-                addUnsigned(producer, consumer, debug, die, DW_AT_DATA_MEMBER_LOCATION, fixed.offset(), errorOut);
+                die.constant(DW_AT_DATA_MEMBER_LOCATION, fixed.offset());
             }
             else if (base.location() instanceof ghidradwarfforge.types.InheritanceModel.VirtualBase virtual) {
-                addUnsigned(producer, consumer, debug, die, DW_AT_VIRTUALITY, 1, errorOut);
+                die.constant(DW_AT_VIRTUALITY, 1);
                 long size = types.get(bindings.get(base.derivedClassId()).type().key()).byteSize();
-                addBlock(producer, consumer, debug, die, DW_AT_DATA_MEMBER_LOCATION,
-                    ghidradwarfforge.dwarf.DwarfInheritanceExpression.virtualBase(inheritance.abi(), virtual, size), errorOut);
+                die.expression(DW_AT_DATA_MEMBER_LOCATION, ghidradwarfforge.dwarf.DwarfInheritanceExpression.virtualBase(inheritance.abi(), virtual, size));
             }
         }
         var identities = new HashMap<Long, ClassScopeModel.Method>();
@@ -1408,13 +1209,10 @@ public final class MinimalDwarfSidecarExporter {
             var method = Objects.requireNonNull(identities.get(virtual.methodId()));
             Die die = methods.get(method.function());
             if (die == null) continue; // Preserve genuine source-failure symbol-only behavior.
-            addUnsigned(producer, consumer, debug, die, DW_AT_ACCESSIBILITY, accessibility(virtual.access()), errorOut);
-            addUnsigned(producer, consumer, debug, die, DW_AT_VIRTUALITY,
-                virtual.virtuality() == ghidradwarfforge.types.InheritanceModel.Virtuality.PURE_VIRTUAL ? 2 : 1, errorOut);
-            addReference(producer, consumer, debug, die, DW_AT_CONTAINING_TYPE,
-                Objects.requireNonNull(classes.get(method.classId())), errorOut);
-            addBlock(producer, consumer, debug, die, DW_AT_VTABLE_ELEM_LOCATION,
-                ghidradwarfforge.dwarf.DwarfInheritanceExpression.virtualSlot(virtual.slot()), errorOut);
+            die.constant(DW_AT_ACCESSIBILITY, accessibility(virtual.access()));
+            die.constant(DW_AT_VIRTUALITY, virtual.virtuality() == ghidradwarfforge.types.InheritanceModel.Virtuality.PURE_VIRTUAL ? 2 : 1);
+            die.reference(DW_AT_CONTAINING_TYPE, Objects.requireNonNull(classes.get(method.classId())));
+            die.expression(DW_AT_VTABLE_ELEM_LOCATION, ghidradwarfforge.dwarf.DwarfInheritanceExpression.virtualSlot(virtual.slot()));
         }
     }
 
@@ -1422,9 +1220,7 @@ public final class MinimalDwarfSidecarExporter {
         return switch (access) { case PUBLIC -> 1; case PROTECTED -> 2; case PRIVATE -> 3; };
     }
 
-    private static Map<List<String>, Die> allocateNamespaces(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Debug debug, Die unit, ProgramTypeModel typeModel,
-            PointerByReference errorOut) {
+    private static Map<List<String>, Die> allocateNamespaces(Die unit, ProgramTypeModel typeModel) {
         List<List<String>> paths = new ArrayList<>();
         if (typeModel != null) {
             for (ProgramTypeModel.GlobalVariable global : typeModel.globals()) {
@@ -1438,8 +1234,8 @@ public final class MinimalDwarfSidecarExporter {
             List<String> parentPath = path.subList(0, path.size() - 1);
             Die parent = parentPath.isEmpty() ? unit : Objects.requireNonNull(
                 result.get(parentPath), "namespace parent " + parentPath);
-            Die die = newDie(producer, consumer, debug, DW_TAG_NAMESPACE, parent, errorOut);
-            addName(producer, consumer, die, path.get(path.size() - 1), errorOut);
+            Die die = parent.child(DW_TAG_NAMESPACE);
+            die.string(DW_AT_NAME, path.get(path.size() - 1));
             result.put(path, die);
         }
         return result;
@@ -1504,9 +1300,8 @@ public final class MinimalDwarfSidecarExporter {
         return result;
     }
 
-    private static Map<String, AllocatedType> allocateTypes(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Debug debug, Die unit, ProgramTypeModel model,
-            Map<String, Die> classTypes, PointerByReference errorOut) {
+    private static Map<String, AllocatedType> allocateTypes(Die unit, ProgramTypeModel model,
+            Map<String, Die> classTypes) {
         if (model == null) {
             return Map.of();
         }
@@ -1519,38 +1314,32 @@ public final class MinimalDwarfSidecarExporter {
             Die primary;
             if (node instanceof QualifiedType qualified) {
                 for (TypeGraph.Qualifier qualifier : qualified.qualifiers()) {
-                    related.add(newDie(producer, consumer, debug,
-                        qualifierTag(qualifier), unit, errorOut));
+                    related.add(unit.child(qualifierTag(qualifier)));
                 }
                 primary = related.get(0);
             }
             else {
                 primary = classTypes.get(node.key());
-                if (primary == null) primary = newDie(producer, consumer, debug, typeTag(node), unit, errorOut);
+                if (primary == null) primary = unit.child(typeTag(node));
                 if (node instanceof ArrayType) {
-                    related.add(newDie(producer, consumer, debug, DW_TAG_SUBRANGE_TYPE,
-                        primary, errorOut));
+                    related.add(primary.child(DW_TAG_SUBRANGE_TYPE));
                 }
                 else if (node instanceof EnumType enumeration) {
                     for (int index = 0; index < enumeration.values().size(); index++) {
-                        related.add(newDie(producer, consumer, debug, DW_TAG_ENUMERATOR,
-                            primary, errorOut));
+                        related.add(primary.child(DW_TAG_ENUMERATOR));
                     }
                 }
                 else if (node instanceof AggregateType aggregate) {
                     for (int index = 0; index < aggregate.members().size(); index++) {
-                        related.add(newDie(producer, consumer, debug, DW_TAG_MEMBER,
-                            primary, errorOut));
+                        related.add(primary.child(DW_TAG_MEMBER));
                     }
                 }
                 else if (node instanceof SubroutineType subroutine) {
                     for (int index = 0; index < subroutine.parameters().size(); index++) {
-                        related.add(newDie(producer, consumer, debug,
-                            DW_TAG_FORMAL_PARAMETER, primary, errorOut));
+                        related.add(primary.child(DW_TAG_FORMAL_PARAMETER));
                     }
                     if (subroutine.variadic()) {
-                        related.add(newDie(producer, consumer, debug,
-                            DW_TAG_UNSPECIFIED_PARAMETERS, primary, errorOut));
+                        related.add(primary.child(DW_TAG_UNSPECIFIED_PARAMETERS));
                     }
                 }
             }
@@ -1559,10 +1348,8 @@ public final class MinimalDwarfSidecarExporter {
         return result;
     }
 
-    private static Map<String, List<TypeGraph.TypeRef>> populateTypes(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Debug debug, ProgramTypeModel model,
-            Map<String, AllocatedType> allocated, ByteOrder byteOrder,
-            PointerByReference errorOut, BooleanSupplier cancelled) {
+    private static Map<String, List<TypeGraph.TypeRef>> populateTypes(ProgramTypeModel model,
+            Map<String, AllocatedType> allocated, ByteOrder byteOrder, BooleanSupplier cancelled) {
         if (model == null) {
             return Map.of();
         }
@@ -1578,17 +1365,14 @@ public final class MinimalDwarfSidecarExporter {
                 "allocated type " + node.key());
             Die die = allocation.primary();
             if (node instanceof BaseType base) {
-                addName(producer, consumer, die, base.name(), errorOut);
-                addUnsigned(producer, consumer, debug, die, DW_AT_BYTE_SIZE,
-                    base.byteSize(), errorOut);
-                addUnsigned(producer, consumer, debug, die, DW_AT_ENCODING,
-                    baseEncoding(base.encoding()), errorOut);
+                die.string(DW_AT_NAME, base.name());
+                die.constant(DW_AT_BYTE_SIZE, base.byteSize());
+                die.constant(DW_AT_ENCODING, baseEncoding(base.encoding()));
             }
             else if (node instanceof IndirectionType indirection) {
-                addUnsigned(producer, consumer, debug, die, DW_AT_BYTE_SIZE,
-                    indirection.byteSize(), errorOut);
-                addTypeReference(producer, consumer, debug, die, indirection.target(),
-                    model.types(), allocated, errorOut);
+                die.constant(DW_AT_BYTE_SIZE, indirection.byteSize());
+                addTypeReference(die, indirection.target(),
+                    model.types(), allocated);
             }
             else if (node instanceof QualifiedType qualified) {
                 for (int index = 0; index < allocation.related().size(); index++) {
@@ -1596,93 +1380,79 @@ public final class MinimalDwarfSidecarExporter {
                         ? allocation.related().get(index + 1) : typeDie(qualified.target(),
                             model.types(), allocated);
                     if (target != null) {
-                        addReference(producer, consumer, debug,
-                            allocation.related().get(index), DW_AT_TYPE, target, errorOut);
+                        allocation.related().get(index).reference(DW_AT_TYPE, target);
                     }
                 }
             }
             else if (node instanceof ArrayType array) {
-                addTypeReference(producer, consumer, debug, die, array.element(),
-                    model.types(), allocated, errorOut);
+                addTypeReference(die, array.element(),
+                    model.types(), allocated);
                 if (array.byteSize() > 0) {
-                    addUnsigned(producer, consumer, debug, die, DW_AT_BYTE_SIZE,
-                        array.byteSize(), errorOut);
+                    die.constant(DW_AT_BYTE_SIZE, array.byteSize());
                 }
-                addUnsigned(producer, consumer, debug, allocation.related().get(0),
-                    DW_AT_COUNT, array.elementCount(), errorOut);
+                allocation.related().get(0).constant(DW_AT_COUNT, array.elementCount());
             }
             else if (node instanceof TypedefType typedef) {
-                addName(producer, consumer, die, typedef.name(), errorOut);
-                addTypeReference(producer, consumer, debug, die, typedef.target(),
-                    model.types(), allocated, errorOut);
+                die.string(DW_AT_NAME, typedef.name());
+                addTypeReference(die, typedef.target(),
+                    model.types(), allocated);
             }
             else if (node instanceof EnumType enumeration) {
-                addName(producer, consumer, die, enumeration.name(), errorOut);
-                addUnsigned(producer, consumer, debug, die, DW_AT_BYTE_SIZE,
-                    enumeration.byteSize(), errorOut);
-                addUnsigned(producer, consumer, debug, die, DW_AT_ENCODING,
-                    enumeration.signed() ? DW_ATE_SIGNED : DW_ATE_UNSIGNED, errorOut);
+                die.string(DW_AT_NAME, enumeration.name());
+                die.constant(DW_AT_BYTE_SIZE, enumeration.byteSize());
+                die.constant(DW_AT_ENCODING, enumeration.signed() ? DW_ATE_SIGNED : DW_ATE_UNSIGNED);
                 for (int index = 0; index < enumeration.values().size(); index++) {
                     TypeGraph.Enumerator value = enumeration.values().get(index);
                     Die valueDie = allocation.related().get(index);
-                    addName(producer, consumer, valueDie, value.name(), errorOut);
+                    valueDie.string(DW_AT_NAME, value.name());
                     if (enumeration.signed()) {
-                        addSigned(producer, consumer, debug, valueDie,
-                            DW_AT_CONST_VALUE, value.value(), errorOut);
+                        valueDie.sleb(DW_AT_CONST_VALUE, value.value());
                     }
                     else {
-                        addUnsigned(producer, consumer, debug, valueDie,
-                            DW_AT_CONST_VALUE, value.value(), errorOut);
+                        valueDie.constant(DW_AT_CONST_VALUE, value.value());
                     }
                 }
             }
             else if (node instanceof AggregateType aggregate) {
-                addName(producer, consumer, die, aggregate.name(), errorOut);
+                die.string(DW_AT_NAME, aggregate.name());
                 if (aggregate.byteSize() > 0) {
-                    addUnsigned(producer, consumer, debug, die, DW_AT_BYTE_SIZE,
-                        aggregate.byteSize(), errorOut);
+                    die.constant(DW_AT_BYTE_SIZE, aggregate.byteSize());
                 }
                 for (int index = 0; index < aggregate.members().size(); index++) {
                     TypeGraph.Member member = aggregate.members().get(index);
                     Die memberDie = allocation.related().get(index);
-                    addName(producer, consumer, memberDie, member.name(), errorOut);
-                    addTypeReference(producer, consumer, debug, memberDie, member.type(),
-                        model.types(), allocated, errorOut);
+                    memberDie.string(DW_AT_NAME, member.name());
+                    addTypeReference(memberDie, member.type(),
+                        model.types(), allocated);
                     if (member.bitSize() > 0) {
-                        addUnsigned(producer, consumer, debug, memberDie, DW_AT_BIT_SIZE,
-                            member.bitSize(), errorOut);
-                        addUleb(producer, consumer, memberDie,
-                            DW_AT_DATA_BIT_OFFSET,
-                            dataBitOffset(member, byteOrder), errorOut);
+                        memberDie.constant(DW_AT_BIT_SIZE, member.bitSize());
+                        memberDie.uleb(DW_AT_DATA_BIT_OFFSET, dataBitOffset(member, byteOrder));
                     }
                     else {
-                        addUnsigned(producer, consumer, debug, memberDie,
-                            DW_AT_DATA_MEMBER_LOCATION, member.byteOffset(), errorOut);
+                        memberDie.constant(DW_AT_DATA_MEMBER_LOCATION, member.byteOffset());
                     }
                 }
             }
             else if (node instanceof SubroutineType subroutine) {
-                addName(producer, consumer, die, subroutine.name(), errorOut);
+                die.string(DW_AT_NAME, subroutine.name());
                 if (knownCallingConvention(subroutine.callingConvention()) || subroutine.debuggerCallsDisabled()) {
-                    addUnsigned(producer, consumer, debug, die, DW_AT_CALLING_CONVENTION,
-                        subroutine.debuggerCallsDisabled() ? DW_CC_NOCALL : DW_CC_NORMAL, errorOut);
+                    die.constant(DW_AT_CALLING_CONVENTION, subroutine.debuggerCallsDisabled() ? DW_CC_NOCALL : DW_CC_NORMAL);
                 }
-                addFlag(producer, consumer, debug, die, DW_AT_PROTOTYPED, true,
-                    errorOut);
-                addTypeReference(producer, consumer, debug, die, subroutine.returnType(),
-                    model.types(), allocated, errorOut);
+                die.flag(DW_AT_PROTOTYPED, true);
+                addTypeReference(die, subroutine.returnType(),
+                    model.types(), allocated);
                 for (int index = 0; index < subroutine.parameters().size(); index++) {
                     TypeGraph.Parameter parameter = subroutine.parameters().get(index);
                     Die parameterDie = allocation.related().get(index);
                     if (!parameter.name().isBlank()) {
-                        addName(producer, consumer, parameterDie, parameter.name(), errorOut);
+                        parameterDie.string(DW_AT_NAME, parameter.name());
                     }
-                    addTypeReference(producer, consumer, debug, parameterDie,
-                        parameter.type(), model.types(), allocated, errorOut);
+                    addTypeReference(parameterDie,
+                        parameter.type(), model.types(), allocated);
                 }
             }
             else if (node instanceof OpaqueType opaque) {
-                addName(producer, consumer, die, opaque.name(), errorOut);
+                die.string(DW_AT_NAME, opaque.name());
             }
             // All semantic edges in this node's branch have succeeded, including
             // implicit void edges. Preserve repeated member/parameter references.
@@ -1765,13 +1535,11 @@ public final class MinimalDwarfSidecarExporter {
         return Math.addExact(memberStart, storageBits - fromHighEnd);
     }
 
-    private static void addTypeReference(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Debug debug, Die owner, TypeRef reference,
-            TypeGraph graph, Map<String, AllocatedType> allocated,
-            PointerByReference errorOut) {
+    private static void addTypeReference(Die owner, TypeRef reference,
+            TypeGraph graph, Map<String, AllocatedType> allocated) {
         Die target = typeDie(reference, graph, allocated);
         if (target != null) {
-            addReference(producer, consumer, debug, owner, DW_AT_TYPE, target, errorOut);
+            owner.reference(DW_AT_TYPE, target);
         }
     }
 
@@ -1789,117 +1557,6 @@ public final class MinimalDwarfSidecarExporter {
             throw new IllegalArgumentException("unallocated referenced type " + reference.key());
         }
         return target.primary();
-    }
-
-    private static Map<Long, byte[]> collect(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Debug debug, PointerByReference errorOut,
-            long bufferCount, Map<Long, SectionRecord> sections) {
-        if (bufferCount <= 0 || bufferCount > 100_000) {
-            throw new IllegalStateException("invalid producer buffer count " + bufferCount);
-        }
-        Map<Long, ByteArrayOutputStream> accumulated = new HashMap<>();
-        for (long index = 0; index < bufferCount; index++) {
-            LongByReference sectionIndex = new LongByReference();
-            LongByReference length = new LongByReference();
-            PointerByReference data = new PointerByReference();
-            check(producer.dwarf_get_section_bytes_a(debug, index, sectionIndex, length, data,
-                errorOut), "dwarf_get_section_bytes_a", errorOut, consumer);
-            if (!sections.containsKey(sectionIndex.getValue()) || length.getValue() < 0 ||
-                    length.getValue() > Integer.MAX_VALUE) {
-                throw new IllegalStateException("invalid producer section buffer");
-            }
-            accumulated.computeIfAbsent(sectionIndex.getValue(), ignored ->
-                new ByteArrayOutputStream()).writeBytes(pointer(data, "section bytes")
-                    .getByteArray(0, Math.toIntExact(length.getValue())));
-        }
-        Map<Long, byte[]> result = new HashMap<>();
-        accumulated.forEach((index, data) -> result.put(index, data.toByteArray()));
-        return result;
-    }
-
-    private static void validateRelocations(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Debug debug, PointerByReference errorOut,
-            Map<Long, SectionRecord> sections, Map<Long, byte[]> sectionData,
-            List<FunctionSymbol> functions, ProgramTypeModel typeModel,
-            List<ProgramTypeModel.FunctionStaticVariable> functionStatics, Set<Long> lexicalAddresses, Set<Long> callAddresses,
-            Map<FunctionKey, List<VariableEmission>> emittedVariables, int addressBytes,
-            ByteOrder byteOrder) {
-        LongByReference groupCount = new LongByReference();
-        IntByReference version = new IntByReference();
-        check(producer.dwarf_get_relocation_info_count(debug, groupCount, version, errorOut),
-            "dwarf_get_relocation_info_count", errorOut, consumer);
-        if (version.getValue() != DWARF_DRD_BUFFER_VERSION || groupCount.getValue() <= 0) {
-            throw new IllegalStateException("invalid symbolic relocation metadata");
-        }
-        List<Long> sectionSymbols = sections.values().stream()
-            .map(SectionRecord::symbolIndex).toList();
-        List<Long> relocatedAddresses = new ArrayList<>();
-        int recordSize = new RelocationData().size();
-        for (long group = 0; group < groupCount.getValue(); group++) {
-            LongByReference relocationSection = new LongByReference();
-            LongByReference targetSection = new LongByReference();
-            LongByReference count = new LongByReference();
-            PointerByReference records = new PointerByReference();
-            check(producer.dwarf_get_relocation_info(debug, relocationSection, targetSection,
-                count, records, errorOut), "dwarf_get_relocation_info", errorOut, consumer);
-            byte[] target = sectionData.get(targetSection.getValue());
-            if (!sections.containsKey(relocationSection.getValue()) || target == null ||
-                    count.getValue() <= 0) {
-                throw new IllegalStateException("invalid relocation group");
-            }
-            Pointer base = pointer(records, "relocation records");
-            for (long index = 0; index < count.getValue(); index++) {
-                RelocationData relocation = new RelocationData(
-                    base.share(Math.multiplyExact(index, recordSize)));
-                int width = Byte.toUnsignedInt(relocation.length);
-                if (relocation.offset < 0 || width <= 0 ||
-                        relocation.offset + width > target.length) {
-                    throw new IllegalStateException("relocation outside target section");
-                }
-                if (relocation.symbolIndex == TEXT_SYMBOL_INDEX) {
-                    if (width != addressBytes) {
-                        throw new IllegalStateException("address relocation width mismatch");
-                    }
-                    relocatedAddresses.add(readAddress(target,
-                        Math.toIntExact(relocation.offset), width, byteOrder));
-                }
-                else if (!sectionSymbols.contains(relocation.symbolIndex)) {
-                    throw new IllegalStateException(
-                        "unknown producer relocation symbol " + relocation.symbolIndex);
-                }
-            }
-        }
-        Set<Long> expected = new java.util.HashSet<>(functions.stream()
-            .filter(function -> !function.usesRangeList())
-            .map(function -> function.ranges().get(0).address())
-            .collect(java.util.stream.Collectors.toSet()));
-        functions.stream()
-            .filter(function -> function.address() != function.ranges().get(0).address())
-            .map(FunctionSymbol::address).forEach(expected::add);
-        expected.addAll(lexicalAddresses);
-        expected.addAll(callAddresses);
-        // Stable local/parameter expressions have producer relocations too.
-        // Listed locations are serialized separately and have no such records.
-        for (var variables : emittedVariables.values()) {
-            for (var variable : variables) {
-                if (variable.location() instanceof ExpressionLocation expression) {
-                    for (var operation : expression.expression().operations()) {
-                        if (operation instanceof AddressOperation address) expected.add(address.address());
-                    }
-                }
-            }
-        }
-        if (typeModel != null) {
-            typeModel.globals().stream().filter(global -> !global.declaration())
-                .map(ProgramTypeModel.GlobalVariable::address).forEach(expected::add);
-            functionStatics.stream()
-                .map(ProgramTypeModel.FunctionStaticVariable::address).forEach(expected::add);
-        }
-        if (!expected.containsAll(relocatedAddresses) ||
-                expected.stream().anyMatch(address -> !relocatedAddresses.contains(address))) {
-            throw new IllegalStateException(
-                "producer address relocations do not match requested functions, scopes and objects");
-        }
     }
 
     private record FunctionKey(String name, long address) {
@@ -1948,38 +1605,14 @@ public final class MinimalDwarfSidecarExporter {
         return declarations;
     }
 
-    private static void addSectionOffset(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Debug debug, Die die, short attribute, long value,
-            PointerByReference errorOut) {
-        PointerByReference result = new PointerByReference();
-        check(producer.dwarf_add_AT_dataref_a(debug, die, attribute, value, 0, result,
-            errorOut), "dwarf_add_AT_dataref_a", errorOut, consumer);
-        pointer(result, "section-offset attribute");
+    private static void addAddressLocation(Die die, long address, int addressBytes,
+            ByteOrder byteOrder, BooleanSupplier cancelled) {
+        var expression = new Expression(List.of(new AddressOperation(address)));
+        die.expression(DW_AT_LOCATION, Dwarf5LocationLists.encodeExpression(expression, addressBytes, byteOrder, cancelled));
     }
 
-    private static void addAddressLocation(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Debug debug, Die die, long address,
-            PointerByReference errorOut) {
-        PointerByReference expressionOut = new PointerByReference();
-        check(producer.dwarf_new_expr_a(debug, expressionOut, errorOut),
-            "dwarf_new_expr_a", errorOut, consumer);
-        Expr expression = new Expr(pointer(expressionOut, "location expression"));
-        LongByReference nextOffset = new LongByReference();
-        check(producer.dwarf_add_expr_addr_c(expression, address, TEXT_SYMBOL_INDEX,
-            nextOffset, errorOut), "dwarf_add_expr_addr_c", errorOut, consumer);
-        if (nextOffset.getValue() <= 0) {
-            throw new IllegalStateException("empty address location expression");
-        }
-        PointerByReference attributeOut = new PointerByReference();
-        check(producer.dwarf_add_AT_location_expr_a(debug, die, DW_AT_LOCATION,
-            expression, attributeOut, errorOut), "dwarf_add_AT_location_expr_a",
-            errorOut, consumer);
-        pointer(attributeOut, "location attribute");
-    }
-
-    private static Location addStableLocation(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Debug debug, Die die, VariableLocation variable,
-            int addressBytes, PointerByReference errorOut) {
+    private static Location addStableLocation(Die die, VariableLocation variable,
+            int addressBytes, ByteOrder byteOrder, BooleanSupplier cancelled) {
         if (variable == null) {
             return new NoLocation("NO_STORAGE_EVIDENCE", "No variable storage record was supplied");
         }
@@ -1988,25 +1621,22 @@ public final class MinimalDwarfSidecarExporter {
             return new NoLocation(omitted.reason().name(), omitted.diagnostic());
         }
         Expression plan = (Expression) planned;
-        addExpressionAttribute(producer, consumer, debug, die, DW_AT_LOCATION, plan,
-            addressBytes, errorOut);
+        die.expression(DW_AT_LOCATION, Dwarf5LocationLists.encodeExpression(plan, addressBytes, byteOrder, cancelled));
         return new ExpressionLocation(plan);
     }
 
-    private static Location addVariableLocation(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Debug debug, Die die, VariableLocation variable,
-            Dwarf5LocationLists.Result locationLists, int addressBytes, PointerByReference errorOut) {
+    private static Location addVariableLocation(Die die, VariableLocation variable,
+            Dwarf5LocationLists.Result locationLists, int addressBytes, ByteOrder byteOrder, BooleanSupplier cancelled) {
         if (variable == null) {
             return new NoLocation("NO_STORAGE_EVIDENCE", "No variable storage record was supplied");
         }
         Long offset = locationLists.offsets().get(variable);
         if (offset != null) {
-            addSectionOffset(producer, consumer, debug, die, DW_AT_LOCATION, offset,
-                errorOut);
+            die.sectionOffset(DW_AT_LOCATION, ".debug_loclists", offset);
             return new ListLocation(offset, Objects.requireNonNull(locationLists.plans().get(variable),
                 "emitted location-list plan"));
         }
-        return addStableLocation(producer, consumer, debug, die, variable, addressBytes, errorOut);
+        return addStableLocation(die, variable, addressBytes, byteOrder, cancelled);
     }
 
     private static void checkCancelled(BooleanSupplier cancelled) {
@@ -2015,52 +1645,8 @@ public final class MinimalDwarfSidecarExporter {
         }
     }
 
-    private static void addExpressionAttribute(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Debug debug, Die die, short attribute,
-            Expression plan, int addressBytes, PointerByReference errorOut) {
-        PointerByReference expressionOut = new PointerByReference();
-        check(producer.dwarf_new_expr_a(debug, expressionOut, errorOut),
-            "dwarf_new_expr_a", errorOut, consumer);
-        Expr expression = new Expr(pointer(expressionOut, "variable location expression"));
-        long previousOffset = 0;
-        for (Operation operation : plan.operations()) {
-            LongByReference nextOffset = new LongByReference();
-            if (operation instanceof GenericOperation generic) {
-                check(producer.dwarf_add_expr_gen_a(expression, (byte) generic.opcode(),
-                    generic.operand1(), generic.operand2(), nextOffset, errorOut),
-                    "dwarf_add_expr_gen_a", errorOut, consumer);
-            }
-            else if (operation instanceof AddressOperation address) {
-                if (addressBytes < Long.BYTES && address.address() >>> (addressBytes * Byte.SIZE) != 0) {
-                    throw new IllegalArgumentException("location address exceeds target width");
-                }
-                check(producer.dwarf_add_expr_addr_c(expression, address.address(),
-                    TEXT_SYMBOL_INDEX, nextOffset, errorOut), "dwarf_add_expr_addr_c",
-                    errorOut, consumer);
-            }
-            else {
-                throw new IllegalStateException("unsupported location operation " + operation);
-            }
-            if (nextOffset.getValue() <= previousOffset) {
-                throw new IllegalStateException("location expression did not advance");
-            }
-            previousOffset = nextOffset.getValue();
-        }
-        PointerByReference attributeOut = new PointerByReference();
-        check(producer.dwarf_add_AT_location_expr_a(debug, die, attribute,
-            expression, attributeOut, errorOut), "dwarf_add_AT_location_expr_a",
-            errorOut, consumer);
-        pointer(attributeOut, "variable location attribute");
-    }
-
-    private static long readAddress(byte[] data, int offset, int width, ByteOrder order) {
-        ByteBuffer buffer = ByteBuffer.wrap(data, offset, width).order(order);
-        return width == 8 ? buffer.getLong() : Integer.toUnsignedLong(buffer.getInt());
-    }
-
-    private static void emitSyntheticConstants(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Debug debug, Die unit, List<SyntheticConstant> constants, Map<Integer, String> typeNames,
-            ByteOrder byteOrder, PointerByReference errorOut,
+    private static void emitSyntheticConstants(Die unit, List<SyntheticConstant> constants, Map<Integer, String> typeNames,
+            ByteOrder byteOrder,
             BooleanSupplier cancelled) {
         Map<Integer, Die> types = new HashMap<>();
         for (var constant : constants) {
@@ -2068,142 +1654,29 @@ public final class MinimalDwarfSidecarExporter {
             int key = constant.bits() * 2 + (constant.signed() ? 1 : 0);
             Die type = types.get(key);
             if (type == null) {
-                Die base = newDie(producer, consumer, debug, DW_TAG_BASE_TYPE, unit, errorOut);
-                addName(producer, consumer, base, typeNames.get(key), errorOut);
-                addUnsigned(producer, consumer, debug, base, DW_AT_BYTE_SIZE, (constant.bits() + 7) / 8, errorOut);
+                Die base = unit.child(DW_TAG_BASE_TYPE);
+                base.string(DW_AT_NAME, typeNames.get(key));
+                base.constant(DW_AT_BYTE_SIZE, (constant.bits() + 7) / 8);
                 if (constant.bits() % 8 != 0) {
-                    addUnsigned(producer, consumer, debug, base, DW_AT_BIT_SIZE, constant.bits(), errorOut);
+                    base.constant(DW_AT_BIT_SIZE, constant.bits());
                     // DWARF 5 section 5.1 counts from the beginning of storage.
                     // Integer constants occupy its low bits in either byte order.
-                    addUleb(producer, consumer, base, DW_AT_DATA_BIT_OFFSET,
-                        byteOrder == ByteOrder.BIG_ENDIAN ? 8 - constant.bits() % 8 : 0, errorOut);
+                    base.uleb(DW_AT_DATA_BIT_OFFSET, byteOrder == ByteOrder.BIG_ENDIAN ? 8 - constant.bits() % 8 : 0);
                 }
-                addUnsigned(producer, consumer, debug, base, DW_AT_ENCODING,
-                    constant.signed() ? DW_ATE_SIGNED : DW_ATE_UNSIGNED, errorOut);
-                type = newDie(producer, consumer, debug, DW_TAG_CONST_TYPE, unit, errorOut);
-                addReference(producer, consumer, debug, type, DW_AT_TYPE, base, errorOut);
+                base.constant(DW_AT_ENCODING, constant.signed() ? DW_ATE_SIGNED : DW_ATE_UNSIGNED);
+                type = unit.child(DW_TAG_CONST_TYPE);
+                type.reference(DW_AT_TYPE, base);
                 types.put(key, type);
             }
-            Die die = newDie(producer, consumer, debug, DW_TAG_VARIABLE, unit, errorOut);
-            addName(producer, consumer, die, constant.name(), errorOut);
-            addReference(producer, consumer, debug, die, DW_AT_TYPE, type, errorOut);
-            addFlag(producer, consumer, debug, die, DW_AT_ARTIFICIAL, true, errorOut);
-            addFlag(producer, consumer, debug, die, DW_AT_EXTERNAL, true, errorOut);
-            if (constant.signed()) addSigned(producer, consumer, debug, die, DW_AT_CONST_VALUE, constant.value(), errorOut);
-            else addUleb(producer, consumer, die, DW_AT_CONST_VALUE, constant.value(), errorOut);
+            Die die = unit.child(DW_TAG_VARIABLE);
+            die.string(DW_AT_NAME, constant.name());
+            die.reference(DW_AT_TYPE, type);
+            die.flag(DW_AT_ARTIFICIAL, true);
+            die.flag(DW_AT_EXTERNAL, true);
+            if (constant.signed()) die.sleb(DW_AT_CONST_VALUE, constant.value());
+            else die.uleb(DW_AT_CONST_VALUE, constant.value());
             // Deliberately no location, lifetime, source row or recovered-variable coverage entry.
         }
-    }
-
-    private static Die newDie(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Debug debug, long tag, Die parent, PointerByReference errorOut) {
-        PointerByReference result = new PointerByReference();
-        check(producer.dwarf_new_die_a(debug, tag, parent, null, null, null, result,
-            errorOut), "dwarf_new_die_a", errorOut, consumer);
-        return new Die(pointer(result, "DIE"));
-    }
-
-    private static void addName(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Die die, String name, PointerByReference errorOut) {
-        PointerByReference result = new PointerByReference();
-        check(producer.dwarf_add_AT_name_a(die, name, result, errorOut),
-            "dwarf_add_AT_name_a", errorOut, consumer);
-        pointer(result, "name attribute");
-    }
-
-    private static void addCompilationDirectory(LibDwarfProducer producer,
-            LibDwarfConsumer consumer, Die die, String directoryName,
-            PointerByReference errorOut) {
-        PointerByReference result = new PointerByReference();
-        check(producer.dwarf_add_AT_comp_dir_a(die, directoryName, result, errorOut),
-            "dwarf_add_AT_comp_dir_a", errorOut, consumer);
-        pointer(result, "compilation-directory attribute");
-    }
-
-    private static void addProducer(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Die die, PointerByReference errorOut) {
-        PointerByReference result = new PointerByReference();
-        check(producer.dwarf_add_AT_producer_a(die,
-            "GhidraDwarfForge range/global milestone", result, errorOut),
-            "dwarf_add_AT_producer_a", errorOut, consumer);
-        pointer(result, "producer attribute");
-    }
-
-    private static void addUnsigned(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Debug debug, Die die, short attribute, long value,
-            PointerByReference errorOut) {
-        PointerByReference result = new PointerByReference();
-        check(producer.dwarf_add_AT_unsigned_const_a(debug, die, attribute, value, result,
-            errorOut), "dwarf_add_AT_unsigned_const_a", errorOut, consumer);
-        pointer(result, "unsigned attribute");
-    }
-
-    private static void addSigned(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Debug debug, Die die, short attribute, long value,
-            PointerByReference errorOut) {
-        PointerByReference result = new PointerByReference();
-        check(producer.dwarf_add_AT_any_value_sleb_a(die, attribute, value, result,
-            errorOut), "dwarf_add_AT_any_value_sleb_a", errorOut, consumer);
-        pointer(result, "signed attribute");
-    }
-
-    private static void addUleb(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Die die, short attribute, long value, PointerByReference errorOut) {
-        PointerByReference result = new PointerByReference();
-        check(producer.dwarf_add_AT_any_value_uleb_a(die, attribute, value, result,
-            errorOut), "dwarf_add_AT_any_value_uleb_a", errorOut, consumer);
-        pointer(result, "unsigned LEB128 attribute");
-    }
-
-    private static void addReference(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Debug debug, Die die, short attribute, Die target,
-            PointerByReference errorOut) {
-        PointerByReference result = new PointerByReference();
-        check(producer.dwarf_add_AT_reference_c(debug, die, attribute, target, result,
-            errorOut), "dwarf_add_AT_reference_c", errorOut, consumer);
-        pointer(result, "reference attribute");
-    }
-
-    private static void addFlag(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Debug debug, Die die, short attribute, boolean value,
-            PointerByReference errorOut) {
-        PointerByReference result = new PointerByReference();
-        check(producer.dwarf_add_AT_flag_a(debug, die, attribute,
-            (byte) (value ? 1 : 0), result, errorOut), "dwarf_add_AT_flag_a", errorOut,
-            consumer);
-        pointer(result, "flag attribute");
-    }
-
-    private static void addAddress(LibDwarfProducer producer, LibDwarfConsumer consumer,
-            Debug debug, Die die, short attribute, long address,
-            PointerByReference errorOut) {
-        PointerByReference result = new PointerByReference();
-        check(producer.dwarf_add_AT_targ_address_c(debug, die, attribute, address,
-            TEXT_SYMBOL_INDEX, result, errorOut), "dwarf_add_AT_targ_address_c", errorOut,
-            consumer);
-        pointer(result, "address attribute");
-    }
-
-    private static void check(int status, String operation, PointerByReference errorOut,
-            LibDwarfConsumer consumer) {
-        if (status != DW_DLV_OK) {
-            Pointer value = errorOut.getValue();
-            long number = value == null ? -1 : consumer.dwarf_errno(new Error(value));
-            String detail = value == null ? "without Dwarf_Error" :
-                "error=" + number + " message=" +
-                    consumer.dwarf_errmsg_by_number(number);
-            throw new IllegalStateException(operation + " failed " + detail +
-                " status=" + status);
-        }
-        errorOut.setValue(null);
-    }
-
-    private static Pointer pointer(PointerByReference reference, String description) {
-        Pointer value = reference.getValue();
-        if (value == null) {
-            throw new IllegalStateException(description + " was null");
-        }
-        return value;
     }
 
     private static Path requireFile(Path value, String description) throws IOException {

@@ -1,27 +1,9 @@
 package ghidradwarfforge.nativeapi;
 
-/**
- * Constants audited against libdwarf 2.3.2 dwarf.h and libdwarfp.h.
- *
- * <p>This intentionally contains only values used by the current smoke test.
- * Expand it only while adding a tested producer operation.</p>
- */
+/** Attribute, tag and encoding codes used by the DWARF 5 writer. */
 public final class DwarfConstants {
     private DwarfConstants() {
     }
-
-    public static final int DW_DLV_OK = 0;
-    public static final int DW_DLV_NO_ENTRY = -1;
-    public static final int DW_DLV_ERROR = 1;
-
-    public static final int DW_FORM_STRP = 0x0e;
-
-    public static final long DW_DLC_POINTER64 = 0x40000000L;
-    public static final long DW_DLC_POINTER32 = 0x20000000L;
-    public static final long DW_DLC_OFFSET32 = 0x00010000L;
-    public static final long DW_DLC_SYMBOLIC_RELOCATIONS = 0x04000000L;
-    public static final long DW_DLC_TARGET_BIGENDIAN = 0x08000000L;
-    public static final long DW_DLC_TARGET_LITTLEENDIAN = 0x00100000L;
 
     public static final long DW_TAG_INHERITANCE = 0x1cL;
     public static final long DW_TAG_COMPILE_UNIT = 0x11L;
@@ -53,6 +35,9 @@ public final class DwarfConstants {
     public static final long DW_TAG_CALL_SITE = 0x48L;
     public static final long DW_TAG_CALL_SITE_PARAMETER = 0x49L;
 
+    public static final short DW_AT_NAME = 0x03;
+    public static final short DW_AT_COMP_DIR = 0x1b;
+    public static final short DW_AT_PRODUCER = 0x25;
     public static final short DW_AT_CONTAINING_TYPE = 0x1d;
     public static final short DW_AT_ACCESSIBILITY = 0x32;
     public static final short DW_AT_VIRTUALITY = 0x4c;
@@ -105,5 +90,4 @@ public final class DwarfConstants {
     public static final long DW_CC_NOCALL = 0x03L;
 
     public static final long DW_LANG_C11 = 0x001dL;
-    public static final int DWARF_DRD_BUFFER_VERSION = 2;
 }

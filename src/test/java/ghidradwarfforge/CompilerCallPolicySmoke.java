@@ -42,7 +42,7 @@ public final class CompilerCallPolicySmoke {
                 new Target("MIPS:BE:32:default", "mips", "default"),
                 new Target("MIPS:LE:32:default", "mipsel", "default"))) {
             var language = DefaultLanguageService.getLanguageService().getLanguage(new LanguageID(target.language()));
-            var description = new DwarfTarget(target.name(), target.name(),
+            var description = new DwarfTarget(target.name(),
                 language.getLanguageDescription().getSize() == 64 ? 8 : 4,
                 !language.isBigEndian(), language.getProcessor().toString());
             for (var compiler : language.getCompatibleCompilerSpecDescriptions()) {

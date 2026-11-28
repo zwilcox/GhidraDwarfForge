@@ -177,10 +177,10 @@ record EvaluationFixture(String function, long start, long size, long split, lon
                     var model = nativeModel(elf.is64Bit() ? 8 : 4);
                     var name = paths.source().getFileName().toString();
                     if (frame == null) {
-                        exporter.export(paths.input(), stage, consumer, producer, List.of(symbol()), source, model, name, cancelled);
+                        exporter.export(paths.input(), stage, List.of(symbol()), source, model, name, cancelled);
                     }
                     else {
-                        exporter.exportWithFrames(paths.input(), stage, consumer, producer, List.of(symbol()), source, model,
+                        exporter.exportWithFrames(paths.input(), stage, List.of(symbol()), source, model,
                             name, cancelled, List.of(), List.of(), List.of(), List.of(), System.err::println, frame);
                     }
                 }

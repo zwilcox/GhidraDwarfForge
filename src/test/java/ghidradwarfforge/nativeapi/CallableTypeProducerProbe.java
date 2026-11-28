@@ -58,7 +58,7 @@ public final class CallableTypeProducerProbe {
             var exporter = new MinimalDwarfSidecarExporter();
             byte[] first = null;
             for (int iteration = 0; iteration < 2; iteration++) {
-                exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), symbols, source, model);
+                exporter.export(input, output, symbols, source, model);
                 byte[] actual = Files.readAllBytes(output);
                 if (first == null) first = actual;
                 else if (!Arrays.equals(first, actual)) throw new AssertionError("callable export changed across lifetimes");

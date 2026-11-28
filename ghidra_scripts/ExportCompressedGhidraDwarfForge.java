@@ -12,6 +12,6 @@ public class ExportCompressedGhidraDwarfForge extends GhidraScript {
                 "Run ExportCompressedGhidraDwarfForge from Script Manager; use the packaged wrapper headlessly");
         }
         runScript("GhidraDwarfForge.java", new String[] {
-            "--packaged-natives", "--compress-debug-sections=zlib" });
+            "--export", "--compress-debug-sections=zlib" });
     }
 }

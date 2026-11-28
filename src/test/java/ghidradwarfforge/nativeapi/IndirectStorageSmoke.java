@@ -48,8 +48,7 @@ public final class IndirectStorageSmoke {
                 new LocationRange(address + 4, address + 16, memory, evidence)));
         var model = new ProgramTypeModel(types, List.of(signature), List.of(),
             new VariableStorageModel(List.of(stable, changing)));
-        new MinimalDwarfSidecarExporter().export(input, Path.of(args[3]), Path.of(args[0]),
-            Path.of(args[1]), List.of(new FunctionSymbol("indirect", address, 16)), null, model);
+        new MinimalDwarfSidecarExporter().export(input, Path.of(args[3]), List.of(new FunctionSymbol("indirect", address, 16)), null, model);
         System.out.println("indirect-storage-smoke=PASS");
     }
 }

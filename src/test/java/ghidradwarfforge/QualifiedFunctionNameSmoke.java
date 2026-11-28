@@ -150,7 +150,7 @@ public final class QualifiedFunctionNameSmoke {
         try {
             // Regular files satisfy the existing file preflight. Invalid bytes
             // prove collision rejection precedes ELF parsing or native loading.
-            reject(() -> new MinimalDwarfSidecarExporter().export(original, output, consumer, producer,
+            reject(() -> new MinimalDwarfSidecarExporter().export(original, output,
                 List.of(first, second)), "ambiguous qualified function display name");
             for (var file : files) {
                 require(Arrays.equals(Files.readAllBytes(file), sentinel),
