@@ -21,11 +21,11 @@ public final class AttachmentInvocationSmoke {
         try {
             transportBoundaries(root);
             for (String name : new String[] { "target", "sidecar", "source", "exportReport", "previousReceipt",
-                    "previousSidecar", "previousSource", "retainedBackup", "helper", "readelf", "llvm", "strict", "configuration" }) {
+                    "previousSidecar", "previousSource", "retainedBackup", "helper", "readelf", "llvm", "strict" }) {
                 Files.writeString(root.resolve(name), "owned sentinel " + name);
             }
             var tools = new HashMap<String, Path>();
-            for (String name : new String[] { "helper", "readelf", "llvm", "strict", "configuration" }) tools.put(name, root.resolve(name));
+            for (String name : new String[] { "helper", "readelf", "llvm", "strict" }) tools.put(name, root.resolve(name));
             for (boolean refresh : new boolean[] { false, true }) {
                 var prior = refresh ? new AttachmentOperation.Refresh(root.resolve("previousReceipt"),
                     root.resolve("previousSidecar"), root.resolve("previousSource"), root.resolve("prior.backup")) : null;
@@ -115,7 +115,7 @@ public final class AttachmentInvocationSmoke {
     private static void transportBoundaries(Path root) throws Exception {
         var initial = snapshot(root);
         for (boolean refresh : new boolean[] {false, true}) {
-            int count = refresh ? 19 : 15;
+            int count = refresh ? 18 : 14;
             var paths = new ArrayList<Path>();
             for (int i = 0; i < count; i++) paths.add(root.resolve("path" + i));
             var selected = fromPaths(refresh, paths);
@@ -169,12 +169,12 @@ public final class AttachmentInvocationSmoke {
     }
 
     private static AttachmentInvocation fromPaths(boolean refresh, List<Path> paths) {
-        var prior = refresh ? new AttachmentOperation.Refresh(paths.get(15), paths.get(16),
-            paths.get(17), paths.get(18)) : null;
+        var prior = refresh ? new AttachmentOperation.Refresh(paths.get(14), paths.get(15),
+            paths.get(16), paths.get(17)) : null;
         var request = new AttachmentOperation.Request(paths.get(0), paths.get(1), paths.get(2),
             paths.get(3), paths.get(4), paths.get(5), paths.get(6), paths.get(7), paths.get(8), prior);
         var tools = new HashMap<String, Path>();
-        String[] names = {"helper", "readelf", "llvm", "strict", "configuration"};
+        String[] names = {"helper", "readelf", "llvm", "strict"};
         for (int i = 0; i < names.length; i++) tools.put(names[i], paths.get(10 + i));
         return new AttachmentInvocation(request, tools, paths.get(9));
     }

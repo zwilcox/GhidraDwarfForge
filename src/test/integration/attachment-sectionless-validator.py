@@ -116,7 +116,7 @@ def main():
     if record['corroboratedFrameDiagnostics']:
         expected_checks.update(('strictOriginal', 'originalFrameViewGnu', 'originalFrameViewLlvm'))
     require(set(record['checks']) == expected_checks, 'missing live checks')
-    for role, tool in zip(('validatorHelper', 'gnuReadelf', 'llvmDwarfdump', 'strictDwarfdump', 'strictConfiguration'), tools):
+    for role, tool in zip(('validatorHelper', 'gnuReadelf', 'llvmDwarfdump', 'strictDwarfdump'), tools, strict=True):
         require(record['tools'][role]['sha256'] == protected[str(tool)] and
             record['tools'][role]['path'] == str(tool), 'validator used a different tool')
     for role, path in zip(('exportOriginal', 'sidecar', 'source', 'exportReport'), [*inputs, report_path]):

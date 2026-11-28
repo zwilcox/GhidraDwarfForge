@@ -580,7 +580,7 @@ jobs:
           jar tf "$module/lib/GhidraDwarfForge.jar" > build/test-results/release-package/classes.txt
           grep -Fx 'ghidradwarfforge/dwarf/DwarfCompilationUnit.class' build/test-results/release-package/classes.txt
           if grep -Ei '(^|/)libdwarfp?([./-]|$)|[.](so([.]|$)|dll$)' build/test-results/release-package/members.txt ||
-              grep -E '/(LibDwarfProducer|LibDwarfConsumer|DwarfNativeTypes)[$.]' build/test-results/release-package/classes.txt; then
+              grep -E '/(LibDwarfProducer|LibDwarfConsumer|DwarfNativeTypes|Dwarf32InfoRepair)[$.]' build/test-results/release-package/classes.txt; then
               echo 'release contains a retired native DWARF dependency' >&2
               exit 1
           fi
@@ -682,7 +682,7 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          packages=(gdb-multiarch llvm dwarfdump)
+          packages=(gdb-multiarch llvm)
           case "$TARGET" in
             x86_64)
               packages+=(gcc g++ gcc-multilib libc6-dev-i386 binutils gdb libc6-i386 qemu-user-static xvfb openbox x11-utils libxtst6 libxi6 libxrender1 acl)
@@ -886,12 +886,12 @@ jobs:
           results="$PWD/build/test-results/inheritance/$TARGET"
           python3 -B src/test/scenarios/inheritance/reference.py \
               --targets "$TARGET" --results "$results/reference"
-              python3 -B src/test/scenarios/inheritance/produce.py \
-                  --targets "$TARGET" --references "$results/reference" \
-                  --classpath build/inheritance-classpath.txt --results "$results/producer"
-              python3 -B src/test/scenarios/inheritance/names.py \
-                  --targets "$TARGET" --models "$results/producer" \
-                  --classpath build/inheritance-classpath.txt --results "$results/vtable-names"
+          python3 -B src/test/scenarios/inheritance/produce.py \
+              --targets "$TARGET" --references "$results/reference" \
+              --classpath build/inheritance-classpath.txt --results "$results/producer"
+          python3 -B src/test/scenarios/inheritance/names.py \
+              --targets "$TARGET" --models "$results/producer" \
+              --classpath build/inheritance-classpath.txt --results "$results/vtable-names"
 
       - name: "[target-025] Compiler call-site references and production serialization controls"
         if: contains(fromJSON(matrix.steps), 'target-025') && (matrix.target == 'x86_64' || matrix.target == 'aarch64')
@@ -1016,24 +1016,24 @@ jobs:
           python3 -B src/test/scenarios/inheritance/storage.py --bindings \
               --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" \
               --models "$results/producer" --results "$results/vtable-storage"
-              python3 -B src/test/scenarios/inheritance/extract.py \
-                  --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" \
-                  --references "$results/reference" --models "$results/producer" \
-                  --adjustment-thunks --results "$results/extraction"
-              python3 -B src/test/scenarios/inheritance/extract.py \
-                  --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" --roles pie pie-no-rtti --rebase \
-                  --references "$results/reference" --models "$results/producer" \
-                  --adjustment-thunks --results "$results/extraction-rebased"
+          python3 -B src/test/scenarios/inheritance/extract.py \
+              --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" \
+              --references "$results/reference" --models "$results/producer" \
+              --adjustment-thunks --results "$results/extraction"
+          python3 -B src/test/scenarios/inheritance/extract.py \
+              --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" --roles pie pie-no-rtti --rebase \
+              --references "$results/reference" --models "$results/producer" \
+              --adjustment-thunks --results "$results/extraction-rebased"
           for source in extraction extraction-rebased; do
-                  python3 -B src/test/scenarios/inheritance/failure.py \
-                      --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" \
-                      --extraction "$results/$source" --results "$results/$source-failure"
+              python3 -B src/test/scenarios/inheritance/failure.py \
+                  --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" \
+                  --extraction "$results/$source" --results "$results/$source-failure"
           done
           for variant in missing stale conflict renamed qualified duplicate retained; do
-                  python3 -B src/test/scenarios/inheritance/extract.py \
-                      --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" --rebase --variant "$variant" \
-                      --references "$results/reference" --models "$results/producer" \
-                      --results "$results/variant-$variant"
+              python3 -B src/test/scenarios/inheritance/extract.py \
+                  --ghidra "$GHIDRA_INSTALL_DIR" --targets "$TARGET" --rebase --variant "$variant" \
+                  --references "$results/reference" --models "$results/producer" \
+                  --results "$results/variant-$variant"
           done
 
       - name: "[target-033] MIPS O32 FPXX and FP64A system-emulator references"
@@ -3432,7 +3432,7 @@ jobs:
 
       - name: Install reference fixture and validation tools
         run: |
-          bash support/ci/install-target-packages.sh --install-recommends gcc binutils llvm gdb dwarfdump xvfb openbox x11-utils libxtst6 libxi6 libxrender1 polkitd pkexec
+          bash support/ci/install-target-packages.sh --install-recommends gcc binutils llvm gdb xvfb openbox x11-utils libxtst6 libxi6 libxrender1 polkitd pkexec
 
       - name: Cache Ghidra 12.2 archive
         uses: actions/cache@v6

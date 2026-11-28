@@ -191,7 +191,7 @@ public final class BuildIdHelperSmoke {
         value.remove("buildId");
         var files = new JsonObject();
         var tools = new JsonObject();
-        for (String key : new String[] {"original", "sidecar", "source", "report", "helper", "readelf", "llvm", "strict", "configuration"}) {
+        for (String key : new String[] {"original", "sidecar", "source", "report", "helper", "readelf", "llvm", "strict"}) {
             Path path = root.resolve("literal " + key);
             Files.writeString(path, "preview does not validate " + key);
             (files.size() < 4 ? files : tools).addProperty(key, path.toString());
@@ -210,7 +210,7 @@ public final class BuildIdHelperSmoke {
         tools.addProperty("helper", request.toString());
         write(request, value);
         failure(append(arguments(request), "--preview"), () -> false, 1, "FAILED", "alias");
-        for (String key : new String[] {"original", "sidecar", "source", "report", "helper", "readelf", "llvm", "strict", "configuration"}) {
+        for (String key : new String[] {"original", "sidecar", "source", "report", "helper", "readelf", "llvm", "strict"}) {
             equal("preview does not validate " + key, Files.readString(root.resolve("literal " + key)));
         }
         empty(debug);
