@@ -98,6 +98,13 @@ def recording(names):
 
 
 class PhaseControls(unittest.TestCase):
+    def test_java_producer_recording(self):
+        result = phases.summarize(recording(phases.CURRENT_PHASES))
+        self.assertEqual(result['phases']['dwarf-production']['elapsedSeconds'], 1)
+        self.assertNotIn('native-production', result['phases'])
+        with self.assertRaises(ValueError):
+            phases.summarize(recording(phases.CURRENT_PHASES | {'native-production'}))
+
     def test_export_with_call_site_recovery(self):
         names = phases.PHASES | phases.TYPE_COVERAGE_PHASES | phases.EQUATE_PHASES | {'call-site-recovery'}
         self.assertEqual(phases.summarize(recording(names))['phases']['call-site-recovery']['elapsedSeconds'], 1)
@@ -113,7 +120,7 @@ class PhaseControls(unittest.TestCase):
                 self.assertEqual(result['phases']['export']['elapsedSeconds'], 20)
 
     def test_every_unrecognized_subset_rejected(self):
-        names = sorted(phases.CURRENT_PHASES)
+        names = sorted(phases.KNOWN_PHASES)
         for mask in range(1 << len(names)):
             selected = {name for bit, name in enumerate(names) if mask & (1 << bit)}
             if selected in phases.COMPLETE_PHASE_SETS:
