@@ -122,8 +122,9 @@ public final class EmissionEvidenceSmoke {
                     "annotationLines", composed.annotationLines(), "insertions", insertions))) + "\n");
         }
         var exporter = new MinimalDwarfSidecarExporter();
-        var result = exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, source, model);
+        // These direct-producer fixtures bypass the publisher's source freshness adjustment.
         Files.write(Path.of(output + ".c"), source.utf8());
+        var result = exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, source, model);
         if (args.length == 6 && args[5].equals("--export-only")) {
             // This branch intentionally uses only the parent revision's API.
             System.out.println("emission-export-only=PASS");

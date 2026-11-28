@@ -90,10 +90,10 @@ final class TypePairEmissionSmoke {
                     new RelativeLine(3, List.of(symbols.get("observed_moved"))),
                     new RelativeLine(4, List.of(symbols.get("observed_return")))));
         var source = SyntheticSourceFile.build("type-pair fixture", "controlled recovered type definitions", List.of(text));
-        var result = new MinimalDwarfSidecarExporter().export(input, output, consumer, producer,
-            List.of(function), source, model);
         Path sourcePath = Path.of(output + ".c");
         Files.write(sourcePath, source.utf8());
+        var result = new MinimalDwarfSidecarExporter().export(input, output, consumer, producer,
+            List.of(function), source, model);
         var decoded = List.of(new DecodedInstructions(function,
             List.of(entry, symbols.get("observed_moved"), symbols.get("observed_return")), ""));
         var coverage = ExportCoverage.build(model, source, decoded, result.emission(), () -> false);
