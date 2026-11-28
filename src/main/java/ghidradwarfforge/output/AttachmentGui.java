@@ -88,8 +88,7 @@ public final class AttachmentGui {
             ghidra.framework.Platform.CURRENT_PLATFORM.getDirectoryName()));
         tools.put("readelf", selectFile(script, "Select GNU readelf executable"));
         tools.put("llvm", selectFile(script, "Select llvm-dwarfdump executable"));
-        tools.put("strict", selectFile(script, "Select pinned libdwarf 2.3.2 raw checker executable"));
-        tools.put("configuration", selectFile(script, "Select pinned dwarfdump configuration"));
+        tools.put("strict", selectFile(script, "Select forge-dwarf-check executable"));
         monitor.checkCancelled();
         int choice = docking.widgets.OptionDialog.showYesNoDialogWithNoAsDefaultButton(null, "Export and prepare attachment",
             "Export the current program to " + sidecar + " and prepare records in " + records +

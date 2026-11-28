@@ -13,21 +13,21 @@ import java.util.Map;
 /** Owned native Windows real-ELF fixtures exercise both explicit public permission choices. */
 public final class WindowsAttachmentOperationProbe {
     public static void main(String[] args) throws Exception {
-        if (args.length != 13) throw new IllegalArgumentException(
-            "report original sidecar source helper readelf llvm strict configuration fresh-results ghidra-directory extension-directory powershell-executable");
+        if (args.length != 12) throw new IllegalArgumentException(
+            "report original sidecar source helper readelf llvm strict fresh-results ghidra-directory extension-directory powershell-executable");
         if (!System.getProperty("os.name").startsWith("Windows")) throw new IllegalStateException("requires native Windows");
         // Test-only adjustment of an already owned token privilege. Production
         // host/validator code does not enable privileges or request elevation.
         try (var privilege = new WindowsFileSecurityProbe.OwnPrivilege(true)) {
             var host = new WindowsAttachmentHost();
-            Path root = Files.createDirectory(Path.of(args[9]).toAbsolutePath());
+            Path root = Files.createDirectory(Path.of(args[8]).toAbsolutePath());
             var originals = new LinkedHashMap<String, AttachmentFileStore.Snapshot>();
             String[] roles = { "exportReport", "exportOriginal", "sidecar", "source" };
             for (int index = 0; index < roles.length; index++) {
                 originals.put(roles[index], AttachmentFileStore.observe(Path.of(args[index]), host, () -> false));
             }
             var validator = new AttachmentValidator(Path.of(args[4]), Path.of(args[5]), Path.of(args[6]),
-                Path.of(args[7]), Path.of(args[8]));
+                Path.of(args[7]));
             // Deterministic reproduction of installed validator tools with
             // multiple names. This owned additional link is never a target or
             // backup; public commits must accept it without copying the tool.
@@ -100,13 +100,13 @@ public final class WindowsAttachmentOperationProbe {
             WindowsAttachmentHost host, AttachmentFileStore.Snapshot before, boolean authorize) throws Exception {
         Path directory = request.target().getParent();
         var tools = Map.of("helper", Path.of(args[4]), "readelf", Path.of(args[5]), "llvm", Path.of(args[6]),
-            "strict", Path.of(args[7]), "configuration", Path.of(args[8]));
+            "strict", Path.of(args[7]));
         Path saved = directory.resolve("saved-recovery.json");
         var invocation = new AttachmentInvocation(request, tools, saved);
         Path transport = Files.writeString(directory.resolve("attachment-request-λ space.json"), invocation.toJson(), StandardOpenOption.CREATE_NEW);
-        var command = new ArrayList<String>(java.util.List.of(args[12], "-NoLogo", "-NoProfile", "-File",
-            Path.of(args[11], "support", "ghidra-dwarf-forge-attach.ps1").toString(), "-GhidraDirectory", args[10],
-            "-ExtensionDirectory", args[11], "-JavaExecutable", Path.of(System.getProperty("java.home"), "bin", "java.exe").toString(),
+        var command = new ArrayList<String>(java.util.List.of(args[11], "-NoLogo", "-NoProfile", "-File",
+            Path.of(args[10], "support", "ghidra-dwarf-forge-attach.ps1").toString(), "-GhidraDirectory", args[9],
+            "-ExtensionDirectory", args[10], "-JavaExecutable", Path.of(System.getProperty("java.home"), "bin", "java.exe").toString(),
             "-RequestFile", transport.toString(), "-RequestSha256", FileDigests.read(transport, () -> false).sha256()));
         for (String mode : java.util.List.of("preview", "no-consent", "execute")) {
             var actual = new ArrayList<>(command);

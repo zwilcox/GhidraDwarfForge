@@ -79,7 +79,7 @@ public final class BuildIdInstallationProbe {
             case "install", "update" -> {
                 JsonObject files = config.getAsJsonObject("files"), tools = config.getAsJsonObject("tools");
                 var validator = new AttachmentValidator(path(tools, "helper"), path(tools, "readelf"),
-                    path(tools, "llvm"), path(tools, "strict"), path(tools, "configuration"));
+                    path(tools, "llvm"), path(tools, "strict"));
                 var request = new BuildIdInstallation.Request(root, path(files, "original"), path(files, "sidecar"),
                     path(files, "source"), path(files, "report"), action.equals("install")
                         ? BuildIdInstallation.Mode.INSTALL : BuildIdInstallation.Mode.UPDATE);

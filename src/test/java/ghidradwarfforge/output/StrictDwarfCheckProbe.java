@@ -10,13 +10,13 @@ import java.nio.file.StandardOpenOption;
 /** Real selected checker, production supervision/parser/binding, explicitly limited test host. */
 public final class StrictDwarfCheckProbe {
     public static void main(String[] args) throws Exception {
-        if (args.length != 8) throw new IllegalArgumentException(
-            "report original sidecar source helper raw-checker configuration existing-result-directory");
+        if (args.length != 7) throw new IllegalArgumentException(
+            "report original sidecar source helper raw-checker existing-result-directory");
         var host = new AttachmentReceiptStoreSmoke.Host();
         var binding = AttachmentExportBinding.observe(Path.of(args[0]), Path.of(args[1]), Path.of(args[2]),
             Path.of(args[3]), host, () -> false);
         var result = StrictDwarfCheck.run(binding, host, new ValidatorSupervisor(Path.of(args[4])),
-            Path.of(args[5]), Path.of(args[6]), Path.of(args[7]), () -> false);
+            Path.of(args[5]), Path.of(args[6]), () -> false);
         var json = new JsonObject();
         json.addProperty("status", "PASS");
         json.addProperty("scope", "strict-check-component; test-only host; not attachment approval");
@@ -28,8 +28,6 @@ public final class StrictDwarfCheckProbe {
             inputs.add(entry.getKey(), input);
         }
         json.add("inputs", inputs);
-        json.addProperty("configuration", result.configuration().path().toString());
-        json.addProperty("configurationSha256", result.configuration().digest().sha256());
         json.add("sidecarCheck", run(result.sidecar()));
         if (result.original() != null) json.add("originalCheck", run(result.original()));
         var diagnostics = new JsonArray();
@@ -50,7 +48,7 @@ public final class StrictDwarfCheckProbe {
             view.addProperty("sha256", result.originalView().digest().sha256());
             json.add("originalFrameView", view);
         }
-        Files.writeString(Path.of(args[7]).resolve("result.json"), json + "\n", StandardOpenOption.CREATE_NEW);
+        Files.writeString(Path.of(args[6]).resolve("result.json"), json + "\n", StandardOpenOption.CREATE_NEW);
         System.out.println("strict-dwarf-check=PASS corroborated-diagnostics=" + result.corroboratedDiagnostics().size());
     }
 

@@ -204,24 +204,22 @@ def main():
     live_validator_arguments = []
     if args.supervised_validator_helper is not None:
         helper = args.supervised_validator_helper.resolve(strict=True)
-        checker_bundle = args.strict_validator.resolve(strict=True).parents[1]
-        raw_checker = checker_bundle / 'libexec/dwarfdump'
-        configuration = checker_bundle / 'share/dwarfdump/dwarfdump.conf'
+        raw_checker = args.strict_validator.resolve(strict=True)
         live_validator_arguments = [helper, Path(shutil.which('readelf')).resolve(),
-                                    Path(shutil.which('llvm-dwarfdump')).resolve(), raw_checker, configuration]
-        for path in [helper, raw_checker, configuration]:
+                                    Path(shutil.which('llvm-dwarfdump')).resolve(), raw_checker]
+        for path in [helper, raw_checker]:
             protected[str(path)] = digest(path)
             shutil.copyfile(path, provenance / path.name)
         checks = work / 'supervised-strict'
         checks.mkdir()
 
         def strict_case(label, selected_report=report_path, selected_sidecar=sidecar,
-                        selected_tool=raw_checker, selected_config=configuration, success=True):
+                        selected_tool=raw_checker, success=True):
             directory = checks / label
             directory.mkdir()
             outcome = run('supervised-' + label, [java, '--enable-native-access=ALL-UNNAMED', '-cp', runtime,
                 'ghidradwarfforge.output.StrictDwarfCheckProbe', selected_report, original,
-                selected_sidecar, source, helper, selected_tool, selected_config, directory],
+                selected_sidecar, source, helper, selected_tool, directory],
                 timeout=300, success=success)
             require((directory / 'result.json').exists() == success, 'unexpected strict result publication')
             return directory, outcome
@@ -243,7 +241,7 @@ def main():
             # observed diagnostic offsets differ between original and sidecar.
             changed = checks / 'different-frame-report.txt'
             changed.write_text(original_output.read_text().replace(inherited[0],
-                re.sub(r'offset 0x[0-9a-f]+', 'offset 0xffffffffffffffff', inherited[0]), 1))
+                re.sub(r'kind=(cie|fde)', lambda m: 'kind=' + ('fde' if m[1] == 'cie' else 'cie'), inherited[0]), 1))
             mismatch = checks / 'different-frame-tool'
             mismatch.write_text('#!/usr/bin/env python3\nfrom pathlib import Path\nimport sys\n' +
                 'selected = ' + repr(str(changed)) + ' if sys.argv[-1] == ' + repr(str(original)) +
@@ -256,7 +254,7 @@ def main():
         # Exit-zero replay tools deliberately provide unusable reports. Their
         # outputs cannot become success evidence or reach target replacement.
         for label, payload in [('empty-report', b''),
-                               ('truncated-report', strict_output.read_bytes().split(b'** Summarize **', 1)[0])]:
+                               ('truncated-report', strict_output.read_bytes().split(b'forge-dwarf-check 1', 1)[0])]:
             replay = checks / (label + '.txt')
             replay.write_bytes(payload)
             fake = checks / (label + '-tool')
@@ -265,10 +263,6 @@ def main():
             fake.chmod(0o755)
             directory, _ = strict_case(label, selected_tool=fake, success=False)
             require(list(directory.glob('.forge-validation-*/status.json')), 'replay was not actually executed')
-        bad_config = checks / 'changed.conf'
-        bad_config.write_bytes(configuration.read_bytes() + b'\n# changed configuration\n')
-        directory, _ = strict_case('wrong-config', selected_config=bad_config, success=False)
-        require(not list(directory.iterdir()), 'wrong configuration launched a checker')
         # Keep report hashes current while corrupting only newly emitted DWARF:
         # binding must succeed, then the actual checker must reject the bytes.
         corrupted = checks / 'invalid-dwarf.dbg'
@@ -317,7 +311,7 @@ def main():
                     'originalBackup': directory / 'original.backup', 'validationEvidence': directory / 'validation.json',
                     'receipt': directory / 'transaction.json', 'recoveryReceipt': directory / 'recovery.json',
                     'restoreImage': directory / 'restore.elf', 'recoveryInvocation': directory / 'saved-recovery.json'}.items()},
-                'validatorTools': dict(zip(['helper', 'readelf', 'llvm', 'strict', 'configuration'],
+                'validatorTools': dict(zip(['helper', 'readelf', 'llvm', 'strict'],
                                           map(str, live_validator_arguments)))}
             request_file = directory / 'attachment-request.json'
             request_file.write_text(json.dumps(invocation, ensure_ascii=True) + '\n')
@@ -365,7 +359,7 @@ def main():
         if live_validator_arguments:
             combined = json.loads((directory / 'validation.json').read_text())
             require(combined['schemaVersion'] == 2 and combined['status'] == 'PASS' and
-                    combined['policy'] == 'gnu-llvm-libdwarf-2.3.2-v1', 'wrong combined validator policy')
+                    combined['policy'] == 'gnu-llvm-forge-dwarf-check-v1', 'wrong combined validator policy')
             require(combined['exportStatus'] == report['status'] and
                     combined['exportValidationStatus'] == report['validation']['status'],
                     'live validation rewrote the export status')

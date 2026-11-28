@@ -92,6 +92,21 @@ jobs:
           sudo -n "$results/probe" --privileged "$results" | tee "$results/privileged.json"
           sha256sum "$results/linux-metadata-visibility.c" "$results/probe" > "$results/SHA256SUMS"
 
+      - name: Build and exercise the independent ELF/DWARF checker on linux
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 support/build-validation-checker.py strict-checker
+          python3 -B src/test/integration/strict-checker-controls.py strict-checker/bin/forge-dwarf-check --results build/test-results/strict-checker
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: forge-dwarf-check-linux
+          path: strict-checker/
+          if-no-files-found: error
+
       - name: Fetch pinned standalone validator source
         run: |
           curl -fL --retry 3 \
@@ -119,12 +134,8 @@ jobs:
       - name: Validate DWARF 5 atomic type references and reject non-types
         run: python3 -B src/test/integration/dwarfdump-atomic-type.py "$PWD/validation-tool/bin/dwarfdump"
 
-      - name: Validate complete bounded diagnostics and allocation rollback
-        run: |
-          sources=(build/test-results/validation-tool-build/build.*/libdwarf-2.3.2)
-          test "${#sources[@]}" -eq 1
-          python3 src/test/integration/dwarfdump-diagnostic-capacity.py \
-            "$PWD/validation-tool/bin/dwarfdump" --libdwarf-source "${sources[0]}"
+      - name: Verify complete bounded diagnostic sets and fail-closed overflow
+        run: python3 -B src/test/integration/dwarfdump-diagnostic-capacity.py strict-checker/bin/forge-dwarf-check
 
       - uses: actions/upload-artifact@v7
         with:
@@ -323,6 +334,24 @@ jobs:
         with:
           name: dwarfdump-windows-validation
           path: validation-tool-windows/
+          if-no-files-found: error
+
+      - name: Build and exercise the independent ELF/DWARF checker on windows
+        shell: pwsh
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Independent checker build or controls failed' }
+          python support/build-validation-checker.py strict-checker
+          if ($LASTEXITCODE -ne 0) { throw 'Independent checker build or controls failed' }
+          python -B src/test/integration/strict-checker-controls.py strict-checker/bin/forge-dwarf-check.exe --results build/test-results/strict-checker
+          if ($LASTEXITCODE -ne 0) { throw 'Independent checker build or controls failed' }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: forge-dwarf-check-windows
+          path: strict-checker/
           if-no-files-found: error
 
       - name: Build Windows validator process owner

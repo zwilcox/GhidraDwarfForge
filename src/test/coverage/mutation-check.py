@@ -223,15 +223,14 @@ REPORT_LEXICAL_MUTANTS = [
 STRICT_REPORT = "ghidradwarfforge/output/StrictDwarfReport.java"
 STRICT_REPORT_TEST = "ghidradwarfforge.output.StrictDwarfReportSmoke"
 STRICT_REPORT_MUTANTS = [
-    ("strict-report-accepts-duplicate-category", STRICT_REPORT, STRICT_REPORT_TEST,
-     "rows.put(row.group(1), counts) == null", "rows.put(row.group(1), counts) == null || true"),
-    ("strict-report-accepts-zero-checks", STRICT_REPORT, STRICT_REPORT_TEST,
-     "checks > 0 && checks ==", "checks >= 0 && checks =="),
-    ("strict-report-accepts-trailing-record", STRICT_REPORT, STRICT_REPORT_TEST,
-     "tail.substring(lastEnd).isBlank()", "true"),
-    ("strict-report-accepts-duplicate-tag-report", STRICT_REPORT, STRICT_REPORT_TEST,
-     'require(tagStart == -1, "duplicate final tag report")',
-     'require(true, "duplicate final tag report")'),
+    ("strict-report-accepts-overlapping-frames", STRICT_REPORT, STRICT_REPORT_TEST,
+     "offset >= previousEnd &&", ""),
+    ("strict-report-accepts-zero-units", STRICT_REPORT, STRICT_REPORT_TEST,
+     "original || units > 0", "original || units >= 0"),
+    ("strict-report-accepts-inconsistent-frame-count", STRICT_REPORT, STRICT_REPORT_TEST,
+     'counts.get("frame_alignment") == frames.size() &&', ""),
+    ("strict-report-accepts-aligned-diagnostic", STRICT_REPORT, STRICT_REPORT_TEST,
+     "size % width != 0", "true"),
 ]
 I386_ALLOCATION = "ghidradwarfforge/targets/I386ParameterAllocation.java"
 I386_ALLOCATION_TEST = "ghidradwarfforge.I386ParameterAllocationSmoke"
@@ -2504,8 +2503,6 @@ def main():
                 test_args.append(root / "provenance-fixtures")
             if test == BUILD_ID_LOCK_TEST:
                 test_args.extend(["exercise", root / "owned-lock"])
-            if test == STRICT_REPORT_TEST:
-                test_args.append(REPO / "src/test/fixtures/dwarfdump")
             if test == LINUX_MOUNT_TEST:
                 test_args.append("--parser-only")
             if test == LINUX_CANARY_TEST:

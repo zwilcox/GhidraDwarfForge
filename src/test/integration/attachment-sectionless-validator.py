@@ -72,10 +72,8 @@ def main():
         ('AttachmentProtocolSmoke', 'AttachmentPathBoundarySmoke', 'AttachmentReceiptStoreSmoke', 'AttachmentElfTransactionProbe', 'AttachmentValidatorProbe')]
     coverage = Collection('sectionless-validation', args.jar, 'native-java', test_classes=tuple(
         'ghidradwarfforge.output.' + path.stem for path in sources))
-    bundle = args.strict_validator.resolve(strict=True).parents[1]
     tools = [args.supervised_validator_helper.resolve(strict=True), Path(shutil.which('readelf')).resolve(),
-             Path(shutil.which('llvm-dwarfdump')).resolve(), bundle / 'libexec/dwarfdump',
-             bundle / 'share/dwarfdump/dwarfdump.conf']
+             Path(shutil.which('llvm-dwarfdump')).resolve(), args.strict_validator.resolve(strict=True)]
     oracle = ROOT / 'src/test/integration/check-dwarfdump.py'
     collector = ROOT / 'src/test/integration/integration_coverage.py'
     protected = {str(path): digest(path) for path in [*inputs, args.report_log, report_path, *runtime, *sources,
@@ -110,7 +108,7 @@ def main():
                'ghidradwarfforge.output.AttachmentValidatorProbe', report_path, *inputs, *tools, evidence]
     run('live-validator', command)
     record = json.loads(evidence.read_text())
-    require(record['policy'] == 'gnu-llvm-libdwarf-2.3.2-v1' and record['status'] == 'PASS' and
+    require(record['policy'] == 'gnu-llvm-forge-dwarf-check-v1' and record['status'] == 'PASS' and
         record['exportStatus'] == report['status'] and
         record['exportValidationStatus'] == report['validation']['status'], 'validator rewrote export status')
     expected_checks = {'gnuReadelfVersion', 'llvmDwarfdumpVersion', 'strictDwarfdumpVersion',

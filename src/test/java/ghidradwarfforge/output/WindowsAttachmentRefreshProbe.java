@@ -25,7 +25,7 @@ public final class WindowsAttachmentRefreshProbe {
             path(selected, "restoreImage"), refresh);
         var tools = selected.getAsJsonObject("validatorTools");
         var validator = new AttachmentValidator(path(tools, "helper"), path(tools, "readelf"), path(tools, "llvm"),
-            path(tools, "strict"), path(tools, "configuration"));
+            path(tools, "strict"));
         try (var privilege = new WindowsFileSecurityProbe.OwnPrivilege(true)) {
             var host = new WindowsAttachmentHost();
             var before = AttachmentFileStore.observe(request.target(), host, () -> false);

@@ -4,131 +4,46 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.regex.Pattern;
 
-/** Retained real checker output and corruption controls, not fabricated passing summaries. */
 public final class StrictDwarfReportSmoke {
-    private static int checks;
+    private static final String SUMMARY = "forge-dwarf-check 1 units=1 entries=2 attributes=3 references=1 " +
+        "ranges=2 line_rows=3 locations=1 expressions=1 frames=2 frame_alignment=0";
+    private static final String FRAME = "frame_alignment section=.eh_frame kind=fde offset=20 size=12 address_size=8";
 
     public static void main(String[] args) throws Exception {
-        Path fixtures = Path.of(args[0]);
-        String clean = Files.readString(fixtures.resolve("clean-2.3.2.txt"));
-        var analysis = StrictDwarfReport.inspect(clean, false);
-        require(analysis.compilers() == 1 && analysis.checkTables() == 2 && analysis.frameDiagnostics().isEmpty());
-        // Git may check out this retained text fixture with CRLF on Windows.
-        // Check those original bytes above, then construct each line-ending
-        // variant from LF so CRLF never becomes the malformed CRCRLF.
-        clean = clean.replace("\r\n", "\n");
-        StrictDwarfReport.inspect(clean, false);
-        checks++;
-        StrictDwarfReport.inspect(clean.replace("\n", "\r\n"), false);
-        checks++;
-        reject(clean.replace("\n", "\r\r\n"));
-        reject(Files.readString(fixtures.resolve("exit-zero-errors-20210528.txt")));
-        reject("");
-        reject(clean + "\0");
-        reject(clean + "warning: an unexplained diagnostic\n");
-        reject(clean + "DW_DLE_BOGUS\n");
-        reject(clean + clean);
-        reject(clean.replaceFirst("errors =     0,", "errors =     1,"));
-        reject(clean.replaceFirst("(line_table\\s+[0-9]+\\s+)0", "$14"));
-        reject(clean.replaceFirst("(\\*\\* Summarize \\*\\*\\s+[0-9]+\\s+)0", "$11"));
-        reject(clean.replaceFirst("(line_table\\s+)[0-9]+", "$1unknown"));
-        reject(clean.replaceFirst("1 Compilers verified", "2 Compilers verified"));
-        reject(clean.replaceFirst("1 Compilers verified", "9999999999999999999999999 Compilers verified"));
-        reject(clean.replaceFirst("Number of distinct TAGs in object\\s+4", "Number of distinct TAGs in object 5"));
-        reject(clean.replaceFirst("Number of TAG records\\s+4", "Number of TAG records 3"));
-        reject(clean.replaceFirst("\\[    3\\] 0x002e", "[    2] 0x002e"));
-        reject(clean.replaceFirst("locations", "unknown_category"));
-        reject(clean.replaceFirst("DWARF CHECK RESULT", "DWARF CHECK RESULT\nDWARF CHECK RESULT"));
-        corruptCompleteReport(clean);
-        var rows = Pattern.compile("(?m)^[a-z_]+\\s+[0-9]+\\s+[0-9]+\\n").matcher(clean);
-        int removed = 0;
-        while (rows.find()) {
-            reject(clean.substring(0, rows.start()) + clean.substring(rows.end()));
-            removed++;
+        var clean = StrictDwarfReport.inspect(SUMMARY + "\n", false);
+        if (clean.units() != 1 || clean.entries() != 2 || !clean.frameDiagnostics().isEmpty()) {
+            throw new AssertionError("incorrect clean summary");
         }
-        require(removed == 44);
-        // Every line-boundary prefix before the last complete usage row fails,
-        // even when it includes apparently successful compiler/total summaries.
-        int endOfLastRecord = clean.lastIndexOf("[    3]");
-        for (int index = clean.indexOf('\n'); index < endOfLastRecord; index = clean.indexOf('\n', index + 1)) {
-            if (index < 0) break;
-            reject(clean.substring(0, index + 1));
+        String record = FRAME + "\r\n" + SUMMARY.replace("frame_alignment=0", "frame_alignment=1") + "\r\n";
+        if (!StrictDwarfReport.inspect(record, false).frameDiagnostics().equals(List.of(FRAME))) {
+            throw new AssertionError("missing frame record");
         }
-        // Extra callers supply real reports from fresh/retained production
-        // exports, including original-only reports with zero DWARF producers.
-        for (String argument : List.of(args).subList(1, args.length)) {
-            Path path = Path.of(argument);
-            boolean original = path.getFileName().toString().contains("original");
-            var observed = StrictDwarfReport.inspect(Files.readString(path), original);
-            System.out.println("strict-report-observed=" + path + " compilers=" + observed.compilers() +
-                " frame-diagnostics-requiring-proof=" + observed.frameDiagnostics().size());
-            checks++;
-            if (!observed.frameDiagnostics().isEmpty()) {
-                String report = Files.readString(path);
-                String diagnostic = observed.frameDiagnostics().getFirst();
-                reject(report.replaceFirst(Pattern.quote(diagnostic), ""), original);
-                reject(report + diagnostic + "\n", original);
-                reject(report.replace("DEBUG_FRAME_LENGTH_NOT_MULTIPLE", "OTHER_ERROR"), original);
-            }
+        String empty = SUMMARY.replaceAll("=[1-3]", "=0");
+        StrictDwarfReport.inspect(empty, true);
+        reject(empty, false);
+        reject(empty.replace("line_rows=0", "line_rows=1"), true);
+        for (String invalid : List.of("", " ", SUMMARY + "\ntrailing", SUMMARY + "\n" + SUMMARY,
+                SUMMARY.replace("units=1", "units=0"), SUMMARY.replace("entries=2", "entries=0"),
+                SUMMARY.replace("attributes=3", "attributes=3 attributes=3"), SUMMARY.replace("attributes=3", ""),
+                SUMMARY.replace("references=1", "references=4"), SUMMARY.replace("expressions=1", "expressions=0"),
+                SUMMARY.replace("frames=2", "frames=9223372036854775808"), SUMMARY.replace("units=1", "units=01"),
+                FRAME + "\n" + SUMMARY, record.replace("size=12", "size=16"), record.replace("frames=2", "frames=0"),
+                record.replace("size=12", "size=4"), record.replace("offset=20", "offset=9223372036854775800"),
+                record.replace("address_size=8", "address_size=3"), record.replace("fde", "other"),
+                FRAME + "\n" + record.replace("frame_alignment=1", "frame_alignment=2"))) {
+            reject(invalid, false);
         }
-        System.out.println("strict-dwarf-report-smoke=PASS checks=" + checks);
+        for (String arg : args) {
+            var observed = StrictDwarfReport.inspect(Files.readString(Path.of(arg)), false);
+            System.out.println("verified compilation units=" + observed.units() + " entries=" + observed.entries());
+        }
+        System.out.println("strict-report=PASS");
     }
-
-    private static void corruptCompleteReport(String clean) throws Exception {
-        // Each corruption starts with the retained real checker output. Keeping
-        // the rest complete proves that one contradictory or duplicated section
-        // cannot be hidden behind the other apparently successful summaries.
-        reject(null);
-        reject(clean + " ".repeat(32 * 1024 * 1024));
-        reject(clean + "HARMLESS ERROR COUNT: 0\nHARMLESS ERROR COUNT: 0\n");
-        reject(clean.replace("1 Compilers detected:", "0 Compilers detected:")
-            .replace("1 Compilers verified:", "0 Compilers verified:"));
-        for (String heading : List.of("*** ERRORS PER COMPILER ***", "*** TOTAL ERRORS FOR ALL COMPILERS ***")) {
-            reject(clean.replace(heading, heading + "\n" + heading));
-        }
-        reject(clean.replace("*** ERRORS PER COMPILER ***", "temporary_section_marker")
-            .replace("*** TOTAL ERRORS FOR ALL COMPILERS ***", "*** ERRORS PER COMPILER ***")
-            .replace("temporary_section_marker", "*** TOTAL ERRORS FOR ALL COMPILERS ***"));
-        String lateCompilerHeader = clean.replace("*** ERRORS PER COMPILER ***", "")
-            .replace("*** TOTAL ERRORS FOR ALL COMPILERS ***",
-                "*** ERRORS PER COMPILER ***\n*** TOTAL ERRORS FOR ALL COMPILERS ***");
-        reject(lateCompilerHeader);
-        var categories = Pattern.compile("(?m)^[a-z_]+[ \\t]+[0-9]+[ \\t]+[0-9]+$").matcher(clean);
-        int duplicated = 0;
-        while (categories.find()) {
-            reject(clean.substring(0, categories.end()) + "\n" + categories.group() + clean.substring(categories.end()));
-            duplicated++;
-        }
-        require(duplicated == 44);
-        reject(clean.replaceFirst("\\*\\* Summarize \\*\\*\\s+199", "** Summarize ** 200"));
-        reject(clean.replaceFirst("harmless_errors[ \\t]+0[ \\t]+0", "harmless_errors 0 1"));
-        String zeroChecks = clean.replaceAll("(?m)^([a-z_]+)[ \\t]+[0-9]+[ \\t]+0$", "$1 0 0")
-            .replaceAll("(?m)^\\*\\* Summarize \\*\\*[ \\t]+[0-9]+[ \\t]+0$", "** Summarize ** 0 0");
-        require(!zeroChecks.equals(clean));
-        reject(zeroChecks);
-        reject(clean + "Number of TAG records 4\n");
-        reject(clean + "incomplete trailing record\n");
-        int tail = clean.indexOf("Number of TAG records");
-        require(tail > 0);
-        reject(clean + clean.substring(tail));
-        reject(clean.substring(0, tail) + "Number of TAG records 0\nNumber of distinct TAGs in object 0\n");
-        // A corrupt input must not poison the next independent report.
-        var after = StrictDwarfReport.inspect(clean, false);
-        require(after.compilers() == 1 && after.checkTables() == 2 && after.frameDiagnostics().isEmpty());
-    }
-
-    private static void reject(String text) throws Exception { reject(text, false); }
 
     private static void reject(String text, boolean original) throws Exception {
         try { StrictDwarfReport.inspect(text, original); }
-        catch (IOException expected) { checks++; return; }
-        throw new AssertionError("accepted corrupt/incomplete report: " + text.substring(0, Math.min(180, text.length())));
-    }
-
-    private static void require(boolean condition) {
-        if (!condition) throw new AssertionError("unexpected real report analysis");
-        checks++;
+        catch (IOException expected) { return; }
+        throw new AssertionError("accepted malformed strict report: " + text);
     }
 }

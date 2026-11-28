@@ -449,9 +449,8 @@ tasks.register("validatorSupervisorSmoke", JavaExec) {
 
 tasks.register("strictDwarfReportSmoke", JavaExec) {
     group = "verification"
-    description = "Rejects incomplete/error-bearing pinned checker reports using real retained output"
+    description = "Checks the independent reader completion counters and inherited frame diagnostics"
     mainClass = "ghidradwarfforge.output.StrictDwarfReportSmoke"
-    args file("src/test/fixtures/dwarfdump").absolutePath
 }
 
 tasks.register("attachmentReceiptStoreSmoke", JavaExec) {

@@ -22,7 +22,7 @@ import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
- * Mandatory fresh GNU/LLVM/pinned-libdwarf policy for explicit attachment.
+ * Mandatory fresh GNU/LLVM/forge-dwarf-check policy for explicit attachment.
  * All tools are selected by the caller; no report-supplied path is executed.
  * This does not supply a host metadata adapter or enable a public attach action.
  */
@@ -31,14 +31,13 @@ public final class AttachmentValidator implements AttachmentOperation.Validator 
     private static final Duration DEADLINE = Duration.ofMinutes(2);
     private final Map<String, Path> tools;
 
-    /** Select raw executables and the pinned strict-checker configuration. */
-    public AttachmentValidator(Path helper, Path readelf, Path llvm, Path strict, Path configuration) throws IOException {
+    /** Select and bind the raw validator executables. */
+    public AttachmentValidator(Path helper, Path readelf, Path llvm, Path strict) throws IOException {
         var selected = new LinkedHashMap<String, Path>();
         selected.put("validatorHelper", helper);
         selected.put("gnuReadelf", readelf);
         selected.put("llvmDwarfdump", llvm);
         selected.put("strictDwarfdump", strict);
-        selected.put("strictConfiguration", configuration);
         var resolved = new LinkedHashMap<String, Path>();
         for (var entry : selected.entrySet()) resolved.put(entry.getKey(), Objects.requireNonNull(entry.getValue()).toRealPath());
         tools = Map.copyOf(resolved);
@@ -68,7 +67,6 @@ public final class AttachmentValidator implements AttachmentOperation.Validator 
         Path evidence = plan.paths().get("validationEvidence");
         var toolFiles = new LinkedHashMap<String, ValidatorInput.Snapshot>();
         for (var entry : tools.entrySet()) toolFiles.put(entry.getKey(), ValidatorInput.observe(entry.getValue(), cancelled));
-        StrictDwarfCheck.requireConfiguration(toolFiles.get("strictConfiguration"));
         binding.recheck(host, cancelled);
         String parentIdentity = host.directoryIdentity(evidence.getParent());
         Path workspace = Files.createTempDirectory(evidence.getParent(), ".forge-attachment-validation-");
@@ -77,7 +75,7 @@ public final class AttachmentValidator implements AttachmentOperation.Validator 
             var supervisor = new ValidatorSupervisor(tools.get("validatorHelper"));
             var runs = new LinkedHashMap<String, ValidatorSupervisor.Evidence>();
             var versions = Map.of("gnuReadelf", "(?m)^GNU readelf ", "llvmDwarfdump", "(?m)^.*LLVM version [0-9]+\\.",
-                "strictDwarfdump", "libdwarf 2\\.3\\.2 dwarfdump 2\\.3\\.2");
+                "strictDwarfdump", "\\Aforge-dwarf-check 1\\.0\\.0\\R?\\z");
             for (String role : List.of("gnuReadelf", "llvmDwarfdump", "strictDwarfdump")) {
                 var run = execute(supervisor, tools.get(role), List.of("--version"), workspace, cancelled);
                 require(Pattern.compile(versions.get(role)).matcher(read(run)).find(), "unrecognized validator version: " + role);
@@ -100,7 +98,7 @@ public final class AttachmentValidator implements AttachmentOperation.Validator 
                 "LLVM report lacks complete successful unit verification");
             runs.put("llvmDwarfdump", llvm);
             var strict = StrictDwarfCheck.run(binding, host, supervisor, tools.get("strictDwarfdump"),
-                tools.get("strictConfiguration"), workspace, cancelled);
+                workspace, cancelled);
             runs.put("strictSidecar", strict.sidecar());
             if (strict.original() != null) runs.put("strictOriginal", strict.original());
             if (strict.originalView() != null) {
@@ -122,7 +120,7 @@ public final class AttachmentValidator implements AttachmentOperation.Validator 
 
             var record = new JsonObject();
             record.addProperty("schemaVersion", binding.derived() ? 3 : 2);
-            record.addProperty("policy", "gnu-llvm-libdwarf-2.3.2-v1");
+            record.addProperty("policy", "gnu-llvm-forge-dwarf-check-v1");
             record.addProperty("status", "PASS");
             record.addProperty("hostContract", host.contract());
             record.addProperty("exportStatus", binding.claims().status().name());

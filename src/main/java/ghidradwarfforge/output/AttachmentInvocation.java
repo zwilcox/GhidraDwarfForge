@@ -33,7 +33,7 @@ public record AttachmentInvocation(AttachmentOperation.Request operation, Map<St
     private static final Set<String> COMMON = Set.of("target", "sidecar", "source", "exportReport",
         "originalBackup", "validationEvidence", "receipt", "recoveryReceipt", "restoreImage", "recoveryInvocation");
     private static final Set<String> REFRESH = Set.of("previousReceipt", "previousSidecar", "previousSource", "priorTargetBackup");
-    private static final Set<String> TOOLS = Set.of("helper", "readelf", "llvm", "strict", "configuration");
+    private static final Set<String> TOOLS = Set.of("helper", "readelf", "llvm", "strict");
     private static final ReportJsonReader.Limits LIMITS = new ReportJsonReader.Limits(256 * 1024, 16384, 3, 128, 1);
 
     public AttachmentInvocation {
@@ -58,7 +58,7 @@ public record AttachmentInvocation(AttachmentOperation.Request operation, Map<St
 
     public AttachmentValidator validator() throws IOException {
         return new AttachmentValidator(validatorTools.get("helper"), validatorTools.get("readelf"),
-            validatorTools.get("llvm"), validatorTools.get("strict"), validatorTools.get("configuration"));
+            validatorTools.get("llvm"), validatorTools.get("strict"));
     }
 
     public String toJson() {

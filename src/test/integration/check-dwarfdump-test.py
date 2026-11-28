@@ -20,14 +20,15 @@ def main():
     print("strict-dwarfdump-test-results=" + str(work), flush=True)
     helper = repository / "src/test/integration/check-dwarfdump.py"
     fixtures = repository / "src/test/fixtures/dwarfdump"
-    clean = (fixtures / "clean-2.3.2.txt").read_text()
+    clean = ("forge-dwarf-check 1 units=1 entries=4 attributes=8 references=1 ranges=1 line_rows=0 "
+        "locations=0 expressions=0 frames=0 frame_alignment=0\n")
     historical = (fixtures / "exit-zero-errors-20210528.txt").read_text()
     artifact = work / "input with spaces.dbg"
     artifact.write_bytes(b"private parser control\n")
     fake = work / "replay checker"
     fake.write_text("#!/usr/bin/env python3\n" +
         "import os, pathlib, sys\n" +
-        "assert sys.argv[1:5] == ['--no-follow-debuglink', '-ka', '-ki', '-kd']\n" +
+        "assert len(sys.argv) == 3 and sys.argv[1] in ('--verify', '--verify-original')\n" +
         "replay = os.environ.get('CHECK_ORIGINAL_REPLAY') if sys.argv[-1] == " +
         "os.environ.get('CHECK_ORIGINAL_PATH') else os.environ['CHECK_REPLAY']\n" +
         "sys.stderr.write(os.environ.get('CHECK_STDERR', ''))\n" +
@@ -36,18 +37,6 @@ def main():
         "sys.stdout.flush()\n" +
         "sys.exit(int(os.environ.get('CHECK_EXIT', '0')))\n")
     fake.chmod(0o755)
-
-    # Explicit native-checker configuration cannot silently select a different
-    # register table or overwrite a log before its pinned bytes are checked.
-    bad_configuration = work / "modified dwarfdump.conf"
-    bad_configuration.write_bytes(b"untrusted configuration\n")
-    config_log = work / "rejected-configuration.log"
-    rejected = subprocess.run([sys.executable, str(helper), str(artifact), str(config_log),
-        "--tool", str(fake), "--configuration", str(bad_configuration)], text=True, capture_output=True)
-    assert rejected.returncode != 0 and "differs from pinned configuration" in rejected.stderr
-    assert not config_log.exists() and not config_log.with_name(config_log.name + ".check.json").exists()
-    assert bad_configuration.read_bytes() == b"untrusted configuration\n"
-    print("modified-explicit-configuration-rejected-before-launch=PASS", flush=True)
 
     def run_case(name, text, expected, exit_status=0, stderr=""):
         replay = work / (name + ".replay")
@@ -70,24 +59,18 @@ def main():
     # Real retained Ubuntu 20210528 output: its tool returned zero despite
     # line_table=13, harmless_errors=3 and total errors=16.
     run_case("historical-exit-zero-errors", historical, False)
-    run_case("nonzero-compiler", clean.replace("errors =     0,", "errors =     1,", 1), False)
-    run_case("nonzero-category", re.sub(r"(line_table\s+\d+\s+)0", r"\g<1>4", clean, count=1), False)
-    run_case("nonzero-total", re.sub(r"(\*\* Summarize \*\*\s+\d+\s+)0", r"\g<1>1", clean, count=1), False)
-    run_case("malformed-counter", re.sub(r"(line_table\s+)\d+", r"\g<1>unknown", clean, count=1), False)
-    # Removing a zero-valued category preserves the arithmetic, so completion
-    # must require its presence in both the compiler and total tables.
-    zero_categories = set(re.findall(r"^([a-z_]+)\s+0\s+0$", clean, re.MULTILINE))
-    assert {"locations", "frames", "fde_table", "type_offset"} <= zero_categories
-    for category in sorted(zero_categories):
-        matches = list(re.finditer(r"^" + category + r"\s+0\s+0\n", clean, re.MULTILINE))
-        assert len(matches) == 2, category
-        for table, match in enumerate(matches):
-            incomplete = clean[:match.start()] + clean[match.end():]
-            run_case("missing-zero-" + category + "-table-" + str(table), incomplete, False)
-    run_case("unknown-zero-category", clean.replace("locations", "unknown_category", 1), False)
+    run_case("old-success-banner", (fixtures / "clean-2.3.2.txt").read_text(), False)
+    for field in ("units", "entries", "attributes", "references", "ranges", "line_rows",
+            "locations", "expressions", "frames", "frame_alignment"):
+        token = re.search(r"\b" + field + r"=\d+", clean)[0]
+        run_case("missing-" + field, clean.replace(token, ""), False)
+        run_case("duplicate-" + field, clean.replace(token, token + " " + token), False)
+    run_case("zero-units", clean.replace("units=1", "units=0"), False)
+    run_case("unbounded-counter", clean.replace("entries=4", "entries=99999999999999999999"), False)
+    run_case("references-exceed-attributes", clean.replace("references=1", "references=42"), False)
+    run_case("missing-frame-record", clean.replace("frame_alignment=0", "frame_alignment=1"), False)
+    run_case("trailing-output", clean + "incomplete record\n", False)
     run_case("empty", "", False)
-    run_case("truncated-table", clean.split("** Summarize **", 1)[0], False)
-    run_case("truncated-final-record", clean[:clean.rfind("[    3]")], False)
     run_case("nonzero-exit", clean, False, exit_status=7)
     run_case("stderr-warning", clean, False, stderr="warning: unclassified checker problem\n")
     run_case("stderr-before-clean-output", clean, False, stderr="unexpected checker diagnostic\n")
@@ -288,17 +271,16 @@ def main():
 
     raw = proof.read_text()
     original_raw = proof.with_name(proof.name + ".original.txt").read_text()
-    frame_lines = re.findall(r"^\*\*\* DWARF CHECK: DW_DLE_DEBUG_FRAME_LENGTH_NOT_MULTIPLE.*$",
-        raw, re.MULTILINE)
+    frame_lines = checker['frame_diagnostics'](raw)
     assert len(set(frame_lines)) >= 2, "multiplicity control needs distinct frame records"
     replay = work / "inherited-replay.txt"
     reference_replay = work / "original-replay.txt"
     for name, side_text, original_text in (
             ("different-diagnostic-offset", raw,
-                re.sub(r"offset 0x[0-9a-f]+\.", "offset 0xdeadbeef.", original_raw, count=1)),
+                re.sub(r"kind=(cie|fde)", lambda m: "kind=" + ("fde" if m[1] == "cie" else "cie"), original_raw, count=1)),
             ("duplicate-diagnostic-same-count", raw.replace(frame_lines[1], frame_lines[0], 1),
                 original_raw),
-            ("extra-emitted-line-error", re.sub(r"(line_table\s+\d+\s+)0", r"\g<1>1", raw, count=1),
+            ("extra-emitted-line-error", raw.replace("line_rows=", "line_rows=error"),
                 original_raw)):
         replay.write_text(side_text)
         reference_replay.write_text(original_text)

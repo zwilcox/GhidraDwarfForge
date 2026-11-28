@@ -119,8 +119,8 @@ def main():
     result = run("operation", [java_bin / "java.exe", "--enable-native-access=ALL-UNNAMED", "-cp",
         str(classes) + os.pathsep + classpath, "ghidradwarfforge.output.WindowsAttachmentOperationProbe",
         report_file, originals["original"], originals["sidecar"], originals["source"], args.helper.resolve(strict=True),
-        args.readelf.resolve(strict=True), args.llvm.resolve(strict=True), checker / "libexec/dwarfdump.exe",
-        checker / "share/dwarfdump/dwarfdump.conf", root / "owned", args.ghidra.resolve(), module,
+        args.readelf.resolve(strict=True), args.llvm.resolve(strict=True), checker / "bin/forge-dwarf-check.exe",
+        root / "owned", args.ghidra.resolve(), module,
         Path(shutil.which("pwsh.exe")).resolve()])
     require(not result.stderr, "unexpected native operation diagnostics")
     results = json.loads((root / "owned/result.json").read_text(encoding="utf-8"))
@@ -130,7 +130,7 @@ def main():
     def verify_live_evidence(path):
         evidence = json.loads(path.read_text(encoding="utf-8"))
         require(evidence["schemaVersion"] == 2 and evidence["status"] == "PASS" and
-            evidence["policy"] == "gnu-llvm-libdwarf-2.3.2-v1",
+            evidence["policy"] == "gnu-llvm-forge-dwarf-check-v1",
             "production validator evidence missing")
         for tool in evidence["tools"].values():
             require(tool["observationContract"] == "readonly-file-identity-content-v1" and
@@ -241,8 +241,7 @@ def main():
         "exportReport": str(fresh_report), "originalBackup": str(backup), "previousReceipt": str(previous_receipt),
         "previousSidecar": str(previous_sidecar), "previousSource": str(originals["source"]),
         "validatorTools": {"helper": str(args.helper.resolve()), "readelf": str(args.readelf.resolve()),
-            "llvm": str(args.llvm.resolve()), "strict": str(checker / "libexec/dwarfdump.exe"),
-            "configuration": str(checker / "share/dwarfdump/dwarfdump.conf")}}
+            "llvm": str(args.llvm.resolve()), "strict": str(checker / "bin/forge-dwarf-check.exe")}}
     for role, name in (("priorTargetBackup", "prior-target.backup"), ("validationEvidence", "refresh.validation.json"),
             ("receipt", "refresh.receipt.json"), ("recoveryReceipt", "refresh.recovery.json"), ("restoreImage", "refresh.restore.elf")):
         request[role] = str(directory / name)

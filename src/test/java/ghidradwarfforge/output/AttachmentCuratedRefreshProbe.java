@@ -22,7 +22,7 @@ public final class AttachmentCuratedRefreshProbe {
         JsonObject tools = selected.getAsJsonObject("validatorTools");
         if (tools == null) throw new IllegalArgumentException("curated refresh requires live validator tools");
         var validator = new AttachmentValidator(path(tools, "helper"), path(tools, "readelf"), path(tools, "llvm"),
-            path(tools, "strict"), path(tools, "configuration"));
+            path(tools, "strict"));
         try (var nativeHost = productionHost ? LinuxAttachmentHost.open(request, () -> false) : null) {
             AttachmentOperation.Host host = nativeHost == null ? new AttachmentElfTransactionProbe.Host() : nativeHost;
             Path missing = selected.has("missingDependency") ? path(selected, "missingDependency") : null;
