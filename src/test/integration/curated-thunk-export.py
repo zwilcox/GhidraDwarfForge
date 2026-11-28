@@ -104,7 +104,7 @@ def main():
         run(variant, [installation / 'support/analyzeHeadless', project, 'Thunks', '-process', binary.name,
             '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts',
             '-postScript', 'PrepareCuratedThunk.java', 'observe', case / (variant + '.json'),
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)], timeout=240)
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)], timeout=240)
         log = (case / (variant + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in log
         observed = json.loads((case / (variant + '.json')).read_text())

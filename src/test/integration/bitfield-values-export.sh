@@ -5,7 +5,7 @@ set -euo pipefail
 # fields with one-byte component storage. Linux cross-toolchains/QEMU are used
 # for non-native targets. No compiler debug information is imported into Ghidra.
 if [[ $# -lt 1 ]]; then
-    echo "usage: $0 <ghidra-dir-with-packaged-natives> [x86_64 aarch64 arm32 mips32be mips32le ...]" >&2
+    echo "usage: $0 <ghidra-dir-with-extension> [x86_64 aarch64 arm32 mips32be mips32le ...]" >&2
     exit 64
 fi
 export LC_ALL=C
@@ -87,7 +87,7 @@ for target in "${targets[@]}"; do
             emulator=qemu-aarch64-static; sysroot=/usr/aarch64-linux-gnu ;;
         arm32)
             compiler=arm-linux-gnueabihf-gcc; strip_tool=arm-linux-gnueabihf-strip
-            emulator=qemu-arm-static; sysroot=/usr/arm-linux-gnueabihf
+            emulator=qemu-arm-static; sysroot=${FORGE_ARM32_SYSROOT:-/usr/arm-linux-gnueabihf}
             compile_flags=(-march=armv7-a -marm -mfpu=vfpv3-d16) ;;
         mips32be)
             compiler=mips-linux-gnu-gcc; strip_tool=mips-linux-gnu-strip
@@ -118,9 +118,10 @@ for target in "${targets[@]}"; do
         -deleteProject -import "$input" -analysisTimeoutPerFile 120 \
         -scriptPath "$repository_dir/src/test/integration/ghidra_scripts" \
         -postScript ApplyBitFieldFixture.java "$inspect_address" "$word_address" "$byte_address" \
-        -postScript GhidraDwarfForge.java --packaged-natives "--output=$output")
-    "${export_command[@]}" > "$case_dir/export.log" 2>&1
+        -postScript GhidraDwarfForge.java "--output=$output")
+    "${export_command[@]}" --export > "$case_dir/export.log" 2>&1
     grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/export.log"
+    grep -Fq 'DWARF producer: GhidraDwarfForge Java DWARF 5' "$case_dir/export.log"
     grep -Fq 'storage=1 base=4' "$case_dir/export.log"
     sha256sum -c "$case_dir/input.sha256" > "$case_dir/input-preservation.txt"
     readelf -h -SW -n "$output" > "$case_dir/elf.txt" 2> "$case_dir/readelf.stderr"
@@ -159,8 +160,10 @@ for target in "${targets[@]}"; do
     cp "$output" "$case_dir/first.dbg"
     cp "$output.c" "$case_dir/first.dbg.c"
     export_command[0]="${FORGE_BITFIELD_REPEAT_GHIDRA:-$ghidra_dir}/support/analyzeHeadless"
-    "${export_command[@]}" > "$case_dir/repeat-export.log" 2>&1
+    # Exercise the legacy option on the deterministic repeat using the same Java producer.
+    "${export_command[@]}" --packaged-natives > "$case_dir/repeat-export.log" 2>&1
     grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/repeat-export.log"
+    grep -Fq 'DWARF producer: GhidraDwarfForge Java DWARF 5' "$case_dir/repeat-export.log"
     cmp "$output" "$case_dir/first.dbg"
     cmp "$output.c" "$case_dir/first.dbg.c"
     sha256sum -c "$case_dir/input.sha256" > "$case_dir/repeat-input-preservation.txt"

@@ -2,7 +2,7 @@
 set -euo pipefail
 export LC_ALL=C
 if [[ $# -lt 1 ]]; then
-    echo "usage: $0 <ghidra-dir-with-packaged-natives> [x86_64 aarch64]" >&2
+    echo "usage: $0 <ghidra-dir-with-extension> [x86_64 aarch64]" >&2
     exit 64
 fi
 repository=$(realpath "$(dirname "$0")/../../..")
@@ -131,7 +131,7 @@ PY
                 -deleteProject -import "$input" -loader ElfLoader -analysisTimeoutPerFile 120 \
                 -scriptPath "$repository/src/test/integration/ghidra_scripts" "${rebase[@]}" \
                 -postScript PrepareRegisterCopy.java "$case_dir/preparation.txt" \
-                -postScript GhidraDwarfForge.java --packaged-natives "--output=$output" \
+                -postScript GhidraDwarfForge.java --export "--output=$output" \
                 > "$case_dir/export-$iteration.log" 2>&1
             grep -Fq 'register-copy-preparation=PASS' "$case_dir/export-$iteration.log"
             grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/export-$iteration.log"

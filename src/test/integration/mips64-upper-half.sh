@@ -33,7 +33,7 @@ mkdir project
 "$sdk/support/analyzeHeadless" "$case_dir/project" Split -deleteProject -import "$case_dir/original.elf" \
     -analysisTimeoutPerFile 120 -scriptPath "$scripts/ghidra_scripts" \
     -postScript PrepareUpperHalfFunctions.java "$low" "$high" "$word" \
-    -postScript GhidraDwarfForge.java --packaged-natives > headless.log 2>&1
+    -postScript GhidraDwarfForge.java --export > headless.log 2>&1
 grep -Fq 'GhidraDwarfForge symbol export PASS' headless.log
 python3 - <<'PY'
 import json

@@ -82,7 +82,7 @@ def main():
         shutil.copytree(base / 'project', case / 'project')
         shutil.copy2(base / 'aliases.input', case / 'aliases.input')
         headless = [ghidra / 'support/analyzeHeadless', case / 'project', 'Aliases', '-process', 'aliases.input', '-noanalysis']
-        export = ['-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(case / 'aliases.dbg')]
+        export = ['-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(case / 'aliases.dbg')]
         assert 'GhidraDwarfForge symbol export PASS' in run('baseline', [*headless, '-readOnly', *export])
         shutil.copyfile(case / 'aliases.dbg', case / 'baseline.dbg')
         shutil.copyfile(case / 'aliases.dbg.c', case / 'baseline.dbg.c')

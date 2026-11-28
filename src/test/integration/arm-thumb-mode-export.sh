@@ -104,14 +104,14 @@ grep -Fq 'REPORT: Import succeeded' "$case_dir/import.log"
     -process thumb.stripped -noanalysis \
     -scriptPath "$repository/src/test/integration/ghidra_scripts" \
     -postScript PrepareArmThumbMode.java "${preparation[@]}" \
-    -postScript GhidraDwarfForge.java --packaged-natives "--output=$case_dir/thumb.dbg" \
+    -postScript GhidraDwarfForge.java --export "--output=$case_dir/thumb.dbg" \
     >"$case_dir/export-first.log" 2>&1
 grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/export-first.log"
 cp "$case_dir/thumb.dbg" "$case_dir/first.thumb.dbg"
 cp "$case_dir/thumb.dbg.c" "$case_dir/first.thumb.dbg.c"
 "$ghidra/support/analyzeHeadless" "$case_dir/project" ThumbModes \
     -process thumb.stripped -noanalysis -readOnly \
-    -postScript GhidraDwarfForge.java --packaged-natives "--output=$case_dir/thumb.dbg" \
+    -postScript GhidraDwarfForge.java --export "--output=$case_dir/thumb.dbg" \
     >"$case_dir/export-repeat.log" 2>&1
 grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/export-repeat.log"
 cmp "$case_dir/thumb.dbg" "$case_dir/first.thumb.dbg"

@@ -110,7 +110,7 @@ def main():
     pair = None
     for iteration in ['first', 'repeat']:
         run('export-' + iteration, [ghidra / 'support/analyzeHeadless', project, 'Statics', '-process', 'stripped',
-            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)])
+            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)])
         assert 'GhidraDwarfForge symbol export PASS' in (case / ('export-' + iteration + '.log')).read_text()
         current = [digest(output), digest(Path(str(output) + '.c'))]
         assert pair is None or pair == current

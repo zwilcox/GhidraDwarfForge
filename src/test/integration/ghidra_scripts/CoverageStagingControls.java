@@ -36,7 +36,7 @@ public class CoverageStagingControls extends GhidraScript {
         for (boolean companion : List.of(false, true)) {
             Path directory = Files.createDirectory(root.resolve(companion ? "companion" : "pair"));
             Path output = directory.resolve("forge.dbg");
-            List<String> options = new ArrayList<>(List.of("--packaged-natives",
+            List<String> options = new ArrayList<>(List.of("--export",
                 "--input=" + input, "--output=" + output));
             if (companion) options.add("--gdb-loader");
             runScript("GhidraDwarfForge.java", options.toArray(String[]::new));

@@ -42,7 +42,7 @@ for phase in initial reopened repeat; do
     command=("$ghidra/support/analyzeHeadless" "$work/project" SavedProgramTypes
         -scriptPath "$repository/src/test/integration/ghidra_scripts" "${options[@]}"
         -postScript SnapshotSavedProgramModel.java "$input" "$work/$phase.before"
-        -postScript GhidraDwarfForge.java --packaged-natives "--input=$input" "--output=$output"
+        -postScript GhidraDwarfForge.java --export "--input=$input" "--output=$output"
         -postScript SnapshotSavedProgramModel.java "$input" "$work/$phase.after")
     printf '%q ' "${command[@]}" > "$work/$phase.command.txt"
     printf '\n' >> "$work/$phase.command.txt"

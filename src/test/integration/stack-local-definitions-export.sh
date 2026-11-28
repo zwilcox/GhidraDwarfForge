@@ -2,7 +2,7 @@
 set -euo pipefail
 export LC_ALL=C
 if [[ $# -lt 1 ]]; then
-    echo "usage: $0 <ghidra-dir-with-packaged-natives> [x86_64 aarch64]" >&2
+    echo "usage: $0 <ghidra-dir-with-extension> [x86_64 aarch64]" >&2
     exit 64
 fi
 repository=$(realpath "$(dirname "$0")/../../..")
@@ -152,7 +152,7 @@ PY
                     -process "$(basename "$input")" -readOnly -noanalysis \
                     -scriptPath "$repository/src/test/integration/ghidra_scripts" \
                     -postScript PrepareStackLocalDefinitions.java "$case_dir/labels.json" "$case_dir/compiler-storage.json" "$case_dir/prepared-$iteration.json" observe \
-                    -postScript GhidraDwarfForge.java --packaged-natives "--output=$destination" \
+                    -postScript GhidraDwarfForge.java --export "--output=$destination" \
                     > "$case_dir/export-$iteration.log" 2>&1
                 grep -Fq 'stack-local-definitions-preparation=PASS' "$case_dir/export-$iteration.log"
                 grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/export-$iteration.log"

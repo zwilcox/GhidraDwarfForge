@@ -4,7 +4,7 @@ set -euo pipefail
 # Linux host, AArch64 GCC/binutils, QEMU-user and GDB required. The baseline
 # mode records a known wrong-value reproduction; CI only accepts fixed mode.
 if [[ $# -lt 1 ]]; then
-    echo "usage: $0 <ghidra-dir-with-packaged-natives> [exec pie pie-rebased ...]" >&2
+    echo "usage: $0 <ghidra-dir-with-extension> [exec pie pie-rebased ...]" >&2
     exit 64
 fi
 export LC_ALL=C
@@ -142,7 +142,7 @@ PY
             -deleteProject -import "$input" -loader ElfLoader -analysisTimeoutPerFile 120 \
             -scriptPath "$repository/src/test/integration/ghidra_scripts" "${rebase[@]}" \
             -postScript PrepareOpaqueRegisterEffects.java "$case_dir/labels.txt" "$listing" \
-            -postScript GhidraDwarfForge.java --packaged-natives "--output=$output" \
+            -postScript GhidraDwarfForge.java --export "--output=$output" \
             -postScript VerifyOpaqueListing.java "$case_dir/labels.txt" "$listing" \
             > "$case_dir/export-$iteration.log" 2>&1
         grep -Fq 'opaque-register-preparation=PASS' "$case_dir/export-$iteration.log"

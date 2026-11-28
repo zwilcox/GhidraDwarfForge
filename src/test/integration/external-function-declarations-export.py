@@ -98,7 +98,7 @@ def main():
         run('export-' + phase, [ghidra / 'support/analyzeHeadless', project, 'ExternalDeclarations', *mode,
             '-scriptPath', source / 'ghidra_scripts', '-postScript', 'PrepareExternalDeclarations.java', phase,
             main_address, global_address, case / (phase + '.json'), '-postScript', 'GhidraDwarfForge.java',
-            '--packaged-natives', '--output=' + str(case / 'decl.dbg')], timeout=240, combined=True, headless=True)
+            '--export', '--output=' + str(case / 'decl.dbg')], timeout=240, combined=True, headless=True)
         assert (case / (phase + '.json')).is_file()
         pairs.append([digest(case / name) for name in ('decl.dbg', 'decl.dbg.c')])
         if phase == 'curate':

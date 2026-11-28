@@ -44,7 +44,7 @@ public class CoverageCurationComparison extends GhidraScript {
     }
 
     private void export(Path input, Path root, String phase) throws Exception {
-        runScript("GhidraDwarfForge.java", new String[] {"--packaged-natives", "--input=" + input,
+        runScript("GhidraDwarfForge.java", new String[] {"--export", "--input=" + input,
             "--output=" + root.resolve(phase + ".dbg")});
     }
 }

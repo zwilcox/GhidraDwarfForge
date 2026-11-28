@@ -11,7 +11,7 @@ public class RepeatLiveAbiExport extends GhidraScript {
         if (getScriptArgs().length != 1) throw new IllegalArgumentException("output");
         Path output = Path.of(getScriptArgs()[0]);
         Path source = Path.of(output + ".c");
-        String[] arguments = {"--packaged-natives", "--output=" + output};
+        String[] arguments = {"--export", "--output=" + output};
         runScript("GhidraDwarfForge.java", arguments);
         byte[] first = Files.readAllBytes(output);
         byte[] firstSource = Files.readAllBytes(source);

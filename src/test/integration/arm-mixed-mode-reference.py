@@ -236,7 +236,7 @@ def main():
     program_before = {str(p.relative_to(project)): digest(p) for p in project.rglob("*") if p.is_file()}
     text = run("export", [ghidra / "support/analyzeHeadless", project, "MixedModes", "-process",
         "mixed.stripped", "-noanalysis", "-readOnly", "-postScript", "GhidraDwarfForge.java",
-        "--packaged-natives", "--output=" + str(case / "curated.dbg")])
+        "--export", "--output=" + str(case / "curated.dbg")])
     assert "GhidraDwarfForge symbol export PASS" in text and "REPORT SCRIPT ERROR" not in text
     assert len(model['units']) == len(expected['units'])
     for row, offset, width in zip(model['units'], expected['units'], expected['lengths']):
@@ -266,7 +266,7 @@ def main():
             clean('split-ranges')
     artifact_hashes = [digest(case / name) for name in ("curated.dbg", "curated.dbg.c")]
     run("repeat", [ghidra / "support/analyzeHeadless", project, "MixedModes", "-process", "mixed.stripped",
-        "-readOnly", "-noanalysis", "-postScript", "GhidraDwarfForge.java", "--packaged-natives",
+        "-readOnly", "-noanalysis", "-postScript", "GhidraDwarfForge.java", "--export",
         "--output=" + str(case / "curated.dbg")])
     assert artifact_hashes == [digest(case / name) for name in ("curated.dbg", "curated.dbg.c")]
     program_after = {str(p.relative_to(project)): digest(p) for p in project.rglob("*") if p.is_file()}

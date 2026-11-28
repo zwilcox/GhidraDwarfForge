@@ -70,7 +70,7 @@ def main():
         pair = None
         for iteration in ['first', 'repeat']:
             export = ['-postScript', 'StaticDecompilerFailureExport.java', output] if mode == 'memory-failed' else [
-                '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)]
+                '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)]
             preparation = 'memory' if mode == 'memory-failed' else mode
             log = run(mode + '-' + iteration, [ghidra / 'support/analyzeHeadless', project, 'Statics',
                 '-process', 'stripped', '-readOnly', '-noanalysis', '-scriptPath', harness / 'ghidra_scripts',

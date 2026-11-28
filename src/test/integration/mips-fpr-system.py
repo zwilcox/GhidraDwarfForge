@@ -161,7 +161,7 @@ def main():
     hashes = None
     for phase in ('first', 'repeat'):
         text = run(phase, [ghidra / 'support/analyzeHeadless', project, 'FprSystem', '-process', original.name,
-            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives',
+            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export',
             '--output=' + str(case / 'floating.dbg')], native=True, timeout=240)
         assert 'GhidraDwarfForge symbol export PASS' in text
         assert 'language: MIPS:' + args.endian.upper() + ':32:default' in text

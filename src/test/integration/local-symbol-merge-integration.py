@@ -86,7 +86,7 @@ def main():
         # adding labels. This is the independent DWARF/source baseline.
         run('before-aliases', [ghidra / 'support/analyzeHeadless', case / 'project', 'Aliases',
             '-process', 'aliases.input', '-noanalysis', '-readOnly', '-postScript',
-            'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(case / 'aliases.dbg')], timeout=240)
+            'GhidraDwarfForge.java', '--export', '--output=' + str(case / 'aliases.dbg')], timeout=240)
         assert 'GhidraDwarfForge symbol export PASS' in (case / 'before-aliases.log').read_text()
         shutil.copyfile(case / 'aliases.dbg', case / 'baseline.dbg')
         shutil.copyfile(case / 'aliases.dbg.c', case / 'baseline.dbg.c')
@@ -95,7 +95,7 @@ def main():
                 '-process', 'aliases.input', '-noanalysis', *(['-readOnly'] if mode == 'observe' else []),
                 '-scriptPath', source / 'ghidra_scripts', '-postScript', 'PrepareLocalSymbolMerge.java',
                 mode, case / (mode + '.json'), '-postScript', 'GhidraDwarfForge.java',
-                '--packaged-natives', '--output=' + str(case / 'aliases.dbg')], timeout=240)
+                '--export', '--output=' + str(case / 'aliases.dbg')], timeout=240)
             log = (case / (mode + '.log')).read_text()
             assert 'GhidraDwarfForge symbol export PASS' in log
             report, = [json.JSONDecoder().raw_decode(line.split('GhidraDwarfForge report: ', 1)[1])[0]

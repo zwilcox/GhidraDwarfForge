@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
-    echo "usage: $0 <ghidra-dir-with-packaged-natives> [target ...]" >&2
+    echo "usage: $0 <ghidra-dir-with-extension> [target ...]" >&2
     exit 64
 fi
 export LC_ALL=C
@@ -282,7 +282,7 @@ for target in "${targets[@]}"; do
                 "${project_arguments[@]}" \
                 -scriptPath "$repository_dir/src/test/integration/ghidra_scripts" \
                 "${script_arguments[@]}" \
-                -postScript GhidraDwarfForge.java --packaged-natives "--output=$output" \
+                -postScript GhidraDwarfForge.java --export "--output=$output" \
                 > "$case_dir/export-$iteration.log" 2>&1
             grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/export-$iteration.log"
             if [[ "$class_names" == 0 || "$iteration" == first ]]; then

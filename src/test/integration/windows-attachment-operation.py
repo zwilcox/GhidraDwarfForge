@@ -217,12 +217,12 @@ def main():
         "saved import path/hash rejection controls failed")
     rejected = directory / "must-not-exist.dbg"
     refused = headless("attached-input-rejection", [*process, *verify, "-postScript", "GhidraDwarfForge.java",
-        "--packaged-natives", "--input=" + str(target), "--output=" + str(rejected)])
+        "--export", "--input=" + str(target), "--output=" + str(rejected)])
     require(b"imported executable SHA-256" in refused.stdout and not rejected.exists() and
         not Path(str(rejected) + ".c").exists(), "modified target bypassed the saved import hash")
     fresh = directory / "refreshed.dbg"
     exported = headless("refresh-export", [*process, *verify, "-postScript", "GhidraDwarfForge.java",
-        "--packaged-natives", "--input=" + str(backup), "--output=" + str(fresh), *verify])
+        "--export", "--input=" + str(backup), "--output=" + str(fresh), *verify])
     require(exported.stdout.count(b"curated-refresh-program=PASS mode=verify") == 2 and
         b"GhidraDwarfForge symbol export PASS" in exported.stdout, "saved backup-based export failed")
     require(digest(target) == attached_hash, "re-export changed the attached target")

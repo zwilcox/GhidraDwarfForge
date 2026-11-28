@@ -31,7 +31,7 @@ public class CancelDuringFormatters extends GhidraScript {
         var hashes = new java.util.ArrayList<String>();
         for (Path path : files) hashes.add(ghidradwarfforge.output.FileDigests.read(path, () -> false).sha256());
         var beforeNames = names(output.getParent());
-        var choices = new java.util.ArrayList<>(List.of("--packaged-natives", "--input", args[0], "--output", args[1], "--formatters", args[2],
+        var choices = new java.util.ArrayList<>(List.of("--export", "--input", args[0], "--output", args[1], "--formatters", args[2],
             "--compress-debug-sections=" + args[3]));
         if (args[4].equals("all")) {
             choices.add("--gdb-loader");

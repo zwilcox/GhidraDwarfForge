@@ -357,7 +357,7 @@ def main():
         run(iteration, [ghidra / 'support/analyzeHeadless', project, 'Aliases', '-process', binary.name,
             '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts',
             '-postScript', 'PrepareRetainedAliases.java', 'observe', case / 'preparation.txt', case / (iteration + '.json'),
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)], timeout=240)
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)], timeout=240)
         log = (case / (iteration + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in log
         model = json.loads((case / (iteration + '.json')).read_text())

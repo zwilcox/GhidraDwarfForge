@@ -120,7 +120,7 @@ def main():
     for variant in ('fixed', 'repeat'):
         run(variant, [*common, '-readOnly', '-postScript', 'PrepareLocalCallLifetimes.java',
             'observe', case / (variant + '.json'), case / 'boundaries.json', *offset_args,
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(artifact)], timeout=240)
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(artifact)], timeout=240)
         assert 'GhidraDwarfForge symbol export PASS' in (case / (variant + '.log')).read_text()
         current = [support.digest(artifact), support.digest(Path(str(artifact) + '.c'))]
         if hashes is not None:

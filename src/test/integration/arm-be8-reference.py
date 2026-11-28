@@ -74,7 +74,7 @@ def main():
     assert model['parameterStorage'] == model['returnStorage'] == 'r0:4'
     program_before = {str(p.relative_to(project)): digest(p) for p in project.rglob('*') if p.is_file()}
     export = [headless, project, 'Be8', '-process', 'be8.stripped', '-noanalysis', '-readOnly',
-        '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(case / 'curated.dbg')]
+        '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(case / 'curated.dbg')]
     text = run('export', export)
     assert 'GhidraDwarfForge symbol export PASS' in text and 'REPORT SCRIPT ERROR' not in text
     artifacts = {name: digest(case / name) for name in ('curated.dbg', 'curated.dbg.c')}

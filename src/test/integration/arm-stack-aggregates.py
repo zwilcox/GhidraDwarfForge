@@ -235,7 +235,7 @@ def main():
         run(phase, [headless, project, 'Stack', '-process', 'calls.input', '-noanalysis', '-readOnly',
             '-scriptPath', source / 'ghidra_scripts', '-postScript', 'PrepareArmStackAggregates.java',
             'inspect', case / 'labels.txt', case / (phase + '.json'),
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(case / 'calls.dbg')])
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(case / 'calls.dbg')])
         assert 'GhidraDwarfForge symbol export PASS' in (case / (phase + '.log')).read_text()
         if phase == 'first':
             for leaf in ('calls.dbg', 'calls.dbg.c'):

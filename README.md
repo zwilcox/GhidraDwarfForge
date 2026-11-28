@@ -272,8 +272,8 @@ the schema-versioned JSON report for semantic omissions. Exit `10` means
 report, and `64` means invalid wrapper arguments. Existing-project mode always
 uses `-readOnly -noanalysis` and never deletes or saves the project.
 
-Explicit log paths must not alias the input, any output artifact or companion, native
-libraries, or project data (including symlinks and hard links). In existing-
+Explicit log paths must not alias the input, any output artifact or companion, installed
+extension libraries or validator supervisors, or project data (including symlinks and hard links). In existing-
 project mode, `--log` additionally requires `--input` (`-Log` requires
 `-OriginalElf`/`-Input` in PowerShell), because the wrapper cannot discover the
 project's recorded original path safely before starting Ghidra. Omit the log
@@ -390,8 +390,9 @@ validator results, and scope boundaries.
 GhidraDwarfForge is licensed under the [MIT License](LICENSE). Bundled and
 host-provided dependencies retain their respective upstream licenses. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the dependency inventory
-and [third_party/CORRESPONDING_SOURCE.md](third_party/CORRESPONDING_SOURCE.md)
-for the source supplied with native-inclusive releases.
+and [native/supervisor](native/supervisor/) for the platform helper sources included
+in the extension ZIP. The separate strict-checker download includes its source,
+dependency license notices, and build metadata.
 
 The accepted bounded [i386 shared-library
 follow-up](docs/I386-SHARED-PROFILE.md) adds ordinary/rebased library exports from non-PIE and

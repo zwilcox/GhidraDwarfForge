@@ -34,7 +34,7 @@ protected = {str(p): digest(p) for p in [module, case / 'stripped', case / 'refe
 project = case / 'project'
 before = {str(p): digest(p) for p in project.rglob('*') if p.is_file() and not p.name.endswith('.lock')}
 run('previous-export', [previous / 'support/analyzeHeadless', project, 'Lexical', '-process', 'stripped',
-    '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)])
+    '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)])
 assert 'GhidraDwarfForge symbol export PASS' in (case / 'previous-export.log').read_text()
 run('previous-elf', ['readelf', '-hSWn', output])
 for view in ['info', 'abbrev', 'aranges', 'decodedline', 'Ranges', 'loc']:

@@ -65,7 +65,7 @@ for target in "${targets[@]}"; do
             -process dynamic.stripped -noanalysis "${mode[@]}" \
             -scriptPath "$repository/src/test/integration/ghidra_scripts" \
             -postScript PrepareDynamicParameterStorage.java "$phase" "$case_dir/labels.txt" \
-            -postScript GhidraDwarfForge.java --packaged-natives "--output=$case_dir/dynamic.dbg" \
+            -postScript GhidraDwarfForge.java --export "--output=$case_dir/dynamic.dbg" \
             >"$case_dir/export-$phase.log" 2>&1
         grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/export-$phase.log"
         if [[ "$phase" == curate ]]; then

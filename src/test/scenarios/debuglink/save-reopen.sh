@@ -28,7 +28,7 @@ for phase in initial reopened repeat; do
     "$ghidra/support/analyzeHeadless" "$work/project" SaveReopenResearch \
         -scriptPath "$repository/src/test/scenarios/debuglink/ghidra_scripts" "${options[@]}" \
         -postScript SnapshotDebuglinkModel.java "$input" "$work/$phase.before" \
-        -postScript GhidraDwarfForge.java --packaged-natives "--input=$input" "--output=$output" \
+        -postScript GhidraDwarfForge.java --export "--input=$input" "--output=$output" \
         -postScript SnapshotDebuglinkModel.java "$input" "$work/$phase.after" \
         > "$work/$phase.log" 2>&1
     grep -Fq 'GhidraDwarfForge symbol export PASS' "$work/$phase.log"

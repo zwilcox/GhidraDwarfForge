@@ -101,7 +101,7 @@ public final class AttachmentGui {
         try {
             monitor.checkCancelled();
             plan.recheckBeforeExport();
-            script.runScript("GhidraDwarfForge.java", new String[] {"--packaged-natives", "--attachment-preparation",
+            script.runScript("GhidraDwarfForge.java", new String[] {"--export", "--attachment-preparation",
                 "--input=" + plan.exportInput(), "--output=" + plan.sidecar()});
             Object captured = state.getEnvironmentVar(AttachmentPreparation.EXPORT_REPORT_KEY);
             if (!(captured instanceof String report)) throw new IOException("Export did not complete; attachment was not prepared");

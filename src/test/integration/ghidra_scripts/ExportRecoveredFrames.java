@@ -1,4 +1,4 @@
-// Exercise the explicit frame API with a real ELF import, decompiler and native producer.
+// Exercise the explicit frame API with a real ELF import, decompiler and Java DWARF producer.
 // This test script is not a supported user-facing synthesis entry point.
 // @category DWARF.Tests
 import ghidra.app.script.GhidraScript;

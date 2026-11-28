@@ -246,7 +246,7 @@ def main():
             '--compress-debug-sections=' + args.compression]
         if args.java:
             command = [*headless, str(project), 'Formatters', '-process', 'original', '-readOnly', '-noanalysis',
-                '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--input=' + str(original),
+                '-postScript', 'GhidraDwarfForge.java', '--export', '--input=' + str(original),
                 '--output=' + str(sidecar), '--compress-debug-sections=' + args.compression]
         if args.source_lines is not None:
             command.append('--source-lines=' + str(args.source_lines))

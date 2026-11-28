@@ -140,7 +140,7 @@ public class CheckCallSitePackagedExport extends GhidraScript {
     }
 
     private void export(Path input, Path sidecar) throws Exception {
-        runScript("GhidraDwarfForge.java", new String[] { "--packaged-natives", "--input=" + input, "--output=" + sidecar });
+        runScript("GhidraDwarfForge.java", new String[] { "--export", "--input=" + input, "--output=" + sidecar });
     }
 
     private String hash(Path path) throws Exception {

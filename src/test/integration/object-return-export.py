@@ -91,7 +91,7 @@ def main():
         run('export-' + mode, [ghidra / 'support/analyzeHeadless', project, 'ObjectReturn', '-process', 'reference',
             '-readOnly', '-noanalysis', '-scriptPath', harness / 'ghidra_scripts',
             '-postScript', 'PrepareObjectReturn.java', 'observe', case / (mode + '-model.json'), args.target,
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)])
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)])
         log = (case / ('export-' + mode + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in log
         assert json.loads((case / (mode + '-model.json')).read_text()) == prepared

@@ -74,7 +74,7 @@ for phase in natural curate inspect custom reopen-custom; do
     output=composite.dbg
     if [[ "$phase" == custom || "$phase" == reopen-custom ]]; then output=custom.composite.dbg; fi
     export_script=()
-    if [[ "$phase" != natural ]]; then export_script=(-postScript GhidraDwarfForge.java --packaged-natives "--output=$case_dir/$output"); fi
+    if [[ "$phase" != natural ]]; then export_script=(-postScript GhidraDwarfForge.java --export "--output=$case_dir/$output"); fi
     "$ghidra/support/analyzeHeadless" "$case_dir/project" DynamicComposites "${mode[@]}" \
         -scriptPath "$repository/src/test/integration/ghidra_scripts" \
         -postScript PrepareDynamicCompositeStorage.java "$phase" "$case_dir/labels.txt" "$case_dir/$phase.json" \

@@ -90,7 +90,7 @@ def main():
                 '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts',
                 '-postScript', 'PrepareOutsideBodyFlow.java', 'observe', case / 'symbols.json', mode,
                 args.target, case / (name + '.json'), '-postScript', 'GhidraDwarfForge.java',
-                '--packaged-natives', '--output=' + str(output)], timeout=240)
+                '--export', '--output=' + str(output)], timeout=240)
             log = (case / (name + '.log')).read_text()
             assert 'GhidraDwarfForge symbol export PASS' in log
             model = json.loads((case / (name + '.json')).read_text())

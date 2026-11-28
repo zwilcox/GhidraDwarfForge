@@ -75,7 +75,7 @@ def main():
         run(variant, [installation / 'support/analyzeHeadless', project, 'Parameters', '-process', binary.name,
             '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts',
             '-postScript', 'ObserveRecoveredParameters.java', 'observe', case / (variant + '.json'),
-            *pass_check, '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)], timeout=240)
+            *pass_check, '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)], timeout=240)
         assert 'GhidraDwarfForge symbol export PASS' in (case / (variant + '.log')).read_text()
         if variant == 'previous':
             continue

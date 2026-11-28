@@ -133,7 +133,7 @@ def main():
     for iteration in ('first', 'repeat'):
         run(iteration, [ghidra / 'support/analyzeHeadless', project, 'Layout', '-process', binary.name,
             '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java',
-            '--packaged-natives', '--output=' + str(output)], clean=False)
+            '--export', '--output=' + str(output)], clean=False)
         log = (case / (iteration + '.log')).read_text()
         assert 'REPORT SCRIPT ERROR' not in log and 'GhidraDwarfForge symbol export PASS' in log
         current = [support.digest(output), support.digest(Path(str(output) + '.c'))]

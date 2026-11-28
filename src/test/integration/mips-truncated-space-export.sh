@@ -79,7 +79,7 @@ for abi in o32 n32; do
             -process abi.stripped -noanalysis "${mode[@]}" \
             -scriptPath "$repository/src/test/integration/ghidra_scripts" \
             -postScript PrepareMipsTruncatedSpace.java "$phase" "$case_dir/labels.txt" "$case_dir/$phase.json" \
-            -postScript GhidraDwarfForge.java --packaged-natives "--output=$case_dir/abi.dbg" \
+            -postScript GhidraDwarfForge.java --export "--output=$case_dir/abi.dbg" \
             >"$case_dir/export-$phase.log" 2>&1
         grep -Fq "MIPS_TRUNCATED_SPACE_PASS $phase" "$case_dir/export-$phase.log"
         grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/export-$phase.log"

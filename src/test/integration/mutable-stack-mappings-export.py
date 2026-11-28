@@ -111,7 +111,7 @@ def main():
         run(variant, [installation / 'support/analyzeHeadless', project, 'Effects', '-process', binary.name,
             '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts',
             '-postScript', 'PrepareMutableStackMappings.java', case / 'labels.json', case / 'compiler-storage.json', case / (variant + '.json'), 'observe',
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)], timeout=240)
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)], timeout=240)
         log = (case / (variant + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in log
         origin, = re.findall(r'mutable-stack-mappings-origin=(\S+)', log)

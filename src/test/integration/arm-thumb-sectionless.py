@@ -83,7 +83,7 @@ def main():
     if labels['role'] == 'pie-rebased':
         prepare.append('0x200000')
     common = [ghidra / 'support/analyzeHeadless', case / 'project', 'ThumbModes', '-process', binary.name, '-noanalysis']
-    export = ['-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(case / 'thumb.dbg')]
+    export = ['-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(case / 'thumb.dbg')]
     first = run('export-first', [*common, '-scriptPath', source / 'ghidra_scripts',
         '-postScript', 'PrepareArmThumbMode.java', *prepare, *export])
     assert 'GhidraDwarfForge symbol export PASS' in first

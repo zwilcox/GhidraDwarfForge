@@ -96,7 +96,7 @@ def main():
     for label, destination, options in [('single', baseline, []), ('multi', sidecar, ['--source-lines=8']),
             ('repeat', sidecar, ['--source-lines=8'])]:
         run('export-' + label, [*headless, project, 'MultiFile', '-process', 'original', '-readOnly',
-            '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives',
+            '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export',
             '--output=' + str(destination), *options])
         log = (case / ('export-' + label + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in log

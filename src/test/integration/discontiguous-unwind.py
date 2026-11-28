@@ -151,7 +151,7 @@ def main():
                         '--synthesize-unwind=strict', '--compress-debug-sections=' + compression]
                     if args.java:
                         export = command + ['-process', 'original', '-readOnly', '-noanalysis',
-                            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--input=' + str(original),
+                            '-postScript', 'GhidraDwarfForge.java', '--export', '--input=' + str(original),
                             '--output=' + str(artifact), '--synthesize-unwind=strict', '--compress-debug-sections=' + compression]
                     baseline = None
                     if args.source_lines is not None:

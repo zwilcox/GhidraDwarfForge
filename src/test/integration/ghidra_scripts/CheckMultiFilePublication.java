@@ -100,7 +100,7 @@ public class CheckMultiFilePublication extends GhidraScript {
     }
 
     private void export(Path input, Path output, int target, String compression) throws Exception {
-        runScript("GhidraDwarfForge.java", new String[] { "--packaged-natives", "--input=" + input,
+        runScript("GhidraDwarfForge.java", new String[] { "--export", "--input=" + input,
             "--output=" + output, "--source-lines=" + target, "--compress-debug-sections=" + compression, "--gdb-loader" });
     }
 
