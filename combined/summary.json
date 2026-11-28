@@ -4,29 +4,29 @@
     "measurement": "SINGLE_CI_RUN",
     "publicationEligible": true,
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "947348c8b14079ae0a6d5cb6fc3ba5dfb51ce200",
-    "runId": 46007257791,
-    "sessions": 1271,
-    "productionJarSha256": "b40cde23523148306ae650da1903ed9695693239c9109324d7ca4fed1e8b645e",
-    "inventorySha256": "e1be99a58eaef04fb4a4c66c39d8daa9846cbeb51d7f9e49c202344c9b690966",
+    "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
+    "runId": 46170025890,
+    "sessions": 1272,
+    "productionJarSha256": "0b098bc8c90afdc9b4105b8ff765660f7369edcc317fedf0bdbe3aee975cfa0d",
+    "inventorySha256": "b0ad492984f45dab4e09c83c285663f3b65e4ef848253c00279d7c1c6eb63f35",
     "origins": [
         {
             "kind": "javaexec",
-            "commit": "947348c8b14079ae0a6d5cb6fc3ba5dfb51ce200",
-            "run": "46007257791",
+            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
+            "run": "46170025890",
             "job": "extension-build",
-            "manifestSha256": "fc0be09a405abf8044ea421c06625c518e1bae3ef683adca3abc73a0d5ca8f3a",
+            "manifestSha256": "4e727420ecce02fc32887f3fb0aeb71109652886d34dfee2d6160eab89112137",
             "sessions": 212
         },
         {
             "kind": "linux",
-            "commit": "947348c8b14079ae0a6d5cb6fc3ba5dfb51ce200",
-            "run": "46007257791",
+            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
+            "run": "46170025890",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
-                "inventorySha256": "5aa31031ba64a19be7353cc972a53f1979da90c785e854ebb6541431bd86e359",
-                "groupsSha256": "48fe2f1a2b38cf64bd722f6b0f2ea8f86f49b109ac82f16fab0adce796104ff3",
+                "inventorySha256": "6934efa84c7b0b576626b882fb2a44a32fdacf2e3a26e57b571a363636e93892",
+                "groupsSha256": "f7d7ef583ba5a587a2029c9ea29f23a4bff7c95fcc22fe8ece9c33c052e8c2fd",
                 "groups": {
                     "i386-mmio": {
                         "collections": 1,
@@ -38,7 +38,7 @@
                     },
                     "primary": {
                         "collections": 33,
-                        "sessions": 343
+                        "sessions": 344
                     },
                     "registers": {
                         "collections": 0,
@@ -62,171 +62,171 @@
                     }
                 }
             },
-            "summarySha256": "1a457f7ff03f128a3b4b149813a1cfdb7585f918f17f8addc00784a31a63dc0c",
+            "summarySha256": "cf6641871f9c51da171535f6e49fed2201667aff830336f765bcf5a58ba48608",
             "receipts": {
-                "annotation-export-x05wbbnp": "a59feb04393fdea3abc63f84daf98b6fd21f2d3561714d9e56ad0fafe01c2b2e",
-                "annotation-export-zzk5t2ph": "b7382d0810ae896c5f69300a853657995818cbca7889f079230866fbc0e3d6ef",
-                "annotation-inventory-9wv6x1uk": "b61dc8fa2309ad639a58c0dc152f5e512681fa9da0a81b32de476082032c8956",
-                "bitfield-values-dr51p7q3": "9c4a2f332f9ef2044ef817cf5979aead8376e4ceab79114d292726b1ad1fa427",
-                "build-id-command-4f6pnajt": "ed01348db61e0ee394dd5d4ddff6ee568313a7775964d7c86e0fbfe17ccdfb86",
-                "build-id-identity-t5ahmo70": "4c60f77d3c810760435d0d431330e894e8f1cff708cd63510bddfcb1fb758d85",
-                "build-id-installation-plg9j2y7": "15b029dc11489d44a722e001913b0e1150342755f3584d2acbe486bfcef6b7a4",
-                "build-id-installation-qug748y3": "b89355064ff16b5032e5f15210babeb14f81787ae7ff461ecf0a0dab780551b5",
-                "build-id-source-bundle-zjika5pu": "d6fa6025768dc01a4a5453fa77e3274e88a4069d425fe20dbd139be026098ff1",
-                "call-site-packaged-2h0tnqpv": "abc7f3e9ce50af970fda6fdad2630f017e70e2e512a66610aa28a44dc99411c7",
-                "call-site-packaged-wa1vfygk": "fc868aa8485d69393f4951857a1c922ae39c9ad239991831368f397e1fd5f401",
-                "callable-type-producer-msjpsnix": "4bf3298224c4ef319623e6121c2586aef06ee306f10b39407dcadaafb0d99108",
-                "calling-convention-bl5qr6o3": "dba1515244d45ba651c73ba2dbf50eff3edf8586f9e23cfdcbc06bda6572f0c3",
-                "calling-convention-ram2csl3": "2fb93e4c4351e017462b37ef0894bb84b91dfc03de73d6b4cc568273fe17135c",
-                "calling-convention-xkn936e4": "c08c909c6ccefd9f2342c387114599130ca55658c67d09ee8e2e96b5f40a7d1c",
-                "cfi-composition-explicit-l7ll7_on": "0f1ad3677399cec5e0b5f9d69aaf5c5bcba09bf8b86a03b4366ecbab23c92cdf",
-                "cfi-composition-gabi-7fr_tsse": "ffb9415981148b3d53958384de02f66cf191dd8bd473af99b595697fbe5c806f",
-                "cfi-composition-gnu-184ios_z": "3ffe784d54417f54953bb13c76b4f9979fe925ba23764599b58e4f4e844c1c12",
-                "cfi-composition-plain-ha0tz2_s": "9b927fe0360021bbdf3d170fbb317144a70e1005d0a615c483c11f1bf064a204",
-                "cfi-encoder-59zm_khg": "66ca25f0cd43161cb2b592da1a3b9b19659564f26ce9e2622994dd0ad5cf85bd",
-                "class-scopes-jgj6itry": "2204e765b76d00391a3023c848c43edd9b44db990168872af944c1592b38a73c",
-                "custom-call-storage-15358ogl": "bef88166a2d45b7f0cb66ac834ad88a2331ab46533032b31f6b4ddae4bdd1d5b",
-                "custom-call-storage-fvz3209x": "7f1e8526a7b7e7acf7cc7a3b49291e2f20fd45e54e0b04a3684d22860d9217cc",
-                "custom-call-storage-iqj5vok0": "8b3e00907e83e480b6dcdc5878972ccb7fce9f60a7c236c000b78e465b9f89d4",
-                "custom-call-storage-ufuwz16f": "1b5c226733d4bdb23123447552d29a84dacfe3ac73f998d87abd4418ed1b7c7e",
-                "custom-call-storage-z09vdh1z": "9a4f8296bddcb702a5a8b81e726269f9007bc27f4d213171d3fc8a36b2cd2fa2",
-                "custom-call-storage-zntzytdt": "eb6d085c4c128b5dfcddee6fa5ba6f0142d98bb38967d71f036121dd2764f7a4",
-                "derived-validation-d11xdp44": "a333ae5f023db5f9f157ee78fd52df570b2a652e8c13a2ddec76fcd7c9d53318",
-                "derived-validation-hecbj7rb": "fc69b9b6b9cbd4a484268d6a63e3d55023dfcac1d16249f61708b0d8d2d11247",
-                "derived-validation-iem_g917": "140ab538a5b634bc2d9ba83f9116e97a98c7ba6d58d353674b704132af2f116e",
-                "derived-validation-m136guo2": "0db2ad10483d8f1a80e9b7183228cb5367e3af212c71ed0271bb66a506755946",
-                "equate-constants-pae0io_m": "bae7d7c89e3bea1fae4819ad77909ef6b6ac389d19ebd7dd3d86a53a67b47540",
-                "equate-evidence-xfj_8k3s": "ccc3dc28af073088df6edaf918aef91491463b49a2408349a0860941bd76e866",
-                "equate-retained-names-_mksx2gb": "db13fccae24d7d332be9a74030593af4139f36d0e48cc197cd21650d9b07eda2",
-                "external-declarations-qeg990q2": "ebbe3bcf777ead166a69d2a60a37b036aa8da620c5c14eedb24ef8355891d050",
-                "failed-source-export-1gg_632v": "b2b9f36329f971ddf0237349d59f80a669ca665df7d3598ead1f26d9464ff49e",
-                "failed-source-export-iwnw_exa": "c89688bc043750ec32254370c567a3db1835373e3e551d0ead9969f955fdaacf",
-                "formatter-export-1yd2lpai": "7ea417ab1486bdcf69a5760eddaa6073b226c31887cbd35f9e9d92518e6cff68",
-                "formatter-export-9oj_o04z": "44a89a0ba9dc01a4a215e94a3d5e489fbbe4eb275a453d4254230ad0cec0e7b8",
-                "formatter-export-cx72cp6g": "621d1672c9682ded542e5664812d17e154cd092b619876df2716272f3e247505",
-                "function-entry-alias-export-pdad8pbm": "028a7ab598442ad5c7791ec718131f3e12d0cef4a75b8253c129f77a955f3742",
-                "function-entry-export-2o9d5y70": "c5c28edcc5b65c9d3ceaf652971d480146fd5d9eb9a8973a9c1db6602c9e4cd9",
-                "gdb-companion-46l8ayfo": "a71cf1147d8ce3c5a34f7e787a49c00ba950caa858750a51d7e96b930f906048",
-                "gui-script-manager-compressed-a_4hikeg": "efb7ffa2f24b82ad34a5f61fd071a89b5746e5385832e07535b7271cf29ebb5a",
-                "gui-script-manager-loader-gi9l2cq1": "211992feb225285ad8b98f9147768de9aea82d898c84ab4b88f0662e94f1955e",
-                "gui-script-manager-unwind-tggvb_u6": "da7eac96d3ac1b0e83fb77758f3753cc725122ca7ec2b628d5dccf62fe9e6bbd",
-                "gui-script-manager-ygzc0fmb": "d7be011f879f5b388cf4dab0ee83136229ccaa0b55a51ade78ae93f66643f44d",
-                "inheritance-names-byte_h5d": "3c199348fd6ec951993e651db94d83887f385ec03c21e4ac446fc44bc76fcb04",
-                "inheritance-producer-m1c9zwxp": "2b8284dc0e8471d791e5ed460496673a8312912f5fe280be845bc50a39696cb7",
-                "instruction-context-74nd8q34": "461f9370eb8d53fcf6b77729b8d4480764dd69d97790f79bf998505dd81a9385",
-                "lexical-shadow-8xe1rd3f": "f0f0e7f17cb9caf50418168425043548381e1b1266ec30dadeb5d5263e5fc693",
-                "lexical-shadow-_993y3ng": "9710f7a04fd5443bd4f2c4cdd0721af5004e1e7d58574e7ebe8baa683547a8f1",
-                "lexical-shadow-aco9u73h": "d13205fa51ec280e20a09129fe36411790ed4f96adc08c2cf115bcc3869808d6",
-                "lexical-shadow-aok7k_61": "3833001e49512097f51b3327f245e8728dd0940c65346b6b5672f7a25138f5dc",
-                "lexical-shadow-khxgb2tu": "2aa364809a8d731392c7896b16373205a657ca2fee8cb3320c049e6fce20f257",
-                "lexical-shadow-ku1o3ygv": "d0dd4151ff0bc37f8b321e26c8a94a5242c83721c4c5e8204ec7e1b8bab1bcb1",
-                "lexical-shadow-l4iwaewj": "41bd0781e8a933c2697ef2f41dbcf99bc78d0ffe07e66d28105021a450c88cbc",
-                "lexical-shadow-pu550uzr": "0b25bb0777accf9cda479238af811194c8affc64e118071389c8671bee2229d2",
-                "lexical-shadow-r0ynotvo": "7724fcf1292b98c94ce2cb1cfc0a6c5cdbcd66c9a69d70905bd1fd8eeb516100",
-                "lexical-shadow-uqa5esoj": "cc5c0bf76e5c814cc5b40e79861a02d57501f73d6b6e8c57285cb4cedc70e549",
-                "lexical-shadow-zmk7vby5": "400fc651e6530d61670cdced322f3320bb584afeae9a448fd9b4d820512bc55a",
-                "lexical-shadow-zvxsi0ow": "a6f1fbdcf3178eff4110063cdb277bfca9fdb2200c21b06c49569964278575be",
-                "lexical-statics-0tb8xl23": "89e2353e6e1f540ae86ee330b60e954e6dcd9d66ec25677edc62d217ae533b3e",
-                "lexical-statics-2u0acvg3": "44f7cce4b5b9d029ea19efe4bf61c44c6af206c876fe36a9906e7909b48cbaae",
-                "lexical-statics-8yr8resh": "f3848b24c0351666bf6af29b3c6d283de4fd09dc8030f3082a5eae0d315b692a",
-                "lexical-statics-_ile6erq": "64d54761eb46e7d822f32b4f69be31095e235367bbee97264a027ba421985851",
-                "lexical-statics-b8u5510o": "56f3166a2cfed5447ed42a766d95e787824e06a7892600bc899da68b5d529f8c",
-                "lexical-statics-controls-85cc9y8d": "2e8fc243397609d1134d63675b12b5d9eeb5e45190fd4f5329037a73bb5aaab5",
-                "lexical-statics-controls-d9hrrtd0": "e5a9fe744c880d9a496b53c5754d226e688bb2046b0859878c27c0b622ff104b",
-                "lexical-statics-controls-ry5grwxa": "be17ae9f2f919973bdbf000fd0d84adf7443bde4c2882fc6c8a3e1bed1f2c311",
-                "lexical-statics-dgl1scv9": "1f14d1373aa4f67c9298eb116a6ce4242322e926a8a793d5dd1eda086ad4241b",
-                "linux-attachment-exec-n6yh10v0": "0f6903f8d56478506b94b2a040c848526af1c239a2569352990fcc75f97d3fc1",
-                "linux-attachment-exec-no-build-id-6q6lfint": "d4d2e1734ba51fa400c567f13e6bb43d16d2576032b5ae25d03986367b59da1c",
-                "linux-attachment-pie-g9gtw8mc": "0a4b7ad7c3ae8852c6937fc080315a6cd3a0ac95bfe998dc4421324498a332d9",
-                "location-width-producer-5hvwkte9": "5f365ac9df4086c6df2b4ba84303f36dc62b56e729751f4b497bb5b0618a89ca",
-                "location-width-producer-dpsdnimc": "efef374a84ed791499a8b77afe0b79f559a72c936ba6c9846d59c65927ef97dd",
-                "location-width-producer-hwd2mpjw": "5409fd7cab959748a3cd6505b775bb495f927290b52f934c5fb626049469c20b",
-                "location-width-producer-l_haojcl": "756b8f3f43a2cbad727e4a80970800c91064e57e47bb4ea74be24744e3e1fe03",
-                "location-width-producer-p6z_qemi": "82c0b91f34b0e5f843d9fdd57e68924113c057fa23b8d7bb0b6ec7cc08ecb188",
-                "location-width-producer-qjxuozzh": "8b115e623b4f157f0fc84ad7beb6e43455bf4a84b43c8bada741573a06216967",
-                "location-width-producer-w1ewzf45": "c2470cb1973613ef5a420edbab18e779715920d8d74df73c2bc6e413a94fb768",
-                "location-width-producer-zbpx9wq2": "3f2f2cc705f7343cc32d9df816e0ef64fe7219c8ebc4a09509685763800f56ba",
-                "mmio-failure-controls-buc4m6ct": "a0965cf6e8f6d496799ce58964cb9bbc4449733a678e280e3547284ba4f9104e",
-                "namespace-globals-q_oni1kh": "522edff5407714be0650bd9d9994230ec73eaa413b3c46db7d1b4ce29a60e3a5",
-                "object-parameter-00ru3aja": "96247d645c4fc819435254a0fb0de07687fdd4e2243c6268b2bc6fffb35238bb",
-                "object-parameter-36xpibnz": "b5f4f959c0345233ebc748fb4f03be2b948cfd0c244fa4bbfc30e500407b2deb",
-                "object-parameter-7w0rtneh": "5f4a5c5d66126af5ce56192adc4d6ee46426565e221869cba1feaf3514b7b5df",
-                "object-parameter-axg6ddb2": "763a9d4cc180bf8dd7008de921cc9f09337a4db9f49e3bd0eaf74312538d68b7",
-                "object-parameter-c0hcqk6b": "45704208a1c601114439f29c797255a58eb43ff19ae357e53a562f4059674ca5",
-                "object-parameter-dvi5ixw1": "f8fe0f07c8cb957d565da688839b2baeada28b1ad6f31816a51a14e26abdd436",
-                "object-parameter-fsb5nlg_": "6581b09047150003536d2656599053aac03ec6c8746aec0f0f1dc4071b93a689",
-                "object-parameter-hnd08dsx": "748a109dda95e589317713ab1f23a9996ff52f546fe36f80b87e48be0412973c",
-                "object-parameter-l88ppmcd": "c8bc3e685c0c256b3a4f7c5f63b0c9260291d9acc44b6ab3b4994aaffdcb4825",
-                "object-parameter-nawg0x7i": "1179c9fa6732ada796788db2951ed9e3ba9f7c45f04630784a61b53e14d7a5fe",
-                "object-parameter-nqpwm2ee": "3fc0f3a3abcd4b4a893a663a11943dab5e1985d16cd39bba80cf915401444814",
-                "object-parameter-zkh1b55d": "e27594061f5fa057904dba5e972f5d110682154f1c76c76232b4671bd88904f9",
-                "object-return-1acyeo6u": "64abbfdc35a604b8acce1cbebc1b70c603a37c3b302da574a683b3b506579f44",
-                "object-return-9fkqteuz": "5dbe7b75449f524937bd5201e638730e738744d70870374fcfd2152a4710598d",
-                "object-return-itr8nau4": "eaa6e8fbd63ea6b42275f9e6911eb802b1b69980d0e957372b85ea9c46c39282",
-                "producer-failures-ycwkqdyr": "d620cfbc2a952287570583e506032019f67152b7b268009c6eaeff55b9d15a4c",
-                "qualified-type-producer-iseptnt2": "a9d19b44edab3a3940fc8a56888cced9bdb487179dd34012d5f7fe73846865e6",
-                "recovered-parameters-8etr_jjo": "632b4db559e967c7efd648c37b97519c443fd31fff9970297097f96eed798b48",
-                "recovered-returns-82ldk1mr": "a18d2f2c8c9b801955e26c1a9d9565b58913f1e851d83a781a1cfe54c89aa208",
-                "recovered-statics-controls-bjpxyixn": "c1061add8cc73d68e279fb10837a28c2fde97374cd85ef440117a70219d9ed18",
-                "recovered-statics-controls-vhv1grh2": "e5ad1ad352646931bd78f2c4c221b918446ae9147aa05d6016c328cbdc427f4a",
-                "recovered-statics-controls-yvop9i4v": "8a83934cf0b5a7a5fc2db980015d954f7f30277825786e0dc9069acf0171e9e0",
-                "recovered-statics-positive-2tntetfg": "cc43d2e5593ac7d2a38c2e6c05b1ea8b97bc7b189c0457ecbb551b68ab4eb46e",
-                "recovered-statics-positive-8w17_gci": "fd4dd4648e052713f0c1d3ddfb314de82a0f5041b84f05a511db180ec0d2e291",
-                "recovered-statics-positive-qv6ukbqh": "014b0bc3458abbe1f8a0d64bc2b0a625356e3cbb822cd6e7c99d2e81b916f49d",
-                "saved-inheritance-07mfhgru": "bc3b38da8413b5b8233b84673b6fb85a5328281938b5260c746daec20cbebbde",
-                "saved-inheritance-0udi3fy1": "8c1e513ffd9c5892568d656c98c13eb6833943cd56f5691df1408d6f756f859d",
-                "saved-inheritance-0wxhg32a": "b5a40ef0745db9a6ac5055b9af6d52469364fcabd030980c3c11dee33df9700d",
-                "saved-inheritance-2f8rqyhs": "d7f06ddedb0fda4959f639cdb0a25bf03699152fcbc98ae3f35f6ed40df372c3",
-                "saved-inheritance-7it70uav": "2e344f7fd7200245b37e812063d5e73a4061d6043a0069d70fb16194a6a6ce6d",
-                "saved-inheritance-9ojckdka": "776c6533f9aee56c44056a315327e106760cc059d056b5e25ae66fa8703ef178",
-                "saved-inheritance-_zk6_vc3": "20721c9ee9d8e8957f276ed362741d796190a3fb7b506d9b2960f50cbce90cfc",
-                "saved-inheritance-ahb0hqln": "31ab3608851206308ef15e55f0a82fec191ad9329bc465c9a532061ce7c57d26",
-                "saved-inheritance-al023xr0": "f0eae6621501ee666cefcf8d09bca05caa8899ce5bffcc9e8278df2f024c3001",
-                "saved-inheritance-b0kt0kqs": "25a7a24fd8bec2992cb17c09261928273da08a769ab881be9f5bf97305abf7e4",
-                "saved-inheritance-c2b6czxa": "fed550198492721b6fbb7836b4b0355d4b227c624030f6ccc610c56dd4c0c372",
-                "saved-inheritance-chkqw217": "763c9290b49d7d822d32a1b1426edfec1ee0520f93e43076dfd2d4e877f1dccc",
-                "saved-inheritance-d__f5duv": "d8ae27d4535d66c5b21e01653d4c1762c3625055789fad3e37f831ea5733318a",
-                "saved-inheritance-dmhqi4rs": "ad394f93a823b23e02b22a9c7421a2097791dbcb681dbbac090d329ce6beecf7",
-                "saved-inheritance-f_eceolu": "17fbd04fce1e0fda780ef174de70c1a6302bfed5448899dfe6980004810a5edf",
-                "saved-inheritance-fa8e7yqz": "4416cf89e8b81177680aa6e49b8bccfcc7e15d73fbe6264fc838f5ca97d56322",
-                "saved-inheritance-ftl175ms": "564865c7eb3fb9a5bd24396db9b6e7893c02d6b897fbd52188460401898ee0cf",
-                "saved-inheritance-g_nmz242": "681a3d22de222b50b3a886cb8f69b369af84f5336f7a9c7c3d7382a359f765ca",
-                "saved-inheritance-gfwclgoq": "2bcdf2ca06d4a9f5ededd81457ba6375bb5dbb990a2297f053f7db4a3ddf7580",
-                "saved-inheritance-i480wogj": "cd2b04dba2062b2279aa787d14239db2b7d2fe06be7c889c1fd2d715db85035d",
-                "saved-inheritance-jxock2ku": "19ddae84b40f664fb2f1a5f4ab2c86921cd58420f4561bfbe4c24280072dbfb6",
-                "saved-inheritance-kbu4emla": "d97121488d713ea5b85a048cdfc39643bf43f27acd01469f9cfdd98ab7f50aed",
-                "saved-inheritance-kumrx2t8": "61801d5cc893cb55c81d1133e22224ecfb6d1ee73e13e5aede5b8196ab7fdf00",
-                "saved-inheritance-kvm_kya6": "cf3e282148af4974ebdef4fe184ad637d2711380ac4e9a282380578da6053f6a",
-                "saved-inheritance-lzl_fjao": "9568f77c0389f39830b222532de72144da46334d19a2204b315c4b014146586a",
-                "saved-inheritance-mdx862uy": "3d3c8ddc953f66b6b053b4f3c9f706e296bf3b162107e6b60c3d7fbecc4d97ba",
-                "saved-inheritance-nivtl453": "567db2ea05b6252c1c2211fc94e80529288a328535a7cf0e127f70f58cc48cb4",
-                "saved-inheritance-o5v028wz": "4d3708c015a2e5d6974e111aca730cb600aab96e36b3a59d386c195b1282dea1",
-                "saved-inheritance-p2ayj5wa": "2765e639cdef7ba496a9213a97b28f0f2eef390a163b6a7b6895e8fee86b3871",
-                "saved-inheritance-qe3hq_jp": "5c020a095d5ec3f436d43095e1cfc2d49c6e6584b08991b8bda100e7c6ec21f5",
-                "saved-inheritance-qk4tqk5v": "4043492948ea37598f9346722cd3003d75c8f90e2956d613b889119179daaf24",
-                "saved-inheritance-tdqc9ori": "f2a5286acfe9a6b7f121653fbe9d75175a70060d4848d65975877aaa6cbc4591",
-                "saved-inheritance-x7kaaoug": "b62cff79cbc122fef952bb3feb6adf727dc9f713c1878c13224be3f42cc45074",
-                "saved-inheritance-xziq25tv": "7a0a5d6ec0d7732b5a4bb7846819dbcd4dd017548fe394c294e3eb020a771c1d",
-                "sectionless-validation-7_p83ge0": "f4da943e1ac9da964f2389687695c1d79afd36b0e992e29eb94034b66f54f305",
-                "source-bundle-binding-krvuj7sx": "0718d78a490df09d0168c4acc1b511fac40cbdb6fd49c09a1769142b2682ba7d",
-                "source-bundle-binding-oxab8xox": "f39d450904e0f8006e924a1b69f0d6c0ff6e42b63e10a0012acd2247fca6485d",
-                "source-bundle-binding-tmgnats8": "ca45d01cb8fd04eed32b4da803cead74b31495a1c9f1b1ab4acc0d9ed939c699",
-                "source-context-bdd3q_rz": "49429bd4b8188b6078d6b184121b928ac37e536df681ec625e8fa6b809a78c41",
-                "source-relocation-g2h5g7t9": "bbe2c93879032159b6327c280ad6533410f8ecacc46291c335023da198d7bbe5",
-                "source-relocation-h8wy621n": "8401d84a360524d47d0007cf61b661d5396a48d35f41ec968dd54739ea69ecda",
-                "source-relocation-t1zyozyp": "a22d10657766168b50a306758d1e64c7d1d40e5881b554f44c5bc9402d44b0c0",
-                "source-relocation-ty1jpuyd": "98bc5ad21c36c98bf0763860d9a42019f8c4badab1ea4358b58351f01b584588",
-                "stack-control-flow-36docelb": "c13412780685a1dc9ed191ea2133c7e438f11a1957108de72b70d46488b20a69",
-                "stack-control-flow-4qgen88o": "0e07144f925d99b552135fde358f43baf2acbfe69f864c3f62102abc6d43c1a7",
-                "stack-control-flow-7rumh60d": "ed1f17cffa1ba56528729936d232899d67696087601dc1d248c41f8d217b9d6a",
-                "stack-control-flow-c2v6am6f": "59c0f6e1a14e844693a4f44da78d057846546b2c42ea4fe96a11389e57905b13",
-                "stack-control-flow-dgk44y84": "c362b3ebdf739efaf5d786d03103b3bc56302d507662d86ae296ebf28c8b5893",
-                "stack-control-flow-jpm8onf4": "cb815a6bd4d30932b40c3f5a504a9e13efc1af3fad2e609fcef9a3e294ed20a0",
-                "stack-value-transitions-i6v7y3xe": "cfb4715a5cf8be3cee819ecffb2b13826ead9a7ebe5534639d200fdb5fa4fdad",
-                "stack-value-transitions-k1yc0a8n": "0f8c0af04f21e1bb392c3ce998eb7544b161f66e28d4363e481d871377d4af23",
-                "stack-value-transitions-mjplzpkv": "cb75289fe06c47918693577ee103fd5b4ef8c1727b4c8941bccfc9d4cb9886b0"
+                "annotation-export-8nz50hub": "63662cdc2e063b36e7c336b5e5f9cfbdbea11ed2f8f118bca308b8f415a46e58",
+                "annotation-export-_p3thmqw": "25caee5d6efa753ec29be1569eae2a21d091969bfca014cc9e00b1b1fef5c3d1",
+                "annotation-inventory-791qfg94": "ef456060c4443d292732c9844dcacfc39b3012850fc209bff978c15171868294",
+                "bitfield-values-fwkfcwd7": "1388b7dc3fb2f8d3ecbbb417d1fde9491734ddb58329dfc1fe13e55827be1466",
+                "build-id-command-2rl_7qul": "19cbd315c163c4c9f701d14b924443bd9cc9e5a4686f69b6940e8073f4063f64",
+                "build-id-identity-yfoyyunb": "b9d1507898477f6da292f12b8e8bc4e76c3b13a446a18d55ff2178096f9ec028",
+                "build-id-installation-b8cyuhep": "45e328412e52b06d0759e5d1f83d84c9165c5bcca4c29d10be86eb47fe3074b8",
+                "build-id-installation-kifgag3a": "7f4ed7dba0c9949c91bf365e89a1f06b3ff3bced974c89eaaa87ecb3645fb34e",
+                "build-id-source-bundle-kosao2lz": "f19fb46676c0437e57757902fd4f1c6e6a1aa1f7b27d8a4b46eb9b53dd1ee45e",
+                "call-site-packaged-o50osl8_": "f7b57d9fad6055920bc79ad9bbae009f6a35cac6ed8ddf92c98f58f130247252",
+                "call-site-packaged-qgk1j2x3": "4e2054af1be6082c46d09e56c02ef6cf53025fd130648a067c9906a18dc3994b",
+                "callable-type-producer-2kp53_be": "ab213d7a42943507a363ff26078f7744f14e19d4be5d6f4ec4bb8aaadd493ec6",
+                "calling-convention-_wzhvgym": "309947bf26d53a2792e4e6a983eaf6b5a52ab4998b0d72efbc3ac24b3ac6a844",
+                "calling-convention-a9orx_bo": "a33da71a95f3463a18acb0bcaa3ecaf089d63cd8511e020de2849d81bc650c6a",
+                "calling-convention-m1g9czte": "062e0ee2d7550333be0f76ada27d3c7de57acc6c597f30fb26d68b8323ab0618",
+                "cfi-composition-explicit-vqqxk34l": "bae1a05d9a40e355a172da5f86613e6d076e208dd5d013a83e16ae86c8b22a2d",
+                "cfi-composition-gabi-2ou5lljd": "deae0871c565268328aac8487cb5d59a1a688f8e6afc773e172675217f77fe4d",
+                "cfi-composition-gnu-gwd_xlon": "6377c393158b16c173bc5dc2fdee505335d909123c4f0f4f6e2d004f5eb9a02a",
+                "cfi-composition-plain-nbwkgb74": "fb188d1a25e6b4731bbbbcd68eefc1f34381272c63637dd13360caa28643b42e",
+                "cfi-encoder-6ly5crs7": "9cd659387bcb2844d85527a8a015e30c385e959a8bc89c8d4e79b71fa9a39379",
+                "class-scopes-lhh21pgq": "22e55df4fc2aed10f736e75dd28c808309975af1b48207cbeefd838e2667a560",
+                "custom-call-storage-_xyrurgf": "2dacd0266f6e0abeb7a17b9af1f3784b7291509d7b51cfcc4ac5e87af11e9340",
+                "custom-call-storage-dc5akicj": "8bbb839fede2e9bf1214bd69d1b85a01c6fbd469af5ac0b165598ab0c58580bb",
+                "custom-call-storage-knxxqn71": "c5429038969808b3a504730d44b470f54fec50f43518c890679a11f61995ae48",
+                "custom-call-storage-nlysfjmf": "6a6aeb124e6836657c5e4adef6431b7872a6bd5bfd479e556049556f25330408",
+                "custom-call-storage-sts4m6z9": "b776074aefd05576c0fca349bed5cca5a33b2cdc2ac3505b3ce01d8562b9d81b",
+                "custom-call-storage-x5yxczqk": "c258bb5667b1c6095b6af8425a80d7941bd1785a4a87bee86c2b6420eeae84b4",
+                "derived-validation-dulwimsg": "3fbefab31bb1e0eaa8ff8b33bbbed55299067ddf26736709c09c0e348c47c8b0",
+                "derived-validation-f2ziebf8": "9d8160d7e8be9b6d536784299beb41ede3075d74ad41f6cb642003000d11a78e",
+                "derived-validation-rj0sqtif": "4f2e6327c70c4948eef3589c529d9c1aa135d06ab04504f153ffc3008ad5c05b",
+                "derived-validation-wbagryx0": "4956d18b4562dc8b2d30a5da4098dd3788d15bdf50655055090821fe4e5706c6",
+                "equate-constants-abn013z8": "bd8db367c13b590d541bbd9da520eee0b2b9a185f6ba77df0172cee999e2c4d2",
+                "equate-evidence-zsrc0xov": "29161f9948d65dd08ef88fa0fd2367b24f50044179fbc200861aee968ca965cb",
+                "equate-retained-names-w94xynua": "52a291a1371bcfbd23c14991d935072c4f6a6385b50328beea27e02e0450c641",
+                "external-declarations-fvusj99b": "3893cddccb6420b4e9912ec907c6312ba5d9c0e770cee0099a538c8e193a49a8",
+                "failed-source-export-_h7vsmc_": "92716be55d2909ef15dbdee8e626701f1c2667072b0696e752baea6f851336e7",
+                "failed-source-export-dq7o8zwm": "d41ccd3dd30b49ae4589a3b3f4ca7e66b384a7f4b6a6dd6fbebb2c1658db15e4",
+                "formatter-export-dbp6zlp2": "116d9f1371ba5dc7790e4b402d60d2db5a3f2d4f82c09b9959eacc1f15b3b075",
+                "formatter-export-og7gdzxg": "b1ef41c376000f656ca498cc6bce55210f564380c2844ade940a39971773ce1f",
+                "formatter-export-sntgxap1": "e90acc576483529053c9209ed949aa7b94b4469d3fc7e0f1986b174e5a131a94",
+                "function-entry-alias-export-9qb6e8fp": "c39840f0aa778cc91dc726d36fd007dea3fd18e1a8913bb773590fc59bfbf152",
+                "function-entry-export-nan_fj4e": "1da972ba489da48d00f7b0dab5a7656d5b0f294322ea810d8aa60e22282714b9",
+                "gdb-companion-aqzv2b7k": "cd474921f037455b45b80b37073ca7cfe274ea939e79005cb6f3eabe68059862",
+                "gui-script-manager-compressed-vcecwnfn": "0ebe68f4338c758cf9a6307d7b602c7875f793a442c2fec7e29e6d0990293efd",
+                "gui-script-manager-loader-fdtcpcoh": "a36ada16b3ccf0fe773cb5ca657891037386f229b6cd49fa3f97a5b5f9dc4e0c",
+                "gui-script-manager-rmc_g7oh": "49dbc90991ef35a0e091277f5df494e2935e5bb18685f82092cec4b6adb5bea9",
+                "gui-script-manager-unwind-wys8728i": "624661bddac5c25a9739e754bed15a590a1393d1a45bebd9221fae9403f47dcb",
+                "inheritance-names-gxydt0wb": "6ff258571500907e39f8aef20b1b149645483292780f8a8f95ef9584454c0aa2",
+                "inheritance-producer-u9aq9zvx": "9f01fcd5823f7005bfc681abfe0835526a2ec53e4485d769348826d0ccee4c09",
+                "instruction-context-9t36jymg": "3689d0c7758fa33a9b887c2efef6d7a52af4520e5bd3b2aa2aa289c01acb873e",
+                "lexical-shadow-158mlosh": "26f9dffcd3b235fbf3aa2c6b18c033ee37b91fac9f3a86f17acf0f38f9b93f6c",
+                "lexical-shadow-55cejam8": "b069e83b101421a28cc0b8f8a06351bde8f8b18a8f45cd02ee99c97202bdca4a",
+                "lexical-shadow-9pxoagz9": "09666bfed19cf4bf473af39565ff1ff8e868007970a78aeb0bbd1987a1f34855",
+                "lexical-shadow-arflkh57": "0b4bba10067d60fe078490864a90e54c343fc266efaa4c7bb7e08a7f6514d595",
+                "lexical-shadow-d8byzpnl": "fe4279d6b8f82c031010a2a32917599b50bcb2c02c9a599a98b8e6027aa4f876",
+                "lexical-shadow-jdy7ww4t": "2696fe58452e8d5abc59d5831c7679145bb9604b95e17206793eebf7ce77040e",
+                "lexical-shadow-k236vbro": "09c0d1473766bf77a6416ddb950a4b05f988e8f93b8dd87635f280da72da2909",
+                "lexical-shadow-l8f43a7n": "5afb3793f873fd76b22f79fc51e359d1cd81f69d4c884c58f87bcb20c63b4389",
+                "lexical-shadow-qw6fda3p": "4544a9d61242178785577c9d0c5090ae8661bd0203ba91ae59681e0cfdf1c4ae",
+                "lexical-shadow-s4mz8i8r": "35ab9e5ee30b3d9ba1c20f4a54de2670155b6abb392a97841f73f9f52bb35e7f",
+                "lexical-shadow-xll9av37": "26c552bc5c542f3c32654b1f4cb47cb935506be1d3dd789160d0f78e84468302",
+                "lexical-shadow-zz02noh3": "5505424a39ea465f3624990bd0d08e7c379e39db5e4949c66998fe85ca55fa22",
+                "lexical-statics-8m1fdoil": "0ab4389bde3537967ee9a26beab54a86aeea7e022faf1d6eb2647f0cf8873613",
+                "lexical-statics-8n4b543j": "36d6f5b001165ce2dc1f58ff9bcf74167fca8cbbdd170012cf277472946b0812",
+                "lexical-statics-controls-ifzr9i4i": "300481797e4445475aab260963ed1cf5bc657fa9fae493a66ad3def15038a2cf",
+                "lexical-statics-controls-iljqawcq": "f057c69f09d48f5f04b36cb6de063f7d3b9368ba566d3253f374cb7eb0e744f3",
+                "lexical-statics-controls-yzag6_4y": "317c1c6cb43516947cd0dda1ce67f8a5a1b32748e75b38b4cd7ad0a7b6a47869",
+                "lexical-statics-gi8i257f": "f2bc8c0e538b85815f5370501dafd59124abdafd7f98beb7c386e73ddb637fac",
+                "lexical-statics-ivp01yr9": "1182ca18213bd1f37d550463108446e0fb53e5369b04187f57a67519ed62363e",
+                "lexical-statics-x8a8ip_4": "924cacc0c4e79e0b051008d9c30d9a83ff93e6ccac143cbc2ac3af85c4a657a0",
+                "lexical-statics-zs5llk66": "7ad63fb27edb4d2ef8eda6e01f149d13a0aec0734240e4efccd46e0e118ec52e",
+                "linux-attachment-exec-daetdf00": "519ba9f847a2323e43d0a1517f4f6de8a7fe45100bc1959f9afb35e7bd3bd9a2",
+                "linux-attachment-exec-no-build-id-9cruktab": "09d04666036de090d1d122e781e3704738850a900a8f47dfbf13151515dfdb57",
+                "linux-attachment-pie-_x8__cu6": "68f28ad1046f19e15b07bf154faa96c70701bffedff023a7995a7ed284b70528",
+                "location-width-producer-4cdxr2bb": "e6f07f6505c6833a08ad32bd5a4f27bc6e2448fe1d378fa8dac770d5b4117644",
+                "location-width-producer-59ru_6yq": "4b7d7c555f301fed58b1096a6b8faf4d0a968573c8f62bb83fb40b845dfb0e03",
+                "location-width-producer-6hkjhb21": "91f1be7b03d140b214cfbb729448176eeec1e061780fb102991deec7402806ad",
+                "location-width-producer-h87jfoxy": "f5f5f40938879c9dfb363d65ccea645f85fec229e909458be561fc58c65b21c3",
+                "location-width-producer-kcymrtcj": "4129260abeb08a706505c41633eeefba2026e3962877e23409d267d9e290ac62",
+                "location-width-producer-kfo5vmre": "56d3dd686c5a7390d2d0ba4657c6525ddb9a1975a7875275a16693a98a50c8fa",
+                "location-width-producer-nthunfc2": "b65c178e7db6d7208c400116f8d05e8cfdfd60cb8e887e5a7bce6fb8b31c62f9",
+                "location-width-producer-xfypq1fc": "44a0ab56384b762e053e428459d79a94f2d75c69a4f5fef9455f3acef0395e2a",
+                "mmio-failure-controls-gpcspsx6": "5b5e83d518c76feb1f26958f8dee774fcb9a6551f9849d223730d952d8d968f0",
+                "namespace-globals-ilsfqe4u": "2ea837db827c462c9641829a7ceaaa6efe527919a24e47843a7d599b3af96cd0",
+                "object-parameter-12sjye0y": "38b9c65e4042851ed42750d143fa028a84cd5530b1ecb0ea48444e35e55f9fce",
+                "object-parameter-1ic29waj": "e5cd1275fdc9f0319179cfd41e0236c4fc1aab25ef100df15b9c87df3eae0ea7",
+                "object-parameter-42x_k1_j": "5c7e9f923e513f53c206b300abf4b28fcd3a0ac2a774a9a83a364a0484aa5fcc",
+                "object-parameter-b62rqhcf": "5282e800e548fba9f377031bd03f92017eb944b58a041f5bb6abe9d2fcb9ef12",
+                "object-parameter-lshila4t": "922c4909cdd27191e54f7c4e96e8e4a61a24598940aff71e797d7ca9f8ca8701",
+                "object-parameter-ngxgugop": "12ffe412ca8121f56460ddae59b5324e027bb5704ed1942ab16ba0a4278f00c6",
+                "object-parameter-nyw9g9a9": "a9de3a494fff35c07a66c8d3f40805399ee1dffc5af59b8f33968ef6cac64c51",
+                "object-parameter-pf5xiyq1": "87a21b5b4cd3bb4a02cd0ebdf2340171e5ef2e742cc05d907db8112dfb58cdb6",
+                "object-parameter-q0o0k84y": "afb9af8c775eccd58d0905f5dd96a7a649b7fc3d607eb1f8c909e7169eeec06f",
+                "object-parameter-r3uupc20": "e99f35ae3117fdf57129666ad9db7a3e90effe901170eaa0eb756dd83e581d22",
+                "object-parameter-udvcrez_": "a3863ed23de38f2013e56523b55a0337b86aceb44bc199696dde3f9adf8e1b15",
+                "object-parameter-uhry5_h0": "4ed36f278946bdb0767782fdfcd3dcb31ff458f9274bf0ab98f4c8f462e0368b",
+                "object-return-g66psr_v": "d4d040b0816addd3709f7f0f137813d1d9d87ae9e6096a48d812ddca2da3f050",
+                "object-return-wbsn3ndr": "857cf345276d4fd3184ada452371ea666367020ceeeb5c159b9e97ca839a4fae",
+                "object-return-zwgioxwc": "1364f224476fc4ac6676c107a040c3d308c59a0449b29290e496449de9b4d44b",
+                "producer-failures-0emu9dsz": "dc4fa225581c262bfe8d16dd43be805cee9519531ec8fd6db54f30113453b881",
+                "qualified-type-producer-nv_q2mte": "32ecd65150dace962aaa928f85a43c1df34df4b3f3767889776561ad97dcc3da",
+                "recovered-parameters-rpeh2fu1": "eb79a32078f4a91c4771f1b2430bd5b1377c5674c3d56da6b81e91c3a6ceae7f",
+                "recovered-returns-qnlodgvh": "7352e1748f1b24d87da9c5735cd2a914c9a056cbf000f3b41392616c46e727c9",
+                "recovered-statics-controls-gik662s7": "3ecf4067bd537515d63a61023be606cfb20d91d0b34cdf7d5a881934d9fdcbbb",
+                "recovered-statics-controls-q_pectl5": "fed7a8ee9a89835646e94da7eeb32f82d3bc0666d3320299d70457d5d5f8aca9",
+                "recovered-statics-controls-tiztekne": "ff6d459aebf50819ef56260ca0d9902d5945d670984bb733a4f27c95f6bccf64",
+                "recovered-statics-positive-2qknub1b": "3134aaadcb2d56d21ec5ee47127b62d2594f11f822298de7175526b8e04d434e",
+                "recovered-statics-positive-f8ur_nih": "60834d223dc9bb7992b9ad3cd16f778e2123dc6f6e0bf9669cca450c9f01e1d5",
+                "recovered-statics-positive-nw3rug8b": "56857f78d92f7f9022e2a0594aae84358d85ff6ff24c0f18b635efc647cf9f53",
+                "saved-inheritance-0gh4k4fr": "ea89d72c2be0bf5a5133c0c35845883475242012f44084cac0e3c6a2d8104a98",
+                "saved-inheritance-18vjdi49": "d12d86c6cef3b2294b553c213a3f823c04d6d4cf7d5dfc48f46858f7e18f7cbd",
+                "saved-inheritance-35_ffx_8": "9b46d13bb292c29cd4924d8c12267a400734cfd041ece698b9302cd0b8d4fe5d",
+                "saved-inheritance-3_8qx6k2": "8ed6e58bec4cdc1706f8ddbc8c7dabbca86d8425aff58567a9380be370927079",
+                "saved-inheritance-3yc49r2u": "c97627c6a02194c5700b830f5c665490a785c6c8438b49fbfe665756f0d1d8a3",
+                "saved-inheritance-4nm79rdg": "e1ea995336667dc84c389a485045ed5dc6c8b2da554cfda48e373177d583a603",
+                "saved-inheritance-69xdsohe": "00a821fcd2699c6feba5601b3158692912434c1c9c3d7cc2dd33ba941c7e2584",
+                "saved-inheritance-6twoeciq": "aef0a1d09c8eb1533f56994c445ecf00d2e8781993b73e4afa38b1dc7734bf11",
+                "saved-inheritance-b8iu8nng": "7f129434907563a7647aefe396e1ab578f218c0f23f55a6e569656a8cc4f6c09",
+                "saved-inheritance-bj_ci6oc": "43f67b206cc1b79278ca2575ab7904dcd1ff452a30ef6207b4250ada668c6e4a",
+                "saved-inheritance-drtr734e": "efd0aa1e8844f0de472028c84e89df37d6cc5f0876bb85742f354ef2fc8fd037",
+                "saved-inheritance-elg9289m": "43b3e883817628ecb59772def107b7d0df41d6905248687bc6f50446487bba33",
+                "saved-inheritance-g3xgb680": "f5c5f1881e1b8091e8c605b5d242724fafe2f69a21a0d4d24d99bc7c03b65e98",
+                "saved-inheritance-haccww9x": "12442b1b2abe023020c4b3fb63262376d2fa3321cf4d793053cd3008cf3265ad",
+                "saved-inheritance-hxcpmj7s": "4f9f419c51100f7e208908da885a9f67cc98ec30b6e5a7c8ae4205658e16a526",
+                "saved-inheritance-hyxea2cg": "0c0023ce9c3581f5d13be939df8cdf049ed765056e0afafde515c3ce8de2923d",
+                "saved-inheritance-isut7uzc": "4b6521021305c7f7c0e7a2df6264f536e65774a1b57a1389df51db93edb0c08c",
+                "saved-inheritance-l_31jic4": "3fe49d816341e415836d2477c6419c779ca510bd811529fda94a1430fc331381",
+                "saved-inheritance-lefin_oy": "664b6acf9787535950eb8cf65a9c2db7476882440f45cb822a81de5c29dd9182",
+                "saved-inheritance-lv_yfk5c": "5ccefe4f27c206d6f35652cd8fb2a3e8727452b7101fed233e0124519324d60b",
+                "saved-inheritance-mec4p4jw": "b2813877003b9c88b8a76546c7c5803c2b6e12051de57be09e80ec7b82c2f747",
+                "saved-inheritance-nenbi01u": "d3b55ac44d72dcc815da13afdbd1065b2d2dc795ebc343824b021b4a7a176748",
+                "saved-inheritance-o6070nmp": "465d049cb2f252be91ca0659b9560ae75615ae5105cefa029e3b394038f3e96b",
+                "saved-inheritance-o_kyray4": "0e611c98eae4254358666afc4f6f96fc45d42e1e382b4c6675b6bb8b38405ee6",
+                "saved-inheritance-pepm0eb3": "dfbbb08690d16180e7271926ab1a9f893b432d990b7f8b41c7cf0ca8eaada81c",
+                "saved-inheritance-pm4ub76z": "4ff95837be40f465994e8ef48af25da76192241f5c356bdb6681d3b26ada4cd5",
+                "saved-inheritance-qakgqfxv": "51a8a628149bd8f3a90a95684dc0766c38270afbe1b8f83c244b5d5b7aa6aa89",
+                "saved-inheritance-qisa2lez": "4bd170c75f8254f727956ea2529fca7e264a58f6a2d3e02f578217beed728c2a",
+                "saved-inheritance-qrwqk04g": "98e2528cded57ca50b90d7faa3f5a78393fd529123021ca30ffcca1e77e702eb",
+                "saved-inheritance-rt2ivm1v": "a4f0c1a029705e3b0fa7511d09841cedb3d557547a66712f7d85a7c1847a3ba9",
+                "saved-inheritance-ty_711z6": "e610cce889aaf3e99df1d732bc52e6e48a11673459d3ea52633804119834c2f4",
+                "saved-inheritance-u7zlqonn": "c1d52839ed527c3408938530daa3e6bb90fb92a68a0c5af0ce9057256b0d84c0",
+                "saved-inheritance-xpqlqgjq": "7230497eeab3ecb3f55266187de75c7d722abe9de64ff53d4b394692bb173e5f",
+                "saved-inheritance-zm_rjz4j": "d0283c87da67b3d98f8ab1c61c9667e9cfe6f917767c04373cc74d0c3544f916",
+                "sectionless-validation-n98__owe": "44f9a5293a3d7aa03c89691740f5391427c4d0c184bef835cb6ac504a27621f9",
+                "source-bundle-binding-0__ogpab": "d77d9c88e6e01daac7f7e6489c90cc90fa5b8208408d7ca4a18daf16a3e6a27f",
+                "source-bundle-binding-32gbh257": "e0eb83f5ae5ddae209423b2bae8f55e7ebfee85c0bb46038870921e437001055",
+                "source-bundle-binding-z6jcg77h": "42c6013c6bdc9f5921471da6c30f25e1d77ee35d442e55d6ff6ee6086a252a35",
+                "source-context-ox4qksaq": "2868db95ae2a38066e63e8e1ff61f758c793f1693034f6f4f4e21fb81580c7a4",
+                "source-relocation-87rwoaes": "b8a01de061d665a944ed6675f6fc65f9e9bd1d602de35157a2cc3d38edab32cf",
+                "source-relocation-9rbhhl_k": "4532d86a7d6bc65a258f6f69bf487789534d090f06ddb022dd7afd99df20f648",
+                "source-relocation-klimanmx": "3175d6eb763c6c384adab42041140f3ac5517714adb206706175c71cbfae579b",
+                "source-relocation-lz7xpbdz": "0d4238812c3b4193e06fefbb6bed02d8d941d03d63050af40dadf9210e28dda1",
+                "stack-control-flow-5k0ne55g": "3a0dda783c7a81ac1afccb3d4d1d8b02a0f532b0081451fa81bffbe1640a9496",
+                "stack-control-flow-7ennjgzh": "8e01ca570c6ceb590c9e84be2e9ec28b6ab18a905f8e6f3a50ddb2f8ed8d203f",
+                "stack-control-flow-987b3sda": "6ad99a0f562c098a46f9643a741b6eeb20e6fa885c226f0ba0e97cb0a96efc07",
+                "stack-control-flow-fe7t1kh0": "dfe43683bf23127622087cd3fa636c407e02ab91036cc82e9c2431982c0a8a77",
+                "stack-control-flow-v0om6vmi": "a4b52dda01493d550b1fcf5d2c6a6ba3013e3a762a82e100d9f7e29b8988898a",
+                "stack-control-flow-vvd5vjv6": "0ba01c11709555de7f3c4ebcbedeb3f5fdd0738f79ef82d64cb95d4f593aedcd",
+                "stack-value-transitions-_vytmsjn": "722e7f21c7ca86fbec25a227e3a97d11fb0684f98ef90683ae8aba4c42890fb7",
+                "stack-value-transitions-kakon10l": "a819d563eb0afd9e6c853a6e0145fb7a2d0ff6633e03973db7c32f034c9d485f",
+                "stack-value-transitions-xk3dfc4g": "78b2a9912c4e04a3902aa952e1b8ea39a405297d3c4c04325f4fd2217d3e5347"
             },
-            "sessions": 897,
+            "sessions": 898,
             "suites": [
                 "annotation-export",
                 "annotation-inventory",
@@ -436,13 +436,13 @@
         },
         {
             "kind": "linux_aarch64",
-            "commit": "947348c8b14079ae0a6d5cb6fc3ba5dfb51ce200",
-            "run": "46007257791",
+            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
+            "run": "46170025890",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
-                "inventorySha256": "5aa31031ba64a19be7353cc972a53f1979da90c785e854ebb6541431bd86e359",
-                "groupsSha256": "bc6e82cc907469618f821df1218712beb7d081ab4e2cce144e26935cbabcd71d",
+                "inventorySha256": "6934efa84c7b0b576626b882fb2a44a32fdacf2e3a26e57b571a363636e93892",
+                "groupsSha256": "248e14e57e44d0b5a0829c79d3b07d26e28af0dd6c078ec2f8a790e59130524e",
                 "groups": {
                     "primary": {
                         "collections": 4,
@@ -470,17 +470,17 @@
                     }
                 }
             },
-            "summarySha256": "e116ee200ac829dc5adc9042beff007f8a3b4032ff8350cbdfd1fc560a7f1035",
+            "summarySha256": "1d05dd81b874c510751500ccf6883496c1eec80771cb75c37887027e1ee9ed47",
             "receipts": {
-                "bitfield-values-hnmven7f": "b183e9933a10ef48123d5c0572ae23d5c7cf09870da8345391d1264a32b785dd",
-                "location-width-producer-333qe6ew": "b7d3551c6eef492d21374897f219dd2284fc0897fa1cf9078c7c4eaeafa9a1d6",
-                "location-width-producer-4xhkaerl": "39299a55e1f4433ea089e8a1798c4b5105370bdbf6c4ea976bd184135ca8408e",
-                "location-width-producer-hmzj5hwn": "287d21a8d25c58c055111c1c6a4cc495b17bce3df06397c7e7f15de290003459",
-                "location-width-producer-mmhvb2az": "6eb3099c9eff7b4492d49cb71ad8cbb1c81e584fa7f63b436cd64a22d39e3f87",
-                "namespace-globals-d41hlzjn": "1326ef8f42c204ffbfcf5a639442f8bd822d8041b0c9186e54bd238a6e6f5aba",
-                "stack-value-transitions-3ssn33ik": "2a2b5b25374dc8954761f045aba275b95b63cff892fbc374c43c9f1d5b16b976",
-                "stack-value-transitions-d5d1ob8_": "96ed171581059e8e73fbbc55232426f9e134566f5ac7a4a4eb172188b60038bc",
-                "stack-value-transitions-n68xld4u": "e8ecdbb72eaa6a2a72ddc577000594c615ec1f5ffa0929b8fb4f85e67933ddda"
+                "bitfield-values-vwasd8a3": "35a86b4db20a7c23863c7c54ca0e68609eb4b286a46915189fd123a924c08954",
+                "location-width-producer-lmg4b705": "12dc22710bcde829b564b11e42d6a5c40f24e419d7d3a26a13a065a4aa4e8ebf",
+                "location-width-producer-m9phxfkm": "a26729f054b188b0f1b3ec20c16932ce696018adfa116056e76898f784bbb398",
+                "location-width-producer-p3gq521c": "ef1aa363da1e6f243309e13ba7b8dfebee49311e4e2b8a845420d6c1d4bdc61d",
+                "location-width-producer-qlidj9gy": "89526cc882ff8154fde8cf84ee7eadbdf16a94c666ed4ae343925d382843d4d0",
+                "namespace-globals-jthl8y26": "a449ff8d79e2529774b49a966a17cce23ee1a8abc0d1928185db1d78db18ae1e",
+                "stack-value-transitions-2aud107x": "2e82c754f6b57991759b42e33dd86058cb09a4040ae78b8c3517706dbf5d8e9e",
+                "stack-value-transitions-h5n3edzp": "4b0bf74a3c588fbffa09933bed02fcf4ed66c3b1f6a5cc49882f488864a6685b",
+                "stack-value-transitions-r3ixma9y": "fd23c7f5c13d1460d65a6218ea5321d5b4fe4bc664994958e259b0f49a3b3eed"
             },
             "sessions": 26,
             "suites": [
@@ -493,13 +493,13 @@
         },
         {
             "kind": "linux_arm32",
-            "commit": "947348c8b14079ae0a6d5cb6fc3ba5dfb51ce200",
-            "run": "46007257791",
+            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
+            "run": "46170025890",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
-                "inventorySha256": "5aa31031ba64a19be7353cc972a53f1979da90c785e854ebb6541431bd86e359",
-                "groupsSha256": "0a87995252d4612354b8feace5b8b82a27db6292cb9ec0e62e7e2185f0a428cc",
+                "inventorySha256": "6934efa84c7b0b576626b882fb2a44a32fdacf2e3a26e57b571a363636e93892",
+                "groupsSha256": "1e043a3e3e94d9dccdf5b466dfc21dc776c8d12c5accd4e3693908c1f668f1a8",
                 "groups": {
                     "aggregate": {
                         "collections": 0,
@@ -519,13 +519,13 @@
                     }
                 }
             },
-            "summarySha256": "36d1ed9e4309c078a381efda5953948d16b9540fed83b64d2e166586c9a55d6b",
+            "summarySha256": "d81f521011b1c09c6136e61133e47462afe11763eea5aac82580b1ec6ac19597",
             "receipts": {
-                "context-boundaries-e050i0pw": "3a15676d6b9203806b180b6ea2ad37918c78b4f4c666509992b8b371c42c0ffd",
-                "location-width-producer-27ssrw9k": "04225db50cebf500a1b1156b968c23f16a113da2af61a5815e4422cb830ed5ce",
-                "location-width-producer-7nadlkxy": "51ff9db6d3361ae7c622b906af23206bb5fd17540f39b392ae37f3d5362095c9",
-                "location-width-producer-bhg0io8j": "fd712deb118b3c7d5291a13485070424192b8f53d67005655746b0f93ea651f3",
-                "location-width-producer-kbag3wvw": "14f35128d4b997a96b016edf47faf9db657bbb8dca9119513f86dedbd0e6f54c"
+                "context-boundaries-jplsmlg8": "5a50ae1a2a32f7eac2529ba0c8a393bf2b7fcf620f4b4fe5479b880c5efe6561",
+                "location-width-producer-kj2707eu": "b3b8bde793e67cade16727b59481f6370397bcc718ced04d3fe11b98b6c43fdb",
+                "location-width-producer-lsi268t2": "20d8640e7b4f2d7c12de42eab38aceb82f269e1c2fdb7efdc2dfb3b84a74e9e6",
+                "location-width-producer-r_txm5jm": "82250ae97389abd5f5a9ae12ec0ea65230f573c56f6248a93d2a9f393fcd816c",
+                "location-width-producer-xojoklqk": "60fedf2e4f65cb77e97b0736c8f753e550bffd32e1af938cc5a43283e41e6f6c"
             },
             "sessions": 7,
             "suites": [
@@ -536,13 +536,13 @@
         },
         {
             "kind": "linux_mips32be",
-            "commit": "947348c8b14079ae0a6d5cb6fc3ba5dfb51ce200",
-            "run": "46007257791",
+            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
+            "run": "46170025890",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
-                "inventorySha256": "5aa31031ba64a19be7353cc972a53f1979da90c785e854ebb6541431bd86e359",
-                "groupsSha256": "b1fd4e6c1510e14d4c4997cd57480e853021e3ec33257c63ccd3872d2ea99353",
+                "inventorySha256": "6934efa84c7b0b576626b882fb2a44a32fdacf2e3a26e57b571a363636e93892",
+                "groupsSha256": "66d3740a04c8130321af74b543b64a004aee85ef1fb14ebc85ba65ac663d6d18",
                 "groups": {
                     "abi32": {
                         "collections": 0,
@@ -558,14 +558,14 @@
                     }
                 }
             },
-            "summarySha256": "06d2abfc32137c636baf821671f128271ff900daf51ab677c30e42c682659d25",
+            "summarySha256": "13a1239c7306b10e7854e32305650ef6a1535dc25e059f5960f03636b2067dae",
             "receipts": {
-                "context-boundaries-kkooluk6": "22e33926ab1e62abbd2e98db08e81f2327c6ead46a999d7eb02fffbd281f18e4",
-                "location-width-producer-0ndwxjdb": "a14f554149a26637a6a9d6fff5a873ec0e94320c1812893e7274c409144c4ad9",
-                "location-width-producer-9a65az0w": "8e0e807ed35a58f604bd430f7e7cb6b26d9a0a768d485846deed3b86d39c01dd",
-                "location-width-producer-mtrhmifl": "8735c8c565dedb4e373e118783e5428826751b0d2d5be02895ebccb1dbfd4b19",
-                "location-width-producer-p68_qa53": "ea6f33a8da2d59eb201b7fcad7fa319cbcdb979715ef96c64446a6fdd9e9dd9f",
-                "mips-truncated-space-8m4bixf2": "d0d14917075b8a76f16f8a231db8c6d47b9bf42a68eaa34a87a0a12edf75d3df"
+                "context-boundaries-_p2zkfhb": "36525c065b8a4ebfb6c5b531aa5d766ac7e8b9e90586a490d8121b17cede3177",
+                "location-width-producer-5sb1uk9n": "eede04cd45683a69a81e5b561d69b4db6732d91f618c78f836eb242a8bdf23bb",
+                "location-width-producer-97d9cjzk": "79ea0865edf83316d3b8a24db6d698202d3c74df6ee388c9325e7dd83a59c0df",
+                "location-width-producer-gu4pj672": "2d5115d60eee1a32d42ab0dcbd70e31a07ee1271f5e8df419c3a54ad9abdb585",
+                "location-width-producer-w1rjrylr": "7d75851e36d7e086fa75b572163a572aabdd8d45b855d063d963f0f4f3750936",
+                "mips-truncated-space-3bwm4tc1": "ddb75d10dd38b2ebd44a9c03835df1056f27382d1ba6dd8ee755ef5a8c7b9667"
             },
             "sessions": 11,
             "suites": [
@@ -577,13 +577,13 @@
         },
         {
             "kind": "linux_mips32le",
-            "commit": "947348c8b14079ae0a6d5cb6fc3ba5dfb51ce200",
-            "run": "46007257791",
+            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
+            "run": "46170025890",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
-                "inventorySha256": "5aa31031ba64a19be7353cc972a53f1979da90c785e854ebb6541431bd86e359",
-                "groupsSha256": "5fcb0503f04e8fc2801f4b7073299c50f5a0d54ca1b9781ed958ad3ec8a13cee",
+                "inventorySha256": "6934efa84c7b0b576626b882fb2a44a32fdacf2e3a26e57b571a363636e93892",
+                "groupsSha256": "2afaf9878140fe822f5cae3a8a92731f4737013c1324fb2160e371a7f0365b71",
                 "groups": {
                     "abi32": {
                         "collections": 0,
@@ -599,14 +599,14 @@
                     }
                 }
             },
-            "summarySha256": "75d25e585b45908db912be45862107558420e3833a3a7ae23bedef78f4bb5d35",
+            "summarySha256": "e234d7ceb3972cb416ba4871563351a65e75b6988c12c4b9c6ad21a6209ba2da",
             "receipts": {
-                "context-boundaries-cuuw47u4": "681c2a8f839918f73c0f981e60487f1ebf03a0d8c7e29f2963a079f00c3b80c6",
-                "location-width-producer-9isn2hxx": "e8433a73a1c3d38d735ca6203c13100bcea724032c09c28d2a6773d4203f741c",
-                "location-width-producer-kxk6flzu": "bf56530834406980f5d9217c02e81d8a25383ea772c592c807d73a229ed541b2",
-                "location-width-producer-rx6eyjah": "edd57d0ec2424c069142f8dc2e9acd55886ec5636cea0e60972ac09f95762c32",
-                "location-width-producer-ry75exko": "138cb89e335fc91fa7cf57dbca206436a4cbb2a436f39974634c7012bed3e5f3",
-                "mips-truncated-space-7_d7pyz9": "dc9c109a288610ad544c5a5c5a945f2831e25d12dcdb52a59107f0c07ee90fd2"
+                "context-boundaries-jdkkec66": "ea60962b7d62816f6cdcbb5b823d09eeb2dc9f456bb8bf913e1102c155843f06",
+                "location-width-producer-0a331x9i": "c03e68e691c8a5942f9fa8f3f8d8abfdce8db0f3a35fdfe32fa3590511b8f752",
+                "location-width-producer-m3kshye2": "c1a0225f1d887ee72ce0f024b5e8b86e5e5695e5b241236d72dc3d29b41bec38",
+                "location-width-producer-mb73fz3c": "61d65a941f0a1b0b18a9d96618cd3706439ea4a19e801fcb61b86f9dd23a8b0f",
+                "location-width-producer-sf1tdnim": "8b5f5c181cdef7afa72ca945eb2da3483100f4c081665f8ae010d898170f920c",
+                "mips-truncated-space-bue7nqri": "c438de9f3056732f5f0b80c57581bd4e554aa75c77c67c4eaab3bec5ffe21737"
             },
             "sessions": 11,
             "suites": [
@@ -618,14 +618,14 @@
         },
         {
             "kind": "linux_host",
-            "commit": "947348c8b14079ae0a6d5cb6fc3ba5dfb51ce200",
-            "run": "46007257791",
+            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
+            "run": "46170025890",
             "job": "extension-build",
-            "summarySha256": "90f58dff9cf715e89ed8c605101ecdfc333a4f921ac146d3e92e4c2a81285a8c",
+            "summarySha256": "7c1bef89a6aeca01f400c5a699ff4d1edad22b40aa9f7aa9748d69d952d64b0c",
             "receipts": {
-                "linux-directory-sync-pbvmh0gu": "8d490df0f13cd2bfdb0737485dc6355354ee91666bfbe3ed1eb94abd7ba76161",
-                "linux-file-metadata-eonxvurv": "08bb4894bd4a114ef58de52f0f37d2afa7846c5241bb0817d100c9a03cbc3887",
-                "linux-metadata-visibility-s70mg4ja": "1ac56430f1fe0facc23b5910dddd45f186c9f57a37d599310e6013c4fbfeefb6"
+                "linux-directory-sync-gatop_8q": "e61b1ef0f36afcc9daa2c3d8126af1f85d8453672f1c4b5ea63d3064856ce86e",
+                "linux-file-metadata-_ducozyb": "61d14a2de3e79d9f50eefd48f76441b2cd9d4c076300fed183f4a1f23e5554e4",
+                "linux-metadata-visibility-n8wcz1dy": "a2472ade57d989a5e1a89181ad1b2377e7c7511d8cef13e513b74570142ca24f"
             },
             "sessions": 45,
             "suites": [
@@ -637,13 +637,13 @@
         },
         {
             "kind": "firmware",
-            "commit": "947348c8b14079ae0a6d5cb6fc3ba5dfb51ce200",
-            "run": "46007257791",
+            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
+            "run": "46170025890",
             "job": "cortex-m-profile",
-            "summarySha256": "ef5da9f3ad3495a116b9f0357fe0a37b0bb30b9222c7ef9b5989c5b9cefb71bf",
+            "summarySha256": "35e2e18345bc79bb134bbad67bf688f1c5d9e8206f1ed63f18edde1669effa94",
             "receipts": {
-                "raw-firmware-ehrbb6y2": "656e26c7aedb093da6ce5a706e01033a51b2a72f5d723a87ff208679787c7cf3",
-                "raw-firmware-o2byh27t": "45885fb323d4d556c9857201a1d6fce025e0f5d1ed045b16588a0dc44763678a"
+                "raw-firmware-4k55o9b9": "b276f49cf62b1042255b6b265b3a5f3fe837d619093b6ebbddfdb438d26db1dc",
+                "raw-firmware-5yxem7rd": "d6f8f3894d98fea2d9c2fdf8a86690408a62bc24351b470bee329c26c6c7343a"
             },
             "sessions": 4,
             "suites": [
@@ -653,14 +653,14 @@
         },
         {
             "kind": "windows",
-            "commit": "947348c8b14079ae0a6d5cb6fc3ba5dfb51ce200",
-            "run": "46007257791",
+            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
+            "run": "46170025890",
             "job": "windows-host",
-            "summarySha256": "59350114b978b5cc319f2203a4f6279c08e9a33c88c60295648ee659b6b49a62",
+            "summarySha256": "63504103a0389ce4faa608940e16f183ed72b6c7309c138c16ac03d25176e580",
             "receipts": {
-                "windows-attachment-culi8kq1": "6bdb8c389c9652046958757933f5c9d8c24ee4a1efc6cbc1111641b823252b9f",
-                "windows-build-id-installation-kc86rq92": "505f8c8a60be55aa4690b34dd89319f95768a494f8cf50943c3550593203a24c",
-                "windows-host-primitives-v88fdmzo": "5ef3490a06b7108ac176ec056aac8a274db432e3c4bc511eaca3e4a16fdd1596"
+                "windows-attachment-ssr5n__q": "add271048d8138927e69ed6cccfd38905c1fcbe92ab420666577d5fc3ef85fad",
+                "windows-build-id-installation-n468et90": "4594a85ce744e06f400718d2cb8eef7f0f8c67b2996a5f31b1d748fd3c6cbff0",
+                "windows-host-primitives-6zj5ytn7": "d4efdef11e5c56e6e059ffc1b4075b084572c6b15a7934a9a36adde93eb1b3d7"
             },
             "sessions": 58,
             "suites": [
@@ -760,12 +760,12 @@
         "combined": {
             "counters": {
                 "LINE": {
-                    "covered": 29290,
-                    "missed": 826
+                    "covered": 29294,
+                    "missed": 824
                 },
                 "BRANCH": {
-                    "covered": 23340,
-                    "missed": 2807
+                    "covered": 23224,
+                    "missed": 2793
                 }
             },
             "sources": {
@@ -775,7 +775,7 @@
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 67,
+                        "covered": 69,
                         "missed": 1
                     }
                 },
@@ -821,11 +821,11 @@
                 },
                 "ghidradwarfforge/dwarf/DwarfLocationExpression.java": {
                     "LINE": {
-                        "covered": 71,
+                        "covered": 68,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 57,
+                        "covered": 55,
                         "missed": 1
                     }
                 },
@@ -995,7 +995,7 @@
                         "missed": 3
                     },
                     "BRANCH": {
-                        "covered": 220,
+                        "covered": 218,
                         "missed": 3
                     }
                 },
@@ -1021,7 +1021,7 @@
                 },
                 "ghidradwarfforge/output/CoverageComparison.java": {
                     "LINE": {
-                        "covered": 113,
+                        "covered": 117,
                         "missed": 1
                     },
                     "BRANCH": {
@@ -1051,12 +1051,12 @@
                 },
                 "ghidradwarfforge/output/CoverageReportJson.java": {
                     "LINE": {
-                        "covered": 326,
+                        "covered": 325,
                         "missed": 3
                     },
                     "BRANCH": {
-                        "covered": 93,
-                        "missed": 11
+                        "covered": 92,
+                        "missed": 10
                     }
                 },
                 "ghidradwarfforge/output/CoveragePresentation.java": {
@@ -1081,11 +1081,11 @@
                 },
                 "ghidradwarfforge/output/CoverageReportClaims.java": {
                     "LINE": {
-                        "covered": 462,
+                        "covered": 464,
                         "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 387,
+                        "covered": 385,
                         "missed": 5
                     }
                 },
@@ -1355,7 +1355,7 @@
                         "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 125,
+                        "covered": 123,
                         "missed": 2
                     }
                 },
@@ -1475,7 +1475,7 @@
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 134,
+                        "covered": 132,
                         "missed": 2
                     }
                 },
@@ -1501,12 +1501,12 @@
                 },
                 "ghidradwarfforge/output/CoverageReportTool.java": {
                     "LINE": {
-                        "covered": 91,
+                        "covered": 90,
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 79,
-                        "missed": 15
+                        "covered": 78,
+                        "missed": 14
                     }
                 },
                 "ghidradwarfforge/output/AttachmentValidator.java": {
@@ -1671,7 +1671,7 @@
                 },
                 "ghidradwarfforge/GhidraInstructionEvidence.java": {
                     "LINE": {
-                        "covered": 62,
+                        "covered": 63,
                         "missed": 8
                     },
                     "BRANCH": {
@@ -1681,12 +1681,12 @@
                 },
                 "ghidradwarfforge/GhidraFunctionAliases.java": {
                     "LINE": {
-                        "covered": 102,
+                        "covered": 103,
                         "missed": 8
                     },
                     "BRANCH": {
-                        "covered": 65,
-                        "missed": 21
+                        "covered": 66,
+                        "missed": 22
                     }
                 },
                 "ghidradwarfforge/GhidraListingAnnotationSource.java": {
@@ -1711,8 +1711,8 @@
                 },
                 "ghidradwarfforge/GhidraSyntheticSource.java": {
                     "LINE": {
-                        "covered": 131,
-                        "missed": 25
+                        "covered": 127,
+                        "missed": 22
                     },
                     "BRANCH": {
                         "covered": 87,
@@ -1731,7 +1731,7 @@
                 },
                 "ghidradwarfforge/GhidraVtableBindings.java": {
                     "LINE": {
-                        "covered": 238,
+                        "covered": 239,
                         "missed": 4
                     },
                     "BRANCH": {
@@ -1741,12 +1741,12 @@
                 },
                 "ghidradwarfforge/GhidraTypeGraph.java": {
                     "LINE": {
-                        "covered": 650,
+                        "covered": 642,
                         "missed": 13
                     },
                     "BRANCH": {
-                        "covered": 482,
-                        "missed": 67
+                        "covered": 481,
+                        "missed": 66
                     }
                 },
                 "ghidradwarfforge/IntraInstructionFlow.java": {
@@ -1851,7 +1851,7 @@
                 },
                 "ghidradwarfforge/GhidraCallParameters.java": {
                     "LINE": {
-                        "covered": 141,
+                        "covered": 142,
                         "missed": 1
                     },
                     "BRANCH": {
@@ -1865,8 +1865,18 @@
                         "missed": 26
                     },
                     "BRANCH": {
-                        "covered": 977,
+                        "covered": 973,
                         "missed": 132
+                    }
+                },
+                "ghidradwarfforge/UnsignedAddress.java": {
+                    "LINE": {
+                        "covered": 34,
+                        "missed": 0
+                    },
+                    "BRANCH": {
+                        "covered": 56,
+                        "missed": 0
                     }
                 },
                 "ghidradwarfforge/GhidraLexicalScopes.java": {
@@ -1991,7 +2001,7 @@
                 },
                 "ghidradwarfforge/AddressNormalizer.java": {
                     "LINE": {
-                        "covered": 2,
+                        "covered": 3,
                         "missed": 0
                     },
                     "BRANCH": {
@@ -2011,7 +2021,7 @@
                 },
                 "ghidradwarfforge/StackValueFlow.java": {
                     "LINE": {
-                        "covered": 536,
+                        "covered": 537,
                         "missed": 6
                     },
                     "BRANCH": {
@@ -2031,11 +2041,11 @@
                 },
                 "ghidradwarfforge/GhidraFunctionSymbols.java": {
                     "LINE": {
-                        "covered": 124,
+                        "covered": 130,
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 61,
+                        "covered": 63,
                         "missed": 3
                     }
                 },
@@ -2125,8 +2135,8 @@
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 31,
-                        "missed": 3
+                        "covered": 30,
+                        "missed": 2
                     }
                 },
                 "ghidradwarfforge/elf/DebuglinkCandidateContent.java": {
@@ -2195,18 +2205,18 @@
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 14,
+                        "covered": 12,
                         "missed": 0
                     }
                 },
                 "ghidradwarfforge/elf/SectionlessUnwind.java": {
                     "LINE": {
-                        "covered": 165,
-                        "missed": 3
+                        "covered": 160,
+                        "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 133,
-                        "missed": 20
+                        "covered": 130,
+                        "missed": 17
                     }
                 },
                 "ghidradwarfforge/elf/DebugSectionCompression.java": {
@@ -2225,7 +2235,7 @@
                         "missed": 12
                     },
                     "BRANCH": {
-                        "covered": 298,
+                        "covered": 294,
                         "missed": 22
                     }
                 },
@@ -2251,11 +2261,11 @@
                 },
                 "ghidradwarfforge/elf/FunctionAliasSymbols.java": {
                     "LINE": {
-                        "covered": 179,
+                        "covered": 176,
                         "missed": 5
                     },
                     "BRANCH": {
-                        "covered": 141,
+                        "covered": 131,
                         "missed": 21
                     }
                 },
@@ -2271,11 +2281,11 @@
                 },
                 "ghidradwarfforge/elf/MatchedElfSidecarWriter.java": {
                     "LINE": {
-                        "covered": 569,
-                        "missed": 14
+                        "covered": 568,
+                        "missed": 15
                     },
                     "BRANCH": {
-                        "covered": 444,
+                        "covered": 442,
                         "missed": 32
                     }
                 },
@@ -2291,17 +2301,17 @@
                 },
                 "ghidradwarfforge/elf/ElfLocalObjectSymbol.java": {
                     "LINE": {
-                        "covered": 5,
+                        "covered": 6,
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 14,
+                        "covered": 12,
                         "missed": 0
                     }
                 },
                 "ghidradwarfforge/elf/ElfLoadAllocations.java": {
                     "LINE": {
-                        "covered": 25,
+                        "covered": 23,
                         "missed": 0
                     },
                     "BRANCH": {
@@ -2331,11 +2341,11 @@
                 },
                 "ghidradwarfforge/elf/ElfCodeBytes.java": {
                     "LINE": {
-                        "covered": 94,
+                        "covered": 93,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 83,
+                        "covered": 81,
                         "missed": 3
                     }
                 },
@@ -2391,31 +2401,31 @@
                 },
                 "ghidradwarfforge/elf/VtableSymbols.java": {
                     "LINE": {
-                        "covered": 93,
+                        "covered": 89,
                         "missed": 3
                     },
                     "BRANCH": {
-                        "covered": 96,
-                        "missed": 4
+                        "covered": 83,
+                        "missed": 3
                     }
                 },
                 "ghidradwarfforge/elf/ElfRelocatedPointers.java": {
                     "LINE": {
-                        "covered": 62,
-                        "missed": 2
+                        "covered": 58,
+                        "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 68,
-                        "missed": 12
+                        "covered": 56,
+                        "missed": 8
                     }
                 },
                 "ghidradwarfforge/elf/ElfRelocationEffects.java": {
                     "LINE": {
-                        "covered": 156,
+                        "covered": 159,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 195,
+                        "covered": 193,
                         "missed": 9
                     }
                 },
@@ -2441,12 +2451,12 @@
                 },
                 "ghidradwarfforge/elf/CallOriginSymbols.java": {
                     "LINE": {
-                        "covered": 82,
+                        "covered": 79,
                         "missed": 5
                     },
                     "BRANCH": {
-                        "covered": 74,
-                        "missed": 8
+                        "covered": 63,
+                        "missed": 5
                     }
                 },
                 "ghidradwarfforge/elf/ElfFunctionModeCue.java": {
@@ -2481,21 +2491,21 @@
                 },
                 "ghidradwarfforge/elf/SectionlessDynamicSymbols.java": {
                     "LINE": {
-                        "covered": 295,
+                        "covered": 291,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 336,
+                        "covered": 324,
                         "missed": 22
                     }
                 },
                 "ghidradwarfforge/elf/ElfImage.java": {
                     "LINE": {
-                        "covered": 284,
+                        "covered": 280,
                         "missed": 3
                     },
                     "BRANCH": {
-                        "covered": 211,
+                        "covered": 203,
                         "missed": 13
                     }
                 },
@@ -2545,7 +2555,7 @@
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 49,
+                        "covered": 43,
                         "missed": 1
                     }
                 },
@@ -2561,12 +2571,12 @@
                 },
                 "ghidradwarfforge/elf/ElfRuntimeRelocations.java": {
                     "LINE": {
-                        "covered": 165,
-                        "missed": 1
+                        "covered": 168,
+                        "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 210,
-                        "missed": 20
+                        "covered": 199,
+                        "missed": 19
                     }
                 },
                 "ghidradwarfforge/elf/OriginalFrameSources.java": {
@@ -2611,11 +2621,11 @@
                 },
                 "ghidradwarfforge/locations/VariableStorageModel.java": {
                     "LINE": {
-                        "covered": 103,
+                        "covered": 100,
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 78,
+                        "covered": 72,
                         "missed": 0
                     }
                 },
@@ -2825,7 +2835,7 @@
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 48,
+                        "covered": 46,
                         "missed": 8
                     }
                 },
@@ -2961,12 +2971,12 @@
                 },
                 "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java": {
                     "LINE": {
-                        "covered": 1226,
+                        "covered": 1225,
                         "missed": 40
                     },
                     "BRANCH": {
-                        "covered": 718,
-                        "missed": 60
+                        "covered": 709,
+                        "missed": 59
                     }
                 },
                 "ghidradwarfforge/nativeapi/LibDwarfProducer.java": {
@@ -3025,7 +3035,7 @@
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 100,
+                        "covered": 96,
                         "missed": 4
                     }
                 },
@@ -3125,18 +3135,18 @@
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 42,
+                        "covered": 40,
                         "missed": 0
                     }
                 },
                 "ghidradwarfforge/types/ClassScopeModel.java": {
                     "LINE": {
-                        "covered": 133,
+                        "covered": 134,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 145,
-                        "missed": 1
+                        "covered": 142,
+                        "missed": 2
                     }
                 },
                 "ghidradwarfforge/types/ClassScopeNames.java": {
@@ -3155,7 +3165,7 @@
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 236,
+                        "covered": 228,
                         "missed": 0
                     }
                 },
@@ -3175,7 +3185,7 @@
                         "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 216,
+                        "covered": 214,
                         "missed": 67
                     }
                 },
@@ -3195,7 +3205,7 @@
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 86,
+                        "covered": 78,
                         "missed": 0
                     }
                 },
@@ -3321,12 +3331,12 @@
                 },
                 "ghidradwarfforge/unwind/OriginalFrameRanges.java": {
                     "LINE": {
-                        "covered": 163,
-                        "missed": 2
+                        "covered": 159,
+                        "missed": 3
                     },
                     "BRANCH": {
-                        "covered": 201,
-                        "missed": 5
+                        "covered": 186,
+                        "missed": 6
                     }
                 },
                 "ghidradwarfforge/unwind/UnwindFrameRows.java": {
@@ -3350,18 +3360,18 @@
                     }
                 }
             },
-            "productionClasses": 909,
-            "xmlSha256": "01c82d3962e9c974a24dfd42241432d5e3bbcdf6ee089f8ec15020eff0426053"
+            "productionClasses": 910,
+            "xmlSha256": "6bbec7ddb02bac9cbb5820ea55c6fa382b437d4a4d5a1a444d55947c89c2ecd4"
         },
         "javaexec": {
             "counters": {
                 "LINE": {
-                    "covered": 24855,
-                    "missed": 5261
+                    "covered": 24861,
+                    "missed": 5257
                 },
                 "BRANCH": {
-                    "covered": 20752,
-                    "missed": 5395
+                    "covered": 20642,
+                    "missed": 5375
                 }
             },
             "sources": {
@@ -3371,7 +3381,7 @@
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 67,
+                        "covered": 69,
                         "missed": 1
                     }
                 },
@@ -3417,11 +3427,11 @@
                 },
                 "ghidradwarfforge/dwarf/DwarfLocationExpression.java": {
                     "LINE": {
-                        "covered": 71,
+                        "covered": 68,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 57,
+                        "covered": 55,
                         "missed": 1
                     }
                 },
@@ -3591,7 +3601,7 @@
                         "missed": 3
                     },
                     "BRANCH": {
-                        "covered": 220,
+                        "covered": 218,
                         "missed": 3
                     }
                 },
@@ -3617,7 +3627,7 @@
                 },
                 "ghidradwarfforge/output/CoverageComparison.java": {
                     "LINE": {
-                        "covered": 113,
+                        "covered": 117,
                         "missed": 1
                     },
                     "BRANCH": {
@@ -3647,12 +3657,12 @@
                 },
                 "ghidradwarfforge/output/CoverageReportJson.java": {
                     "LINE": {
-                        "covered": 322,
+                        "covered": 321,
                         "missed": 7
                     },
                     "BRANCH": {
-                        "covered": 92,
-                        "missed": 12
+                        "covered": 91,
+                        "missed": 11
                     }
                 },
                 "ghidradwarfforge/output/CoveragePresentation.java": {
@@ -3677,11 +3687,11 @@
                 },
                 "ghidradwarfforge/output/CoverageReportClaims.java": {
                     "LINE": {
-                        "covered": 462,
+                        "covered": 464,
                         "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 385,
+                        "covered": 383,
                         "missed": 7
                     }
                 },
@@ -3951,7 +3961,7 @@
                         "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 125,
+                        "covered": 123,
                         "missed": 2
                     }
                 },
@@ -4071,7 +4081,7 @@
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 133,
+                        "covered": 131,
                         "missed": 3
                     }
                 },
@@ -4097,12 +4107,12 @@
                 },
                 "ghidradwarfforge/output/CoverageReportTool.java": {
                     "LINE": {
-                        "covered": 91,
+                        "covered": 90,
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 79,
-                        "missed": 15
+                        "covered": 78,
+                        "missed": 14
                     }
                 },
                 "ghidradwarfforge/output/AttachmentValidator.java": {
@@ -4267,7 +4277,7 @@
                 },
                 "ghidradwarfforge/GhidraInstructionEvidence.java": {
                     "LINE": {
-                        "covered": 62,
+                        "covered": 63,
                         "missed": 8
                     },
                     "BRANCH": {
@@ -4277,12 +4287,12 @@
                 },
                 "ghidradwarfforge/GhidraFunctionAliases.java": {
                     "LINE": {
-                        "covered": 102,
+                        "covered": 103,
                         "missed": 8
                     },
                     "BRANCH": {
-                        "covered": 65,
-                        "missed": 21
+                        "covered": 66,
+                        "missed": 22
                     }
                 },
                 "ghidradwarfforge/GhidraListingAnnotationSource.java": {
@@ -4307,8 +4317,8 @@
                 },
                 "ghidradwarfforge/GhidraSyntheticSource.java": {
                     "LINE": {
-                        "covered": 73,
-                        "missed": 83
+                        "covered": 71,
+                        "missed": 78
                     },
                     "BRANCH": {
                         "covered": 42,
@@ -4327,7 +4337,7 @@
                 },
                 "ghidradwarfforge/GhidraVtableBindings.java": {
                     "LINE": {
-                        "covered": 238,
+                        "covered": 239,
                         "missed": 4
                     },
                     "BRANCH": {
@@ -4337,12 +4347,12 @@
                 },
                 "ghidradwarfforge/GhidraTypeGraph.java": {
                     "LINE": {
-                        "covered": 646,
+                        "covered": 638,
                         "missed": 17
                     },
                     "BRANCH": {
-                        "covered": 467,
-                        "missed": 82
+                        "covered": 466,
+                        "missed": 81
                     }
                 },
                 "ghidradwarfforge/IntraInstructionFlow.java": {
@@ -4447,7 +4457,7 @@
                 },
                 "ghidradwarfforge/GhidraCallParameters.java": {
                     "LINE": {
-                        "covered": 141,
+                        "covered": 142,
                         "missed": 1
                     },
                     "BRANCH": {
@@ -4461,8 +4471,18 @@
                         "missed": 26
                     },
                     "BRANCH": {
-                        "covered": 975,
+                        "covered": 971,
                         "missed": 134
+                    }
+                },
+                "ghidradwarfforge/UnsignedAddress.java": {
+                    "LINE": {
+                        "covered": 34,
+                        "missed": 0
+                    },
+                    "BRANCH": {
+                        "covered": 56,
+                        "missed": 0
                     }
                 },
                 "ghidradwarfforge/GhidraLexicalScopes.java": {
@@ -4587,7 +4607,7 @@
                 },
                 "ghidradwarfforge/AddressNormalizer.java": {
                     "LINE": {
-                        "covered": 2,
+                        "covered": 3,
                         "missed": 0
                     },
                     "BRANCH": {
@@ -4607,7 +4627,7 @@
                 },
                 "ghidradwarfforge/StackValueFlow.java": {
                     "LINE": {
-                        "covered": 536,
+                        "covered": 537,
                         "missed": 6
                     },
                     "BRANCH": {
@@ -4627,11 +4647,11 @@
                 },
                 "ghidradwarfforge/GhidraFunctionSymbols.java": {
                     "LINE": {
-                        "covered": 124,
+                        "covered": 130,
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 60,
+                        "covered": 62,
                         "missed": 4
                     }
                 },
@@ -4722,7 +4742,7 @@
                     },
                     "BRANCH": {
                         "covered": 28,
-                        "missed": 6
+                        "missed": 4
                     }
                 },
                 "ghidradwarfforge/elf/DebuglinkCandidateContent.java": {
@@ -4791,18 +4811,18 @@
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 14,
+                        "covered": 12,
                         "missed": 0
                     }
                 },
                 "ghidradwarfforge/elf/SectionlessUnwind.java": {
                     "LINE": {
-                        "covered": 165,
-                        "missed": 3
+                        "covered": 160,
+                        "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 131,
-                        "missed": 22
+                        "covered": 129,
+                        "missed": 18
                     }
                 },
                 "ghidradwarfforge/elf/DebugSectionCompression.java": {
@@ -4821,7 +4841,7 @@
                         "missed": 12
                     },
                     "BRANCH": {
-                        "covered": 298,
+                        "covered": 294,
                         "missed": 22
                     }
                 },
@@ -4847,11 +4867,11 @@
                 },
                 "ghidradwarfforge/elf/FunctionAliasSymbols.java": {
                     "LINE": {
-                        "covered": 179,
+                        "covered": 176,
                         "missed": 5
                     },
                     "BRANCH": {
-                        "covered": 140,
+                        "covered": 130,
                         "missed": 22
                     }
                 },
@@ -4867,11 +4887,11 @@
                 },
                 "ghidradwarfforge/elf/MatchedElfSidecarWriter.java": {
                     "LINE": {
-                        "covered": 543,
-                        "missed": 40
+                        "covered": 542,
+                        "missed": 41
                     },
                     "BRANCH": {
-                        "covered": 421,
+                        "covered": 419,
                         "missed": 55
                     }
                 },
@@ -4887,17 +4907,17 @@
                 },
                 "ghidradwarfforge/elf/ElfLocalObjectSymbol.java": {
                     "LINE": {
-                        "covered": 5,
+                        "covered": 6,
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 14,
+                        "covered": 12,
                         "missed": 0
                     }
                 },
                 "ghidradwarfforge/elf/ElfLoadAllocations.java": {
                     "LINE": {
-                        "covered": 25,
+                        "covered": 23,
                         "missed": 0
                     },
                     "BRANCH": {
@@ -4927,11 +4947,11 @@
                 },
                 "ghidradwarfforge/elf/ElfCodeBytes.java": {
                     "LINE": {
-                        "covered": 94,
+                        "covered": 93,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 83,
+                        "covered": 81,
                         "missed": 3
                     }
                 },
@@ -4987,31 +5007,31 @@
                 },
                 "ghidradwarfforge/elf/VtableSymbols.java": {
                     "LINE": {
-                        "covered": 92,
+                        "covered": 88,
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 90,
-                        "missed": 10
+                        "covered": 79,
+                        "missed": 7
                     }
                 },
                 "ghidradwarfforge/elf/ElfRelocatedPointers.java": {
                     "LINE": {
-                        "covered": 62,
-                        "missed": 2
+                        "covered": 58,
+                        "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 68,
-                        "missed": 12
+                        "covered": 56,
+                        "missed": 8
                     }
                 },
                 "ghidradwarfforge/elf/ElfRelocationEffects.java": {
                     "LINE": {
-                        "covered": 156,
+                        "covered": 159,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 195,
+                        "covered": 193,
                         "missed": 9
                     }
                 },
@@ -5037,12 +5057,12 @@
                 },
                 "ghidradwarfforge/elf/CallOriginSymbols.java": {
                     "LINE": {
-                        "covered": 82,
+                        "covered": 79,
                         "missed": 5
                     },
                     "BRANCH": {
-                        "covered": 68,
-                        "missed": 14
+                        "covered": 58,
+                        "missed": 10
                     }
                 },
                 "ghidradwarfforge/elf/ElfFunctionModeCue.java": {
@@ -5077,22 +5097,22 @@
                 },
                 "ghidradwarfforge/elf/SectionlessDynamicSymbols.java": {
                     "LINE": {
-                        "covered": 295,
+                        "covered": 291,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 336,
+                        "covered": 324,
                         "missed": 22
                     }
                 },
                 "ghidradwarfforge/elf/ElfImage.java": {
                     "LINE": {
-                        "covered": 284,
+                        "covered": 280,
                         "missed": 3
                     },
                     "BRANCH": {
-                        "covered": 208,
-                        "missed": 16
+                        "covered": 201,
+                        "missed": 15
                     }
                 },
                 "ghidradwarfforge/elf/CortexM3Profile.java": {
@@ -5141,7 +5161,7 @@
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 49,
+                        "covered": 43,
                         "missed": 1
                     }
                 },
@@ -5157,12 +5177,12 @@
                 },
                 "ghidradwarfforge/elf/ElfRuntimeRelocations.java": {
                     "LINE": {
-                        "covered": 165,
-                        "missed": 1
+                        "covered": 168,
+                        "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 208,
-                        "missed": 22
+                        "covered": 197,
+                        "missed": 21
                     }
                 },
                 "ghidradwarfforge/elf/OriginalFrameSources.java": {
@@ -5207,11 +5227,11 @@
                 },
                 "ghidradwarfforge/locations/VariableStorageModel.java": {
                     "LINE": {
-                        "covered": 103,
+                        "covered": 100,
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 78,
+                        "covered": 72,
                         "missed": 0
                     }
                 },
@@ -5421,7 +5441,7 @@
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 47,
+                        "covered": 45,
                         "missed": 9
                     }
                 },
@@ -5557,12 +5577,12 @@
                 },
                 "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java": {
                     "LINE": {
-                        "covered": 187,
+                        "covered": 186,
                         "missed": 1079
                     },
                     "BRANCH": {
-                        "covered": 109,
-                        "missed": 669
+                        "covered": 100,
+                        "missed": 668
                     }
                 },
                 "ghidradwarfforge/nativeapi/LibDwarfProducer.java": {
@@ -5621,7 +5641,7 @@
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 100,
+                        "covered": 96,
                         "missed": 4
                     }
                 },
@@ -5721,18 +5741,18 @@
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 42,
+                        "covered": 40,
                         "missed": 0
                     }
                 },
                 "ghidradwarfforge/types/ClassScopeModel.java": {
                     "LINE": {
-                        "covered": 133,
+                        "covered": 134,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 145,
-                        "missed": 1
+                        "covered": 142,
+                        "missed": 2
                     }
                 },
                 "ghidradwarfforge/types/ClassScopeNames.java": {
@@ -5751,7 +5771,7 @@
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 236,
+                        "covered": 228,
                         "missed": 0
                     }
                 },
@@ -5771,7 +5791,7 @@
                         "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 216,
+                        "covered": 214,
                         "missed": 67
                     }
                 },
@@ -5791,7 +5811,7 @@
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 86,
+                        "covered": 78,
                         "missed": 0
                     }
                 },
@@ -5917,12 +5937,12 @@
                 },
                 "ghidradwarfforge/unwind/OriginalFrameRanges.java": {
                     "LINE": {
-                        "covered": 163,
-                        "missed": 2
+                        "covered": 159,
+                        "missed": 3
                     },
                     "BRANCH": {
-                        "covered": 201,
-                        "missed": 5
+                        "covered": 186,
+                        "missed": 6
                     }
                 },
                 "ghidradwarfforge/unwind/UnwindFrameRows.java": {
@@ -5946,18 +5966,18 @@
                     }
                 }
             },
-            "productionClasses": 909,
-            "xmlSha256": "fb9bb13b5539033538a09b34e3610a1ca413098857b52d6c5469dab8da34ae68"
+            "productionClasses": 910,
+            "xmlSha256": "3bcf057422a1e725e734d2083ba2dda5cef50227689674586129df1329bbf74e"
         },
         "headless": {
             "counters": {
                 "LINE": {
-                    "covered": 18419,
-                    "missed": 11697
+                    "covered": 18429,
+                    "missed": 11689
                 },
                 "BRANCH": {
-                    "covered": 12060,
-                    "missed": 14087
+                    "covered": 12008,
+                    "missed": 14009
                 }
             },
             "sources": {
@@ -5967,8 +5987,8 @@
                         "missed": 6
                     },
                     "BRANCH": {
-                        "covered": 54,
-                        "missed": 14
+                        "covered": 55,
+                        "missed": 15
                     }
                 },
                 "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java": {
@@ -6013,12 +6033,12 @@
                 },
                 "ghidradwarfforge/dwarf/DwarfLocationExpression.java": {
                     "LINE": {
-                        "covered": 46,
-                        "missed": 26
+                        "covered": 44,
+                        "missed": 25
                     },
                     "BRANCH": {
-                        "covered": 31,
-                        "missed": 27
+                        "covered": 30,
+                        "missed": 26
                     }
                 },
                 "ghidradwarfforge/dwarf/DwarfAddressRanges.java": {
@@ -6187,8 +6207,8 @@
                         "missed": 107
                     },
                     "BRANCH": {
-                        "covered": 100,
-                        "missed": 123
+                        "covered": 99,
+                        "missed": 122
                     }
                 },
                 "ghidradwarfforge/output/AttachmentTransaction.java": {
@@ -6214,7 +6234,7 @@
                 "ghidradwarfforge/output/CoverageComparison.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 114
+                        "missed": 118
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -6243,12 +6263,12 @@
                 },
                 "ghidradwarfforge/output/CoverageReportJson.java": {
                     "LINE": {
-                        "covered": 301,
+                        "covered": 300,
                         "missed": 28
                     },
                     "BRANCH": {
-                        "covered": 76,
-                        "missed": 28
+                        "covered": 75,
+                        "missed": 27
                     }
                 },
                 "ghidradwarfforge/output/CoveragePresentation.java": {
@@ -6273,12 +6293,12 @@
                 },
                 "ghidradwarfforge/output/CoverageReportClaims.java": {
                     "LINE": {
-                        "covered": 447,
+                        "covered": 449,
                         "missed": 17
                     },
                     "BRANCH": {
                         "covered": 264,
-                        "missed": 128
+                        "missed": 126
                     }
                 },
                 "ghidradwarfforge/output/AttachmentPathArgument.java": {
@@ -6547,8 +6567,8 @@
                         "missed": 12
                     },
                     "BRANCH": {
-                        "covered": 84,
-                        "missed": 43
+                        "covered": 83,
+                        "missed": 42
                     }
                 },
                 "ghidradwarfforge/output/DebuglinkBasename.java": {
@@ -6667,8 +6687,8 @@
                         "missed": 179
                     },
                     "BRANCH": {
-                        "covered": 68,
-                        "missed": 68
+                        "covered": 67,
+                        "missed": 67
                     }
                 },
                 "ghidradwarfforge/output/WindowsAttachmentPrivilege.java": {
@@ -6694,11 +6714,11 @@
                 "ghidradwarfforge/output/CoverageReportTool.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 95
+                        "missed": 94
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 94
+                        "missed": 92
                     }
                 },
                 "ghidradwarfforge/output/AttachmentValidator.java": {
@@ -6863,7 +6883,7 @@
                 },
                 "ghidradwarfforge/GhidraInstructionEvidence.java": {
                     "LINE": {
-                        "covered": 56,
+                        "covered": 57,
                         "missed": 14
                     },
                     "BRANCH": {
@@ -6873,12 +6893,12 @@
                 },
                 "ghidradwarfforge/GhidraFunctionAliases.java": {
                     "LINE": {
-                        "covered": 100,
+                        "covered": 101,
                         "missed": 10
                     },
                     "BRANCH": {
-                        "covered": 55,
-                        "missed": 31
+                        "covered": 56,
+                        "missed": 32
                     }
                 },
                 "ghidradwarfforge/GhidraListingAnnotationSource.java": {
@@ -6903,8 +6923,8 @@
                 },
                 "ghidradwarfforge/GhidraSyntheticSource.java": {
                     "LINE": {
-                        "covered": 129,
-                        "missed": 27
+                        "covered": 125,
+                        "missed": 24
                     },
                     "BRANCH": {
                         "covered": 78,
@@ -6923,7 +6943,7 @@
                 },
                 "ghidradwarfforge/GhidraVtableBindings.java": {
                     "LINE": {
-                        "covered": 221,
+                        "covered": 222,
                         "missed": 21
                     },
                     "BRANCH": {
@@ -6933,12 +6953,12 @@
                 },
                 "ghidradwarfforge/GhidraTypeGraph.java": {
                     "LINE": {
-                        "covered": 597,
-                        "missed": 66
+                        "covered": 594,
+                        "missed": 61
                     },
                     "BRANCH": {
-                        "covered": 398,
-                        "missed": 151
+                        "covered": 397,
+                        "missed": 150
                     }
                 },
                 "ghidradwarfforge/IntraInstructionFlow.java": {
@@ -7043,7 +7063,7 @@
                 },
                 "ghidradwarfforge/GhidraCallParameters.java": {
                     "LINE": {
-                        "covered": 136,
+                        "covered": 137,
                         "missed": 6
                     },
                     "BRANCH": {
@@ -7057,8 +7077,18 @@
                         "missed": 356
                     },
                     "BRANCH": {
-                        "covered": 496,
-                        "missed": 613
+                        "covered": 494,
+                        "missed": 611
+                    }
+                },
+                "ghidradwarfforge/UnsignedAddress.java": {
+                    "LINE": {
+                        "covered": 28,
+                        "missed": 6
+                    },
+                    "BRANCH": {
+                        "covered": 34,
+                        "missed": 22
                     }
                 },
                 "ghidradwarfforge/GhidraLexicalScopes.java": {
@@ -7183,7 +7213,7 @@
                 },
                 "ghidradwarfforge/AddressNormalizer.java": {
                     "LINE": {
-                        "covered": 2,
+                        "covered": 3,
                         "missed": 0
                     },
                     "BRANCH": {
@@ -7203,7 +7233,7 @@
                 },
                 "ghidradwarfforge/StackValueFlow.java": {
                     "LINE": {
-                        "covered": 448,
+                        "covered": 449,
                         "missed": 94
                     },
                     "BRANCH": {
@@ -7223,12 +7253,12 @@
                 },
                 "ghidradwarfforge/GhidraFunctionSymbols.java": {
                     "LINE": {
-                        "covered": 93,
-                        "missed": 35
+                        "covered": 96,
+                        "missed": 38
                     },
                     "BRANCH": {
-                        "covered": 43,
-                        "missed": 21
+                        "covered": 44,
+                        "missed": 22
                     }
                 },
                 "ghidradwarfforge/RegisterDefinitionFlow.java": {
@@ -7317,8 +7347,8 @@
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 28,
-                        "missed": 6
+                        "covered": 27,
+                        "missed": 5
                     }
                 },
                 "ghidradwarfforge/elf/DebuglinkCandidateContent.java": {
@@ -7387,18 +7417,18 @@
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 7,
-                        "missed": 7
+                        "covered": 6,
+                        "missed": 6
                     }
                 },
                 "ghidradwarfforge/elf/SectionlessUnwind.java": {
                     "LINE": {
-                        "covered": 142,
-                        "missed": 26
+                        "covered": 137,
+                        "missed": 25
                     },
                     "BRANCH": {
-                        "covered": 80,
-                        "missed": 73
+                        "covered": 73,
+                        "missed": 74
                     }
                 },
                 "ghidradwarfforge/elf/DebugSectionCompression.java": {
@@ -7418,7 +7448,7 @@
                     },
                     "BRANCH": {
                         "covered": 164,
-                        "missed": 156
+                        "missed": 152
                     }
                 },
                 "ghidradwarfforge/elf/MipsAggregateCallPolicy.java": {
@@ -7443,12 +7473,12 @@
                 },
                 "ghidradwarfforge/elf/FunctionAliasSymbols.java": {
                     "LINE": {
-                        "covered": 162,
+                        "covered": 159,
                         "missed": 22
                     },
                     "BRANCH": {
-                        "covered": 109,
-                        "missed": 53
+                        "covered": 102,
+                        "missed": 50
                     }
                 },
                 "ghidradwarfforge/elf/ElfLocalMappingSymbol.java": {
@@ -7463,11 +7493,11 @@
                 },
                 "ghidradwarfforge/elf/MatchedElfSidecarWriter.java": {
                     "LINE": {
-                        "covered": 464,
-                        "missed": 119
+                        "covered": 462,
+                        "missed": 121
                     },
                     "BRANCH": {
-                        "covered": 293,
+                        "covered": 291,
                         "missed": 183
                     }
                 },
@@ -7483,18 +7513,18 @@
                 },
                 "ghidradwarfforge/elf/ElfLocalObjectSymbol.java": {
                     "LINE": {
-                        "covered": 4,
+                        "covered": 5,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 7,
-                        "missed": 7
+                        "covered": 6,
+                        "missed": 6
                     }
                 },
                 "ghidradwarfforge/elf/ElfLoadAllocations.java": {
                     "LINE": {
-                        "covered": 20,
-                        "missed": 5
+                        "covered": 19,
+                        "missed": 4
                     },
                     "BRANCH": {
                         "covered": 11,
@@ -7523,12 +7553,12 @@
                 },
                 "ghidradwarfforge/elf/ElfCodeBytes.java": {
                     "LINE": {
-                        "covered": 86,
+                        "covered": 85,
                         "missed": 9
                     },
                     "BRANCH": {
-                        "covered": 56,
-                        "missed": 30
+                        "covered": 55,
+                        "missed": 29
                     }
                 },
                 "ghidradwarfforge/elf/SyntheticSourceSidecar.java": {
@@ -7583,32 +7613,32 @@
                 },
                 "ghidradwarfforge/elf/VtableSymbols.java": {
                     "LINE": {
-                        "covered": 87,
+                        "covered": 83,
                         "missed": 9
                     },
                     "BRANCH": {
-                        "covered": 71,
-                        "missed": 29
+                        "covered": 62,
+                        "missed": 24
                     }
                 },
                 "ghidradwarfforge/elf/ElfRelocatedPointers.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 64
+                        "missed": 59
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 80
+                        "missed": 64
                     }
                 },
                 "ghidradwarfforge/elf/ElfRelocationEffects.java": {
                     "LINE": {
-                        "covered": 153,
+                        "covered": 156,
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 130,
-                        "missed": 74
+                        "covered": 129,
+                        "missed": 73
                     }
                 },
                 "ghidradwarfforge/elf/Arm32FunctionAliasSymbols.java": {
@@ -7633,12 +7663,12 @@
                 },
                 "ghidradwarfforge/elf/CallOriginSymbols.java": {
                     "LINE": {
-                        "covered": 75,
+                        "covered": 72,
                         "missed": 12
                     },
                     "BRANCH": {
-                        "covered": 60,
-                        "missed": 22
+                        "covered": 51,
+                        "missed": 17
                     }
                 },
                 "ghidradwarfforge/elf/ElfFunctionModeCue.java": {
@@ -7673,22 +7703,22 @@
                 },
                 "ghidradwarfforge/elf/SectionlessDynamicSymbols.java": {
                     "LINE": {
-                        "covered": 153,
-                        "missed": 143
+                        "covered": 151,
+                        "missed": 141
                     },
                     "BRANCH": {
-                        "covered": 105,
-                        "missed": 253
+                        "covered": 102,
+                        "missed": 244
                     }
                 },
                 "ghidradwarfforge/elf/ElfImage.java": {
                     "LINE": {
-                        "covered": 232,
-                        "missed": 55
+                        "covered": 231,
+                        "missed": 52
                     },
                     "BRANCH": {
-                        "covered": 141,
-                        "missed": 83
+                        "covered": 137,
+                        "missed": 79
                     }
                 },
                 "ghidradwarfforge/elf/CortexM3Profile.java": {
@@ -7737,8 +7767,8 @@
                         "missed": 7
                     },
                     "BRANCH": {
-                        "covered": 28,
-                        "missed": 22
+                        "covered": 25,
+                        "missed": 19
                     }
                 },
                 "ghidradwarfforge/elf/InheritedFrameBytes.java": {
@@ -7753,12 +7783,12 @@
                 },
                 "ghidradwarfforge/elf/ElfRuntimeRelocations.java": {
                     "LINE": {
-                        "covered": 145,
-                        "missed": 21
+                        "covered": 148,
+                        "missed": 22
                     },
                     "BRANCH": {
-                        "covered": 121,
-                        "missed": 109
+                        "covered": 120,
+                        "missed": 98
                     }
                 },
                 "ghidradwarfforge/elf/OriginalFrameSources.java": {
@@ -7804,11 +7834,11 @@
                 "ghidradwarfforge/locations/VariableStorageModel.java": {
                     "LINE": {
                         "covered": 77,
-                        "missed": 26
+                        "missed": 23
                     },
                     "BRANCH": {
-                        "covered": 40,
-                        "missed": 38
+                        "covered": 38,
+                        "missed": 34
                     }
                 },
                 "ghidradwarfforge/locations/TargetRegisterMap.java": {
@@ -8017,8 +8047,8 @@
                         "missed": 7
                     },
                     "BRANCH": {
-                        "covered": 41,
-                        "missed": 15
+                        "covered": 40,
+                        "missed": 14
                     }
                 },
                 "ghidradwarfforge/coverage/VariableCoverageTotals.java": {
@@ -8154,11 +8184,11 @@
                 "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java": {
                     "LINE": {
                         "covered": 1172,
-                        "missed": 94
+                        "missed": 93
                     },
                     "BRANCH": {
-                        "covered": 608,
-                        "missed": 170
+                        "covered": 602,
+                        "missed": 166
                     }
                 },
                 "ghidradwarfforge/nativeapi/LibDwarfProducer.java": {
@@ -8217,8 +8247,8 @@
                         "missed": 18
                     },
                     "BRANCH": {
-                        "covered": 74,
-                        "missed": 30
+                        "covered": 72,
+                        "missed": 28
                     }
                 },
                 "ghidradwarfforge/source/AnnotationText.java": {
@@ -8317,18 +8347,18 @@
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 21,
-                        "missed": 21
+                        "covered": 20,
+                        "missed": 20
                     }
                 },
                 "ghidradwarfforge/types/ClassScopeModel.java": {
                     "LINE": {
-                        "covered": 123,
+                        "covered": 124,
                         "missed": 11
                     },
                     "BRANCH": {
-                        "covered": 92,
-                        "missed": 54
+                        "covered": 91,
+                        "missed": 53
                     }
                 },
                 "ghidradwarfforge/types/ClassScopeNames.java": {
@@ -8347,8 +8377,8 @@
                         "missed": 47
                     },
                     "BRANCH": {
-                        "covered": 148,
-                        "missed": 88
+                        "covered": 144,
+                        "missed": 84
                     }
                 },
                 "ghidradwarfforge/types/DebuggerCallRestrictions.java": {
@@ -8367,8 +8397,8 @@
                         "missed": 17
                     },
                     "BRANCH": {
-                        "covered": 171,
-                        "missed": 112
+                        "covered": 170,
+                        "missed": 111
                     }
                 },
                 "ghidradwarfforge/calls/CallValue.java": {
@@ -8387,8 +8417,8 @@
                         "missed": 9
                     },
                     "BRANCH": {
-                        "covered": 54,
-                        "missed": 32
+                        "covered": 49,
+                        "missed": 29
                     }
                 },
                 "ghidradwarfforge/calls/GhidraCallArgumentFlow.java": {
@@ -8513,12 +8543,12 @@
                 },
                 "ghidradwarfforge/unwind/OriginalFrameRanges.java": {
                     "LINE": {
-                        "covered": 137,
-                        "missed": 28
+                        "covered": 132,
+                        "missed": 30
                     },
                     "BRANCH": {
-                        "covered": 84,
-                        "missed": 122
+                        "covered": 76,
+                        "missed": 116
                     }
                 },
                 "ghidradwarfforge/unwind/UnwindFrameRows.java": {
@@ -8542,18 +8572,18 @@
                     }
                 }
             },
-            "productionClasses": 909,
-            "xmlSha256": "cf530be076ce5f098de0e83da2ac41f322fe885aed21e5001833eb9ad9fd2a71"
+            "productionClasses": 910,
+            "xmlSha256": "c09c9b043c3fc4f287922497ba55a812dc1fa4bc2e31fa9d2525e308099608d1"
         },
         "native-java": {
             "counters": {
                 "LINE": {
-                    "covered": 17523,
-                    "missed": 12593
+                    "covered": 17539,
+                    "missed": 12579
                 },
                 "BRANCH": {
-                    "covered": 9679,
-                    "missed": 16468
+                    "covered": 9645,
+                    "missed": 16372
                 }
             },
             "sources": {
@@ -8563,8 +8593,8 @@
                         "missed": 15
                     },
                     "BRANCH": {
-                        "covered": 45,
-                        "missed": 23
+                        "covered": 46,
+                        "missed": 24
                     }
                 },
                 "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java": {
@@ -8609,12 +8639,12 @@
                 },
                 "ghidradwarfforge/dwarf/DwarfLocationExpression.java": {
                     "LINE": {
-                        "covered": 32,
-                        "missed": 40
+                        "covered": 30,
+                        "missed": 39
                     },
                     "BRANCH": {
-                        "covered": 21,
-                        "missed": 37
+                        "covered": 20,
+                        "missed": 36
                     }
                 },
                 "ghidradwarfforge/dwarf/DwarfAddressRanges.java": {
@@ -8783,8 +8813,8 @@
                         "missed": 103
                     },
                     "BRANCH": {
-                        "covered": 104,
-                        "missed": 119
+                        "covered": 103,
+                        "missed": 118
                     }
                 },
                 "ghidradwarfforge/output/AttachmentTransaction.java": {
@@ -8809,8 +8839,8 @@
                 },
                 "ghidradwarfforge/output/CoverageComparison.java": {
                     "LINE": {
-                        "covered": 105,
-                        "missed": 9
+                        "covered": 107,
+                        "missed": 11
                     },
                     "BRANCH": {
                         "covered": 54,
@@ -8839,12 +8869,12 @@
                 },
                 "ghidradwarfforge/output/CoverageReportJson.java": {
                     "LINE": {
-                        "covered": 297,
+                        "covered": 296,
                         "missed": 32
                     },
                     "BRANCH": {
-                        "covered": 73,
-                        "missed": 31
+                        "covered": 72,
+                        "missed": 30
                     }
                 },
                 "ghidradwarfforge/output/CoveragePresentation.java": {
@@ -8869,12 +8899,12 @@
                 },
                 "ghidradwarfforge/output/CoverageReportClaims.java": {
                     "LINE": {
-                        "covered": 444,
+                        "covered": 446,
                         "missed": 20
                     },
                     "BRANCH": {
-                        "covered": 252,
-                        "missed": 140
+                        "covered": 251,
+                        "missed": 139
                     }
                 },
                 "ghidradwarfforge/output/AttachmentPathArgument.java": {
@@ -9143,8 +9173,8 @@
                         "missed": 12
                     },
                     "BRANCH": {
-                        "covered": 83,
-                        "missed": 44
+                        "covered": 82,
+                        "missed": 43
                     }
                 },
                 "ghidradwarfforge/output/DebuglinkBasename.java": {
@@ -9263,8 +9293,8 @@
                         "missed": 179
                     },
                     "BRANCH": {
-                        "covered": 63,
-                        "missed": 73
+                        "covered": 62,
+                        "missed": 72
                     }
                 },
                 "ghidradwarfforge/output/WindowsAttachmentPrivilege.java": {
@@ -9290,11 +9320,11 @@
                 "ghidradwarfforge/output/CoverageReportTool.java": {
                     "LINE": {
                         "covered": 11,
-                        "missed": 84
+                        "missed": 83
                     },
                     "BRANCH": {
                         "covered": 9,
-                        "missed": 85
+                        "missed": 83
                     }
                 },
                 "ghidradwarfforge/output/AttachmentValidator.java": {
@@ -9459,7 +9489,7 @@
                 },
                 "ghidradwarfforge/GhidraInstructionEvidence.java": {
                     "LINE": {
-                        "covered": 56,
+                        "covered": 57,
                         "missed": 14
                     },
                     "BRANCH": {
@@ -9470,11 +9500,11 @@
                 "ghidradwarfforge/GhidraFunctionAliases.java": {
                     "LINE": {
                         "covered": 36,
-                        "missed": 74
+                        "missed": 75
                     },
                     "BRANCH": {
                         "covered": 18,
-                        "missed": 68
+                        "missed": 70
                     }
                 },
                 "ghidradwarfforge/GhidraListingAnnotationSource.java": {
@@ -9499,8 +9529,8 @@
                 },
                 "ghidradwarfforge/GhidraSyntheticSource.java": {
                     "LINE": {
-                        "covered": 114,
-                        "missed": 42
+                        "covered": 110,
+                        "missed": 39
                     },
                     "BRANCH": {
                         "covered": 71,
@@ -9520,7 +9550,7 @@
                 "ghidradwarfforge/GhidraVtableBindings.java": {
                     "LINE": {
                         "covered": 2,
-                        "missed": 240
+                        "missed": 241
                     },
                     "BRANCH": {
                         "covered": 1,
@@ -9529,12 +9559,12 @@
                 },
                 "ghidradwarfforge/GhidraTypeGraph.java": {
                     "LINE": {
-                        "covered": 343,
-                        "missed": 320
+                        "covered": 340,
+                        "missed": 315
                     },
                     "BRANCH": {
-                        "covered": 197,
-                        "missed": 352
+                        "covered": 196,
+                        "missed": 351
                     }
                 },
                 "ghidradwarfforge/IntraInstructionFlow.java": {
@@ -9640,7 +9670,7 @@
                 "ghidradwarfforge/GhidraCallParameters.java": {
                     "LINE": {
                         "covered": 60,
-                        "missed": 82
+                        "missed": 83
                     },
                     "BRANCH": {
                         "covered": 26,
@@ -9653,8 +9683,18 @@
                         "missed": 803
                     },
                     "BRANCH": {
-                        "covered": 42,
-                        "missed": 1067
+                        "covered": 40,
+                        "missed": 1065
+                    }
+                },
+                "ghidradwarfforge/UnsignedAddress.java": {
+                    "LINE": {
+                        "covered": 28,
+                        "missed": 6
+                    },
+                    "BRANCH": {
+                        "covered": 33,
+                        "missed": 23
                     }
                 },
                 "ghidradwarfforge/GhidraLexicalScopes.java": {
@@ -9779,7 +9819,7 @@
                 },
                 "ghidradwarfforge/AddressNormalizer.java": {
                     "LINE": {
-                        "covered": 2,
+                        "covered": 3,
                         "missed": 0
                     },
                     "BRANCH": {
@@ -9800,7 +9840,7 @@
                 "ghidradwarfforge/StackValueFlow.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 542
+                        "missed": 543
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -9819,12 +9859,12 @@
                 },
                 "ghidradwarfforge/GhidraFunctionSymbols.java": {
                     "LINE": {
-                        "covered": 89,
-                        "missed": 39
+                        "covered": 92,
+                        "missed": 42
                     },
                     "BRANCH": {
-                        "covered": 36,
-                        "missed": 28
+                        "covered": 37,
+                        "missed": 29
                     }
                 },
                 "ghidradwarfforge/RegisterDefinitionFlow.java": {
@@ -9913,7 +9953,7 @@
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 25,
+                        "covered": 23,
                         "missed": 9
                     }
                 },
@@ -9983,18 +10023,18 @@
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 7,
-                        "missed": 7
+                        "covered": 6,
+                        "missed": 6
                     }
                 },
                 "ghidradwarfforge/elf/SectionlessUnwind.java": {
                     "LINE": {
-                        "covered": 148,
-                        "missed": 20
+                        "covered": 143,
+                        "missed": 19
                     },
                     "BRANCH": {
-                        "covered": 84,
-                        "missed": 69
+                        "covered": 77,
+                        "missed": 70
                     }
                 },
                 "ghidradwarfforge/elf/DebugSectionCompression.java": {
@@ -10013,8 +10053,8 @@
                         "missed": 90
                     },
                     "BRANCH": {
-                        "covered": 210,
-                        "missed": 110
+                        "covered": 209,
+                        "missed": 107
                     }
                 },
                 "ghidradwarfforge/elf/MipsAggregateCallPolicy.java": {
@@ -10040,11 +10080,11 @@
                 "ghidradwarfforge/elf/FunctionAliasSymbols.java": {
                     "LINE": {
                         "covered": 20,
-                        "missed": 164
+                        "missed": 161
                     },
                     "BRANCH": {
                         "covered": 8,
-                        "missed": 154
+                        "missed": 144
                     }
                 },
                 "ghidradwarfforge/elf/ElfLocalMappingSymbol.java": {
@@ -10059,11 +10099,11 @@
                 },
                 "ghidradwarfforge/elf/MatchedElfSidecarWriter.java": {
                     "LINE": {
-                        "covered": 392,
-                        "missed": 191
+                        "covered": 390,
+                        "missed": 193
                     },
                     "BRANCH": {
-                        "covered": 205,
+                        "covered": 203,
                         "missed": 271
                     }
                 },
@@ -10079,18 +10119,18 @@
                 },
                 "ghidradwarfforge/elf/ElfLocalObjectSymbol.java": {
                     "LINE": {
-                        "covered": 4,
+                        "covered": 5,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 7,
-                        "missed": 7
+                        "covered": 6,
+                        "missed": 6
                     }
                 },
                 "ghidradwarfforge/elf/ElfLoadAllocations.java": {
                     "LINE": {
                         "covered": 22,
-                        "missed": 3
+                        "missed": 1
                     },
                     "BRANCH": {
                         "covered": 15,
@@ -10119,12 +10159,12 @@
                 },
                 "ghidradwarfforge/elf/ElfCodeBytes.java": {
                     "LINE": {
-                        "covered": 64,
+                        "covered": 63,
                         "missed": 31
                     },
                     "BRANCH": {
                         "covered": 34,
-                        "missed": 52
+                        "missed": 50
                     }
                 },
                 "ghidradwarfforge/elf/SyntheticSourceSidecar.java": {
@@ -10180,31 +10220,31 @@
                 "ghidradwarfforge/elf/VtableSymbols.java": {
                     "LINE": {
                         "covered": 5,
-                        "missed": 91
+                        "missed": 87
                     },
                     "BRANCH": {
                         "covered": 4,
-                        "missed": 96
+                        "missed": 82
                     }
                 },
                 "ghidradwarfforge/elf/ElfRelocatedPointers.java": {
                     "LINE": {
                         "covered": 19,
-                        "missed": 45
+                        "missed": 40
                     },
                     "BRANCH": {
                         "covered": 5,
-                        "missed": 75
+                        "missed": 59
                     }
                 },
                 "ghidradwarfforge/elf/ElfRelocationEffects.java": {
                     "LINE": {
-                        "covered": 136,
+                        "covered": 139,
                         "missed": 21
                     },
                     "BRANCH": {
-                        "covered": 112,
-                        "missed": 92
+                        "covered": 111,
+                        "missed": 91
                     }
                 },
                 "ghidradwarfforge/elf/Arm32FunctionAliasSymbols.java": {
@@ -10229,12 +10269,12 @@
                 },
                 "ghidradwarfforge/elf/CallOriginSymbols.java": {
                     "LINE": {
-                        "covered": 75,
+                        "covered": 72,
                         "missed": 12
                     },
                     "BRANCH": {
-                        "covered": 58,
-                        "missed": 24
+                        "covered": 49,
+                        "missed": 19
                     }
                 },
                 "ghidradwarfforge/elf/ElfFunctionModeCue.java": {
@@ -10269,22 +10309,22 @@
                 },
                 "ghidradwarfforge/elf/SectionlessDynamicSymbols.java": {
                     "LINE": {
-                        "covered": 135,
-                        "missed": 161
+                        "covered": 133,
+                        "missed": 159
                     },
                     "BRANCH": {
-                        "covered": 94,
-                        "missed": 264
+                        "covered": 91,
+                        "missed": 255
                     }
                 },
                 "ghidradwarfforge/elf/ElfImage.java": {
                     "LINE": {
-                        "covered": 236,
-                        "missed": 51
+                        "covered": 235,
+                        "missed": 48
                     },
                     "BRANCH": {
-                        "covered": 145,
-                        "missed": 79
+                        "covered": 142,
+                        "missed": 74
                     }
                 },
                 "ghidradwarfforge/elf/CortexM3Profile.java": {
@@ -10334,7 +10374,7 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 50
+                        "missed": 44
                     }
                 },
                 "ghidradwarfforge/elf/InheritedFrameBytes.java": {
@@ -10349,12 +10389,12 @@
                 },
                 "ghidradwarfforge/elf/ElfRuntimeRelocations.java": {
                     "LINE": {
-                        "covered": 145,
-                        "missed": 21
+                        "covered": 148,
+                        "missed": 22
                     },
                     "BRANCH": {
-                        "covered": 124,
-                        "missed": 106
+                        "covered": 123,
+                        "missed": 95
                     }
                 },
                 "ghidradwarfforge/elf/OriginalFrameSources.java": {
@@ -10399,12 +10439,12 @@
                 },
                 "ghidradwarfforge/locations/VariableStorageModel.java": {
                     "LINE": {
-                        "covered": 67,
-                        "missed": 36
+                        "covered": 65,
+                        "missed": 35
                     },
                     "BRANCH": {
-                        "covered": 30,
-                        "missed": 48
+                        "covered": 27,
+                        "missed": 45
                     }
                 },
                 "ghidradwarfforge/locations/TargetRegisterMap.java": {
@@ -10613,8 +10653,8 @@
                         "missed": 7
                     },
                     "BRANCH": {
-                        "covered": 39,
-                        "missed": 17
+                        "covered": 38,
+                        "missed": 16
                     }
                 },
                 "ghidradwarfforge/coverage/VariableCoverageTotals.java": {
@@ -10750,11 +10790,11 @@
                 "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java": {
                     "LINE": {
                         "covered": 1142,
-                        "missed": 124
+                        "missed": 123
                     },
                     "BRANCH": {
-                        "covered": 637,
-                        "missed": 141
+                        "covered": 632,
+                        "missed": 136
                     }
                 },
                 "ghidradwarfforge/nativeapi/LibDwarfProducer.java": {
@@ -10813,8 +10853,8 @@
                         "missed": 22
                     },
                     "BRANCH": {
-                        "covered": 65,
-                        "missed": 39
+                        "covered": 63,
+                        "missed": 37
                     }
                 },
                 "ghidradwarfforge/source/AnnotationText.java": {
@@ -10914,17 +10954,17 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 42
+                        "missed": 40
                     }
                 },
                 "ghidradwarfforge/types/ClassScopeModel.java": {
                     "LINE": {
-                        "covered": 119,
+                        "covered": 120,
                         "missed": 15
                     },
                     "BRANCH": {
-                        "covered": 82,
-                        "missed": 64
+                        "covered": 81,
+                        "missed": 63
                     }
                 },
                 "ghidradwarfforge/types/ClassScopeNames.java": {
@@ -10943,8 +10983,8 @@
                         "missed": 43
                     },
                     "BRANCH": {
-                        "covered": 134,
-                        "missed": 102
+                        "covered": 130,
+                        "missed": 98
                     }
                 },
                 "ghidradwarfforge/types/DebuggerCallRestrictions.java": {
@@ -10964,7 +11004,7 @@
                     },
                     "BRANCH": {
                         "covered": 57,
-                        "missed": 226
+                        "missed": 224
                     }
                 },
                 "ghidradwarfforge/calls/CallValue.java": {
@@ -10983,8 +11023,8 @@
                         "missed": 19
                     },
                     "BRANCH": {
-                        "covered": 35,
-                        "missed": 51
+                        "covered": 30,
+                        "missed": 48
                     }
                 },
                 "ghidradwarfforge/calls/GhidraCallArgumentFlow.java": {
@@ -11109,12 +11149,12 @@
                 },
                 "ghidradwarfforge/unwind/OriginalFrameRanges.java": {
                     "LINE": {
-                        "covered": 107,
+                        "covered": 104,
                         "missed": 58
                     },
                     "BRANCH": {
-                        "covered": 69,
-                        "missed": 137
+                        "covered": 61,
+                        "missed": 131
                     }
                 },
                 "ghidradwarfforge/unwind/UnwindFrameRows.java": {
@@ -11138,18 +11178,18 @@
                     }
                 }
             },
-            "productionClasses": 909,
-            "xmlSha256": "057206aca91d6d56cd3ffa5ab9676834bbed6b0ef6ca7f41c21328b29f055833"
+            "productionClasses": 910,
+            "xmlSha256": "8fbcd4d87038d9cae2a9c7e8e27b8562a9088b38842c1bd59bc6fa645605b456"
         },
         "windows": {
             "counters": {
                 "LINE": {
-                    "covered": 5889,
-                    "missed": 24227
+                    "covered": 5897,
+                    "missed": 24221
                 },
                 "BRANCH": {
-                    "covered": 3096,
-                    "missed": 23051
+                    "covered": 3091,
+                    "missed": 22926
                 }
             },
             "sources": {
@@ -11160,7 +11200,7 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 68
+                        "missed": 70
                     }
                 },
                 "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java": {
@@ -11206,11 +11246,11 @@
                 "ghidradwarfforge/dwarf/DwarfLocationExpression.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 72
+                        "missed": 69
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 58
+                        "missed": 56
                     }
                 },
                 "ghidradwarfforge/dwarf/DwarfAddressRanges.java": {
@@ -11379,8 +11419,8 @@
                         "missed": 115
                     },
                     "BRANCH": {
-                        "covered": 78,
-                        "missed": 145
+                        "covered": 77,
+                        "missed": 144
                     }
                 },
                 "ghidradwarfforge/output/AttachmentTransaction.java": {
@@ -11406,7 +11446,7 @@
                 "ghidradwarfforge/output/CoverageComparison.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 114
+                        "missed": 118
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -11436,11 +11476,11 @@
                 "ghidradwarfforge/output/CoverageReportJson.java": {
                     "LINE": {
                         "covered": 4,
-                        "missed": 325
+                        "missed": 324
                     },
                     "BRANCH": {
                         "covered": 4,
-                        "missed": 100
+                        "missed": 98
                     }
                 },
                 "ghidradwarfforge/output/CoveragePresentation.java": {
@@ -11465,12 +11505,12 @@
                 },
                 "ghidradwarfforge/output/CoverageReportClaims.java": {
                     "LINE": {
-                        "covered": 442,
+                        "covered": 444,
                         "missed": 22
                     },
                     "BRANCH": {
-                        "covered": 250,
-                        "missed": 142
+                        "covered": 249,
+                        "missed": 141
                     }
                 },
                 "ghidradwarfforge/output/AttachmentPathArgument.java": {
@@ -11740,7 +11780,7 @@
                     },
                     "BRANCH": {
                         "covered": 1,
-                        "missed": 126
+                        "missed": 124
                     }
                 },
                 "ghidradwarfforge/output/DebuglinkBasename.java": {
@@ -11860,7 +11900,7 @@
                     },
                     "BRANCH": {
                         "covered": 21,
-                        "missed": 115
+                        "missed": 113
                     }
                 },
                 "ghidradwarfforge/output/WindowsAttachmentPrivilege.java": {
@@ -11886,11 +11926,11 @@
                 "ghidradwarfforge/output/CoverageReportTool.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 95
+                        "missed": 94
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 94
+                        "missed": 92
                     }
                 },
                 "ghidradwarfforge/output/AttachmentValidator.java": {
@@ -12056,7 +12096,7 @@
                 "ghidradwarfforge/GhidraInstructionEvidence.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 70
+                        "missed": 71
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -12066,11 +12106,11 @@
                 "ghidradwarfforge/GhidraFunctionAliases.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 110
+                        "missed": 111
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 86
+                        "missed": 88
                     }
                 },
                 "ghidradwarfforge/GhidraListingAnnotationSource.java": {
@@ -12096,7 +12136,7 @@
                 "ghidradwarfforge/GhidraSyntheticSource.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 156
+                        "missed": 149
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -12116,7 +12156,7 @@
                 "ghidradwarfforge/GhidraVtableBindings.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 242
+                        "missed": 243
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -12126,11 +12166,11 @@
                 "ghidradwarfforge/GhidraTypeGraph.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 663
+                        "missed": 655
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 549
+                        "missed": 547
                     }
                 },
                 "ghidradwarfforge/IntraInstructionFlow.java": {
@@ -12236,7 +12276,7 @@
                 "ghidradwarfforge/GhidraCallParameters.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 142
+                        "missed": 143
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -12250,7 +12290,17 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 1109
+                        "missed": 1105
+                    }
+                },
+                "ghidradwarfforge/UnsignedAddress.java": {
+                    "LINE": {
+                        "covered": 10,
+                        "missed": 24
+                    },
+                    "BRANCH": {
+                        "covered": 7,
+                        "missed": 49
                     }
                 },
                 "ghidradwarfforge/GhidraLexicalScopes.java": {
@@ -12376,7 +12426,7 @@
                 "ghidradwarfforge/AddressNormalizer.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 2
+                        "missed": 3
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -12396,7 +12446,7 @@
                 "ghidradwarfforge/StackValueFlow.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 542
+                        "missed": 543
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -12416,11 +12466,11 @@
                 "ghidradwarfforge/GhidraFunctionSymbols.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 128
+                        "missed": 134
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 64
+                        "missed": 66
                     }
                 },
                 "ghidradwarfforge/RegisterDefinitionFlow.java": {
@@ -12510,7 +12560,7 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 34
+                        "missed": 32
                     }
                 },
                 "ghidradwarfforge/elf/DebuglinkCandidateContent.java": {
@@ -12580,17 +12630,17 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 14
+                        "missed": 12
                     }
                 },
                 "ghidradwarfforge/elf/SectionlessUnwind.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 168
+                        "missed": 162
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 153
+                        "missed": 147
                     }
                 },
                 "ghidradwarfforge/elf/DebugSectionCompression.java": {
@@ -12610,7 +12660,7 @@
                     },
                     "BRANCH": {
                         "covered": 164,
-                        "missed": 156
+                        "missed": 152
                     }
                 },
                 "ghidradwarfforge/elf/MipsAggregateCallPolicy.java": {
@@ -12636,11 +12686,11 @@
                 "ghidradwarfforge/elf/FunctionAliasSymbols.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 184
+                        "missed": 181
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 162
+                        "missed": 152
                     }
                 },
                 "ghidradwarfforge/elf/ElfLocalMappingSymbol.java": {
@@ -12660,7 +12710,7 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 476
+                        "missed": 474
                     }
                 },
                 "ghidradwarfforge/elf/OriginalFrameView.java": {
@@ -12676,17 +12726,17 @@
                 "ghidradwarfforge/elf/ElfLocalObjectSymbol.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 5
+                        "missed": 6
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 14
+                        "missed": 12
                     }
                 },
                 "ghidradwarfforge/elf/ElfLoadAllocations.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 25
+                        "missed": 23
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -12716,11 +12766,11 @@
                 "ghidradwarfforge/elf/ElfCodeBytes.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 95
+                        "missed": 94
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 86
+                        "missed": 84
                     }
                 },
                 "ghidradwarfforge/elf/SyntheticSourceSidecar.java": {
@@ -12776,31 +12826,31 @@
                 "ghidradwarfforge/elf/VtableSymbols.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 96
+                        "missed": 92
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 100
+                        "missed": 86
                     }
                 },
                 "ghidradwarfforge/elf/ElfRelocatedPointers.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 64
+                        "missed": 59
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 80
+                        "missed": 64
                     }
                 },
                 "ghidradwarfforge/elf/ElfRelocationEffects.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 157
+                        "missed": 160
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 204
+                        "missed": 202
                     }
                 },
                 "ghidradwarfforge/elf/Arm32FunctionAliasSymbols.java": {
@@ -12826,11 +12876,11 @@
                 "ghidradwarfforge/elf/CallOriginSymbols.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 87
+                        "missed": 84
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 82
+                        "missed": 68
                     }
                 },
                 "ghidradwarfforge/elf/ElfFunctionModeCue.java": {
@@ -12866,21 +12916,21 @@
                 "ghidradwarfforge/elf/SectionlessDynamicSymbols.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 296
+                        "missed": 292
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 358
+                        "missed": 346
                     }
                 },
                 "ghidradwarfforge/elf/ElfImage.java": {
                     "LINE": {
-                        "covered": 201,
+                        "covered": 197,
                         "missed": 86
                     },
                     "BRANCH": {
-                        "covered": 102,
-                        "missed": 122
+                        "covered": 98,
+                        "missed": 118
                     }
                 },
                 "ghidradwarfforge/elf/CortexM3Profile.java": {
@@ -12930,7 +12980,7 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 50
+                        "missed": 44
                     }
                 },
                 "ghidradwarfforge/elf/InheritedFrameBytes.java": {
@@ -12946,11 +12996,11 @@
                 "ghidradwarfforge/elf/ElfRuntimeRelocations.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 166
+                        "missed": 170
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 230
+                        "missed": 218
                     }
                 },
                 "ghidradwarfforge/elf/OriginalFrameSources.java": {
@@ -12996,11 +13046,11 @@
                 "ghidradwarfforge/locations/VariableStorageModel.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 103
+                        "missed": 100
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 78
+                        "missed": 72
                     }
                 },
                 "ghidradwarfforge/locations/TargetRegisterMap.java": {
@@ -13210,7 +13260,7 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 56
+                        "missed": 54
                     }
                 },
                 "ghidradwarfforge/coverage/VariableCoverageTotals.java": {
@@ -13346,11 +13396,11 @@
                 "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java": {
                     "LINE": {
                         "covered": 18,
-                        "missed": 1248
+                        "missed": 1247
                     },
                     "BRANCH": {
-                        "covered": 16,
-                        "missed": 762
+                        "covered": 11,
+                        "missed": 757
                     }
                 },
                 "ghidradwarfforge/nativeapi/LibDwarfProducer.java": {
@@ -13410,7 +13460,7 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 104
+                        "missed": 100
                     }
                 },
                 "ghidradwarfforge/source/AnnotationText.java": {
@@ -13510,17 +13560,17 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 42
+                        "missed": 40
                     }
                 },
                 "ghidradwarfforge/types/ClassScopeModel.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 134
+                        "missed": 135
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 146
+                        "missed": 144
                     }
                 },
                 "ghidradwarfforge/types/ClassScopeNames.java": {
@@ -13539,8 +13589,8 @@
                         "missed": 221
                     },
                     "BRANCH": {
-                        "covered": 10,
-                        "missed": 226
+                        "covered": 9,
+                        "missed": 219
                     }
                 },
                 "ghidradwarfforge/types/DebuggerCallRestrictions.java": {
@@ -13560,7 +13610,7 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 283
+                        "missed": 281
                     }
                 },
                 "ghidradwarfforge/calls/CallValue.java": {
@@ -13580,7 +13630,7 @@
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 86
+                        "missed": 78
                     }
                 },
                 "ghidradwarfforge/calls/GhidraCallArgumentFlow.java": {
@@ -13706,11 +13756,11 @@
                 "ghidradwarfforge/unwind/OriginalFrameRanges.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 165
+                        "missed": 162
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 206
+                        "missed": 192
                     }
                 },
                 "ghidradwarfforge/unwind/UnwindFrameRows.java": {
@@ -13734,21 +13784,21 @@
                     }
                 }
             },
-            "productionClasses": 909,
-            "xmlSha256": "d8dfc0cb2b697efe2b0ae891bf0f088c0d8d36ecedd7b9145f99bf438ea59e0c"
+            "productionClasses": 910,
+            "xmlSha256": "200e2d65fb00d0b8bf0a29dca8d476f4ac2792b29905cbfe35613136058bac82"
         }
     },
     "overall": {
         "LINE": {
-            "covered": 29290,
-            "missed": 826,
+            "covered": 29294,
+            "missed": 824,
             "percent": "97.3",
             "target": 85,
             "targetMet": true
         },
         "BRANCH": {
-            "covered": 23340,
-            "missed": 2807,
+            "covered": 23224,
+            "missed": 2793,
             "percent": "89.3",
             "target": 80,
             "targetMet": true
@@ -13756,18 +13806,18 @@
     },
     "groups": {
         "binaryAndLocationCorrectness": {
-            "sources": 153,
+            "sources": 154,
             "metrics": {
                 "LINE": {
                     "covered": 18875,
-                    "missed": 485,
+                    "missed": 483,
                     "percent": "97.5",
                     "target": 95,
                     "targetMet": true
                 },
                 "BRANCH": {
-                    "covered": 17027,
-                    "missed": 1888,
+                    "covered": 16923,
+                    "missed": 1876,
                     "percent": "90.0",
                     "target": 90,
                     "targetMet": true
@@ -13785,7 +13835,7 @@
                     "targetMet": true
                 },
                 "BRANCH": {
-                    "covered": 3912,
+                    "covered": 3906,
                     "missed": 412,
                     "percent": "90.5",
                     "target": 90,
@@ -13797,15 +13847,15 @@
             "sources": 42,
             "metrics": {
                 "LINE": {
-                    "covered": 3742,
+                    "covered": 3746,
                     "missed": 178,
                     "percent": "95.5",
                     "target": null,
                     "targetMet": null
                 },
                 "BRANCH": {
-                    "covered": 2401,
-                    "missed": 507,
+                    "covered": 2395,
+                    "missed": 505,
                     "percent": "82.6",
                     "target": null,
                     "targetMet": null
@@ -13815,710 +13865,30 @@
     },
     "changedCode": {
         "schema": 1,
-        "baseCommit": "920b3612ae686225e5113b4a9698464dc78bd1b2",
-        "commit": "947348c8b14079ae0a6d5cb6fc3ba5dfb51ce200",
+        "baseCommit": "038e65f6bb4d0e1cda23918b374750469d006c2a",
+        "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
         "scope": "Added or modified executable production Java lines; all branches on those lines",
         "exceptionHandling": "JaCoCo excludes catch edges; review failure and recovery assertions separately",
-        "files": {
-            "ghidradwarfforge/GhidraAnnotationInventory.java": {
-                "changedLines": [
-                    131
-                ],
-                "executableLines": [],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": null,
-                    "targetMet": null
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/GhidraCustomCallStorage.java": {
-                "changedLines": [
-                    61,
-                    62
-                ],
-                "executableLines": [
-                    62
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 1,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/GhidraEncoderTree.java": {
-                "changedLines": [
-                    27,
-                    126
-                ],
-                "executableLines": [
-                    27,
-                    126
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 2,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/GhidraEquateEvidence.java": {
-                "changedLines": [
-                    124
-                ],
-                "executableLines": [],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": null,
-                    "targetMet": null
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/GhidraImageBase.java": {
-                "changedLines": [
-                    12,
-                    13,
-                    14,
-                    15
-                ],
-                "executableLines": [],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": null,
-                    "targetMet": null
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/GhidraLocalMappings.java": {
-                "changedLines": [
-                    239
-                ],
-                "executableLines": [
-                    239
-                ],
-                "uncoveredLines": [
-                    239
-                ],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 0,
-                    "missed": 1,
-                    "target": 90,
-                    "percent": "0.0",
-                    "targetMet": false
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/GhidraSourceContext.java": {
-                "changedLines": [
-                    83
-                ],
-                "executableLines": [],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": null,
-                    "targetMet": null
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/GhidraTypeGraph.java": {
-                "changedLines": [
-                    834
-                ],
-                "executableLines": [
-                    834
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 1,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/GhidraVariableStorage.java": {
-                "changedLines": [
-                    26,
-                    602,
-                    1114,
-                    1169,
-                    1175
-                ],
-                "executableLines": [
-                    602,
-                    1114,
-                    1169,
-                    1175
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 4,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 6,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": "100.0",
-                    "targetMet": true
-                }
-            },
-            "ghidradwarfforge/locations/TargetRegisterMap.java": {
-                "changedLines": [
-                    24,
-                    32
-                ],
-                "executableLines": [],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": null,
-                    "targetMet": null
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/nativeapi/DwarfTarget.java": {
-                "changedLines": [
-                    40,
-                    46
-                ],
-                "executableLines": [],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": null,
-                    "targetMet": null
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/output/AttachmentGui.java": {
-                "changedLines": [
-                    145,
-                    151
-                ],
-                "executableLines": [
-                    145,
-                    151
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 2,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/output/AttachmentInvocation.java": {
-                "changedLines": [
-                    3,
-                    95
-                ],
-                "executableLines": [
-                    95
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 1,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/output/AttachmentReceipt.java": {
-                "changedLines": [
-                    3,
-                    203
-                ],
-                "executableLines": [
-                    203
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 1,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/output/AttachmentRecoveryInvocation.java": {
-                "changedLines": [
-                    4,
-                    68
-                ],
-                "executableLines": [
-                    68
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 1,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/output/BuildIdRecords.java": {
-                "changedLines": [
-                    7,
-                    51
-                ],
-                "executableLines": [
-                    51
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 1,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/output/CoverageReportClaims.java": {
-                "changedLines": [
-                    17,
-                    59
-                ],
-                "executableLines": [
-                    59
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 1,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/output/ExportReportClaims.java": {
-                "changedLines": [
-                    3,
-                    210
-                ],
-                "executableLines": [
-                    210
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 1,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/output/ValidatorSupervisor.java": {
-                "changedLines": [
-                    3,
-                    245
-                ],
-                "executableLines": [
-                    245
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 1,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/targets/Aarch64ParameterAllocation.java": {
-                "changedLines": [
-                    114,
-                    115
-                ],
-                "executableLines": [
-                    114,
-                    115
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 2,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/targets/ArmCompositeParameterAllocation.java": {
-                "changedLines": [
-                    72
-                ],
-                "executableLines": [
-                    72
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 1,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/targets/ArmHfaParameterAllocation.java": {
-                "changedLines": [
-                    55
-                ],
-                "executableLines": [
-                    55
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 1,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/targets/I386ParameterAllocation.java": {
-                "changedLines": [
-                    79,
-                    81,
-                    141,
-                    146
-                ],
-                "executableLines": [
-                    79,
-                    81,
-                    141,
-                    146
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 4,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/targets/MipsReturnMode.java": {
-                "changedLines": [
-                    1,
-                    2,
-                    3,
-                    4,
-                    5,
-                    6,
-                    7,
-                    8,
-                    9,
-                    10,
-                    11,
-                    12,
-                    13,
-                    14,
-                    15,
-                    16,
-                    17,
-                    18,
-                    19,
-                    20,
-                    21,
-                    22,
-                    23,
-                    24,
-                    25,
-                    26,
-                    27,
-                    28,
-                    29,
-                    30,
-                    31,
-                    32,
-                    33,
-                    34,
-                    35,
-                    36,
-                    37
-                ],
-                "executableLines": [
-                    11,
-                    19,
-                    20,
-                    21,
-                    22,
-                    23,
-                    24,
-                    25,
-                    26,
-                    27,
-                    28,
-                    29,
-                    33,
-                    34,
-                    35
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [
-                    19,
-                    25,
-                    28,
-                    34
-                ],
-                "LINE": {
-                    "covered": 15,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 34,
-                    "missed": 4,
-                    "target": 85,
-                    "percent": "89.5",
-                    "targetMet": true
-                }
-            },
-            "ghidradwarfforge/targets/MipsWideParameterAllocation.java": {
-                "changedLines": [
-                    114,
-                    145
-                ],
-                "executableLines": [
-                    114,
-                    145
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 2,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            }
-        },
+        "files": {},
         "pureRenames": [],
         "LINE": {
-            "covered": 42,
-            "missed": 1,
+            "covered": 0,
+            "missed": 0,
             "target": 90,
-            "percent": "97.7",
-            "targetMet": true
+            "percent": null,
+            "targetMet": null
         },
         "BRANCH": {
-            "covered": 40,
-            "missed": 4,
+            "covered": 0,
+            "missed": 0,
             "target": 85,
-            "percent": "90.9",
-            "targetMet": true
+            "percent": null,
+            "targetMet": null
         },
         "preferredBranchTarget": 90,
-        "preferredBranchTargetMet": true,
+        "preferredBranchTargetMet": null,
         "targetsMet": true,
-        "status": "MEASURED"
+        "status": "NOT_APPLICABLE"
     },
     "targetsMet": true,
     "nativeCMeasured": false
