@@ -17,6 +17,10 @@ spec.loader.exec_module(fixtures)
 
 
 def framed(wide, order, name, payload):
+    return with_sections(wide, order, {name: payload})
+
+
+def with_sections(wide, order, sections):
     data = fixtures.fixture(wide, order)
     word = 'Q' if wide else 'I'
     fmt = order + ('II4QII2Q' if wide else '10I')
@@ -24,12 +28,16 @@ def framed(wide, order, name, payload):
     shoff = struct.unpack_from(order + word, data, 40 if wide else 32)[0]
     rows = [list(struct.unpack_from(fmt, data, shoff + index * size)) for index in range(5)]
     names = data[rows[4][4]:rows[4][4] + rows[4][5]]
-    name_index = len(names)
-    names += name.encode() + b'\0'
+    existing = {names[row[0]:].split(b'\0', 1)[0].decode(): row for row in rows}
+    for name, payload in sections.items():
+        if name in existing:
+            existing[name][4:6] = [len(data), len(payload)]
+        else:
+            rows.append([len(names), 1, 0, 0, len(data), len(payload), 0, 0, 1, 0])
+            names += name.encode() + b'\0'
+        data.extend(payload)
     rows[4][4:6] = [len(data), len(names)]
     data.extend(names)
-    rows.append([name_index, 1, 0, 0, len(data), len(payload), 0, 0, 1, 0])
-    data.extend(payload)
     data.extend(b'\0' * (-len(data) % 8))
     struct.pack_into(order + word, data, 40 if wide else 32, len(data))
     struct.pack_into(order + 'H', data, 60 if wide else 48, len(rows))
@@ -38,12 +46,12 @@ def framed(wide, order, name, payload):
     return data
 
 
-def entries(wide, order):
+def entries(wide, order, instructions=b''):
     pack = lambda fmt, *values: struct.pack(order + fmt, *values)
     # GNU CIE followed by an FDE covering the fixture's four text bytes.
     cie = pack('I', 0) + bytes([1, 0, 1, 0x7c, 31, 0x0d, 29, 0])
     cie = pack('I', len(cie)) + cie
-    fde = pack('I' + ('QQ' if wide else 'II'), len(cie) + 4, 0x1000, 4)
+    fde = pack('I' + ('QQ' if wide else 'II'), len(cie) + 4, 0x1000, 4) + instructions
     return cie + pack('I', len(fde)) + fde
 
 

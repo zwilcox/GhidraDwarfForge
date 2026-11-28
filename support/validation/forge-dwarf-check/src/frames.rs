@@ -1,7 +1,7 @@
 use crate::Result;
 use gimli::{
-    BaseAddresses, CieOrFde, DebugFrame, EhFrame, Endianity, RunTimeEndian, UnwindOffset,
-    UnwindSection,
+    BaseAddresses, CieOrFde, DebugFrame, EhFrame, Endianity, RunTimeEndian, UnwindContext,
+    UnwindOffset, UnwindSection,
 };
 use object::{File, Object, ObjectSection};
 use std::{borrow::Cow, collections::HashMap};
@@ -22,6 +22,7 @@ impl Frames {
     ) -> Result<()> {
         let mut entries = section.entries(bases);
         let mut cies = HashMap::new();
+        let mut context = UnwindContext::new();
         while let Some(entry) = entries.next()? {
             let (kind, offset, length, width) = match entry {
                 CieOrFde::Cie(cie) => {
@@ -38,8 +39,8 @@ impl Frames {
                             .cloned()
                             .ok_or(gimli::Error::NoEntryAtGivenOffset(address as u64))
                     })?;
-                    let mut instructions = fde.instructions(section, bases);
-                    while instructions.next()?.is_some() {}
+                    let mut table = fde.rows(section, bases, &mut context)?;
+                    while table.next_row()?.is_some() {}
                     (
                         "fde",
                         fde.offset(),

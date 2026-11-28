@@ -43,26 +43,34 @@ fn check_header<H: FileHeader>(header: &H, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-pub struct ExecutableRanges(Vec<(u64, u64)>);
+pub struct ExecutableRanges {
+    code: Vec<(u64, u64)>,
+    allocated: Vec<(u64, u64)>,
+}
 
 impl ExecutableRanges {
     // A CU can span several disjoint executable sections.
     pub fn contains_envelope(&self, begin: u64, end: u64) -> bool {
-        self.0
+        self.code
             .first()
-            .zip(self.0.last())
+            .zip(self.code.last())
             .is_some_and(|(first, last)| {
                 first.0 <= begin && begin < last.1 && begin <= end && end <= last.1
             })
     }
 
     pub fn contains(&self, begin: u64, end: u64) -> bool {
-        if end < begin {
-            return false;
-        }
-        let i = self.0.partition_point(|&(start, _)| start <= begin);
-        i != 0 && begin < self.0[i - 1].1 && end <= self.0[i - 1].1
+        contains(&self.code, begin, end)
     }
+
+    pub fn contains_allocation(&self, begin: u64, end: u64) -> bool {
+        contains(&self.allocated, begin, end)
+    }
+}
+
+fn contains(ranges: &[(u64, u64)], begin: u64, end: u64) -> bool {
+    let i = ranges.partition_point(|&(start, _)| start <= begin);
+    i != 0 && begin <= end && begin < ranges[i - 1].1 && end <= ranges[i - 1].1
 }
 
 pub fn executable_ranges(file: &File<'_>, bytes: &[u8]) -> Result<ExecutableRanges> {
@@ -72,6 +80,7 @@ pub fn executable_ranges(file: &File<'_>, bytes: &[u8]) -> Result<ExecutableRang
         _ => return Err("expected an ELF file".into()),
     }
     let mut ranges = Vec::new();
+    let mut allocated = Vec::new();
     let mut debug_sections = std::collections::HashSet::new();
     for section in file.sections() {
         if let Some((offset, size)) = section.file_range() {
@@ -95,15 +104,24 @@ pub fn executable_ranges(file: &File<'_>, bytes: &[u8]) -> Result<ExecutableRang
         let SectionFlags::Elf { sh_flags, .. } = section.flags() else {
             continue;
         };
-        let mask = elf::SHF_ALLOC | elf::SHF_EXECINSTR;
-        if sh_flags & mask == mask && section.size() != 0 {
+        if sh_flags & elf::SHF_ALLOC == elf::SHF_ALLOC && section.size() != 0 {
             let begin = section.address();
             let end = begin
                 .checked_add(section.size())
-                .ok_or("executable section address overflow")?;
-            ranges.push((begin, end));
+                .ok_or("allocated section address overflow")?;
+            allocated.push((begin, end));
+            if sh_flags & elf::SHF_EXECINSTR == elf::SHF_EXECINSTR {
+                ranges.push((begin, end));
+            }
         }
     }
+    Ok(ExecutableRanges {
+        code: merge(ranges),
+        allocated: merge(allocated),
+    })
+}
+
+fn merge(mut ranges: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
     ranges.sort_unstable();
     let mut merged: Vec<(u64, u64)> = Vec::new();
     for (begin, end) in ranges {
@@ -113,5 +131,5 @@ pub fn executable_ranges(file: &File<'_>, bytes: &[u8]) -> Result<ExecutableRang
             merged.push((begin, end));
         }
     }
-    Ok(ExecutableRanges(merged))
+    merged
 }

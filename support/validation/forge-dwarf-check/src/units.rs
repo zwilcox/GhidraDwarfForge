@@ -137,17 +137,41 @@ fn lines(unit: &Unit<Reader<'_>>, code: &ExecutableRanges, counts: &mut Counts) 
     Ok(())
 }
 
+type DieOffset = (g::SectionId, usize);
+
+#[derive(Clone, Copy)]
+enum Target {
+    Die(DieOffset),
+    Signature(g::DebugTypeSignature),
+}
+
 #[derive(Default)]
 struct References {
-    entries: HashMap<usize, DwTag>,
-    pending: Vec<(usize, DwAt)>,
+    entries: HashMap<DieOffset, DwTag>,
+    signatures: HashMap<g::DebugTypeSignature, DieOffset>,
+    pending: Vec<(Target, DwAt)>,
 }
 
 impl References {
     fn verify(self) -> Result<()> {
         for (target, attr) in self.pending {
-            let Some(&tag) = self.entries.get(&target) else {
-                return Err(format!("{attr} target 0x{target:x} is not a DIE boundary").into());
+            let (section, offset) = match target {
+                Target::Die(offset) => offset,
+                Target::Signature(signature) => {
+                    *self.signatures.get(&signature).ok_or_else(|| {
+                        format!(
+                            "{attr} references unknown type signature 0x{:016x}",
+                            signature.0
+                        )
+                    })?
+                }
+            };
+            let Some(&tag) = self.entries.get(&(section, offset)) else {
+                return Err(format!(
+                    "{attr} target {}+0x{offset:x} is not a DIE boundary",
+                    section.name()
+                )
+                .into());
             };
             let allowed = match attr {
                 g::DW_AT_type | g::DW_AT_containing_type => is_type(tag),
@@ -157,7 +181,9 @@ impl References {
                 _ => tag != g::DW_TAG_null,
             };
             if !allowed {
-                return Err(format!("{attr} refers to {tag} at 0x{target:x}").into());
+                return Err(
+                    format!("{attr} refers to {tag} at {}+0x{offset:x}", section.name()).into(),
+                );
             }
         }
         Ok(())
@@ -210,14 +236,13 @@ fn attributes(
                 if offset.0 >= unit.header.length_including_self() {
                     return Err("reference outside its CU".into());
                 }
-                Some(
-                    offset
-                        .to_debug_info_offset(&unit.header)
-                        .ok_or("invalid CU offset")?
-                        .0,
-                )
+                Some(Target::Die((
+                    unit.header.section(),
+                    offset.to_unit_section_offset(&unit.header).0,
+                )))
             }
-            Value::DebugInfoRef(offset) => Some(offset.0),
+            Value::DebugInfoRef(offset) => Some(Target::Die((g::SectionId::DebugInfo, offset.0))),
+            Value::DebugTypesRef(signature) => Some(Target::Signature(signature)),
             Value::DebugStrRef(_) | Value::DebugStrOffsetsIndex(_) | Value::DebugLineStrRef(_) => {
                 dwarf.attr_string(unit, value)?;
                 None
@@ -315,6 +340,63 @@ fn ranges(
     Ok(())
 }
 
+fn address_table(
+    dwarf: &Dwarf<Reader<'_>>,
+    compilation_units: &HashMap<usize, u8>,
+    code: &ExecutableRanges,
+    original: bool,
+) -> Result<()> {
+    use gimli::{Reader as _, Section as _};
+
+    let table = &dwarf.debug_aranges;
+    for header in table.headers() {
+        let header = header?;
+        let encoding = header.encoding();
+        let width = encoding.address_size;
+        let unit = header.debug_info_offset().0;
+        if compilation_units.get(&unit) != Some(&width) {
+            return Err(format!(
+                ".debug_aranges refers to an absent or incompatible CU at 0x{unit:x}"
+            )
+            .into());
+        }
+        // Read the whole contribution. The general-purpose iterator tolerates
+        // missing terminators and short trailing tuples in compiler output.
+        let prefix = usize::from(encoding.format.initial_length_size());
+        let size = prefix + header.length();
+        let tuple = 2 * usize::from(width);
+        let header_size = prefix + 4 + usize::from(encoding.format.word_size());
+        let start = header_size.next_multiple_of(tuple);
+        if size < start + tuple || !(size - start).is_multiple_of(tuple) {
+            return Err("truncated .debug_aranges tuple or terminator".into());
+        }
+        let mut section = table.reader().clone();
+        section.skip(header.offset().0 + start)?;
+        let mut tuples = section.split(size - start)?;
+        while !tuples.is_empty() {
+            let begin = tuples.read_address(width)?;
+            let length = tuples.read_address(width)?;
+            if begin == 0 && length == 0 {
+                // Linkers may zero a discarded range before the final terminator.
+                continue;
+            }
+            if tuples.is_empty() {
+                return Err("missing .debug_aranges terminator".into());
+            }
+            let end = begin
+                .checked_add(length)
+                .ok_or(".debug_aranges address overflow")?;
+            if !code.contains(begin, end) && !(original && code.contains_allocation(begin, end)) {
+                return Err(format!(
+                    ".debug_aranges tuple 0x{begin:x}..0x{end:x} outside a valid address range"
+                )
+                .into());
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn verify(
     dwarf: &Dwarf<Reader<'_>>,
     code: &ExecutableRanges,
@@ -322,18 +404,39 @@ pub fn verify(
 ) -> Result<Counts> {
     let mut counts = Counts::default();
     let mut refs = References::default();
-    let mut headers = dwarf.units();
-    while let Some(header) = headers.next()? {
+    let mut compilation_units = HashMap::new();
+    for header in dwarf.units().chain(dwarf.type_units()) {
+        let header = header?;
+        let section = header.section();
+        match header.type_() {
+            g::UnitType::Type {
+                type_signature,
+                type_offset,
+            }
+            | g::UnitType::SplitType {
+                type_signature,
+                type_offset,
+            } => {
+                if !type_offset.is_in_bounds(&header) {
+                    return Err("type-unit signature offset outside its unit".into());
+                }
+                let target = (section, type_offset.to_unit_section_offset(&header).0);
+                refs.signatures.insert(type_signature, target);
+                refs.pending.push((Target::Die(target), g::DW_AT_type));
+            }
+            _ => {
+                compilation_units.insert(header.offset().0, header.address_size());
+            }
+        }
         let unit = dwarf.unit(header)?;
         let mut entries = unit.entries();
         let mut parents = Vec::new();
         let mut root = false;
         while entries.next_entry()? {
-            let offset = entries
-                .offset()
-                .to_debug_info_offset(&unit.header)
-                .ok_or("invalid DIE offset")?
-                .0;
+            let offset = (
+                section,
+                entries.offset().to_unit_section_offset(&unit.header).0,
+            );
             let Some(entry) = entries.current() else {
                 refs.entries.insert(offset, g::DW_TAG_null);
                 parents.pop().ok_or("unexpected null DIE")?;
@@ -376,5 +479,6 @@ pub fn verify(
         return Err("missing DWARF compilation unit".into());
     }
     refs.verify()?;
+    address_table(dwarf, &compilation_units, code, original)?;
     Ok(counts)
 }

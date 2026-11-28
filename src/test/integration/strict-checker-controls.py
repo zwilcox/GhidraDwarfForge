@@ -14,6 +14,41 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
+def type_units(order, width, version, fault=None):
+    pack = lambda fmt, *values: struct.pack(order + fmt, *values)
+    signature = 0x8fc14a669f33ab28
+    # CU -> variable with ref_sig8. TU -> base type and a pointer with ref4.
+    abbrev = bytes([1, 0x11, 1, 0, 0, 2, 0x34, 0, 0x49, 0x20, 0, 0,
+        3, 0x41, 1, 0, 0, 4, 0x24, 0, 3, 8, 0x0b, 0x0b, 0x3e, 0x0b, 0, 0,
+        5, 0x0f, 0, 0x49, 0x13, 0, 0, 0])
+    legacy = pack("HIB", 4, 0, width)
+    cu = legacy if version == 4 else pack("HBBI", 5, 1, width, 0)
+    cu += bytes([1, 2]) + pack("Q", signature + (fault == "missing")) + bytes(1)
+    info = pack("I", len(cu)) + cu
+    tu = legacy if version == 4 else pack("HBBI", 5, 2, width, 0)
+    root = 4 + len(tu) + 12
+    base = root + 1
+    target = {"wrong-tag": root, "interior": base + 1, "outside": 0xffffff}.get(fault, base)
+    tu += pack("QI", signature, target) + b"\x03\x04int\0\x04\x05\x05" + pack("I", base) + bytes(1)
+    types = pack("I", len(tu)) + tu
+    sections = {".debug_abbrev": abbrev, ".debug_info": info}
+    if version == 4:
+        sections[".debug_types"] = types
+    else:
+        sections[".debug_info"] += types
+    return sections
+
+
+def address_table(order, width, cu=0, begin=0x1000, length=4, terminated=True):
+    word = "Q" if width == 8 else "I"
+    body = struct.pack(order + "HIBB", 2, cu, width, 0)
+    body += bytes(-(len(body) + 4) % (2 * width))
+    body += struct.pack(order + word * 2, begin, length)
+    if terminated:
+        body += bytes(2 * width)
+    return struct.pack(order + "I", len(body)) + body
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checker", type=Path)
@@ -89,6 +124,23 @@ def main():
                     check(prefix + f"after-{base}", bounds(wide, order, base, base + 8), "outside a valid")
                     if base:
                         check(prefix + f"before-{base}", bounds(wide, order, base, base - 4), "outside a valid")
+                width = 8 if wide else 4
+                for version in (4, 5):
+                    for fault, error in ((None, None), ("missing", "unknown type signature"),
+                            ("wrong-tag", "refers to DW_TAG_type_unit"),
+                            ("interior", "DIE boundary"), ("outside", "outside its unit")):
+                        sections = type_units(order, width, version, fault)
+                        check(prefix + f"signature-{version}-{fault or 'valid'}",
+                            frames["with_sections"](wide, order, sections), error)
+                for label, options, error in (("valid", {}, None), ("wrong-cu", {"cu": 1}, "incompatible CU"),
+                        ("past-code", {"length": 5}, "tuple.*outside"),
+                        ("unterminated", {"terminated": False}, "terminator")):
+                    check(prefix + "aranges-" + label, frames["framed"](wide, order, ".debug_aranges",
+                        address_table(order, width, **options)), error)
+                for label, ops, error in (("remember-restore", bytes([10, 11, 0, 0]), None),
+                        ("restore-empty", bytes([11, 0, 0, 0]), "empty stack")):
+                    check(prefix + "cfi-" + label, frames["framed"](wide, order, ".eh_frame",
+                        frames["entries"](wide, order, ops)), error)
                 entry = frames["entries"](wide, order)
                 for mode, payload in (("empty", bytes(4)), ("padded", bytes(8)),
                         ("entries", entry + bytes(4)), ("unused-tail", bytes(4) + b"unused")):
