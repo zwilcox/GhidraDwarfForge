@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.elf.FixtureTextRange;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.Confidence;
@@ -32,7 +33,7 @@ public final class FloatingRegisterSliceSmoke {
         if (!DwarfTarget.fromElf(elf).name().equals("arm")) {
             throw new IllegalArgumentException("slice smoke requires the ARM32 target");
         }
-        long address = elf.preferredImageBase() + 0x1000;
+        long address = FixtureTextRange.start(elf, 16);
         TypeRef scalar = new TypeRef("float");
         var types = new TypeGraph(List.of(new BaseType("float", "float", 4, BaseEncoding.FLOAT)));
         var signature = new FunctionSignature("scalar_slice", address, scalar,

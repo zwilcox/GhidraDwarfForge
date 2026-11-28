@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.elf.FixtureTextRange;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.Confidence;
@@ -21,7 +22,7 @@ import ghidradwarfforge.types.TypeGraph.BaseType;
 import ghidradwarfforge.types.TypeGraph.Parameter;
 import ghidradwarfforge.types.TypeGraph.TypeRef;
 
-/** Exercise operand-free dereference through both native exprloc and Java loclist encoding. */
+/** Exercise operand-free dereference through both exprloc and loclist encoding. */
 public final class IndirectStorageSmoke {
     public static void main(String[] args) throws Exception {
         if (args.length != 2) {
@@ -32,7 +33,7 @@ public final class IndirectStorageSmoke {
         if (!DwarfTarget.fromElf(elf).name().equals("aarch64")) {
             throw new IllegalArgumentException("indirect smoke requires the AArch64 fixture");
         }
-        long address = elf.preferredImageBase() + 0x1000;
+        long address = FixtureTextRange.start(elf, 16);
         var registers = TargetRegisterMap.forTarget("aarch64");
         var evidence = new Evidence(Confidence.USER_DEFINED, "isolated pointer carrier emission test");
         var scalar = new TypeRef("word");

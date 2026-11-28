@@ -38,7 +38,8 @@ def main(base):
         owner, = [i for i, die in enumerate(dies) if 'DW_TAG_subprogram' in die and
             re.search(r'DW_AT_name\s*:.*\b' + function + r'\s*$', die, re.M)]
         formal = dies[owner + 1]
-        assert 'DW_TAG_formal_parameter' in formal and re.search(r'DW_AT_name\s*:\s*a\s*$', formal, re.M)
+        name = re.search(r'DW_AT_name\s*:\s*(.*)$', formal, re.M)
+        assert 'DW_TAG_formal_parameter' in formal and name and name[1].rsplit(': ', 1)[-1] == 'a'
         at = int(re.search(r'DW_AT_location\s*:\s*(0x[0-9a-f]+) \(location list\)', formal)[1], 16)
         data = section['data']
         assert data[at] == 7 and data[at + 10:at + 12] == b'\x90\x15'

@@ -123,10 +123,12 @@ fn lines(unit: &Unit<Reader<'_>>, code: &ExecutableRanges, counts: &mut Counts) 
             if program.header().file(row.file_index()).is_none() {
                 return Err("line row references absent file".into());
             }
-            if !code.contains(address, address) {
+            // A final ordinary row may share the exclusive end_sequence address.
+            // Its interval is empty, so validate the span from the first row.
+            let start = *first.get_or_insert(address);
+            if !code.contains(start, address) {
                 return Err("line row outside a valid .text range".into());
             }
-            first.get_or_insert(address);
             previous = Some(address);
         }
         row.reset(program.header());

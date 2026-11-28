@@ -73,7 +73,8 @@ def main():
             assert 'Flow exceeded maximum allowable instructions' in source
             assert 'No errors.' in run(label + '-llvm', ['llvm-dwarfdump', '--verify', output])
             info = run(label + '-gnu', ['readelf', '-hSWn', '--debug-dump=info,abbrev,aranges,decodedline', output])
-            strict = run(label + '-strict', [os.environ['DWARFDUMP'], output])
+            strict = run(label + '-strict', ['python3', HERE.parents[1] / 'integration/check-dwarfdump.py',
+                output, case / 'failed-strict.log', '--original', case / 'runtime.elf'])
             assert not re.search(r'warning:|error:', info + strict, re.I)
             dies = checker.read_dies(info)
             failed, = [die for die in dies.values() if die['tag'] == 'DW_TAG_subprogram' and

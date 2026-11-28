@@ -172,8 +172,13 @@ def main():
     header_end = 12 + struct.unpack_from("<I", compiler_lines, 8)[0]
     require(compiler_lines[12:14] == b"\x01\x01", "fixture requires unit byte operations")
     header = compiler_lines[:header_end]
+    # This -nostdlib fixture ends its executable section at the last function.
+    # GCC can emit an ordinary row at that exclusive end before end_sequence.
+    terminal_rows = sequence(*last)[:-3] + b"\x01"
     programs = {
         "ascending-discontiguous": sequence(*first) + sequence(*last),
+        "zero-width-terminal-row": terminal_rows + b"\x00\x01\x01",
+        "terminal-row-past-section": terminal_rows + b"\x02\x01\x01\x00\x01\x01",
         # Descending between independent sequences is valid and required when
         # an entry-first body also has a lower-address fragment.
         "entry-first-discontiguous": sequence(*last) + sequence(*first),
@@ -184,6 +189,7 @@ def main():
         "outside-address": sequence(0x7ffff000, 0x7ffff010),
     }
     expected = {
+        "terminal-row-past-section": "outside a valid .text range",
         "missing-final-end": "final row is missing DW_LNE_end_sequence",
         "backward-within-sequence": "address decreases within a sequence",
         "backward-then-recovery": "address decreases within a sequence",
