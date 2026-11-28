@@ -27,8 +27,8 @@ def main():
     prior = json.loads((args.compiler_cases / 'result.json').read_text())
     assert prior['status'] == 'PASS_CONDITIONED_COMPILER_EXPORT'
     outcomes = []
-    protected = {str(p.resolve()): digest(p) for p in (
-        args.ghidra / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar')}
+    extension_jar = args.ghidra / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar'
+    protected = {str(extension_jar.resolve()): digest(extension_jar)}
     for item in prior['cases']:
         target, role = item['target'], item['role']
         case = work / (target + '-' + role); case.mkdir()
