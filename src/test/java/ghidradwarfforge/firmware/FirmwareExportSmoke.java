@@ -23,10 +23,10 @@ import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.source.SyntheticSourceFile.FunctionText;
 import ghidradwarfforge.source.SyntheticSourceFile.RelativeLine;
 
-/** Isolated native process: real raw bytes, checked synthetic carriers and production DWARF. */
+/** Checks raw bytes, synthetic carriers and production DWARF. */
 public final class FirmwareExportSmoke {
     public static void main(String[] args) throws Exception {
-        Path root = Path.of(args[2]);
+        Path root = Path.of(args[0]);
         Files.createDirectory(root);
         Path input = root.resolve("firmware.bin");
         byte[] raw = new byte[128];

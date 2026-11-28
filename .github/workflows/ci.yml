@@ -22,9 +22,6 @@ env:
   LIBDWARF_VERSION: v2.3.2
   LIBDWARF_ARCHIVE: libdwarf-2.3.2.tar.xz
   LIBDWARF_ARCHIVE_SHA256: 7992e7b9019ebfabdda5773e86243517c48cf89fafed3209e853692bc9573efd
-  LIBDWARF_PATCH_SHA256: b98561b3e63b76546bd2f18d81d53e188b56deb637b5e145205b3b6eedadf696
-  LIBDWARF_CALL_SITE_PATCH_SHA256: 0594de0f49bba5dcec9a37206bbca612bcc430740e87670264e1d3cef26a3714
-  LIBDWARF_SOURCE_COMMIT: af7b278c6aa2ae9daad94fb7f8bffdc0e9980993
 
 jobs:
 
@@ -95,113 +92,12 @@ jobs:
           sudo -n "$results/probe" --privileged "$results" | tee "$results/privileged.json"
           sha256sum "$results/linux-metadata-visibility.c" "$results/probe" > "$results/SHA256SUMS"
 
-      - name: Build pinned libdwarf producer
+      - name: Fetch pinned standalone validator source
         run: |
-          set -euo pipefail
-          result_directory="$PWD/build/test-results/native-linux"
-          mkdir -p "$result_directory"
           curl -fL --retry 3 \
             "https://github.com/davea42/libdwarf-code/releases/download/$LIBDWARF_VERSION/$LIBDWARF_ARCHIVE" \
             -o "$LIBDWARF_ARCHIVE"
           echo "$LIBDWARF_ARCHIVE_SHA256  $LIBDWARF_ARCHIVE" | sha256sum -c -
-          tar -xf "$LIBDWARF_ARCHIVE"
-          cd libdwarf-2.3.2
-          printf '%s\n' "$LIBDWARF_PATCH_SHA256  $GITHUB_WORKSPACE/native/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch" |
-            sha256sum -c -
-          patch -p1 < "$GITHUB_WORKSPACE/native/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch"
-          printf '%s\n' "$LIBDWARF_CALL_SITE_PATCH_SHA256  $GITHUB_WORKSPACE/native/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch" |
-            sha256sum -c -
-          patch -p1 --fuzz=0 < "$GITHUB_WORKSPACE/native/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch"
-          ./configure --enable-shared --enable-dwarfgen --disable-static \
-            --prefix="$PWD/install" 2>&1 | tee "$result_directory/configure.log"
-          make -j"$(nproc)" 2>&1 | tee "$result_directory/make.log"
-          make install 2>&1 | tee "$result_directory/make-install.log"
-          mkdir -p ../native-out
-          cp -L install/lib/libdwarf.so.2.3.2 ../native-out/
-          cp -L install/lib/libdwarf.so.2 ../native-out/libdwarf.so.2
-          cp -L install/lib/libdwarfp.so.2.3.2 ../native-out/
-          patchelf --set-rpath "\$ORIGIN" ../native-out/libdwarfp.so.2.3.2
-          readelf -d ../native-out/libdwarfp.so.2.3.2 | grep -q '(RUNPATH).*[$]ORIGIN'
-          nm -D --defined-only ../native-out/libdwarfp.so.2.3.2 |
-            grep -Eq '[[:space:]]T[[:space:]]+dwarf_producer_init$'
-          nm -D --defined-only ../native-out/libdwarfp.so.2.3.2 |
-            grep -Eq '[[:space:]]T[[:space:]]+dwarf_add_AT_comp_dir_a$'
-          nm -D --defined-only ../native-out/libdwarfp.so.2.3.2 |
-            grep -Eq '[[:space:]]T[[:space:]]+dwarf_add_AT_block_a$'
-          nm -D --defined-only ../native-out/libdwarfp.so.2.3.2 |
-            grep -Eq '[[:space:]]T[[:space:]]+dwarf_pro_set_default_string_form$'
-          nm -D --defined-only ../native-out/libdwarfp.so.2.3.2 |
-            grep -Eq '[[:space:]]T[[:space:]]+dwarf_transform_to_disk_form_a$'
-          nm -D --defined-only ../native-out/libdwarf.so.2.3.2 |
-            grep -Eq '[[:space:]]T[[:space:]]+dwarf_package_version$'
-
-          compliance=../native-out/compliance/libdwarf
-          mkdir -p "$compliance/licenses" "$compliance/patches" "$compliance/source"
-          cp COPYING "$compliance/licenses/UPSTREAM-COPYING"
-          cp src/lib/libdwarf/LGPL.txt "$compliance/licenses/LGPL-2.1.txt"
-          cp src/lib/libdwarf/LIBDWARFCOPYRIGHT \
-            "$compliance/licenses/LIBDWARFCOPYRIGHT"
-          cp src/lib/libdwarfp/COPYING "$compliance/licenses/LIBDWARFP-COPYING"
-          cp "$GITHUB_WORKSPACE/native/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch" \
-            "$GITHUB_WORKSPACE/native/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch" \
-            "$compliance/patches/"
-          cp "$GITHUB_WORKSPACE/$LIBDWARF_ARCHIVE" "$compliance/source/"
-          source_manifest=$(mktemp)
-          (
-            cd "$compliance"
-            find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum \
-              > "$source_manifest"
-          )
-          mv "$source_manifest" "$compliance/SOURCE-SHA256SUMS"
-          {
-            echo "libdwarf release: $LIBDWARF_VERSION"
-            echo "source commit: $LIBDWARF_SOURCE_COMMIT"
-            echo "source archive SHA-256: $LIBDWARF_ARCHIVE_SHA256"
-            echo 'source patch SHA-256:'
-            sha256sum "$GITHUB_WORKSPACE/native/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch"
-            echo 'call-site source patch SHA-256:'
-            sha256sum "$GITHUB_WORKSPACE/native/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch"
-            echo 'configure: --enable-shared --enable-dwarfgen --disable-static'
-            gcc --version
-            echo 'SHA-256:'
-            (cd ../native-out && LC_ALL=C sha256sum -- *.so* | tee NATIVE-RUNTIME-SHA256SUMS)
-            echo 'Dependencies:'
-            readelf -d ../native-out/libdwarfp.so.2.3.2
-          } > ../native-out/BUILD-METADATA.txt
-          cp ../native-out/BUILD-METADATA.txt "$result_directory/"
-
-          gcc -std=c11 -Wall -Wextra -Werror \
-            -Iinstall/include/libdwarf-2 \
-            "$GITHUB_WORKSPACE/src/test/native/libdwarf-abi-probe.c" \
-            -o "$result_directory/libdwarf-abi-probe"
-          "$result_directory/libdwarf-abi-probe" | tee "$result_directory/abi-probe.log"
-
-          python3 "$GITHUB_WORKSPACE/src/test/native/check-call-site-producer.py" \
-            --prefix "$PWD/install" --output "$result_directory/call-site-forms"
-
-          cd "$GITHUB_WORKSPACE"
-          mkdir native-linux-rebuild-source native-linux-rebuild
-          tar -xf "$LIBDWARF_ARCHIVE" -C native-linux-rebuild-source
-          cd native-linux-rebuild-source/libdwarf-2.3.2
-          printf '%s\n' "$LIBDWARF_PATCH_SHA256  $GITHUB_WORKSPACE/native/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch" |
-            sha256sum -c -
-          patch -p1 < "$GITHUB_WORKSPACE/native/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch"
-          printf '%s\n' "$LIBDWARF_CALL_SITE_PATCH_SHA256  $GITHUB_WORKSPACE/native/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch" |
-            sha256sum -c -
-          patch -p1 --fuzz=0 < "$GITHUB_WORKSPACE/native/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch"
-          ./configure --enable-shared --enable-dwarfgen --disable-static \
-            --prefix="$PWD/install" > "$result_directory/rebuild-configure.log" 2>&1
-          make -j"$(nproc)" > "$result_directory/rebuild-make.log" 2>&1
-          make install > "$result_directory/rebuild-make-install.log" 2>&1
-          cp -L install/lib/libdwarf.so.2.3.2 "$GITHUB_WORKSPACE/native-linux-rebuild/"
-          cp -L install/lib/libdwarf.so.2 \
-            "$GITHUB_WORKSPACE/native-linux-rebuild/libdwarf.so.2"
-          cp -L install/lib/libdwarfp.so.2.3.2 "$GITHUB_WORKSPACE/native-linux-rebuild/"
-          patchelf --set-rpath "\$ORIGIN" \
-            "$GITHUB_WORKSPACE/native-linux-rebuild/libdwarfp.so.2.3.2"
-          cd "$GITHUB_WORKSPACE"
-          support/compare-native-builds.sh linux native-out native-linux-rebuild \
-            "$result_directory/reproducibility.log"
 
       - name: Build pinned standalone DWARF validator
         run: |
@@ -273,7 +169,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: libdwarf-linux-integration
+          name: forge-validator-supervisor-linux
           path: native-out/
           if-no-files-found: error
 
@@ -429,202 +325,6 @@ jobs:
           path: validation-tool-windows/
           if-no-files-found: error
 
-      - name: Build and audit pinned Windows DLLs
-        run: |
-          set -euo pipefail
-          result_directory="$PWD/build/test-results/native-windows"
-          mkdir -p "$result_directory"
-          echo "$LIBDWARF_ARCHIVE_SHA256  $LIBDWARF_ARCHIVE" | sha256sum -c -
-          tar -xf "$LIBDWARF_ARCHIVE"
-          cd libdwarf-2.3.2
-          printf '%s\n' "$LIBDWARF_PATCH_SHA256  $GITHUB_WORKSPACE/native/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch" |
-            sha256sum -c -
-          patch -p1 < "$GITHUB_WORKSPACE/native/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch"
-          printf '%s\n' "$LIBDWARF_CALL_SITE_PATCH_SHA256  $GITHUB_WORKSPACE/native/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch" |
-            sha256sum -c -
-          patch -p1 --fuzz=0 < "$GITHUB_WORKSPACE/native/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch"
-          ./configure --enable-shared --enable-dwarfgen --disable-static \
-            --prefix="$PWD/install" 2>&1 | tee "$result_directory/configure.log"
-          make -j"$(nproc)" 2>&1 | tee "$result_directory/make.log"
-          mkdir -p ../native-windows-out
-          mapfile -t project_dlls < <(find src/lib -path '*/.libs/*.dll' \
-            \( -name 'libdwarf-*.dll' -o -name 'libdwarfp-*.dll' \) -print)
-          test "${#project_dlls[@]}" -eq 2
-          cp "${project_dlls[@]}" ../native-windows-out/
-
-          producer=$(find ../native-windows-out -maxdepth 1 -name 'libdwarfp-*.dll' -print)
-          consumer=$(find ../native-windows-out -maxdepth 1 -name 'libdwarf-*.dll' \
-            ! -name 'libdwarfp-*' -print)
-          test -n "$producer"
-          test -n "$consumer"
-          nm -g "$producer" | grep -Eq '[[:space:]]T[[:space:]]+dwarf_producer_init$'
-          nm -g "$producer" | grep -Eq '[[:space:]]T[[:space:]]+dwarf_add_AT_comp_dir_a$'
-          nm -g "$producer" | grep -Eq '[[:space:]]T[[:space:]]+dwarf_add_AT_block_a$'
-          nm -g "$producer" |
-            grep -Eq '[[:space:]]T[[:space:]]+dwarf_pro_set_default_string_form$'
-          nm -g "$producer" | grep -Eq '[[:space:]]T[[:space:]]+dwarf_transform_to_disk_form_a$'
-          nm -g "$consumer" | grep -Eq '[[:space:]]T[[:space:]]+dwarf_package_version$'
-
-          copy_runtime_dependencies() {
-            local binary=$1 output_directory=$2 dependency lower
-            while read -r dependency; do
-              lower=$(printf '%s' "$dependency" | tr '[:upper:]' '[:lower:]')
-              case "$lower" in
-                libdwarf-*.dll|kernel32.dll|msvcrt.dll|ucrtbase.dll|ntdll.dll|\
-                api-ms-win-*.dll) continue ;;
-              esac
-              if [[ -f "/c/Windows/System32/$dependency" ]]; then
-                continue
-              fi
-              if [[ ! -f "/mingw64/bin/$dependency" ]]; then
-                echo "unresolved non-system DLL dependency $dependency for $binary" >&2
-                return 1
-              fi
-              cp -n "/mingw64/bin/$dependency" "$output_directory/"
-            done < <(objdump -p "$binary" |
-              sed -n 's/^[[:space:]]*DLL Name: //p')
-          }
-          copy_runtime_dependencies "$consumer" ../native-windows-out
-          copy_runtime_dependencies "$producer" ../native-windows-out
-          declare -A audited_dependencies=()
-          while :; do
-            found_new_dependency=0
-            for dependency in ../native-windows-out/*.dll; do
-              dependency_name=$(basename "$dependency")
-              if [[ -n "${audited_dependencies[$dependency_name]+present}" ]]; then
-                continue
-              fi
-              copy_runtime_dependencies "$dependency" ../native-windows-out
-              audited_dependencies[$dependency_name]=1
-              found_new_dependency=1
-            done
-            [[ "$found_new_dependency" -eq 1 ]] || break
-          done
-
-          runtime_compliance=../native-windows-out/compliance/windows-runtime
-          mkdir -p "$runtime_compliance"
-          : > "$runtime_compliance/PACKAGE-VERSIONS.txt"
-          copy_package_notices() {
-            local package=$1 component=$2 destination copied=0
-            local license_files=()
-            destination="$runtime_compliance/$component/licenses"
-            mkdir -p "$destination"
-            pacman -Q "$package" >> "$runtime_compliance/PACKAGE-VERSIONS.txt"
-            mapfile -t license_files < <(pacman -Ql "$package" |
-              awk '$2 ~ /\/share\/licenses\// { print $2 }')
-            for license_file in "${license_files[@]}"; do
-              if [[ -f "$license_file" ]]; then
-                cp "$license_file" "$destination/$(basename "$license_file")"
-                copied=$((copied + 1))
-              fi
-            done
-            if [[ $copied -eq 0 ]]; then
-              echo "no installed license files found for $package" >&2
-              return 1
-            fi
-          }
-          copy_package_notices mingw-w64-x86_64-zlib zlib
-          copy_package_notices mingw-w64-x86_64-zstd zstd
-          # MSYS2 zlib 1.4 links libz.dll.a to libz-1.dll; older packages
-          # use zlib1.dll. Copy the actual recursively audited imports.
-          test -f ../native-windows-out/zlib1.dll || test -f ../native-windows-out/libz-1.dll
-          test -f ../native-windows-out/libzstd.dll
-          for bundled_dll in ../native-windows-out/*.dll; do
-            bundled_name=$(basename "$bundled_dll" | tr '[:upper:]' '[:lower:]')
-            case "$bundled_name" in
-              libdwarf-*.dll|libdwarfp-*.dll|libzstd.dll|zlib1.dll|libz-1.dll) ;;
-              *)
-                echo "bundled DLL has no reviewed notice policy: $bundled_name" >&2
-                exit 1
-                ;;
-            esac
-          done
-          runtime_manifest=$(mktemp)
-          (
-            cd "$runtime_compliance"
-            find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum \
-              > "$runtime_manifest"
-          )
-          mv "$runtime_manifest" "$runtime_compliance/RUNTIME-SHA256SUMS"
-
-          {
-            echo "libdwarf release: $LIBDWARF_VERSION"
-            echo "source commit: $LIBDWARF_SOURCE_COMMIT"
-            echo "source archive SHA-256: $LIBDWARF_ARCHIVE_SHA256"
-            echo 'source patch SHA-256:'
-            sha256sum "$GITHUB_WORKSPACE/native/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch"
-            echo 'call-site source patch SHA-256:'
-            sha256sum "$GITHUB_WORKSPACE/native/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch"
-            echo 'configure: --enable-shared --enable-dwarfgen --disable-static'
-            echo 'Windows runtime packages:'
-            cat "$runtime_compliance/PACKAGE-VERSIONS.txt"
-            gcc --version
-            echo 'SHA-256:'
-            (cd ../native-windows-out && LC_ALL=C sha256sum -- *.dll | tee NATIVE-RUNTIME-SHA256SUMS)
-            echo 'Dependencies:'
-            for dll in ../native-windows-out/*.dll; do
-              echo "$(basename "$dll")"
-              objdump -p "$dll" | sed -n 's/^[[:space:]]*DLL Name: /  /p'
-            done
-          } > ../native-windows-out/BUILD-METADATA.txt
-          cp ../native-windows-out/BUILD-METADATA.txt "$result_directory/"
-
-          gcc -std=c11 -Wall -Wextra -Werror \
-            -Isrc/lib/libdwarf -Isrc/lib/libdwarfp \
-            "$GITHUB_WORKSPACE/src/test/native/libdwarf-abi-probe.c" \
-            -o "$result_directory/libdwarf-abi-probe.exe"
-          "$result_directory/libdwarf-abi-probe.exe" |
-            tee "$result_directory/abi-probe.log"
-
-          gcc -std=c11 -Wall -Wextra -Werror \
-            -Isrc/lib/libdwarf -Isrc/lib/libdwarfp \
-            "$GITHUB_WORKSPACE/src/test/native/call-site-producer-probe.c" \
-            -Lsrc/lib/libdwarfp/.libs -Lsrc/lib/libdwarf/.libs -ldwarfp -ldwarf \
-            -o "$result_directory/call-site-producer-probe.exe"
-          for mode in control call-pc return-pc origin parameter value target target-clobbered \
-              data-location data-value block-value block-target block-target-clobbered \
-              block-data-location block-data-value; do
-            PATH="$GITHUB_WORKSPACE/native-windows-out:$PATH" \
-              "$result_directory/call-site-producer-probe.exe" "$mode" |
-              tee "$result_directory/call-site-$mode.log"
-          done
-
-          cd "$GITHUB_WORKSPACE"
-          mkdir native-windows-rebuild-source native-windows-rebuild
-          tar -xf "$LIBDWARF_ARCHIVE" -C native-windows-rebuild-source
-          cd native-windows-rebuild-source/libdwarf-2.3.2
-          printf '%s\n' "$LIBDWARF_PATCH_SHA256  $GITHUB_WORKSPACE/native/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch" |
-            sha256sum -c -
-          patch -p1 < "$GITHUB_WORKSPACE/native/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch"
-          printf '%s\n' "$LIBDWARF_CALL_SITE_PATCH_SHA256  $GITHUB_WORKSPACE/native/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch" |
-            sha256sum -c -
-          patch -p1 --fuzz=0 < "$GITHUB_WORKSPACE/native/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch"
-          ./configure --enable-shared --enable-dwarfgen --disable-static \
-            --prefix="$PWD/install" > "$result_directory/rebuild-configure.log" 2>&1
-          make -j"$(nproc)" > "$result_directory/rebuild-make.log" 2>&1
-          mapfile -t rebuilt_project_dlls < <(find src/lib -path '*/.libs/*.dll' \
-            \( -name 'libdwarf-*.dll' -o -name 'libdwarfp-*.dll' \) -print)
-          test "${#rebuilt_project_dlls[@]}" -eq 2
-          cp "${rebuilt_project_dlls[@]}" "$GITHUB_WORKSPACE/native-windows-rebuild/"
-          declare -A rebuild_audited_dependencies=()
-          while :; do
-            found_new_dependency=0
-            for dependency in "$GITHUB_WORKSPACE"/native-windows-rebuild/*.dll; do
-              dependency_name=$(basename "$dependency")
-              if [[ -n "${rebuild_audited_dependencies[$dependency_name]+present}" ]]; then
-                continue
-              fi
-              copy_runtime_dependencies "$dependency" \
-                "$GITHUB_WORKSPACE/native-windows-rebuild"
-              rebuild_audited_dependencies[$dependency_name]=1
-              found_new_dependency=1
-            done
-            [[ "$found_new_dependency" -eq 1 ]] || break
-          done
-          cd "$GITHUB_WORKSPACE"
-          support/compare-native-builds.sh windows native-windows-out \
-            native-windows-rebuild "$result_directory/reproducibility.log"
-
       - name: Build Windows validator process owner
         run: support/build-validator-supervisor.sh windows native-windows-out build/test-results/native-windows/supervisor
 
@@ -638,7 +338,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: libdwarf-windows-integration
+          name: forge-validator-supervisor-windows
           path: native-windows-out/
           if-no-files-found: error
 
@@ -867,12 +567,12 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: libdwarf-linux-integration
+          name: forge-validator-supervisor-linux
           path: native-linux
 
       - uses: actions/download-artifact@v8
         with:
-          name: libdwarf-windows-integration
+          name: forge-validator-supervisor-windows
           path: native-windows
 
       - name: Assemble and verify reproducible release bundle
@@ -891,19 +591,18 @@ jobs:
           (cd "$module" && sha256sum -c RELEASE-SHA256SUMS)
           (cd "$module/os/linux_x86_64" && sha256sum -c SHA256SUMS)
           (cd "$module/os/win_x86_64" && sha256sum -c SHA256SUMS)
-          echo "$LIBDWARF_ARCHIVE_SHA256  $module/third_party/libdwarf/source/$LIBDWARF_ARCHIVE" |
-            sha256sum -c -
-          echo "$LIBDWARF_PATCH_SHA256  $module/third_party/libdwarf/patches/0001-preserve-aarch64-relocation-type.patch" |
-            sha256sum -c -
-          echo "$LIBDWARF_CALL_SITE_PATCH_SHA256  $module/third_party/libdwarf/patches/0002-admit-dwarf5-call-site-attributes.patch" |
-            sha256sum -c -
           test -s "$module/THIRD_PARTY_NOTICES.md"
           test -s "$module/ghidra_scripts/GhidraDwarfForge.java"
           test -s "$module/ghidra_scripts/ExportGhidraDwarfForge.java"
-          test -s "$module/third_party/CORRESPONDING_SOURCE.md"
-          test -s "$module/third_party/libdwarf/licenses/LGPL-2.1.txt"
-          test -s "$module/third_party/windows-runtime/zlib/licenses/LICENSE"
-          test -s "$module/third_party/windows-runtime/zstd/licenses/LICENSE"
+          grep -Fx 'dwarf-producer=java' "$module/RELEASE-MANIFEST.txt"
+          unzip -Z1 "$output" > build/test-results/release-package/members.txt
+          jar tf "$module/lib/GhidraDwarfForge.jar" > build/test-results/release-package/classes.txt
+          grep -Fx 'ghidradwarfforge/dwarf/DwarfCompilationUnit.class' build/test-results/release-package/classes.txt
+          if grep -Ei '(^|/)libdwarfp?([./-]|$)|[.](so([.]|$)|dll$)' build/test-results/release-package/members.txt ||
+              grep -E '/(LibDwarfProducer|LibDwarfConsumer|DwarfNativeTypes)[$.]' build/test-results/release-package/classes.txt; then
+              echo 'release contains a retired native DWARF dependency' >&2
+              exit 1
+          fi
           sha256sum "$output" | tee build/test-results/release-package/release.sha256
           unzip -l "$output" > build/test-results/release-package/contents.txt
 
@@ -1109,7 +808,7 @@ jobs:
         if: contains(fromJSON(matrix.steps), 'target-014')
         uses: actions/download-artifact@v8
         with:
-          name: libdwarf-linux-integration
+          name: forge-validator-supervisor-linux
           path: native-integration
 
       - name: "[target-015] actions/download-artifact@v8"
@@ -1153,65 +852,36 @@ jobs:
           src/test/integration/record-tool-versions.sh "$TARGET" \
             "build/test-results/tool-versions/$TARGET.txt"
 
-      - name: "[target-021] Isolated producer ABI smoke test"
+      - name: "[target-021] Check Java producer lifecycle and target layouts"
         if: contains(fromJSON(matrix.steps), 'target-021')
         env:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          profile="$TARGET"
-          iterations=1
-          if [[ "$profile" == "aarch64" ]]; then
-            profile=arm64
-          fi
-          if [[ "$TARGET" == "x86_64" ]]; then
-            iterations=64
-          fi
-          src/test/integration/run-isolated-native-smoke.sh \
-            "build/test-results/native-producer/$TARGET" \
-            ./gradlew nativeProducerSmoke \
-              -PlibdwarfPath="$PWD/native-integration/libdwarf.so.2.3.2" \
-              -PlibdwarfpPath="$PWD/native-integration/libdwarfp.so.2.3.2" \
-              -PtargetProfile="$profile" \
-              -PnativeIterations="$iterations"
-          if [[ "$TARGET" == mips32be || "$TARGET" == mips32le ]]; then
-              wide_profile=${TARGET/mips32/mips64}
-              src/test/integration/run-isolated-native-smoke.sh \
-                  "build/test-results/native-producer/$wide_profile" \
-                  ./gradlew nativeProducerSmoke \
-                    -PlibdwarfPath="$PWD/native-integration/libdwarf.so.2.3.2" \
-                    -PlibdwarfpPath="$PWD/native-integration/libdwarfp.so.2.3.2" \
-                    -PtargetProfile="$wide_profile" -PnativeIterations=16
-          fi
-          if [[ "$TARGET" == arm32 ]]; then
-              src/test/integration/run-isolated-native-smoke.sh \
-                  "build/test-results/native-producer/firmware" \
-                  ./gradlew --no-daemon firmwareExportSmoke \
-                    -PlibdwarfPath="$PWD/native-integration/libdwarf.so.2.3.2" \
-                    -PlibdwarfpPath="$PWD/native-integration/libdwarfp.so.2.3.2" \
-                    -PfirmwareOutput="$PWD/build/test-results/native-producer/firmware/artifacts"
-              src/test/integration/run-isolated-native-smoke.sh \
-                  "build/test-results/native-producer/arm32be8" \
-                  ./gradlew nativeProducerSmoke \
-                    -PlibdwarfPath="$PWD/native-integration/libdwarf.so.2.3.2" \
-                    -PlibdwarfpPath="$PWD/native-integration/libdwarfp.so.2.3.2" \
-                    -PtargetProfile=arm32be8 -PnativeIterations=32
-          fi
+          ./gradlew --no-daemon dwarfCompilationUnitSmoke -PtargetProfile="$TARGET"
+          case "$TARGET" in
+              mips32be|mips32le)
+                  ./gradlew --no-daemon dwarfCompilationUnitSmoke -PtargetProfile="${TARGET/mips32/mips64}"
+                  ;;
+              arm32)
+                  results="$PWD/build/test-results/firmware-producer"
+                  mkdir -p "$results"
+                  ./gradlew --no-daemon dwarfCompilationUnitSmoke -PtargetProfile=arm32be8 \
+                      firmwareExportSmoke -PfirmwareOutput="$results/artifacts"
+                  ;;
+          esac
 
-      - name: "[target-022] Isolated call-site JNA and serialized-form checks"
+      - name: "[target-022] Verify serialized Java call-site attributes and expressions"
         if: contains(fromJSON(matrix.steps), 'target-022')
         env:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          results="$PWD/build/test-results/call-site-jna/$TARGET"
-          src/test/integration/run-isolated-native-smoke.sh "$results" \
-            ./gradlew --no-daemon callSiteProducerSmoke \
-              -PlibdwarfPath="$PWD/native-integration/libdwarf.so.2.3.2" \
-              -PlibdwarfpPath="$PWD/native-integration/libdwarfp.so.2.3.2" \
+          results="$PWD/build/test-results/call-site-encoding/$TARGET"
+          ./gradlew --no-daemon dwarfCompilationUnitSmoke \
               -PtargetProfile="$TARGET" -PcallSiteOutput="$results/sections"
-          python3 src/test/native/validate-call-site-jna.py --profile "$TARGET" \
-            --sections "$results/sections" --output "$results/validation"
+          python3 -B src/test/integration/validate-call-site-encoding.py --profile "$TARGET" \
+              --sections "$results/sections" --output "$results/validation"
 
       - name: "[target-023] Prepare separate coverage for existing integration JVMs"
         if: contains(fromJSON(matrix.steps), 'target-023')
@@ -1459,22 +1129,14 @@ jobs:
         if: contains(fromJSON(matrix.steps), 'target-037') && (matrix.target == 'x86_64')
         run: python3 src/test/integration/class-scope-native.py "$GHIDRA_INSTALL_DIR"
 
-      - name: "[target-038] Isolated packaged-native producer smoke test"
+      - name: "[target-038] Exercise the installed production JAR on x86 layouts"
         if: contains(fromJSON(matrix.steps), 'target-038') && (matrix.target == 'x86_64')
         run: |
           set -euo pipefail
-          module="$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge"
-          ./gradlew packagedNativeProducerSmoke \
-            -PpackagedModuleRoot="$module" \
-            -PpackagedPlatform=linux_x86_64 \
-            -PtargetProfile=x86_64 \
-            -PnativeIterations=2
-          mkdir -p build/test-results/native-producer/i386
-          ./gradlew packagedNativeProducerSmoke \
-            -PpackagedModuleRoot="$module" \
-            -PpackagedPlatform=linux_x86_64 \
-            -PtargetProfile=i386 \
-            -PnativeIterations=16 2>&1 | tee build/test-results/native-producer/i386/packaged-native-producer.log
+          jar="$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar"
+          for profile in x86_64 i386; do
+              java -cp "$jar:build/classes/java/test" ghidradwarfforge.dwarf.DwarfCompilationUnitSmoke "$profile"
+          done
 
       - name: "[target-039] Build source fixture"
         if: contains(fromJSON(matrix.steps), 'target-039')
@@ -3912,7 +3574,7 @@ jobs:
           path: dist
       - uses: actions/download-artifact@v8
         with:
-          name: libdwarf-linux-integration
+          name: forge-validator-supervisor-linux
           path: native-integration
       - uses: actions/download-artifact@v8
         with:
@@ -4131,7 +3793,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: libdwarf-windows-integration
+          name: forge-validator-supervisor-windows
           path: native-windows
 
       - uses: actions/download-artifact@v8
@@ -4170,11 +3832,8 @@ jobs:
             Get-Content $properties | Where-Object {
               $_ -match '^application\.(version|release\.name|build\.date)='
             }
-            "libdwarf_release=$env:LIBDWARF_VERSION"
-            "libdwarf_source_commit=$env:LIBDWARF_SOURCE_COMMIT"
-            "libdwarf_archive_sha256=$env:LIBDWARF_ARCHIVE_SHA256"
-            Get-Content 'native-windows\BUILD-METADATA.txt'
-            Get-FileHash -Algorithm SHA256 native-windows\*.dll | Format-Table -AutoSize
+            Get-Content 'native-windows\SUPERVISOR-BUILD-METADATA.txt'
+            Get-FileHash -Algorithm SHA256 native-windows\forge-validator-supervisor.exe | Format-Table -AutoSize
             '[java]'
             & java -version 2>&1
             '[gradle]'
@@ -4284,86 +3943,26 @@ jobs:
                 "-PsupervisorPython=$python" "-PsupervisorResults=$results"
             if ($LASTEXITCODE -ne 0) { throw 'Windows JVM validator cancellation failed' }
 
-      - name: Isolated Windows producer ABI smoke test
+      - name: Validate Windows Java producer, firmware export and installed JAR
         shell: pwsh
         env:
           MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
         run: |
-          $resultDirectory = 'build\test-results\windows-host\native-producer'
-          New-Item -ItemType Directory -Force $resultDirectory | Out-Null
-          $consumer = Get-ChildItem native-windows -Filter 'libdwarf-*.dll' |
-            Where-Object Name -NotLike 'libdwarfp-*' | Select-Object -First 1
-          $producer = Get-ChildItem native-windows -Filter 'libdwarfp-*.dll' |
-            Select-Object -First 1
-          if ($null -eq $consumer -or $null -eq $producer) {
-            throw 'libdwarf Windows DLL pair is missing'
-          }
+          $results = Join-Path $PWD 'build/test-results/windows-host/java-producer'
+          New-Item -ItemType Directory -Force $results | Out-Null
           $mingwBin = Join-Path $env:MSYS2_LOCATION 'mingw64\bin'
-          $env:PATH = "$(Resolve-Path native-windows);$mingwBin;$env:PATH"
-          & .\gradlew.bat nativeProducerSmoke `
-            "-PlibdwarfPath=$($consumer.FullName)" `
-            "-PlibdwarfpPath=$($producer.FullName)" `
-            -PtargetProfile=x86_64 -PnativeIterations=64 2>&1 |
-            Tee-Object -FilePath "$resultDirectory\native-producer.log"
-          $nativeStatus = $LASTEXITCODE
-          "exit_status=$nativeStatus" |
-            Set-Content -Path "$resultDirectory\native-producer-status.txt" -Encoding utf8
-          if ($nativeStatus -ne 0) {
-            Write-Host "::error title=Isolated native producer failure::The isolated native producer process failed or crashed (exit status $nativeStatus). See native-producer.log."
-            throw "isolated native producer failed or crashed with exit code $nativeStatus"
-          }
-          'isolated-native-producer=PASS' |
-            Add-Content -Path "$resultDirectory\native-producer-status.txt" -Encoding utf8
-          & .\gradlew.bat --no-daemon firmwareExportSmoke `
-            "-PlibdwarfPath=$($consumer.FullName)" `
-            "-PlibdwarfpPath=$($producer.FullName)" `
-            "-PfirmwareOutput=$PWD\$resultDirectory\firmware" 2>&1 |
-            Tee-Object -FilePath "$resultDirectory\firmware.log"
-          if ($LASTEXITCODE -ne 0) { throw 'isolated Windows firmware producer failed' }
+          $env:PATH = "$mingwBin;$env:PATH"
+          & .\gradlew.bat --no-daemon firmwareExportSmoke "-PfirmwareOutput=$results/firmware" `
+              dwarfCompilationUnitSmoke -PtargetProfile=x86_64 "-PcallSiteOutput=$results/sections"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows Java producer or firmware export failed' }
+          python src/test/integration/validate-call-site-encoding.py --profile x86_64 `
+              --sections "$results/sections" --output "$results/validation"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows call-site encoding validation failed' }
 
-          $callSiteResults = Join-Path $PWD 'build/test-results/windows-host/call-site-jna'
-          & .\gradlew.bat --no-daemon callSiteProducerSmoke `
-            "-PlibdwarfPath=$($consumer.FullName)" `
-            "-PlibdwarfpPath=$($producer.FullName)" `
-            -PtargetProfile=x86_64 "-PcallSiteOutput=$callSiteResults/sections" 2>&1 |
-            Tee-Object -FilePath "$resultDirectory\call-site-jna.log"
-          if ($LASTEXITCODE -ne 0) { throw 'Isolated Windows call-site JNA probe failed' }
-          python src/test/native/validate-call-site-jna.py --profile x86_64 `
-            --sections "$callSiteResults/sections" --output "$callSiteResults/validation"
-          if ($LASTEXITCODE -ne 0) { throw 'Windows call-site serialized-form validation failed' }
-
-          foreach ($wideProfile in @('mips64be', 'mips64le', 'arm32be8')) {
-              & .\gradlew.bat nativeProducerSmoke `
-                "-PlibdwarfPath=$($consumer.FullName)" `
-                "-PlibdwarfpPath=$($producer.FullName)" `
-                "-PtargetProfile=$wideProfile" -PnativeIterations=16 2>&1 |
-                Tee-Object -FilePath "$resultDirectory\$wideProfile.log"
-              $wideStatus = $LASTEXITCODE
-              "exit_status=$wideStatus" |
-                Set-Content -Path "$resultDirectory\$wideProfile-status.txt" -Encoding utf8
-              if ($wideStatus -ne 0) {
-                  throw "isolated $wideProfile producer failed or crashed with exit code $wideStatus"
-              }
-          }
-
-          $module = Join-Path $env:GHIDRA_INSTALL_DIR `
-            'Ghidra\Extensions\GhidraDwarfForge'
-          & .\gradlew.bat packagedNativeProducerSmoke `
-            "-PpackagedModuleRoot=$module" `
-            -PpackagedPlatform=win_x86_64 `
-            -PtargetProfile=x86_64 -PnativeIterations=2 2>&1 |
-            Tee-Object -FilePath "$resultDirectory\packaged-native-producer.log"
-          if ($LASTEXITCODE -ne 0) {
-            throw "packaged native producer smoke failed with exit code $LASTEXITCODE"
-          }
-
-          & .\gradlew.bat packagedNativeProducerSmoke `
-            "-PpackagedModuleRoot=$module" `
-            -PpackagedPlatform=win_x86_64 `
-            -PtargetProfile=i386 -PnativeIterations=16 2>&1 |
-            Tee-Object -FilePath "$resultDirectory\packaged-i386-producer.log"
-          if ($LASTEXITCODE -ne 0) {
-            throw "packaged i386 producer smoke failed with exit code $LASTEXITCODE"
+          $jar = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar'
+          foreach ($profile in @('x86_64', 'i386', 'mips64be', 'mips64le', 'arm32be8')) {
+              & java -cp "$jar;build/classes/java/test" ghidradwarfforge.dwarf.DwarfCompilationUnitSmoke $profile
+              if ($LASTEXITCODE -ne 0) { throw "Installed Java producer failed for $profile" }
           }
 
       - name: Windows-hosted headless ELF export
@@ -4371,10 +3970,6 @@ jobs:
         env:
           MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
         run: |
-          $consumer = Get-ChildItem native-windows -Filter 'libdwarf-*.dll' |
-            Where-Object Name -NotLike 'libdwarfp-*' | Select-Object -First 1
-          $producer = Get-ChildItem native-windows -Filter 'libdwarfp-*.dll' |
-            Select-Object -First 1
           $mingwBin = Join-Path $env:MSYS2_LOCATION 'mingw64\bin'
           $env:PATH = "$mingwBin;$env:PATH"
           foreach ($tool in @('readelf.exe', 'llvm-dwarfdump.exe')) {
@@ -4384,8 +3979,6 @@ jobs:
           }
           .\src\test\integration\windows-headless-export.ps1 `
             -GhidraDirectory $env:GHIDRA_INSTALL_DIR `
-            -ConsumerDll $consumer.FullName `
-            -ProducerDll $producer.FullName `
             -LinuxReferenceDirectory (Resolve-Path linux-reference)
 
       - uses: actions/download-artifact@v8

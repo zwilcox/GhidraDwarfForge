@@ -11,9 +11,6 @@ output_file=$2
 : "${GHIDRA_INSTALL_DIR:?GHIDRA_INSTALL_DIR is required}"
 : "${GHIDRA_ARCHIVE:?GHIDRA_ARCHIVE is required}"
 : "${GHIDRA_ARCHIVE_SHA256:?GHIDRA_ARCHIVE_SHA256 is required}"
-: "${LIBDWARF_VERSION:?LIBDWARF_VERSION is required}"
-: "${LIBDWARF_ARCHIVE_SHA256:?LIBDWARF_ARCHIVE_SHA256 is required}"
-: "${LIBDWARF_SOURCE_COMMIT:?LIBDWARF_SOURCE_COMMIT is required}"
 
 case "$target" in
     x86_64)
@@ -54,11 +51,8 @@ fi
     printf 'ghidra_archive=%s\n' "$GHIDRA_ARCHIVE"
     printf 'ghidra_archive_sha256=%s\n' "$GHIDRA_ARCHIVE_SHA256"
     grep -E '^application\.(version|release\.name|build\.date)=' "$properties"
-    printf 'libdwarf_release=%s\n' "$LIBDWARF_VERSION"
-    printf 'libdwarf_source_commit=%s\n' "$LIBDWARF_SOURCE_COMMIT"
-    printf 'libdwarf_archive_sha256=%s\n' "$LIBDWARF_ARCHIVE_SHA256"
-    sha256sum native-integration/libdwarf.so.2.3.2 \
-        native-integration/libdwarfp.so.2.3.2
+    cat native-integration/SUPERVISOR-BUILD-METADATA.txt
+    sha256sum native-integration/forge-validator-supervisor
     printf '\n[java]\n'
     java -version
     printf '\n[gradle]\n'

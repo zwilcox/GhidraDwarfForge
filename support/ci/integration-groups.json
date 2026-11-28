@@ -208,7 +208,8 @@
                 "mips32le"
             ],
             "groups": {},
-            "stepSha256": "5f36c7e9ff4d8b99f8ab499a40d880db83e1957bafdbc6be9e5e8745507ad21f"
+            "stepSha256": "5f36c7e9ff4d8b99f8ab499a40d880db83e1957bafdbc6be9e5e8745507ad21f",
+            "groupedStepSha256": "edac64fabe53066f2c34c70919a8ca19e9b814ce895b0a6470c2cc1a27e22a3e"
         },
         {
             "id": "target-015",
@@ -297,7 +298,7 @@
         {
             "id": "target-021",
             "baselineStep": 21,
-            "name": "Isolated producer ABI smoke test",
+            "name": "Check Java producer lifecycle and target layouts",
             "kind": "test",
             "targets": [
                 "x86_64",
@@ -313,12 +314,13 @@
                 "mips32be": "primary",
                 "mips32le": "primary"
             },
-            "stepSha256": "68c2d17a5d5c87662f108b30c39e456503909afa320e17bde7b99eb75c3190a4"
+            "stepSha256": "68c2d17a5d5c87662f108b30c39e456503909afa320e17bde7b99eb75c3190a4",
+            "groupedStepSha256": "47ac6dd026f760eea809a0af752e7898e54fd8aa47190538c8118edc9bc3abe2"
         },
         {
             "id": "target-022",
             "baselineStep": 22,
-            "name": "Isolated call-site JNA and serialized-form checks",
+            "name": "Verify serialized Java call-site attributes and expressions",
             "kind": "test",
             "targets": [
                 "x86_64",
@@ -334,7 +336,8 @@
                 "mips32be": "primary",
                 "mips32le": "primary"
             },
-            "stepSha256": "87484101f9cc1114778c8da374bfe06b8e164e7f66c73b5573092e80f169d108"
+            "stepSha256": "87484101f9cc1114778c8da374bfe06b8e164e7f66c73b5573092e80f169d108",
+            "groupedStepSha256": "a57a44e05a1072b5865cb72f67754c5f3d30bf12e62d92a4346826f10d67e2ff"
         },
         {
             "id": "target-023",
@@ -558,7 +561,7 @@
         {
             "id": "target-038",
             "baselineStep": 38,
-            "name": "Isolated packaged-native producer smoke test",
+            "name": "Exercise the installed production JAR on x86 layouts",
             "kind": "test",
             "targets": [
                 "x86_64"
@@ -566,7 +569,8 @@
             "groups": {
                 "x86_64": "primary"
             },
-            "stepSha256": "12ae758e7aedadfad83fd9df7140b6e571ea82654303e869602f3dff91e8fcc7"
+            "stepSha256": "12ae758e7aedadfad83fd9df7140b6e571ea82654303e869602f3dff91e8fcc7",
+            "groupedStepSha256": "3aef7a0d5af75fa1716a5f23918bcfe0213fefc3cf46b8b1926b054403e13a17"
         },
         {
             "id": "target-039",
@@ -1132,7 +1136,8 @@
                 "mips32be": "primary",
                 "mips32le": "primary"
             },
-            "stepSha256": "140aaeb758909fcae03cd5d6e0413fde01b5696b6662be19feded1afb9b5f33a"
+            "stepSha256": "140aaeb758909fcae03cd5d6e0413fde01b5696b6662be19feded1afb9b5f33a",
+            "groupedStepSha256": "6e264f7978fcd50693e1948566fba4fb6916e6e77990fc6d112d839f045f7be4"
         },
         {
             "id": "target-073",
@@ -1189,7 +1194,8 @@
                 "mips32be": "primary",
                 "mips32le": "primary"
             },
-            "stepSha256": "9264815ffc419f0bdf7e8320e93f28c8157ae06a643a555cc3ac2f2851571135"
+            "stepSha256": "9264815ffc419f0bdf7e8320e93f28c8157ae06a643a555cc3ac2f2851571135",
+            "groupedStepSha256": "e340765778b88159de2c0c2ecfd51e25d44e9cd5282cad90755536a6a656134e"
         },
         {
             "id": "target-076",
@@ -2746,7 +2752,8 @@
                 "mips32be": "primary",
                 "mips32le": "primary"
             },
-            "stepSha256": "362f76b5dc363fb50f3e7bece6dbd12fe18ee5147e171d59db67a36d039359dc"
+            "stepSha256": "362f76b5dc363fb50f3e7bece6dbd12fe18ee5147e171d59db67a36d039359dc",
+            "groupedStepSha256": "1c8e4e691d4f5a53534f92e3cedadc6a91cd221ef00f3a5339c90ebde5df3c43"
         },
         {
             "id": "target-177",

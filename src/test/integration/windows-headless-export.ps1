@@ -1,7 +1,5 @@
 param(
     [Parameter(Mandatory = $true)] [string] $GhidraDirectory,
-    [Parameter(Mandatory = $true)] [string] $ConsumerDll,
-    [Parameter(Mandatory = $true)] [string] $ProducerDll,
     [Parameter(Mandatory = $true)] [string] $LinuxReferenceDirectory
 )
 
@@ -16,7 +14,7 @@ $linuxInput = Join-Path $LinuxReferenceDirectory 'semantic.exec.stripped'
 $linuxSidecar = Join-Path $LinuxReferenceDirectory 'semantic.exec.ghidra-forge.dbg'
 $linuxSource = "$linuxSidecar.c"
 
-foreach ($required in @($headless, $ConsumerDll, $ProducerDll, $reference,
+foreach ($required in @($headless, $reference,
         $linuxInput, $linuxSidecar, $linuxSource)) {
     if (-not (Test-Path $required -PathType Leaf)) {
         throw "required Windows integration input is missing: $required"
@@ -32,7 +30,6 @@ $sidecar = Join-Path $workDirectory 'semantic.exec.ghidra-forge.dbg'
 $source = "$sidecar.c"
 Copy-Item $linuxInput $fixtureInput
 $beforeInputHash = (Get-FileHash -Algorithm SHA256 $fixtureInput).Hash
-$env:PATH = "$(Split-Path -Parent $ConsumerDll);$env:PATH"
 
 function Invoke-NativeChecked {
     param([string] $Command, [string[]] $Arguments)
@@ -75,7 +72,7 @@ try {
         $addAddress, $variadicAddress, $noReturnAddress, 'recovered_add',
         $globalAddress, $compositeAddress, $scopedGlobalAddress,
         '-postScript', 'GhidraDwarfForge.java',
-        '--libdwarf', $ConsumerDll, '--libdwarfp', $ProducerDll,
+        '--export',
         '--output', $sidecar
     )
     & $headless @headlessArguments 2>&1 | Tee-Object -FilePath $log
