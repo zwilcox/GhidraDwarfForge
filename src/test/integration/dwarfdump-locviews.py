@@ -69,7 +69,6 @@ def fixture(wide, order, version, bad_type=False, bad_view_form=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tool', type=Path)
-    parser.add_argument('--previous-tool', type=Path)
     args = parser.parse_args()
     root = source.parents[2] / 'build/test-results/dwarfdump-locviews'
     root.mkdir(parents=True, exist_ok=True)
@@ -92,19 +91,19 @@ def main():
                             (work / (label + '.' + name + '.log')).write_text(verified.stdout + verified.stderr)
                             assert verified.returncode == 0 and not verified.stderr.strip(), (label, name, verified.stderr)
                             assert 'warning:' not in verified.stdout.lower() and 'error:' not in verified.stdout.lower()
-                    for previous, tool in [(False, args.tool)] + ([(True, args.previous_tool)] if args.previous_tool else []):
-                        log = work / (label + ('-previous' if previous else '') + '.log')
-                        run = subprocess.run([sys.executable, source / 'check-dwarfdump.py', path, log, '--tool', tool],
-                            capture_output=True, text=True, timeout=30)
-                        Path(str(log) + '.runner').write_text(run.stdout + run.stderr)
-                        expected = not previous and mode == 'valid-views'
-                        assert (run.returncode == 0) == expected, (label, previous, run.stdout, run.stderr)
-                        metadata = json.loads(Path(str(log) + '.check.json').read_text())
-                        assert metadata['status'] == ('PASS' if expected else 'FAILED')
-                        if not expected:
-                            assert 'DW_DLE_' in log.read_text() or 'DWARF CHECK:' in log.read_text()
-                        assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
-                        rows.append({'fixture': label, 'previous': previous, 'accepted': expected})
+                    log = work / (label + '.log')
+                    run = subprocess.run([sys.executable, source / 'check-dwarfdump.py', path, log, '--tool', args.tool],
+                        capture_output=True, text=True, timeout=30)
+                    Path(str(log) + '.runner').write_text(run.stdout + run.stderr)
+                    expected = mode == 'valid-views'
+                    assert (run.returncode == 0) == expected, (label, run.stdout, run.stderr)
+                    metadata = json.loads(Path(str(log) + '.check.json').read_text())
+                    assert metadata['status'] == ('PASS' if expected else 'FAILED')
+                    if not expected:
+                        reason = 'DIE boundary' if bad_type else 'DW_AT_GNU_locviews'
+                        assert reason in Path(str(log) + '.stderr').read_text()
+                    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+                    rows.append({'fixture': label, 'accepted': expected})
     (work / 'result.json').write_text(json.dumps({'status': 'PASS', 'cases': rows}, indent=4) + '\n')
     print('dwarfdump-locviews=PASS cases=' + str(len(rows)) + ' ' + str(work))
 

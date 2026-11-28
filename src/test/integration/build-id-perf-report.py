@@ -125,7 +125,7 @@ def main():
         run(name + '-llvm', [tools['llvm'], '--verify', sidecar])
         run(name + '-strict', ['python3', scripts / 'check-dwarfdump.py', sidecar,
             root / (name + '.strict.txt'), '--original', original,
-            '--tool', tools['strict'], '--configuration', tools['configuration']])
+            '--tool', tools['strict']])
         for label, option in [('header', '-h'), ('sections', '-SW'), ('notes', '-n'),
                 ('info', '--debug-dump=info'), ('lines', '--debug-dump=decodedline')]:
             run(name + '-' + label, [tools['readelf'], option, sidecar])

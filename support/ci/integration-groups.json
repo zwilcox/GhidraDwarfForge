@@ -224,7 +224,8 @@
                 "mips32le"
             ],
             "groups": {},
-            "stepSha256": "cc269e5dfdc4a679925f79bcc0e299d7ecaac57e93198c71e64e74ad003082f4"
+            "stepSha256": "cc269e5dfdc4a679925f79bcc0e299d7ecaac57e93198c71e64e74ad003082f4",
+            "groupedStepSha256": "6812bc683f11081fc49ae6d49a0fbfe943ff0f260c2666da8535b82bbec38d34"
         },
         {
             "id": "target-016",
@@ -239,7 +240,8 @@
                 "mips32le"
             ],
             "groups": {},
-            "stepSha256": "c2a38a72ab8a0f5cd21fb52d2bc538557c051bfcdbf4f8c25c079c075cbd3d83"
+            "stepSha256": "c2a38a72ab8a0f5cd21fb52d2bc538557c051bfcdbf4f8c25c079c075cbd3d83",
+            "groupedStepSha256": "86b355382b07f8171938803587c667fd7232c9908516417e5c4a02c14b650f8c"
         },
         {
             "id": "target-017",

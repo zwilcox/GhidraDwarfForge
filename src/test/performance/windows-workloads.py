@@ -35,7 +35,6 @@ def main():
     parser.add_argument('candidate', type=Path)
     parser.add_argument('helper', type=Path)
     parser.add_argument('results', type=Path)
-    parser.add_argument('--checker-configuration', type=Path, required=True)
     study = parser.add_mutually_exclusive_group(required=True)
     study.add_argument('--baseline-control-receipt', type=Path)
     study.add_argument('--production-packages', type=Path)
@@ -229,14 +228,12 @@ def main():
         validation = {}
         for name, command in [('llvm', [shutil.which('llvm-dwarfdump'), '--verify', output]),
                 ('baseline-strict', [sys.executable, SOURCE.parent / 'integration/check-dwarfdump.py',
-                    case / 'baseline-first.dbg', case / 'baseline-strict-checks.log', '--original', binary,
-                    '--configuration', args.checker_configuration.resolve(strict=True)]),
+                    case / 'baseline-first.dbg', case / 'baseline-strict-checks.log', '--original', binary]),
                 ('baseline-readelf', [shutil.which('readelf'), '-h', '-SW', '-n',
                     *['--debug-dump=' + view for view in ('info', 'abbrev', 'aranges', 'decodedline', 'Ranges', 'loc')],
                     case / 'baseline-first.dbg']),
                 ('strict', [sys.executable, SOURCE.parent / 'integration/check-dwarfdump.py', output,
-                    case / 'strict-checks.log', '--original', binary,
-                    '--configuration', args.checker_configuration.resolve(strict=True)]),
+                    case / 'strict-checks.log', '--original', binary]),
                 *[(view, [shutil.which('readelf'), '--debug-dump=' + view, output])
                     for view in ('info', 'abbrev', 'aranges', 'decodedline', 'Ranges', 'loc')],
                 ('identity', [shutil.which('readelf'), '-h', '-SW', '-n', binary, output])]:

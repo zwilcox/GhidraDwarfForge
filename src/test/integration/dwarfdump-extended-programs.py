@@ -103,7 +103,6 @@ def run(command, log):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tool", type=Path)
-    parser.add_argument("--previous-tool", type=Path)
     parser.add_argument("--hosted-root", type=Path,
         help="digest-verified extracted x86_64/aarch64 target artifacts")
     args = parser.parse_args()
@@ -134,12 +133,13 @@ def main():
         result = run([sys.executable, helper, path, work / (label + ".check.txt"),
             "--tool", tool], work / (label + ".runner.txt"))
         metadata = json.loads((work / (label + ".check.txt.check.json")).read_text())
-        text = (work / (label + ".check.txt")).read_text()
-        require(result.returncode != 0 and metadata["status"] == "FAILED" and
-            metadata["exit_status"] == 0 and
-            metadata["failure"] == "checker reported a diagnostic" and
-            not (work / (label + ".check.txt.stderr")).read_bytes() and
-            "DW_DLE_IMPROPER_SECTION_ZERO" in text, "wrong or missed malformed-header rejection: " + label)
+        diagnostic = (work / (label + ".check.txt.stderr")).read_text()
+        require(result.returncode == 1 and metadata["status"] == "FAILED" and
+            metadata["exit_status"] == 1 and not (work / (label + ".check.txt")).read_bytes() and
+            diagnostic.startswith("forge-dwarf-check: ") and
+            any(kind in diagnostic.lower() for kind in ("elf", "program header", "section header")),
+            "wrong or missed malformed-header rejection: " + label + " " + diagnostic)
+        require(path.read_bytes() == data, "checker changed malformed input: " + label)
         summary["negatives"].append(label)
 
     for wide in (False, True):
@@ -178,13 +178,6 @@ def main():
             copy = bytearray(ordinary)
             header.put(copy, "I", header.shoff + header.shinfo_field, 0xffff)
             negative(copy, label + ".ordinary-nonzero-info")
-            if args.previous_tool:
-                path = work / (label + ".extended-65535.elf")
-                previous = run([args.previous_tool.resolve(strict=True), "--no-follow-debuglink",
-                    "-ka", "-ki", "-kd", path], work / (label + ".previous.txt"))
-                require(previous.returncode == 0 and not previous.stderr and
-                    "DW_DLE_IMPROPER_SECTION_ZERO" in previous.stdout,
-                    "previous consumer did not reproduce PN_XNUM rejection")
 
     source = work / "compiler.c"
     source.write_text("int entry(void) { return 7; }\n")

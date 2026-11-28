@@ -128,14 +128,11 @@ gui_timeout=300
 if [[ ${GHIDRA_GUI_NATIVE_ATTACHMENT:-0} == 1 ]]; then
     test "$(id -u)" != 0
     command -v pkexec >/dev/null
-    checker_bundle=$(dirname "$(dirname "$(realpath "${DWARFDUMP:?pinned checker selection required}")")")
-    export FORGE_GUI_READELF FORGE_GUI_LLVM FORGE_GUI_STRICT FORGE_GUI_CONFIGURATION
+    export FORGE_GUI_READELF FORGE_GUI_LLVM FORGE_GUI_STRICT
     FORGE_GUI_READELF=$(realpath "$(command -v readelf)")
     FORGE_GUI_LLVM=$(realpath "$(command -v llvm-dwarfdump)")
-    FORGE_GUI_STRICT="$checker_bundle/libexec/dwarfdump"
-    FORGE_GUI_CONFIGURATION="$checker_bundle/share/dwarfdump/dwarfdump.conf"
+    FORGE_GUI_STRICT=$(realpath "${DWARFDUMP:?independent checker selection required}")
     test -x "$FORGE_GUI_STRICT"
-    test -s "$FORGE_GUI_CONFIGURATION"
     export FORGE_GUI_CANCEL_VALIDATOR="$work/cancel-validator"
     cc -std=c11 -O2 -Wall -Wextra -Werror \
         "$repository/src/test/native/attachment-cancel-validator.c" -o "$FORGE_GUI_CANCEL_VALIDATOR"

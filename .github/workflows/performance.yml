@@ -251,7 +251,7 @@ jobs:
               run: |
                   $ErrorActionPreference = 'Stop'
                   $env:PATH = "$(Join-Path $env:MSYS2_LOCATION 'mingw64/bin');$env:PATH"
-                  $env:DWARFDUMP = (Resolve-Path 'packages/checker-windows/libexec/dwarfdump.exe').Path
+                  $env:DWARFDUMP = (Resolve-Path 'packages/checker-windows/bin/forge-dwarf-check.exe').Path
                   $study = if ($env:GHIDRA_VERSION -eq '12.0.3') {
                       @('--baseline-control-receipt', 'build/test-results/windows-workloads/baseline-control/receipt.json')
                   } else {
@@ -260,7 +260,6 @@ jobs:
                   python src/test/performance/windows-workloads.py corpus `
                       $env:PERFORMANCE_BASELINE_DIR $env:PERFORMANCE_CANDIDATE_DIR `
                       measurement/windows-measure.exe build/test-results/windows-workloads --pairs 5 `
-                      --checker-configuration packages/checker-windows/share/dwarfdump/dwarfdump.conf `
                       @study
                   if ($LASTEXITCODE -ne 0) { throw 'Windows workload measurement/validation failed' }
             - uses: actions/upload-artifact@v7
@@ -300,8 +299,8 @@ jobs:
               run: python3 src/test/performance/test-host-consumer-sources.py
             - name: Validate untouched Windows artifacts and exercise Linux GDB
               run: |
-                  chmod +x packages/checker-linux/bin/dwarfdump packages/checker-linux/libexec/dwarfdump
-                  export DWARFDUMP="$PWD/packages/checker-linux/bin/dwarfdump"
+                  chmod +x packages/checker-linux/bin/forge-dwarf-check
+                  export DWARFDUMP="$PWD/packages/checker-linux/bin/forge-dwarf-check"
                   python3 src/test/performance/host-consumer.py corpus windows-workloads \
                       build/test-results/windows-performance-consumer
             - uses: actions/upload-artifact@v7

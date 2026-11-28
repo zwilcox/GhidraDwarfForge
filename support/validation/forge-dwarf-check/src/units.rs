@@ -74,13 +74,38 @@ fn expression(
 }
 
 fn lines(unit: &Unit<Reader<'_>>, code: &ExecutableRanges, counts: &mut Counts) -> Result<()> {
-    let Some(program) = unit.line_program.clone() else {
+    let Some(mut program) = unit.line_program.clone() else {
         return Ok(());
     };
-    let mut rows = program.rows();
+    let mut instructions = program.header().instructions();
+    let mut row = g::LineRow::new(program.header());
+    let mut tombstone = false;
     let mut first = None;
     let mut previous = None;
-    while let Some((header, row)) = rows.next_row()? {
+    while let Some(instruction) = instructions.next_instruction(program.header())? {
+        let set_address = match &instruction {
+            g::LineInstruction::SetAddress(address) => Some(*address),
+            _ => None,
+        };
+        let emitted = row.execute(instruction, &mut program)?;
+        if let Some(address) = set_address {
+            // gimli skips a decreasing set_address as a discarded linker range.
+            // A backward jump into live code must still fail this validation.
+            if previous.is_some_and(|last| address < last) && code.contains(address, address) {
+                return Err("line address decreases within a sequence".into());
+            }
+            tombstone = row.address() != address;
+        }
+        if !emitted {
+            continue;
+        }
+        if tombstone {
+            if row.end_sequence() {
+                tombstone = false;
+            }
+            row.reset(program.header());
+            continue;
+        }
         counts.line_rows += 1;
         let address = row.address();
         if previous.is_some_and(|p| p > address) {
@@ -95,7 +120,7 @@ fn lines(unit: &Unit<Reader<'_>>, code: &ExecutableRanges, counts: &mut Counts) 
             first = None;
             previous = None;
         } else {
-            if header.file(row.file_index()).is_none() {
+            if program.header().file(row.file_index()).is_none() {
                 return Err("line row references absent file".into());
             }
             if !code.contains(address, address) {
@@ -104,6 +129,7 @@ fn lines(unit: &Unit<Reader<'_>>, code: &ExecutableRanges, counts: &mut Counts) 
             first.get_or_insert(address);
             previous = Some(address);
         }
+        row.reset(program.header());
     }
     if previous.is_some() {
         return Err("final row is missing DW_LNE_end_sequence".into());
@@ -245,9 +271,12 @@ fn ranges(
     counts: &mut Counts,
 ) -> Result<()> {
     let mut check = |begin, end| -> Result<()> {
-        if end < begin
-            || (entry.tag() != g::DW_TAG_compile_unit && begin < end && !code.contains(begin, end))
-        {
+        let inside = if entry.tag() == g::DW_TAG_compile_unit {
+            code.contains_envelope(begin, end)
+        } else {
+            code.contains(begin, end)
+        };
+        if end < begin || (begin < end && !inside) {
             return Err(format!(
                 "{} range 0x{begin:x}..0x{end:x} outside a valid .text range",
                 entry.tag()

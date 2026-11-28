@@ -767,7 +767,7 @@ public final class GuiScriptManagerSmoke {
             reported.sourceSha256().equals(GuiTestSupport.sha256(source)),
             "saved coverage report does not describe the exported generation");
         var tools = new java.util.HashMap<String, Path>();
-        for (String role : java.util.List.of("helper", "readelf", "llvm", "strict", "configuration")) {
+        for (String role : java.util.List.of("helper", "readelf", "llvm", "strict")) {
             tools.put(role, Files.writeString(work.resolve(role), "not executed in declined GUI operation"));
         }
         var operation = new ghidradwarfforge.output.AttachmentOperation.Request(target, pair, synthetic,
@@ -857,7 +857,7 @@ public final class GuiScriptManagerSmoke {
         Path target = Files.copy(input, work.resolve("fixture"));
         Path records = Files.createDirectory(work.resolve("records"));
         var selectedTools = new java.util.HashMap<String, Path>();
-        for (String role : java.util.List.of("readelf", "llvm", "strict", "configuration")) {
+        for (String role : java.util.List.of("readelf", "llvm", "strict")) {
             selectedTools.put(role, Files.writeString(work.resolve(role), "not executed until attachment consent"));
         }
         String before = GuiTestSupport.sha256(target);
@@ -871,8 +871,7 @@ public final class GuiScriptManagerSmoke {
                 GuiTestSupport.operateChooser(records, work, false, "Select directory for attachment records and backups");
                 GuiTestSupport.selectFile("Select GNU readelf executable", selectedTools.get("readelf"));
                 GuiTestSupport.selectFile("Select llvm-dwarfdump executable", selectedTools.get("llvm"));
-                GuiTestSupport.selectFile("Select pinned libdwarf 2.3.2 raw checker executable", selectedTools.get("strict"));
-                GuiTestSupport.selectFile("Select pinned dwarfdump configuration", selectedTools.get("configuration"));
+                GuiTestSupport.selectFile("Select forge-dwarf-check executable", selectedTools.get("strict"));
                 var export = GuiTestSupport.dialog("Export and prepare attachment");
                 GuiTestSupport.clickButton(new Robot(), export, "Yes");
                 var review = (javax.swing.JDialog) GuiTestSupport.dialog("Review GhidraDwarfForge target change");
@@ -1070,8 +1069,7 @@ public final class GuiScriptManagerSmoke {
                 GuiTestSupport.operateChooser(records, work, false, "Select directory for attachment records and backups");
                 GuiTestSupport.selectFile("Select GNU readelf executable", Path.of(System.getenv("FORGE_GUI_READELF")));
                 GuiTestSupport.selectFile("Select llvm-dwarfdump executable", Path.of(System.getenv("FORGE_GUI_LLVM")));
-                GuiTestSupport.selectFile("Select pinned libdwarf 2.3.2 raw checker executable", Path.of(System.getenv("FORGE_GUI_STRICT")));
-                GuiTestSupport.selectFile("Select pinned dwarfdump configuration", Path.of(System.getenv("FORGE_GUI_CONFIGURATION")));
+                GuiTestSupport.selectFile("Select forge-dwarf-check executable", Path.of(System.getenv("FORGE_GUI_STRICT")));
                 GuiTestSupport.clickButton(new Robot(), GuiTestSupport.dialog("Export and prepare attachment"), "Yes");
                 confirmNativeChange(work.resolve(basename + "-review.png"), false, target,
                     "Sidecar", target.toRealPath().resolveSibling(basename));

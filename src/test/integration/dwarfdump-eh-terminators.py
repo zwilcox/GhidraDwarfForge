@@ -50,25 +50,18 @@ def entries(wide, order):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tool', type=Path)
-    parser.add_argument('--previous-tool', type=Path)
     args = parser.parse_args()
     root = source.parents[2] / 'build/test-results/dwarfdump-eh-terminators'
     root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='run.', dir=root))
-    summary = {'positives': [], 'negatives': [], 'previousReproductions': []}
-    tools = [args.tool.resolve(strict=True)]
-    if args.previous_tool:
-        tools.append(args.previous_tool.resolve(strict=True))
-    inputs = [*tools, Path(__file__).resolve(), source / 'dwarfdump-extended-programs.py',
-        source / 'check-dwarfdump.py']
-    for tool in tools:
-        bundle = tool.parent.parent
-        inputs.extend(path for path in (bundle / 'libexec/dwarfdump',
-            bundle / 'BUILD-METADATA.txt', bundle / 'SHA256SUMS',
-            bundle / 'share/dwarfdump/dwarfdump.conf') if path.is_file())
+    summary = {'positives': [], 'negatives': []}
+    tool = args.tool.resolve(strict=True)
+    inputs = [tool, Path(__file__).resolve(), source / 'dwarfdump-extended-programs.py',
+        source / 'check-dwarfdump.py', tool.parent.parent / 'BUILD-METADATA.json',
+        tool.parent.parent / 'SHA256SUMS']
     protected = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
 
-    def check(label, data, positive, tool=tools[0]):
+    def check(label, data, positive):
         path = work / (label + '.elf')
         path.write_bytes(data)
         log = work / (label + '.log')
@@ -78,7 +71,9 @@ def main():
         metadata = json.loads(Path(str(log) + '.check.json').read_text())
         assert (run.returncode == 0 and metadata['status'] == 'PASS') == positive, (label, run.stdout, run.stderr)
         if not positive:
-            assert metadata['status'] == 'FAILED' and 'DW_DLE_' in log.read_text(), label
+            assert metadata['status'] == 'FAILED' and metadata['exit_status'] == 1 and not log.read_bytes()
+            diagnostic = Path(str(log) + '.stderr').read_text().lower()
+            assert any(marker in diagnostic for marker in ('end of', 'unexpected', 'offset', 'irix frame', 'eof')), label
         assert path.read_bytes() == data, label
         summary['positives' if positive else 'negatives'].append(label)
 
@@ -90,9 +85,6 @@ def main():
                     ('stop-before-unused-tail', bytes(4) + b'ignored-after-terminator')]:
                 data = framed(wide, order, '.eh_frame', payload)
                 check(label + '-' + kind, data, True)
-                if args.previous_tool and wide and order == '>' and kind in ('empty', 'entries'):
-                    check(label + '-' + kind + '-previous', data, False, tools[1])
-                    summary['previousReproductions'].append(label + '-' + kind)
             for count in (1, 2, 3):
                 check(label + '-short-' + str(count), framed(wide, order, '.eh_frame', bytes(count)), False)
                 check(label + '-short-tail-' + str(count),
@@ -108,8 +100,6 @@ def main():
     fde = struct.pack('>QQQ', 0, 0x1000, 4)
     irix = framed(True, '>', '.debug_frame', cie + struct.pack('>Q', len(fde)) + fde)
     check('irix-valid-debug-frame', irix, True)
-    if args.previous_tool:
-        check('irix-valid-debug-frame-previous', irix, True, tools[1])
     assert protected == {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
     summary['status'] = 'PASS'
     summary['tools'] = protected

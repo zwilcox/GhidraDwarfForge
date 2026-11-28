@@ -25,33 +25,14 @@ CASE_TOTAL = 512 * 1024 * 1024
 TOOL_FILE = 128 * 1024 * 1024
 TOOL_TOTAL = 256 * 1024 * 1024
 PINS = {
-    "sourceCommit": "af7b278c6aa2ae9daad94fb7f8bffdc0e9980993",
-    "sourceArchiveSha256": "7992e7b9019ebfabdda5773e86243517c48cf89fafed3209e853692bc9573efd",
-    "checkerPatchSha256": "69340f63ee78c06309731a40bb1e0e9e193b5d2f659e5f050ef413138649f696",
-    "readerPatchSha256": "8468426396e6a28f755077681eec78d326744a535c7aade9d17d9a1acef73b46",
-    "diagnosticPatchSha256": "e9f7eb0e613b4a4e859377ad12563ad514d24f7ee81b04378a30b8e99e403139",
-    "callingConventionPatchSha256": "a1b5cc6d63795aeda62b5945bf8991360882c7334003e9912e274638ec073581",
-    "terminatorPatchSha256": "d69033dbf8b67380c06b51932018c2c024e5610f3e5343cd75915e206ac16b08",
-    "locviewsPatchSha256": "54fce0dd7b7f19775cfb2bf95f610a4c3f4b96dd98d28ce99580d30c4e6aa879",
-    "elfBoundsPatchSha256": "f4a81a948702b20e105e2a646eb08e747264e9b028949da287580458fb29360d",
-    "gnuVectorPatchSha256": "9b5879be2736ec13d0ed19661a5cf4e27f27220b2f3c02148b5a26fc0f65104a",
-    "atomicTypePatchSha256": "438fe96a2f575d2cb669a7d3cd6c1e7672188dbc5d9b623a5e214c0b9dfe2800",
-    "configurationSha256": "842bba9230de82059dfcef1485114cf3c33eae8be2973c649d176f4ad18972ef",
+    "source/Cargo.lock": "34ecabd53391a41bdd28d8912b0088c610d86343ea41d39a9484df45c83f7a6a",
+    "source/Cargo.toml": "89b15ced010d004b1a2413aedb3b164b4a775b3934be48f005c5ed5a4b6e34cc",
+    "source/src/elf.rs": "8aad3ef7b6081bea256860e0fb117125fe526337c9a279f7d398ae07793383b7",
+    "source/src/frames.rs": "d9530e33167590c7d563493d66a0ab3c678884eb2f14498c202badf39aa1a189",
+    "source/src/main.rs": "19621d724b0ac36267fbef688e6061813029bc059abb20f15cec2fe095fc0f5d",
+    "source/src/units.rs": "7e8306b94bd882426cff622d944f3b69b27233209a34966bad6ca70a1b4d7e3a"
 }
-PIN_FILES = {
-    "source/libdwarf-2.3.2.tar.xz": "sourceArchiveSha256",
-    "source/support/validation/0001-check-line-sequences.patch": "checkerPatchSha256",
-    "source/support/validation/0002-accept-bounded-extended-program-count.patch": "readerPatchSha256",
-    "source/support/validation/0003-preserve-bounded-harmless-diagnostics.patch": "diagnosticPatchSha256",
-    "source/support/validation/0004-recognize-subroutine-calling-convention.patch": "callingConventionPatchSha256",
-    "source/support/validation/0005-honor-eh-frame-zero-terminator.patch": "terminatorPatchSha256",
-    "source/support/validation/0006-locviews-are-not-die-references.patch": "locviewsPatchSha256",
-    "source/support/validation/0007-preserve-low-elf-address-bounds.patch": "elfBoundsPatchSha256",
-    "source/support/validation/0008-recognize-gnu-vector-flag.patch": "gnuVectorPatchSha256",
-    "source/support/validation/0009-recognize-atomic-type-reference.patch": "atomicTypePatchSha256",
-    "share/dwarfdump/dwarfdump.conf": "configurationSha256",
-}
-PROFILE = "libdwarf-2.3.2-nine-corrections-and-llvm-verify"
+PROFILE = "forge-dwarf-check-1.0.0-and-llvm-verify"
 
 
 class EvidenceError(ValueError):
@@ -322,7 +303,7 @@ def manifest_files(bundle):
     require(manifest.stat().st_size <= SMALL_JSON, "bundle manifest exceeds limit")
     expected, declared_total = {}, 0
     for line in read_text(manifest, SMALL_JSON).splitlines():
-        match = re.fullmatch(r"([0-9a-f]{64})  \./(.+)", line)
+        match = re.fullmatch(r"([0-9a-f]{64})  (.+)", line)
         require(match is not None and match[2] not in expected, "malformed/duplicate bundle manifest")
         require(len(expected) < 63, "bundle inventory exceeds bound")
         path = confined(bundle, match[2])
@@ -334,11 +315,15 @@ def manifest_files(bundle):
     require(0 < len(expected) <= 63, "bundle inventory exceeds bound")
     actual = tree_files(bundle)
     require(actual == set(expected) | {"SHA256SUMS"}, "bundle inventory differs from manifest")
-    for name, key in PIN_FILES.items():
-        require(name in expected and expected[name]["sha256"] == PINS[key], "bundle source/configuration pin differs")
-    metadata = read_text(bundle / "BUILD-METADATA.txt", SMALL_JSON)
-    require("source-commit=" + PINS["sourceCommit"] in metadata and "producer-patch=not-applied" in metadata,
-            "bundle is not the pinned validation-only consumer")
+    for name, sha in PINS.items():
+        require(name in expected and expected[name]["sha256"] == sha, "pinned checker source differs: " + name)
+    metadata = read_json(bundle / "BUILD-METADATA.json")
+    exact(metadata, ("version", "rustc", "cargo", "compiledDependencies"), "checker build metadata")
+    require(metadata["version"] == "forge-dwarf-check 1.0.0" and "bin/forge-dwarf-check" in expected,
+            "unrecognized validation bundle")
+    deps = {item["name"]: item["version"] for item in metadata["compiledDependencies"]}
+    require(deps.get("gimli") == "0.34.0" and deps.get("object") == "0.41.0",
+            "unexpected independent parser versions")
     expected["SHA256SUMS"] = snapshot(manifest, SMALL_JSON, retained=True)
     require(sum(value["bytes"] for value in expected.values()) <= TOOL_TOTAL, "bundle total exceeds bound")
     return expected
@@ -348,7 +333,7 @@ def version_output(path, label):
     snapshot(path, 65536, retained=True)
     value = read_text(path, 65536)
     pattern = (r"(?m)^(?:Ubuntu )?LLVM version [0-9][^\n]*$" if label == "llvmVersion"
-               else r"\(libdwarf 2\.3\.2 dwarfdump 2\.3\.2\)")
+               else r"\Aforge-dwarf-check 1\.0\.0\n?\Z")
     require(re.search(pattern, value) is not None and
             re.search(r"(?i)\b(?:warning|error|fatal):", value) is None, "unexpected tool version output")
 
@@ -393,9 +378,8 @@ def create_tools(bundle, llvm, notices, output):
                 (Path(__file__).resolve(), "sources/validation-evidence.py")):
             require(same_bytes(snapshot(destination / name, TOOL_FILE), before[str(source)]),
                     "retained tool/source copy differs")
-        launcher = destination / "dwarfdump/bin/dwarfdump"
+        launcher = destination / "dwarfdump/bin/forge-dwarf-check"
         launcher.chmod(0o755)
-        (destination / "dwarfdump/libexec/dwarfdump").chmod(0o755)
         invocations = {}
         for label, command in (("llvmVersion", [llvm, "--version"]), ("dwarfdumpVersion", [launcher, "--version"])):
             invocation = run_recorded(command, destination / (label + ".stdout"),
@@ -494,7 +478,7 @@ def verify_toolset(path, files):
     require(value["invocations"]["llvmVersion"]["argv"][0] == value["configured"]["llvmResolved"],
             "LLVM invoked spelling differs")
     require(value["invocations"]["dwarfdumpVersion"]["argv"][0] ==
-            str(old_root / "dwarfdump/bin/dwarfdump"), "retained GNU launcher spelling differs")
+            str(old_root / "dwarfdump/bin/forge-dwarf-check"), "retained strict checker spelling differs")
     files[str(path)] = snapshot(path, SMALL_JSON, retained=True)
     return value
 
@@ -554,7 +538,7 @@ def parse_capture(path, tools, toolset_state, files):
     metadata = read_json(outputs["dwarfdump.txt.check.json"], LARGE_FILE)
     inherited = parser.frame_diagnostics(read_text(outputs["dwarfdump.txt"], LARGE_FILE))
     require(len(inherited) <= 65536, "inherited diagnostic capacity exceeded")
-    base_keys = {"command", "cwd", "status", "exit_status", "stderr_log", "compilers", "check_tables",
+    base_keys = {"command", "cwd", "status", "exit_status", "stderr_log", "counts",
                  "reported_errors", "uncorroborated_errors"}
     exact(metadata, base_keys | ({"original_check", "inherited_frame_evidence"} if inherited else set()),
           "strict metadata")
@@ -566,7 +550,7 @@ def parse_capture(path, tools, toolset_state, files):
     require(old_log.is_absolute() and old_log.name == "dwarfdump.txt", "unexpected strict output path")
     require(strict["argv"][1:] == [str(old_tool_root / "sources/check-dwarfdump.py"), sidecar["path"],
             str(old_log), "--tool", launcher, "--original", original["path"]], "strict runner arguments differ")
-    require(metadata["command"] == [launcher, "--no-follow-debuglink", "-ka", "-ki", "-kd", sidecar["resolvedPath"]]
+    require(metadata["command"] == [launcher, "--verify", sidecar["resolvedPath"]]
             and metadata["cwd"] == strict["cwd"] and metadata["status"] == "PASS" and
             type(metadata["exit_status"]) is int and metadata["exit_status"] == 0 and
             metadata["stderr_log"] == str(old_log) + ".stderr", "strict command/outcome differs")
@@ -577,7 +561,7 @@ def parse_capture(path, tools, toolset_state, files):
         require(required <= set(outputs), "original corroboration output missing")
         check = metadata["original_check"]
         exact(check, ("command", "log", "stderr_log", "exit_status"), "original invocation")
-        require(check["command"] == [launcher, "--no-follow-debuglink", "-ka", "-ki", "-kd", original["resolvedPath"]]
+        require(check["command"] == [launcher, "--verify-original", original["resolvedPath"]]
                 and check["log"] == str(old_log) + ".original.txt" and
                 check["stderr_log"] == str(old_log) + ".original.txt.stderr" and
                 type(check["exit_status"]) is int and check["exit_status"] == 0, "original command/outcome differs")
@@ -595,15 +579,15 @@ def parse_capture(path, tools, toolset_state, files):
                 require(type(item) is int and 0 <= item < (1 << 64), "invalid unsigned frame address")
             else:
                 integer(item, "frame " + key)
-        parser.validate_output(read_text(outputs["dwarfdump.txt.original.txt"], LARGE_FILE),
+        parser.forge_output(read_text(outputs["dwarfdump.txt.original.txt"], LARGE_FILE),
                                inherited, original=True)
     require(set(outputs) == required and tree_files(path.parent) == required | {path.name},
             "unexpected capture output")
-    summary = parser.validate_output(read_text(outputs["dwarfdump.txt"], LARGE_FILE), inherited)
-    for key, expected in summary.items():
-        require(type(metadata[key]) is int and metadata[key] == expected, "strict summary differs")
-    require(value["strictSummary"] == summary and all(type(value["strictSummary"][key]) is int for key in summary),
-            "capture strict summary differs")
+    summary = parser.forge_output(read_text(outputs["dwarfdump.txt"], LARGE_FILE), inherited)
+    # Python equality alone lets a JSON boolean impersonate the integer 0 or 1.
+    for retained in ({key: metadata[key] for key in summary}, value["strictSummary"]):
+        require(json.dumps(retained, sort_keys=True) == json.dumps(summary, sort_keys=True),
+                "strict summary differs")
     expected_runner = ("strict-dwarfdump=PASS reported-errors=" + str(summary["reported_errors"]) +
         " corroborated-frame-errors=" + str(summary["reported_errors"]) + " log=" + str(old_log) + "\n")
     require(read_text(outputs["strict-runner.stdout"], LARGE_FILE) == expected_runner,
@@ -714,7 +698,7 @@ def capture(original, sidecar, toolset, output):
         require(snapshot(destination / "llvm.stderr", LARGE_FILE)["bytes"] == 0, "LLVM wrote stderr")
         snapshot(destination / "llvm.stdout", LARGE_FILE)
         llvm_summary = llvm_output(read_bytes(destination / "llvm.stdout", LARGE_FILE), str(sidecar))
-        launcher = toolset.parent / "dwarfdump/bin/dwarfdump"
+        launcher = toolset.parent / "dwarfdump/bin/forge-dwarf-check"
         command = [sys.executable, toolset.parent / "sources/check-dwarfdump.py", sidecar,
                    destination / "dwarfdump.txt", "--tool", launcher, "--original", original]
         invocations["strict"] = run_recorded(command, destination / "strict-runner.stdout",
@@ -732,7 +716,7 @@ def capture(original, sidecar, toolset, output):
         value = {"schemaVersion": 1, "kind": "FORGE_TEST_VALIDATION_CAPTURE", "completion": "COMPLETE",
             "toolsetSha256": files[str(toolset)]["sha256"], "inputs": inputs, "invocations": invocations,
             "outputs": outputs, "strictSummary": {key: metadata[key] for key in
-                ("compilers", "check_tables", "reported_errors", "uncorroborated_errors")}, "llvmSummary": llvm_summary}
+                ("counts", "reported_errors", "uncorroborated_errors")}, "llvmSummary": llvm_summary}
         # Parse before publishing a successful receipt, using exactly the retained
         # bytes. Temporary record is not an externally consumable complete receipt.
         probe = destination / "checking.json"

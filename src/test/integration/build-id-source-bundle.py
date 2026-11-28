@@ -26,11 +26,9 @@ def main():
     sources = [repo / 'src/test/java/ghidradwarfforge/output' / (name + '.java') for name in names]
     runtime = [args.jar.resolve(strict=True), args.ghidra / 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar',
         args.ghidra / 'Ghidra/Framework/Pty/lib/jna-5.14.0.jar']
-    validator = args.strict_validator.resolve(strict=True).parents[1]
-    tools = dict(zip(('helper', 'readelf', 'llvm', 'strict', 'configuration'), map(str, (
+    tools = dict(zip(('helper', 'readelf', 'llvm', 'strict'), map(str, (
         args.helper.resolve(strict=True), Path(shutil.which('readelf')).resolve(),
-        Path(shutil.which('llvm-dwarfdump')).resolve(), validator / 'libexec/dwarfdump',
-        validator / 'share/dwarfdump/dwarfdump.conf'))))
+        Path(shutil.which('llvm-dwarfdump')).resolve(), args.strict_validator.resolve(strict=True)))))
     index = export / 'forge.dbg.c'
     manifest_name, = re.findall(r'^ \* Manifest: (forge-src-[0-9a-f]{64}\.json)$', index.read_text(), re.M)
     manifest = json.loads((export / manifest_name).read_text())

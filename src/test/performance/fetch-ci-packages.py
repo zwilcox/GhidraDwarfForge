@@ -27,8 +27,8 @@ def main():
     root.mkdir(parents=True, exist_ok=False)
     prefix = 'repos/' + args.repository + '/actions/'
     roles = [('candidate', args.candidate_sha, 'ghidra-dwarf-forge-extension'),
-        ('checker-windows', args.candidate_sha, 'dwarfdump-windows-validation'),
-        ('checker-linux', args.candidate_sha, 'dwarfdump-linux-validation'),
+        ('checker-windows', args.candidate_sha, 'forge-dwarf-check-windows'),
+        ('checker-linux', args.candidate_sha, 'forge-dwarf-check-linux'),
         ('baseline', args.baseline_sha, 'ghidra-dwarf-forge-extension')]
     # The release package waits for the extension build and both native hosts.
     deadline = time.monotonic() + 2 * 60 * 60

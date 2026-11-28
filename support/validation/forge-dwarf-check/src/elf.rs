@@ -46,6 +46,16 @@ fn check_header<H: FileHeader>(header: &H, bytes: &[u8]) -> Result<()> {
 pub struct ExecutableRanges(Vec<(u64, u64)>);
 
 impl ExecutableRanges {
+    // A CU can span several disjoint executable sections.
+    pub fn contains_envelope(&self, begin: u64, end: u64) -> bool {
+        self.0
+            .first()
+            .zip(self.0.last())
+            .is_some_and(|(first, last)| {
+                first.0 <= begin && begin < last.1 && begin <= end && end <= last.1
+            })
+    }
+
     pub fn contains(&self, begin: u64, end: u64) -> bool {
         if end < begin {
             return false;

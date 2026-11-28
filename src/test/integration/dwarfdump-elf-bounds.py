@@ -69,7 +69,6 @@ def fixture(wide, order, text_address, dwarf_address):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tool', type=Path)
-    parser.add_argument('--previous-tool', type=Path)
     args = parser.parse_args()
     root = source.parents[2] / 'build/test-results/dwarfdump-elf-bounds'
     root.mkdir(parents=True, exist_ok=True)
@@ -91,24 +90,19 @@ def main():
                             (work / (label + '.' + tool)).write_text(result.stdout + result.stderr)
                             assert result.returncode == 0 and not result.stderr, (label, tool, result.stderr)
                             assert 'warning:' not in result.stdout.lower() and 'error:' not in result.stdout.lower()
-                    tools = [(False, args.tool)]
-                    if args.previous_tool and (mode == 'valid' and 0 < base < 512 or base == 0x1000 and mode != 'valid'):
-                        tools.append((True, args.previous_tool))
-                    for previous, tool in tools:
-                        log = work / (label + ('-previous' if previous else '') + '.log')
-                        result = subprocess.run([sys.executable, source / 'check-dwarfdump.py', path, log, '--tool', tool],
-                            capture_output=True, text=True, timeout=30)
-                        Path(str(log) + '.runner').write_text(result.stdout + result.stderr)
-                        # The old heuristic also enlarges both ends of a high
-                        # image's allowed interval; retain those false passes.
-                        positive = mode == 'valid' if not previous else mode != 'valid'
-                        assert (result.returncode == 0) == positive, (label, previous, result.stdout, result.stderr)
-                        metadata = json.loads(Path(str(log) + '.check.json').read_text())
-                        assert metadata['status'] == ('PASS' if positive else 'FAILED')
-                        if not positive:
-                            assert 'outside a valid .text range' in log.read_text(), label
-                        assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
-                        rows.append({'fixture': label, 'previous': previous, 'accepted': positive, 'sha256': digest})
+                    log = work / (label + '.log')
+                    result = subprocess.run([sys.executable, source / 'check-dwarfdump.py', path, log, '--tool', args.tool],
+                        capture_output=True, text=True, timeout=30)
+                    Path(str(log) + '.runner').write_text(result.stdout + result.stderr)
+
+                    positive = mode == 'valid'
+                    assert (result.returncode == 0) == positive, (label, result.stdout, result.stderr)
+                    metadata = json.loads(Path(str(log) + '.check.json').read_text())
+                    assert metadata['status'] == ('PASS' if positive else 'FAILED')
+                    if not positive:
+                        assert 'outside a valid' in Path(str(log) + '.stderr').read_text(), label
+                    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+                    rows.append({'fixture': label, 'accepted': positive, 'sha256': digest})
     (work / 'result.json').write_text(json.dumps({'status': 'PASS', 'cases': rows}, indent=4) + '\n')
     print('dwarfdump-elf-bounds=PASS cases=' + str(len(rows)) + ' ' + str(work))
 

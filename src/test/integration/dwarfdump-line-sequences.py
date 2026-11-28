@@ -5,11 +5,14 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import re
+import runpy
 import struct
 import subprocess
 import sys
 import tempfile
+
+
+STRICT_OUTPUT = runpy.run_path(str(Path(__file__).with_name("check-dwarfdump.py")))["forge_output"]
 
 
 def require(condition, message):
@@ -81,14 +84,13 @@ def check_range_corruptions(tool, fixture, work):
             outside, outside + 0x10)
         artifact = work / (name + ".dbg")
         artifact.write_bytes(copy)
-        current = run([tool, "--no-follow-debuglink", "--check-all", "--check-summary",
-            "--check-show", artifact], work / (name + ".check.txt"))
+        current = run([tool, "--verify", artifact], work / (name + ".check.txt"))
         llvm = run(["llvm-dwarfdump", "--verify", artifact], work / (name + ".llvm.txt"))
         require(llvm.returncode != 0 and
             "DIE address ranges are not contained in its parent's ranges" in llvm.stdout,
             "complementary LLVM check missed corrupted range")
-        # Current libdwarf alone misses this semantic corruption. Retain its
-        # transcript, but require LLVM's independent parent-range check as well.
+        require(current.returncode == 1 and not current.stdout and "outside a valid .text range" in current.stderr,
+            "independent checker missed corrupted range: " + name)
         results[name] = {"dwarfdump_exit": current.returncode, "llvm_exit": llvm.returncode}
     return results
 
@@ -114,33 +116,26 @@ def sequence(start, end):
 
 
 def checker(tool, artifact, log, expected=None):
-    result = run([tool, "--no-follow-debuglink", "--check-all", "--check-summary",
-        "--check-show", artifact], log)
-    require(result.returncode == 0, "unexpected checker process failure: " + str(log))
-    require(not result.stderr, "unexpected checker stderr: " + str(log))
-    counts = [int(value) for value in re.findall(
-        r"^\*\* Summarize \*\*\s+\d+\s+(\d+)\s*$", result.stdout, re.MULTILINE)]
-    require(len(counts) >= 2, "checker did not complete summaries: " + str(log))
-    if expected is None:
-        require(all(value == 0 for value in counts), "positive checker errors: " + str(log))
-        require("*** DWARF CHECK:" not in result.stdout, "positive checker diagnostic")
-    else:
-        require(all(value > 0 for value in counts) and expected in result.stdout,
-            "negative checker control was not detected: " + str(log))
-    return counts
+    result = run([tool, "--verify", artifact], log)
+    if expected is not None:
+        require(result.returncode == 1 and not result.stdout and expected in result.stderr,
+            "expected diagnostic missing: " + str(log))
+        return {"diagnostic": result.stderr.strip()}
+    require(result.returncode == 0 and not result.stderr, "checker failed: " + str(log))
+    return STRICT_OUTPUT(result.stdout)
+
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("patched", type=Path)
-    parser.add_argument("--unpatched", type=Path)
+    parser.add_argument("checker", type=Path)
     parser.add_argument("--forge-fixture", type=Path)
     parser.add_argument("--forge-original", type=Path,
         help="corroborate inherited frame diagnostics through the strict helper")
     arguments = parser.parse_args()
     if arguments.forge_original and not arguments.forge_fixture:
         parser.error("--forge-original requires --forge-fixture")
-    tool = arguments.patched.resolve(strict=True)
+    tool = arguments.checker.resolve(strict=True)
     repository = Path(__file__).resolve().parents[3]
     root = repository / "build/test-results/dwarfdump-line-sequences"
     root.mkdir(parents=True, exist_ok=True)
@@ -184,11 +179,14 @@ def main():
         "entry-first-discontiguous": sequence(*last) + sequence(*first),
         "missing-final-end": sequence(*first)[:-3],
         "backward-within-sequence": address(last[0]) + b"\x01" + sequence(*first),
+        # A later clean sequence must not conceal a discarded backward row.
+        "backward-then-recovery": address(last[0]) + b"\x01" + sequence(*first) + sequence(*last),
         "outside-address": sequence(0x7ffff000, 0x7ffff010),
     }
     expected = {
         "missing-final-end": "final row is missing DW_LNE_end_sequence",
         "backward-within-sequence": "address decreases within a sequence",
+        "backward-then-recovery": "address decreases within a sequence",
         "outside-address": "outside a valid .text range",
     }
     summary = {"compiler": checker(tool, original, work / "compiler.check.txt")}
@@ -205,10 +203,6 @@ def main():
         if name not in expected:
             result = run(["llvm-dwarfdump", "--verify", artifact], work / (name + ".llvm.txt"))
             require(result.returncode == 0 and not result.stderr, "positive LLVM verification failed")
-    if arguments.unpatched:
-        summary["unpatched-compiler"] = checker(arguments.unpatched.resolve(strict=True),
-            original, work / "unpatched-compiler.check.txt",
-            "DW_LNE_end_sequence address does not exactly match high function addr")
     if arguments.forge_fixture:
         fixture = arguments.forge_fixture.resolve(strict=True)
         before = hashlib.sha256(fixture.read_bytes()).hexdigest()

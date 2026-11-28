@@ -72,7 +72,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tool", type=Path)
     parser.add_argument("--llvm", default="llvm-dwarfdump")
-    parser.add_argument("--previous-tool", type=Path)
     parser.add_argument("--output", type=Path, default=Path("build/test-results/dwarfdump-subroutine-conventions"))
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
@@ -86,11 +85,11 @@ def main():
                     ("normal", {}, None),
                     ("nocall", {"convention": 3}, None),
                     ("llvm-win64", {"convention": 0xc1}, None),
-                    ("bad-low-pc", {"attribute": 0x11}, "check the tag-attr combination"),
-                    ("bad-return-address", {"attribute": 0x2a}, "check the tag-attr combination"),
-                    ("bad-convention", {"convention": 0x3f}, "Unknown CC value 0x3f"),
-                    ("bad-form", {"form": 8}, None),
-                    ("bad-reference", {"bad_reference": True}, None),
+                    ("bad-low-pc", {"attribute": 0x11}, "invalid on DW_TAG_subroutine_type"),
+                    ("bad-return-address", {"attribute": 0x2a}, "invalid on DW_TAG_subroutine_type"),
+                    ("bad-convention", {"convention": 0x3f}, "DW_AT_calling_convention"),
+                    ("bad-form", {"form": 8}, "calling convention form"),
+                    ("bad-reference", {"bad_reference": True}, "reference outside"),
                 ]
                 for label, options, expected in cases:
                     positive = not label.startswith("bad-")
@@ -103,7 +102,7 @@ def main():
                     log = work / (name + ".strict.txt")
                     result = run([sys.executable, HERE / "check-dwarfdump.py", artifact, log],
                         work / (name + ".driver.txt"), dict(os.environ, DWARFDUMP=str(args.tool.resolve())))
-                    transcript = log.read_text()
+                    transcript = Path(str(log) + ".stderr").read_text()
                     llvm = run([args.llvm, "--verify", artifact], work / (name + ".llvm.txt"))
                     if positive:
                         require(result.returncode == 0 and llvm.returncode == 0,
@@ -112,17 +111,10 @@ def main():
                         require(result.returncode != 0, "strict checker accepted: " + name)
                         if expected:
                             require(expected in transcript, "wrong rejection: " + name)
-                        # LLVM misses the invalid convention form; strict libdwarf must reject it.
+                        # Check the invalid convention form even when LLVM accepts it.
                         # Reference corruption must also fail the independent LLVM reader.
                         if label == "bad-reference":
                             require(llvm.returncode != 0, "LLVM accepted: " + name)
-                    if args.previous_tool and positive:
-                        old = work / (name + ".previous.txt")
-                        previous = run([sys.executable, HERE / "check-dwarfdump.py", artifact, old],
-                            work / (name + ".previous-driver.txt"),
-                            dict(os.environ, DWARFDUMP=str(args.previous_tool.resolve())))
-                        require(previous.returncode != 0 and "check the tag-attr combination" in old.read_text(),
-                            "old validator mismatch not reproduced: " + name)
                     require(before == hashlib.sha256(artifact.read_bytes()).hexdigest(), "input changed")
                     rows.append({"case": name, "sha256": before, "strictExit": result.returncode,
                         "llvmExit": llvm.returncode, "expected": "PASS" if positive else "REJECT"})

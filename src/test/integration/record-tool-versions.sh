@@ -63,8 +63,8 @@ fi
     readelf --version
     printf '\n[llvm-dwarfdump]\n'
     llvm-dwarfdump --version
-    printf '\n[independent-dwarfdump]\n'
-    dwarfdump -V
+    printf '\n[forge-dwarf-check]\n'
+    "${DWARFDUMP:-forge-dwarf-check}" --version
     printf '\n[gdb]\n'
     gdb-multiarch --version
     if [[ "${#runtime[@]}" -eq 0 ]]; then

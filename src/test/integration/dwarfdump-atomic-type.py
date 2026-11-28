@@ -61,7 +61,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('checker', type=Path)
     parser.add_argument('--results', type=Path, default=Path('build/test-results/dwarfdump-atomic-type'))
-    parser.add_argument('--unpatched', type=Path)
     args = parser.parse_args()
     root = args.results.resolve()
     root.mkdir(parents=True, exist_ok=False)
@@ -95,18 +94,14 @@ def main():
         return run(label, [sys.executable, '-B', wrapper, artifact, root / (label + '.check.log'),
             '--original', reference, '--tool', checker.resolve()], expected)
 
-    if args.unpatched:
-        check('old-checker', args.unpatched, valid, 1)
-        text = (root / 'old-checker.check.log').read_text()
-        assert 'does not point to Type info we got tag 0x47 DW_TAG_atomic_type' in text
     check('valid-atomic', args.checker, valid, 0)
     check('invalid-reference', args.checker, invalid, 1)
-    text = (root / 'invalid-reference.check.log').read_text()
-    assert 'does not point to Type info we got tag 0x34 DW_TAG_variable' in text
+    text = (root / 'invalid-reference.check.log.stderr').read_text()
+    assert 'DW_AT_type refers to DW_TAG_variable' in text
     assert hashlib.sha256(reference.read_bytes()).hexdigest() == before
     result = {'status': 'PASS_ATOMIC_TYPE_REFERENCE_CHECKS', 'referenceSha256': before,
         'validAtomic': True, 'invalidVariableReferenceRejected': True, 'mutatedBytes': 1,
-        'oldCheckerReproduced': bool(args.unpatched), 'checker': str(args.checker.resolve()),
+        'checker': str(args.checker.resolve()),
         'scope': 'compiler-generated Linux ELF64 little-endian DWARF 5; no producer or Ghidra involved'}
     (root / 'result.json').write_text(json.dumps(result, indent=4) + '\n')
     print('dwarfdump-atomic-type=PASS')

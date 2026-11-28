@@ -104,15 +104,14 @@ if ($env:GHIDRA_GUI_NATIVE_ATTACHMENT -eq '1') {
     $checker = (Resolve-Path -LiteralPath $env:FORGE_GUI_CHECKER_BUNDLE).ProviderPath
     $env:FORGE_GUI_READELF = (Get-Command readelf.exe).Source
     $env:FORGE_GUI_LLVM = (Get-Command llvm-dwarfdump.exe).Source
-    $env:FORGE_GUI_STRICT = Join-Path $checker 'libexec/dwarfdump.exe'
-    $env:FORGE_GUI_CONFIGURATION = Join-Path $checker 'share/dwarfdump/dwarfdump.conf'
+    $env:FORGE_GUI_STRICT = Join-Path $checker 'bin/forge-dwarf-check.exe'
     $env:FORGE_GUI_POWERSHELL = (Get-Command pwsh.exe).Source
     $env:FORGE_GUI_CANCEL_VALIDATOR = Join-Path $work 'cancel-validator.exe'
     & gcc -std=c11 -O2 -Wall -Wextra -Werror -municode -static-libgcc `
         (Join-Path $repository 'src/test/native/attachment-cancel-validator.c') -o $env:FORGE_GUI_CANCEL_VALIDATOR
     if ($LASTEXITCODE -ne 0) { throw 'Cancellation validator fixture compilation failed' }
-    foreach ($selected in @($env:FORGE_GUI_STRICT, $env:FORGE_GUI_CONFIGURATION)) {
-        if (-not (Test-Path -LiteralPath $selected -PathType Leaf)) { throw "Missing native GUI tool: $selected" }
+    if (-not (Test-Path -LiteralPath $env:FORGE_GUI_STRICT -PathType Leaf)) {
+        throw "Missing native GUI tool: $env:FORGE_GUI_STRICT"
     }
 }
 $runArgs = Join-Path $work 'java.args'

@@ -51,11 +51,11 @@ def main():
             fixtures.append(fixture)
             command_path = fixture / 'derived-validation/original.command.json'
             command = json.loads(command_path.read_text())
-            assert len(command) == 16 and command[5] == 'ghidradwarfforge.output.AttachmentValidatorProbe'
+            assert len(command) == 15 and command[5] == 'ghidradwarfforge.output.AttachmentValidatorProbe'
             assert Path(command[4].split(os.pathsep)[0]).resolve() == jar
             java = command[0]
             value = {'files': dict(zip(['report', 'original', 'sidecar', 'source'], command[6:10])),
-                'tools': dict(zip(['helper', 'readelf', 'llvm', 'strict', 'configuration'], command[10:15]))}
+                'tools': dict(zip(['helper', 'readelf', 'llvm', 'strict'], command[10:14]))}
             observed = json.loads((fixture / 'derived-validation/original.json').read_text())
             # The original binding's observation must agree with the actual note parser below.
             assert observed['schemaVersion'] == 2
