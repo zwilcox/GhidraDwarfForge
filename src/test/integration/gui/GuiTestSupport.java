@@ -11,6 +11,7 @@ import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.AWTEventListener;
 import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
@@ -264,10 +265,23 @@ final class GuiTestSupport {
     }
 
     static void clickButton(Robot robot, Container parent, String text) throws Exception {
-        Component button = await("button " + text, () -> find(parent, component ->
+        click(robot, bounds(visibleButton(parent, text)), 1);
+    }
+
+    private static Component visibleButton(Container parent, String text) throws Exception {
+        return await("button " + text, () -> find(parent, component ->
             component instanceof AbstractButton candidate &&
                 text.equals(candidate.getText()) && candidate.isShowing() && candidate.isEnabled()));
-        click(robot, bounds(button), 1);
+    }
+
+    static void activateDialogButton(Robot robot, Dialog dialog, String text) throws Exception {
+        // A newly shown modal can move as the window manager places it. Activate the
+        // explicitly focused action through its native key binding, once.
+        focus(visibleButton(dialog, text));
+        robot.keyPress(KeyEvent.VK_SPACE);
+        robot.keyRelease(KeyEvent.VK_SPACE);
+        await("dismissal of " + dialog.getTitle() + " after " + text,
+            () -> !dialog.isShowing() ? Boolean.TRUE : null);
     }
 
     static Window foregroundWindow(Component component) throws Exception {

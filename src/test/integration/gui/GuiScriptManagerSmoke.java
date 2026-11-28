@@ -815,7 +815,7 @@ public final class GuiScriptManagerSmoke {
         var authorizationDecline = CompletableFuture.runAsync(() -> {
             try {
                 GuiTestSupport.selectFile("Select attachment or refresh request", request);
-                GuiTestSupport.clickButton(new Robot(), GuiTestSupport.dialog("Review GhidraDwarfForge target change"),
+                GuiTestSupport.activateDialogButton(new Robot(), GuiTestSupport.dialog("Review GhidraDwarfForge target change"),
                     "Attach selected sidecar");
                 var authorization = GuiTestSupport.dialog("Attachment helper authorization");
                 GuiTestSupport.onSwing(() -> {
@@ -1098,7 +1098,7 @@ public final class GuiScriptManagerSmoke {
             return null;
         });
         GuiTestSupport.screenshot(new Robot(), review, screenshot);
-        GuiTestSupport.clickButton(new Robot(), review, recovery ? "Restore selected image" : "Attach selected sidecar");
+        GuiTestSupport.activateDialogButton(new Robot(), review, recovery ? "Restore selected image" : "Attach selected sidecar");
         GuiTestSupport.choose("Attachment helper authorization", "Request OS authorization");
         if (WINDOWS) GuiTestSupport.selectFile("Select PowerShell 7 executable", Path.of(System.getenv("FORGE_GUI_POWERSHELL")));
     }
