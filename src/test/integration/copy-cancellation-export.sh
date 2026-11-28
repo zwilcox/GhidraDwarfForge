@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Linux compiler/Ghidra integration. Uses the installed production script and
-# packaged native libraries; cancellation is triggered by actual copied bytes.
+# Run the installed exporter on Linux and trigger cancellation after it copies data.
 if [[ $# -ne 1 ]]; then
     echo "usage: $0 <installed-ghidra-dir>" >&2
     exit 64

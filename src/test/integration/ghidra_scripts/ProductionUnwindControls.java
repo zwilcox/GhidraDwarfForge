@@ -15,7 +15,7 @@ import java.util.concurrent.CancellationException;
 public class ProductionUnwindControls extends GhidraScript {
     @Override protected void run() throws Exception {
         String[] args = getScriptArgs();
-        if (args.length != 2) throw new IllegalArgumentException("consumer producer output-directory original-hex-range");
+        if (args.length != 2) throw new IllegalArgumentException("output-directory original-hex-range");
         Path output = Path.of(args[0]).resolve("curated.dbg");
         var function = getGlobalFunctions("cfi_outer").getFirst();
         currentProgram.getListing().setComment(function.getEntryPoint(), CommentType.PLATE, "UNWIND_ANALYST_NOTE λ */ kept");

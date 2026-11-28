@@ -5,6 +5,7 @@ from contextlib import ExitStack
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -94,8 +95,7 @@ def run(command, environment, log):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('ghidra', 'consumer', 'producer'):
-        parser.add_argument(name, type=Path)
+    parser.add_argument('ghidra', type=Path)
     args = parser.parse_args()
     if os.name != 'posix' or os.environ.get('FORGE_ENTRY_COVERAGE_LAUNCHERS'):
         raise ValueError('requires a fresh Linux entry coverage invocation')
@@ -104,9 +104,9 @@ def main():
         raise ValueError('alias mode must be 0 or 1')
     aliases = alias_mode == '1'
     suite = 'function-entry-alias-export' if aliases else 'function-entry-export'
-    paths = [getattr(args, name).resolve(strict=True) for name in ('ghidra', 'consumer', 'producer')]
-    ghidra = paths[0]
-    coverage = Collection(suite, ghidra / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar', 'headless')
+    ghidra = args.ghidra.resolve(strict=True)
+    module = ghidra / 'Ghidra/Extensions/GhidraDwarfForge'
+    coverage = Collection(suite, module / 'lib/GhidraDwarfForge.jar', 'headless')
     if not coverage.enabled:
         raise ValueError('entry wrapper requires enabled measurement')
     parent = ROOT / 'build/test-results/function-entry-coverage'
@@ -121,7 +121,13 @@ def main():
         SCRIPTS / 'check-dwarfdump.py', SCRIPTS / 'ghidra_scripts/PrepareFunctionEntryRanges.java',
         SCRIPTS / 'ghidra_scripts/RebaseFixtureProgram.java',
         *[SCRIPTS.parent / 'fixtures' / ('function_entry_ranges.' + suffix) for suffix in ('c', 'S')]]
-    protected = {str(path): digest(path) for path in [coverage.jar, *paths[1:], *sources]}
+    selected = os.environ.get('FORGE_DWARF_CHECK', os.environ.get('DWARFDUMP', 'forge-dwarf-check'))
+    executable = shutil.which(selected)
+    if executable is None:
+        raise ValueError('entry coverage requires the independent DWARF checker: ' + selected)
+    checker = Path(executable).resolve(strict=True)
+    protected = {str(path): digest(path) for path in
+        [coverage.jar, module / 'ghidra_scripts/GhidraDwarfForge.java', checker, *sources]}
     print('function-entry-coverage-log=' + str(log), flush=True)
     with ExitStack() as stack:
         launchers = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='entry-', dir=coverage.root)))
@@ -129,8 +135,8 @@ def main():
             selected = stack.enter_context(coverage.launcher_headless(ghidra, role + '-' + name))
             (launchers / role).mkdir(exist_ok=True)
             (launchers / role / name).symlink_to(selected, target_is_directory=True)
-        run(['bash', str(SCRIPTS / 'function-entry-export.sh'), *map(str, paths)],
-            dict(os.environ, FORGE_ENTRY_COVERAGE_LAUNCHERS=str(launchers)), log)
+        run(['bash', str(SCRIPTS / 'function-entry-export.sh'), str(ghidra)],
+            dict(os.environ, FORGE_ENTRY_COVERAGE_LAUNCHERS=str(launchers), FORGE_DWARF_CHECK=str(checker)), log)
         output = log.read_text()
         matches = re.findall(r'^function-entry-results=(.+)$', output, re.M)
         if len(matches) != 1 or output.splitlines().count(suite + '=PASS') != 1:
@@ -140,7 +146,7 @@ def main():
             raise ValueError('entry results outside owned fixture root')
         cases = outcomes(work, aliases)
         if protected != {path: digest(path) for path in protected}:
-            raise ValueError('entry measurement changed a native library, JAR or test source')
+            raise ValueError('entry measurement changed the exporter, checker or test source')
     save(root / 'result.json', {'status': 'PASS_FUNCTION_ENTRY_MEASUREMENT', 'aliases': aliases,
         'target': 'x86_64', 'cases': cases, 'protected': protected, 'oracleLogSha256': digest(log),
         'productionJarSha256': digest(coverage.jar), 'resultDirectory': str(work),

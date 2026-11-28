@@ -191,7 +191,7 @@ jobs:
               throw 'Test dependency differs from the selected Ghidra JNA/Gson bytes'
           }
 
-      - name: Check companion publication before building native libraries
+      - name: Check Windows companion publication
         shell: pwsh
         run: |
           $results = 'build/test-results/native-windows/companion-publisher'
@@ -3049,14 +3049,16 @@ jobs:
             --output="$output" --log="$log"
           after=$(sha256sum "$fixture" | cut -d' ' -f1)
           test "$before" = "$after"
-          grep -Fq 'native policy: verified packaged libraries' "$log"
+          grep -Fq 'DWARF producer: GhidraDwarfForge Java DWARF 5' "$log"
           test -s "$output"
           test -s "$output.c"
           readelf -h "$output"
           readelf -S "$output"
-          readelf --debug-dump=info "$output"
+          readelf --debug-dump=info "$output" > "$result_directory/info.txt"
+          grep -Eq 'DW_AT_producer[[:space:]]*:.*GhidraDwarfForge Java DWARF 5$' "$result_directory/info.txt"
           readelf --debug-dump=abbrev "$output"
-          readelf --string-dump=.debug_str "$output" | grep -q GhidraDwarfForge
+          readelf --string-dump=.debug_str "$output" > "$result_directory/strings.txt"
+          grep -Fq 'GhidraDwarfForge Java DWARF 5' "$result_directory/strings.txt"
           readelf --debug-dump=decodedline "$output"
           llvm-dwarfdump --verify "$output"
           python3 src/test/integration/check-dwarfdump.py "$output" \
@@ -4065,8 +4067,8 @@ jobs:
           $after = (Get-FileHash -Algorithm SHA256 $fixture).Hash
           if ($before -ne $after) { throw 'packaged export modified the input ELF' }
           if ((Get-Content -Raw $log) -notmatch
-              [regex]::Escape('native policy: verified packaged libraries')) {
-            throw 'packaged-native policy was not reported'
+              [regex]::Escape('DWARF producer: GhidraDwarfForge Java DWARF 5')) {
+            throw 'installed exporter did not report the Java DWARF producer'
           }
           foreach ($artifact in @($output, "$output.c")) {
             if (-not (Test-Path $artifact -PathType Leaf)) {
@@ -4077,11 +4079,13 @@ jobs:
           $env:PATH = "$mingwBin;$env:PATH"
           & readelf.exe -h $output
           if ($LASTEXITCODE -ne 0) { throw 'readelf header validation failed' }
-          & readelf.exe --debug-dump=info $output
-          if ($LASTEXITCODE -ne 0) { throw 'readelf DWARF validation failed' }
+          $info = & readelf.exe --debug-dump=info $output
+          if ($LASTEXITCODE -ne 0 -or -not ($info -match 'DW_AT_producer\s*:.*GhidraDwarfForge Java DWARF 5$')) {
+            throw 'readelf did not find the Java DWARF producer in the compilation unit'
+          }
           $stringDump = & readelf.exe --string-dump=.debug_str $output
           if ($LASTEXITCODE -ne 0 -or ($stringDump -join "`n") -notmatch
-              'GhidraDwarfForge') {
+              'GhidraDwarfForge Java DWARF 5') {
             throw 'readelf string-table validation failed'
           }
           & llvm-dwarfdump.exe --verify $output

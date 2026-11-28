@@ -2987,7 +2987,8 @@
             "groups": {
                 "x86_64": "primary"
             },
-            "stepSha256": "fa72ed204613e351d24d566adeebc45301d797057b3300bf8bb9f81568b36e37"
+            "stepSha256": "fa72ed204613e351d24d566adeebc45301d797057b3300bf8bb9f81568b36e37",
+            "groupedStepSha256": "66dbd0c8541570eeb04c2f1e3c14b8aa01550cc5726648d97aade8023a67b2e5"
         },
         {
             "id": "target-191",

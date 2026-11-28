@@ -26,17 +26,19 @@ public final class WindowsAttachmentOperationProbe {
             for (int index = 0; index < roles.length; index++) {
                 originals.put(roles[index], AttachmentFileStore.observe(Path.of(args[index]), host, () -> false));
             }
-            var validator = new AttachmentValidator(Path.of(args[4]), Path.of(args[5]), Path.of(args[6]),
-                Path.of(args[7]));
+            var tools = Map.of("helper", Path.of(args[4]), "readelf", Path.of(args[5]),
+                "llvm", Path.of(args[6]), "strict", Path.of(args[7]));
+            var validator = new AttachmentValidator(tools.get("helper"), tools.get("readelf"),
+                tools.get("llvm"), tools.get("strict"));
             // Deterministic reproduction of installed validator tools with
             // multiple names. This owned additional link is never a target or
             // backup; public commits must accept it without copying the tool.
-            Files.createLink(root.resolve("supervisor-hardlink.exe"), Path.of(args[4]));
+            Files.createLink(root.resolve("supervisor-hardlink.exe"), tools.get("helper"));
             var toolObservations = new LinkedHashMap<String, ValidatorInput.Snapshot>();
-            for (int index = 4; index <= 8; index++) {
-                toolObservations.put(Integer.toString(index), ValidatorInput.observe(Path.of(args[index]), () -> false));
+            for (var tool : tools.entrySet()) {
+                toolObservations.put(tool.getKey(), ValidatorInput.observe(tool.getValue(), () -> false));
             }
-            require(toolObservations.get("4").observation().links() >= 2, "validator hardlink fixture missing");
+            require(toolObservations.get("helper").observation().links() >= 2, "validator hardlink fixture missing");
             Files.writeString(root.resolve("validator-inputs.json"), json(toolObservations), StandardOpenOption.CREATE_NEW);
             var outcomes = new ArrayList<Object>();
             // Separate targets, never an automatic retry with different permissions.
@@ -66,7 +68,7 @@ public final class WindowsAttachmentOperationProbe {
                     if (boundary == AttachmentTransaction.Boundary.TARGET_REPLACED) {
                         throw new IOException("owned Windows real-ELF rollback control");
                     }
-                }) : launchPublic(request, args, host, before, action.equals("commit"));
+                }) : launchPublic(request, args, tools, host, before, action.equals("commit"));
                 var expected = rollback ? AttachmentReceipt.Phase.ROLLED_BACK : AttachmentReceipt.Phase.COMMITTED;
                 require(result.transaction().outcome() == expected, "unexpected native ELF outcome: " + result.transaction());
                 var after = AttachmentFileStore.observe(target, host, () -> false);
@@ -97,10 +99,9 @@ public final class WindowsAttachmentOperationProbe {
     }
 
     private static AttachmentOperation.Result launchPublic(AttachmentOperation.Request request, String[] args,
-            WindowsAttachmentHost host, AttachmentFileStore.Snapshot before, boolean authorize) throws Exception {
+            Map<String, Path> tools, WindowsAttachmentHost host, AttachmentFileStore.Snapshot before,
+            boolean authorize) throws Exception {
         Path directory = request.target().getParent();
-        var tools = Map.of("helper", Path.of(args[4]), "readelf", Path.of(args[5]), "llvm", Path.of(args[6]),
-            "strict", Path.of(args[7]));
         Path saved = directory.resolve("saved-recovery.json");
         var invocation = new AttachmentInvocation(request, tools, saved);
         Path transport = Files.writeString(directory.resolve("attachment-request-λ space.json"), invocation.toJson(), StandardOpenOption.CREATE_NEW);
