@@ -2582,7 +2582,7 @@ jobs:
         run: |
           results="$PWD/build/test-results/indirect-storage-native"
           mkdir -p "$results"
-          src/test/integration/run-isolated-native-smoke.sh "$results" \
+          src/test/integration/run-isolated-producer.sh "$results" \
             ./gradlew indirectStorageSmoke \
             -PsidecarInput="$PWD/build/fixtures/aarch64/semantic.exec.stripped" \
             -PsidecarOutput="$results/indirect.dbg"
@@ -2815,7 +2815,7 @@ jobs:
         run: |
           results="$PWD/build/test-results/floating-register-slice-native"
           mkdir -p "$results"
-          src/test/integration/run-isolated-native-smoke.sh "$results" \
+          src/test/integration/run-isolated-producer.sh "$results" \
             ./gradlew floatingRegisterSliceSmoke \
             -PsidecarInput="$PWD/build/fixtures/arm32/semantic.exec.stripped" \
             -PsidecarOutput="$results/slice.dbg"
@@ -2938,7 +2938,7 @@ jobs:
         run: |
           results="$PWD/build/test-results/function-entry-native/$TARGET"
           mkdir -p "$results"
-          src/test/integration/run-isolated-native-smoke.sh "$results" \
+          src/test/integration/run-isolated-producer.sh "$results" \
             ./gradlew functionEntrySmoke \
             -PsidecarInput="$PWD/build/fixtures/$TARGET/semantic.exec.stripped" \
             -PsidecarOutput="$results/entry.dbg"

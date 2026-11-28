@@ -1425,7 +1425,7 @@ tasks.register("floatingRegisterSliceSmoke", JavaExec) {
 
 tasks.register("indirectStorageSmoke", JavaExec) {
     group = "verification"
-    description = "Checks indirect pointer expressions in an isolated native producer process"
+    description = "Checks indirect pointer expressions in an isolated Java producer process"
     mainClass = "ghidradwarfforge.nativeapi.IndirectStorageSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
     doFirst {
@@ -1669,7 +1669,7 @@ tasks.register("lexicalScopeEvidenceSmoke", JavaExec) {
 
 tasks.register("lexicalScopeSmoke", JavaExec) {
     group = "verification"
-    description = "Checks lexical range serialization in an isolated native producer"
+    description = "Checks lexical range serialization in an isolated Java producer"
     mainClass = "ghidradwarfforge.nativeapi.LexicalScopeSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
     doFirst {

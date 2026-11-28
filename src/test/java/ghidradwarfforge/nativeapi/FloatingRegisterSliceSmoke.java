@@ -20,7 +20,7 @@ import ghidradwarfforge.types.TypeGraph.BaseType;
 import ghidradwarfforge.types.TypeGraph.Parameter;
 import ghidradwarfforge.types.TypeGraph.TypeRef;
 
-/** Isolated native emission of a scalar in the upper half of a canonical ARM D register. */
+/** Isolated DWARF emission of a scalar in the upper half of a canonical ARM D register. */
 public final class FloatingRegisterSliceSmoke {
     public static void main(String[] args) throws Exception {
         if (args.length != 2) {

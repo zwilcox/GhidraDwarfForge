@@ -17,7 +17,7 @@ import ghidradwarfforge.types.ClassScopeModel.*;
 import ghidradwarfforge.types.InheritanceModel.*;
 import ghidradwarfforge.types.TypeGraph.*;
 
-/** Isolated native producer, driven by independently decoded compiler fixture evidence. */
+/** Isolated Java producer, driven by independently decoded compiler fixture evidence. */
 public final class InheritanceProducerProbe {
     public static void main(String[] args) throws Exception {
         if (args.length != 3) throw new IllegalArgumentException("input model output");

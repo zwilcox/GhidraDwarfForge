@@ -18,7 +18,7 @@ import ghidradwarfforge.types.FunctionRelations;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
 
-/** Isolated native producer using exact compiler-observed entries and original body hashes. */
+/** Isolated Java producer using exact compiler-observed entries and original body hashes. */
 public final class FunctionRelationshipProducer {
     public static void main(String[] args) throws Exception {
         if (args.length != 4) throw new IllegalArgumentException("input output symbols.json variant");

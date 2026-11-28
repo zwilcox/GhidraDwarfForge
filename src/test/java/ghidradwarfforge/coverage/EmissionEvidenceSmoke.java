@@ -274,7 +274,7 @@ public final class EmissionEvidenceSmoke {
         require(gson.toJson(repeated.emission()).equals(gson.toJson(facts)), "deterministic emission evidence");
         require(Arrays.equals(original, Files.readAllBytes(input)), "original input unchanged");
         TypePairEmissionSmoke.run(input, output.toAbsolutePath().getParent(), symbols);
-        System.out.println("emission-evidence-native=PASS");
+        System.out.println("emission-evidence-java=PASS");
     }
 
     private static void require(boolean condition, String message) {

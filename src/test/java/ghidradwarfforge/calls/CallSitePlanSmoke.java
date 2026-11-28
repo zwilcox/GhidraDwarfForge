@@ -6,7 +6,7 @@ import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
 
-/** Rejects stale call/formal identities before the native producer is entered. */
+/** Rejects stale call/formal identities before DWARF emission. */
 public final class CallSitePlanSmoke {
     private static int checks;
 

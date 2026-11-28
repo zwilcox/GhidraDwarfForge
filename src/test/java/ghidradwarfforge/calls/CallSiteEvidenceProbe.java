@@ -275,7 +275,7 @@ public final class CallSiteEvidenceProbe {
                         }
                         result.put("sidecar", sidecar.toString());
                     }
-                    result.put("scope", "Recovered call-site plan and integer bindings from curated saved Ghidra program; optional native emission is experimental until structural/runtime acceptance passes");
+                    result.put("scope", "Recovered call-site plan and integer bindings from curated saved Ghidra program; optional DWARF emission is checked separately with validators and a debugger");
                 }
                 Path output = Path.of(args[3]);
                 Files.createDirectories(output.getParent());

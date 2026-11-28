@@ -23,6 +23,13 @@ Download the installable extension from a successful
 The run's `ghidra-dwarf-forge-extension` artifact contains the extension ZIP
 for Linux x86-64 and Windows x86-64. Its filename identifies the Ghidra version it supports.
 
+For optional debug-link attachment, download the same run’s
+`forge-dwarf-check-linux` or `forge-dwarf-check-windows` artifact. Extract it
+and select `bin/forge-dwarf-check` (or `bin/forge-dwarf-check.exe`) when the
+attachment dialog requests the strict checker. On Linux, grant the extracted
+binary execute permission with `chmod +x bin/forge-dwarf-check`. The dialog
+also requests GNU `readelf` and LLVM `llvm-dwarfdump`.
+
 The installable extension now exports deterministic synthetic C and DWARF 5
 functions, source rows, canonical recursive types, signatures, globals,
 namespaces, discontiguous ranges, and evidence-backed variable locations.
