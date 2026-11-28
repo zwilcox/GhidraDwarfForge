@@ -11,6 +11,7 @@ import java.util.List;
 import ghidradwarfforge.dwarf.Dwarf5LineTable;
 import ghidradwarfforge.dwarf.Dwarf5RangeLists;
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.elf.FixtureTextRange;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 import ghidradwarfforge.source.SyntheticSourceFile.SourceLine;
@@ -54,9 +55,8 @@ public final class FunctionEntrySmoke {
             Path output = Path.of(arguments[1]);
             Files.createDirectories(output.toAbsolutePath().getParent());
             ElfImage elf = ElfImage.read(input);
-            // Synthetic addresses exercise the producer and all relocation
-            // widths. Executable code is independently checked by headless/GDB.
-            long base = Math.addExact(elf.preferredImageBase(), 0x1000);
+            // The last synthetic function spans [base + 0x80, base + 0x88).
+            long base = FixtureTextRange.start(elf, 0x88);
             var result = new MinimalDwarfSidecarExporter().export(input, output, functions(base));
             System.out.printf("entry-producer=PASS target=%s split-entry=0x%x " +
                 "middle-entry=0x%x middle-low=0x%x%n", result.target().name(),
