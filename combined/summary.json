@@ -4,29 +4,29 @@
     "measurement": "SINGLE_CI_RUN",
     "publicationEligible": true,
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
-    "runId": 46170025890,
-    "sessions": 1272,
-    "productionJarSha256": "0b098bc8c90afdc9b4105b8ff765660f7369edcc317fedf0bdbe3aee975cfa0d",
-    "inventorySha256": "b0ad492984f45dab4e09c83c285663f3b65e4ef848253c00279d7c1c6eb63f35",
+    "commit": "54b59a282ee689e7514d8f62ef2a19cf6e18a8e2",
+    "runId": 46212302484,
+    "sessions": 1251,
+    "productionJarSha256": "94262d32af636cd337ea96a3ffce96acf64d12061f314bd3d006bc3f77da003a",
+    "inventorySha256": "704abe789acb7eb448e62167b032073b73fdbed53fbb42720d608ad4d9388b9f",
     "origins": [
         {
             "kind": "javaexec",
-            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
-            "run": "46170025890",
+            "commit": "54b59a282ee689e7514d8f62ef2a19cf6e18a8e2",
+            "run": "46212302484",
             "job": "extension-build",
-            "manifestSha256": "4e727420ecce02fc32887f3fb0aeb71109652886d34dfee2d6160eab89112137",
-            "sessions": 212
+            "manifestSha256": "a4174982ae9f79bf99124912a6474ae62191742a3c99d721dfc7f55280208f0c",
+            "sessions": 211
         },
         {
             "kind": "linux",
-            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
-            "run": "46170025890",
+            "commit": "54b59a282ee689e7514d8f62ef2a19cf6e18a8e2",
+            "run": "46212302484",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
-                "inventorySha256": "6934efa84c7b0b576626b882fb2a44a32fdacf2e3a26e57b571a363636e93892",
-                "groupsSha256": "f7d7ef583ba5a587a2029c9ea29f23a4bff7c95fcc22fe8ece9c33c052e8c2fd",
+                "inventorySha256": "a2da5c98739cdff7ccc747e5e1114885a3c70a529909d0b3110a8fbd284bfbb0",
+                "groupsSha256": "a473570fa1000eaba3346c117786608110bbdc41140d9b283ae6b41eb13e888e",
                 "groups": {
                     "i386-mmio": {
                         "collections": 1,
@@ -38,7 +38,7 @@
                     },
                     "primary": {
                         "collections": 33,
-                        "sessions": 344
+                        "sessions": 341
                     },
                     "registers": {
                         "collections": 0,
@@ -54,7 +54,7 @@
                     },
                     "types": {
                         "collections": 73,
-                        "sessions": 259
+                        "sessions": 242
                     },
                     "unwind": {
                         "collections": 6,
@@ -62,171 +62,171 @@
                     }
                 }
             },
-            "summarySha256": "cf6641871f9c51da171535f6e49fed2201667aff830336f765bcf5a58ba48608",
+            "summarySha256": "22a7bbf091467bb175cfe2a8469f498f77e3af11acc3c5f4a356b8404a212e27",
             "receipts": {
-                "annotation-export-8nz50hub": "63662cdc2e063b36e7c336b5e5f9cfbdbea11ed2f8f118bca308b8f415a46e58",
-                "annotation-export-_p3thmqw": "25caee5d6efa753ec29be1569eae2a21d091969bfca014cc9e00b1b1fef5c3d1",
-                "annotation-inventory-791qfg94": "ef456060c4443d292732c9844dcacfc39b3012850fc209bff978c15171868294",
-                "bitfield-values-fwkfcwd7": "1388b7dc3fb2f8d3ecbbb417d1fde9491734ddb58329dfc1fe13e55827be1466",
-                "build-id-command-2rl_7qul": "19cbd315c163c4c9f701d14b924443bd9cc9e5a4686f69b6940e8073f4063f64",
-                "build-id-identity-yfoyyunb": "b9d1507898477f6da292f12b8e8bc4e76c3b13a446a18d55ff2178096f9ec028",
-                "build-id-installation-b8cyuhep": "45e328412e52b06d0759e5d1f83d84c9165c5bcca4c29d10be86eb47fe3074b8",
-                "build-id-installation-kifgag3a": "7f4ed7dba0c9949c91bf365e89a1f06b3ff3bced974c89eaaa87ecb3645fb34e",
-                "build-id-source-bundle-kosao2lz": "f19fb46676c0437e57757902fd4f1c6e6a1aa1f7b27d8a4b46eb9b53dd1ee45e",
-                "call-site-packaged-o50osl8_": "f7b57d9fad6055920bc79ad9bbae009f6a35cac6ed8ddf92c98f58f130247252",
-                "call-site-packaged-qgk1j2x3": "4e2054af1be6082c46d09e56c02ef6cf53025fd130648a067c9906a18dc3994b",
-                "callable-type-producer-2kp53_be": "ab213d7a42943507a363ff26078f7744f14e19d4be5d6f4ec4bb8aaadd493ec6",
-                "calling-convention-_wzhvgym": "309947bf26d53a2792e4e6a983eaf6b5a52ab4998b0d72efbc3ac24b3ac6a844",
-                "calling-convention-a9orx_bo": "a33da71a95f3463a18acb0bcaa3ecaf089d63cd8511e020de2849d81bc650c6a",
-                "calling-convention-m1g9czte": "062e0ee2d7550333be0f76ada27d3c7de57acc6c597f30fb26d68b8323ab0618",
-                "cfi-composition-explicit-vqqxk34l": "bae1a05d9a40e355a172da5f86613e6d076e208dd5d013a83e16ae86c8b22a2d",
-                "cfi-composition-gabi-2ou5lljd": "deae0871c565268328aac8487cb5d59a1a688f8e6afc773e172675217f77fe4d",
-                "cfi-composition-gnu-gwd_xlon": "6377c393158b16c173bc5dc2fdee505335d909123c4f0f4f6e2d004f5eb9a02a",
-                "cfi-composition-plain-nbwkgb74": "fb188d1a25e6b4731bbbbcd68eefc1f34381272c63637dd13360caa28643b42e",
-                "cfi-encoder-6ly5crs7": "9cd659387bcb2844d85527a8a015e30c385e959a8bc89c8d4e79b71fa9a39379",
-                "class-scopes-lhh21pgq": "22e55df4fc2aed10f736e75dd28c808309975af1b48207cbeefd838e2667a560",
-                "custom-call-storage-_xyrurgf": "2dacd0266f6e0abeb7a17b9af1f3784b7291509d7b51cfcc4ac5e87af11e9340",
-                "custom-call-storage-dc5akicj": "8bbb839fede2e9bf1214bd69d1b85a01c6fbd469af5ac0b165598ab0c58580bb",
-                "custom-call-storage-knxxqn71": "c5429038969808b3a504730d44b470f54fec50f43518c890679a11f61995ae48",
-                "custom-call-storage-nlysfjmf": "6a6aeb124e6836657c5e4adef6431b7872a6bd5bfd479e556049556f25330408",
-                "custom-call-storage-sts4m6z9": "b776074aefd05576c0fca349bed5cca5a33b2cdc2ac3505b3ce01d8562b9d81b",
-                "custom-call-storage-x5yxczqk": "c258bb5667b1c6095b6af8425a80d7941bd1785a4a87bee86c2b6420eeae84b4",
-                "derived-validation-dulwimsg": "3fbefab31bb1e0eaa8ff8b33bbbed55299067ddf26736709c09c0e348c47c8b0",
-                "derived-validation-f2ziebf8": "9d8160d7e8be9b6d536784299beb41ede3075d74ad41f6cb642003000d11a78e",
-                "derived-validation-rj0sqtif": "4f2e6327c70c4948eef3589c529d9c1aa135d06ab04504f153ffc3008ad5c05b",
-                "derived-validation-wbagryx0": "4956d18b4562dc8b2d30a5da4098dd3788d15bdf50655055090821fe4e5706c6",
-                "equate-constants-abn013z8": "bd8db367c13b590d541bbd9da520eee0b2b9a185f6ba77df0172cee999e2c4d2",
-                "equate-evidence-zsrc0xov": "29161f9948d65dd08ef88fa0fd2367b24f50044179fbc200861aee968ca965cb",
-                "equate-retained-names-w94xynua": "52a291a1371bcfbd23c14991d935072c4f6a6385b50328beea27e02e0450c641",
-                "external-declarations-fvusj99b": "3893cddccb6420b4e9912ec907c6312ba5d9c0e770cee0099a538c8e193a49a8",
-                "failed-source-export-_h7vsmc_": "92716be55d2909ef15dbdee8e626701f1c2667072b0696e752baea6f851336e7",
-                "failed-source-export-dq7o8zwm": "d41ccd3dd30b49ae4589a3b3f4ca7e66b384a7f4b6a6dd6fbebb2c1658db15e4",
-                "formatter-export-dbp6zlp2": "116d9f1371ba5dc7790e4b402d60d2db5a3f2d4f82c09b9959eacc1f15b3b075",
-                "formatter-export-og7gdzxg": "b1ef41c376000f656ca498cc6bce55210f564380c2844ade940a39971773ce1f",
-                "formatter-export-sntgxap1": "e90acc576483529053c9209ed949aa7b94b4469d3fc7e0f1986b174e5a131a94",
-                "function-entry-alias-export-9qb6e8fp": "c39840f0aa778cc91dc726d36fd007dea3fd18e1a8913bb773590fc59bfbf152",
-                "function-entry-export-nan_fj4e": "1da972ba489da48d00f7b0dab5a7656d5b0f294322ea810d8aa60e22282714b9",
-                "gdb-companion-aqzv2b7k": "cd474921f037455b45b80b37073ca7cfe274ea939e79005cb6f3eabe68059862",
-                "gui-script-manager-compressed-vcecwnfn": "0ebe68f4338c758cf9a6307d7b602c7875f793a442c2fec7e29e6d0990293efd",
-                "gui-script-manager-loader-fdtcpcoh": "a36ada16b3ccf0fe773cb5ca657891037386f229b6cd49fa3f97a5b5f9dc4e0c",
-                "gui-script-manager-rmc_g7oh": "49dbc90991ef35a0e091277f5df494e2935e5bb18685f82092cec4b6adb5bea9",
-                "gui-script-manager-unwind-wys8728i": "624661bddac5c25a9739e754bed15a590a1393d1a45bebd9221fae9403f47dcb",
-                "inheritance-names-gxydt0wb": "6ff258571500907e39f8aef20b1b149645483292780f8a8f95ef9584454c0aa2",
-                "inheritance-producer-u9aq9zvx": "9f01fcd5823f7005bfc681abfe0835526a2ec53e4485d769348826d0ccee4c09",
-                "instruction-context-9t36jymg": "3689d0c7758fa33a9b887c2efef6d7a52af4520e5bd3b2aa2aa289c01acb873e",
-                "lexical-shadow-158mlosh": "26f9dffcd3b235fbf3aa2c6b18c033ee37b91fac9f3a86f17acf0f38f9b93f6c",
-                "lexical-shadow-55cejam8": "b069e83b101421a28cc0b8f8a06351bde8f8b18a8f45cd02ee99c97202bdca4a",
-                "lexical-shadow-9pxoagz9": "09666bfed19cf4bf473af39565ff1ff8e868007970a78aeb0bbd1987a1f34855",
-                "lexical-shadow-arflkh57": "0b4bba10067d60fe078490864a90e54c343fc266efaa4c7bb7e08a7f6514d595",
-                "lexical-shadow-d8byzpnl": "fe4279d6b8f82c031010a2a32917599b50bcb2c02c9a599a98b8e6027aa4f876",
-                "lexical-shadow-jdy7ww4t": "2696fe58452e8d5abc59d5831c7679145bb9604b95e17206793eebf7ce77040e",
-                "lexical-shadow-k236vbro": "09c0d1473766bf77a6416ddb950a4b05f988e8f93b8dd87635f280da72da2909",
-                "lexical-shadow-l8f43a7n": "5afb3793f873fd76b22f79fc51e359d1cd81f69d4c884c58f87bcb20c63b4389",
-                "lexical-shadow-qw6fda3p": "4544a9d61242178785577c9d0c5090ae8661bd0203ba91ae59681e0cfdf1c4ae",
-                "lexical-shadow-s4mz8i8r": "35ab9e5ee30b3d9ba1c20f4a54de2670155b6abb392a97841f73f9f52bb35e7f",
-                "lexical-shadow-xll9av37": "26c552bc5c542f3c32654b1f4cb47cb935506be1d3dd789160d0f78e84468302",
-                "lexical-shadow-zz02noh3": "5505424a39ea465f3624990bd0d08e7c379e39db5e4949c66998fe85ca55fa22",
-                "lexical-statics-8m1fdoil": "0ab4389bde3537967ee9a26beab54a86aeea7e022faf1d6eb2647f0cf8873613",
-                "lexical-statics-8n4b543j": "36d6f5b001165ce2dc1f58ff9bcf74167fca8cbbdd170012cf277472946b0812",
-                "lexical-statics-controls-ifzr9i4i": "300481797e4445475aab260963ed1cf5bc657fa9fae493a66ad3def15038a2cf",
-                "lexical-statics-controls-iljqawcq": "f057c69f09d48f5f04b36cb6de063f7d3b9368ba566d3253f374cb7eb0e744f3",
-                "lexical-statics-controls-yzag6_4y": "317c1c6cb43516947cd0dda1ce67f8a5a1b32748e75b38b4cd7ad0a7b6a47869",
-                "lexical-statics-gi8i257f": "f2bc8c0e538b85815f5370501dafd59124abdafd7f98beb7c386e73ddb637fac",
-                "lexical-statics-ivp01yr9": "1182ca18213bd1f37d550463108446e0fb53e5369b04187f57a67519ed62363e",
-                "lexical-statics-x8a8ip_4": "924cacc0c4e79e0b051008d9c30d9a83ff93e6ccac143cbc2ac3af85c4a657a0",
-                "lexical-statics-zs5llk66": "7ad63fb27edb4d2ef8eda6e01f149d13a0aec0734240e4efccd46e0e118ec52e",
-                "linux-attachment-exec-daetdf00": "519ba9f847a2323e43d0a1517f4f6de8a7fe45100bc1959f9afb35e7bd3bd9a2",
-                "linux-attachment-exec-no-build-id-9cruktab": "09d04666036de090d1d122e781e3704738850a900a8f47dfbf13151515dfdb57",
-                "linux-attachment-pie-_x8__cu6": "68f28ad1046f19e15b07bf154faa96c70701bffedff023a7995a7ed284b70528",
-                "location-width-producer-4cdxr2bb": "e6f07f6505c6833a08ad32bd5a4f27bc6e2448fe1d378fa8dac770d5b4117644",
-                "location-width-producer-59ru_6yq": "4b7d7c555f301fed58b1096a6b8faf4d0a968573c8f62bb83fb40b845dfb0e03",
-                "location-width-producer-6hkjhb21": "91f1be7b03d140b214cfbb729448176eeec1e061780fb102991deec7402806ad",
-                "location-width-producer-h87jfoxy": "f5f5f40938879c9dfb363d65ccea645f85fec229e909458be561fc58c65b21c3",
-                "location-width-producer-kcymrtcj": "4129260abeb08a706505c41633eeefba2026e3962877e23409d267d9e290ac62",
-                "location-width-producer-kfo5vmre": "56d3dd686c5a7390d2d0ba4657c6525ddb9a1975a7875275a16693a98a50c8fa",
-                "location-width-producer-nthunfc2": "b65c178e7db6d7208c400116f8d05e8cfdfd60cb8e887e5a7bce6fb8b31c62f9",
-                "location-width-producer-xfypq1fc": "44a0ab56384b762e053e428459d79a94f2d75c69a4f5fef9455f3acef0395e2a",
-                "mmio-failure-controls-gpcspsx6": "5b5e83d518c76feb1f26958f8dee774fcb9a6551f9849d223730d952d8d968f0",
-                "namespace-globals-ilsfqe4u": "2ea837db827c462c9641829a7ceaaa6efe527919a24e47843a7d599b3af96cd0",
-                "object-parameter-12sjye0y": "38b9c65e4042851ed42750d143fa028a84cd5530b1ecb0ea48444e35e55f9fce",
-                "object-parameter-1ic29waj": "e5cd1275fdc9f0319179cfd41e0236c4fc1aab25ef100df15b9c87df3eae0ea7",
-                "object-parameter-42x_k1_j": "5c7e9f923e513f53c206b300abf4b28fcd3a0ac2a774a9a83a364a0484aa5fcc",
-                "object-parameter-b62rqhcf": "5282e800e548fba9f377031bd03f92017eb944b58a041f5bb6abe9d2fcb9ef12",
-                "object-parameter-lshila4t": "922c4909cdd27191e54f7c4e96e8e4a61a24598940aff71e797d7ca9f8ca8701",
-                "object-parameter-ngxgugop": "12ffe412ca8121f56460ddae59b5324e027bb5704ed1942ab16ba0a4278f00c6",
-                "object-parameter-nyw9g9a9": "a9de3a494fff35c07a66c8d3f40805399ee1dffc5af59b8f33968ef6cac64c51",
-                "object-parameter-pf5xiyq1": "87a21b5b4cd3bb4a02cd0ebdf2340171e5ef2e742cc05d907db8112dfb58cdb6",
-                "object-parameter-q0o0k84y": "afb9af8c775eccd58d0905f5dd96a7a649b7fc3d607eb1f8c909e7169eeec06f",
-                "object-parameter-r3uupc20": "e99f35ae3117fdf57129666ad9db7a3e90effe901170eaa0eb756dd83e581d22",
-                "object-parameter-udvcrez_": "a3863ed23de38f2013e56523b55a0337b86aceb44bc199696dde3f9adf8e1b15",
-                "object-parameter-uhry5_h0": "4ed36f278946bdb0767782fdfcd3dcb31ff458f9274bf0ab98f4c8f462e0368b",
-                "object-return-g66psr_v": "d4d040b0816addd3709f7f0f137813d1d9d87ae9e6096a48d812ddca2da3f050",
-                "object-return-wbsn3ndr": "857cf345276d4fd3184ada452371ea666367020ceeeb5c159b9e97ca839a4fae",
-                "object-return-zwgioxwc": "1364f224476fc4ac6676c107a040c3d308c59a0449b29290e496449de9b4d44b",
-                "producer-failures-0emu9dsz": "dc4fa225581c262bfe8d16dd43be805cee9519531ec8fd6db54f30113453b881",
-                "qualified-type-producer-nv_q2mte": "32ecd65150dace962aaa928f85a43c1df34df4b3f3767889776561ad97dcc3da",
-                "recovered-parameters-rpeh2fu1": "eb79a32078f4a91c4771f1b2430bd5b1377c5674c3d56da6b81e91c3a6ceae7f",
-                "recovered-returns-qnlodgvh": "7352e1748f1b24d87da9c5735cd2a914c9a056cbf000f3b41392616c46e727c9",
-                "recovered-statics-controls-gik662s7": "3ecf4067bd537515d63a61023be606cfb20d91d0b34cdf7d5a881934d9fdcbbb",
-                "recovered-statics-controls-q_pectl5": "fed7a8ee9a89835646e94da7eeb32f82d3bc0666d3320299d70457d5d5f8aca9",
-                "recovered-statics-controls-tiztekne": "ff6d459aebf50819ef56260ca0d9902d5945d670984bb733a4f27c95f6bccf64",
-                "recovered-statics-positive-2qknub1b": "3134aaadcb2d56d21ec5ee47127b62d2594f11f822298de7175526b8e04d434e",
-                "recovered-statics-positive-f8ur_nih": "60834d223dc9bb7992b9ad3cd16f778e2123dc6f6e0bf9669cca450c9f01e1d5",
-                "recovered-statics-positive-nw3rug8b": "56857f78d92f7f9022e2a0594aae84358d85ff6ff24c0f18b635efc647cf9f53",
-                "saved-inheritance-0gh4k4fr": "ea89d72c2be0bf5a5133c0c35845883475242012f44084cac0e3c6a2d8104a98",
-                "saved-inheritance-18vjdi49": "d12d86c6cef3b2294b553c213a3f823c04d6d4cf7d5dfc48f46858f7e18f7cbd",
-                "saved-inheritance-35_ffx_8": "9b46d13bb292c29cd4924d8c12267a400734cfd041ece698b9302cd0b8d4fe5d",
-                "saved-inheritance-3_8qx6k2": "8ed6e58bec4cdc1706f8ddbc8c7dabbca86d8425aff58567a9380be370927079",
-                "saved-inheritance-3yc49r2u": "c97627c6a02194c5700b830f5c665490a785c6c8438b49fbfe665756f0d1d8a3",
-                "saved-inheritance-4nm79rdg": "e1ea995336667dc84c389a485045ed5dc6c8b2da554cfda48e373177d583a603",
-                "saved-inheritance-69xdsohe": "00a821fcd2699c6feba5601b3158692912434c1c9c3d7cc2dd33ba941c7e2584",
-                "saved-inheritance-6twoeciq": "aef0a1d09c8eb1533f56994c445ecf00d2e8781993b73e4afa38b1dc7734bf11",
-                "saved-inheritance-b8iu8nng": "7f129434907563a7647aefe396e1ab578f218c0f23f55a6e569656a8cc4f6c09",
-                "saved-inheritance-bj_ci6oc": "43f67b206cc1b79278ca2575ab7904dcd1ff452a30ef6207b4250ada668c6e4a",
-                "saved-inheritance-drtr734e": "efd0aa1e8844f0de472028c84e89df37d6cc5f0876bb85742f354ef2fc8fd037",
-                "saved-inheritance-elg9289m": "43b3e883817628ecb59772def107b7d0df41d6905248687bc6f50446487bba33",
-                "saved-inheritance-g3xgb680": "f5c5f1881e1b8091e8c605b5d242724fafe2f69a21a0d4d24d99bc7c03b65e98",
-                "saved-inheritance-haccww9x": "12442b1b2abe023020c4b3fb63262376d2fa3321cf4d793053cd3008cf3265ad",
-                "saved-inheritance-hxcpmj7s": "4f9f419c51100f7e208908da885a9f67cc98ec30b6e5a7c8ae4205658e16a526",
-                "saved-inheritance-hyxea2cg": "0c0023ce9c3581f5d13be939df8cdf049ed765056e0afafde515c3ce8de2923d",
-                "saved-inheritance-isut7uzc": "4b6521021305c7f7c0e7a2df6264f536e65774a1b57a1389df51db93edb0c08c",
-                "saved-inheritance-l_31jic4": "3fe49d816341e415836d2477c6419c779ca510bd811529fda94a1430fc331381",
-                "saved-inheritance-lefin_oy": "664b6acf9787535950eb8cf65a9c2db7476882440f45cb822a81de5c29dd9182",
-                "saved-inheritance-lv_yfk5c": "5ccefe4f27c206d6f35652cd8fb2a3e8727452b7101fed233e0124519324d60b",
-                "saved-inheritance-mec4p4jw": "b2813877003b9c88b8a76546c7c5803c2b6e12051de57be09e80ec7b82c2f747",
-                "saved-inheritance-nenbi01u": "d3b55ac44d72dcc815da13afdbd1065b2d2dc795ebc343824b021b4a7a176748",
-                "saved-inheritance-o6070nmp": "465d049cb2f252be91ca0659b9560ae75615ae5105cefa029e3b394038f3e96b",
-                "saved-inheritance-o_kyray4": "0e611c98eae4254358666afc4f6f96fc45d42e1e382b4c6675b6bb8b38405ee6",
-                "saved-inheritance-pepm0eb3": "dfbbb08690d16180e7271926ab1a9f893b432d990b7f8b41c7cf0ca8eaada81c",
-                "saved-inheritance-pm4ub76z": "4ff95837be40f465994e8ef48af25da76192241f5c356bdb6681d3b26ada4cd5",
-                "saved-inheritance-qakgqfxv": "51a8a628149bd8f3a90a95684dc0766c38270afbe1b8f83c244b5d5b7aa6aa89",
-                "saved-inheritance-qisa2lez": "4bd170c75f8254f727956ea2529fca7e264a58f6a2d3e02f578217beed728c2a",
-                "saved-inheritance-qrwqk04g": "98e2528cded57ca50b90d7faa3f5a78393fd529123021ca30ffcca1e77e702eb",
-                "saved-inheritance-rt2ivm1v": "a4f0c1a029705e3b0fa7511d09841cedb3d557547a66712f7d85a7c1847a3ba9",
-                "saved-inheritance-ty_711z6": "e610cce889aaf3e99df1d732bc52e6e48a11673459d3ea52633804119834c2f4",
-                "saved-inheritance-u7zlqonn": "c1d52839ed527c3408938530daa3e6bb90fb92a68a0c5af0ce9057256b0d84c0",
-                "saved-inheritance-xpqlqgjq": "7230497eeab3ecb3f55266187de75c7d722abe9de64ff53d4b394692bb173e5f",
-                "saved-inheritance-zm_rjz4j": "d0283c87da67b3d98f8ab1c61c9667e9cfe6f917767c04373cc74d0c3544f916",
-                "sectionless-validation-n98__owe": "44f9a5293a3d7aa03c89691740f5391427c4d0c184bef835cb6ac504a27621f9",
-                "source-bundle-binding-0__ogpab": "d77d9c88e6e01daac7f7e6489c90cc90fa5b8208408d7ca4a18daf16a3e6a27f",
-                "source-bundle-binding-32gbh257": "e0eb83f5ae5ddae209423b2bae8f55e7ebfee85c0bb46038870921e437001055",
-                "source-bundle-binding-z6jcg77h": "42c6013c6bdc9f5921471da6c30f25e1d77ee35d442e55d6ff6ee6086a252a35",
-                "source-context-ox4qksaq": "2868db95ae2a38066e63e8e1ff61f758c793f1693034f6f4f4e21fb81580c7a4",
-                "source-relocation-87rwoaes": "b8a01de061d665a944ed6675f6fc65f9e9bd1d602de35157a2cc3d38edab32cf",
-                "source-relocation-9rbhhl_k": "4532d86a7d6bc65a258f6f69bf487789534d090f06ddb022dd7afd99df20f648",
-                "source-relocation-klimanmx": "3175d6eb763c6c384adab42041140f3ac5517714adb206706175c71cbfae579b",
-                "source-relocation-lz7xpbdz": "0d4238812c3b4193e06fefbb6bed02d8d941d03d63050af40dadf9210e28dda1",
-                "stack-control-flow-5k0ne55g": "3a0dda783c7a81ac1afccb3d4d1d8b02a0f532b0081451fa81bffbe1640a9496",
-                "stack-control-flow-7ennjgzh": "8e01ca570c6ceb590c9e84be2e9ec28b6ab18a905f8e6f3a50ddb2f8ed8d203f",
-                "stack-control-flow-987b3sda": "6ad99a0f562c098a46f9643a741b6eeb20e6fa885c226f0ba0e97cb0a96efc07",
-                "stack-control-flow-fe7t1kh0": "dfe43683bf23127622087cd3fa636c407e02ab91036cc82e9c2431982c0a8a77",
-                "stack-control-flow-v0om6vmi": "a4b52dda01493d550b1fcf5d2c6a6ba3013e3a762a82e100d9f7e29b8988898a",
-                "stack-control-flow-vvd5vjv6": "0ba01c11709555de7f3c4ebcbedeb3f5fdd0738f79ef82d64cb95d4f593aedcd",
-                "stack-value-transitions-_vytmsjn": "722e7f21c7ca86fbec25a227e3a97d11fb0684f98ef90683ae8aba4c42890fb7",
-                "stack-value-transitions-kakon10l": "a819d563eb0afd9e6c853a6e0145fb7a2d0ff6633e03973db7c32f034c9d485f",
-                "stack-value-transitions-xk3dfc4g": "78b2a9912c4e04a3902aa952e1b8ea39a405297d3c4c04325f4fd2217d3e5347"
+                "annotation-export-3v7379e0": "f8521b2d8d34471930f01e0328bf537bd2f64e6ae698b0cde6d63a666d186dc4",
+                "annotation-export-5ggfii_d": "8a0fbf2a405433f6330442c2e4c96449732f5dc21cd0776dd26d99568a8e2b84",
+                "annotation-inventory-jhq07ax5": "3b7ff37094ffb102424c6c6271eee2edf8bdddd3752125d67403c797c84af496",
+                "bitfield-values-hrtehkx2": "d8eead2eb5bae107426707a109111a7bc75e96b547eaee335613fec18784b9c8",
+                "build-id-command-pqza3zh4": "fe10b4eca91870f8482ed5405ad3c49fdf0beaafdb065e17bbe59dfccb6b3998",
+                "build-id-identity-mewtq58i": "6fd72b9addeb2ce2050d1e7d6e0a719c3c0f5542aca5cf1d685c4d04eec2bd00",
+                "build-id-installation-4pr3fmg4": "012f6a63b1c33572a94f34d7b0b3db35cef8adb12b2700eb8aa0ed2b156d1382",
+                "build-id-installation-i19dglyt": "d84edafbc2286448ea5b681cc95c46e2e7124fd7f99284427502fbc6cef1ceba",
+                "build-id-source-bundle-r1hcaa_h": "25132d2dac175ce4ee9ee872b8a3574026846a3f8716310c8799cf5cebfabd45",
+                "call-site-packaged-vi0t6lei": "3544302ec7d3304f712677e8be4683956ae1b7d50c8350e509f867699753b482",
+                "call-site-packaged-yn9662ql": "2789e13f7da914f1fb6189bc2a44bf1ab3268ecfdb199af6762f0880a3d39ad9",
+                "callable-type-producer-x_3eobtc": "1f75d3b123ccad739225f06c973c104eb6b89848956405e2500709eccefaa4f4",
+                "calling-convention-16k2660n": "fb55e98fc1ed5d33c206bae71929806840e9b05f4174e329f972cef744002cb7",
+                "calling-convention-1t02hxd6": "7347f39b26230ec44fa9136f29dd50be5485fa8b6939a4ae916c16ce83b36b6b",
+                "calling-convention-nqic_zvb": "904ae14c3e592a48829f204f5089677f82482c7a08fa3ad416579cdaf003cf72",
+                "cfi-composition-explicit-qehzrl6z": "a4a517213a7216d6a39cc6e91d70ced20a31425e1bd170c6675407c2b2e1532d",
+                "cfi-composition-gabi-9nlu7k8d": "753b7f8915efdaace97197a8e4d6340631917cd072c8018da22a53e7fe480c0d",
+                "cfi-composition-gnu-lcpcr6hy": "afca2f63bea96a236762953e27bfe1fb909b03fd1e33c51aa757d5eb3b811013",
+                "cfi-composition-plain-w4gpsf5d": "b40363e6197a33155e7ab24e871b2d581aaa442fd5a68be1af38f9e318e3f6c5",
+                "cfi-encoder-3enpnizv": "601809758daee88d054fa8ec4d055915ea7cfd55b39f38ce860ba98387a5175e",
+                "class-scopes-es7sr8sg": "4962d914c03ec0a8f1f2d8b3f86a3714d1f2ecfcd55aaec4112d3e7b31fa8f75",
+                "custom-call-storage-1vemhs_p": "c734f3650fb8d766d9bcdba231235d6f201131bf19e9b0ef8d34754e927af99b",
+                "custom-call-storage-8pvxeid8": "64de0a2c6a78340bff79b52850b293c1cf7ea1c6674104401d4c0fc2c7dc5ccb",
+                "custom-call-storage-9f0obit2": "443847b949a403b3637c14ea477548b2cc6ad0af05f982a953e86746f431da1a",
+                "custom-call-storage-9j4n870w": "93f404952af8606001ddb6362568f41e2975b5eb46fe0dc4a29d05301932da7a",
+                "custom-call-storage-gtyfjcg9": "f4783142288aa4b670570cc1d3447cc29278908efee0c4e89c2546ed09c23eb0",
+                "custom-call-storage-rs56r1tj": "77e0d6fb804c6799d0b9071b2fe0a4c0b0ed8366824f051e3da2b81f0b74040b",
+                "derived-validation-5n_me6do": "2b5c8b6a05960380288b13edc61baef4f0f8d4d11ff0c837bf62667374dc50da",
+                "derived-validation-7gbhrgoq": "b84dc9ff8cb5b68f85a81cacad05b4982dc23542a454573e62652ae69a9507a9",
+                "derived-validation-n8nag_qp": "f2ed8a1b417ab830fdaca8b621491c6066ff0811cca13f61137e0d31589ed987",
+                "derived-validation-th6wtcb5": "3d8e9217f8ec42e03745000de6b260e8e94684f9edfe9814f34cf5a4b80bd383",
+                "equate-constants-261tx4y0": "9a591d15f5097a27c6e5bf2fafa5795ffe09d40d5158ef9889677efd578a7e64",
+                "equate-evidence-_bfdvvve": "d0f042e0d718a9d7edefb2f2b0627e6681161bb14214426af0494c1134f913dc",
+                "equate-retained-names-o737f2rn": "7e7fd74ea75b987ef544fad561f73f39290a8ee7854511b94c5e68d42a6e67d7",
+                "external-declarations-dkj52r64": "1c740ac672116f40d4a48c197c3f22fe8e7bb263780d994a025780b8bb05a0e4",
+                "failed-source-export-kk_etkbi": "8cc0b6c3ba7eeb6458e9f6618cc90180f198a366728574da89c66d33526be7b5",
+                "failed-source-export-mu0j6rxs": "db80c85e55b5625c893b177ca05617f8f769fd39b0942c6b2b85284f6ee2d3a7",
+                "formatter-export-ck1r2bvf": "9762478f69147a4fcbf0403a5217bdffb6890239cb4edeec81f45f1694559fa9",
+                "formatter-export-pnfgh_g8": "61b1367ba8b0511b4a71c8877180d1232516e56a67a402dbaba072fb486d3bf6",
+                "formatter-export-rg8315ol": "9306be1e321582ade242041ab879877132b79155d9967148b7879e05522602cc",
+                "function-entry-alias-export-bycicax_": "686120a2b65545c5dda2fcfa9866b6d27032e76fbf0674223561bfd8ca9a2187",
+                "function-entry-export-boxoy93o": "6d48b7310db0d62eb82592ecd4e3dfc2255dd71ec2bd5f57b84507f082ec5ead",
+                "gdb-companion-gu2hhmx6": "d1fc35b6319bbb3fb0ae741b63b471efe6c8454d0f611bcd393d1e1a85ea4ba4",
+                "gui-script-manager-compressed-5owsoc8p": "60556bbc7a70b776c96045d8ab38c672890865170e4c05fbcbbe113e8ddb903a",
+                "gui-script-manager-eicoftjd": "06a6d967f6c49fb5cd5a51f1fda105ba4a75dc5453d616077b3c2b0f3979e7fa",
+                "gui-script-manager-loader-l029nyol": "d0faa114cd91aaeca03ab0f56dc1055f666ffc23a7b79d06b900703506533cd3",
+                "gui-script-manager-unwind-ooawtbpx": "ebc2aa0f49717771bdabe45fbbaacf78e8b8b6601e085fa0865b498b6fefb856",
+                "inheritance-names-1030_477": "91577861454a25f86fedd703e57b7e9f712a1de58428aa034d93e60bfa598cfb",
+                "inheritance-producer-z7dcrc5q": "fd50937404208e78574ec9b0cfc8f97492493c5b157984611d7fc23237d76dac",
+                "instruction-context-4rtrfxkj": "81288b567415b6a29f5f9d40218ffe75ec750abfa2a5216a88a342ec2c7f994e",
+                "lexical-shadow-3yzobq49": "b1980e71ab05143be7e574daaf8235a272a3646f9aae0f03887bba60f7c871bd",
+                "lexical-shadow-49oabll1": "5364eb7f110a136fde75d4c48c885b702b89452282bed7681a7b61c0458d5d2a",
+                "lexical-shadow-_7zz6dpl": "ebdf0cba896e4727946b984bfa29cc33c03bce96d237aa594d62f50db97878ea",
+                "lexical-shadow-_ee7nm4c": "0e5950ad7608e2010531c0445e1477452eb3633c0cb79dc50d1f705f32b097ec",
+                "lexical-shadow-b916_0uv": "11143a271a31840f208db0395c62af5674c349fb67dc8cbf58065fa1715d0927",
+                "lexical-shadow-fay__fd3": "9489e5628b2a0df55b179a22812c87c1056d0934a4dba0f256abc1612300f6c4",
+                "lexical-shadow-h0k5poou": "4c34cd305cfff0624729f02b6b8caeda707ee1a81febc9d3b5cdb8a198521489",
+                "lexical-shadow-ivm2dffw": "66dac1517f0b50a69110c86885dcab0b993961532979ff7ded6d4a178cb06c5d",
+                "lexical-shadow-kvyef14v": "e298fc0af503d932effbfaf80f04481f4396f063001e11bd8cd10bf6fd913145",
+                "lexical-shadow-ls4nn1sk": "2305b38bbd0103a3aa355f95b10b8a76798e894125638e52391918d9bff1f9ed",
+                "lexical-shadow-lseuptpw": "90aa83ca30ca385e71b210fd02be85ff51749ab5ffaf46cb244ba042572f5379",
+                "lexical-shadow-z2zic3hm": "e527afd2a78218fc7b012399290aaec6ef1958711220c55996b8dbfa6d78a803",
+                "lexical-statics-20lhcw2x": "156ff72b9e319873c3d801e57a58fce233549e6dae238a51944d1a940ccb1873",
+                "lexical-statics-26vyd2uo": "b94fdc1e9e38a9109b5f30ad8f0c00a10f14e33e68d3c6aa26b068474654ff58",
+                "lexical-statics-758k80f9": "00eb409238971d65423aeba791fb88eefdd40bbffb7da05eeea7b59f87b01495",
+                "lexical-statics-controls-efsv41mp": "ae20101381895347103fc35f07e5cb5c48da2413816801a3f31787f37831c079",
+                "lexical-statics-controls-hlzewsah": "e4b3439afdd6162a6dec48d48ad1b5dcfb9c00b02181da27625aa4fb63f349c0",
+                "lexical-statics-controls-t7zdqfog": "01561d9c418c9b07ce572b4a6b0e193541db30dbf6c5119e4433b2716a135023",
+                "lexical-statics-gvj5x8ke": "f4a97c0a1a7918cc786eece81a87ab46de277e8d136e541cc34d98e892e4c92e",
+                "lexical-statics-oivlbej4": "b9c65d19f85140be318e9afa813f04365f7eb12655902fe1adc406f291ceb062",
+                "lexical-statics-qdbcfbvk": "55fe29f030b0f70bd865ac79affaa5eab0cd0cbd076c7700aefff867531dbafc",
+                "linux-attachment-exec-no-build-id-x81x00ex": "fb181b4be76cf7db2ba0b24503a8ccb3f70514507eb1d0445cf8e663eef3bdeb",
+                "linux-attachment-exec-t5yelhbu": "353f354a506cbaa3a59f8141dab664b324e3d4a8a490c366529e2ca465e4ea56",
+                "linux-attachment-pie-2turnxjw": "1714716b3ef32d6e8ace4e2de4d0b602ae993fc4e937a5b63e65610ee366ec91",
+                "location-width-producer-0lpjdgov": "89260ada4ec84ff5d6f66c9b83ff2d68b2b2071967050b701fdc30b25a93bc17",
+                "location-width-producer-2_qkibpw": "b547f616f268c797ada59401854fbf85842b521b31fa58728950113fe1a24222",
+                "location-width-producer-508fq349": "b4b0012411f65eafa7762daccb6b27c3db688baad0a76720599fcde7a0c1929b",
+                "location-width-producer-87rhyso7": "05257dc16fea017842a92f4db7a134c1b4832a9037d7fc4dbfeaf01ff24a3a6c",
+                "location-width-producer-a54aj8qq": "9e37d4ed1238c241129009ee17f499fe8196cd39b095bd874d220fb9cc43487e",
+                "location-width-producer-erkeu2az": "8be90547d189842fc966e9b4d76692789271f1ccfc708932f3761819f1a4da62",
+                "location-width-producer-mb55km1q": "3727dab88de170a5eb2d183abde077e0922babe33b79b60313fb570845047544",
+                "location-width-producer-nd0tjnvr": "8f235aa7ac1a11baf8ff8cc863405e5bd5bc2a23a0ab30f5af278738c7e86c49",
+                "mmio-failure-controls-xi_6o46_": "140dfecc64cb5c4c76fb8ca497226d34d901314743dbccf8fe897136c2f29261",
+                "namespace-globals-y09qnwjb": "61305823c73384488f3312701ab26aaf42ded41fc5cc0b806551a2d3ad77d055",
+                "object-parameter-o0r15w4b": "af03ef01872f0d36fe3f4e86f5cefaf67e8b472053311ed2570e1a2ebbc4528c",
+                "object-parameter-q85awjz_": "30f9c62ef9b03406ac2f1bb680ce3f0e0fbce0aee092049d1e8906e914908794",
+                "object-parameter-qe3akx1d": "5e63e99f2526231cb1c7cf2df949f5c3e4c187eb203f9dbceb2665f4fa3e8309",
+                "object-parameter-qjgm7p7w": "dbc0ef4654314c76e5e19a6ee5c63a229df956013982cf5d2bc63a362083bf82",
+                "object-parameter-rn5ytyme": "cc620b5e76bd5268ce98d9f305bc93c4bc7786e5cf2b6926f46a8dc3e87e5beb",
+                "object-parameter-s4i86v2a": "2df185f2e3650b28bc968fce76d67188830fcb3a29b16410568805fd7b6c4d37",
+                "object-parameter-se39iwpx": "7bcbc3fa9b837bbf80e61bb7bfa2c48fd07f16ec2d05e3148dc9a7d245614670",
+                "object-parameter-tosujm5_": "e6f2d61d36436c29af8180a18d18db8ab5321d9e5b05108e194cb93d68837390",
+                "object-parameter-vs2k_9fl": "55681a0ef770e5d304a39c12134b2f6cbce9643d6c428fe8b17a59a4b74822f7",
+                "object-parameter-wqsiumhq": "02904a785201ce2c4b2155f23bad9a38f42907a13a4211e01e89d6f8f86a9a1b",
+                "object-parameter-ycggdtan": "30cb1d305a29d6ddd89b5aa47c4bb5399683e415dca6bacfcf3f718d030afc9c",
+                "object-parameter-yu273nkn": "3f3606e708fe74ac4e3befcb625a91f01b907ca78451dfe3e80b25d6336c8e5a",
+                "object-return-k9g58f3q": "3e07a8b31d01512b369742f14d5e0616932ed66f82af6c02c9c3392629e1929f",
+                "object-return-kmrjc928": "ff9a9e7e811a8340088740af753a7f8945c8149b9e90659e8ee824c44d49b6d7",
+                "object-return-uj9ea8mx": "aae9d3eddd04352559a5cc81a24ffec5c4a3dcacc442c9090ae003e0b18b8066",
+                "producer-failures-g0kihque": "346449f4201552b834cc15f89de5b53ba7577c8f0f263233460205dede4babef",
+                "qualified-type-producer-i06hd86z": "537f4767c04e8e1d73760066c6ef4aed6b8d91f0dd3037967a42c54a4ef65a14",
+                "recovered-parameters-4240bnzb": "938ef47c38b3daff71b8466f0b6526b16d8b8c457519b3a28978ef54c091f603",
+                "recovered-returns-act4ntnt": "a6d6e642ea5dc55e89267182cb3a5c77077ef45ee002645dd3d866869c9650bc",
+                "recovered-statics-controls-a8zc3m0i": "6b0330743d98fbe25a1ff009477bc4e5bd2cc7280d7632b33f61be0ea6e18fc5",
+                "recovered-statics-controls-ajqqh1r3": "ad6a145dbadfd43ecf3325b9dcbf64fee13549087a18f1ef5e6bdd9bdfec702f",
+                "recovered-statics-controls-g49z07de": "291b1cdc8d8aa472c5f372273ae2920ee52666d30e3cf7f162ebfbe100b5bfde",
+                "recovered-statics-positive-9pylebpf": "7cbbcf03918122f776a4d425fb33bdc0d64756d4b95612f0e1436a4383b77461",
+                "recovered-statics-positive-vgxkc4t0": "f13802c251a7e7f361f10134d48cdb319409e5b153ac8b2900d56ee58d253f3e",
+                "recovered-statics-positive-xytsc5d9": "fff26db0b6a205a615179fd7f6e1b94c1696a5012b45aa452609a4cb49df9f41",
+                "saved-inheritance-03vgegj_": "e36521dca6f391e53c9c212969899f92edd41a56336c7fc3d29b0278981d17e3",
+                "saved-inheritance-361ut8sh": "ade9c6e7e2626cc242a63436d3714a940e129494343dc30af01ed0755fd48395",
+                "saved-inheritance-421q7nfp": "229bc8c8daa8520ff3edab64335bd7394d5a2cb0dd5d3f4aa55958cdd1c65f5f",
+                "saved-inheritance-4d1ayhgp": "5d2787c4160dfcd2f1fc1dde728a0def14a1ed596405095887402f76152aeadf",
+                "saved-inheritance-52me08rt": "ac2a1cad98f2fd402fb3026112938c0ca32382fc4376989f65850551d86ca67b",
+                "saved-inheritance-5rcyoqvo": "4643237965f0d9d504eddf45acfbedbaafda2494e4c83345502e27c567affee2",
+                "saved-inheritance-6ri8gdy1": "32bd82d146ca2c6aaa7098e2056456be7d656644631c7b9036c435635ee21a3f",
+                "saved-inheritance-7nh4ks31": "2cb22b949e2e3e7d3a9ccd00b0e4f8b10a7f46605cff50c5ccfa5b22e4d03f2c",
+                "saved-inheritance-7xvcn07t": "8edacc6b7313b32e7720872bc10126fb97be5d21bbad9b2f8049c381022d3b12",
+                "saved-inheritance-8947f837": "34efb8f4a9403f877dca5d49c377f83c2dcb71ed18c93f3ff0fcc1fdc3643251",
+                "saved-inheritance-8smc5nr7": "ff103445c8bf8569b36f13814f37da467bb5561c8d2d64ea31d8fae85ed55a65",
+                "saved-inheritance-960mxaiq": "98dd3699e118ace72a361e55d044dc2940aaf577616e7e92364cf8553f81fdf6",
+                "saved-inheritance-9ghpj6_d": "4ed3150c854ec6cf33f414c212c9d634117227974703760b591f60ecf168fcf9",
+                "saved-inheritance-_a4hw3wo": "0d5e5e7704637edf7cbbe900b0227abf56230cc4ff4aa4a8d87257df79f8ff84",
+                "saved-inheritance-aij3srce": "dc31cab124ac9df46f3481da0401f91cdff7dc03e8758907e39422c380787b07",
+                "saved-inheritance-auj43b5o": "fd92672b65719723c5051845701780e9aceef9048fc94d175c7e8e1dce82ae9f",
+                "saved-inheritance-awqpogtn": "e44aa660208c80aa7b8c896dd4eaa60f54fce334258364be4d17769ec927431c",
+                "saved-inheritance-bf8hhw97": "175425364c4aef42bae06db58e1ded52aa3c423254ef771173fbffe5a031c8f7",
+                "saved-inheritance-cj38txxx": "48e6a8af4f45aeb5635487647fbf558fc7776e455142e29d6036a4969e036e66",
+                "saved-inheritance-cpnheqk2": "9adf963b8c413b9dc75c09afd6f41f525184ea0d1412a2813fbd69f910fc66a4",
+                "saved-inheritance-hruyq8g5": "1a75d1304008eaca29b281ecf455af6cac95670b3d8ea76a33649a921c871be6",
+                "saved-inheritance-i7_ezg_7": "56375f331f010b0338644c42698afd95b6df2c544c97c27855ab32f4239e6ba5",
+                "saved-inheritance-n1w_ya67": "ce7e7cacd817e544922b7fe1b3e1c8cd398f7df63a1ec58d7c24be784c5d5bb0",
+                "saved-inheritance-nh85j7t6": "9949134bd9fb6a0485d952f39313c5bb83a473110625a2b71d2bfac24c19d173",
+                "saved-inheritance-nv8t3yqu": "25afebaa5684f4d2ddc3f194831b77aecd09f4a45eb7bff1fa57b3329196bc0d",
+                "saved-inheritance-pn4_h7sx": "77aff55a2a6c27b002b7eb86bfecbdbb4a4a20a570b46cdd3d07148366ff55da",
+                "saved-inheritance-rercr_jp": "c58901034f9fd6e49da8e353162dbde2b98f7f504a3ab9f3a454106e662198cb",
+                "saved-inheritance-sbvzcgz4": "120c8f3e62c2aa54fbfbd793af4b580c7033dd35bc71b32e00728e638453a78a",
+                "saved-inheritance-syux2icz": "3088b880efe8fa433a6616c268e956045dd12d75f1964b9167a61c5c40af9d11",
+                "saved-inheritance-t0x_nc_i": "b094aaf443383c1d319e3f2296395cc83b61bcba12640f2e751a2dd578cfd473",
+                "saved-inheritance-umfis3a0": "d23a70db1fa61aee53326aac5c4cfaf2ce9a5103d9d73508bd261ae41459577e",
+                "saved-inheritance-xaco8v94": "be9aeba297735305490d3fcb5f079cf4b7c347fad2cb2a211585a861056766a6",
+                "saved-inheritance-y3q3jo8z": "19c93793e0411ad4294ebfffb9ea62eafd34dbb51234912794413e70e74979bd",
+                "saved-inheritance-zjph5euk": "281c02e83caa3d7e0b9e4decb7eae0ee918c06f8cf6d1a0ccfe249570931cc7d",
+                "sectionless-validation-6h8qudcf": "13938fd88e530433efad63fdd477bc2da7709a61df738425b4ab2ca26608652d",
+                "source-bundle-binding-0q1xqui_": "919bbdf3432e974bef997445186f607d5055ad981c342460fc4ea617e12d3f00",
+                "source-bundle-binding-gf09sbm9": "7cf178bfa4e54451bc5e1fbceeceb261417ad45e717cb5d1d4fe08e5531dc53d",
+                "source-bundle-binding-l_bh7d57": "67138dc058869dceaeb688866667885d0a8e428ea04551d72ea735a61e8501e7",
+                "source-context-gehsvpgp": "7efb02a11fc217f0639219a68406f29e9c7c67cd0ac4c1c58d7148318a711bac",
+                "source-relocation-04gperd2": "f94e02fe5cdb8f75d68891a112e69318e801a416c0175197933658803c71c37c",
+                "source-relocation-0a5lo8bm": "12fe94b06f054c7551c6b0ee6ed15a1d902a3157455389c3f42429eec02c5ffb",
+                "source-relocation-gm_01_9t": "1040c6ac3c9a822176d20a16895455d6d1971f0cb30ec0437037fe1ebd03f4ed",
+                "source-relocation-r4a20pkj": "e5daec948599fbec7cd4aa2a2948d79cda0b8eb2c9f86ed5e67d5e19448c429d",
+                "stack-control-flow-266lvgax": "27d696bd59749ca875c727bfd0476763912a20c8e46e5a6067e1993b6035e4c3",
+                "stack-control-flow-9_vc1lhn": "b37c2b04fa1424b01313e73efe9ba8f05513483a9055b43ac450ddc55dbf52fc",
+                "stack-control-flow-atj93fiy": "34e64cd1e142a0add78dd657fb0280f47ccd079e49b7d4d8382a76b0992c0d77",
+                "stack-control-flow-b_7jqoa6": "d08ba8f28e63283dd3127f97e2cd576db0da4463deda50114e72a195895c9404",
+                "stack-control-flow-gaed5q82": "41c78cfd68ae9a3713d9cc405b879a8f01577c9d2235a00b48b4564ae1aabc12",
+                "stack-control-flow-xk3nc761": "4897206467753484b69378358a64090d49d6320ac89f35565faa292ed26f422c",
+                "stack-value-transitions-9rue4bnw": "a71612fa09be8c0e96c2f066cbd47d38a9d0deb344e1048273c200bdb7b2655c",
+                "stack-value-transitions-oxfdsff4": "b6cdc356bda821af536990a6b56efa9084bae5418ca880105e5d32d7afbff408",
+                "stack-value-transitions-xxtcrlv5": "ce0422fa6950a717e7d1f341aa054380c9c62f1f558470b07f36e50e28220878"
             },
-            "sessions": 898,
+            "sessions": 878,
             "suites": [
                 "annotation-export",
                 "annotation-inventory",
@@ -436,13 +436,13 @@
         },
         {
             "kind": "linux_aarch64",
-            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
-            "run": "46170025890",
+            "commit": "54b59a282ee689e7514d8f62ef2a19cf6e18a8e2",
+            "run": "46212302484",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
-                "inventorySha256": "6934efa84c7b0b576626b882fb2a44a32fdacf2e3a26e57b571a363636e93892",
-                "groupsSha256": "248e14e57e44d0b5a0829c79d3b07d26e28af0dd6c078ec2f8a790e59130524e",
+                "inventorySha256": "a2da5c98739cdff7ccc747e5e1114885a3c70a529909d0b3110a8fbd284bfbb0",
+                "groupsSha256": "32a17dfaaf8f1d6a3a2b2effb55445da29ef50fc6c3f53c6ddc270075114a09b",
                 "groups": {
                     "primary": {
                         "collections": 4,
@@ -470,17 +470,17 @@
                     }
                 }
             },
-            "summarySha256": "1d05dd81b874c510751500ccf6883496c1eec80771cb75c37887027e1ee9ed47",
+            "summarySha256": "3bf49a364e94393c636c69c7e95f8d2dcd5f7ebe225cd42f0be54ae33d15e27c",
             "receipts": {
-                "bitfield-values-vwasd8a3": "35a86b4db20a7c23863c7c54ca0e68609eb4b286a46915189fd123a924c08954",
-                "location-width-producer-lmg4b705": "12dc22710bcde829b564b11e42d6a5c40f24e419d7d3a26a13a065a4aa4e8ebf",
-                "location-width-producer-m9phxfkm": "a26729f054b188b0f1b3ec20c16932ce696018adfa116056e76898f784bbb398",
-                "location-width-producer-p3gq521c": "ef1aa363da1e6f243309e13ba7b8dfebee49311e4e2b8a845420d6c1d4bdc61d",
-                "location-width-producer-qlidj9gy": "89526cc882ff8154fde8cf84ee7eadbdf16a94c666ed4ae343925d382843d4d0",
-                "namespace-globals-jthl8y26": "a449ff8d79e2529774b49a966a17cce23ee1a8abc0d1928185db1d78db18ae1e",
-                "stack-value-transitions-2aud107x": "2e82c754f6b57991759b42e33dd86058cb09a4040ae78b8c3517706dbf5d8e9e",
-                "stack-value-transitions-h5n3edzp": "4b0bf74a3c588fbffa09933bed02fcf4ed66c3b1f6a5cc49882f488864a6685b",
-                "stack-value-transitions-r3ixma9y": "fd23c7f5c13d1460d65a6218ea5321d5b4fe4bc664994958e259b0f49a3b3eed"
+                "bitfield-values-xuo2_9lj": "0881b786e12cfef0bc8c8483b94214a58913a954e07f8f916421bf2b221f96fa",
+                "location-width-producer-4rq9i1z8": "483870adcbc4897e716ff0b3e2a8202952a68dc62ebbd51fd15b7c056e388636",
+                "location-width-producer-6aq4ld8l": "15e3901abc425689fd93fcb633a4044a2cfbb3a29687f9043f02443284994c78",
+                "location-width-producer-9lb3ekrv": "1d9f640eceb0f09f6c7c2761f034fb58961058c120a6b5d67211f0336b3b252f",
+                "location-width-producer-zzu6bot3": "4aa09ee61d9443ab1544f6054d7c4fd22462bbff95b6649b7d3072be6b9d3c93",
+                "namespace-globals-hnmcjhxl": "25054c03a8bf06b8cc0c9aba25015ac749142548b9ec69f3bcc9d69cc268bfec",
+                "stack-value-transitions-f62k14k4": "037f67b611ca5dcdb7e44a907f9a778c527daaa5c2bdf06b1a7cc84626f03f78",
+                "stack-value-transitions-htp8mmr2": "64696367239871d2ecab523ad96124cf7ab1518689653a61db24e4ccba657cc4",
+                "stack-value-transitions-yarcar5l": "306388845d6f242823e1f1909432ac63aa82009ef37b42ef69af2ce5895eb08b"
             },
             "sessions": 26,
             "suites": [
@@ -493,13 +493,13 @@
         },
         {
             "kind": "linux_arm32",
-            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
-            "run": "46170025890",
+            "commit": "54b59a282ee689e7514d8f62ef2a19cf6e18a8e2",
+            "run": "46212302484",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
-                "inventorySha256": "6934efa84c7b0b576626b882fb2a44a32fdacf2e3a26e57b571a363636e93892",
-                "groupsSha256": "1e043a3e3e94d9dccdf5b466dfc21dc776c8d12c5accd4e3693908c1f668f1a8",
+                "inventorySha256": "a2da5c98739cdff7ccc747e5e1114885a3c70a529909d0b3110a8fbd284bfbb0",
+                "groupsSha256": "107a181b5ab13172c141076c2e62c5c3922a02614a4a1fa5e0fe4911ab201603",
                 "groups": {
                     "aggregate": {
                         "collections": 0,
@@ -519,13 +519,13 @@
                     }
                 }
             },
-            "summarySha256": "d81f521011b1c09c6136e61133e47462afe11763eea5aac82580b1ec6ac19597",
+            "summarySha256": "889f47c4075ae2cfb439b8f351a2fdf08eae5a539f0f89d5f1c487b2f0699cd7",
             "receipts": {
-                "context-boundaries-jplsmlg8": "5a50ae1a2a32f7eac2529ba0c8a393bf2b7fcf620f4b4fe5479b880c5efe6561",
-                "location-width-producer-kj2707eu": "b3b8bde793e67cade16727b59481f6370397bcc718ced04d3fe11b98b6c43fdb",
-                "location-width-producer-lsi268t2": "20d8640e7b4f2d7c12de42eab38aceb82f269e1c2fdb7efdc2dfb3b84a74e9e6",
-                "location-width-producer-r_txm5jm": "82250ae97389abd5f5a9ae12ec0ea65230f573c56f6248a93d2a9f393fcd816c",
-                "location-width-producer-xojoklqk": "60fedf2e4f65cb77e97b0736c8f753e550bffd32e1af938cc5a43283e41e6f6c"
+                "context-boundaries-k3f0_cj4": "32a1335ca734e7679be099d81bbb51c661befe64a10a9e707a0d17be73571d21",
+                "location-width-producer-cyywvl5d": "f97d7d6749f7608f9a80ca973f7e7abe82363e79c920678ce5ab2ad4ede98584",
+                "location-width-producer-ipp7ria5": "d0c0d8468536b896cef33366b9b527a67472ef631e1ae1223d4342284e3109c8",
+                "location-width-producer-j7w0asm3": "f9ec2c32f92d56ea4de653ea15142e2c0feb898ef5f4d894429e2dbbce8d7fb4",
+                "location-width-producer-zjzqjoez": "464cbd47361b1847348f0167a38c146ec1b69698bbb0eeee80708f3a0589d0b1"
             },
             "sessions": 7,
             "suites": [
@@ -536,13 +536,13 @@
         },
         {
             "kind": "linux_mips32be",
-            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
-            "run": "46170025890",
+            "commit": "54b59a282ee689e7514d8f62ef2a19cf6e18a8e2",
+            "run": "46212302484",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
-                "inventorySha256": "6934efa84c7b0b576626b882fb2a44a32fdacf2e3a26e57b571a363636e93892",
-                "groupsSha256": "66d3740a04c8130321af74b543b64a004aee85ef1fb14ebc85ba65ac663d6d18",
+                "inventorySha256": "a2da5c98739cdff7ccc747e5e1114885a3c70a529909d0b3110a8fbd284bfbb0",
+                "groupsSha256": "93ba9c8ad685c9e837e0598abf5c3597e414aa933f4d4ad43269fc18d6149f1b",
                 "groups": {
                     "abi32": {
                         "collections": 0,
@@ -558,14 +558,14 @@
                     }
                 }
             },
-            "summarySha256": "13a1239c7306b10e7854e32305650ef6a1535dc25e059f5960f03636b2067dae",
+            "summarySha256": "605f9c1f49ee1fbd3da294b57de1c18016ce60865e0171e30fa34fc37553c94b",
             "receipts": {
-                "context-boundaries-_p2zkfhb": "36525c065b8a4ebfb6c5b531aa5d766ac7e8b9e90586a490d8121b17cede3177",
-                "location-width-producer-5sb1uk9n": "eede04cd45683a69a81e5b561d69b4db6732d91f618c78f836eb242a8bdf23bb",
-                "location-width-producer-97d9cjzk": "79ea0865edf83316d3b8a24db6d698202d3c74df6ee388c9325e7dd83a59c0df",
-                "location-width-producer-gu4pj672": "2d5115d60eee1a32d42ab0dcbd70e31a07ee1271f5e8df419c3a54ad9abdb585",
-                "location-width-producer-w1rjrylr": "7d75851e36d7e086fa75b572163a572aabdd8d45b855d063d963f0f4f3750936",
-                "mips-truncated-space-3bwm4tc1": "ddb75d10dd38b2ebd44a9c03835df1056f27382d1ba6dd8ee755ef5a8c7b9667"
+                "context-boundaries-w4wj1i_2": "74424816de8c0c8db6c3e168d885650f682bbdbd4236b9e264682ca5a6fd0356",
+                "location-width-producer-5saipw9b": "a5db4e034951de146ddf654ce171876e5c14563c676e5f7cc371411e2a5b67b5",
+                "location-width-producer-ab3aurj2": "feb54ce5c40e1d60b7b30003143fb0e3278f9ec29a7ea30116d550d2dba0600c",
+                "location-width-producer-d26ben1e": "31ab86ffabfc0d514debf87d1dafb9575e31566c601db0631f621c2038193bf0",
+                "location-width-producer-tqe5a7g_": "582880c21f4abe22f05f48ca7e29cf342eeae843955e15b956e5004bfec4feff",
+                "mips-truncated-space-u091ct5g": "d1bbd31cb559ae53a06790487c8fde0a32fb334d3822b4f77cfa0758971c78f4"
             },
             "sessions": 11,
             "suites": [
@@ -577,13 +577,13 @@
         },
         {
             "kind": "linux_mips32le",
-            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
-            "run": "46170025890",
+            "commit": "54b59a282ee689e7514d8f62ef2a19cf6e18a8e2",
+            "run": "46212302484",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
-                "inventorySha256": "6934efa84c7b0b576626b882fb2a44a32fdacf2e3a26e57b571a363636e93892",
-                "groupsSha256": "2afaf9878140fe822f5cae3a8a92731f4737013c1324fb2160e371a7f0365b71",
+                "inventorySha256": "a2da5c98739cdff7ccc747e5e1114885a3c70a529909d0b3110a8fbd284bfbb0",
+                "groupsSha256": "25002e964313931601d8850123799671ea93359da369d6cc67ace94eb02c5e77",
                 "groups": {
                     "abi32": {
                         "collections": 0,
@@ -599,14 +599,14 @@
                     }
                 }
             },
-            "summarySha256": "e234d7ceb3972cb416ba4871563351a65e75b6988c12c4b9c6ad21a6209ba2da",
+            "summarySha256": "3b07c911676926b9463c14860cb9f60cac2b494154a225a3616188363996141f",
             "receipts": {
-                "context-boundaries-jdkkec66": "ea60962b7d62816f6cdcbb5b823d09eeb2dc9f456bb8bf913e1102c155843f06",
-                "location-width-producer-0a331x9i": "c03e68e691c8a5942f9fa8f3f8d8abfdce8db0f3a35fdfe32fa3590511b8f752",
-                "location-width-producer-m3kshye2": "c1a0225f1d887ee72ce0f024b5e8b86e5e5695e5b241236d72dc3d29b41bec38",
-                "location-width-producer-mb73fz3c": "61d65a941f0a1b0b18a9d96618cd3706439ea4a19e801fcb61b86f9dd23a8b0f",
-                "location-width-producer-sf1tdnim": "8b5f5c181cdef7afa72ca945eb2da3483100f4c081665f8ae010d898170f920c",
-                "mips-truncated-space-bue7nqri": "c438de9f3056732f5f0b80c57581bd4e554aa75c77c67c4eaab3bec5ffe21737"
+                "context-boundaries-klceh6a7": "b9325bb73ccd418a158886d4380fa3dd42d22ca12593746e4acc422375324d4a",
+                "location-width-producer-9a4r0luw": "3ee04b8003d745a962a1f05cad7ea0ec11ebe00edf4e2469b35fe41f3282c1af",
+                "location-width-producer-r39gz78v": "16c5130e01bd24d60e5e6dbb4946d65794412116b25f07824264490236db764b",
+                "location-width-producer-tk5piyjh": "fef77055f6230a051b4b673e352b3f8890cb8ed335ba2d2de5dfeaa22d1a5d48",
+                "location-width-producer-vsf6zpgv": "54f0decd0b320b4ac23617ef621ea20734f348c7da6d0a08e7e87c354a1ee70e",
+                "mips-truncated-space-k1toj3md": "1e6242ebb406a7742b1d289c7b219a0e8d42d5a7039cdb47691eafa4527ed0a1"
             },
             "sessions": 11,
             "suites": [
@@ -618,14 +618,14 @@
         },
         {
             "kind": "linux_host",
-            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
-            "run": "46170025890",
+            "commit": "54b59a282ee689e7514d8f62ef2a19cf6e18a8e2",
+            "run": "46212302484",
             "job": "extension-build",
-            "summarySha256": "7c1bef89a6aeca01f400c5a699ff4d1edad22b40aa9f7aa9748d69d952d64b0c",
+            "summarySha256": "36ae97eaa097ff1f6f8b999a87d09c7a1a4df67a7daa40d690a3a5750f696399",
             "receipts": {
-                "linux-directory-sync-gatop_8q": "e61b1ef0f36afcc9daa2c3d8126af1f85d8453672f1c4b5ea63d3064856ce86e",
-                "linux-file-metadata-_ducozyb": "61d14a2de3e79d9f50eefd48f76441b2cd9d4c076300fed183f4a1f23e5554e4",
-                "linux-metadata-visibility-n8wcz1dy": "a2472ade57d989a5e1a89181ad1b2377e7c7511d8cef13e513b74570142ca24f"
+                "linux-directory-sync-eq4nub1q": "f1c19af6835b8b726146b56ee186afdff89357a8e52da3a43578843a81603975",
+                "linux-file-metadata-2rm0k_hu": "9c282ba7fcc976d2c8635df849407cacd0fc5237a0c6c900fc14fda5420d50d4",
+                "linux-metadata-visibility-tfzsngq5": "7b21fb51af144c33ac4053e1836f6fdb55660a2967d29fe0e32fe23e4491a186"
             },
             "sessions": 45,
             "suites": [
@@ -637,13 +637,13 @@
         },
         {
             "kind": "firmware",
-            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
-            "run": "46170025890",
+            "commit": "54b59a282ee689e7514d8f62ef2a19cf6e18a8e2",
+            "run": "46212302484",
             "job": "cortex-m-profile",
-            "summarySha256": "35e2e18345bc79bb134bbad67bf688f1c5d9e8206f1ed63f18edde1669effa94",
+            "summarySha256": "4309d1878f4181b6ef8d45efcf7a5e1bb7fbd3e447ebe75d6e2247c2184b3b57",
             "receipts": {
-                "raw-firmware-4k55o9b9": "b276f49cf62b1042255b6b265b3a5f3fe837d619093b6ebbddfdb438d26db1dc",
-                "raw-firmware-5yxem7rd": "d6f8f3894d98fea2d9c2fdf8a86690408a62bc24351b470bee329c26c6c7343a"
+                "raw-firmware-0osl5a8g": "5dd532d5d28fd7c2f1e49afe502d286a7ca513989bb60945415d1b32f39bd173",
+                "raw-firmware-gwhesuda": "7740aaeea18727ca8b097885324d7f10f10cd55698b96e12d0ec6a701d7a289b"
             },
             "sessions": 4,
             "suites": [
@@ -653,14 +653,14 @@
         },
         {
             "kind": "windows",
-            "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
-            "run": "46170025890",
+            "commit": "54b59a282ee689e7514d8f62ef2a19cf6e18a8e2",
+            "run": "46212302484",
             "job": "windows-host",
-            "summarySha256": "63504103a0389ce4faa608940e16f183ed72b6c7309c138c16ac03d25176e580",
+            "summarySha256": "0ae5b8df4d21e85815bf981ef771a176c66b0bd0ffaef1eb8051be8a6ca04fd8",
             "receipts": {
-                "windows-attachment-ssr5n__q": "add271048d8138927e69ed6cccfd38905c1fcbe92ab420666577d5fc3ef85fad",
-                "windows-build-id-installation-n468et90": "4594a85ce744e06f400718d2cb8eef7f0f8c67b2996a5f31b1d748fd3c6cbff0",
-                "windows-host-primitives-6zj5ytn7": "d4efdef11e5c56e6e059ffc1b4075b084572c6b15a7934a9a36adde93eb1b3d7"
+                "windows-attachment-8eeaq85t": "058902cdd0c655bc4106ae6cb4ed0bf28e595fdaf5c8b6e454781e8cbd8f73ba",
+                "windows-build-id-installation-cdm01cnk": "b530796a73ca18653f3d0f9cc502dd6c2d87d60c6bf3f7b01c7d3d88b87aab52",
+                "windows-host-primitives-c674juqn": "3f74ae2bf959bb0cf7591a1f860dc11f7308c52ef266f9a57802cd52da3d75eb"
             },
             "sessions": 58,
             "suites": [
@@ -760,12 +760,12 @@
         "combined": {
             "counters": {
                 "LINE": {
-                    "covered": 29294,
-                    "missed": 824
+                    "covered": 28893,
+                    "missed": 815
                 },
                 "BRANCH": {
-                    "covered": 23224,
-                    "missed": 2793
+                    "covered": 23017,
+                    "missed": 2776
                 }
             },
             "sources": {
@@ -776,6 +776,16 @@
                     },
                     "BRANCH": {
                         "covered": 69,
+                        "missed": 1
+                    }
+                },
+                "ghidradwarfforge/dwarf/DwarfOutput.java": {
+                    "LINE": {
+                        "covered": 38,
+                        "missed": 1
+                    },
+                    "BRANCH": {
+                        "covered": 35,
                         "missed": 1
                     }
                 },
@@ -797,16 +807,6 @@
                     "BRANCH": {
                         "covered": 116,
                         "missed": 5
-                    }
-                },
-                "ghidradwarfforge/dwarf/Dwarf32InfoRepair.java": {
-                    "LINE": {
-                        "covered": 171,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 101,
-                        "missed": 4
                     }
                 },
                 "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java": {
@@ -837,6 +837,16 @@
                     "BRANCH": {
                         "covered": 23,
                         "missed": 1
+                    }
+                },
+                "ghidradwarfforge/dwarf/DwarfCompilationUnit.java": {
+                    "LINE": {
+                        "covered": 127,
+                        "missed": 0
+                    },
+                    "BRANCH": {
+                        "covered": 52,
+                        "missed": 0
                     }
                 },
                 "ghidradwarfforge/dwarf/Dwarf5LineTable.java": {
@@ -991,11 +1001,11 @@
                 },
                 "ghidradwarfforge/output/ExportReportClaims.java": {
                     "LINE": {
-                        "covered": 237,
+                        "covered": 242,
                         "missed": 3
                     },
                     "BRANCH": {
-                        "covered": 218,
+                        "covered": 227,
                         "missed": 3
                     }
                 },
@@ -1271,12 +1281,12 @@
                 },
                 "ghidradwarfforge/output/StrictDwarfReport.java": {
                     "LINE": {
-                        "covered": 107,
+                        "covered": 40,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 110,
-                        "missed": 6
+                        "covered": 42,
+                        "missed": 4
                     }
                 },
                 "ghidradwarfforge/output/BuildIdInstallation.java": {
@@ -1291,11 +1301,11 @@
                 },
                 "ghidradwarfforge/output/StrictDwarfCheck.java": {
                     "LINE": {
-                        "covered": 64,
+                        "covered": 56,
                         "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 21,
+                        "covered": 19,
                         "missed": 7
                     }
                 },
@@ -1471,7 +1481,7 @@
                 },
                 "ghidradwarfforge/output/ExportReport.java": {
                     "LINE": {
-                        "covered": 419,
+                        "covered": 417,
                         "missed": 0
                     },
                     "BRANCH": {
@@ -1511,7 +1521,7 @@
                 },
                 "ghidradwarfforge/output/AttachmentValidator.java": {
                     "LINE": {
-                        "covered": 204,
+                        "covered": 201,
                         "missed": 0
                     },
                     "BRANCH": {
@@ -1571,7 +1581,7 @@
                 },
                 "ghidradwarfforge/output/AttachmentGui.java": {
                     "LINE": {
-                        "covered": 171,
+                        "covered": 170,
                         "missed": 57
                     },
                     "BRANCH": {
@@ -2931,22 +2941,12 @@
                 },
                 "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java": {
                     "LINE": {
-                        "covered": 66,
-                        "missed": 1
-                    },
-                    "BRANCH": {
-                        "covered": 45,
-                        "missed": 1
-                    }
-                },
-                "ghidradwarfforge/nativeapi/DwarfNativeTypes.java": {
-                    "LINE": {
-                        "covered": 16,
+                        "covered": 42,
                         "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
+                        "covered": 29,
+                        "missed": 1
                     }
                 },
                 "ghidradwarfforge/nativeapi/DwarfConstants.java": {
@@ -2971,42 +2971,22 @@
                 },
                 "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java": {
                     "LINE": {
-                        "covered": 1225,
-                        "missed": 40
+                        "covered": 951,
+                        "missed": 31
                     },
                     "BRANCH": {
-                        "covered": 709,
-                        "missed": 59
-                    }
-                },
-                "ghidradwarfforge/nativeapi/LibDwarfProducer.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
+                        "covered": 601,
+                        "missed": 47
                     }
                 },
                 "ghidradwarfforge/nativeapi/DwarfTarget.java": {
                     "LINE": {
-                        "covered": 91,
+                        "covered": 86,
                         "missed": 3
                     },
                     "BRANCH": {
-                        "covered": 96,
+                        "covered": 88,
                         "missed": 4
-                    }
-                },
-                "ghidradwarfforge/nativeapi/LibDwarfConsumer.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
                     }
                 },
                 "ghidradwarfforge/source/SourceContextMode.java": {
@@ -3360,18 +3340,18 @@
                     }
                 }
             },
-            "productionClasses": 910,
-            "xmlSha256": "6bbec7ddb02bac9cbb5820ea55c6fa382b437d4a4d5a1a444d55947c89c2ecd4"
+            "productionClasses": 898,
+            "xmlSha256": "c064e7914b6691f4152488926792ebe344c7e52bb62f4d7fcca1969609ac40eb"
         },
         "javaexec": {
             "counters": {
                 "LINE": {
-                    "covered": 24861,
-                    "missed": 5257
+                    "covered": 24744,
+                    "missed": 4964
                 },
                 "BRANCH": {
-                    "covered": 20642,
-                    "missed": 5375
+                    "covered": 20534,
+                    "missed": 5259
                 }
             },
             "sources": {
@@ -3383,6 +3363,16 @@
                     "BRANCH": {
                         "covered": 69,
                         "missed": 1
+                    }
+                },
+                "ghidradwarfforge/dwarf/DwarfOutput.java": {
+                    "LINE": {
+                        "covered": 30,
+                        "missed": 9
+                    },
+                    "BRANCH": {
+                        "covered": 24,
+                        "missed": 12
                     }
                 },
                 "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java": {
@@ -3403,16 +3393,6 @@
                     "BRANCH": {
                         "covered": 111,
                         "missed": 10
-                    }
-                },
-                "ghidradwarfforge/dwarf/Dwarf32InfoRepair.java": {
-                    "LINE": {
-                        "covered": 171,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 99,
-                        "missed": 6
                     }
                 },
                 "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java": {
@@ -3443,6 +3423,16 @@
                     "BRANCH": {
                         "covered": 23,
                         "missed": 1
+                    }
+                },
+                "ghidradwarfforge/dwarf/DwarfCompilationUnit.java": {
+                    "LINE": {
+                        "covered": 117,
+                        "missed": 10
+                    },
+                    "BRANCH": {
+                        "covered": 44,
+                        "missed": 8
                     }
                 },
                 "ghidradwarfforge/dwarf/Dwarf5LineTable.java": {
@@ -3597,11 +3587,11 @@
                 },
                 "ghidradwarfforge/output/ExportReportClaims.java": {
                     "LINE": {
-                        "covered": 237,
+                        "covered": 242,
                         "missed": 3
                     },
                     "BRANCH": {
-                        "covered": 218,
+                        "covered": 227,
                         "missed": 3
                     }
                 },
@@ -3877,12 +3867,12 @@
                 },
                 "ghidradwarfforge/output/StrictDwarfReport.java": {
                     "LINE": {
-                        "covered": 106,
-                        "missed": 2
+                        "covered": 40,
+                        "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 102,
-                        "missed": 14
+                        "covered": 42,
+                        "missed": 4
                     }
                 },
                 "ghidradwarfforge/output/BuildIdInstallation.java": {
@@ -3898,11 +3888,11 @@
                 "ghidradwarfforge/output/StrictDwarfCheck.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 66
+                        "missed": 58
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 28
+                        "missed": 26
                     }
                 },
                 "ghidradwarfforge/output/CoverageTypeEvidence.java": {
@@ -4077,7 +4067,7 @@
                 },
                 "ghidradwarfforge/output/ExportReport.java": {
                     "LINE": {
-                        "covered": 418,
+                        "covered": 416,
                         "missed": 1
                     },
                     "BRANCH": {
@@ -4118,7 +4108,7 @@
                 "ghidradwarfforge/output/AttachmentValidator.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 204
+                        "missed": 201
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -4178,7 +4168,7 @@
                 "ghidradwarfforge/output/AttachmentGui.java": {
                     "LINE": {
                         "covered": 34,
-                        "missed": 194
+                        "missed": 193
                     },
                     "BRANCH": {
                         "covered": 12,
@@ -5537,22 +5527,12 @@
                 },
                 "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java": {
                     "LINE": {
-                        "covered": 62,
-                        "missed": 5
-                    },
-                    "BRANCH": {
-                        "covered": 44,
-                        "missed": 2
-                    }
-                },
-                "ghidradwarfforge/nativeapi/DwarfNativeTypes.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 16
-                    },
-                    "BRANCH": {
-                        "covered": 0,
+                        "covered": 42,
                         "missed": 0
+                    },
+                    "BRANCH": {
+                        "covered": 29,
+                        "missed": 1
                     }
                 },
                 "ghidradwarfforge/nativeapi/DwarfConstants.java": {
@@ -5577,42 +5557,22 @@
                 },
                 "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java": {
                     "LINE": {
-                        "covered": 186,
-                        "missed": 1079
+                        "covered": 181,
+                        "missed": 801
                     },
                     "BRANCH": {
-                        "covered": 100,
-                        "missed": 668
-                    }
-                },
-                "ghidradwarfforge/nativeapi/LibDwarfProducer.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
+                        "covered": 97,
+                        "missed": 551
                     }
                 },
                 "ghidradwarfforge/nativeapi/DwarfTarget.java": {
                     "LINE": {
-                        "covered": 90,
+                        "covered": 85,
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 94,
+                        "covered": 86,
                         "missed": 6
-                    }
-                },
-                "ghidradwarfforge/nativeapi/LibDwarfConsumer.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
                     }
                 },
                 "ghidradwarfforge/source/SourceContextMode.java": {
@@ -5966,18 +5926,18 @@
                     }
                 }
             },
-            "productionClasses": 910,
-            "xmlSha256": "3bcf057422a1e725e734d2083ba2dda5cef50227689674586129df1329bbf74e"
+            "productionClasses": 898,
+            "xmlSha256": "62fc23b672e219efdd243b690cf2ca1d97c51f6f8d7776ec9b9e3b6aeb042e83"
         },
         "headless": {
             "counters": {
                 "LINE": {
-                    "covered": 18429,
-                    "missed": 11689
+                    "covered": 18134,
+                    "missed": 11574
                 },
                 "BRANCH": {
-                    "covered": 12008,
-                    "missed": 14009
+                    "covered": 11909,
+                    "missed": 13884
                 }
             },
             "sources": {
@@ -5989,6 +5949,16 @@
                     "BRANCH": {
                         "covered": 55,
                         "missed": 15
+                    }
+                },
+                "ghidradwarfforge/dwarf/DwarfOutput.java": {
+                    "LINE": {
+                        "covered": 33,
+                        "missed": 6
+                    },
+                    "BRANCH": {
+                        "covered": 32,
+                        "missed": 4
                     }
                 },
                 "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java": {
@@ -6009,16 +5979,6 @@
                     "BRANCH": {
                         "covered": 55,
                         "missed": 66
-                    }
-                },
-                "ghidradwarfforge/dwarf/Dwarf32InfoRepair.java": {
-                    "LINE": {
-                        "covered": 138,
-                        "missed": 33
-                    },
-                    "BRANCH": {
-                        "covered": 75,
-                        "missed": 30
                     }
                 },
                 "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java": {
@@ -6051,6 +6011,16 @@
                         "missed": 6
                     }
                 },
+                "ghidradwarfforge/dwarf/DwarfCompilationUnit.java": {
+                    "LINE": {
+                        "covered": 124,
+                        "missed": 3
+                    },
+                    "BRANCH": {
+                        "covered": 41,
+                        "missed": 11
+                    }
+                },
                 "ghidradwarfforge/dwarf/Dwarf5LineTable.java": {
                     "LINE": {
                         "covered": 157,
@@ -6063,12 +6033,12 @@
                 },
                 "ghidradwarfforge/dwarf/Dwarf5LocationLists.java": {
                     "LINE": {
-                        "covered": 112,
-                        "missed": 13
+                        "covered": 115,
+                        "missed": 10
                     },
                     "BRANCH": {
-                        "covered": 54,
-                        "missed": 19
+                        "covered": 55,
+                        "missed": 18
                     }
                 },
                 "ghidradwarfforge/output/ArtifactPairPublisher.java": {
@@ -6203,12 +6173,12 @@
                 },
                 "ghidradwarfforge/output/ExportReportClaims.java": {
                     "LINE": {
-                        "covered": 133,
-                        "missed": 107
+                        "covered": 135,
+                        "missed": 110
                     },
                     "BRANCH": {
-                        "covered": 99,
-                        "missed": 122
+                        "covered": 103,
+                        "missed": 127
                     }
                 },
                 "ghidradwarfforge/output/AttachmentTransaction.java": {
@@ -6484,11 +6454,11 @@
                 "ghidradwarfforge/output/StrictDwarfReport.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 108
+                        "missed": 41
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 116
+                        "missed": 46
                     }
                 },
                 "ghidradwarfforge/output/BuildIdInstallation.java": {
@@ -6504,11 +6474,11 @@
                 "ghidradwarfforge/output/StrictDwarfCheck.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 66
+                        "missed": 58
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 28
+                        "missed": 26
                     }
                 },
                 "ghidradwarfforge/output/CoverageTypeEvidence.java": {
@@ -6684,7 +6654,7 @@
                 "ghidradwarfforge/output/ExportReport.java": {
                     "LINE": {
                         "covered": 240,
-                        "missed": 179
+                        "missed": 177
                     },
                     "BRANCH": {
                         "covered": 67,
@@ -6724,7 +6694,7 @@
                 "ghidradwarfforge/output/AttachmentValidator.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 204
+                        "missed": 201
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -6784,7 +6754,7 @@
                 "ghidradwarfforge/output/AttachmentGui.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 228
+                        "missed": 227
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -8143,22 +8113,12 @@
                 },
                 "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java": {
                     "LINE": {
-                        "covered": 50,
-                        "missed": 17
-                    },
-                    "BRANCH": {
-                        "covered": 24,
-                        "missed": 22
-                    }
-                },
-                "ghidradwarfforge/nativeapi/DwarfNativeTypes.java": {
-                    "LINE": {
-                        "covered": 12,
-                        "missed": 4
+                        "covered": 0,
+                        "missed": 42
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 0
+                        "missed": 30
                     }
                 },
                 "ghidradwarfforge/nativeapi/DwarfConstants.java": {
@@ -8183,42 +8143,22 @@
                 },
                 "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java": {
                     "LINE": {
-                        "covered": 1172,
-                        "missed": 93
+                        "covered": 920,
+                        "missed": 62
                     },
                     "BRANCH": {
-                        "covered": 602,
-                        "missed": 166
-                    }
-                },
-                "ghidradwarfforge/nativeapi/LibDwarfProducer.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
+                        "covered": 530,
+                        "missed": 118
                     }
                 },
                 "ghidradwarfforge/nativeapi/DwarfTarget.java": {
                     "LINE": {
-                        "covered": 71,
+                        "covered": 66,
                         "missed": 23
                     },
                     "BRANCH": {
-                        "covered": 64,
-                        "missed": 36
-                    }
-                },
-                "ghidradwarfforge/nativeapi/LibDwarfConsumer.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
+                        "covered": 58,
+                        "missed": 34
                     }
                 },
                 "ghidradwarfforge/source/SourceContextMode.java": {
@@ -8572,18 +8512,18 @@
                     }
                 }
             },
-            "productionClasses": 910,
-            "xmlSha256": "c09c9b043c3fc4f287922497ba55a812dc1fa4bc2e31fa9d2525e308099608d1"
+            "productionClasses": 898,
+            "xmlSha256": "6dff080a242c96bc28af6bc4a35f1f3eeba2fa978c97ed83ab0f6c4c0d60a937"
         },
         "native-java": {
             "counters": {
                 "LINE": {
-                    "covered": 17539,
-                    "missed": 12579
+                    "covered": 17201,
+                    "missed": 12507
                 },
                 "BRANCH": {
-                    "covered": 9645,
-                    "missed": 16372
+                    "covered": 9495,
+                    "missed": 16298
                 }
             },
             "sources": {
@@ -8595,6 +8535,16 @@
                     "BRANCH": {
                         "covered": 46,
                         "missed": 24
+                    }
+                },
+                "ghidradwarfforge/dwarf/DwarfOutput.java": {
+                    "LINE": {
+                        "covered": 33,
+                        "missed": 6
+                    },
+                    "BRANCH": {
+                        "covered": 32,
+                        "missed": 4
                     }
                 },
                 "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java": {
@@ -8615,16 +8565,6 @@
                     "BRANCH": {
                         "covered": 96,
                         "missed": 25
-                    }
-                },
-                "ghidradwarfforge/dwarf/Dwarf32InfoRepair.java": {
-                    "LINE": {
-                        "covered": 136,
-                        "missed": 35
-                    },
-                    "BRANCH": {
-                        "covered": 70,
-                        "missed": 35
                     }
                 },
                 "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java": {
@@ -8657,6 +8597,16 @@
                         "missed": 6
                     }
                 },
+                "ghidradwarfforge/dwarf/DwarfCompilationUnit.java": {
+                    "LINE": {
+                        "covered": 125,
+                        "missed": 2
+                    },
+                    "BRANCH": {
+                        "covered": 44,
+                        "missed": 8
+                    }
+                },
                 "ghidradwarfforge/dwarf/Dwarf5LineTable.java": {
                     "LINE": {
                         "covered": 157,
@@ -8679,12 +8629,12 @@
                 },
                 "ghidradwarfforge/output/ArtifactPairPublisher.java": {
                     "LINE": {
-                        "covered": 26,
-                        "missed": 68
+                        "covered": 31,
+                        "missed": 63
                     },
                     "BRANCH": {
-                        "covered": 11,
-                        "missed": 33
+                        "covered": 12,
+                        "missed": 32
                     }
                 },
                 "ghidradwarfforge/output/LinuxMetadataVisibility.java": {
@@ -8809,12 +8759,12 @@
                 },
                 "ghidradwarfforge/output/ExportReportClaims.java": {
                     "LINE": {
-                        "covered": 137,
-                        "missed": 103
+                        "covered": 141,
+                        "missed": 104
                     },
                     "BRANCH": {
-                        "covered": 103,
-                        "missed": 118
+                        "covered": 107,
+                        "missed": 123
                     }
                 },
                 "ghidradwarfforge/output/AttachmentTransaction.java": {
@@ -8919,12 +8869,12 @@
                 },
                 "ghidradwarfforge/output/CompanionArtifactPublisher.java": {
                     "LINE": {
-                        "covered": 128,
-                        "missed": 95
+                        "covered": 136,
+                        "missed": 87
                     },
                     "BRANCH": {
-                        "covered": 62,
-                        "missed": 56
+                        "covered": 66,
+                        "missed": 52
                     }
                 },
                 "ghidradwarfforge/output/LinuxFileMetadata.java": {
@@ -9089,12 +9039,12 @@
                 },
                 "ghidradwarfforge/output/StrictDwarfReport.java": {
                     "LINE": {
-                        "covered": 106,
+                        "covered": 39,
                         "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 80,
-                        "missed": 36
+                        "covered": 30,
+                        "missed": 16
                     }
                 },
                 "ghidradwarfforge/output/BuildIdInstallation.java": {
@@ -9109,11 +9059,11 @@
                 },
                 "ghidradwarfforge/output/StrictDwarfCheck.java": {
                     "LINE": {
-                        "covered": 64,
+                        "covered": 56,
                         "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 21,
+                        "covered": 19,
                         "missed": 7
                     }
                 },
@@ -9139,12 +9089,12 @@
                 },
                 "ghidradwarfforge/output/ValidatorSupervisor.java": {
                     "LINE": {
-                        "covered": 128,
-                        "missed": 39
+                        "covered": 135,
+                        "missed": 32
                     },
                     "BRANCH": {
-                        "covered": 78,
-                        "missed": 68
+                        "covered": 80,
+                        "missed": 66
                     }
                 },
                 "ghidradwarfforge/output/AttachmentPaths.java": {
@@ -9290,7 +9240,7 @@
                 "ghidradwarfforge/output/ExportReport.java": {
                     "LINE": {
                         "covered": 240,
-                        "missed": 179
+                        "missed": 177
                     },
                     "BRANCH": {
                         "covered": 62,
@@ -9329,7 +9279,7 @@
                 },
                 "ghidradwarfforge/output/AttachmentValidator.java": {
                     "LINE": {
-                        "covered": 204,
+                        "covered": 201,
                         "missed": 0
                     },
                     "BRANCH": {
@@ -9389,7 +9339,7 @@
                 },
                 "ghidradwarfforge/output/AttachmentGui.java": {
                     "LINE": {
-                        "covered": 166,
+                        "covered": 165,
                         "missed": 62
                     },
                     "BRANCH": {
@@ -10319,12 +10269,12 @@
                 },
                 "ghidradwarfforge/elf/ElfImage.java": {
                     "LINE": {
-                        "covered": 235,
-                        "missed": 48
+                        "covered": 236,
+                        "missed": 47
                     },
                     "BRANCH": {
-                        "covered": 142,
-                        "missed": 74
+                        "covered": 143,
+                        "missed": 73
                     }
                 },
                 "ghidradwarfforge/elf/CortexM3Profile.java": {
@@ -10749,22 +10699,12 @@
                 },
                 "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java": {
                     "LINE": {
-                        "covered": 55,
+                        "covered": 33,
+                        "missed": 9
+                    },
+                    "BRANCH": {
+                        "covered": 18,
                         "missed": 12
-                    },
-                    "BRANCH": {
-                        "covered": 26,
-                        "missed": 20
-                    }
-                },
-                "ghidradwarfforge/nativeapi/DwarfNativeTypes.java": {
-                    "LINE": {
-                        "covered": 16,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
                     }
                 },
                 "ghidradwarfforge/nativeapi/DwarfConstants.java": {
@@ -10789,42 +10729,22 @@
                 },
                 "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java": {
                     "LINE": {
-                        "covered": 1142,
-                        "missed": 123
+                        "covered": 878,
+                        "missed": 104
                     },
                     "BRANCH": {
-                        "covered": 632,
-                        "missed": 136
-                    }
-                },
-                "ghidradwarfforge/nativeapi/LibDwarfProducer.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
+                        "covered": 529,
+                        "missed": 119
                     }
                 },
                 "ghidradwarfforge/nativeapi/DwarfTarget.java": {
                     "LINE": {
-                        "covered": 60,
-                        "missed": 34
+                        "covered": 56,
+                        "missed": 33
                     },
                     "BRANCH": {
-                        "covered": 48,
-                        "missed": 52
-                    }
-                },
-                "ghidradwarfforge/nativeapi/LibDwarfConsumer.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
+                        "covered": 43,
+                        "missed": 49
                     }
                 },
                 "ghidradwarfforge/source/SourceContextMode.java": {
@@ -11178,18 +11098,18 @@
                     }
                 }
             },
-            "productionClasses": 910,
-            "xmlSha256": "8fbcd4d87038d9cae2a9c7e8e27b8562a9088b38842c1bd59bc6fa645605b456"
+            "productionClasses": 898,
+            "xmlSha256": "f8b8685efe6c56ddd60c32609b420d0af88c1edc9a6e2a9fbf6395a55ccdaa90"
         },
         "windows": {
             "counters": {
                 "LINE": {
-                    "covered": 5897,
-                    "missed": 24221
+                    "covered": 5821,
+                    "missed": 23887
                 },
                 "BRANCH": {
-                    "covered": 3091,
-                    "missed": 22926
+                    "covered": 3044,
+                    "missed": 22749
                 }
             },
             "sources": {
@@ -11201,6 +11121,16 @@
                     "BRANCH": {
                         "covered": 0,
                         "missed": 70
+                    }
+                },
+                "ghidradwarfforge/dwarf/DwarfOutput.java": {
+                    "LINE": {
+                        "covered": 0,
+                        "missed": 39
+                    },
+                    "BRANCH": {
+                        "covered": 0,
+                        "missed": 36
                     }
                 },
                 "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java": {
@@ -11221,16 +11151,6 @@
                     "BRANCH": {
                         "covered": 0,
                         "missed": 121
-                    }
-                },
-                "ghidradwarfforge/dwarf/Dwarf32InfoRepair.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 171
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 105
                     }
                 },
                 "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java": {
@@ -11261,6 +11181,16 @@
                     "BRANCH": {
                         "covered": 0,
                         "missed": 24
+                    }
+                },
+                "ghidradwarfforge/dwarf/DwarfCompilationUnit.java": {
+                    "LINE": {
+                        "covered": 0,
+                        "missed": 127
+                    },
+                    "BRANCH": {
+                        "covered": 0,
+                        "missed": 52
                     }
                 },
                 "ghidradwarfforge/dwarf/Dwarf5LineTable.java": {
@@ -11415,12 +11345,12 @@
                 },
                 "ghidradwarfforge/output/ExportReportClaims.java": {
                     "LINE": {
-                        "covered": 125,
-                        "missed": 115
+                        "covered": 127,
+                        "missed": 118
                     },
                     "BRANCH": {
-                        "covered": 77,
-                        "missed": 144
+                        "covered": 81,
+                        "missed": 149
                     }
                 },
                 "ghidradwarfforge/output/AttachmentTransaction.java": {
@@ -11695,12 +11625,12 @@
                 },
                 "ghidradwarfforge/output/StrictDwarfReport.java": {
                     "LINE": {
-                        "covered": 106,
+                        "covered": 39,
                         "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 76,
-                        "missed": 40
+                        "covered": 28,
+                        "missed": 18
                     }
                 },
                 "ghidradwarfforge/output/BuildIdInstallation.java": {
@@ -11715,12 +11645,12 @@
                 },
                 "ghidradwarfforge/output/StrictDwarfCheck.java": {
                     "LINE": {
-                        "covered": 52,
-                        "missed": 14
+                        "covered": 45,
+                        "missed": 13
                     },
                     "BRANCH": {
-                        "covered": 16,
-                        "missed": 12
+                        "covered": 15,
+                        "missed": 11
                     }
                 },
                 "ghidradwarfforge/output/CoverageTypeEvidence.java": {
@@ -11896,7 +11826,7 @@
                 "ghidradwarfforge/output/ExportReport.java": {
                     "LINE": {
                         "covered": 24,
-                        "missed": 395
+                        "missed": 393
                     },
                     "BRANCH": {
                         "covered": 21,
@@ -11935,7 +11865,7 @@
                 },
                 "ghidradwarfforge/output/AttachmentValidator.java": {
                     "LINE": {
-                        "covered": 186,
+                        "covered": 183,
                         "missed": 18
                     },
                     "BRANCH": {
@@ -11996,7 +11926,7 @@
                 "ghidradwarfforge/output/AttachmentGui.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 228
+                        "missed": 227
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -13356,21 +13286,11 @@
                 "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 67
+                        "missed": 42
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 46
-                    }
-                },
-                "ghidradwarfforge/nativeapi/DwarfNativeTypes.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 16
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
+                        "missed": 30
                     }
                 },
                 "ghidradwarfforge/nativeapi/DwarfConstants.java": {
@@ -13396,41 +13316,21 @@
                 "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java": {
                     "LINE": {
                         "covered": 18,
-                        "missed": 1247
+                        "missed": 964
                     },
                     "BRANCH": {
                         "covered": 11,
-                        "missed": 757
-                    }
-                },
-                "ghidradwarfforge/nativeapi/LibDwarfProducer.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
+                        "missed": 637
                     }
                 },
                 "ghidradwarfforge/nativeapi/DwarfTarget.java": {
                     "LINE": {
-                        "covered": 29,
-                        "missed": 65
+                        "covered": 28,
+                        "missed": 61
                     },
                     "BRANCH": {
-                        "covered": 17,
-                        "missed": 83
-                    }
-                },
-                "ghidradwarfforge/nativeapi/LibDwarfConsumer.java": {
-                    "LINE": {
-                        "covered": 0,
-                        "missed": 0
-                    },
-                    "BRANCH": {
-                        "covered": 0,
-                        "missed": 0
+                        "covered": 15,
+                        "missed": 77
                     }
                 },
                 "ghidradwarfforge/source/SourceContextMode.java": {
@@ -13784,40 +13684,40 @@
                     }
                 }
             },
-            "productionClasses": 910,
-            "xmlSha256": "200e2d65fb00d0b8bf0a29dca8d476f4ac2792b29905cbfe35613136058bac82"
+            "productionClasses": 898,
+            "xmlSha256": "47b991763c8b64aa61dc6769fbfdb9f6fe5183b85663eca257878f2d4c95a2e3"
         }
     },
     "overall": {
         "LINE": {
-            "covered": 29294,
-            "missed": 824,
+            "covered": 28893,
+            "missed": 815,
             "percent": "97.3",
             "target": 85,
             "targetMet": true
         },
         "BRANCH": {
-            "covered": 23224,
-            "missed": 2793,
-            "percent": "89.3",
+            "covered": 23017,
+            "missed": 2776,
+            "percent": "89.2",
             "target": 80,
             "targetMet": true
         }
     },
     "groups": {
         "binaryAndLocationCorrectness": {
-            "sources": 154,
+            "sources": 152,
             "metrics": {
                 "LINE": {
-                    "covered": 18875,
-                    "missed": 483,
+                    "covered": 18550,
+                    "missed": 474,
                     "percent": "97.5",
                     "target": 95,
                     "targetMet": true
                 },
                 "BRANCH": {
-                    "covered": 16923,
-                    "missed": 1876,
+                    "covered": 16777,
+                    "missed": 1861,
                     "percent": "90.0",
                     "target": 90,
                     "targetMet": true
@@ -13828,16 +13728,16 @@
             "sources": 63,
             "metrics": {
                 "LINE": {
-                    "covered": 6673,
+                    "covered": 6598,
                     "missed": 163,
                     "percent": "97.6",
                     "target": 95,
                     "targetMet": true
                 },
                 "BRANCH": {
-                    "covered": 3906,
-                    "missed": 412,
-                    "percent": "90.5",
+                    "covered": 3845,
+                    "missed": 410,
+                    "percent": "90.4",
                     "target": 90,
                     "targetMet": true
                 }
@@ -13847,7 +13747,7 @@
             "sources": 42,
             "metrics": {
                 "LINE": {
-                    "covered": 3746,
+                    "covered": 3745,
                     "missed": 178,
                     "percent": "95.5",
                     "target": null,
@@ -13865,30 +13765,2018 @@
     },
     "changedCode": {
         "schema": 1,
-        "baseCommit": "038e65f6bb4d0e1cda23918b374750469d006c2a",
-        "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
+        "baseCommit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
+        "commit": "54b59a282ee689e7514d8f62ef2a19cf6e18a8e2",
         "scope": "Added or modified executable production Java lines; all branches on those lines",
         "exceptionHandling": "JaCoCo excludes catch edges; review failure and recovery assertions separately",
-        "files": {},
+        "files": {
+            "ghidradwarfforge/ExporterPreflight.java": {
+                "changedLines": [
+                    7
+                ],
+                "executableLines": [],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": null,
+                    "targetMet": null
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/GhidraTargetAgreement.java": {
+                "changedLines": [
+                    39,
+                    50
+                ],
+                "executableLines": [],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": null,
+                    "targetMet": null
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/calls/CallValue.java": {
+                "changedLines": [
+                    203
+                ],
+                "executableLines": [],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": null,
+                    "targetMet": null
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/dwarf/Dwarf5LocationLists.java": {
+                "changedLines": [
+                    152,
+                    153
+                ],
+                "executableLines": [],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": null,
+                    "targetMet": null
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/dwarf/DwarfCompilationUnit.java": {
+                "changedLines": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15,
+                    16,
+                    17,
+                    18,
+                    19,
+                    20,
+                    21,
+                    22,
+                    23,
+                    24,
+                    25,
+                    26,
+                    27,
+                    28,
+                    29,
+                    30,
+                    31,
+                    32,
+                    33,
+                    34,
+                    35,
+                    36,
+                    37,
+                    38,
+                    39,
+                    40,
+                    41,
+                    42,
+                    43,
+                    44,
+                    45,
+                    46,
+                    47,
+                    48,
+                    49,
+                    50,
+                    51,
+                    52,
+                    53,
+                    54,
+                    55,
+                    56,
+                    57,
+                    58,
+                    59,
+                    60,
+                    61,
+                    62,
+                    63,
+                    64,
+                    65,
+                    66,
+                    67,
+                    68,
+                    69,
+                    70,
+                    71,
+                    72,
+                    73,
+                    74,
+                    75,
+                    76,
+                    77,
+                    78,
+                    79,
+                    80,
+                    81,
+                    82,
+                    83,
+                    84,
+                    85,
+                    86,
+                    87,
+                    88,
+                    89,
+                    90,
+                    91,
+                    92,
+                    93,
+                    94,
+                    95,
+                    96,
+                    97,
+                    98,
+                    99,
+                    100,
+                    101,
+                    102,
+                    103,
+                    104,
+                    105,
+                    106,
+                    107,
+                    108,
+                    109,
+                    110,
+                    111,
+                    112,
+                    113,
+                    114,
+                    115,
+                    116,
+                    117,
+                    118,
+                    119,
+                    120,
+                    121,
+                    122,
+                    123,
+                    124,
+                    125,
+                    126,
+                    127,
+                    128,
+                    129,
+                    130,
+                    131,
+                    132,
+                    133,
+                    134,
+                    135,
+                    136,
+                    137,
+                    138,
+                    139,
+                    140,
+                    141,
+                    142,
+                    143,
+                    144,
+                    145,
+                    146,
+                    147,
+                    148,
+                    149,
+                    150,
+                    151,
+                    152,
+                    153,
+                    154,
+                    155,
+                    156,
+                    157,
+                    158,
+                    159,
+                    160,
+                    161,
+                    162,
+                    163,
+                    164,
+                    165,
+                    166,
+                    167,
+                    168,
+                    169,
+                    170,
+                    171,
+                    172,
+                    173,
+                    174,
+                    175,
+                    176,
+                    177,
+                    178,
+                    179,
+                    180,
+                    181,
+                    182,
+                    183,
+                    184,
+                    185,
+                    186,
+                    187,
+                    188,
+                    189,
+                    190,
+                    191,
+                    192,
+                    193,
+                    194,
+                    195,
+                    196,
+                    197,
+                    198,
+                    199,
+                    200,
+                    201,
+                    202,
+                    203,
+                    204,
+                    205,
+                    206,
+                    207,
+                    208,
+                    209,
+                    210,
+                    211,
+                    212,
+                    213,
+                    214,
+                    215,
+                    216,
+                    217,
+                    218,
+                    219,
+                    220,
+                    221,
+                    222,
+                    223
+                ],
+                "executableLines": [
+                    34,
+                    35,
+                    36,
+                    37,
+                    41,
+                    42,
+                    44,
+                    45,
+                    46,
+                    47,
+                    50,
+                    54,
+                    55,
+                    56,
+                    57,
+                    61,
+                    62,
+                    63,
+                    64,
+                    66,
+                    67,
+                    68,
+                    71,
+                    72,
+                    73,
+                    76,
+                    77,
+                    78,
+                    79,
+                    80,
+                    81,
+                    84,
+                    85,
+                    88,
+                    89,
+                    92,
+                    93,
+                    94,
+                    95,
+                    96,
+                    99,
+                    100,
+                    103,
+                    104,
+                    107,
+                    108,
+                    109,
+                    110,
+                    111,
+                    112,
+                    115,
+                    116,
+                    117,
+                    118,
+                    120,
+                    121,
+                    122,
+                    129,
+                    130,
+                    131,
+                    132,
+                    136,
+                    137,
+                    138,
+                    139,
+                    140,
+                    141,
+                    142,
+                    147,
+                    148,
+                    149,
+                    150,
+                    151,
+                    152,
+                    153,
+                    154,
+                    155,
+                    157,
+                    158,
+                    159,
+                    160,
+                    161,
+                    162,
+                    163,
+                    164,
+                    165,
+                    166,
+                    167,
+                    168,
+                    169,
+                    170,
+                    171,
+                    172,
+                    174,
+                    175,
+                    180,
+                    181,
+                    183,
+                    184,
+                    185,
+                    186,
+                    187,
+                    188,
+                    189,
+                    190,
+                    191,
+                    192,
+                    194,
+                    195,
+                    196,
+                    200,
+                    201,
+                    202,
+                    203,
+                    204,
+                    205,
+                    206,
+                    207,
+                    208,
+                    209,
+                    210,
+                    214,
+                    215,
+                    216,
+                    217,
+                    221,
+                    222
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 127,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 52,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": "100.0",
+                    "targetMet": true
+                }
+            },
+            "ghidradwarfforge/dwarf/DwarfLocationExpression.java": {
+                "changedLines": [
+                    20,
+                    35
+                ],
+                "executableLines": [],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": null,
+                    "targetMet": null
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/dwarf/DwarfOutput.java": {
+                "changedLines": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15,
+                    16,
+                    17,
+                    18,
+                    19,
+                    20,
+                    21,
+                    22,
+                    23,
+                    24,
+                    25,
+                    26,
+                    27,
+                    28,
+                    29,
+                    30,
+                    31,
+                    32,
+                    33,
+                    34,
+                    35,
+                    36,
+                    37,
+                    38,
+                    39,
+                    40,
+                    41,
+                    42,
+                    43,
+                    44,
+                    45,
+                    46,
+                    47,
+                    48,
+                    49,
+                    50,
+                    51,
+                    52,
+                    53,
+                    54,
+                    55,
+                    56,
+                    57,
+                    58,
+                    59,
+                    60,
+                    61,
+                    62,
+                    63,
+                    64,
+                    65,
+                    66,
+                    67,
+                    68,
+                    69,
+                    70,
+                    71,
+                    72,
+                    73,
+                    74,
+                    75,
+                    76,
+                    77,
+                    78,
+                    79
+                ],
+                "executableLines": [
+                    15,
+                    16,
+                    17,
+                    19,
+                    20,
+                    21,
+                    24,
+                    25,
+                    28,
+                    29,
+                    32,
+                    33,
+                    35,
+                    36,
+                    38,
+                    39,
+                    40,
+                    42,
+                    46,
+                    47,
+                    48,
+                    49,
+                    50,
+                    54,
+                    55,
+                    56,
+                    57,
+                    58,
+                    59,
+                    61,
+                    62,
+                    66,
+                    67,
+                    70,
+                    71,
+                    72,
+                    73,
+                    75,
+                    76
+                ],
+                "uncoveredLines": [
+                    33
+                ],
+                "linesWithUncoveredBranches": [
+                    32
+                ],
+                "LINE": {
+                    "covered": 38,
+                    "missed": 1,
+                    "target": 90,
+                    "percent": "97.4",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 35,
+                    "missed": 1,
+                    "target": 85,
+                    "percent": "97.2",
+                    "targetMet": true
+                }
+            },
+            "ghidradwarfforge/nativeapi/DwarfConstants.java": {
+                "changedLines": [
+                    3,
+                    38,
+                    39,
+                    40
+                ],
+                "executableLines": [],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": null,
+                    "targetMet": null
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/nativeapi/DwarfTarget.java": {
+                "changedLines": [
+                    26,
+                    27,
+                    43,
+                    45,
+                    46,
+                    47,
+                    49,
+                    51,
+                    54,
+                    72,
+                    78,
+                    103
+                ],
+                "executableLines": [
+                    43,
+                    47,
+                    72,
+                    78
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 4,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 10,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": "100.0",
+                    "targetMet": true
+                }
+            },
+            "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java": {
+                "changedLines": [
+                    41,
+                    42,
+                    43,
+                    117,
+                    118,
+                    158,
+                    265,
+                    318,
+                    339,
+                    340,
+                    343,
+                    345,
+                    349,
+                    352,
+                    357,
+                    360,
+                    364,
+                    367,
+                    371,
+                    375,
+                    379,
+                    383,
+                    387,
+                    392,
+                    396,
+                    402,
+                    407,
+                    413,
+                    418,
+                    424,
+                    434,
+                    440,
+                    446,
+                    454,
+                    464,
+                    471,
+                    660,
+                    661,
+                    683,
+                    686,
+                    695,
+                    696,
+                    697,
+                    698,
+                    699,
+                    700,
+                    701,
+                    702,
+                    703,
+                    704,
+                    705,
+                    706,
+                    707,
+                    708,
+                    709,
+                    710,
+                    711,
+                    712,
+                    714,
+                    715,
+                    716,
+                    717,
+                    718,
+                    719,
+                    720,
+                    721,
+                    722,
+                    724,
+                    725,
+                    726,
+                    727,
+                    728,
+                    729,
+                    730,
+                    731,
+                    732,
+                    733,
+                    734,
+                    735,
+                    736,
+                    737,
+                    738,
+                    739,
+                    740,
+                    741,
+                    742,
+                    743,
+                    744,
+                    745,
+                    746,
+                    747,
+                    748,
+                    749,
+                    750,
+                    751,
+                    752,
+                    753,
+                    754,
+                    755,
+                    756,
+                    757,
+                    758,
+                    759,
+                    760,
+                    761,
+                    762,
+                    763,
+                    764,
+                    765,
+                    766,
+                    767,
+                    768,
+                    769,
+                    770,
+                    771,
+                    772,
+                    773,
+                    774,
+                    775,
+                    776,
+                    777,
+                    778,
+                    779,
+                    780,
+                    781,
+                    783,
+                    784,
+                    785,
+                    786,
+                    788,
+                    789,
+                    790,
+                    791,
+                    792,
+                    793,
+                    794,
+                    795,
+                    796,
+                    797,
+                    798,
+                    799,
+                    800,
+                    801,
+                    802,
+                    803,
+                    804,
+                    805,
+                    806,
+                    807,
+                    808,
+                    809,
+                    810,
+                    812,
+                    813,
+                    814,
+                    815,
+                    817,
+                    818,
+                    819,
+                    821,
+                    822,
+                    823,
+                    824,
+                    825,
+                    826,
+                    827,
+                    828,
+                    829,
+                    830,
+                    831,
+                    832,
+                    833,
+                    834,
+                    836,
+                    837,
+                    839,
+                    840,
+                    841,
+                    842,
+                    844,
+                    845,
+                    846,
+                    847,
+                    848,
+                    850,
+                    851,
+                    852,
+                    854,
+                    855,
+                    856,
+                    857,
+                    858,
+                    859,
+                    860,
+                    861,
+                    862,
+                    863,
+                    864,
+                    865,
+                    866,
+                    867,
+                    868,
+                    869,
+                    871,
+                    872,
+                    873,
+                    874,
+                    878,
+                    880,
+                    881,
+                    882,
+                    883,
+                    884,
+                    885,
+                    886,
+                    887,
+                    888,
+                    889,
+                    890,
+                    891,
+                    893,
+                    894,
+                    895,
+                    896,
+                    897,
+                    898,
+                    899,
+                    900,
+                    901,
+                    902,
+                    903,
+                    904,
+                    905,
+                    906,
+                    907,
+                    908,
+                    909,
+                    910,
+                    911,
+                    912,
+                    914,
+                    915,
+                    916,
+                    917,
+                    918,
+                    919,
+                    920,
+                    921,
+                    922,
+                    923,
+                    925,
+                    926,
+                    927,
+                    928,
+                    930,
+                    931,
+                    934,
+                    935,
+                    938,
+                    939,
+                    941,
+                    942,
+                    943,
+                    944,
+                    945,
+                    946,
+                    947,
+                    948,
+                    949,
+                    950,
+                    951,
+                    952,
+                    953,
+                    954,
+                    955,
+                    956,
+                    957,
+                    958,
+                    959,
+                    960,
+                    961,
+                    964,
+                    965,
+                    966,
+                    967,
+                    968,
+                    969,
+                    970,
+                    971,
+                    972,
+                    973,
+                    974,
+                    975,
+                    976,
+                    977,
+                    978,
+                    979,
+                    980,
+                    981,
+                    982,
+                    983,
+                    986,
+                    987,
+                    988,
+                    989,
+                    990,
+                    991,
+                    992,
+                    993,
+                    994,
+                    995,
+                    996,
+                    997,
+                    998,
+                    999,
+                    1000,
+                    1001,
+                    1002,
+                    1003,
+                    1004,
+                    1005,
+                    1006,
+                    1007,
+                    1008,
+                    1009,
+                    1010,
+                    1011,
+                    1012,
+                    1013,
+                    1014,
+                    1017,
+                    1019,
+                    1029,
+                    1032,
+                    1033,
+                    1034,
+                    1035,
+                    1037,
+                    1043,
+                    1052,
+                    1053,
+                    1064,
+                    1065,
+                    1085,
+                    1086,
+                    1095,
+                    1096,
+                    1097,
+                    1099,
+                    1100,
+                    1103,
+                    1104,
+                    1108,
+                    1109,
+                    1116,
+                    1121,
+                    1122,
+                    1123,
+                    1124,
+                    1128,
+                    1130,
+                    1150,
+                    1151,
+                    1152,
+                    1153,
+                    1155,
+                    1157,
+                    1159,
+                    1161,
+                    1163,
+                    1164,
+                    1165,
+                    1166,
+                    1167,
+                    1169,
+                    1175,
+                    1176,
+                    1190,
+                    1191,
+                    1192,
+                    1194,
+                    1197,
+                    1199,
+                    1212,
+                    1213,
+                    1214,
+                    1215,
+                    1223,
+                    1237,
+                    1238,
+                    1303,
+                    1304,
+                    1317,
+                    1323,
+                    1325,
+                    1329,
+                    1334,
+                    1339,
+                    1342,
+                    1351,
+                    1352,
+                    1368,
+                    1369,
+                    1370,
+                    1373,
+                    1374,
+                    1375,
+                    1383,
+                    1388,
+                    1389,
+                    1391,
+                    1393,
+                    1396,
+                    1397,
+                    1398,
+                    1401,
+                    1402,
+                    1403,
+                    1407,
+                    1409,
+                    1412,
+                    1417,
+                    1419,
+                    1424,
+                    1425,
+                    1426,
+                    1428,
+                    1429,
+                    1432,
+                    1437,
+                    1439,
+                    1441,
+                    1442,
+                    1443,
+                    1448,
+                    1450,
+                    1451,
+                    1455,
+                    1538,
+                    1539,
+                    1542,
+                    1608,
+                    1609,
+                    1610,
+                    1611,
+                    1614,
+                    1615,
+                    1624,
+                    1628,
+                    1629,
+                    1635,
+                    1639,
+                    1648,
+                    1649,
+                    1657,
+                    1658,
+                    1659,
+                    1661,
+                    1664,
+                    1666,
+                    1667,
+                    1668,
+                    1671,
+                    1672,
+                    1673,
+                    1674,
+                    1675,
+                    1676,
+                    1677
+                ],
+                "executableLines": [
+                    340,
+                    345,
+                    352,
+                    360,
+                    367,
+                    375,
+                    383,
+                    392,
+                    402,
+                    413,
+                    424,
+                    440,
+                    454,
+                    471,
+                    660,
+                    661,
+                    683,
+                    695,
+                    696,
+                    699,
+                    700,
+                    701,
+                    702,
+                    703,
+                    704,
+                    706,
+                    707,
+                    708,
+                    709,
+                    710,
+                    711,
+                    712,
+                    714,
+                    715,
+                    716,
+                    717,
+                    718,
+                    719,
+                    720,
+                    721,
+                    722,
+                    724,
+                    725,
+                    727,
+                    728,
+                    729,
+                    730,
+                    731,
+                    732,
+                    733,
+                    734,
+                    735,
+                    736,
+                    737,
+                    738,
+                    739,
+                    740,
+                    741,
+                    747,
+                    748,
+                    749,
+                    750,
+                    751,
+                    752,
+                    753,
+                    754,
+                    755,
+                    756,
+                    757,
+                    758,
+                    759,
+                    760,
+                    761,
+                    762,
+                    764,
+                    765,
+                    767,
+                    768,
+                    769,
+                    770,
+                    771,
+                    772,
+                    773,
+                    774,
+                    777,
+                    778,
+                    779,
+                    780,
+                    781,
+                    784,
+                    785,
+                    786,
+                    788,
+                    793,
+                    794,
+                    796,
+                    797,
+                    798,
+                    799,
+                    800,
+                    801,
+                    803,
+                    804,
+                    805,
+                    806,
+                    807,
+                    808,
+                    809,
+                    810,
+                    814,
+                    815,
+                    817,
+                    818,
+                    819,
+                    821,
+                    822,
+                    823,
+                    824,
+                    826,
+                    827,
+                    828,
+                    832,
+                    833,
+                    834,
+                    836,
+                    837,
+                    839,
+                    840,
+                    841,
+                    842,
+                    844,
+                    845,
+                    846,
+                    847,
+                    848,
+                    850,
+                    851,
+                    852,
+                    854,
+                    855,
+                    857,
+                    858,
+                    859,
+                    860,
+                    861,
+                    862,
+                    863,
+                    864,
+                    865,
+                    866,
+                    867,
+                    868,
+                    869,
+                    872,
+                    873,
+                    874,
+                    878,
+                    880,
+                    881,
+                    882,
+                    883,
+                    884,
+                    885,
+                    886,
+                    887,
+                    888,
+                    889,
+                    890,
+                    891,
+                    894,
+                    895,
+                    896,
+                    897,
+                    898,
+                    899,
+                    900,
+                    901,
+                    902,
+                    903,
+                    905,
+                    906,
+                    907,
+                    908,
+                    909,
+                    910,
+                    911,
+                    912,
+                    914,
+                    915,
+                    917,
+                    921,
+                    922,
+                    923,
+                    925,
+                    926,
+                    927,
+                    928,
+                    930,
+                    931,
+                    934,
+                    935,
+                    939,
+                    941,
+                    942,
+                    943,
+                    944,
+                    945,
+                    947,
+                    948,
+                    949,
+                    950,
+                    951,
+                    952,
+                    953,
+                    954,
+                    955,
+                    956,
+                    957,
+                    958,
+                    959,
+                    960,
+                    961,
+                    964,
+                    965,
+                    966,
+                    967,
+                    968,
+                    971,
+                    972,
+                    973,
+                    975,
+                    976,
+                    977,
+                    978,
+                    979,
+                    982,
+                    986,
+                    987,
+                    988,
+                    989,
+                    990,
+                    991,
+                    992,
+                    993,
+                    994,
+                    995,
+                    996,
+                    997,
+                    999,
+                    1000,
+                    1002,
+                    1003,
+                    1005,
+                    1006,
+                    1007,
+                    1008,
+                    1009,
+                    1010,
+                    1011,
+                    1012,
+                    1013,
+                    1029,
+                    1032,
+                    1033,
+                    1034,
+                    1035,
+                    1037,
+                    1043,
+                    1052,
+                    1053,
+                    1085,
+                    1086,
+                    1095,
+                    1096,
+                    1097,
+                    1099,
+                    1100,
+                    1103,
+                    1104,
+                    1108,
+                    1109,
+                    1116,
+                    1122,
+                    1123,
+                    1124,
+                    1150,
+                    1151,
+                    1152,
+                    1153,
+                    1155,
+                    1157,
+                    1159,
+                    1161,
+                    1163,
+                    1164,
+                    1165,
+                    1166,
+                    1167,
+                    1169,
+                    1190,
+                    1191,
+                    1192,
+                    1194,
+                    1197,
+                    1199,
+                    1212,
+                    1213,
+                    1214,
+                    1215,
+                    1237,
+                    1238,
+                    1317,
+                    1323,
+                    1325,
+                    1329,
+                    1334,
+                    1339,
+                    1342,
+                    1368,
+                    1369,
+                    1370,
+                    1373,
+                    1374,
+                    1375,
+                    1383,
+                    1388,
+                    1389,
+                    1391,
+                    1393,
+                    1396,
+                    1397,
+                    1398,
+                    1401,
+                    1402,
+                    1403,
+                    1407,
+                    1409,
+                    1412,
+                    1417,
+                    1419,
+                    1424,
+                    1425,
+                    1426,
+                    1428,
+                    1429,
+                    1432,
+                    1437,
+                    1439,
+                    1441,
+                    1442,
+                    1443,
+                    1448,
+                    1450,
+                    1451,
+                    1455,
+                    1542,
+                    1610,
+                    1611,
+                    1624,
+                    1635,
+                    1639,
+                    1657,
+                    1658,
+                    1659,
+                    1661,
+                    1664,
+                    1666,
+                    1667,
+                    1668,
+                    1671,
+                    1672,
+                    1673,
+                    1674,
+                    1675,
+                    1676,
+                    1677
+                ],
+                "uncoveredLines": [
+                    440,
+                    454,
+                    471,
+                    712,
+                    786,
+                    944,
+                    945
+                ],
+                "linesWithUncoveredBranches": [
+                    711,
+                    785,
+                    943,
+                    960,
+                    988,
+                    1664
+                ],
+                "LINE": {
+                    "covered": 369,
+                    "missed": 7,
+                    "target": 90,
+                    "percent": "98.1",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 173,
+                    "missed": 7,
+                    "target": 85,
+                    "percent": "96.1",
+                    "targetMet": true
+                }
+            },
+            "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java": {
+                "changedLines": [
+                    14,
+                    25,
+                    27,
+                    29,
+                    50,
+                    51,
+                    52,
+                    53,
+                    55
+                ],
+                "executableLines": [
+                    25,
+                    27,
+                    29,
+                    50,
+                    51,
+                    52,
+                    53,
+                    55
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [
+                    52
+                ],
+                "LINE": {
+                    "covered": 8,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 7,
+                    "missed": 1,
+                    "target": 85,
+                    "percent": "87.5",
+                    "targetMet": true
+                }
+            },
+            "ghidradwarfforge/output/AttachmentGui.java": {
+                "changedLines": [
+                    91,
+                    104
+                ],
+                "executableLines": [
+                    91,
+                    104
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 2,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/output/AttachmentInvocation.java": {
+                "changedLines": [
+                    36,
+                    61
+                ],
+                "executableLines": [
+                    36,
+                    61
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 2,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/output/AttachmentValidator.java": {
+                "changedLines": [
+                    25,
+                    34,
+                    35,
+                    78,
+                    101,
+                    123
+                ],
+                "executableLines": [
+                    35,
+                    123
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 2,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/output/BuildIdHelper.java": {
+                "changedLines": [
+                    105,
+                    212
+                ],
+                "executableLines": [
+                    105,
+                    212
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 2,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/output/ExportReport.java": {
+                "changedLines": [
+                    24,
+                    25,
+                    129,
+                    137,
+                    149,
+                    153,
+                    226,
+                    258,
+                    270,
+                    284,
+                    366,
+                    475
+                ],
+                "executableLines": [
+                    137,
+                    149,
+                    226,
+                    284,
+                    366,
+                    475
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 6,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/output/ExportReportClaims.java": {
+                "changedLines": [
+                    24,
+                    25,
+                    31,
+                    33,
+                    52,
+                    53,
+                    54,
+                    55,
+                    56,
+                    57,
+                    98,
+                    102,
+                    120,
+                    128,
+                    129,
+                    257,
+                    271,
+                    288,
+                    292,
+                    320,
+                    322,
+                    330,
+                    331,
+                    332,
+                    333,
+                    334,
+                    336,
+                    337,
+                    338,
+                    345,
+                    352,
+                    353,
+                    355,
+                    356,
+                    371
+                ],
+                "executableLines": [
+                    56,
+                    102,
+                    120,
+                    128,
+                    129,
+                    288,
+                    292,
+                    320,
+                    322,
+                    330,
+                    331,
+                    333,
+                    334,
+                    336,
+                    337,
+                    338,
+                    345,
+                    352,
+                    353,
+                    355,
+                    356
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 21,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 76,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": "100.0",
+                    "targetMet": true
+                }
+            },
+            "ghidradwarfforge/output/StrictDwarfCheck.java": {
+                "changedLines": [
+                    23,
+                    30,
+                    32,
+                    34,
+                    38,
+                    50,
+                    64,
+                    80,
+                    83,
+                    85
+                ],
+                "executableLines": [
+                    34,
+                    50,
+                    64,
+                    80,
+                    85
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 5,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/output/StrictDwarfReport.java": {
+                "changedLines": [
+                    8,
+                    10,
+                    12,
+                    13,
+                    14,
+                    15,
+                    16,
+                    17,
+                    18,
+                    19,
+                    21,
+                    28,
+                    29,
+                    30,
+                    31,
+                    32,
+                    33,
+                    34,
+                    35,
+                    36,
+                    37,
+                    38,
+                    39,
+                    40,
+                    41,
+                    42,
+                    43,
+                    44,
+                    45,
+                    46,
+                    47,
+                    48,
+                    49,
+                    51,
+                    53,
+                    54,
+                    55,
+                    56,
+                    57,
+                    58,
+                    59,
+                    60,
+                    61,
+                    63,
+                    68
+                ],
+                "executableLines": [
+                    13,
+                    16,
+                    17,
+                    18,
+                    28,
+                    29,
+                    30,
+                    31,
+                    32,
+                    33,
+                    34,
+                    35,
+                    36,
+                    37,
+                    38,
+                    39,
+                    40,
+                    41,
+                    42,
+                    43,
+                    44,
+                    46,
+                    47,
+                    48,
+                    49,
+                    51,
+                    53,
+                    54,
+                    55,
+                    56,
+                    57,
+                    58,
+                    60,
+                    61,
+                    63,
+                    68
+                ],
+                "uncoveredLines": [
+                    63
+                ],
+                "linesWithUncoveredBranches": [
+                    28,
+                    32,
+                    54
+                ],
+                "LINE": {
+                    "covered": 35,
+                    "missed": 1,
+                    "target": 90,
+                    "percent": "97.2",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 40,
+                    "missed": 4,
+                    "target": 85,
+                    "percent": "90.9",
+                    "targetMet": true
+                }
+            }
+        },
         "pureRenames": [],
         "LINE": {
-            "covered": 0,
-            "missed": 0,
+            "covered": 621,
+            "missed": 9,
             "target": 90,
-            "percent": null,
-            "targetMet": null
+            "percent": "98.6",
+            "targetMet": true
         },
         "BRANCH": {
-            "covered": 0,
-            "missed": 0,
+            "covered": 393,
+            "missed": 13,
             "target": 85,
-            "percent": null,
-            "targetMet": null
+            "percent": "96.8",
+            "targetMet": true
         },
         "preferredBranchTarget": 90,
-        "preferredBranchTargetMet": null,
+        "preferredBranchTargetMet": true,
         "targetsMet": true,
-        "status": "NOT_APPLICABLE"
+        "status": "MEASURED"
     },
     "targetsMet": true,
     "nativeCMeasured": false

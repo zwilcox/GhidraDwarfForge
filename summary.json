@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "a053a2e670a15eba333ceaaba83ee12e4c4b898a",
-    "runId": 46170025890,
+    "commit": "54b59a282ee689e7514d8f62ef2a19cf6e18a8e2",
+    "runId": 46212302484,
     "metric": "LINE",
-    "covered": 24861,
-    "missed": 5257,
-    "percent": "82.5",
+    "covered": 24744,
+    "missed": 4964,
+    "percent": "83.3",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "e8bec9b847ffc2c7dada93d25859f20811ec4f83fce6e3a985c72b6415334812",
+    "xmlSha256": "654e11589f61ae031bbdd2b3ab1c4f3df627780dd8b94b9767ed0fb3326f9f8d",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -79,8 +79,7 @@
         "delayedReturnPrefixSmoke",
         "directLeafCallSmoke",
         "dwarfAddressRangesSmoke",
-        "dwarfInfoRepairBoundarySmoke",
-        "dwarfInfoRepairSmoke",
+        "dwarfCompilationUnitSmoke",
         "dwarfLineTableSmoke",
         "dwarfLocationListsSmoke",
         "dwarfRangeListsSmoke",
@@ -676,12 +675,6 @@
             "percent": "95.1"
         },
         {
-            "source": "ghidradwarfforge/dwarf/Dwarf32InfoRepair.java",
-            "covered": 171,
-            "missed": 0,
-            "percent": "100.0"
-        },
-        {
             "source": "ghidradwarfforge/dwarf/Dwarf5LineTable.java",
             "covered": 167,
             "missed": 2,
@@ -706,6 +699,12 @@
             "percent": "97.1"
         },
         {
+            "source": "ghidradwarfforge/dwarf/DwarfCompilationUnit.java",
+            "covered": 117,
+            "missed": 10,
+            "percent": "92.1"
+        },
+        {
             "source": "ghidradwarfforge/dwarf/DwarfDebugFrame.java",
             "covered": 173,
             "missed": 1,
@@ -722,6 +721,12 @@
             "covered": 68,
             "missed": 1,
             "percent": "98.6"
+        },
+        {
+            "source": "ghidradwarfforge/dwarf/DwarfOutput.java",
+            "covered": 30,
+            "missed": 9,
+            "percent": "76.9"
         },
         {
             "source": "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java",
@@ -1072,40 +1077,22 @@
             "percent": null
         },
         {
-            "source": "ghidradwarfforge/nativeapi/DwarfNativeTypes.java",
-            "covered": 0,
-            "missed": 16,
-            "percent": "0.0"
-        },
-        {
             "source": "ghidradwarfforge/nativeapi/DwarfTarget.java",
-            "covered": 90,
+            "covered": 85,
             "missed": 4,
-            "percent": "95.7"
-        },
-        {
-            "source": "ghidradwarfforge/nativeapi/LibDwarfConsumer.java",
-            "covered": 0,
-            "missed": 0,
-            "percent": null
-        },
-        {
-            "source": "ghidradwarfforge/nativeapi/LibDwarfProducer.java",
-            "covered": 0,
-            "missed": 0,
-            "percent": null
+            "percent": "95.5"
         },
         {
             "source": "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java",
-            "covered": 186,
-            "missed": 1079,
-            "percent": "14.7"
+            "covered": 181,
+            "missed": 801,
+            "percent": "18.4"
         },
         {
             "source": "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java",
-            "covered": 62,
-            "missed": 5,
-            "percent": "92.5"
+            "covered": 42,
+            "missed": 0,
+            "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/output/ArtifactPairPublisher.java",
@@ -1140,8 +1127,8 @@
         {
             "source": "ghidradwarfforge/output/AttachmentGui.java",
             "covered": 34,
-            "missed": 194,
-            "percent": "14.9"
+            "missed": 193,
+            "percent": "15.0"
         },
         {
             "source": "ghidradwarfforge/output/AttachmentHelper.java",
@@ -1218,7 +1205,7 @@
         {
             "source": "ghidradwarfforge/output/AttachmentValidator.java",
             "covered": 0,
-            "missed": 204,
+            "missed": 201,
             "percent": "0.0"
         },
         {
@@ -1325,13 +1312,13 @@
         },
         {
             "source": "ghidradwarfforge/output/ExportReport.java",
-            "covered": 418,
+            "covered": 416,
             "missed": 1,
             "percent": "99.8"
         },
         {
             "source": "ghidradwarfforge/output/ExportReportClaims.java",
-            "covered": 237,
+            "covered": 242,
             "missed": 3,
             "percent": "98.8"
         },
@@ -1464,14 +1451,14 @@
         {
             "source": "ghidradwarfforge/output/StrictDwarfCheck.java",
             "covered": 0,
-            "missed": 66,
+            "missed": 58,
             "percent": "0.0"
         },
         {
             "source": "ghidradwarfforge/output/StrictDwarfReport.java",
-            "covered": 106,
-            "missed": 2,
-            "percent": "98.1"
+            "covered": 40,
+            "missed": 1,
+            "percent": "97.6"
         },
         {
             "source": "ghidradwarfforge/output/UnwindEvidenceJson.java",
