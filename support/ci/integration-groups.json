@@ -2380,7 +2380,7 @@
                 "x86_64": "primary"
             },
             "stepSha256": "d921b7861f6c493abd448f0e972bbfb2dac0789e4c7ba92dd874141fbfe8dc43",
-            "groupedStepSha256": "1c59cd298d2387f359d5fbfd109660cda94e916437f9df002b3afcc21c9f03ac"
+            "groupedStepSha256": "51a8c682a7bd401f50a2ccf342f2522a749283469ad1cd1918f8097248788a03"
         },
         {
             "id": "target-151",

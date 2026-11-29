@@ -81,6 +81,13 @@ reject_package "$work/missing-jar.zip" "$work/linux" "$work/windows" 'GhidraDwar
 # Exercise the last validation point and check the candidate is on the
 # destination volume even when the caller selects a different scratch parent.
 mkdir "$work/bin" "$work/scratch"
+assembly_scratch=${FORGE_TEST_RELEASE_SCRATCH:-$work/scratch}
+if [[ -n ${FORGE_TEST_RELEASE_SCRATCH:-} ]]; then
+    [[ $(stat -c %d "$assembly_scratch") != "$(stat -c %d "$work")" ]] || {
+        echo 'cross-filesystem release test requires separate devices' >&2
+        exit 1
+    }
+fi
 export FORGE_TEST_UNZIP
 FORGE_TEST_UNZIP=$(command -v unzip)
 export FORGE_TEST_DESTINATION="$work"
@@ -94,7 +101,7 @@ fi
 exec "$FORGE_TEST_UNZIP" "$@"
 SH
 chmod 755 "$work/bin/unzip"
-TMPDIR="$work/scratch" PATH="$work/bin:$PATH" reject_package "$work/base.zip" "$work/linux" "$work/windows" 'injected archive validation failure'
+TMPDIR="$assembly_scratch" PATH="$work/bin:$PATH" reject_package "$work/base.zip" "$work/linux" "$work/windows" 'injected archive validation failure'
 if compgen -G "$work/.ghidra-dwarf-forge-release.*" > /dev/null; then exit 1; fi
 for platform in linux windows; do
     helper=forge-validator-supervisor
@@ -125,7 +132,7 @@ done
 
 # Match downloaded native artifacts, whose Unix executable bit is not retained.
 chmod 644 "$work/linux/forge-validator-supervisor"
-"$assembler" "$work/base.zip" "$work/linux" "$work/windows" "$work/first.zip"
+TMPDIR="$assembly_scratch" "$assembler" "$work/base.zip" "$work/linux" "$work/windows" "$work/first.zip"
 "$assembler" "$work/base.zip" "$work/linux" "$work/windows" "$work/second.zip"
 cmp "$work/first.zip" "$work/second.zip"
 unzip -q "$work/first.zip" -d "$work/unpacked"

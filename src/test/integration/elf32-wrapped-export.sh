@@ -50,6 +50,25 @@ readelf -lW example > load-segments.txt
 TMPDIR="$work/.private-tmp" "$wrapper" --ghidra-dir="$ghidra" --import="$work/example" \
     --output="$work/import.dbg" > import.log 2>&1
 llvm-dwarfdump --verify import.dbg > import.verify
+cat > observe.gdb <<'GDB'
+set debuginfod enabled off
+python
+for address, name, size in [(0x401000, "_start", 19), (0x81000000, "recovered_high", 4)]:
+    block = gdb.block_for_pc(address)
+    assert block.function.name == name and block.start == address and block.end == address + size
+    rows = [(row.pc, row.line) for row in block.function.symtab.linetable() if address <= row.pc < block.end]
+    assert rows and all(line > 0 for pc, line in rows)
+    print("forge-observed", name, block.start, block.end, rows)
+assert gdb.lookup_global_symbol("analyst_data_only") is None
+end
+break *0x81000000
+run
+python
+arg = gdb.lookup_symbol("incoming")[0]
+assert arg.is_argument and int(arg.value(gdb.selected_frame())) == 37
+print("forge-observed", arg.name, str(arg.type), int(arg.value(gdb.selected_frame())))
+end
+GDB
 for mode in linked rebase; do
     "$ghidra/support/analyzeHeadless" "$projects" "$mode" -import "$work/example" \
         -scriptPath "$repo/src/test/integration/ghidra_scripts" -postScript PrepareElf32Rebase.java "$mode" \
@@ -65,12 +84,10 @@ for mode in linked rebase; do
     test ! -s "$mode.readelf.stderr"
     python3 "$repo/src/test/integration/check-dwarfdump.py" "$output" "$mode.strict" --original example
     gdb -nx -batch -ex 'file example' -ex 'set auto-solib-add off' -ex "symbol-file $output" \
-        -ex 'python assert int(gdb.parse_and_eval("&recovered_high")) == 0x81000000' \
-        -ex 'python assert gdb.lookup_global_symbol("analyst_data_only") is None' \
-        -ex 'python assert gdb.find_pc_line(0x81000000).symtab is not None' \
-        -ex 'break *0x81000000' -ex run -ex 'python assert int(gdb.parse_and_eval("incoming")) == 37' \
-        > "$mode.gdb" 2>&1
+        -x observe.gdb > "$mode.gdb" 2>&1
+    grep '^forge-observed ' "$mode.gdb" > "$mode.observations"
     sha256sum -c original.sha256
 done
+cmp linked.observations rebase.observations
 test -z "$(find .private-tmp -mindepth 1 -print -quit)"
 echo "elf32-wrapped-export=PASS artifacts=$work"
