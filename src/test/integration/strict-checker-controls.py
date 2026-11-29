@@ -49,10 +49,54 @@ def address_table(order, width, cu=0, begin=0x1000, length=4, terminated=True):
     return struct.pack(order + "I", len(body)) + body
 
 
+def gcc_controls(work, checker):
+    source = work / "legacy.cpp"
+    source.write_text("""struct Point { int x, y; };
+struct Rect { Point a, b; };
+Rect rect;
+__attribute__((noinline)) int work(int n) {
+    int result = n + rect.a.x;
+    result += result * n;
+    return result - rect.b.y;
+}
+int main(int argc, char **) {
+    return work(argc);
+}
+""", encoding="ascii")
+    for version, bits in ((2, 32), (3, 32), (2, 64), (3, 64), (4, 32)):
+        image = work / f"gcc-dwarf{version}-{bits}"
+        subprocess.run(["g++", "-O2", "-fvar-tracking-assignments", f"-gdwarf-{version}",
+            f"-gdwarf{bits}", "-fdebug-types-section", "-no-pie", source, "-o", image], check=True)
+        abbrevs = subprocess.check_output(["readelf", "--debug-dump=abbrev", image], text=True)
+        if version < 4:
+            assert f"DW_AT_GNU_locviews DW_FORM_data{bits // 8}" in abbrevs, image
+        else:
+            assert "DW_TAG_type_unit" in abbrevs, image
+        lines = subprocess.check_output(["readelf", "--debug-dump=decodedline", image], text=True)
+        expected_rows = len(re.findall(r"^legacy\.cpp\s+(?:\d+|-)\s+0x", lines, re.MULTILINE))
+        report = subprocess.check_output([checker, "--verify-original", image], text=True)
+        assert expected_rows > 0 and f" line_rows={expected_rows} " in report, (image, lines, report)
+        if version == 4:
+            assert int(re.search(r" units=(\d+) ", report).group(1)) >= 3, report
+
+
+def terminal_allocation(wide, order, data, size):
+    # The appended section is NOBITS data at the last address of the target.
+    word = "Q" if wide else "I"
+    fmt = order + ("II4QII2Q" if wide else "10I")
+    shoff = struct.unpack_from(order + word, data, 40 if wide else 32)[0]
+    address = 2 ** (64 if wide else 32) - 1
+    offset = shoff + 5 * struct.calcsize(fmt)
+    name = struct.unpack_from(order + "I", data, offset)[0]
+    struct.pack_into(fmt, data, offset, name, 8, 3, address, 0, size, 0, 0, 1, 0)
+    return data
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checker", type=Path)
     parser.add_argument("--results", type=Path, required=True)
+    parser.add_argument("--gcc-tests", action="store_true")
     args = parser.parse_args()
     checker = args.checker.resolve(strict=True)
     args.results.mkdir(parents=True, exist_ok=True)
@@ -67,6 +111,8 @@ def main():
     print(f"strict-checker-controls={evidence}", flush=True)
     with tempfile.TemporaryDirectory(dir=evidence) as work:
         path = Path(work) / "fixture.elf"
+        if args.gcc_tests:
+            gcc_controls(Path(work), checker)
 
         def check(name, data, diagnostic=None):
             path.write_bytes(data)
@@ -89,6 +135,10 @@ def main():
                 prefix = ("elf64" if wide else "elf32") + ("le/" if order == "<" else "be/")
                 ordinary = extended["fixture"](wide, order)
                 check(prefix + "ordinary", ordinary)
+                for size, diagnostic in ((1, None), (2, "allocated section address overflow")):
+                    data = frames["with_sections"](wide, order, {".bss": b""})
+                    check(prefix + f"last-allocated-byte-{size}", terminal_allocation(wide, order, data, size),
+                        diagnostic)
                 for count in (65535, 65536):
                     check(prefix + f"extended-{count}", extended["extended"](ordinary, count))
                 valid = extended["extended"](ordinary, 65535)

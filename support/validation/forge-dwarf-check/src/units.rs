@@ -216,8 +216,16 @@ fn attributes(
                     return Err("DW_AT_GNU_vector requires an array type and flag form".into());
                 }
             }
-            g::DW_AT_GNU_locviews if attr.form() != g::DW_FORM_sec_offset => {
-                return Err("DW_AT_GNU_locviews requires a location-section offset".into());
+            g::DW_AT_GNU_locviews => {
+                let encoding = unit.encoding();
+                let offset_form = match (encoding.version, encoding.format) {
+                    (2 | 3, g::Format::Dwarf32) => g::DW_FORM_data4,
+                    (2 | 3, g::Format::Dwarf64) => g::DW_FORM_data8,
+                    _ => g::DW_FORM_sec_offset,
+                };
+                if attr.form() != offset_form {
+                    return Err("DW_AT_GNU_locviews requires a location-section offset".into());
+                }
             }
             g::DW_AT_low_pc | g::DW_AT_return_addr if tag == g::DW_TAG_subroutine_type => {
                 return Err(format!("{name} is invalid on {tag}").into());
@@ -407,6 +415,7 @@ pub fn verify(
     let mut counts = Counts::default();
     let mut refs = References::default();
     let mut compilation_units = HashMap::new();
+    let mut verified_lines = HashSet::new();
     for header in dwarf.units().chain(dwarf.type_units()) {
         let header = header?;
         let section = header.section();
@@ -474,7 +483,16 @@ pub fn verify(
         if !root || !parents.is_empty() {
             return Err("incomplete DIE tree".into());
         }
-        lines(&unit, code, &mut counts)?;
+        if let Some(program) = &unit.line_program {
+            let header = program.header();
+            // DWARF 2–4 line tables inherit their address size from the unit.
+            // Row validation uses only this header and the ELF code ranges.
+            let key = (header.offset().0, header.encoding());
+            if !verified_lines.contains(&key) {
+                lines(&unit, code, &mut counts)?;
+                verified_lines.insert(key);
+            }
+        }
         counts.units += 1;
     }
     if counts.units == 0 && !original {
