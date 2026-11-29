@@ -1,11 +1,11 @@
 use object::{
-    File, Object, ObjectSection, SectionFlags, elf,
+    File, Object, ObjectSection, ReadRef, SectionFlags, elf,
     read::elf::{FileHeader, SectionHeader},
 };
 
 use crate::Result;
 
-fn check_header<H: FileHeader>(header: &H, bytes: &[u8]) -> Result<()> {
+fn check_header<'a, H: FileHeader, R: ReadRef<'a>>(header: &H, bytes: R) -> Result<()> {
     let endian = header.endian()?;
     let ehsize = u64::from(header.e_ehsize(endian));
     let phoff: u64 = header.e_phoff(endian).into();
@@ -79,7 +79,11 @@ fn contains(ranges: &[(u64, u128)], begin: u64, end: u64) -> bool {
         && u128::from(end) <= ranges[i - 1].1
 }
 
-pub fn executable_ranges(file: &File<'_>, bytes: &[u8]) -> Result<ExecutableRanges> {
+pub fn executable_ranges<'a, R: ReadRef<'a>>(
+    file: &File<'a, R>,
+    bytes: R,
+    size_on_disk: u64,
+) -> Result<ExecutableRanges> {
     let address_limit: u128 = match file {
         File::Elf32(f) => {
             check_header(f.elf_header(), bytes)?;
@@ -99,7 +103,7 @@ pub fn executable_ranges(file: &File<'_>, bytes: &[u8]) -> Result<ExecutableRang
             if size != 0
                 && offset
                     .checked_add(size)
-                    .is_none_or(|end| end > bytes.len() as u64)
+                    .is_none_or(|end| end > size_on_disk)
             {
                 return Err("ELF section outside file".into());
             }

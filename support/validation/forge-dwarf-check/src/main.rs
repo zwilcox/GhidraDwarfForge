@@ -1,7 +1,7 @@
 use std::{env, error::Error, ffi::OsStr, fs, path::Path, process::ExitCode};
 
 use gimli::{DwarfSections, EndianSlice, Relocate, RelocateReader, RunTimeEndian};
-use object::{Object, ObjectKind, ObjectSection, RelocationMap};
+use object::{Object, ObjectKind, ObjectSection, ReadCache, RelocationMap};
 
 mod elf;
 mod frames;
@@ -26,9 +26,11 @@ impl Relocate for DwarfRelocations<'_> {
 }
 
 fn verify(path: &Path, original: bool) -> Result<()> {
-    let bytes = fs::read(path)?;
-    let file = object::File::parse(&*bytes)?;
-    let code = elf::executable_ranges(&file, &bytes)?;
+    let input = fs::File::open(path)?;
+    let before = input.metadata()?;
+    let cache = ReadCache::new(&input);
+    let file = object::File::parse(&cache)?;
+    let code = elf::executable_ranges(&file, &cache, before.len())?;
     let endian = if file.is_little_endian() {
         RunTimeEndian::Little
     } else {
@@ -70,6 +72,10 @@ fn verify(path: &Path, original: bool) -> Result<()> {
     let mut ranges = lists::ListSection::new(gimli::SectionId::DebugRngLists, rng_bytes.unwrap())?;
     let counts = units::verify(&dwarf, &code, original, &mut locations, &mut ranges)?;
     let frames = frames::verify(&file, endian)?;
+    let after = input.metadata()?;
+    if after.len() != before.len() || after.modified()? != before.modified()? {
+        return Err("input changed during validation".into());
+    }
     for record in &frames.alignment {
         println!("{record}");
     }
