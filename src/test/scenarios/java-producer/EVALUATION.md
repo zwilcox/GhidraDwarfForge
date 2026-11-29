@@ -33,17 +33,17 @@ The native producer returns bytes containing linked address addends. Forge check
 
 ## Reproduction
 
-Use the pinned Forge release ZIP or a ZIP built from that revision, Ghidra 12.2, JDK 25, Linux x86-64, GCC, GNU binutils, GDB, llvm-dwarfdump, the Forge-built strict dwarfdump, MIPS big-endian GCC/binutils, qemu-mips-static, qemu-system-mips64 and gdb-multiarch. Point `DWARFDUMP` at the validation bundle's launcher. Both commands require a fresh output directory.
+The historical measurements used the Forge release ZIP at `46df4e94393de15050cc42a4e37fa071d7588cde`. Use its build configuration with the comparison and SQLite benchmark scripts from `5a0dcb945314ec1c368b2d6ea50ad29f842a6102` to reproduce them. That harness writes `java/` and `libdwarf/` results. [Historical harness](https://github.com/zwilcox/GhidraDwarfForge/tree/5a0dcb945314ec1c368b2d6ea50ad29f842a6102/src/test/scenarios/java-producer)
+
+For the current comparison, use a release ZIP and checker built from the same checkout, Ghidra 12.2, JDK 25, GCC, GNU binutils, LLVM and GDB. The MIPS cases also use the cross toolchain, QEMU and GDB Multiarch. Supply a fresh output directory.
 
 ```bash
-scenario=src/test/scenarios/java-producer
-python3 -B "$scenario/compare.py" --ghidra "$GHIDRA_INSTALL_DIR" --extension "$FORGE_ZIP" \
-    --output "$RESULTS/comparison"
-python3 -B "$scenario/benchmark.py" --ghidra "$GHIDRA_INSTALL_DIR" --extension "$FORGE_ZIP" \
-    --input /usr/lib/x86_64-linux-gnu/libsqlite3.so.0 --output "$RESULTS/sqlite"
+DWARFDUMP="$CHECKER_BUNDLE/bin/forge-dwarf-check" \
+    python3 -B src/test/scenarios/java-producer/compare.py --ghidra "$GHIDRA_INSTALL_DIR" \
+    --extension "$FORGE_ZIP" --output "$RESULTS/comparison"
 ```
 
-The comparison builds a reference ELF, reads its linker-defined addresses and strips it. Per-case `java/` and `libdwarf/` directories contain the sidecar, source, validator logs and GDB observations. GDB starts in the original ELF directory, loads each sidecar by absolute path and executes the stripped original. The two JSON observations must agree after each has passed the fixture's independent assertions. [Harness](compare.py) · [GDB assertions](observe.py)
+Each case writes `standalone/` and `packaged/` directories containing the sidecar, synthetic source, validator output and GDB observations. GDB loads each sidecar by absolute path and runs the stripped original. Both sets of observations must match. [Harness](compare.py) · [GDB assertions](observe.py)
 
 ## Capability and gap matrix
 

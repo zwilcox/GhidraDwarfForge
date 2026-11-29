@@ -162,7 +162,7 @@ public final class CompanionArtifactPublisher {
                 }
             }
             // GDB's source freshness check must not warn merely because source
-            // generation finished after native sidecar generation.
+            // generation finished after sidecar generation.
             FileTime sourceTime = Files.getLastModifiedTime(stages[1]);
             if (Files.getLastModifiedTime(stages[0]).compareTo(sourceTime) < 0) {
                 Files.setLastModifiedTime(stages[0], sourceTime);
