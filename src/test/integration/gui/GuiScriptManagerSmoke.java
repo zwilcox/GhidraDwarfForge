@@ -682,16 +682,23 @@ public final class GuiScriptManagerSmoke {
         Path previous = Files.writeString(directory.resolve("coverage-earlier.json"), changed.toString());
         chooseCoverageComparison(dialog, robot, previous);
         checkCoverageComparison(robot, directory.resolve("comparison-changed.txt"), "FUNCTION_RENAMED", "previous λ");
-        var legacy = com.google.gson.JsonParser.parseString(original).getAsJsonObject();
+        var basic = com.google.gson.JsonParser.parseString(original).getAsJsonObject();
+        basic.addProperty("schemaVersion", 3);
+        basic.remove("coverage");
+        Path basicFile = Files.writeString(directory.resolve("coverage-basic.json"), basic.toString());
+        chooseCoverageComparison(dialog, robot, basicFile);
+        checkCoverageComparison(robot, directory.resolve("comparison-basic-schema3.txt"), "INCOMPARABLE",
+            "Coverage unavailable in the earlier report (schema 3)");
+        var legacy = basic.deepCopy();
         legacy.addProperty("schemaVersion", 1);
-        legacy.remove("coverage");
         legacy.remove("producer");
         var historicalProducer = new com.google.gson.JsonObject();
         historicalProducer.addProperty("libdwarfVersion", "2.3.2");
         legacy.add("native", historicalProducer);
         Path legacyFile = Files.writeString(directory.resolve("coverage-legacy.json"), legacy.toString());
         chooseCoverageComparison(dialog, robot, legacyFile);
-        checkCoverageComparison(robot, directory.resolve("comparison-incomparable.txt"), "INCOMPARABLE", "Coverage unavailable");
+        checkCoverageComparison(robot, directory.resolve("comparison-incomparable.txt"), "INCOMPARABLE",
+            "Coverage unavailable in the earlier report (schema 1)");
         Path malformed = Files.writeString(directory.resolve("coverage-malformed.json"), "{");
         chooseCoverageComparison(dialog, robot, malformed);
         GuiTestSupport.await("malformed comparison error", () -> {
@@ -702,7 +709,7 @@ public final class GuiScriptManagerSmoke {
         chooseCoverageComparison(dialog, robot, report);
         checkCoverageComparison(robot, directory.resolve("comparison-retry.txt"), "Reported changes: 0", "No differences in the compared evidence fields");
         GuiTestSupport.require(Files.readString(report).equals(original) && Files.readString(previous).equals(changed.toString()) &&
-            Files.readString(legacyFile).equals(legacy.toString()) && Files.readString(malformed).equals("{"), "GUI comparison modified selected reports");
+            Files.readString(basicFile).equals(basic.toString()) && Files.readString(legacyFile).equals(legacy.toString()) && Files.readString(malformed).equals("{"), "GUI comparison modified selected reports");
         Files.writeString(directory.resolve("comparison-result.txt"), "gui-comparison=PASS identical/changed/incomparable/malformed/retry/read-only\n");
     }
 

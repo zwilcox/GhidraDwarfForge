@@ -15,9 +15,11 @@ MUTANTS = (
     ('shifted-address-operand',
         'writeUnsigned(output, address.address(), addressBytes, order);',
         'writeUnsigned(output, address.address() + 1, addressBytes, order);', 'location address operands'),
-    ('missing-width-refusal',
-        'width < Long.BYTES && value >>> (width * 8) != 0',
-        'false', 'producer accepted a truncated memory location'),
+    # Narrow the address before both the location writer and the shared encoder validate it.
+    ('truncated-target-address',
+        'writeUnsigned(output, address.address(), addressBytes, order);',
+        'writeUnsigned(output, addressBytes == 4 ? Integer.toUnsignedLong((int) address.address())'
+        ' : address.address(), addressBytes, order);', 'producer accepted a truncated memory location'),
 )
 
 
@@ -72,8 +74,9 @@ def main():
             selected[main_index + 2] = str(artifacts / 'input.dbg')
             executed = subprocess.run(selected, capture_output=True, text=True, timeout=60)
             (output / (label + '-producer.log')).write_text(executed.stdout + executed.stderr)
-            if label == 'missing-width-refusal':
-                assert executed.returncode == 1 and 'java.lang.AssertionError: ' + expected in executed.stderr
+            if label == 'truncated-target-address':
+                assert executed.returncode == 1 and 'java.lang.AssertionError: ' + expected in executed.stderr, (
+                    label, executed.returncode, executed.stderr)
             else:
                 assert executed.returncode == 0 and 'location-width-producer=PASS' in executed.stdout
                 decoded = subprocess.run(['readelf', '--debug-dump=info', artifacts / 'input.dbg'],

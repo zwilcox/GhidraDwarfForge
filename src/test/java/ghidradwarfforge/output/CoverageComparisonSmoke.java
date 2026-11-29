@@ -95,7 +95,7 @@ public final class CoverageComparisonSmoke {
             Path basic = Files.writeString(directory.resolve("basic.json"), ExportReportClaimsFixtures.completed(false).toJson());
             require(run("--report", basic.toString(), "--summary").out().contains("UNAVAILABLE (schema 3)"), "basic report schema");
             var basicComparison = run("--report", before.toString(), "--before", basic.toString());
-            require(basicComparison.status() == 2 && basicComparison.out().contains("A selected report omits coverage"),
+            require(basicComparison.status() == 2 && basicComparison.out().contains("Coverage unavailable in the earlier report (schema 3)"),
                 "basic comparison fabricated");
             var out = new StringWriter();
             var err = new StringWriter();
