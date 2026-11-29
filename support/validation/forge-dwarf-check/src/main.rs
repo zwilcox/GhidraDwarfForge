@@ -5,6 +5,7 @@ use object::{Object, ObjectKind, ObjectSection, RelocationMap};
 
 mod elf;
 mod frames;
+mod lists;
 mod units;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -41,21 +42,33 @@ fn verify(path: &Path, original: bool) -> Result<()> {
                 } else {
                     RelocationMap::default()
                 };
-                Ok((section.uncompressed_data()?, relocations))
+                Ok((id, section.uncompressed_data()?, relocations))
             }
             None => Ok((
+                id,
                 std::borrow::Cow::Borrowed(&[][..]),
                 RelocationMap::default(),
             )),
         }
     })?;
-    let dwarf = sections.borrow(|(bytes, relocations)| {
-        RelocateReader::new(
+    let mut loc_bytes = None;
+    let mut rng_bytes = None;
+    let dwarf = sections.borrow(|(id, bytes, relocations)| {
+        let reader = RelocateReader::new(
             EndianSlice::new(bytes, endian),
             DwarfRelocations(relocations),
-        )
+        );
+        match id {
+            gimli::SectionId::DebugLocLists => loc_bytes = Some(reader.clone()),
+            gimli::SectionId::DebugRngLists => rng_bytes = Some(reader.clone()),
+            _ => {}
+        }
+        reader
     });
-    let counts = units::verify(&dwarf, &code, original)?;
+    let mut locations =
+        lists::ListSection::new(gimli::SectionId::DebugLocLists, loc_bytes.unwrap())?;
+    let mut ranges = lists::ListSection::new(gimli::SectionId::DebugRngLists, rng_bytes.unwrap())?;
+    let counts = units::verify(&dwarf, &code, original, &mut locations, &mut ranges)?;
     let frames = frames::verify(&file, endian)?;
     for record in &frames.alignment {
         println!("{record}");

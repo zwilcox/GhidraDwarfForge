@@ -39,6 +39,35 @@ def type_units(order, width, version, fault=None):
     return sections
 
 
+def list_sections(order, width, locations, fault=None, indexed=False):
+    pack = lambda fmt, *args: struct.pack(order + fmt, *args)
+    attr = 0x02 if locations else 0x55
+    base_attr = 0x8c if locations else 0x74
+    form = (0x22 if locations else 0x23) if indexed else 0x17
+    # Keep one variable or subprogram below the CU and target four text bytes.
+    abbrev = bytes([1, 0x11, 1])
+    if indexed:
+        abbrev += (bytes([0x8c, 1]) if locations else bytes([base_attr])) + bytes([0x17])
+    abbrev += bytes([0, 0, 2, 0x34 if locations else 0x2e, 0, attr, form, 0, 0, 0])
+    cu = pack("HBBI", 5, 1, width, 0) + bytes([1]) + (pack("I", 12) if indexed else b"")
+    cu += bytes([2]) + (bytes([int(fault == "index")]) if indexed else pack("I", 12)) + bytes(1)
+    table = pack("I", 0 if fault == "table" else 4) if indexed else b""
+    body = pack("HBBI", 4 if fault == "version" else 5,
+        3 if fault == "width" else width, 0, int(indexed)) + table
+    body += bytes([8 if locations else 7]) + pack("Q" if width == 8 else "I", 0x1000) + bytes([4])
+    if locations:
+        body += bytes([2, 0x08, 0])  # DW_OP_const1u with a zero operand
+    if fault not in ("end", "next"):
+        body += bytes(1)
+    length = {"empty": 0, "long": len(body) + 1}.get(fault, len(body))
+    lists = pack("I", length) + body
+    if fault == "next":
+        # A second, valid contribution cannot terminate the first one.
+        lists += pack("IHBBIB", 9, 5, width, 0, 0, 0)
+    return {".debug_info": pack("I", len(cu)) + cu, ".debug_abbrev": abbrev,
+        ".debug_loclists" if locations else ".debug_rnglists": lists}
+
+
 def address_table(order, width, cu=0, begin=0x1000, length=4, terminated=True):
     word = "Q" if width == 8 else "I"
     body = struct.pack(order + "HIBB", 2, cu, width, 0)
@@ -175,6 +204,18 @@ def main():
                     if base:
                         check(prefix + f"before-{base}", bounds(wide, order, base, base - 4), "outside a valid")
                 width = 8 if wide else 4
+                for locations in (False, True):
+                    name = "loclists" if locations else "rnglists"
+                    for indexed in (False, True):
+                        faults = [(None, None), ("end", "terminator"), ("next", "terminator"),
+                            ("version", "version"), ("width", "address size"), ("empty", "end of|EOF"),
+                            ("long", "end of|EOF")]
+                        if indexed:
+                            faults += [("index", "index"), ("table", "outside contribution entries")]
+                        for fault, diagnostic in faults:
+                            sections = list_sections(order, width, locations, fault, indexed)
+                            check(prefix + f"{name}-indexed{int(indexed)}-{fault or 'valid'}",
+                                frames["with_sections"](wide, order, sections), diagnostic)
                 for version in (4, 5):
                     for fault, error in ((None, None), ("missing", "unknown type signature"),
                             ("wrong-tag", "refers to DW_TAG_type_unit"),

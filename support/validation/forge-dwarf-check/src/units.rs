@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::elf::ExecutableRanges;
+use crate::lists::ListSection;
 use crate::{Reader, Result};
 use gimli::{
     self as g, AttributeValue as Value, DwAt, DwTag, Dwarf, Encoding, Expression, Operation, Unit,
@@ -199,6 +200,7 @@ fn attributes(
     refs: &mut References,
     counts: &mut Counts,
     code: &ExecutableRanges,
+    location_lists: &mut ListSection,
 ) -> Result<()> {
     let mut seen = HashSet::new();
     let tag = entry.tag();
@@ -262,6 +264,7 @@ fn attributes(
                 None
             }
             Value::LocationListsRef(_) | Value::DebugLocListsIndex(_) => {
+                location_lists.check(unit.encoding(), unit.loclists_base.0, &value)?;
                 let mut locations = dwarf
                     .attr_locations(unit, value)?
                     .ok_or("invalid location list")?;
@@ -308,6 +311,7 @@ fn ranges(
     entry: &g::DebuggingInformationEntry<Reader<'_>>,
     code: &ExecutableRanges,
     counts: &mut Counts,
+    range_lists: &mut ListSection,
 ) -> Result<()> {
     let mut check = |begin, end| -> Result<()> {
         let inside = if entry.tag() == g::DW_TAG_compile_unit {
@@ -326,6 +330,7 @@ fn ranges(
         Ok(())
     };
     if let Some(attr) = entry.attr_value(g::DW_AT_ranges) {
+        range_lists.check(unit.encoding(), unit.rnglists_base.0, &attr)?;
         let mut list = dwarf
             .attr_ranges(unit, attr)?
             .ok_or("invalid DW_AT_ranges form")?;
@@ -411,6 +416,8 @@ pub fn verify(
     dwarf: &Dwarf<Reader<'_>>,
     code: &ExecutableRanges,
     original: bool,
+    location_lists: &mut ListSection,
+    range_lists: &mut ListSection,
 ) -> Result<Counts> {
     let mut counts = Counts::default();
     let mut refs = References::default();
@@ -476,8 +483,16 @@ pub fn verify(
             if entry.has_children() {
                 parents.push(entry.tag());
             }
-            attributes(dwarf, &unit, entry, &mut refs, &mut counts, code)?;
-            ranges(dwarf, &unit, entry, code, &mut counts)?;
+            attributes(
+                dwarf,
+                &unit,
+                entry,
+                &mut refs,
+                &mut counts,
+                code,
+                location_lists,
+            )?;
+            ranges(dwarf, &unit, entry, code, &mut counts, range_lists)?;
             counts.entries += 1;
         }
         if !root || !parents.is_empty() {
