@@ -210,9 +210,16 @@ class Guard:
                         "FORGE_EVIDENCE_DIR": str(self.workspace / "evidence")})
             env["GRADLE_OPTS"] = env.get("GRADLE_OPTS", "") + " -Dorg.gradle.daemon=false"
             process = None
+            project_parent = self.repo / "build" / "ghidra-projects"
+            if project_parent.resolve() != project_parent:
+                raise ValueError("Ghidra project scratch must stay in the accounted build directory")
+            project_parent.mkdir(parents=True, exist_ok=True)
             temporary = tempfile.TemporaryDirectory(prefix="run-", dir=scratch)
+            projects = None
             previous = signal.signal(signal.SIGTERM, interrupt)
             try:
+                projects = tempfile.TemporaryDirectory(prefix="run-", dir=project_parent)
+                env["FORGE_GHIDRA_PROJECT_TMPDIR"] = projects.name
                 env.update({key: temporary.name for key in ("TMPDIR", "TMP", "TEMP")})
                 process = subprocess.Popen(command, cwd=destination, env=env,
                                            start_new_session=True)
@@ -235,6 +242,8 @@ class Guard:
             finally:
                 if process is not None:
                     stop_group(process)
+                if projects is not None:
+                    projects.cleanup()
                 temporary.cleanup()
                 signal.signal(signal.SIGTERM, previous)
 

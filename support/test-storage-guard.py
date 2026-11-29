@@ -57,6 +57,9 @@ class StorageGuardTests(unittest.TestCase):
         self.assertEqual(env["GRADLE_USER_HOME"], str(self.guard.workspace / "cache/gradle"))
         self.assertEqual(env["XDG_CACHE_HOME"], str(self.guard.workspace / "cache/xdg"))
         self.assertEqual(env["HOME"], os.environ["HOME"])
+        project_tmp = Path(env["FORGE_GHIDRA_PROJECT_TMPDIR"])
+        self.assertEqual(project_tmp.parent, self.repo / "build" / "ghidra-projects")
+        self.assertFalse(project_tmp.exists())
         self.assertFalse(Path(env["TMPDIR"]).exists())
         self.assertFalse(list(self.scratch().glob("run-*")))
 

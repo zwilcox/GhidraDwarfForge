@@ -53,6 +53,8 @@ tasks.register("compileGhidraScripts", JavaCompile) {
     destinationDirectory = layout.buildDirectory.dir("classes/ghidra-scripts")
 }
 
+tasks.named("check") { dependsOn "compileGhidraScripts" }
+
 // The Ghidra SDK also defines JavaExec tasks for help generation with its own classpath.
 def probes = ["unwindFrameRecoveryProbe", "callSiteEvidenceProbe", "coverageReportWorkload", "coverageReportFileProbe"]
 tasks.withType(JavaExec).matching { it.name.endsWith("Smoke") || it.name in probes }.configureEach {
@@ -1948,6 +1950,9 @@ tasks.register("ghidraMmioEvidenceSmoke", JavaExec) {
 }
 
 tasks.register("projectOutputProtectionSmoke", JavaExec) {
+    if (System.env.FORGE_GHIDRA_PROJECT_TMPDIR) {
+        systemProperty "java.io.tmpdir", System.env.FORGE_GHIDRA_PROJECT_TMPDIR
+    }
     group = "verification"
     description = "Checks saved-project output aliases, cancellation and file preservation"
     mainClass = "ghidradwarfforge.GhidraProjectOutputProtectionSmoke"

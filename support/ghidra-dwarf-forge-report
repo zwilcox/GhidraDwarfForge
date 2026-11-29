@@ -37,8 +37,13 @@ done
 ghidra_dir=$(realpath -e -- "$ghidra_dir") || fail 'Ghidra installation is missing'
 extension_dir=$(realpath -e -- "$extension_dir") || fail 'extension directory is missing'
 if [[ -z $java_path ]]; then
-    if [[ -n ${JAVA_HOME:-} ]]; then java_path="$JAVA_HOME/bin/java"
-    else java_path=$(command -v java) || fail 'Java 25 or later is required'; fi
+    # Use the same JDK selection as analyzeHeadless, including launch.properties
+    # and the saved Ghidra JDK. The Java on PATH only boots LaunchSupport.
+    bootstrap=$(type -P java) || bootstrap="${JAVA_HOME:-}/bin/java"
+    [[ -x $bootstrap ]] || fail 'Java is required to launch Ghidra'
+    selected_home=$("$bootstrap" -cp "$ghidra_dir/support/LaunchSupport.jar" \
+        LaunchSupport "$ghidra_dir" -jdk_home) || fail 'Ghidra could not select a supported JDK'
+    java_path="$selected_home/bin/java"
 fi
 java_path=$(realpath -e -- "$java_path") || fail 'Java executable is missing'
 [[ -x $java_path ]] || fail 'Java selection is not executable'

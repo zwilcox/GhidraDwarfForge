@@ -17,8 +17,13 @@ $ghidra = (Resolve-Path -LiteralPath $GhidraDirectory).Path
 $extension = (Resolve-Path -LiteralPath $ExtensionDirectory).Path
 if ([string]::IsNullOrWhiteSpace($JavaExecutable)) {
     $javaName = if ($IsWindows) { 'java.exe' } else { 'java' }
-    if (-not [string]::IsNullOrWhiteSpace($env:JAVA_HOME)) { $JavaExecutable = Join-Path $env:JAVA_HOME "bin/$javaName" }
-    else { $JavaExecutable = (Get-Command $javaName -CommandType Application).Source }
+    $bootstrap = Get-Command $javaName -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $bootstrapPath = if ($null -ne $bootstrap) { $bootstrap.Source } else { Join-Path $env:JAVA_HOME "bin/$javaName" }
+    $selectedHome = & $bootstrapPath -cp (Join-Path $ghidra 'support/LaunchSupport.jar') LaunchSupport $ghidra '-jdk_home'
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($selectedHome)) {
+        throw 'Ghidra could not select a supported JDK'
+    }
+    $JavaExecutable = Join-Path $selectedHome "bin/$javaName"
 }
 $java = (Resolve-Path -LiteralPath $JavaExecutable).Path
 $dependencies = @(

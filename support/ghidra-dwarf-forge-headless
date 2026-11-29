@@ -302,9 +302,14 @@ command -v python3 >/dev/null || { echo "Python 3 is required to read the export
 temporary_root=
 temporary_log=0
 requested_project_log=
-temporary_base=${TMPDIR:-/tmp}
+temporary_base=${FORGE_GHIDRA_PROJECT_TMPDIR:-${TMPDIR:-/tmp}}
 [[ -d "$temporary_base" ]] || die_usage "temporary directory does not exist: $temporary_base"
 temporary_base=$(cd "$temporary_base" && pwd -P)
+if [[ $temporary_base == */.* ]]; then
+    [[ -z ${FORGE_GHIDRA_PROJECT_TMPDIR:-} ]] ||
+        die_usage "Ghidra project temporary directory contains a hidden component: $temporary_base"
+    temporary_base=/tmp
+fi
 cleanup() {
     if [[ -n "$temporary_root" ]]; then
         case "$temporary_root" in
