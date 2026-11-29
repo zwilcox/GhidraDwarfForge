@@ -48,13 +48,11 @@ def main():
     parser.add_argument('--frame-pointer', choices=('omit', 'keep'), default='omit')
     parser.add_argument('--target', choices=('x86_64', 'aarch64', 'all'), default='all')
     parser.add_argument('--ghidra', required=True, type=Path)
-    parser.add_argument('--libdwarf', required=True, type=Path)
-    parser.add_argument('--libdwarfp', required=True, type=Path)
     parser.add_argument('--dwarfdump', required=True)
     args = parser.parse_args()
     work = args.output.resolve(); work.mkdir(parents=True, exist_ok=False)
     protected = {str(path.resolve()): digest(path) for path in (
-        args.libdwarf, args.libdwarfp,
+
         args.ghidra / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar',
         ROOT / 'src/test/fixtures/synthetic-cfi.c',
         ROOT / 'src/test/fixtures/synthetic-cfi-shared-driver.c',
@@ -103,7 +101,7 @@ def main():
         outputs = case / 'outputs'; outputs.mkdir()
         text = run([args.ghidra.resolve() / 'support/analyzeHeadless', project, 'CompilerFrames',
             '-import', original, '-scriptPath', SCRIPTS / 'ghidra_scripts', '-postScript',
-            'RecoveredFrameExportControls.java', args.libdwarf.resolve(), args.libdwarfp.resolve(),
+            'RecoveredFrameExportControls.java',
             outputs, 'none', condition, *(['relocated-pointers'] if args.relocated_pointers else [])], case / 'export.log')
         assert 'native-frame-export-controls=PASS successful=9 controls=4' in text
         assert text.count('native-frame-export=PASS ') == 9

@@ -62,7 +62,7 @@ final class ExportReportClaimsFixtures {
             "bad \"decompile\"\nresult 😀");
         SyntheticSourceFile source = new SyntheticSourceFile("fixture\n".getBytes(StandardCharsets.UTF_8),
             partial ? List.of(good, bad) : List.of(good), List.of(new SourceLine(1, List.of(0x1000L))));
-        ExportReport report = ExportReport.completed(new DwarfTarget("x86_64", "x86_64", 8, true, "x86"),
+        ExportReport report = ExportReport.completed(new DwarfTarget("x86_64", 8, true, "x86"),
             "reported version", Path.of("unopened", "..", "input.elf"), "A".repeat(64),
             Path.of("unopened", "output.dbg"), "b".repeat(64),
             Path.of("unopened", "output.dbg.c"), "C".repeat(64),

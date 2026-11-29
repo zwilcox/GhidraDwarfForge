@@ -122,8 +122,8 @@ def validate(binary, sidecar, directory, count):
             ("elf-sections", ["readelf", "-SW", sidecar]),
             ("elf-notes", ["readelf", "-n", sidecar]),
             ("llvm", ["llvm-dwarfdump", "--verify", sidecar]),
-            ("libdwarf", [sys.executable, strict_helper, sidecar,
-                          directory / "libdwarf-checks.log", "--original", binary]),
+            ("strict", [sys.executable, strict_helper, sidecar,
+                          directory / "strict-checks.log", "--original", binary]),
             *[(f"dwarf-{kind}", ["readelf", f"--debug-dump={kind}", sidecar])
               for kind in ("info", "abbrev", "aranges", "decodedline", "Ranges", "loc")]]:
         output = directory / f"{name}.log"
@@ -169,17 +169,18 @@ def validate(binary, sidecar, directory, count):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("ghidra", type=Path, help="Ghidra with a native-inclusive Forge installation")
+    parser.add_argument("ghidra", type=Path, help="Ghidra with the Forge extension installed")
     parser.add_argument("--counts", type=int, nargs="+", default=[100, 1000])
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--results", type=Path, help="parent directory for benchmark runs and Ghidra projects")
     args = parser.parse_args()
     if platform.system() != "Linux" or platform.machine() != "x86_64":
         parser.error("this initial benchmark requires Linux x86-64")
     if args.repeats < 2 or any(count < 1 or count > 10000 for count in args.counts):
         parser.error("use at least two repeats and counts between 1 and 10000")
-    for tool in ("gcc", "nm", "readelf", "llvm-dwarfdump", "dwarfdump", "gdb-multiarch"):
-        executable = os.environ.get("DWARFDUMP", tool) if tool == "dwarfdump" else tool
-        if not shutil.which(executable):
+    checker = os.environ.get("FORGE_DWARF_CHECK", os.environ.get("DWARFDUMP", "forge-dwarf-check"))
+    for tool in ("gcc", "nm", "readelf", "llvm-dwarfdump", checker, "gdb-multiarch"):
+        if not shutil.which(tool):
             parser.error(f"required tool unavailable: {tool}")
     if not Path("/usr/bin/time").is_file():
         parser.error("GNU /usr/bin/time is required")
@@ -189,7 +190,7 @@ def main():
     if not wrapper.is_file():
         parser.error(f"installed wrapper not found: {wrapper}")
     repository = Path(__file__).resolve().parents[3]
-    result_root = repository / "build/test-results/export-benchmark"
+    result_root = args.results.resolve() if args.results else repository / "build/test-results/export-benchmark"
     result_root.mkdir(parents=True, exist_ok=True)
     results = Path(tempfile.mkdtemp(prefix="run.", dir=result_root))
     print(f"benchmark results: {results}", flush=True)
@@ -206,8 +207,8 @@ def main():
                                "maximum RSS is GNU time's process-family high water, not total concurrent RSS",
     }
     (results / "environment.json").write_text(json.dumps(metadata, indent=4) + "\n")
-    for tool in ("gcc", "readelf", "llvm-dwarfdump", "dwarfdump", "gdb-multiarch", "java"):
-        executable = os.environ.get("DWARFDUMP", tool) if tool == "dwarfdump" else tool
+    for tool in ("gcc", "readelf", "llvm-dwarfdump", "forge-dwarf-check", "gdb-multiarch", "java"):
+        executable = checker if tool == "forge-dwarf-check" else tool
         run([executable, "--version"], results / f"version-{tool}.log")
     summaries = []
     for case, count in enumerate(args.counts):

@@ -42,7 +42,7 @@ public class ExportCortexMReadOnly extends GhidraScript {
                 }
                 else {
                     var options = new java.util.ArrayList<>(java.util.List.of(
-                        "--packaged-natives", args.length >= 5 && args[4].equals("raw")
+                        "--export", args.length >= 5 && args[4].equals("raw")
                             ? "--raw-firmware=cortex-m3" : "--target-profile=cortex-m3",
                         "--input=" + args[1], "--output=" + args[2]));
                     if (args.length == 6) options.add("--firmware-inputs=" + args[5]);

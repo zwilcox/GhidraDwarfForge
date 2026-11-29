@@ -16,7 +16,7 @@ def fixture(aliases):
     evidence = {'status': 'PASS_FUNCTION_ENTRY_MEASUREMENT', 'target': 'x86_64', 'aliases': aliases,
         'productionJarSha256': 'a' * 64, 'oracleLogSha256': 'b' * 64,
         'protected': {str(n): 'c' * 64 for n in range(18)},
-        'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'], 'cases': []}
+        'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'], 'cases': []}
     for index, label in enumerate(admission.LABELS):
         evidence['cases'].append({'label': label, 'rebaseDelta': 0x2000000 if index % 3 == 1 else 0,
             'checks': ['static-entry-ranges-and-gap=PASS',

@@ -218,7 +218,7 @@ def main():
     assert reports[0] == reports[1]
     assert reports[0]["status"] == "PARTIAL" and reports[0]["validation"]["status"] == "NOT_RUN"
     assert reports[0]["target"] == {"architecture": "arm", "addressBits": 32, "byteOrder": "LITTLE_ENDIAN"}
-    assert reports[0]["native"]["libdwarfVersion"] == "2.3.2" and reports[0]["failure"] is None
+    assert reports[0]["producer"] == "GhidraDwarfForge Java DWARF 5" and reports[0]["failure"] is None
     for role, leaf in (("input", "thumb.stripped"), ("output", "thumb.dbg"), ("source", "thumb.dbg.c")):
         path = directory / leaf
         assert reports[0]["artifacts"][role + "Path"] == str(path)

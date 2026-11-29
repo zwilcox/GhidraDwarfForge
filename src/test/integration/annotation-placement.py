@@ -104,8 +104,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('ghidra', type=Path)
     parser.add_argument('curation', type=Path)
-    parser.add_argument('consumer', type=Path)
-    parser.add_argument('producer', type=Path)
     args = parser.parse_args()
     ghidra, curation = args.ghidra.resolve(strict=True), args.curation.resolve(strict=True)
     harness = Path(__file__).resolve().parent
@@ -127,7 +125,7 @@ def main():
     jar = ghidra / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar'
     protected = {str(path): digest(path) for path in [original, labels, jar, script, seed, Path(__file__),
         harness / 'annotation-placement-gdb.py', harness / 'annotation-placement-gdb.sh',
-        args.consumer, args.producer, curation / 'read1.json', curation.parent / 'reference',
+        curation / 'read1.json', curation.parent / 'reference',
         curation.parent / 'gdb.stdout', harness / 'emission-evidence.py']}
     assert digest(original) == saved['protectedSha256'][str(original)]
     commands = []
@@ -150,7 +148,7 @@ def main():
     for phase in ('read1', 'read2'):
         run(phase, [ghidra / 'support/analyzeHeadless', project, 'Annotations',
             '-process', 'stripped', '-readOnly', '-noanalysis', '-scriptPath', scripts,
-            '-postScript', script.name, labels, original, root / 'forge.dbg', args.consumer, args.producer])
+            '-postScript', script.name, labels, original, root / 'forge.dbg'])
         log = (root / (phase + '.log')).read_text()
         assert 'annotation-placement=PASS' in log and 'ERROR REPORT SCRIPT ERROR' not in log, phase
         states.append(snapshot(project))

@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp>" >&2
+if [[ $# -ne 1 ]]; then
+    echo "usage: $0 <ghidra-dir>" >&2
     exit 2
 fi
 
 export LC_ALL=C
 repository_dir=$(realpath "$(dirname "$0")/../../..")
 ghidra_dir=$(realpath "$1")
-consumer=$(realpath "$2")
-producer=$(realpath "$3")
 fixture_dir="$repository_dir/build/fixtures/x86_64"
 result_root="$repository_dir/build/test-results/large-headless-export"
 mkdir -p "$result_root"
@@ -51,7 +49,7 @@ for iteration in first repeat; do
     # arbitrary bytes in this ELF and can exhaust its heap before ELF import.
     GHIDRA_FORCE_ELF_LOADER=1 FIXTURE_INPUT_SUFFIX="$suffix" FIXTURE_ROLE=exec \
         "$repository_dir/src/test/integration/headless-symbol-export.sh" \
-        "$ghidra_dir" "$consumer" "$producer" x86_64 \
+        "$ghidra_dir" x86_64 \
         >"$result_dir/$iteration.export.txt" 2>&1
     cp -- "$repository_dir/build/test-results/headless-symbol-export/x86_64.exec."* \
         "$result_dir/"

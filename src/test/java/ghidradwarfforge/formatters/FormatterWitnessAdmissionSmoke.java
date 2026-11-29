@@ -65,7 +65,7 @@ final class FormatterWitnessAdmissionSmoke {
                 }
                 var exporter = new MinimalDwarfSidecarExporter(DebugSectionCompression.NONE, Map.of(key, WITNESS));
                 try {
-                    exporter.export(input, output, library, library, functions, null, model);
+                    exporter.export(input, output, functions, null, model);
                     throw new AssertionError("formatter witness conflict accepted: " + scenario);
                 }
                 catch (IllegalArgumentException expected) {

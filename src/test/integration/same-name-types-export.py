@@ -103,7 +103,7 @@ def main():
         baseline = case / 'baseline' / output.name
         baseline.parent.mkdir()
         run('export-baseline', [*headless, project, 'SameTypes', '-process', 'reference',
-            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(baseline)])
+            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(baseline)])
         assert 'GhidraDwarfForge symbol export PASS' in (case / 'export-baseline.log').read_text()
         run('baseline-llvm', ['llvm-dwarfdump', '--verify', baseline])
         run('baseline-strict', ['python3', harness / 'check-dwarfdump.py', baseline,
@@ -117,7 +117,7 @@ def main():
         run('export-' + mode, [*headless, project, 'SameTypes', '-process', 'reference',
             '-readOnly', '-noanalysis', '-scriptPath', harness / 'ghidra_scripts',
             '-postScript', 'PrepareSameNameTypes.java', 'observe', case / (mode + '-model.json'), args.target,
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output), *source_options])
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output), *source_options])
         log = (case / ('export-' + mode + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in log
         assert json.loads((case / (mode + '-model.json')).read_text()) == prepared

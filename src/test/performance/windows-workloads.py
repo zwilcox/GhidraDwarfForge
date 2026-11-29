@@ -35,10 +35,7 @@ def main():
     parser.add_argument('candidate', type=Path)
     parser.add_argument('helper', type=Path)
     parser.add_argument('results', type=Path)
-    parser.add_argument('--checker-configuration', type=Path, required=True)
-    study = parser.add_mutually_exclusive_group(required=True)
-    study.add_argument('--baseline-control-receipt', type=Path)
-    study.add_argument('--production-packages', type=Path)
+    parser.add_argument('--production-packages', type=Path, required=True)
     parser.add_argument('--pairs', type=int, default=5)
     args = parser.parse_args()
     if os.name != 'nt' or not 2 <= args.pairs <= 10:
@@ -78,33 +75,19 @@ def main():
     package = load('coverage-measurement-package')
     baseline_module = installations['baseline'] / 'Ghidra/Extensions/GhidraDwarfForge'
     candidate_module = installations['candidate'] / 'Ghidra/Extensions/GhidraDwarfForge'
-    historical = args.baseline_control_receipt is not None
-    if historical:
-        receipt = args.baseline_control_receipt.resolve(strict=True)
-        control = json.loads(receipt.read_text(encoding='utf-8'))
-        assert control['status'] == 'PASS' and control['compiledClassesMatchCandidate']
-        assert control['productionInputsUnchanged']
-        assert Path(control['controlModule']).resolve() == baseline_module.resolve()
-        assert control['controlFiles'] == package.manifest(baseline_module)
-        assert control['correctedSourceSha256'] == package.CORRECTED_SOURCE_SHA
-        original_module = Path(control['sourceModule']).resolve(strict=True)
-        assert package.manifest(original_module) == control['originalFiles']
-        protected += [original_module / name for name in control['originalFiles']]
-        protected.append(original_module / 'RELEASE-SHA256SUMS')
-    else:
-        receipt = args.production_packages.resolve(strict=True) / 'receipts.json'
-        control = package.installed_production(receipt.parent, installations,
-            {role: os.environ['PERFORMANCE_' + role.upper()] for role in installations})
+    receipt = args.production_packages.resolve(strict=True) / 'receipts.json'
+    control = package.installed_production(receipt.parent, installations,
+        {role: os.environ['PERFORMANCE_' + role.upper()] for role in installations})
     protected.append(receipt)
     before = {str(p): support.digest(p) for p in protected}
     write(root / 'protected-before.json', before)
-    class_comparison = package.audit(baseline_module, candidate_module, class_major=65 if historical else 69)
+    class_comparison = package.audit(baseline_module, candidate_module, class_major=69)
     write(root / 'baseline-control.json', control)
     write(root / 'environment.json', {'host': platform.platform(), 'cpuCount': os.cpu_count(),
         'python': sys.version, 'pairs': args.pairs, 'installations': {k: str(v) for k, v in installations.items()},
         'helperSha256': support.digest(helper), 'corpusSha256': support.digest(corpus / 'corpus.json'),
         'classComparison': class_comparison,
-        'study': 'historical-coverage' if historical else 'production',
+        'study': 'production',
         'baselineControlReceiptSha256': support.digest(receipt),
         'measurementBoundary': 'Fresh PowerShell/wrapper/JVM jobs; all descendant CPU and peak commitment. '
             'Launcher CPU excluded; 10ms membership polling included in wall time. '
@@ -176,15 +159,11 @@ def main():
             raw_report = body[:end].encode('utf-8')
             report_sha = hashlib.sha256(raw_report).hexdigest()
             assert report_sha == first_reports.setdefault(variant, report_sha), 'report bytes changed'
-            old_schema = historical and variant == 'baseline'
-            assert report['schemaVersion'] == (1 if old_schema else 2)
-            if not old_schema:
-                assert report['coverage']['definitionVersion'] == 2
-                assert len(raw_report) <= 64 * 1024 * 1024
-                if variant == 'candidate' and not selected_report.exists():
-                    selected_report.write_bytes(raw_report)
-            else:
-                assert 'coverage' not in report
+            assert report['schemaVersion'] == 4 and report['producer'] == 'GhidraDwarfForge Java DWARF 5'
+            assert report['coverage']['definitionVersion'] == 2
+            assert len(raw_report) <= 64 * 1024 * 1024
+            if variant == 'candidate' and not selected_report.exists():
+                selected_report.write_bytes(raw_report)
             assert report['failure'] is None
             assert report['counts']['functionsExported'] >= (1000 if workload['name'] == 'sqlite' else 5000)
             if workload['name'] == 'sqlite':
@@ -210,10 +189,9 @@ def main():
                 if dwarf_result is None:
                     dwarf_result = dwarf_comparison.compare(case / 'baseline-first.dbg',
                         case / 'candidate-first.dbg', Path(str(output) + '.c'),
-                        case / 'dwarf-comparison', identical=not historical)
+                        case / 'dwarf-comparison', identical=True)
                 source_comparison = catalog.compare(first_sources['baseline'], first_sources['candidate'])
-                if not historical:
-                    assert first_sources['baseline'] == first_sources['candidate'], 'paired production source changed'
+                assert first_sources['baseline'] == first_sources['candidate'], 'paired production source changed'
                 write(case / 'source-comparison.json', source_comparison)
             sample.update(pair=pair, variant=variant, artifactSha256=hashes,
                 reportSha256=report_sha, reportUtf8Bytes=len(raw_report))
@@ -229,14 +207,12 @@ def main():
         validation = {}
         for name, command in [('llvm', [shutil.which('llvm-dwarfdump'), '--verify', output]),
                 ('baseline-strict', [sys.executable, SOURCE.parent / 'integration/check-dwarfdump.py',
-                    case / 'baseline-first.dbg', case / 'baseline-strict-checks.log', '--original', binary,
-                    '--configuration', args.checker_configuration.resolve(strict=True)]),
+                    case / 'baseline-first.dbg', case / 'baseline-strict-checks.log', '--original', binary]),
                 ('baseline-readelf', [shutil.which('readelf'), '-h', '-SW', '-n',
                     *['--debug-dump=' + view for view in ('info', 'abbrev', 'aranges', 'decodedline', 'Ranges', 'loc')],
                     case / 'baseline-first.dbg']),
                 ('strict', [sys.executable, SOURCE.parent / 'integration/check-dwarfdump.py', output,
-                    case / 'strict-checks.log', '--original', binary,
-                    '--configuration', args.checker_configuration.resolve(strict=True)]),
+                    case / 'strict-checks.log', '--original', binary]),
                 *[(view, [shutil.which('readelf'), '--debug-dump=' + view, output])
                     for view in ('info', 'abbrev', 'aranges', 'decodedline', 'Ranges', 'loc')],
                 ('identity', [shutil.which('readelf'), '-h', '-SW', '-n', binary, output])]:

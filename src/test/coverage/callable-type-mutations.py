@@ -42,7 +42,7 @@ def main():
     command[0] = str(args.java_home.resolve() / 'bin/java')
     cp_index = command.index('-cp') + 1
     main_index = command.index('ghidradwarfforge.nativeapi.CallableTypeProducerProbe')
-    assert len(command) == main_index + 6
+    assert len(command) == main_index + 4
     classpath = command[cp_index]
     source = repo / 'src/main/java/ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java'
     original = source.read_text()
@@ -69,7 +69,7 @@ def main():
             assert compiled.returncode == 0, 'compilation failure is not mutation detection'
             selected = list(command)
             selected[cp_index] = str(root) + os.pathsep + classpath
-            selected[main_index + 4] = str(root)
+            selected[main_index + 2] = str(root)
             exported = subprocess.run(selected, capture_output=True, text=True, timeout=60)
             (output / (label + '-producer.log')).write_text(exported.stdout + exported.stderr)
             assert exported.returncode == 0 and 'callable-type-producer=PASS' in exported.stdout, \

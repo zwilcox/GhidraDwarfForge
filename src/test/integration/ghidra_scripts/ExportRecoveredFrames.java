@@ -1,4 +1,4 @@
-// Exercise the explicit frame API with a real ELF import, decompiler and native producer.
+// Exercise the explicit frame API with a real ELF import, decompiler and Java DWARF producer.
 // This test script is not a supported user-facing synthesis entry point.
 // @category DWARF.Tests
 import ghidra.app.script.GhidraScript;
@@ -21,10 +21,10 @@ import java.util.function.Consumer;
 public class ExportRecoveredFrames extends GhidraScript {
     @Override protected void run() throws Exception {
         String[] args = getScriptArgs();
-        if (args.length < 6 || args.length > 8) throw new IllegalArgumentException("libdwarf libdwarfp output compression rebase failed-source-name [external-separation-first:last]");
+        if (args.length < 4 || args.length > 6) throw new IllegalArgumentException("output compression rebase failed-source-name [external-separation-first:last]");
         Path input = Path.of(currentProgram.getExecutablePath()).toRealPath();
-        Path output = Path.of(args[2]).toAbsolutePath(), sourceOutput = Path.of(output + ".c");
-        long requestedRebase = Long.decode(args[4]);
+        Path output = Path.of(args[0]).toAbsolutePath(), sourceOutput = Path.of(output + ".c");
+        long requestedRebase = Long.decode(args[2]);
         if (requestedRebase != 0) currentProgram.setImageBase(currentProgram.getImageBase().add(requestedRebase), true);
         var consistency = GhidraExportConsistency.capture(currentProgram, input, monitor::isCancelled);
         String imported = currentProgram.getExecutableSHA256();
@@ -35,8 +35,8 @@ public class ExportRecoveredFrames extends GhidraScript {
         var diagnostics = new ArrayList<String>();
         Consumer<String> diagnostic = message -> { diagnostics.add(message); printerr(message); };
         var condition = UnwindStackSeparation.NONE;
-        if (args.length >= 7) {
-            String[] range = args[6].split(":", -1);
+        if (args.length >= 5) {
+            String[] range = args[4].split(":", -1);
             if (range.length != 2) throw new IllegalArgumentException("expected original ELF hex first:last");
             long first = Long.parseUnsignedLong(range[0], 16), last = Long.parseUnsignedLong(range[1], 16);
             if (Long.compareUnsigned(first, last) > 0) throw new IllegalArgumentException("wrapping original separation range");
@@ -44,8 +44,8 @@ public class ExportRecoveredFrames extends GhidraScript {
                 List.of(new UnwindStackSeparation.Region(first + delta, last + delta)),
                 "Explicit test assumption: this ELF range never overlaps live stack storage of this call group or its callers");
         }
-        if (args.length == 8) {
-            if (!args[7].equals("relocated-pointers")) throw new IllegalArgumentException("unknown pointer condition option");
+        if (args.length == 6) {
+            if (!args[5].equals("relocated-pointers")) throw new IllegalArgumentException("unknown pointer condition option");
             var candidates = ghidradwarfforge.elf.ElfRelocatedPointers.inspect(image, monitor::isCancelled);
             var regions = new ArrayList<>(condition.regions());
             var pointers = new ArrayList<UnwindStackSeparation.Pointer>();
@@ -81,7 +81,7 @@ public class ExportRecoveredFrames extends GhidraScript {
         var allocation = ghidradwarfforge.targets.TargetParameterAllocation.forProgram(currentProgram, image, monitor, diagnostic);
         var decompilation = GhidraSyntheticSource.decompileDetailed(currentProgram, functions, delta, monitor,
             (decompiler, function, timeout, taskMonitor) -> {
-                if (function.getName().equals(args[5])) throw new IllegalStateException("controlled unwind source failure");
+                if (function.getName().equals(args[3])) throw new IllegalStateException("controlled unwind source failure");
                 return decompiler.decompileFunction(function, timeout, taskMonitor);
             }, allocation, diagnostic);
         var source = decompilation.source();
@@ -99,8 +99,8 @@ public class ExportRecoveredFrames extends GhidraScript {
         var stagedFiles = new Path[2];
         var unwindJson = new String[1];
         ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
-            staged -> { stagedFiles[0] = staged; result[0] = new MinimalDwarfSidecarExporter(DebugSectionCompression.parse(args[3])).exportWithFrames(
-                input, staged, Path.of(args[0]), Path.of(args[1]), functions, source, model,
+            staged -> { stagedFiles[0] = staged; result[0] = new MinimalDwarfSidecarExporter(DebugSectionCompression.parse(args[1])).exportWithFrames(
+                input, staged, functions, source, model,
                 sourceOutput.getFileName().toString(), monitor::isCancelled, modes, aliases, aliasModes, sectionModes, diagnostic, plan); },
             staged -> { stagedFiles[1] = staged; source.writeAtomically(staged); },
             () -> {
@@ -109,7 +109,7 @@ public class ExportRecoveredFrames extends GhidraScript {
                     FileDigests.read(stagedFiles[0]).sha256(), FileDigests.read(stagedFiles[1]).sha256(), monitor::isCancelled);
             });
         if (!result[0].sectionNames().contains(".debug_frame")) throw new AssertionError("frame section missing from exporter result");
-        var report = ExportReport.completed(result[0].target(), result[0].libdwarfVersion(), input,
+        var report = ExportReport.completed(result[0].target(), result[0].producer(), input,
             consistency.inputSha256(), output, FileDigests.read(output).sha256(), sourceOutput, FileDigests.read(sourceOutput).sha256(),
             result[0].functionCount(), result[0].sectionNames(), source, model, extraction.skippedFunctions(), diagnostics);
         Files.writeString(Path.of(output + ".report.json"), report.toJson() + "\n");

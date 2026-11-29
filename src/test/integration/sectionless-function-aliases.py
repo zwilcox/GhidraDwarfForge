@@ -143,7 +143,7 @@ def main():
                 '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts',
                 '-postScript', 'PrepareRetainedAliases.java', 'observe', base / 'preparation.txt', case / (iteration + '-model.json'),
                 '-postScript', 'PrepareLocalSymbolMerge.java', 'observe', case / (iteration + '-aliases.json'),
-                '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(case / 'aliases.dbg')])
+                '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(case / 'aliases.dbg')])
             assert 'GhidraDwarfForge symbol export PASS' in text
             report, = [json.JSONDecoder().raw_decode(line.split('GhidraDwarfForge report: ', 1)[1])[0]
                 for line in text.splitlines() if 'GhidraDwarfForge report: {' in line]

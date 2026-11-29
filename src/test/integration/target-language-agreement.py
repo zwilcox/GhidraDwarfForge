@@ -37,12 +37,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ghidra", type=Path)
     parser.add_argument("target", choices=PROFILES)
+    parser.add_argument("--results", type=Path, help="Parent directory for headless projects and reports")
     arguments = parser.parse_args()
     repository = Path(__file__).resolve().parents[3]
     launcher = arguments.ghidra.resolve() / "support/analyzeHeadless"
     fixture = repository / "build/fixtures" / arguments.target / "semantic.exec.reference"
     require(launcher.is_file() and fixture.is_file(), "Ghidra or source-built fixture missing")
-    root = repository / "build/test-results/target-language-agreement"
+    root = (arguments.results or repository / "build/test-results/target-language-agreement").resolve()
     root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="run.", dir=root))
     print("target-language-agreement-results=" + str(work), flush=True)
@@ -62,13 +63,10 @@ def main():
         originals = {str(path): identity(path) for path in (source, output, companion)
                      if path.exists()}
         expected_files = sorted(path.name for path in output_directory.iterdir())
-        missing_consumer = case / "native-must-not-load/libdwarf.so"
-        missing_producer = case / "native-must-not-load/libdwarfp.so"
         command = [str(launcher), str(case), "WrongTarget", "-deleteProject",
                    "-import", str(source), "-loader", "ElfLoader", "-processor", language,
                    "-cspec", "default", "-noanalysis", "-postScript", "GhidraDwarfForge.java",
-                   "--libdwarf=" + str(missing_consumer),
-                   "--libdwarfp=" + str(missing_producer), "--output=" + str(output)]
+                   "--export", "--output=" + str(output)]
         (case / "command.json").write_text(json.dumps(command, indent=2) + "\n")
         with (case / "headless.txt").open("w") as log:
             result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=180)
@@ -91,12 +89,10 @@ def main():
                          "class=ELF" + str(bits), "expected-processor=" + expected,
                          "Ghidra processor=" + actual, "pointer-bits=" + str(bits),
                          "byte-order=little", "language=" + language, "compiler=default",
-                         "before extraction and native production"]:
+                         "before extraction and DWARF production"]:
             require(fragment in diagnostic, "missing identity: " + fragment)
-        require(report["native"]["libdwarfVersion"] is None, "native production was reached")
+        require(report["producer"] is None and report["schemaVersion"] in (3, 4), "unexpected producer in fatal report")
         require("GhidraDwarfForge symbol export PASS" not in text, "unexpected successful export")
-        require(not missing_consumer.exists() and not missing_producer.exists(),
-                "native-negative control unexpectedly exists")
         require(originals == {name: identity(Path(name)) for name in originals},
                 "original or previous pair was changed")
         require(expected_files == sorted(path.name for path in output_directory.iterdir()),

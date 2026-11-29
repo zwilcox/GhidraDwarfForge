@@ -26,7 +26,7 @@ def main():
     parser.add_argument('candidate_ghidra', type=Path)
     parser.add_argument('--pairs', type=int, default=5)
     parser.add_argument('--coverage', action='store_true',
-        help='compare schema-one baseline with definition-two scorecards; verify deterministic reports and archive large logs')
+        help='verify deterministic Java-producer coverage reports on both revisions and archive large logs')
     kind = parser.add_mutually_exclusive_group()
     kind.add_argument('--synthetic-functions', type=int, help='Select a synthetic export-benchmark.py case of this size')
     kind.add_argument('--uboot', action='store_true', help='Select a passing pinned U-Boot benchmark case')
@@ -135,16 +135,13 @@ def main():
                 raw = body[:report_end].encode('utf-8')
                 report_sha = hashlib.sha256(raw).hexdigest()
                 assert report_sha == first_reports.setdefault(variant, report_sha), 'report bytes changed across repeated exports'
-                assert report['schemaVersion'] == (1 if variant == 'baseline' else 2)
-                if variant == 'candidate':
-                    assert report['coverage']['definitionVersion'] == 2
-                    assert report['validation'] == {'status': 'NOT_RUN'}
-                    assert len(raw) <= 64 * 1024 * 1024
-                    if not candidate_report.exists():
-                        candidate_report.write_bytes(raw)
-                    sample['coverageSummary'] = report['coverage']['summary']
-                else:
-                    assert 'coverage' not in report
+                assert report['schemaVersion'] == 4 and report['producer'] == 'GhidraDwarfForge Java DWARF 5'
+                assert report['coverage']['definitionVersion'] == 2
+                assert report['validation'] == {'status': 'NOT_RUN'}
+                assert len(raw) <= 64 * 1024 * 1024
+                if variant == 'candidate' and not candidate_report.exists():
+                    candidate_report.write_bytes(raw)
+                sample['coverageSummary'] = report['coverage']['summary']
                 with gzip.open(case / (name + '.report.json.gz'), 'wb') as stream:
                     stream.write(raw)
                 with gzip.open(case / (name + '.report.json.gz'), 'rb') as stream:
@@ -166,7 +163,7 @@ def main():
             write('samples.json', samples)
     if args.synthetic_functions is not None:
         support.validate(binary, output, case / 'validation', args.synthetic_functions)
-        strict_result = case / 'validation/libdwarf-checks.log.check.json'
+        strict_result = case / 'validation/strict-checks.log.check.json'
     else:
         # Every sample produced the same bytes; validate that unique artifact once.
         for name, command in [('llvm', ['llvm-dwarfdump', '--verify', output]),

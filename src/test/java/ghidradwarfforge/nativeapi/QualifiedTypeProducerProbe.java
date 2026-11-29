@@ -18,9 +18,9 @@ public final class QualifiedTypeProducerProbe {
     private record Request(Symbol function, List<Symbol> globals) { }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 5) throw new IllegalArgumentException("consumer producer input output request");
-        Path input = Path.of(args[2]), output = Path.of(args[3]);
-        var json = JsonParser.parseString(Files.readString(Path.of(args[4]))).getAsJsonObject();
+        if (args.length != 3) throw new IllegalArgumentException("input output request");
+        Path input = Path.of(args[0]), output = Path.of(args[1]);
+        var json = JsonParser.parseString(Files.readString(Path.of(args[2]))).getAsJsonObject();
         var requestedGlobals = new ArrayList<Symbol>();
         for (var item : json.getAsJsonArray("globals")) requestedGlobals.add(symbol(item.getAsJsonObject()));
         Request request = new Request(symbol(json.getAsJsonObject("function")), List.copyOf(requestedGlobals));
@@ -86,9 +86,9 @@ public final class QualifiedTypeProducerProbe {
         byte[] original = Files.readAllBytes(input);
         var exporter = new MinimalDwarfSidecarExporter();
         var functions = List.of(new MinimalDwarfSidecarExporter.FunctionSymbol(function.name(), function.address(), function.size()));
-        exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, text, model);
+        exporter.export(input, output, functions, text, model);
         byte[] first = Files.readAllBytes(output);
-        exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, text, model);
+        exporter.export(input, output, functions, text, model);
         require(Arrays.equals(first, Files.readAllBytes(output)), "type export is not deterministic");
         for (boolean withSource : new boolean[] {false, true}) {
             Path untyped = Path.of(output + (withSource ? ".source-only" : ".symbols"));
@@ -97,10 +97,10 @@ public final class QualifiedTypeProducerProbe {
             byte[] initial = null;
             for (int attempt = 0; attempt < 2; attempt++) {
                 if (withSource) {
-                    exporter.export(input, untyped, Path.of(args[0]), Path.of(args[1]), functions, text);
+                    exporter.export(input, untyped, functions, text);
                 }
                 else {
-                    exporter.export(input, untyped, Path.of(args[0]), Path.of(args[1]), functions);
+                    exporter.export(input, untyped, functions);
                 }
                 byte[] actual = Files.readAllBytes(untyped);
                 if (initial == null) initial = actual;
@@ -112,7 +112,7 @@ public final class QualifiedTypeProducerProbe {
         }
         for (String invalid : new String[] {null, "", " ", "nested/file.c", "nested\\file.c"}) {
             try {
-                exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, text, model, invalid);
+                exporter.export(input, output, functions, text, model, invalid);
                 throw new AssertionError("invalid synthetic source filename accepted");
             }
             catch (IllegalArgumentException expected) {
@@ -121,7 +121,7 @@ public final class QualifiedTypeProducerProbe {
             }
             require(Arrays.equals(first, Files.readAllBytes(output)), "invalid source name changed prior output");
         }
-        exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, text, model);
+        exporter.export(input, output, functions, text, model);
         require(Arrays.equals(first, Files.readAllBytes(output)), "valid typed retry changed after optional exports");
         require(Arrays.equals(original, Files.readAllBytes(input)), "original changed");
         require(Arrays.equals(text.utf8(), Files.readAllBytes(source)), "source changed");

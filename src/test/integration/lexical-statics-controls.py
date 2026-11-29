@@ -62,7 +62,7 @@ for mode in ['stale', 'conflict', 'coalesced', 'failed']:
     pair = None
     for iteration in ['first', 'repeat']:
         args = ['-postScript', 'StaticDecompilerFailureExport.java', output] if mode == 'failed' else [
-            '-postScript', 'PrepareStaticControl.java', mode, '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)]
+            '-postScript', 'PrepareStaticControl.java', mode, '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)]
         log = run(mode + '-export-' + iteration, [*launcher, *args])
         if mode == 'failed':
             assert 'static-decompiler-failure=PASS' in log and 'Flow exceeded maximum allowable instructions' in log
@@ -105,7 +105,7 @@ log = run('cancel-export', [ghidra / 'support/analyzeHeadless', cancel_project, 
 assert 'production-copy-cancellation=PASS' in log and '"status":"CANCELLED"' in log
 assert 'Using explicit static ownership' in log
 unchanged_project(cancel_project, cancel_before)
-run('baseline-reopen', [*launcher, '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(case / 'forge.dbg')])
+run('baseline-reopen', [*launcher, '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(case / 'forge.dbg')])
 assert protected == {p: digest(p) for p in protected}
 unchanged_project(project, before)
 assert not any(p.name.startswith('.') for p in case.iterdir()), 'temporary output residue'

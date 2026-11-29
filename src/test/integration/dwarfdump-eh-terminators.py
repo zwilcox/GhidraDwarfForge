@@ -17,6 +17,10 @@ spec.loader.exec_module(fixtures)
 
 
 def framed(wide, order, name, payload):
+    return with_sections(wide, order, {name: payload})
+
+
+def with_sections(wide, order, sections):
     data = fixtures.fixture(wide, order)
     word = 'Q' if wide else 'I'
     fmt = order + ('II4QII2Q' if wide else '10I')
@@ -24,12 +28,16 @@ def framed(wide, order, name, payload):
     shoff = struct.unpack_from(order + word, data, 40 if wide else 32)[0]
     rows = [list(struct.unpack_from(fmt, data, shoff + index * size)) for index in range(5)]
     names = data[rows[4][4]:rows[4][4] + rows[4][5]]
-    name_index = len(names)
-    names += name.encode() + b'\0'
+    existing = {names[row[0]:].split(b'\0', 1)[0].decode(): row for row in rows}
+    for name, payload in sections.items():
+        if name in existing:
+            existing[name][4:6] = [len(data), len(payload)]
+        else:
+            rows.append([len(names), 1, 0, 0, len(data), len(payload), 0, 0, 1, 0])
+            names += name.encode() + b'\0'
+        data.extend(payload)
     rows[4][4:6] = [len(data), len(names)]
     data.extend(names)
-    rows.append([name_index, 1, 0, 0, len(data), len(payload), 0, 0, 1, 0])
-    data.extend(payload)
     data.extend(b'\0' * (-len(data) % 8))
     struct.pack_into(order + word, data, 40 if wide else 32, len(data))
     struct.pack_into(order + 'H', data, 60 if wide else 48, len(rows))
@@ -38,37 +46,30 @@ def framed(wide, order, name, payload):
     return data
 
 
-def entries(wide, order):
+def entries(wide, order, instructions=b''):
     pack = lambda fmt, *values: struct.pack(order + fmt, *values)
     # GNU CIE followed by an FDE covering the fixture's four text bytes.
     cie = pack('I', 0) + bytes([1, 0, 1, 0x7c, 31, 0x0d, 29, 0])
     cie = pack('I', len(cie)) + cie
-    fde = pack('I' + ('QQ' if wide else 'II'), len(cie) + 4, 0x1000, 4)
+    fde = pack('I' + ('QQ' if wide else 'II'), len(cie) + 4, 0x1000, 4) + instructions
     return cie + pack('I', len(fde)) + fde
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tool', type=Path)
-    parser.add_argument('--previous-tool', type=Path)
     args = parser.parse_args()
     root = source.parents[2] / 'build/test-results/dwarfdump-eh-terminators'
     root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='run.', dir=root))
-    summary = {'positives': [], 'negatives': [], 'previousReproductions': []}
-    tools = [args.tool.resolve(strict=True)]
-    if args.previous_tool:
-        tools.append(args.previous_tool.resolve(strict=True))
-    inputs = [*tools, Path(__file__).resolve(), source / 'dwarfdump-extended-programs.py',
-        source / 'check-dwarfdump.py']
-    for tool in tools:
-        bundle = tool.parent.parent
-        inputs.extend(path for path in (bundle / 'libexec/dwarfdump',
-            bundle / 'BUILD-METADATA.txt', bundle / 'SHA256SUMS',
-            bundle / 'share/dwarfdump/dwarfdump.conf') if path.is_file())
+    summary = {'positives': [], 'negatives': []}
+    tool = args.tool.resolve(strict=True)
+    inputs = [tool, Path(__file__).resolve(), source / 'dwarfdump-extended-programs.py',
+        source / 'check-dwarfdump.py', tool.parent.parent / 'BUILD-METADATA.json',
+        tool.parent.parent / 'SHA256SUMS']
     protected = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
 
-    def check(label, data, positive, tool=tools[0]):
+    def check(label, data, positive):
         path = work / (label + '.elf')
         path.write_bytes(data)
         log = work / (label + '.log')
@@ -78,7 +79,9 @@ def main():
         metadata = json.loads(Path(str(log) + '.check.json').read_text())
         assert (run.returncode == 0 and metadata['status'] == 'PASS') == positive, (label, run.stdout, run.stderr)
         if not positive:
-            assert metadata['status'] == 'FAILED' and 'DW_DLE_' in log.read_text(), label
+            assert metadata['status'] == 'FAILED' and metadata['exit_status'] == 1 and not log.read_bytes()
+            diagnostic = Path(str(log) + '.stderr').read_text().lower()
+            assert any(marker in diagnostic for marker in ('end of', 'unexpected', 'offset', 'irix frame', 'eof')), label
         assert path.read_bytes() == data, label
         summary['positives' if positive else 'negatives'].append(label)
 
@@ -90,9 +93,6 @@ def main():
                     ('stop-before-unused-tail', bytes(4) + b'ignored-after-terminator')]:
                 data = framed(wide, order, '.eh_frame', payload)
                 check(label + '-' + kind, data, True)
-                if args.previous_tool and wide and order == '>' and kind in ('empty', 'entries'):
-                    check(label + '-' + kind + '-previous', data, False, tools[1])
-                    summary['previousReproductions'].append(label + '-' + kind)
             for count in (1, 2, 3):
                 check(label + '-short-' + str(count), framed(wide, order, '.eh_frame', bytes(count)), False)
                 check(label + '-short-tail-' + str(count),
@@ -108,8 +108,6 @@ def main():
     fde = struct.pack('>QQQ', 0, 0x1000, 4)
     irix = framed(True, '>', '.debug_frame', cie + struct.pack('>Q', len(fde)) + fde)
     check('irix-valid-debug-frame', irix, True)
-    if args.previous_tool:
-        check('irix-valid-debug-frame-previous', irix, True, tools[1])
     assert protected == {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
     summary['status'] = 'PASS'
     summary['tools'] = protected

@@ -52,7 +52,7 @@ def headless_reports(transcript):
         if line.startswith(prefix):
             report, end = json.JSONDecoder().raw_decode(line[len(prefix):])
             assert line[len(prefix) + end:].strip() == "(GhidraScript)", "unexpected report suffix"
-            assert report["schemaVersion"] == 2 and report["status"] in ("SUCCESS", "PARTIAL")
+            assert report["schemaVersion"] == 4 and report["status"] in ("SUCCESS", "PARTIAL")
             assert report["failure"] is None, "export reported a terminal failure"
             assert isinstance(report["diagnostics"], list) and all(
                 isinstance(message, str) for message in report["diagnostics"])
@@ -189,7 +189,7 @@ def main():
         assert Path(result["classOrigin"]).resolve() == (module / "lib/GhidraDwarfForge.jar").resolve()
         assert result["jarSha256"] == expected["lib/GhidraDwarfForge.jar"]
         assert result["scriptSha256"] == expected["ghidra_scripts/GhidraDwarfForge.java"]
-        assert result["consumerSha256"] in expected.values() and result["producerSha256"] in expected.values()
+        assert result["producer"] == "GhidraDwarfForge Java DWARF 5"
         assert result["inputSha256"] == protected
         assert set(result["analystNamedThunks"]) == {"cs_forward", "cs_indirect"}
         assert result["correctedDriverBody"] == (compiler["target"] == "x86_64")

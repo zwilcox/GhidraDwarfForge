@@ -115,7 +115,7 @@ def main():
             '-noanalysis', *(['-readOnly'] if phase == 'inspect' else []),
             '-scriptPath', source / 'ghidra_scripts', '-postScript', 'PrepareArmAggregatePcs.java', phase,
             case / 'labels.txt', case / (phase + '.json'), '-postScript', 'GhidraDwarfForge.java',
-            '--packaged-natives', '--output=' + str(case / 'calls.dbg')])
+            '--export', '--output=' + str(case / 'calls.dbg')])
         log = (case / (phase + '.log')).read_text()
         assert 'arm-aggregate-pcs-preparation=PASS' in log and 'GhidraDwarfForge symbol export PASS' in log
         if phase == 'curate':

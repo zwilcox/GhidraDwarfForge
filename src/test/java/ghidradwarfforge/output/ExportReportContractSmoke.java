@@ -33,8 +33,8 @@ final class ExportReportContractSmoke {
     private static int checks;
 
     static void check() throws Exception {
-        for (var target : List.of(new DwarfTarget("x86_64", "x86_64", 8, true, "x86"),
-                new DwarfTarget("mips", "mips", 4, false, "MIPS"))) {
+        for (var target : List.of(new DwarfTarget("x86_64", 8, true, "x86"),
+                new DwarfTarget("mips", 4, false, "MIPS"))) {
             for (int mask = 0; mask < 32; mask++) status(target, mask);
         }
         modelBoundaries();
@@ -151,7 +151,7 @@ final class ExportReportContractSmoke {
             var value = omission(range[0], range[1]);
             require(value.startAddress() == range[0] && value.endAddress() == range[1], "omitted range was narrowed");
         }
-        var target = new DwarfTarget("x86_64", "x86_64", 8, true, "x86");
+        var target = new DwarfTarget("x86_64", 8, true, "x86");
         var source = SyntheticSourceFile.build("fixture", "report-only", List.of());
         var model = new ProgramTypeModel(new TypeGraph(List.of()), List.of(), List.of());
         reject(() -> completed(null, source, model, 0, List.of(), List.of(), List.of()));

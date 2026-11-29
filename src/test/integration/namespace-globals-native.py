@@ -28,7 +28,7 @@ def main():
     research = root / 'src/test/scenarios/namespace-globals'
     ghidra = args.ghidra.resolve(strict=True)
     module = ghidra / 'Ghidra/Extensions/GhidraDwarfForge'
-    jar, native = module / 'lib/GhidraDwarfForge.jar', module / 'os/linux_x86_64'
+    jar = module / 'lib/GhidraDwarfForge.jar'
     test = root / 'src/test/java/ghidradwarfforge/nativeapi/NamespaceGlobalLookupSmoke.java'
     parent = root / 'build/test-results/namespace-globals-native'
     parent.mkdir(parents=True, exist_ok=True)
@@ -81,8 +81,7 @@ def main():
             'type-full', 'enum-full', 'function-full', 'global-full']:
         artifact = case / (variant + '.dbg')
         produced = run(variant + '-producer', ['java', '--enable-native-access=ALL-UNNAMED', '-cp', cp,
-            'ghidradwarfforge.nativeapi.NamespaceGlobalLookupSmoke', native / 'libdwarf.so.2.3.2',
-            native / 'libdwarfp.so.2.3.2', case / 'input', artifact, case / 'symbols.json', variant])
+            'ghidradwarfforge.nativeapi.NamespaceGlobalLookupSmoke', case / 'input', artifact, case / 'symbols.json', variant])
         assert 'PASS java=25.' in produced and str(jar) in produced
         rows = read_dies(artifact, case / (variant + '-info.log'))
         parents, stack = {}, []
@@ -160,8 +159,6 @@ def main():
     acceptance = {'status': 'NAMESPACE_GLOBAL_NATIVE_PASS',
         'target': args.target, 'jarSha256': digest(jar), 'protected': protected,
         'harnessSha256': source_hashes, 'symbols': symbols,
-        'nativeSha256': {name: digest(native / filename) for name, filename in (
-            ('consumer', 'libdwarf.so.2.3.2'), ('producer', 'libdwarfp.so.2.3.2'))},
         'artifacts': artifacts, 'compiler': compiler, 'selected': selected}
     (case / 'acceptance.json').write_text(json.dumps(acceptance, indent=4) + '\n')
     if coverage.enabled:

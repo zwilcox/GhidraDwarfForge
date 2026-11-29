@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp>" >&2
+if [[ $# -ne 1 ]]; then
+    echo "usage: $0 <ghidra-dir>" >&2
     exit 2
 fi
 
@@ -18,7 +18,7 @@ gdb_results="$repository_dir/build/test-results/qemu-gdb-symbols"
 active_case=""
 stage=preparation
 
-for tool in objcopy gdb-add-index readelf llvm-dwarfdump dwarfdump gdb-multiarch; do
+for tool in objcopy gdb-add-index readelf llvm-dwarfdump "${DWARFDUMP:-forge-dwarf-check}" gdb-multiarch; do
     command -v "$tool" >/dev/null
 done
 test -f "$reference"
@@ -117,7 +117,7 @@ for variant in plain zlib zlib-gnu indexed; do
     touch "$active_case/export-started"
     FIXTURE_ROLE=partial FIXTURE_INPUT_SUFFIX="$suffix" \
         "$repository_dir/src/test/integration/headless-symbol-export.sh" \
-        "$1" "$2" "$3" x86_64 >"$active_case/headless-console.txt" 2>&1
+        "$1" x86_64 >"$active_case/headless-console.txt" 2>&1
     stage=section-policy
     test "$before" = "$(sha256sum "$input" | cut -d' ' -f1)"
     section_names "$output" >"$active_case/output-section-names.txt"

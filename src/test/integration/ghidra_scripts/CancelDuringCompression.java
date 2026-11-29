@@ -21,7 +21,7 @@ public class CancelDuringCompression extends GhidraScript {
         Path source = Path.of(args[1] + ".c");
         byte[] oldArtifact = Files.readAllBytes(artifact);
         byte[] oldSource = Files.readAllBytes(source);
-        String[] options = { "--packaged-natives", "--compress-debug-sections=zlib",
+        String[] options = { "--export", "--compress-debug-sections=zlib",
             "--input", input.toString(), "--output", artifact.toString() };
         TaskMonitor originalMonitor = monitor;
         CompressionMonitor probe = new CompressionMonitor(originalMonitor);

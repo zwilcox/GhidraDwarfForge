@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -lt 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp> [target ...]" >&2
+if [[ $# -lt 1 ]]; then
+    echo "usage: $0 <ghidra-dir> [target ...]" >&2
     exit 2
 fi
 
 ghidra_dir=$(realpath "$1")
-consumer=$(realpath "$2")
-producer=$(realpath "$3")
-shift 3
+shift
 if [[ $# -eq 0 ]]; then
     targets=(x86_64 aarch64 arm32 mips32be mips32le)
 else
@@ -24,7 +22,8 @@ artifact_suffix=${FORGE_SYMBOL_SUFFIX:-ghidra-forge.dbg}
     echo 'invalid symbol export artifact suffix' >&2
     exit 64
 }
-temporary_projects=$(mktemp -d -t ghidra-dwarf-forge-symbols.XXXXXXXX)
+mkdir -p "$result_dir"
+temporary_projects=$(mktemp -d "$result_dir/projects.XXXXXXXX")
 readonly temporary_projects
 trap 'rm -rf -- "$temporary_projects"' EXIT
 fixture_role=${FIXTURE_ROLE:-exec}
@@ -79,8 +78,6 @@ analysis_address() {
     printf '0x%x\n' "$((16#$link_hex + delta))"
 }
 
-mkdir -p "$result_dir"
-
 for target in "${targets[@]}"; do
     stem=$(fixture_stem "$fixture_role")
     input="$fixture_dir/$target/$stem.$fixture_input_suffix"
@@ -117,7 +114,7 @@ for target in "${targets[@]}"; do
             "$global_address" "$composite_address" "$scoped_global_address")
     fi
 
-    export_options=("--libdwarf=$consumer" "--libdwarfp=$producer")
+    export_options=(--export)
     if [[ "$compression" != none ]]; then
         export_options+=("--compress-debug-sections=$compression")
     fi
@@ -145,11 +142,11 @@ for target in "${targets[@]}"; do
     after=$(sha256sum "$input" | cut -d' ' -f1)
     test "$before" = "$after"
     grep -q "GhidraDwarfForge symbol export PASS" "$log"
-    grep -Fq 'GhidraDwarfForge report: {"schemaVersion":2,"status":"PARTIAL"' "$log"
+    grep -Fq 'GhidraDwarfForge report: {"schemaVersion":4,"status":"PARTIAL"' "$log"
     grep -Eq '"functionsExported":[1-9][0-9]*' "$log"
     grep -Eq '"functionsSkipped":[1-9][0-9]*' "$log"
     grep -Fq '"validation":{"status":"NOT_RUN"}' "$log"
-    grep -Fq '"native":{"libdwarfVersion":"2.3.2"}' "$log"
+    grep -Fq '"producer":"GhidraDwarfForge Java DWARF 5"' "$log"
     grep -Fq '"failure":null' "$log"
     grep -q "REPORT: Import succeeded" "$log"
     grep -Eq "output SHA-256: [0-9a-f]{64}" "$log"

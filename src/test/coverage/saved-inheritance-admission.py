@@ -47,7 +47,7 @@ def oracle(record, evidence):
         and type(rebased) is bool and type(thunks) is bool,
         'unsupported saved inheritance host, layer or profile')
     require(evidence.get('status') == 'PASS_SAVED_INHERITANCE_MEASUREMENT'
-        and evidence.get('validators') == ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer']
+        and evidence.get('validators') == ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check']
         and evidence.get('debugger') == 'GDB batch: dynamic types, inherited values, vtables and exit 0'
         and hashes(evidence.get('harnessSha256')) and SOURCES <= evidence['harnessSha256'].keys()
         and hashes(evidence.get('protected')), 'saved inheritance lacks complete source/validator evidence')

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp>" >&2
+if [[ $# -ne 1 ]]; then
+    echo "usage: $0 <ghidra-dir>" >&2
     exit 2
 fi
 if [[ -n ${FORGE_INTEGRATION_COVERAGE_OUTPUT:-}${FORGE_INTEGRATION_COVERAGE_AGENT:-} &&
@@ -10,8 +10,6 @@ if [[ -n ${FORGE_INTEGRATION_COVERAGE_OUTPUT:-}${FORGE_INTEGRATION_COVERAGE_AGEN
     exec python3 "$(dirname "$0")/function-entry-coverage.py" "$@"
 fi
 ghidra_dir=$(realpath "$1")
-consumer=$(realpath "$2")
-producer=$(realpath "$3")
 repository_dir=$(realpath "$(dirname "$0")/../../..")
 sources="$repository_dir/src/test/fixtures"
 result_kind=function-entry-export
@@ -59,8 +57,7 @@ run_case() {
         -deleteProject -import "$input" -analysisTimeoutPerFile 120 \
         -scriptPath "$repository_dir/src/test/integration/ghidra_scripts" \
         "${rebase[@]}" -postScript PrepareFunctionEntryRanges.java "${addresses[@]}" "${alias_args[@]}" \
-        -postScript GhidraDwarfForge.java "--libdwarf=$consumer" \
-        "--libdwarfp=$producer" "--output=$output" >"$case_dir/headless.txt" 2>&1
+        -postScript GhidraDwarfForge.java --export "--output=$output" >"$case_dir/headless.txt" 2>&1
     grep -Fq 'function-entry-preparation=PASS' "$case_dir/headless.txt"
     python3 - "$case_dir/headless.txt" "$module_jar" <<'PYORIGIN'
 from pathlib import Path

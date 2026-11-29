@@ -56,7 +56,6 @@ def fixture(wide, order, version, mode):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tool', type=Path)
-    parser.add_argument('--previous-tool', type=Path)
     args = parser.parse_args()
     root = HERE.parents[2] / 'build/test-results/dwarfdump-gnu-vector'
     root.mkdir(parents=True, exist_ok=True)
@@ -80,26 +79,23 @@ def main():
                                 (work / (label + '.' + name + '.log')).write_text(run.stdout + run.stderr)
                                 assert run.returncode == 0 and not run.stderr.strip(), (label, name, run.stderr)
                                 assert 'warning:' not in run.stdout.lower() and 'error:' not in run.stdout.lower()
-                        tools = [(False, args.tool)] + ([(True, args.previous_tool)] if args.previous_tool else [])
-                        for previous, tool in tools:
-                            log = work / (label + ('-previous' if previous else '') + '.log')
-                            run = subprocess.run([sys.executable, HERE / 'check-dwarfdump.py', path, log,
-                                '--tool', tool], capture_output=True, text=True, timeout=30)
-                            Path(str(log) + '.runner').write_text(run.stdout + run.stderr)
-                            accepted = positive and not previous
-                            assert (run.returncode == 0) == accepted, (label, previous, run.stdout, run.stderr)
-                            receipt = json.loads(Path(str(log) + '.check.json').read_text())
-                            assert receipt['status'] == ('PASS' if accepted else 'FAILED'), receipt
-                            transcript = log.read_text()
-                            if positive and previous or mode in ('bad-string', 'bad-constant', 'bad-reference-form', 'bad-expression'):
-                                assert 'DW_AT_GNU_vector' in transcript and 'check the attr-formclass combination' in transcript
-                            elif mode == 'bad-tag':
-                                assert 'DW_AT_GNU_vector' in transcript and 'check the tag-attr combination' in transcript
-                            elif mode == 'bad-type':
-                                assert 'DW_DLE_' in transcript or 'DWARF CHECK:' in transcript
-                            assert hashlib.sha256(path.read_bytes()).hexdigest() == sha
-                            results.append({'fixture': label, 'previous': previous, 'accepted': accepted,
-                                'sha256': sha, 'check': str(log) + '.check.json'})
+                        log = work / (label + '.log')
+                        run = subprocess.run([sys.executable, HERE / 'check-dwarfdump.py', path, log,
+                            '--tool', args.tool], capture_output=True, text=True, timeout=30)
+                        Path(str(log) + '.runner').write_text(run.stdout + run.stderr)
+                        accepted = positive
+                        assert (run.returncode == 0) == accepted, (label, run.stdout, run.stderr)
+                        receipt = json.loads(Path(str(log) + '.check.json').read_text())
+                        assert receipt['status'] == ('PASS' if accepted else 'FAILED'), receipt
+                        if not positive:
+                            diagnostic = Path(str(log) + '.stderr').read_text()
+                            if mode == 'bad-type':
+                                assert 'reference outside' in diagnostic or 'DIE boundary' in diagnostic
+                            else:
+                                assert 'DW_AT_GNU_vector' in diagnostic
+                        assert hashlib.sha256(path.read_bytes()).hexdigest() == sha
+                        results.append({'fixture': label, 'accepted': accepted,
+                            'sha256': sha, 'check': str(log) + '.check.json'})
         (work / 'result.json').write_text(json.dumps({'status': 'PASS', 'cases': results,
             'scope': 'Independent metadata, ELF32/64 both byte orders, DWARF4/5; no runtime support claim.'}, indent=4) + '\n')
         print('dwarfdump-gnu-vector=PASS cases=' + str(len(results)) + ' ' + str(work))

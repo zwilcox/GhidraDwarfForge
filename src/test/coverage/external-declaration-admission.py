@@ -42,7 +42,7 @@ def oracle(record, evidence):
         and not record.get('launcherInvocations') and not record.get('unmeasuredForcedHalts'),
         'external declarations require both direct analyzer sessions')
     require(evidence.get('status') == 'PASS_EXTERNAL_DECLARATIONS_MEASUREMENT'
-        and evidence.get('validators') == ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer']
+        and evidence.get('validators') == ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check']
         and hashes(evidence.get('harnessSha256')) and SOURCES <= evidence['harnessSha256'].keys()
         and evidence.get('protectedUnchanged') is True, 'missing full external-declaration oracle')
     strict = evidence.get('strict')

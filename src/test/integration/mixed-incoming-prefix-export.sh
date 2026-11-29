@@ -69,7 +69,7 @@ for role in exec pie; do
                 -import "$case_dir/mixed.stripped" -analysisTimeoutPerFile 120 \
                 -scriptPath "$repository/src/test/integration/ghidra_scripts" "${rebase[@]}" \
                 -postScript PrepareMixedIncomingPrefix.java "$case_dir/labels.txt" "$sample_dir/model.json" "$form" \
-                -postScript GhidraDwarfForge.java --packaged-natives "--output=$output" > "$sample_dir/headless.txt" 2>&1
+                -postScript GhidraDwarfForge.java --export "--output=$output" > "$sample_dir/headless.txt" 2>&1
             grep -Fq 'mixed-argument-observation=PASS' "$sample_dir/headless.txt"
             grep -Fq 'GhidraDwarfForge symbol export PASS' "$sample_dir/headless.txt"
             readelf -hSWn --debug-dump=info --debug-dump=abbrev --debug-dump=aranges \

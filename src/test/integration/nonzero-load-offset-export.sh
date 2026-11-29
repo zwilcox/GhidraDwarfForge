@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp>" >&2
+if [[ $# -ne 1 ]]; then
+    echo "usage: $0 <ghidra-dir>" >&2
     exit 2
 fi
 
 ghidra_dir=$(realpath "$1")
-consumer=$(realpath "$2")
-producer=$(realpath "$3")
 repository_dir=$(realpath "$(dirname "$0")/../../..")
 fixture_sources="$repository_dir/src/test/fixtures"
 fixture_dir="$repository_dir/build/fixtures/nonzero-load-offset"
@@ -77,8 +75,7 @@ run_case() {
         "${prepare[@]}" -postScript PrepareNonzeroLoadOffset.java \
         "$(printf '0x%x' "$((function_address + delta))")" \
         "$(printf '0x%x' "$((global_address + delta))")" \
-        -postScript GhidraDwarfForge.java "--libdwarf=$consumer" \
-        "--libdwarfp=$producer" "--output=$output" >"$log" 2>&1
+        -postScript GhidraDwarfForge.java --export "--output=$output" >"$log" 2>&1
     grep -Fq 'GhidraDwarfForge symbol export PASS' "$log"
     grep -Fq "Ghidra-to-ELF address delta: $(printf '0x%x' "$delta")" "$log"
     test "$input_hash" = "$(sha256sum "$input" | cut -d' ' -f1)"
@@ -156,6 +153,6 @@ cmp "$result_dir/baseline/nonzero.dbg" "$result_dir/repeat/nonzero.dbg"
 cmp "$result_dir/baseline/nonzero.dbg.c" "$result_dir/repeat/nonzero.dbg.c"
 test "$input_hash" = "$(sha256sum "$input" | cut -d' ' -f1)"
 for layout in kernel crossing sectionless; do
-    "$repository_dir/src/test/integration/upper-half-elf.sh" "$ghidra_dir" "$consumer" "$producer" "$layout"
+    "$repository_dir/src/test/integration/upper-half-elf.sh" "$ghidra_dir" "$layout"
 done
 echo "nonzero-load-offset-export=PASS"

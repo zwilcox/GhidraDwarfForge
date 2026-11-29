@@ -112,7 +112,7 @@ def main():
         run(phase, [ghidra / 'support/analyzeHeadless', project, 'I386', '-process', binary.name,
             '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts',
             '-postScript', 'PrepareI386AbiMatrix.java', 'observe', case / 'labels.txt', case / (phase + '.json'),
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(case / 'profile.dbg')], timeout=240)
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(case / 'profile.dbg')], timeout=240)
         assert 'GhidraDwarfForge symbol export PASS' in (case / (phase + '.log')).read_text()
         assert json.loads((case / (phase + '.json')).read_text()) == original_model
         current = [support.digest(case / name) for name in ('profile.dbg', 'profile.dbg.c')]

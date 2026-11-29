@@ -1,47 +1,39 @@
 package ghidradwarfforge.nativeapi;
 
-import com.sun.jna.Library;
-import com.sun.jna.Native;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.attribute.BasicFileAttributes;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Objects;
+import ghidradwarfforge.dwarf.DwarfCompilationUnit;
+import ghidradwarfforge.output.ArtifactPairPublisher;
 import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.source.SyntheticSourceFile.FunctionText;
 import ghidradwarfforge.source.SyntheticSourceFile.RelativeLine;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
+import java.io.IOException;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicInteger;
 
-/** Isolated-JVM fault controls around the actual pinned native producer. */
+/** Rejects invalid generations, preserves both final paths, and retries in the same process. */
 public final class ProducerFailureProbe {
-    public interface Controls extends Library {
-        void forge_test_mode(String mode);
-        long forge_test_starts();
-        long forge_test_finishes();
-        long forge_test_finish_attempts();
-        long forge_test_faults();
-    }
-
     private ProducerFailureProbe() { }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 8) throw new IllegalArgumentException(
-            "consumer shim input output-directory address size fault expected-message");
-        Path consumer = Path.of(args[0]), shim = Path.of(args[1]), input = Path.of(args[2]);
-        Path directory = Files.createDirectory(Path.of(args[3]));
-        Path output = directory.resolve("fixture.dbg");
-        Path sourcePath = directory.resolve("fixture.dbg.c");
-        long address = Long.decode(args[4]), size = Long.decode(args[5]);
-        String mode = args[6], expected = args[7];
-        byte[] inputBytes = Files.readAllBytes(input);
-        var inputAttributes = Files.readAttributes(input, BasicFileAttributes.class);
-        var source = SyntheticSourceFile.build("native-failure-fixture", "test",
+        if (args.length != 6) throw new IllegalArgumentException("input directory address size mode expected-message");
+        Path input = Path.of(args[0]);
+        Path directory = Files.createDirectory(Path.of(args[1]));
+        Path output = directory.resolve("fixture.dbg"), sourcePath = directory.resolve("fixture.dbg.c");
+        long address = Long.decode(args[2]), size = Long.decode(args[3]);
+        String mode = args[4], expected = args[5];
+        var source = SyntheticSourceFile.build("java-failure-fixture", "test",
             List.of(new FunctionText("forge_probe", address,
                 "int forge_probe(int value)\n{\n  return value + 7;\n}\n", null,
                 List.of(new RelativeLine(3, List.of(address))))));
-        Files.write(sourcePath, source.utf8());
         var type = new TypeGraph.TypeRef("probe:int");
         var types = new TypeGraph(List.of(new TypeGraph.BaseType(type.key(), "int", 4,
             TypeGraph.BaseEncoding.SIGNED)));
@@ -50,54 +42,99 @@ public final class ProducerFailureProbe {
             false, false, "default", "TEST_FIXTURE");
         var model = new ProgramTypeModel(types, List.of(signature), List.of());
         var functions = List.of(new MinimalDwarfSidecarExporter.FunctionSymbol("forge_probe", address, size));
-        var exporter = new MinimalDwarfSidecarExporter();
-        Controls controls = Native.load(shim.toString(), Controls.class);
-        controls.forge_test_mode("control");
-        exporter.export(input, output, consumer, shim, functions, source, model);
-        byte[] baseline = Files.readAllBytes(output);
-        var before = Files.readAttributes(output, BasicFileAttributes.class);
-        require(controls.forge_test_starts() == 1 && controls.forge_test_finishes() == 1,
-            "baseline must use and finish the real producer");
+        var fixture = new Fixture(input, output, sourcePath, functions, source, model);
+        var original = Snapshot.read(input);
+        fixture.publish("valid");
+        var baseline = Snapshot.read(output);
+        var companion = Snapshot.read(sourcePath);
         for (boolean existing : new boolean[] { true, false }) {
-            if (!existing) Files.delete(output);
-            controls.forge_test_mode(mode);
+            if (!existing) {
+                Files.delete(output);
+                Files.delete(sourcePath);
+            }
             try {
-                exporter.export(input, output, consumer, shim, functions, source, model);
+                fixture.publish(mode);
                 throw new AssertionError("fault was accepted: " + mode);
             }
-            catch (IllegalStateException rejected) {
-                require(rejected.getMessage().contains(expected),
-                    "wrong rejection for " + mode + ": " + rejected);
+            catch (IllegalArgumentException | IOException | CancellationException rejected) {
+                require(expected.equals(rejected.getMessage()), "wrong rejection for " + mode + ": " + rejected);
             }
-            require(controls.forge_test_starts() == controls.forge_test_finishes(),
-                "native producer handle unfinished after " + mode);
-            require(Files.exists(output) == existing, "failure published or deleted a final artifact");
             if (existing) {
-                require(Arrays.equals(baseline, Files.readAllBytes(output)), "existing sidecar changed");
-                var after = Files.readAttributes(output, BasicFileAttributes.class);
-                require(Objects.equals(before.fileKey(), after.fileKey()) &&
-                    before.lastModifiedTime().equals(after.lastModifiedTime()), "existing sidecar replaced");
+                baseline.requireUnchanged(output);
+                companion.requireUnchanged(sourcePath);
             }
             try (var paths = Files.list(directory)) {
-                require(paths.count() == (existing ? 2 : 1), "failed export left a staging file");
+                require(paths.count() == (existing ? 2 : 0), "unexpected final or staged files after " + mode);
             }
-            require(Arrays.equals(inputBytes, Files.readAllBytes(input)), "original input changed");
-            var inputAfter = Files.readAttributes(input, BasicFileAttributes.class);
-            require(Objects.equals(inputAttributes.fileKey(), inputAfter.fileKey()) &&
-                inputAttributes.lastModifiedTime().equals(inputAfter.lastModifiedTime()), "original input replaced");
-            require(Arrays.equals(source.utf8(), Files.readAllBytes(sourcePath)), "source companion changed");
+            original.requireUnchanged(input);
         }
-        require(controls.forge_test_faults() == 2, "both negative attempts must reach the selected fault");
-        controls.forge_test_mode("control");
-        exporter.export(input, output, consumer, shim, functions, source, model);
-        require(Arrays.equals(baseline, Files.readAllBytes(output)), "retry differs after native failure");
-        long expectedStarts = mode.startsWith("init-") ? 2 : 4;
-        require(controls.forge_test_starts() == expectedStarts && controls.forge_test_finishes() == expectedStarts,
-            "unexpected producer lifecycle count");
-        require(controls.forge_test_finish_attempts() == expectedStarts + (mode.equals("finish-error") ? 2 : 0),
-            "cleanup was skipped or repeated unexpectedly");
-        System.out.println("producer-failure=PASS mode=" + mode + " faults=2 starts=" + expectedStarts +
-            " finished=" + expectedStarts + " existing-preserved=true absent-preserved=true retry-identical=true");
+        fixture.publish("valid");
+        require(Arrays.equals(baseline.bytes(), Files.readAllBytes(output)), "sidecar retry differs");
+        require(Arrays.equals(companion.bytes(), Files.readAllBytes(sourcePath)), "source retry differs");
+        original.requireUnchanged(input);
+        System.out.println("producer-failure=PASS mode=" + mode +
+            " faults=2 existing-preserved=true absent-preserved=true retry-identical=true");
+    }
+
+    private record Fixture(Path input, Path output, Path sourcePath,
+            List<MinimalDwarfSidecarExporter.FunctionSymbol> functions, SyntheticSourceFile source, ProgramTypeModel model) {
+        void publish(String mode) throws Exception {
+            ArtifactPairPublisher.stageAndPublish(output, sourcePath, stage -> {
+                if (mode.startsWith("elf-")) {
+                    byte[] bytes = Files.readAllBytes(input);
+                    if (mode.equals("elf-magic")) bytes[0] = 0;
+                    else if (mode.equals("elf-machine")) Arrays.fill(bytes, 18, 20, (byte) 0);
+                    else throw new AssertionError("unknown ELF control " + mode);
+                    Path changed = Files.createTempFile(stage.getParent(), "invalid-input-", ".elf");
+                    try {
+                        Files.write(changed, bytes);
+                        new MinimalDwarfSidecarExporter().export(changed, stage, functions, source, model);
+                    }
+                    finally {
+                        Files.delete(changed);
+                    }
+                }
+                if (mode.startsWith("unit-")) writeUnitControl(mode);
+                new MinimalDwarfSidecarExporter().export(input, stage, mode.equals("empty-functions") ? List.of() : functions,
+                    source, model, sourcePath.getFileName().toString(), () -> mode.equals("cancel-export"));
+            }, stage -> {
+                Files.write(stage, source.utf8());
+                if (mode.equals("source-write")) throw new IOException("source write interrupted");
+            }, () -> {
+                if (mode.equals("pre-publish")) throw new CancellationException("cancelled before publication");
+            });
+        }
+    }
+
+    private static void writeUnitControl(String mode) {
+        var root = DwarfCompilationUnit.Die.compilationUnit();
+        var child = root.child(0x24);
+        var sections = Map.of(".debug_line", new byte[1]);
+        root.reference(0x49, child);
+        switch (mode) {
+            case "unit-reference" -> child.reference(0x49, DwarfCompilationUnit.Die.compilationUnit());
+            case "unit-offset" -> root.sectionOffset(0x10, ".debug_line", 1);
+            case "unit-section" -> sections = Map.of(".debug_info", new byte[1]);
+            case "unit-cancel-emit", "unit-cancel-reference" -> { }
+            default -> throw new AssertionError("unknown unit control " + mode);
+        }
+        // The two DIEs each poll once. The third poll occurs when resolving their reference.
+        int cancelAt = mode.equals("unit-cancel-emit") ? 2 : mode.equals("unit-cancel-reference") ? 3 : 0;
+        var polls = new AtomicInteger();
+        DwarfCompilationUnit.write(root, 8, ByteOrder.LITTLE_ENDIAN, sections,
+            () -> polls.incrementAndGet() == cancelAt);
+    }
+
+    private record Snapshot(byte[] bytes, BasicFileAttributes attributes) {
+        static Snapshot read(Path path) throws IOException {
+            return new Snapshot(Files.readAllBytes(path), Files.readAttributes(path, BasicFileAttributes.class));
+        }
+
+        void requireUnchanged(Path path) throws IOException {
+            var now = read(path);
+            require(Arrays.equals(bytes, now.bytes) && Objects.equals(attributes.fileKey(), now.attributes.fileKey())
+                && attributes.lastModifiedTime().equals(now.attributes.lastModifiedTime()), "file changed: " + path);
+        }
     }
 
     private static void require(boolean condition, String message) {

@@ -2,15 +2,13 @@
 set -euo pipefail
 
 ghidra_dir=$(realpath "${1:?Ghidra installation required}")
-consumer=$(realpath "${2:?libdwarf required}")
-producer=$(realpath "${3:?libdwarfp required}")
 repo=$(realpath "$(dirname "$0")/../../..")
 fixtures="$repo/src/test/fixtures"
 work=$(mktemp -d "${TMPDIR:-/tmp}/forge-upper-half-elf.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 
-layout=${4:-kernel}
+layout=${2:-kernel}
 compile_options=()
 strip_option=--strip-all
 case "$layout" in
@@ -115,7 +113,7 @@ for mode in "${modes[@]}"; do
     "$ghidra_dir/support/analyzeHeadless" "$work/projects" "HighElf_$mode" -deleteProject -import "$work/kernel.elf" \
         -analysisTimeoutPerFile 120 -scriptPath "$repo/src/test/integration/ghidra_scripts" \
         "${prepare[@]}" -postScript PrepareNonzeroLoadOffset.java "$analyzed_function" "$analyzed_global" "$analyzed_stack" \
-        -postScript GhidraDwarfForge.java "--libdwarf=$consumer" "--libdwarfp=$producer" --gdb-loader \
+        -postScript GhidraDwarfForge.java --export --gdb-loader \
         > headless.log 2>&1 || { tail -80 headless.log >&2; exit 1; }
     grep -Fq 'GhidraDwarfForge symbol export PASS' headless.log || { tail -80 headless.log >&2; exit 1; }
     grep -Fq "Ghidra-to-ELF address delta: $(printf '0x%x' "$delta")" headless.log
@@ -169,7 +167,7 @@ for existing in yes no; do
     fi
     status=0
     "$repo/support/ghidra-dwarf-forge-headless" --ghidra-dir="$ghidra_dir" \
-        --import="$work/wrapping.elf" --libdwarf="$consumer" --libdwarfp="$producer" \
+        --import="$work/wrapping.elf" \
         --log="$work/wrapping-$existing.log" > wrapper.log 2>&1 || status=$?
     if [[ $status != 10 ]] || ! grep -Fq 'ELF64 virtual address range wraps at sh_addr' "wrapping-$existing.log"; then
         tail -40 wrapper.log >&2

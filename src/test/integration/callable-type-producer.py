@@ -118,7 +118,7 @@ def oracle(info, mode, symbols, parser):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('jar', 'consumer', 'producer', 'ghidra', 'java-home', 'results'):
+    for name in ('jar', 'ghidra', 'java-home', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--dwarfdump', required=True)
     args = parser.parse_args()
@@ -133,7 +133,7 @@ def main():
     spec.loader.exec_module(dies)
     harnesses = [java_source, Path(__file__), parser_path, Path(__file__).with_name('check-dwarfdump.py'),
         Path(__file__).with_name('integration_coverage.py')]
-    protected = {str(p.resolve()): digest(p) for p in [args.jar, args.consumer, args.producer, *harnesses]}
+    protected = {str(p.resolve()): digest(p) for p in [args.jar, *harnesses]}
     commands = []
 
     def run(label, command):
@@ -170,7 +170,7 @@ def main():
     coverage = Collection('callable-type-producer', args.jar.resolve(), 'native-java',
         test_classes=('ghidradwarfforge.nativeapi.CallableTypeProducerProbe',))
     command = list(map(str, [args.java_home / 'bin/java', '--enable-native-access=ALL-UNNAMED', '-cp', cp,
-        'ghidradwarfforge.nativeapi.CallableTypeProducerProbe', args.consumer.resolve(), args.producer.resolve(),
+        'ghidradwarfforge.nativeapi.CallableTypeProducerProbe',
         binary, root, root / 'request.json']))
     with coverage.session(command, 'producer') as measured:
         assert 'callable-type-producer=PASS' in run('producer', measured)
@@ -203,7 +203,6 @@ def main():
     result = {'status': 'PASS_CALLABLE_TYPE_PRODUCER', 'host': 'linux', 'target': 'x86_64', 'role': 'exec',
         'productionJarSha256': digest(args.jar), 'variants': variants, 'deterministic': True,
         'inputPreserved': True, 'protected': protected,
-        'nativeSha256': {'consumer': digest(args.consumer), 'producer': digest(args.producer)},
         'harnessSha256': {str(p.resolve().relative_to(repo)): digest(p) for p in harnesses},
         'scope': 'explicit fixture signatures, native serialization; no recovered parameter locations or injected-call ABI claim'}
     (root / 'result.json').write_text(json.dumps(result, indent=4) + '\n')

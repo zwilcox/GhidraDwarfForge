@@ -35,18 +35,16 @@ final class SymbolBenchmark {
     public static void main(String[] args) throws Exception {
         Path input = Path.of(args[1]);
         Path output = Path.of(args[2]);
-        Path libraries = Path.of(args[3]);
         var functions = new ArrayList<FunctionSymbol>();
-        for (String row : Files.readAllLines(Path.of(args[4]))) {
+        for (String row : Files.readAllLines(Path.of(args[3]))) {
             String[] fields = row.split("\\t");
             functions.add(new FunctionSymbol(fields[2], EvaluationFixture.hex(fields[0]), EvaluationFixture.hex(fields[1])));
         }
-        for (int i = 0; i < Integer.parseInt(args[5]); i++) {
+        for (int i = 0; i < Integer.parseInt(args[4]); i++) {
             long start = System.nanoTime();
             switch (args[0]) {
-                case "java" -> javaExport(input, output, functions);
-                case "libdwarf" -> new MinimalDwarfSidecarExporter().export(input, output,
-                    libraries.resolve("libdwarf.so.2"), libraries.resolve("libdwarfp.so.2.3.2"), functions);
+                case "standalone" -> javaExport(input, output, functions);
+                case "packaged" -> new MinimalDwarfSidecarExporter().export(input, output, functions);
                 default -> throw new IllegalArgumentException("unknown producer " + args[0]);
             }
             System.out.println("export-ns=" + (System.nanoTime() - start));

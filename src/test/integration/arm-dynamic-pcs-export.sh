@@ -81,7 +81,7 @@ for phase in curate inspect; do
         -process pcs.stripped -noanalysis "${mode[@]}" \
         -scriptPath "$repository/src/test/integration/ghidra_scripts" \
         -postScript PrepareArmDynamicPcs.java "$phase" "$case_dir/labels.txt" \
-        -postScript GhidraDwarfForge.java --packaged-natives "--output=$case_dir/pcs.dbg" \
+        -postScript GhidraDwarfForge.java --export "--output=$case_dir/pcs.dbg" \
         >"$case_dir/export-$phase.log" 2>&1
     grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/export-$phase.log"
     if [[ "$phase" == curate ]]; then

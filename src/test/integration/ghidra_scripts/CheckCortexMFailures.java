@@ -33,7 +33,7 @@ public class CheckCortexMFailures extends GhidraScript {
                 Files.write(Path.of(output + ".c"), sourceBefore);
             }
             Map<String, String> before = inventory(controls);
-            String[] options = {"--packaged-natives", "--target-profile=cortex-m3",
+            String[] options = {"--export", "--target-profile=cortex-m3",
                 "--input=" + original, "--output=" + output};
             for (Stage stage : List.of(
                     new Stage("ghidradwarfforge.GhidraCortexM3Profile", "requireAgreement", 3),
@@ -54,7 +54,7 @@ public class CheckCortexMFailures extends GhidraScript {
                 println("cortex-m-failure=PASS " + stage.owner() + " existing=" + existing);
             }
         }
-        runScript("GhidraDwarfForge.java", new String[] {"--packaged-natives", "--target-profile=cortex-m3",
+        runScript("GhidraDwarfForge.java", new String[] {"--export", "--target-profile=cortex-m3",
             "--input=" + original, "--output=" + artifact});
         if (!Arrays.equals(artifactBefore, Files.readAllBytes(artifact)) ||
                 !Arrays.equals(sourceBefore, Files.readAllBytes(Path.of(artifact + ".c"))) ||
@@ -75,7 +75,7 @@ public class CheckCortexMFailures extends GhidraScript {
                 var before = inventory(controls);
                 boolean rejected = false;
                 try {
-                    runScript("GhidraDwarfForge.java", new String[] {"--packaged-natives", "--target-profile=cortex-m3",
+                    runScript("GhidraDwarfForge.java", new String[] {"--export", "--target-profile=cortex-m3",
                         "--input=" + original, "--output=" + output});
                 }
                 catch (IllegalArgumentException expected) {

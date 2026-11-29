@@ -17,33 +17,25 @@ import java.util.function.BooleanSupplier;
 
 /** Fresh pinned-checker component of attachment validation, not the complete validator policy. */
 public final class StrictDwarfCheck {
-    private static final String CONFIGURATION_SHA256 = "842bba9230de82059dfcef1485114cf3c33eae8be2973c649d176f4ad18972ef";
     private static final int OUTPUT_LIMIT = 32 * 1024 * 1024;
 
     public record Evidence(ValidatorSupervisor.Evidence sidecar, ValidatorSupervisor.Evidence original,
-            ValidatorInput.Snapshot configuration, InheritedFrameBytes.Evidence inheritedFrame,
+            InheritedFrameBytes.Evidence inheritedFrame,
             List<String> corroboratedDiagnostics, AttachmentFileStore.Snapshot originalView) {
         public Evidence { corroboratedDiagnostics = List.copyOf(corroboratedDiagnostics); }
     }
 
     private StrictDwarfCheck() { }
 
-    /**
-     * Tool must be the selected raw 2.3.2 checker, not a shell launcher that
-     * selects another configuration. Arguments and the explicit configuration
-     * are fixed here. Tools are selected by the caller, never by report paths.
-     * GNU/LLVM checks and complete evidence publication remain the surrounding
-     * validator's responsibility, including independent checks of a private
-     * original-frame view when sectionless corroboration needs one.
-     */
+    /** Corroborate inherited frame diagnostics against the bound original with the same checker. */
     public static Evidence run(AttachmentExportBinding binding, AttachmentReceiptStore.Host host,
-            ValidatorSupervisor supervisor, Path tool, Path configuration, Path evidenceParent,
+            ValidatorSupervisor supervisor, Path tool, Path evidenceParent,
             BooleanSupplier cancelled) throws IOException {
-        return run(ArtifactValidationBinding.exported(binding), host, supervisor, tool, configuration, evidenceParent, cancelled);
+        return run(ArtifactValidationBinding.exported(binding), host, supervisor, tool, evidenceParent, cancelled);
     }
 
     public static Evidence run(ArtifactValidationBinding binding, AttachmentReceiptStore.Host host,
-            ValidatorSupervisor supervisor, Path tool, Path configuration, Path evidenceParent,
+            ValidatorSupervisor supervisor, Path tool, Path evidenceParent,
             BooleanSupplier cancelled) throws IOException {
         binding.recheck(host, cancelled);
         var selections = new ArrayList<AttachmentPaths.Selection>();
@@ -51,14 +43,11 @@ public final class StrictDwarfCheck {
             selections.add(new AttachmentPaths.Selection(entry.getKey(), entry.getValue().path(), AttachmentPaths.Kind.INPUT));
         }
         selections.add(new AttachmentPaths.Selection("strictTool", tool, AttachmentPaths.Kind.INPUT));
-        selections.add(new AttachmentPaths.Selection("strictConfiguration", configuration, AttachmentPaths.Kind.INPUT));
         var plan = AttachmentPaths.preflight(selections);
-        var config = ValidatorInput.observe(plan.paths().get("strictConfiguration"), cancelled);
-        requireConfiguration(config);
         Path original = binding.files().get("exportOriginal").path();
         Path sidecar = binding.files().get("sidecar").path();
         Path selectedTool = plan.paths().get("strictTool");
-        var checked = execute(supervisor, selectedTool, config.path(), sidecar, evidenceParent, cancelled);
+        var checked = execute(supervisor, selectedTool, "--verify", sidecar, evidenceParent, cancelled);
         var sidecarReport = inspect(checked, false);
         ValidatorSupervisor.Evidence originalCheck = null;
         InheritedFrameBytes.Evidence frame = null;
@@ -72,7 +61,7 @@ public final class StrictDwarfCheck {
                 host.syncDirectory(checkOriginal.getParent());
                 host.syncDirectory(evidenceParent);
             }
-            originalCheck = execute(supervisor, selectedTool, config.path(), checkOriginal, evidenceParent, cancelled);
+            originalCheck = execute(supervisor, selectedTool, "--verify-original", checkOriginal, evidenceParent, cancelled);
             var originalReport = inspect(originalCheck, true);
             if (!multiplicities(sidecarReport.frameDiagnostics()).equals(multiplicities(originalReport.frameDiagnostics()))) {
                 throw new IOException("strict checker frame diagnostic identities/multiplicities differ from original; " +
@@ -84,28 +73,20 @@ public final class StrictDwarfCheck {
             }
         }
         binding.recheck(host, cancelled);
-        ValidatorInput.unchanged(config, cancelled);
         plan.recheck();
         recheckLogs(checked, cancelled);
         if (originalCheck != null) recheckLogs(originalCheck, cancelled);
         if (originalView != null) AttachmentFileStore.unchanged(originalView, host, cancelled);
-        return new Evidence(checked, originalCheck, config, frame, sidecarReport.frameDiagnostics(), originalView);
+        return new Evidence(checked, originalCheck, frame, sidecarReport.frameDiagnostics(), originalView);
     }
 
-    private static ValidatorSupervisor.Evidence execute(ValidatorSupervisor supervisor, Path tool, Path configuration,
+    private static ValidatorSupervisor.Evidence execute(ValidatorSupervisor supervisor, Path tool, String mode,
             Path artifact, Path parent, BooleanSupplier cancelled) throws IOException {
-        var result = supervisor.run(tool, List.of("--file-name=" + configuration, "--no-follow-debuglink",
-            "-ka", "-ki", "-kd", artifact.toString()), parent, Duration.ofMinutes(2), OUTPUT_LIMIT, cancelled);
+        var result = supervisor.run(tool, List.of(mode, artifact.toString()), parent, Duration.ofMinutes(2), OUTPUT_LIMIT, cancelled);
         if (result.stderrDigest().byteCount() != 0) {
             throw new IOException("strict checker wrote unexplained stderr; retained evidence: " + result.directory());
         }
         return result;
-    }
-
-    static void requireConfiguration(ValidatorInput.Snapshot config) throws IOException {
-        if (!config.digest().sha256().equals(CONFIGURATION_SHA256)) {
-            throw new IOException("strict checker configuration differs from pinned libdwarf 2.3.2");
-        }
     }
 
     private static String read(ValidatorSupervisor.Evidence evidence) throws IOException {

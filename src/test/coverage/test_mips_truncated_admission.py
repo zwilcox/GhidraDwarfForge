@@ -19,7 +19,7 @@ def fixture(target='mips32be'):
         'productionJarSha256': 'a' * 64, 'sessions': [{'label': label} for label in admission.LABELS]}
     evidence = {'status': 'PASS_MIPS_TRUNCATED_SPACE', 'target': target,
         'productionJarSha256': 'a' * 64, 'harnessSha256': {name: 'b' * 64 for name in admission.SOURCES},
-        'protected': {'jar': 'a' * 64, 'script': 'c' * 64, 'consumer': 'd' * 64, 'producer': 'e' * 64},
+        'protected': {'jar': 'a' * 64, 'script': 'c' * 64},
         'cases': [{'abi': abi, 'deterministic': True, 'inputPreserved': True,
             'validators': ['readelf', 'llvm', 'strict'], 'strictErrors': 0,
             **{key: 'f' * 64 for key in ('resultSha256', 'inputSha256', 'outputSha256', 'sourceSha256')},
@@ -72,7 +72,7 @@ class Admission(unittest.TestCase):
                     self.reject(lambda r, e: e['cases'][i]['gdb'][j].update({key: value}))
                 self.reject(lambda r, e: e['cases'][i]['gdb'][j]['globalsAfterReturn'][0].update(observed_wide=7))
 
-    def test_source_and_native_provenance(self):
+    def test_harness_and_installed_exporter_provenance(self):
         for name in admission.SOURCES:
             self.reject(lambda r, e: e['harnessSha256'].pop(name))
             self.reject(lambda r, e: e['harnessSha256'].update({name: ''}))

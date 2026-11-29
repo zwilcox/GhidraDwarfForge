@@ -35,10 +35,10 @@ public final class ExportReportCoverageSmoke {
         for (boolean partial : List.of(false, true)) {
             String legacy = ExportReportClaimsFixtures.completed(partial).toJson();
             var old = read(legacy, 2, LIMITS, () -> false);
-            require(old.coverage() == null && old.claims().schemaVersion() == 1, "legacy coverage must be unavailable");
+            require(old.coverage() == null && old.claims().schemaVersion() == 3, "legacy coverage must be unavailable");
             require(legacy.equals(ExportReportClaimsFixtures.completed(partial).toJson()), "legacy writer bytes changed");
             var report = JsonParser.parseString(legacy).getAsJsonObject();
-            report.addProperty("schemaVersion", 2);
+            report.addProperty("schemaVersion", 4);
             report.getAsJsonObject("counts").addProperty("functionsExported", 1);
             report.add("coverage", JsonParser.parseString(payload));
             String text = report.toString();
@@ -49,7 +49,23 @@ public final class ExportReportCoverageSmoke {
             require(JsonParser.parseString(written).equals(report), "versioned writer changed base fields or coverage");
             require(written.equals(writer.toJsonWithCoverage(coverageClaims, () -> false)), "nondeterministic schema two");
             var claims = read(text, 2, LIMITS, () -> false);
-            require(claims.claims().schemaVersion() == 2 && claims.coverage().profile().equals(profile) &&
+            for (int schema : List.of(1, 2)) {
+                var historical = report.deepCopy();
+                historical.addProperty("schemaVersion", schema);
+                var nativeProducer = new com.google.gson.JsonObject();
+                nativeProducer.addProperty("libdwarfVersion", "2.3.2");
+                historical.remove("producer");
+                historical.add("native", nativeProducer);
+                if (schema == 1) historical.remove("coverage");
+                var retained = read(historical.toString(), 2, LIMITS, () -> false);
+                require(retained.claims().producer().equals("2.3.2") &&
+                    (retained.coverage() != null) == (schema == 2), "historical producer or coverage changed");
+                historical.add("producer", report.get("producer"));
+                rejectAll(historical.toString(), LIMITS);
+                historical.remove("native");
+                rejectAll(historical.toString(), LIMITS);
+            }
+            require(claims.claims().schemaVersion() == 4 && claims.coverage().profile().equals(profile) &&
                 claims.coverage().coverage().equals(evidence), "schema two dropped claims");
             for (int mode = 0; mode < 3; mode++) {
                 require(read(text, mode, LIMITS, () -> false).claims().equals(claims.claims()), "reader paths disagree");
@@ -84,12 +100,17 @@ public final class ExportReportCoverageSmoke {
             bad.add("coverage", JsonNull.INSTANCE);
             rejectAll(bad.toString(), LIMITS);
             bad = report.deepCopy();
-            bad.addProperty("schemaVersion", 1);
+            bad.addProperty("schemaVersion", 3);
             rejectAll(bad.toString(), LIMITS);
             bad.add("coverage", JsonNull.INSTANCE);
             rejectAll(bad.toString(), LIMITS);
+            for (int unsupported : List.of(0, 5)) {
+                bad = report.deepCopy();
+                bad.addProperty("schemaVersion", unsupported);
+                rejectAll(bad.toString(), LIMITS);
+            }
             bad = report.deepCopy();
-            bad.addProperty("schemaVersion", 3);
+            bad.remove("producer");
             rejectAll(bad.toString(), LIMITS);
             bad = report.deepCopy();
             bad.getAsJsonObject("counts").addProperty("functionsExported", 2);
@@ -136,7 +157,7 @@ public final class ExportReportCoverageSmoke {
                 throw new AssertionError("terminal writer retained completed coverage claims"); }
             catch (IllegalArgumentException expected) { rejected++; }
             var terminal = JsonParser.parseString(ExportReportClaimsFixtures.terminal(status).toJson()).getAsJsonObject();
-            terminal.addProperty("schemaVersion", 2);
+            terminal.addProperty("schemaVersion", 4);
             terminal.add("coverage", JsonNull.INSTANCE);
             require(JsonParser.parseString(ExportReportClaimsFixtures.terminal(status).toJsonWithCoverage(null, () -> false)).equals(terminal),
                 "terminal writer changed claims");
@@ -157,7 +178,7 @@ public final class ExportReportCoverageSmoke {
             var pair = ExportArtifactHashBindingFixtures.create(directory, true);
             var legacy = ExportArtifactHashBinding.observe(pair.report(), pair.original(), pair.sidecar(), pair.source());
             var document = ExportArtifactHashBindingFixtures.report(pair);
-            document.addProperty("schemaVersion", 2);
+            document.addProperty("schemaVersion", 4);
             document.getAsJsonObject("counts").addProperty("functionsExported", 1);
             document.add("coverage", JsonParser.parseString(payload));
             Files.writeString(pair.report(), document.toString(), StandardCharsets.UTF_8);

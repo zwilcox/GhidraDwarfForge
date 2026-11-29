@@ -17,7 +17,7 @@ public final class AttachmentPreparationSmoke {
         try {
             Path target = Files.writeString(root.resolve("target"), "original input");
             var tools = new HashMap<String, Path>();
-            for (String role : new String[] {"helper", "readelf", "llvm", "strict", "configuration"}) {
+            for (String role : new String[] {"helper", "readelf", "llvm", "strict"}) {
                 tools.put(role, Files.writeString(root.resolve(role), "unused selected tool " + role));
             }
             var first = AttachmentPreparation.begin(target, root.resolve("first.dbg"), root, tools, null);

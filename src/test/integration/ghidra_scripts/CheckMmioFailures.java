@@ -130,7 +130,7 @@ public class CheckMmioFailures extends GhidraScript {
     }
 
     private String[] options(Path input, Path output, String... extra) {
-        var result = new java.util.ArrayList<>(List.of("--packaged-natives", "--mmio", "--input=" + input, "--output=" + output));
+        var result = new java.util.ArrayList<>(List.of("--export", "--mmio", "--input=" + input, "--output=" + output));
         if (raw) result.add("--raw-firmware=cortex-m3");
         result.addAll(List.of(extra));
         return result.toArray(String[]::new);

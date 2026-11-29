@@ -12,11 +12,11 @@ import java.util.concurrent.CancellationException;
 public class RecoveredFrameExportControls extends GhidraScript {
     @Override protected void run() throws Exception {
         String[] args = getScriptArgs();
-        if (args.length < 4 || args.length > 6) throw new IllegalArgumentException("libdwarf libdwarfp output-directory failed-source-name [external-separation-first:last]");
-        Path directory = Path.of(args[2]);
+        if (args.length < 2 || args.length > 4) throw new IllegalArgumentException("output-directory failed-source-name [external-separation-first:last]");
+        Path directory = Path.of(args[0]);
         for (String compression : List.of("none", "zlib")) {
             Path output = directory.resolve(compression + ".dbg");
-            String[] options = {args[0], args[1], output.toString(), compression, "0", args[3]};
+            String[] options = {output.toString(), compression, "0", args[1]};
             runExport(args, options);
             byte[] artifact = Files.readAllBytes(output), source = Files.readAllBytes(Path.of(output + ".c"));
             byte[] evidence = Files.readAllBytes(Path.of(output + ".unwind.json"));
@@ -27,13 +27,13 @@ public class RecoveredFrameExportControls extends GhidraScript {
             Files.write(directory.resolve("before-rebase-" + compression + ".dbg.c"), source);
             Files.write(directory.resolve("before-rebase-" + compression + ".dbg.unwind.json"), evidence);
         }
-        runExport(args, new String[] {args[0], args[1], directory.resolve("none.dbg").toString(), "none", "0x400000", args[3]});
+        runExport(args, new String[] {directory.resolve("none.dbg").toString(), "none", "0x400000", args[1]});
         // Rebasing changes decompiler literals in some terminal instructions.
         // Require deterministic bytes for each unchanged program; the external
         // consumer separately checks identical original-image frame rules.
         for (String compression : List.of("none", "zlib")) {
             Path output = directory.resolve(compression + ".dbg");
-            String[] options = {args[0], args[1], output.toString(), compression, "0", args[3]};
+            String[] options = {output.toString(), compression, "0", args[1]};
             if (compression.equals("zlib")) runExport(args, options);
             byte[] artifact = Files.readAllBytes(output), source = Files.readAllBytes(Path.of(output + ".c"));
             byte[] evidence = Files.readAllBytes(Path.of(output + ".unwind.json"));
@@ -63,7 +63,7 @@ public class RecoveredFrameExportControls extends GhidraScript {
                 };
                 boolean caught = false;
                 try {
-                    runExport(args, new String[] {args[0], args[1], directory.resolve("none.dbg").toString(), "none", "0", args[3]});
+                    runExport(args, new String[] {directory.resolve("none.dbg").toString(), "none", "0", args[1]});
                 }
                 catch (CancellationException expected) { if (failure) throw expected; caught = true; }
                 catch (InjectedFailure expected) { if (!failure) throw expected; caught = true; }
@@ -77,16 +77,16 @@ public class RecoveredFrameExportControls extends GhidraScript {
                 println("native-frame-staging-control=PASS stage=" + stage + " failure=" + failure);
             }
         }
-        runExport(args, new String[] {args[0], args[1], directory.resolve("none.dbg").toString(), "none", "0", args[3]});
+        runExport(args, new String[] {directory.resolve("none.dbg").toString(), "none", "0", args[1]});
         requireSame(directory.resolve("none.dbg"), plain, plainSource);
         requireEvidence(directory.resolve("none.dbg"), plainEvidence);
         println("native-frame-export-controls=PASS successful=9 controls=4");
     }
 
     private void runExport(String[] args, String[] options) throws Exception {
-        if (args.length > 4) {
-            options = Arrays.copyOf(options, 6 + args.length - 4);
-            System.arraycopy(args, 4, options, 6, args.length - 4);
+        if (args.length > 2) {
+            options = Arrays.copyOf(options, 4 + args.length - 2);
+            System.arraycopy(args, 2, options, 4, args.length - 2);
         }
         runScript("ExportRecoveredFrames.java", options);
     }

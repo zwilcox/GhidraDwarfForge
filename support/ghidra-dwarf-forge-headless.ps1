@@ -1,7 +1,5 @@
 param(
     [string] $GhidraDirectory = $env:GHIDRA_INSTALL_DIR,
-    [string] $Libdwarf,
-    [string] $Libdwarfp,
     [Alias('Input')] [string] $OriginalElf,
     [string] $Output,
     [switch] $GdbLoader,
@@ -219,7 +217,7 @@ namespace GhidraDwarfForge {
         $selectedOutput = "$selectedInput.dbg"
     }
     foreach ($protected in @($Import, $OriginalElf, $selectedOutput,
-            $Libdwarf, $Libdwarfp, $Formatters, $headless, $PSCommandPath)) {
+            $Formatters, $headless, $PSCommandPath)) {
         Assert-LogNotAlias $protected
     }
     if (-not [string]::IsNullOrWhiteSpace($selectedOutput)) {
@@ -251,10 +249,6 @@ namespace GhidraDwarfForge {
 
 if ([string]::IsNullOrWhiteSpace($GhidraDirectory)) {
     Exit-Usage '-GhidraDirectory or GHIDRA_INSTALL_DIR is required'
-}
-if ([string]::IsNullOrWhiteSpace($Libdwarf) -ne
-        [string]::IsNullOrWhiteSpace($Libdwarfp)) {
-    Exit-Usage '-Libdwarf and -Libdwarfp must be supplied together'
 }
 $importMode = -not [string]::IsNullOrWhiteSpace($Import)
 $projectValues = @($ProjectDirectory, $ProjectName, $Program) |
@@ -292,9 +286,6 @@ if ($FirmwareInputs -and $Log) {
 
 $headless = Join-Path $GhidraDirectory 'support\analyzeHeadless.bat'
 $requiredFiles = @($headless)
-if (-not [string]::IsNullOrWhiteSpace($Libdwarf)) {
-    $requiredFiles += @($Libdwarf, $Libdwarfp)
-}
 foreach ($required in $requiredFiles) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         Exit-Usage "required file does not exist: $required"
@@ -329,16 +320,7 @@ else {
 }
 
 try {
-    if ([string]::IsNullOrWhiteSpace($Libdwarf)) {
-        $exportOptions = @('--packaged-natives')
-        $packagedDirectory = Join-Path $PSScriptRoot '..\os\win_x86_64'
-        if (Test-Path $packagedDirectory -PathType Container) {
-            $env:PATH = "$(Resolve-Path $packagedDirectory);$env:PATH"
-        }
-    }
-    else {
-        $exportOptions = @('--libdwarf', $Libdwarf, '--libdwarfp', $Libdwarfp)
-    }
+    $exportOptions = @('--export')
     if (-not [string]::IsNullOrWhiteSpace($OriginalElf)) {
         $exportOptions += @('--input', $OriginalElf)
     }

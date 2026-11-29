@@ -15,8 +15,8 @@ import java.util.concurrent.CancellationException;
 public class ProductionUnwindControls extends GhidraScript {
     @Override protected void run() throws Exception {
         String[] args = getScriptArgs();
-        if (args.length != 4) throw new IllegalArgumentException("consumer producer output-directory original-hex-range");
-        Path output = Path.of(args[2]).resolve("curated.dbg");
+        if (args.length != 2) throw new IllegalArgumentException("output-directory original-hex-range");
+        Path output = Path.of(args[0]).resolve("curated.dbg");
         var function = getGlobalFunctions("cfi_outer").getFirst();
         currentProgram.getListing().setComment(function.getEntryPoint(), CommentType.PLATE, "UNWIND_ANALYST_NOTE λ */ kept");
         var equate = currentProgram.getEquateTable().createEquate("UNWIND_TEST_DEPTH", 3);
@@ -32,8 +32,8 @@ public class ProductionUnwindControls extends GhidraScript {
             }
         }
         if (!attached) throw new AssertionError("no independent scalar-three operand in outer fixture");
-        String[] options = {"--libdwarf=" + args[0], "--libdwarfp=" + args[1], "--output=" + output,
-            "--synthesize-unwind=conditioned", "--unwind-stack-separation=" + args[3],
+        String[] options = {"--export", "--output=" + output,
+            "--synthesize-unwind=conditioned", "--unwind-stack-separation=" + args[1],
             "--unwind-relocated-pointers=fixed", "--gdb-loader", "--source-context=both"};
         List<Path> generation = List.of(output, Path.of(output + ".c"), Path.of(output + ".unwind.json"), Path.of(output + ".gdb.py"));
         runScript("GhidraDwarfForge.java", options);
@@ -78,7 +78,7 @@ public class ProductionUnwindControls extends GhidraScript {
         runScript("GhidraDwarfForge.java", options);
         requireSame(generation, original);
         currentProgram.setImageBase(currentProgram.getImageBase().add(0x400000), true);
-        options[2] = "--output=" + Path.of(args[2]).resolve("rebased.dbg");
+        options[1] = "--output=" + Path.of(args[0]).resolve("rebased.dbg");
         runScript("GhidraDwarfForge.java", options);
         println("production-unwind-controls=PASS controls=8 exports=3");
     }

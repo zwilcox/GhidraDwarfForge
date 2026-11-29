@@ -14,10 +14,12 @@ COVERAGE_PHASES = {'coverage-instruction-capture', 'coverage-assembly', 'coverag
 TYPE_COVERAGE_PHASES = COVERAGE_PHASES | {'coverage-type-evidence'}
 ANNOTATION_PHASES = {'source-annotations'}
 EQUATE_PHASES = ANNOTATION_PHASES | {'annotation-inventory'}
-CURRENT_PHASES = PHASES | TYPE_COVERAGE_PHASES | EQUATE_PHASES | {'call-site-recovery'}
+LAST_NATIVE_PHASES = PHASES | TYPE_COVERAGE_PHASES | EQUATE_PHASES | {'call-site-recovery'}
+CURRENT_PHASES = (LAST_NATIVE_PHASES - {'native-production'}) | {'dwarf-production'}
+KNOWN_PHASES = CURRENT_PHASES | {'native-production'}
 COMPLETE_PHASE_SETS = (PHASES, PHASES | COVERAGE_PHASES, PHASES | TYPE_COVERAGE_PHASES,
     PHASES | TYPE_COVERAGE_PHASES | ANNOTATION_PHASES, PHASES | TYPE_COVERAGE_PHASES | EQUATE_PHASES,
-    CURRENT_PHASES)
+    LAST_NATIVE_PHASES, CURRENT_PHASES)
 
 
 def duration_ns(value):
@@ -48,7 +50,7 @@ def summarize(recording):
             continue
         values = event['values']
         phase = values['phase']
-        if phase not in CURRENT_PHASES or phase in rows or values['completed'] is not True:
+        if phase not in KNOWN_PHASES or phase in rows or values['completed'] is not True:
             raise ValueError('unknown, duplicate or incomplete export phase: ' + phase)
         start = instant_ns(values['startTime'])
         duration = duration_ns(values['duration'])
@@ -73,7 +75,7 @@ def summarize(recording):
             sum(row['durationNanoseconds'] for row in children)) / 1e9,
         'scope': 'One profiled export; elapsed wall time including waits, not CPU. '
             'Outer export includes child phases. Startup/project opening are outside export. '
-            'Native production includes Java DIE construction, JNA/native work and section materialization.'}
+            'DWARF production includes DIE construction and section materialization.'}
 
 
 def main():

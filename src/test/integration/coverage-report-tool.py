@@ -28,7 +28,7 @@ def main():
     args = parser.parse_args()
     ghidra, module, report = (p.resolve() for p in (args.ghidra, args.module, args.report))
     original = json.loads(report.read_text(encoding='utf-8'))
-    require(original['schemaVersion'] == 2, 'fixture needs actual production schema two')
+    require(original['schemaVersion'] == 4, 'fixture requires a current production coverage report')
     root = Path(__file__).resolve().parents[3] / 'build/test-results/coverage-report-tool'
     root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='run.', dir=root))
@@ -107,6 +107,8 @@ def main():
     legacy = copy.deepcopy(original)
     legacy['schemaVersion'] = 1
     del legacy['coverage']
+    del legacy['producer']
+    legacy['native'] = {'libdwarfVersion': '2.3.2'}
     legacy_path = work / 'legacy.json'
     legacy_path.write_text(json.dumps(legacy), encoding='utf-8')
     require('UNAVAILABLE (schema one)' in run('legacy', legacy_path), 'legacy coverage invented')

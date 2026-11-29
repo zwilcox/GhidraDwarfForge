@@ -122,7 +122,7 @@ def main():
         text = run(iteration, [ghidra / 'support/analyzeHeadless', project, 'Boundary', '-process', binary.name,
             '-noanalysis', '-readOnly', '-scriptPath', source / 'ghidra_scripts',
             '-postScript', 'PrepareArmBoundary.java', 'observe', case / (iteration + '.json'),
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(case / 'boundary.dbg')])
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(case / 'boundary.dbg')])
         assert 'GhidraDwarfForge symbol export PASS' in text
         if args.conflict:
             reason = ('original function tag contradicts decoded mode' if args.conflict == 'function-tag'

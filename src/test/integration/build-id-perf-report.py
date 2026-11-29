@@ -107,7 +107,7 @@ def main():
             assert 'perf-build-id-program=PASS mode=edit' in edited
             action = ['-process', original.name, '-noanalysis', '-readOnly', *curate('verify', name)]
         output = run(name + '-export', headless + action + ['-postScript', 'GhidraDwarfForge.java',
-            '--packaged-natives', '--output=' + str(sidecar), *curate('verify', name)])
+            '--export', '--output=' + str(sidecar), *curate('verify', name)])
         assert 'GhidraDwarfForge symbol export PASS' in output
         assert 'perf-build-id-program=PASS mode=verify name=' + name in output
         reports = [json.JSONDecoder().raw_decode(line.split('GhidraDwarfForge report: ', 1)[1])[0]
@@ -125,7 +125,7 @@ def main():
         run(name + '-llvm', [tools['llvm'], '--verify', sidecar])
         run(name + '-strict', ['python3', scripts / 'check-dwarfdump.py', sidecar,
             root / (name + '.strict.txt'), '--original', original,
-            '--tool', tools['strict'], '--configuration', tools['configuration']])
+            '--tool', tools['strict']])
         for label, option in [('header', '-h'), ('sections', '-SW'), ('notes', '-n'),
                 ('info', '--debug-dump=info'), ('lines', '--debug-dump=decodedline')]:
             run(name + '-' + label, [tools['readelf'], option, sidecar])

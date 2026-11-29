@@ -21,7 +21,7 @@ def exercise(java, runtime, report, original, sidecar, source, tools, root, run)
         path = root / (name + '-tool')
         version = {'gnu': 'GNU readelf (GNU Binutils) 2.42\n',
                    'llvm': 'LLVM version 18.1.3\n',
-                   'strict': 'libdwarf 2.3.2 dwarfdump 2.3.2\n'}[role]
+                   'strict': 'forge-dwarf-check 1.0.0\n'}[role]
         path.write_text('#!/usr/bin/env python3\nimport os, signal, sys, time\nfrom pathlib import Path\n' +
                         'if sys.argv[1:] == ["--version"]:\n    sys.stdout.write(' + repr(version) +
                         ')\n    sys.exit(0)\n' + body + '\n')
@@ -66,11 +66,10 @@ def exercise(java, runtime, report, original, sidecar, source, tools, root, run)
         fake_llvm = replay(name, 'llvm', 'sys.stdout.write(' + repr(text) + ')')
         rejected(name, [*tools[:2], fake_llvm, *tools[3:]], expected=b'LLVM report lacks complete')
     fake_strict = replay('stderr-strict', 'strict', 'sys.stderr.write("warning: deliberate strict diagnostic\\n")')
-    rejected('stderr-strict', [*tools[:3], fake_strict, tools[4]], expected=b'strict checker wrote unexplained stderr')
-    wrong_configuration = root / 'wrong.conf'
-    wrong_configuration.write_bytes(tools[4].read_bytes() + b'\n# changed\n')
-    rejected('wrong-config', [*tools[:4], wrong_configuration], expected=b'configuration differs')
-    require(not list((root / 'wrong-config').glob('.forge-*')), 'invalid configuration created a workspace')
+    rejected('stderr-strict', [*tools[:3], fake_strict], expected=b'strict checker wrote unexplained stderr')
+    wrong_version = replay('unrecognized-strict', 'strict', 'pass')
+    wrong_version.write_text(wrong_version.read_text().replace('forge-dwarf-check 1.0.0', 'forge-dwarf-check 9.9.9'))
+    rejected('unrecognized-strict', [*tools[:3], wrong_version], expected=b'unrecognized validator version')
     rejected('input-alias', evidence=original, expected=b'new attachment destination already exists')
 
     changed_source = root / 'private-source.c'

@@ -19,8 +19,6 @@ def main():
     parser.add_argument('compiler_cases', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--ghidra', required=True, type=Path)
-    parser.add_argument('--libdwarf', required=True, type=Path)
-    parser.add_argument('--libdwarfp', required=True, type=Path)
     parser.add_argument('--dwarfdump', required=True)
     args = parser.parse_args()
     work = args.output.resolve(); work.mkdir(parents=True, exist_ok=False)
@@ -37,7 +35,7 @@ def main():
         project = case / 'project'; project.mkdir()
         text = run([args.ghidra.resolve() / 'support/analyzeHeadless', project, 'ProductionControls', '-import', original,
             '-scriptPath', SCRIPTS / 'ghidra_scripts', '-postScript', 'ProductionUnwindControls.java',
-            args.libdwarf.resolve(), args.libdwarfp.resolve(), outputs, item['externalCondition']], case / 'export.log')
+            outputs, item['externalCondition']], case / 'export.log')
         assert 'production-unwind-controls=PASS controls=8 exports=3' in text
         assert text.count('production-unwind-control=PASS ') == 8
         assert text.count('GhidraDwarfForge symbol export PASS') == 3

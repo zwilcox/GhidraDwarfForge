@@ -6,7 +6,7 @@ import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.types.ProgramTypeModel.*;
 import ghidradwarfforge.types.TypeGraph.*;
 
-/** Declaration admission and immutable snapshots before native producer calls. */
+/** Declaration admission and immutable snapshots before DWARF emission. */
 final class ProgramDeclarationBoundarySmoke {
     private static final TypeRef INT = new TypeRef("int");
     private static final String SOURCE = "USER_DEFINED";

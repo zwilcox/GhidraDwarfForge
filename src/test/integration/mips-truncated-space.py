@@ -45,10 +45,8 @@ def main():
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix=args.target + '-', dir=parent)).resolve()
     harnesses = {name: digest(repository / name) for name in SOURCES}
-    protected = {str(path): digest(path) for path in (jar,
-        module / 'ghidra_scripts/GhidraDwarfForge.java',
-        module / 'os/linux_x86_64/libdwarf.so.2.3.2',
-        module / 'os/linux_x86_64/libdwarfp.so.2.3.2')}
+    inputs = {'jar': jar, 'script': module / 'ghidra_scripts/GhidraDwarfForge.java'}
+    protected = {name: digest(path) for name, path in inputs.items()}
     coverage = Collection('mips-truncated-space', jar, 'headless')
     with ExitStack() as stack:
         environment = dict(os.environ, FORGE_MIPS_TRUNCATED_RESULTS=str(root / 'cases'))
@@ -92,7 +90,7 @@ def main():
                 'validators': ['readelf', 'llvm', 'strict'], 'strictErrors': 0,
                 'deterministic': True, 'inputPreserved': True})
         assert harnesses == {name: digest(repository / name) for name in SOURCES}
-        assert protected == {name: digest(Path(name)) for name in protected}
+        assert protected == {name: digest(path) for name, path in inputs.items()}
         receipt = {'status': 'PASS_MIPS_TRUNCATED_SPACE', 'target': args.target,
             'scope': 'Freestanding ET_EXEC integer STORE contrast only; no broad ABI profile claim',
             'productionJarSha256': digest(jar), 'harnessSha256': harnesses,

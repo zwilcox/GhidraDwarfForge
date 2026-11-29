@@ -256,18 +256,18 @@ public final class CallSiteEvidenceProbe {
                     result.put("refinedParameterLocations", composed.types().variableStorage().variables().stream()
                         .filter(v -> v.kind() == ghidradwarfforge.locations.VariableStorageModel.VariableKind.PARAMETER)
                         .map(Object::toString).toList());
-                    if (args.length == 8) {
+                    if (args.length == 7 && args[6].equals("--export")) {
                         var source = ghidradwarfforge.GhidraSyntheticSource.decompile(program, symbols, delta, TaskMonitor.DUMMY);
                         Path sidecar = Path.of(args[3] + ".dbg");
                         Files.createDirectories(sidecar.getParent());
                         var exporter = new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter(
                             ghidradwarfforge.elf.DebugSectionCompression.NONE, java.util.Map.of(), null, composed.plan());
-                        exporter.export(Path.of(args[2]), sidecar, Path.of(args[6]), Path.of(args[7]), symbols, source, composed.types(),
+                        exporter.export(Path.of(args[2]), sidecar, symbols, source, composed.types(),
                             sidecar.getFileName() + ".c", () -> false);
                         Files.write(Path.of(sidecar + ".c"), source.utf8());
                         byte[] first = Files.readAllBytes(sidecar);
                         var repeatedSource = ghidradwarfforge.GhidraSyntheticSource.decompile(program, symbols, delta, TaskMonitor.DUMMY);
-                        exporter.export(Path.of(args[2]), sidecar, Path.of(args[6]), Path.of(args[7]), symbols, repeatedSource, composed.types(),
+                        exporter.export(Path.of(args[2]), sidecar, symbols, repeatedSource, composed.types(),
                             sidecar.getFileName() + ".c", () -> false);
                         if (!java.util.Arrays.equals(first, Files.readAllBytes(sidecar)) ||
                                 !java.util.Arrays.equals(source.utf8(), repeatedSource.utf8())) {
@@ -275,7 +275,7 @@ public final class CallSiteEvidenceProbe {
                         }
                         result.put("sidecar", sidecar.toString());
                     }
-                    result.put("scope", "Recovered call-site plan and integer bindings from curated saved Ghidra program; optional native emission is experimental until structural/runtime acceptance passes");
+                    result.put("scope", "Recovered call-site plan and integer bindings from curated saved Ghidra program; optional DWARF emission is checked separately with validators and a debugger");
                 }
                 Path output = Path.of(args[3]);
                 Files.createDirectories(output.getParent());

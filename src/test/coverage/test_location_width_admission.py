@@ -19,8 +19,7 @@ def fixture(target='mips32be', mode='stable', role='exec'):
         'validators': ['readelf', 'llvm', 'strict'], 'compilerGdb': 'PASS', 'exportedGdb': 'PASS',
         'deterministic': True, 'inputPreserved': True, 'sidecarSha256': 'b' * 64,
         'harnessSha256': {name: 'c' * 64 for name in admission.SOURCES},
-        'nativeSha256': {'consumer': 'd' * 64, 'producer': 'e' * 64},
-        'protectedSha256': {'jar': 'a' * 64, 'consumer': 'd' * 64, 'producer': 'e' * 64,
+        'protectedSha256': {'jar': 'a' * 64,
             **{name: 'c' * 64 for name in admission.SOURCES}, 'input': 'f' * 64, 'reference': '1' * 64}}
     return record, evidence
 
@@ -61,7 +60,7 @@ class Admission(unittest.TestCase):
         for key, value in [('validators', ['llvm']), ('compilerGdb', 'SKIPPED'), ('exportedGdb', 'FAIL'),
                 ('deterministic', False), ('inputPreserved', False), ('sidecarSha256', '')]:
             self.reject(lambda r, e: e.update({key: value}))
-        for field in ('harnessSha256', 'nativeSha256', 'protectedSha256'):
+        for field in ('harnessSha256', 'protectedSha256'):
             for key in fixture()[1][field]:
                 self.reject(lambda r, e: e[field].pop(key))
                 self.reject(lambda r, e: e[field].update({key: ''}))

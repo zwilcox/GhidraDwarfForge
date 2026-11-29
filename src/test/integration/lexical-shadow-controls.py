@@ -34,7 +34,7 @@ for mode in ['stale', 'coalesced']:
     output = case / (mode + '.dbg')
     run(mode + '-export', [*launcher, '-scriptPath', harness / 'ghidra_scripts',
         '-postScript', 'PrepareLexicalControl.java', mode,
-        '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)])
+        '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)])
     log = (case / (mode + '-export.log')).read_text()
     assert 'lexical-control-preparation=' + mode + ' PASS' in log
     assert 'GhidraDwarfForge symbol export PASS' in log
@@ -57,7 +57,7 @@ for mode in ['stale', 'coalesced']:
     assert protected == {p: digest(Path(p)) for p in protected}
 # Reopen pristine saved evidence and reproduce the original output pair.
 run('controls-baseline-reopen', [*launcher, '-postScript', 'GhidraDwarfForge.java',
-    '--packaged-natives', '--output=' + str(case / 'forge.dbg')])
+    '--export', '--output=' + str(case / 'forge.dbg')])
 assert 'GhidraDwarfForge symbol export PASS' in (case / 'controls-baseline-reopen.log').read_text()
 assert protected == {p: digest(Path(p)) for p in protected}
 after = {str(p): digest(p) for p in project.rglob('*') if p.is_file() and not p.name.endswith('.lock')}

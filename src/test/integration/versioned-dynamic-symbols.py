@@ -103,7 +103,7 @@ def main():
             operation = ['-import', binary] if mode == 'curate' else ['-process', binary.name, '-noanalysis', '-readOnly']
             text = run(case / (mode + '.log'), [headless, project, 'Versions', *operation,
                 '-scriptPath', source / 'ghidra_scripts', '-postScript', preparation.name, mode, aliases,
-                '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(automatic)])
+                '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(automatic)])
             assert 'versioned-alias-curation=PASS' in text and 'GhidraDwarfForge symbol export PASS' in text
             assert 'unqualified GDB lookup can differ from the loader default' in text
             report, = [json.JSONDecoder().raw_decode(line.split('GhidraDwarfForge report: ', 1)[1])[0]

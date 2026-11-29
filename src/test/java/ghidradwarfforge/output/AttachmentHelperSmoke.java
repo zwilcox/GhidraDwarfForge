@@ -28,14 +28,14 @@ public final class AttachmentHelperSmoke {
             try (var paths = Files.walk(root.resolve("observation"))) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
-            for (String role : new String[] {"target", "sidecar", "source", "report", "helper", "readelf", "llvm", "strict", "configuration"}) {
+            for (String role : new String[] {"target", "sidecar", "source", "report", "helper", "readelf", "llvm", "strict"}) {
                 Files.writeString(root.resolve(role), "owned input " + role);
             }
             var request = new AttachmentOperation.Request(root.resolve("target"), root.resolve("sidecar"), root.resolve("source"),
                 root.resolve("report"), root.resolve("original.backup"), root.resolve("validation.json"),
                 root.resolve("receipt.json"), root.resolve("recovery.json"), root.resolve("restore"), null);
             var tools = new HashMap<String, Path>();
-            for (String role : new String[] {"helper", "readelf", "llvm", "strict", "configuration"}) tools.put(role, root.resolve(role));
+            for (String role : new String[] {"helper", "readelf", "llvm", "strict"}) tools.put(role, root.resolve(role));
             var invocation = new AttachmentInvocation(request, tools, root.resolve("saved-recovery.json"));
             Path selection = root.resolve("request.json");
             Files.writeString(selection, invocation.toJson());

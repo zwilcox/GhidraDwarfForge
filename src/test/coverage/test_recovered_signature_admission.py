@@ -51,7 +51,7 @@ def fixture(kind):
         'variable': 'param_1', 'kind': 'PARAMETER', 'reason': 'UNKNOWN_LIFETIME'} for name in expected]}
         for phase in ('fixed', 'repeat')]
     evidence = {'status': 'PASS_RECOVERED_SIGNATURE_MEASUREMENT', 'kind': kind, 'target': 'x86_64', 'role': 'exec',
-        'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'], 'protectedUnchanged': True,
+        'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'], 'protectedUnchanged': True,
         'historicalComparisonMeasured': False, 'protectedBefore': protected, 'protectedAfter': copy.deepcopy(protected),
         'harnessSha256': {name: 'b' * 64 for name in admission.sources(kind)},
         'inputSha256': 'c' * 64, 'artifactSha256': ['d' * 64, 'e' * 64], 'modelHashes': ['f' * 64] * 3,

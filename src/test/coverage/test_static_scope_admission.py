@@ -42,7 +42,7 @@ def fixture(suite, layer='headless', role='exec'):
         'check-lexical-statics.py', 'check-dwarfdump.py')
     evidence = {'target': 'x86_64', 'role': role, 'protected': {'original.elf': 'a' * 64},
         'harnessSha256': {'src/test/integration/' + name: 'b' * 64 for name in names},
-        'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'],
+        'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'],
         'debugger': 'GDB batch: values, types, addresses, lexical lookup, instruction stepping and exit 0',
         'compilerObjects': objects, 'labels': labels, 'compilerObservations': observed('compiler')}
     if suite == 'lexical-statics':

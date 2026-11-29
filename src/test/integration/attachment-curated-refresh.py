@@ -46,8 +46,6 @@ def main():
     parser.add_argument('--strict-validator', type=Path, required=True)
     parser.add_argument('--supervised-validator-helper', type=Path, required=True)
     parser.add_argument('--result-dir', type=Path, required=True)
-    parser.add_argument('--consumer', type=Path)
-    parser.add_argument('--producer', type=Path)
     parser.add_argument('--production-linux-host', action='store_true')
     parser.add_argument('--source-lines', type=int, default=0)
     parser.add_argument('--scratch', type=Path)
@@ -55,7 +53,6 @@ def main():
     require(args.source_lines >= 0, "source lines must be nonnegative")
     require(not args.production_linux_host or os.geteuid() == 0,
             'production Linux host fixture requires explicit privileged invocation')
-    require(bool(args.consumer) == bool(args.producer), 'select both native development paths or neither')
     work = args.result_dir.absolute()
     work.mkdir(parents=True, exist_ok=False)
     scratch = args.scratch.absolute() if args.scratch else work / 'scratch'
@@ -83,12 +80,10 @@ def main():
     inputs = [(args.jar.resolve(), 'operation.jar'), (exporter_jar, 'installed-exporter.jar'),
               (ghidra / 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar', 'gson.jar'),
               (ghidra / 'Ghidra/Framework/Pty/lib/jna-5.14.0.jar', 'jna.jar')]
-    checker_bundle = args.strict_validator.resolve(strict=True).parents[1]
     validator_tools = {'helper': args.supervised_validator_helper.resolve(strict=True),
         'readelf': Path(shutil.which('readelf')).resolve(strict=True),
         'llvm': Path(shutil.which('llvm-dwarfdump')).resolve(strict=True),
-        'strict': checker_bundle / 'libexec/dwarfdump',
-        'configuration': checker_bundle / 'share/dwarfdump/dwarfdump.conf'}
+        'strict': args.strict_validator.resolve(strict=True)}
     for role, path in validator_tools.items():
         inputs.append((path, 'validator-' + role))
     for path in [*java_sources, Path(__file__), oracle, scripts / 'CurateAttachmentRefresh.java',
@@ -150,8 +145,6 @@ def main():
                hex(address('recovered_variadic') + delta), hex(address('recovered_spin') + delta),
                'recovered_add', hex(address('fixture_sink') + delta),
                hex(address('recovered_composite') + delta), hex(address('scoped_counter') + delta)]
-    native = ['--packaged-natives'] if args.consumer is None else [
-        '--libdwarf=' + str(args.consumer.resolve()), '--libdwarfp=' + str(args.producer.resolve())]
     for name in ['home', 'tmp']:
         (scratch / name).mkdir()
     vmargs = run('launch-options', [java, '-cp', ghidra / 'support/LaunchSupport.jar',
@@ -165,7 +158,7 @@ def main():
     refreshed = work / 'refreshed.dbg'
     anchor = ['-postScript', 'CurateAttachmentRefresh.java', 'anchor', function_address, str(original), original_hash]
     initial_export = run('initial-export', headless + ['-import', original, '-analysisTimeoutPerFile', '120',
-        *prepare, *anchor, '-postScript', 'GhidraDwarfForge.java', *native, '--output=' + str(initial), *source_options], timeout=240)
+        *prepare, *anchor, '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(initial), *source_options], timeout=240)
     require(b'GhidraDwarfForge symbol export PASS' in initial_export.stdout, 'initial export did not complete')
     require(digest(original) == original_hash, 'default export changed original')
     generations = {}
@@ -292,7 +285,7 @@ def main():
         require(receipt['phase'] == 'COMMITTED', 'receipt did not commit')
         require(receipt['debuglinkCrc32'] == zlib.crc32(sidecar.read_bytes()), 'receipt CRC differs from actual pair')
         validation = json.loads(Path(request['validationEvidence']).read_text())
-        require(validation['policy'] == 'gnu-llvm-libdwarf-2.3.2-v1' and validation['status'] == 'PASS',
+        require(validation['policy'] == 'gnu-llvm-forge-dwarf-check-v1' and validation['status'] == 'PASS',
                 'refresh did not use the complete live policy')
         require(validation['exportStatus'] == records[0]['status'] and
                 validation['exportValidationStatus'] == records[0]['validation']['status'], 'export status was rewritten')
@@ -364,12 +357,12 @@ def main():
     # rewrite the saved program's import hash to make refresh appear successful.
     rejected_path = work / 'must-not-exist.dbg'
     rejected = run('attached-input-rejection', headless + ['-process', original.name, '-noanalysis', '-readOnly',
-        *verify, '-postScript', 'GhidraDwarfForge.java', *native, '--input=' + str(original),
+        *verify, '-postScript', 'GhidraDwarfForge.java', '--export', '--input=' + str(original),
         '--output=' + str(rejected_path)], timeout=180)
     require(b'imported executable SHA-256' in rejected.stdout and not rejected_path.exists() and
             not Path(str(rejected_path) + '.c').exists(), 'modified target bypassed the import hash contract')
     fresh_export = run('refresh-export', headless + ['-process', original.name, '-noanalysis', '-readOnly',
-        *verify, '-postScript', 'GhidraDwarfForge.java', *native, '--input=' + str(backup),
+        *verify, '-postScript', 'GhidraDwarfForge.java', '--export', '--input=' + str(backup),
         '--output=' + str(refreshed), *source_options, *verify], timeout=180)
     require(fresh_export.stdout.count(b'curated-refresh-program=PASS mode=verify') == 2 and
             b'GhidraDwarfForge symbol export PASS' in fresh_export.stdout, 'saved analyst refresh export failed')

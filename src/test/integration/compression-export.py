@@ -174,8 +174,7 @@ def main():
                     FORGE_SYMBOL_RESULTS=str(directory / 'validators'),
                     FORGE_GDB_SYMBOL_RESULTS=str(directory / 'gdb'),
                     GHIDRA_REBASE_DELTA='0x200000' if case == 'rebased-pie' else '0')
-                run(['bash', ROOT / 'src/test/integration/headless-symbol-export.sh', ghidra,
-                    native / 'libdwarf.so.2.3.2', native / 'libdwarfp.so.2.3.2', args.target],
+                run(['bash', ROOT / 'src/test/integration/headless-symbol-export.sh', ghidra, args.target],
                     env, directory / 'export.log')
                 gdb = 'shared-object-gdb.sh' if role == 'shared' else 'qemu-gdb-symbols.sh'
                 run(['bash', ROOT / 'src/test/integration' / gdb, args.target], env, directory / 'gdb.log')

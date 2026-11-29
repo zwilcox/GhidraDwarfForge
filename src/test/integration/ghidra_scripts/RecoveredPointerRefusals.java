@@ -10,23 +10,23 @@ import java.util.List;
 public class RecoveredPointerRefusals extends GhidraScript {
     @Override protected void run() throws Exception {
         String[] args = getScriptArgs();
-        if (args.length != 5) throw new IllegalArgumentException("libdwarf libdwarfp directory first:last extra-control");
-        Path output = Path.of(args[2]).resolve("previous.dbg");
+        if (args.length != 3) throw new IllegalArgumentException("directory first:last extra-control");
+        Path output = Path.of(args[0]).resolve("previous.dbg");
         List<Path> preserved = List.of(output, Path.of(output + ".c"), Path.of(output + ".unwind.json"));
         byte[] sentinel = "previous complete generation\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         for (Path path : preserved) Files.write(path, sentinel);
-        String[] range = args[3].split(":");
+        String[] range = args[1].split(":");
         String shortRange = Long.toUnsignedString(Long.parseUnsignedLong(range[0], 16) + 1, 16) + ":" + range[1];
         var cases = new ArrayList<String[]>();
         cases.add(new String[] {});
         cases.add(new String[] {shortRange, "relocated-pointers"});
-        if (args[4].equals("omit-pointers")) cases.add(new String[] {args[3]});
-        else if (args[4].equals("unqualified-pointers")) cases.add(new String[] {args[3], "relocated-pointers"});
-        else if (!args[4].equals("none")) throw new IllegalArgumentException("unknown refusal control");
+        if (args[2].equals("omit-pointers")) cases.add(new String[] {args[1]});
+        else if (args[2].equals("unqualified-pointers")) cases.add(new String[] {args[1], "relocated-pointers"});
+        else if (!args[2].equals("none")) throw new IllegalArgumentException("unknown refusal control");
         for (String[] condition : cases) {
-            String[] options = {args[0], args[1], output.toString(), "none", "0", "none"};
-            options = Arrays.copyOf(options, 6 + condition.length);
-            System.arraycopy(condition, 0, options, 6, condition.length);
+            String[] options = {output.toString(), "none", "0", "none"};
+            options = Arrays.copyOf(options, 4 + condition.length);
+            System.arraycopy(condition, 0, options, 4, condition.length);
             boolean refused = false;
             try { runScript("ExportRecoveredFrames.java", options); }
             catch (AssertionError expected) {

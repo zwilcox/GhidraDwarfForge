@@ -216,7 +216,7 @@ def main():
                 case / (iteration + ".json"),
                 "-postScript",
                 "GhidraDwarfForge.java",
-                "--packaged-natives",
+                "--export",
                 "--output=" + str(output),
             ],
             clean=False,

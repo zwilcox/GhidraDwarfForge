@@ -56,16 +56,16 @@ public final class GuiOutputFallbackSmoke {
     }
 
     private static void run(String[] args) throws Exception {
-        if (args.length != 7) {
+        if (args.length != 5) {
             throw new IllegalArgumentException(
-                "expected ghidra-dir module-dir fixture consumer producer result-dir function-address");
+                "expected ghidra-dir module-dir fixture result-dir function-address");
         }
         if (GraphicsEnvironment.isHeadless()) {
             throw new AssertionError("this test requires a real X display, such as isolated Xvfb");
         }
         Path module = Path.of(args[1]);
         Path fixture = Path.of(args[2]);
-        Path results = Path.of(args[5]);
+        Path results = Path.of(args[3]);
         GhidraApplicationConfiguration configuration = new GhidraApplicationConfiguration();
         configuration.setShowSplashScreen(false);
         configuration.setApplicationLogFile(results.resolve("application.log").toFile());
@@ -81,7 +81,7 @@ public final class GuiOutputFallbackSmoke {
                 int transaction = program.startTransaction("Analyze GUI fixture");
                 try {
                     api.analyzeAll(program);
-                    var address = program.getAddressFactory().getAddress(args[6]);
+                    var address = program.getAddressFactory().getAddress(args[4]);
                     var function = program.getFunctionManager().getFunctionAt(address);
                     require(function != null, "fixture function was not recovered at " + address);
                     function.setName("gui_recovered_add", SourceType.USER_DEFINED);
@@ -89,8 +89,8 @@ public final class GuiOutputFallbackSmoke {
                 finally {
                     program.endTransaction(transaction, true);
                 }
-                runCase(program, fixture, module, args[3], args[4], results, false);
-                runCase(program, fixture, module, args[3], args[4], results, true);
+                runCase(program, fixture, module, results, false);
+                runCase(program, fixture, module, results, true);
             }
             finally {
                 program.release(harnessConsumer);
@@ -100,7 +100,7 @@ public final class GuiOutputFallbackSmoke {
     }
 
     private static void runCase(Program program, Path fixture, Path module,
-            String consumer, String producer, Path results, boolean cancel) throws Exception {
+            Path results, boolean cancel) throws Exception {
         String name = cancel ? "cancel" : "select";
         Path caseDirectory = Files.createDirectory(results.resolve(name));
         Path originalDirectory = Files.createDirectory(caseDirectory.resolve("readonly"));
@@ -116,7 +116,7 @@ public final class GuiOutputFallbackSmoke {
             script.setSourceFile(new ResourceFile(module.resolve("ghidra_scripts/GhidraDwarfForge.java")
                 .toFile()));
             script.setScriptArgs(new String[] {
-                "--libdwarf=" + consumer, "--libdwarfp=" + producer, "--input=" + input
+                "--export", "--input=" + input
             });
             script.setReusePreviousChoices(false);
             StringWriter output = new StringWriter();

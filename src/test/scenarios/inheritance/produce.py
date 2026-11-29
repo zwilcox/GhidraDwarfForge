@@ -139,7 +139,7 @@ def main():
             model_path.write_text(json.dumps(model, indent=4) + '\n')
             produced = case / 'producer.dbg'
             result = run(label + '-produce', [java, '-cp', classpath, 'ghidradwarfforge.nativeapi.InheritanceProducerProbe',
-                os.environ['LIBDWARF'], os.environ['LIBDWARFP'], runtime, model_path, produced])
+                runtime, model_path, produced])
             assert 'inheritance-producer=PASS' in result
             vtables = []
             for name, (address, size, index) in inventory.items():
@@ -212,7 +212,7 @@ def main():
                     bad_artifact = control / 'forge-vtables.dbg'
                     tag = label + '-' + mutation
                     run(tag + '-produce', [java, '-cp', classpath, 'ghidradwarfforge.nativeapi.InheritanceProducerProbe',
-                        os.environ['LIBDWARF'], os.environ['LIBDWARFP'], control / 'runtime.elf', bad_model, bad_produced])
+                        control / 'runtime.elf', bad_model, bad_produced])
                     run(tag + '-package', [java, '-cp', classpath, 'ghidradwarfforge.elf.VtablePackagingProbe',
                         control / 'runtime.elf', bad_produced, table_path, bad_artifact])
                     assert 'No errors.' in run(tag + '-llvm', ['llvm-dwarfdump', '--verify', bad_artifact])

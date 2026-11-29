@@ -36,7 +36,7 @@ def fixture(role='exec', variant='valid', rebased=False, thunks=True):
             'recovered_diamond_right_adjustor'), ('fixed', 'virtual', 'fixed'), (46, 56, 68))]
     evidence = {'status': 'PASS_SAVED_INHERITANCE_MEASUREMENT', 'target': 'x86_64', 'role': role,
         'variant': variant, 'rebased': rebased, 'adjustmentThunksRequested': thunks,
-        'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'],
+        'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'],
         'debugger': 'GDB batch: dynamic types, inherited values, vtables and exit 0',
         'harnessSha256': {name: 'a' * 64 for name in admission.SOURCES}, 'protected': {'reference.elf': 'b' * 64},
         'projectBefore': {'Inheritance.rep/idata/file': 'c' * 64},

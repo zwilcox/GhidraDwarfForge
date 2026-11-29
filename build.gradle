@@ -64,7 +64,7 @@ tasks.withType(JavaExec).matching { it.name.endsWith("Smoke") || it.name in prob
 tasks.register("portableSmoke") {
     group = "verification"
     description = "Checks address, DWARF, type, and location behavior using in-memory fixtures"
-    dependsOn "addressNormalizerSmoke", "dwarfInfoRepairBoundarySmoke", "dwarfAddressRangesSmoke",
+    dependsOn "addressNormalizerSmoke", "dwarfCompilationUnitSmoke", "dwarfAddressRangesSmoke",
         "dwarfLineTableSmoke", "dwarfRangeListsSmoke", "dwarfLocationListsSmoke",
         "locationEmissionPlanSmoke", "typeGraphSmoke"
 }
@@ -72,57 +72,6 @@ tasks.named("check") { dependsOn "portableSmoke" }
 tasks.named("test") {
     // Behavioral tests are launched as JavaExec programs.
     failOnNoDiscoveredTests = false
-}
-
-tasks.register("nativeProducerSmoke", JavaExec) {
-    group = "verification"
-    description = "Runs the libdwarf producer ABI smoke test in an isolated JVM"
-    mainClass = "ghidradwarfforge.nativeapi.DwarfProducerSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-    if (project.hasProperty("nativeIterations")) {
-        systemProperty "ghidradwarfforge.nativeSmokeIterations",
-            project.property("nativeIterations")
-    }
-
-    doFirst {
-        if (!project.hasProperty("libdwarfPath") ||
-                !project.hasProperty("libdwarfpPath")) {
-            throw new GradleException(
-                "Set -PlibdwarfPath=<absolute path> and -PlibdwarfpPath=<absolute path>")
-        }
-        args project.property("libdwarfPath"), project.property("libdwarfpPath"),
-            project.findProperty("targetProfile") ?: "x86_64"
-        def sidecarProperties = ["sidecarInput", "sidecarOutput", "functionAddress"]
-        def configuredSidecarProperties = sidecarProperties.findAll {
-            project.hasProperty(it)
-        }
-        if (!configuredSidecarProperties.isEmpty() &&
-                configuredSidecarProperties.size() != sidecarProperties.size()) {
-            throw new GradleException(
-                "Set all of -PsidecarInput, -PsidecarOutput, and -PfunctionAddress")
-        }
-        if (configuredSidecarProperties.size() == sidecarProperties.size()) {
-            args sidecarProperties.collect { project.property(it) }
-        }
-    }
-}
-
-tasks.register("callSiteProducerSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises call-site producer bindings and block ownership in an isolated JVM"
-    mainClass = "ghidradwarfforge.nativeapi.CallSiteProducerSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-    if (System.env.TMPDIR) {
-        systemProperty "jna.tmpdir", System.env.TMPDIR
-    }
-    doFirst {
-        if (!project.hasProperty("libdwarfPath") || !project.hasProperty("libdwarfpPath") ||
-                !project.hasProperty("callSiteOutput")) {
-            throw new GradleException("Set libdwarfPath, libdwarfpPath and an empty callSiteOutput")
-        }
-        args project.property("libdwarfPath"), project.property("libdwarfpPath"),
-            project.findProperty("targetProfile") ?: "x86_64", project.property("callSiteOutput")
-    }
 }
 
 tasks.register("prepareCallSiteSerializationHarness") {
@@ -327,9 +276,9 @@ tasks.register("callSiteEvidenceProbe", JavaExec) {
         args ghidraInstallDir, project.property("callSiteProject"), project.property("callSiteInput"),
             project.property("callSiteReport"), project.findProperty("callSiteRebase") ?: "0"
         if (project.hasProperty("callSiteBindings")) args "curated-bind"
-        if (project.hasProperty("callSiteConsumer")) {
-            if (!project.hasProperty("callSiteBindings")) throw new GradleException("callSiteConsumer requires callSiteBindings")
-            args project.property("callSiteConsumer"), project.property("callSiteProducer")
+        if (project.findProperty("callSiteExport") == "true") {
+            if (!project.hasProperty("callSiteBindings")) throw new GradleException("callSiteExport requires callSiteBindings")
+            args "--export"
         }
     }
     jvmArgs "--enable-native-access=ALL-UNNAMED"
@@ -418,26 +367,6 @@ tasks.register("unwindAbiProfileSmoke", JavaExec) {
     systemProperty "application.cachedir", file("build/tmp/unwind-profiles/cache").absolutePath
 }
 
-tasks.register("packagedNativeProducerSmoke", JavaExec) {
-    group = "verification"
-    description = "Resolves and runs the packaged libdwarf pair in an isolated JVM"
-    mainClass = "ghidradwarfforge.nativeapi.PackagedNativeProducerSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-    if (project.hasProperty("nativeIterations")) {
-        systemProperty "ghidradwarfforge.nativeSmokeIterations",
-            project.property("nativeIterations")
-    }
-
-    doFirst {
-        def required = ["packagedModuleRoot", "packagedPlatform", "targetProfile"]
-        def missing = required.findAll { !project.hasProperty(it) }
-        if (!missing.isEmpty()) {
-            throw new GradleException("Missing Gradle properties: " + missing.join(", "))
-        }
-        args required.collect { project.property(it) }
-    }
-}
-
 tasks.register("sectionlessSidecarSmoke", JavaExec) {
     group = "verification"
     description = "Builds matched sidecars from ELF files with no section headers"
@@ -520,9 +449,8 @@ tasks.register("validatorSupervisorSmoke", JavaExec) {
 
 tasks.register("strictDwarfReportSmoke", JavaExec) {
     group = "verification"
-    description = "Rejects incomplete/error-bearing pinned checker reports using real retained output"
+    description = "Checks the independent reader completion counters and inherited frame diagnostics"
     mainClass = "ghidradwarfforge.output.StrictDwarfReportSmoke"
-    args file("src/test/fixtures/dwarfdump").absolutePath
 }
 
 tasks.register("attachmentReceiptStoreSmoke", JavaExec) {
@@ -626,6 +554,18 @@ tasks.register("elfCopyCancellationSmoke", JavaExec) {
     maxHeapSize = "64m"
 }
 
+tasks.register("dwarfCompilationUnitSmoke", JavaExec) {
+    group = "verification"
+    description = "Checks CU layout, reference resolution, isolated lifetimes and cancellation"
+    mainClass = "ghidradwarfforge.dwarf.DwarfCompilationUnitSmoke"
+    doFirst {
+        if (project.hasProperty("targetProfile")) {
+            args project.property("targetProfile")
+            if (project.hasProperty("callSiteOutput")) args project.property("callSiteOutput")
+        }
+    }
+}
+
 tasks.register("minimalDwarfSidecarSmoke", JavaExec) {
     group = "verification"
     description = "Runs the production symbol-only sidecar exporter in an isolated JVM"
@@ -633,7 +573,7 @@ tasks.register("minimalDwarfSidecarSmoke", JavaExec) {
     jvmArgs "--enable-native-access=ALL-UNNAMED"
 
     doFirst {
-        def required = ["libdwarfPath", "libdwarfpPath", "sidecarInput",
+        def required = ["sidecarInput",
             "sidecarOutput", "functionName", "functionAddress"]
         def missing = required.findAll { !project.hasProperty(it) }
         if (!missing.isEmpty()) {
@@ -667,10 +607,10 @@ tasks.register("functionEntrySmoke", JavaExec) {
     mainClass = "ghidradwarfforge.nativeapi.FunctionEntrySmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
     doFirst {
-        def properties = ["libdwarfPath", "libdwarfpPath", "sidecarInput", "sidecarOutput"]
+        def properties = ["sidecarInput", "sidecarOutput"]
         def configured = properties.findAll { project.hasProperty(it) }
         if (!configured.isEmpty() && configured.size() != properties.size()) {
-            throw new GradleException("Set all native smoke properties: " + properties)
+            throw new GradleException("Set both sidecar properties: " + properties)
         }
         if (!configured.isEmpty()) {
             args properties.collect { project.property(it) }
@@ -754,18 +694,6 @@ tasks.register("defaultTypeIdentitySmoke", JavaExec) {
     group = "verification"
     description = "Checks stable generic undefined identity and persistent type ID controls."
     mainClass = "ghidradwarfforge.DefaultTypeIdentitySmoke"
-}
-
-tasks.register("dwarfInfoRepairSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks DWARF32 section-offset and CU-reference width repair"
-    mainClass = "ghidradwarfforge.dwarf.Dwarf32InfoRepairSmoke"
-}
-
-tasks.register("dwarfInfoRepairBoundarySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks byte-order, truncation and overflow boundaries in DWARF32 repair"
-    mainClass = "ghidradwarfforge.dwarf.Dwarf32InfoRepairBoundarySmoke"
 }
 
 tasks.register("sourceRelocationBoundarySmoke", JavaExec) {
@@ -939,7 +867,7 @@ tasks.register("emissionEvidenceSmoke", JavaExec) {
     mainClass = "ghidradwarfforge.coverage.EmissionEvidenceSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
     doFirst {
-        setArgs(["libdwarfPath", "libdwarfpPath", "sidecarInput", "sidecarOutput", "fixtureSymbols"].collect {
+        setArgs(["sidecarInput", "sidecarOutput", "fixtureSymbols"].collect {
             project.property(it)
         })
         if (project.findProperty("emissionAnnotations") == "true") {
@@ -1482,11 +1410,11 @@ tasks.register("truncatedSpaceStoreSmoke", JavaExec) {
 
 tasks.register("floatingRegisterSliceSmoke", JavaExec) {
     group = "verification"
-    description = "Emits a scalar upper-register bit piece through the isolated native producer"
+    description = "Emits a scalar upper-register bit piece through the isolated Java producer"
     mainClass = "ghidradwarfforge.nativeapi.FloatingRegisterSliceSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
     doFirst {
-        def required = ["libdwarfPath", "libdwarfpPath", "sidecarInput", "sidecarOutput"]
+        def required = ["sidecarInput", "sidecarOutput"]
         def missing = required.findAll { !project.hasProperty(it) }
         if (!missing.isEmpty()) {
             throw new GradleException("Missing Gradle properties: " + missing.join(", "))
@@ -1497,11 +1425,11 @@ tasks.register("floatingRegisterSliceSmoke", JavaExec) {
 
 tasks.register("indirectStorageSmoke", JavaExec) {
     group = "verification"
-    description = "Checks indirect pointer expressions in an isolated native producer process"
+    description = "Checks indirect pointer expressions in an isolated Java producer process"
     mainClass = "ghidradwarfforge.nativeapi.IndirectStorageSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
     doFirst {
-        def required = ["libdwarfPath", "libdwarfpPath", "sidecarInput", "sidecarOutput"]
+        def required = ["sidecarInput", "sidecarOutput"]
         def missing = required.findAll { !project.hasProperty(it) }
         if (!missing.isEmpty()) {
             throw new GradleException("Missing Gradle properties: " + missing.join(", "))
@@ -1741,11 +1669,11 @@ tasks.register("lexicalScopeEvidenceSmoke", JavaExec) {
 
 tasks.register("lexicalScopeSmoke", JavaExec) {
     group = "verification"
-    description = "Checks lexical range serialization in an isolated native producer"
+    description = "Checks lexical range serialization in an isolated Java producer"
     mainClass = "ghidradwarfforge.nativeapi.LexicalScopeSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
     doFirst {
-        setArgs(["libdwarfPath", "libdwarfpPath", "sidecarInput", "sidecarOutput", "functionAddress", "functionSize"].collect {
+        setArgs(["sidecarInput", "sidecarOutput", "functionAddress", "functionSize"].collect {
             project.property(it)
         })
     }
@@ -1764,7 +1692,7 @@ tasks.register("objectParameterSmoke", JavaExec) {
     jvmArgs "--enable-native-access=ALL-UNNAMED"
     doFirst {
         if (project.hasProperty("sidecarInput")) {
-            setArgs(["libdwarfPath", "libdwarfpPath", "sidecarInput", "sidecarOutput", "functionAddress", "functionSize"].collect {
+            setArgs(["sidecarInput", "sidecarOutput", "functionAddress", "functionSize"].collect {
                 project.property(it)
             })
         }
@@ -1850,7 +1778,7 @@ tasks.register("classScopeSmoke", JavaExec) {
     jvmArgs "--enable-native-access=ALL-UNNAMED"
     doFirst {
         if (project.hasProperty("sidecarInput")) {
-            setArgs(["libdwarfPath", "libdwarfpPath", "sidecarInput", "sidecarOutput", "functionAddress", "functionSize"].collect {
+            setArgs(["sidecarInput", "sidecarOutput", "functionAddress", "functionSize"].collect {
                 project.property(it)
             })
         }
@@ -1994,15 +1922,10 @@ tasks.register("firmwareInputsSmoke", JavaExec) {
 
 tasks.register("firmwareExportSmoke", JavaExec) {
     group = "verification"
-    description = "Produces synthetic firmware DWARF in an isolated native process"
+    description = "Produces and checks synthetic firmware DWARF using the production exporter"
     mainClass = "ghidradwarfforge.firmware.FirmwareExportSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-    if (System.env.TMPDIR) {
-        systemProperty "jna.tmpdir", System.env.TMPDIR
-    }
     doFirst {
-        args project.property("libdwarfPath"), project.property("libdwarfpPath"),
-            project.property("firmwareOutput")
+        args project.property("firmwareOutput")
     }
 }
 

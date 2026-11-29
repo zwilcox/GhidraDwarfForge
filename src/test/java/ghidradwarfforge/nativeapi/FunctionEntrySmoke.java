@@ -11,6 +11,7 @@ import java.util.List;
 import ghidradwarfforge.dwarf.Dwarf5LineTable;
 import ghidradwarfforge.dwarf.Dwarf5RangeLists;
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.elf.FixtureTextRange;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 import ghidradwarfforge.source.SyntheticSourceFile.SourceLine;
@@ -49,23 +50,21 @@ public final class FunctionEntrySmoke {
         reject(0x1010); // A hole between real ranges is not an entry.
         reject(0x1028); // Nor is the exclusive range end.
         reject(0xfff);
-        if (arguments.length == 4) {
-            Path input = Path.of(arguments[2]);
-            Path output = Path.of(arguments[3]);
+        if (arguments.length == 2) {
+            Path input = Path.of(arguments[0]);
+            Path output = Path.of(arguments[1]);
             Files.createDirectories(output.toAbsolutePath().getParent());
             ElfImage elf = ElfImage.read(input);
-            // Synthetic addresses exercise the producer and all relocation
-            // widths. Executable code is independently checked by headless/GDB.
-            long base = Math.addExact(elf.preferredImageBase(), 0x1000);
-            var result = new MinimalDwarfSidecarExporter().export(input, output,
-                Path.of(arguments[0]), Path.of(arguments[1]), functions(base));
+            // The last synthetic function spans [base + 0x80, base + 0x88).
+            long base = FixtureTextRange.start(elf, 0x88);
+            var result = new MinimalDwarfSidecarExporter().export(input, output, functions(base));
             System.out.printf("entry-producer=PASS target=%s split-entry=0x%x " +
                 "middle-entry=0x%x middle-low=0x%x%n", result.target().name(),
                 base + 0x22, base + 0x44, base + 0x40);
         }
         else if (arguments.length != 0) {
             throw new IllegalArgumentException(
-                "usage: FunctionEntrySmoke [<libdwarf> <libdwarfp> <input> <output>]");
+                "usage: FunctionEntrySmoke [<input> <output>]");
         }
         System.out.println("function-entry-smoke=PASS");
     }

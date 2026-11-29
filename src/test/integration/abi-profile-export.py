@@ -127,7 +127,7 @@ def main():
         run(variant, [installation / 'support/analyzeHeadless', project, 'FloatingCall', '-process', binary.name,
             '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts',
             '-postScript', 'PrepareAbiProfile.java', 'observe', 'double', case / (variant + '.json'), *convention_args,
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)], timeout=240)
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)], timeout=240)
         text = (case / (variant + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in text and 'abi-profile-preparation=PASS' in text
         observed = json.loads((case / (variant + '.json')).read_text())

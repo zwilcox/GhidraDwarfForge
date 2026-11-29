@@ -23,6 +23,13 @@ Download the installable extension from a successful
 The run's `ghidra-dwarf-forge-extension` artifact contains the extension ZIP
 for Linux x86-64 and Windows x86-64. Its filename identifies the Ghidra version it supports.
 
+For optional debug-link attachment, download the same run’s
+`forge-dwarf-check-linux` or `forge-dwarf-check-windows` artifact. Extract it
+and select `bin/forge-dwarf-check` (or `bin/forge-dwarf-check.exe`) when the
+attachment dialog requests the strict checker. On Linux, grant the extracted
+binary execute permission with `chmod +x bin/forge-dwarf-check`. The dialog
+also requests GNU `readelf` and LLVM `llvm-dwarfdump`.
+
 The installable extension now exports deterministic synthetic C and DWARF 5
 functions, source rows, canonical recursive types, signatures, globals,
 namespaces, discontiguous ranges, and evidence-backed variable locations.
@@ -56,11 +63,10 @@ Address ranges may cross bit 63. If a function body includes the byte at
 and reports `UNSUPPORTED_RANGE` because the DWARF line table needs a
 representable end address.
 
-Export remains an explicit operation. Installable CI bundles include verified
-Linux x86-64 and Windows x86-64 native libraries; the packaged headless
-wrappers select them automatically. The Windows-hosted ELF lane passes native,
-publication/file-lock, real-export, and structural validation tests; ELF/GDB
-execution remains in Linux native/QEMU lanes. PE/PDB is out of scope. Curated
+The extension generates DWARF in Java. Its installable bundle includes Linux
+x86-64 and Windows x86-64 helpers for supervising external validators. Windows
+CI exercises ELF export, file publication, locking and structural validation.
+Linux CI runs debugger tests on native targets and under QEMU. Curated
 external prototypes emit as addressless declarations. Uncurated thunks remain
 omitted. Original ELF spellings and validated supplemental analyst aliases
 preserve lookup beside curated DWARF names. See the development
@@ -165,7 +171,7 @@ unpack the downloaded archive. Inside is `GhidraDwarfForge-<version>-ghidra-12.2
 With Ghidra closed, extract this inner ZIP into the `Ghidra/Extensions` directory
 of a fresh, matching Ghidra installation. On either host, the installed module
 contains `Ghidra/Extensions/GhidraDwarfForge/extension.properties`, the scripts,
-and both platforms' native libraries. Open an analyzed program in Ghidra's CodeBrowser,
+the Java exporter JAR and the validator supervisors for both platforms. Open an analyzed program in Ghidra's CodeBrowser,
 then run `ExportGhidraDwarfForge.java` from **Script Manager**.
 
 ## Headless entry point
@@ -209,8 +215,7 @@ support/ghidra-dwarf-forge-headless \
 
 The PowerShell equivalent is `support/ghidra-dwarf-forge-headless.ps1` with
 `-GhidraDirectory`, `-Import`, `-ProjectDirectory`, `-ProjectName`, `-Program`,
-`-Input`, `-Output`, and `-Log` parameters. `-Libdwarf` and `-Libdwarfp` are
-optional paired overrides for development builds.
+`-Input`, `-Output`, and `-Log` parameters.
 
 Saved-program export opens the project through a read-only handle from a
 disposable host project, preserving its database and index/journal backups.
@@ -267,8 +272,8 @@ the schema-versioned JSON report for semantic omissions. Exit `10` means
 report, and `64` means invalid wrapper arguments. Existing-project mode always
 uses `-readOnly -noanalysis` and never deletes or saves the project.
 
-Explicit log paths must not alias the input, any output artifact or companion, native
-libraries, or project data (including symlinks and hard links). In existing-
+Explicit log paths must not alias the input, any output artifact or companion, installed
+extension libraries or validator supervisors, or project data (including symlinks and hard links). In existing-
 project mode, `--log` additionally requires `--input` (`-Log` requires
 `-OriginalElf`/`-Input` in PowerShell), because the wrapper cannot discover the
 project's recorded original path safely before starting Ghidra. Omit the log
@@ -278,7 +283,7 @@ streams are rejected.
 
 In CodeBrowser, open the analyzed program and choose **Window → Script Manager**.
 Under **DWARF**, run **ExportGhidraDwarfForge.java** to export the current program
-using the verified packaged native libraries. Open **Window → Console** for
+with the packaged Java writer. Open **Window → Console** for
 the output paths, coverage diagnostics, hashes, and final JSON report. If the
 original directory is unwritable, choose a writable directory when prompted;
 Cancel leaves no output pair. The current development build's Linux and Windows
@@ -304,15 +309,13 @@ keeps its single-file behavior. This feature's broader host/target acceptance is
 still in progress; see the multi-file validation record linked above.
 
 The underlying `GhidraDwarfForge.java` script remains available from Script
-Manager for native-free metadata preflight, or directly through
+Manager for metadata preflight, or directly through
 `analyzeHeadless` for argument-driven export. Script Manager's ordinary Run
 action supplies no script arguments, so use the separate **Export** launcher
 for GUI export. The underlying script's opt-in export accepts:
 
 ```text
---libdwarf=/absolute/path/libdwarf.so.2.3.2
---libdwarfp=/absolute/path/libdwarfp.so.2.3.2
---packaged-natives
+--export
 --input=/optional/path/to/original-when-Ghidra-path-is-stale
 --output=/optional/path/to/binary.dbg
 --compress-debug-sections=none|zlib
@@ -320,9 +323,7 @@ for GUI export. The underlying script's opt-in export accepts:
 --source-lines=<positive-integer>
 ```
 
-Choose either `--packaged-natives` or the two explicit native paths. The
-installed wrappers pass `--packaged-natives` by default and verify the bundled
-file set and SHA-256 manifest before the exporter loads it.
+The installed wrappers select the Java exporter automatically.
 
 With no `--output`, the exporter writes `<original>.dbg` and
 `<original>.dbg.c` beside the original ELF. Headless mode fails with a clear
@@ -389,8 +390,9 @@ validator results, and scope boundaries.
 GhidraDwarfForge is licensed under the [MIT License](LICENSE). Bundled and
 host-provided dependencies retain their respective upstream licenses. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the dependency inventory
-and [third_party/CORRESPONDING_SOURCE.md](third_party/CORRESPONDING_SOURCE.md)
-for the source supplied with native-inclusive releases.
+and [native/supervisor](native/supervisor/) for the platform helper sources included
+in the extension ZIP. The separate strict-checker download includes its source,
+dependency license notices, and build metadata.
 
 The accepted bounded [i386 shared-library
 follow-up](docs/I386-SHARED-PROFILE.md) adds ordinary/rebased library exports from non-PIE and

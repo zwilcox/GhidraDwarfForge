@@ -3,7 +3,7 @@ set -euo pipefail
 ghidra=$(realpath "${1:?Ghidra installation required}")
 shift
 native=("$@")
-if (( ${#native[@]} == 0 )); then native=(--packaged-natives); fi
+if (( ${#native[@]} == 0 )); then native=(--export); fi
 root=$(realpath "$(dirname "$0")/../../..")
 work=$(mktemp -d "${TMPDIR:-/tmp}/forge-partial-stack.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT

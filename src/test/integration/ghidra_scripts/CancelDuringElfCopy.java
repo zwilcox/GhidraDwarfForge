@@ -34,7 +34,7 @@ public class CancelDuringElfCopy extends GhidraScript {
         try {
             monitor = copyMonitor;
             // runScript passes this monitor to the real installed entry point.
-            var options = new java.util.ArrayList<>(java.util.List.of("--packaged-natives",
+            var options = new java.util.ArrayList<>(java.util.List.of("--export",
                 "--input", input.toString(), "--output", artifact.toString()));
             if (loader) {
                 options.add("--gdb-loader");

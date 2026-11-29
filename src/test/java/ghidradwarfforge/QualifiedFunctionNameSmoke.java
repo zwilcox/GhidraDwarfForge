@@ -140,17 +140,14 @@ public final class QualifiedFunctionNameSmoke {
         var directory = Files.createTempDirectory("forge-qualified-collision-");
         var output = directory.resolve("preserved.dbg");
         var original = directory.resolve("invalid-original");
-        var consumer = directory.resolve("invalid-consumer");
-        var producer = directory.resolve("invalid-producer");
-        var files = List.of(output, original, consumer, producer);
+        var files = List.of(output, original);
         byte[] sentinel = new byte[] { 7, 3, 9, 1 };
         for (var file : files) {
             Files.write(file, sentinel);
         }
         try {
-            // Regular files satisfy the existing file preflight. Invalid bytes
-            // prove collision rejection precedes ELF parsing or native loading.
-            reject(() -> new MinimalDwarfSidecarExporter().export(original, output, consumer, producer,
+            // Invalid ELF bytes prove that the exporter rejects the name collision before parsing.
+            reject(() -> new MinimalDwarfSidecarExporter().export(original, output,
                 List.of(first, second)), "ambiguous qualified function display name");
             for (var file : files) {
                 require(Arrays.equals(Files.readAllBytes(file), sentinel),

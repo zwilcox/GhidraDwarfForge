@@ -115,7 +115,7 @@ def main():
         run(variant, [ghidra / 'support/analyzeHeadless', project, 'I386', '-process', binary.name,
             '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts',
             '-postScript', 'PrepareI386Profile.java', 'observe', case, case / (variant + '.json'),
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(case / 'profile.dbg')], timeout=240)
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(case / 'profile.dbg')], timeout=240)
         assert 'GhidraDwarfForge symbol export PASS' in (case / (variant + '.log')).read_text()
         current = [support.digest(case / name) for name in ('profile.dbg', 'profile.dbg.c')]
         if hashes is not None:

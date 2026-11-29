@@ -56,12 +56,12 @@ public final class ExportReportClaimsSmoke {
                 TrackingInput input = new TrackingInput(bytes(text), chunk);
                 ExportReportClaims claims = read(input, LIMITS);
                 require(input.closed == 1 && input.eof, "completed read must close at EOF");
-                require(claims.schemaVersion() == 1 && claims.status().name().equals(document.get("status").getAsString()),
+                require(claims.schemaVersion() == 3 && claims.status().name().equals(document.get("status").getAsString()),
                     "writer status/schema changed");
                 require(claims.counts().functionsExported() == 99 && claims.counts().functionsDecompiled() == 1,
                     "reader invented a relationship between independent counts");
                 require(claims.validationStatus() == ExportReport.ValidationStatus.NOT_RUN &&
-                    claims.libdwarfVersion().equals("reported version"), "reported status/version changed");
+                    claims.producer().equals("reported version"), "reported status/version changed");
                 require(claims.artifacts().inputSha256().equals("A".repeat(64)) &&
                     claims.artifacts().inputPath().equals(document.getAsJsonObject("artifacts").get("inputPath").getAsString()),
                     "hash or path spelling changed");
@@ -77,7 +77,7 @@ public final class ExportReportClaimsSmoke {
             JsonObject terminal = json(ExportReportClaimsFixtures.terminal(status));
             var failure = expect(ExportReportClaims.TerminalReportException.class, () -> parse(terminal.toString()));
             require(failure.status() == status, "terminal status lost");
-            for (String name : List.of("target", "artifacts", "counts", "native")) {
+            for (String name : List.of("target", "artifacts", "counts", "producer")) {
                 JsonObject bad = terminal.deepCopy();
                 bad.add(name, success.get(name));
                 reject(bad.toString());
@@ -125,7 +125,7 @@ public final class ExportReportClaimsSmoke {
 
     private static void objectFields(JsonObject partial) throws Exception {
         for (List<String> path : List.of(List.<String>of(), List.of("target"), List.of("artifacts"),
-                List.of("counts"), List.of("validation"), List.of("native"), List.of("failedFunctions", "0"),
+                List.of("counts"), List.of("validation"), List.of("failedFunctions", "0"),
                 List.of("skippedFunctions", "0"), List.of("omittedLocations", "0"),
                 List.of("unsupportedConstructs", "0"))) {
             checkObject(partial, path);
@@ -266,16 +266,18 @@ public final class ExportReportClaimsSmoke {
     private static void completedClaims(ExportReportClaims valid) throws Exception {
         for (var status : List.of(ExportReport.Status.FATAL, ExportReport.Status.CANCELLED)) {
             expect(IllegalArgumentException.class, () -> new ExportReportClaims(valid.schemaVersion(), status,
-                valid.target(), valid.artifacts(), valid.counts(), valid.validationStatus(), valid.libdwarfVersion()));
+                valid.target(), valid.artifacts(), valid.counts(), valid.validationStatus(), valid.producer()));
         }
-        expect(IllegalArgumentException.class, () -> new ExportReportClaims(3, valid.status(),
-            valid.target(), valid.artifacts(), valid.counts(), valid.validationStatus(), valid.libdwarfVersion()));
+        for (int unsupported : List.of(0, 5)) {
+            expect(IllegalArgumentException.class, () -> new ExportReportClaims(unsupported, valid.status(),
+                valid.target(), valid.artifacts(), valid.counts(), valid.validationStatus(), valid.producer()));
+        }
         for (String version : new String[] {null, " "}) {
             expect(IllegalArgumentException.class, () -> new ExportReportClaims(valid.schemaVersion(), valid.status(),
                 valid.target(), valid.artifacts(), valid.counts(), valid.validationStatus(), version));
         }
         var current = new ExportReportClaims(2, valid.status(), valid.target(), valid.artifacts(),
-            valid.counts(), valid.validationStatus(), valid.libdwarfVersion());
+            valid.counts(), valid.validationStatus(), valid.producer());
         expect(IllegalArgumentException.class, () -> new ExportReportClaims.WithCoverage(current, null));
     }
 

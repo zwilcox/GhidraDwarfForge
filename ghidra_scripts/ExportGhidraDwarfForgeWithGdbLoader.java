@@ -11,6 +11,6 @@ public class ExportGhidraDwarfForgeWithGdbLoader extends GhidraScript {
             throw new IllegalStateException(
                 "Run this script from Script Manager; use --gdb-loader with the headless wrapper");
         }
-        runScript("GhidraDwarfForge.java", new String[] { "--packaged-natives", "--gdb-loader" });
+        runScript("GhidraDwarfForge.java", new String[] { "--export", "--gdb-loader" });
     }
 }

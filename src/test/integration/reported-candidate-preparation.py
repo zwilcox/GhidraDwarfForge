@@ -497,16 +497,10 @@ def controls(group, name, work, jar, gson, classes):
     check("historical-before-missing", historical, missing,
           ("ghidradwarfforge.output.ExportReportClaims$UnsupportedReportShapeException", "-", "NOT_CREATED"))
     for status in ("CANCELLED", "FATAL"):
-        terminal = copy.deepcopy(original_report)
-        terminal.update(status=status, target=None, artifacts=None, counts=None,
-            native={"libdwarfVersion": None}, failure={"type": "fixture", "message": "fixture"})
-        if terminal["schemaVersion"] == 2:
-            terminal["coverage"] = None
-        for key in ("sections", *INVENTORIES):
-            terminal[key] = []
+        terminal = reader.terminal_report(original_report, status)
         check(status.lower() + "-before-missing", terminal, missing,
               ("ghidradwarfforge.output.ExportReportClaims$TerminalReportException", status, "NOT_CREATED"))
-        if terminal["schemaVersion"] == 2:
+        if terminal["schemaVersion"] in (2, 4):
             malformed = copy.deepcopy(terminal)
             malformed["coverage"] = copy.deepcopy(original_report["coverage"])
             check(status.lower() + "-with-completed-coverage", malformed, missing,

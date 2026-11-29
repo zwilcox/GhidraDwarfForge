@@ -24,7 +24,7 @@ def oracle(record, evidence):
             or evidence.get('aliases') is not aliases
             or evidence.get('productionJarSha256') != record.get('productionJarSha256')
             or not sha(evidence.get('productionJarSha256')) or not sha(evidence.get('oracleLogSha256'))
-            or evidence.get('validators') != ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer']
+            or evidence.get('validators') != ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check']
             or not isinstance(protected, dict) or len(protected) < 18
             or not all(sha(value) for value in protected.values())
             or not isinstance(cases, list) or len(cases) != 6

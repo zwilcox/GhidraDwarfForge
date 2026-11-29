@@ -102,7 +102,7 @@ public final class BuildIdHelper {
                             var files = invocation.files();
                             var tools = invocation.tools();
                             var validator = new AttachmentValidator(tools.get("helper"), tools.get("readelf"), tools.get("llvm"),
-                                tools.get("strict"), tools.get("configuration"));
+                                tools.get("strict"));
                             var request = new BuildIdInstallation.Request(invocation.root(), files.get("original"),
                                 files.get("sidecar"), files.get("source"), files.get("report"),
                                 invocation.action().equals("install") ? BuildIdInstallation.Mode.INSTALL : BuildIdInstallation.Mode.UPDATE);
@@ -209,7 +209,7 @@ public final class BuildIdHelper {
             var selectedFiles = object(json, "files");
             var selectedTools = object(json, "tools");
             keys(selectedFiles, "original", "sidecar", "source", "report");
-            keys(selectedTools, "helper", "readelf", "llvm", "strict", "configuration");
+            keys(selectedTools, "helper", "readelf", "llvm", "strict");
             files = selectedPaths(selectedFiles, false, selections);
             tools = selectedPaths(selectedTools, true, selections);
         }

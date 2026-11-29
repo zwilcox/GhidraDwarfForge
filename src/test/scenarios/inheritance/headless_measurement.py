@@ -35,7 +35,7 @@ def finish(measured, case, result, source_hashes, details):
         raise ValueError('saved inheritance harness changed during measurement')
     evidence = {**result, **details, 'status': 'PASS_SAVED_INHERITANCE_MEASUREMENT',
         'harnessSha256': source_hashes,
-        'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'],
+        'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'],
         'debugger': 'GDB batch: dynamic types, inherited values, vtables and exit 0'}
     path = case / 'coverage-oracle.json'
     path.write_text(json.dumps(evidence, indent=4) + '\n')

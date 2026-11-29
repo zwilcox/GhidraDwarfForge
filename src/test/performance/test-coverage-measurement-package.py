@@ -74,13 +74,19 @@ class PackageControls(unittest.TestCase):
                 module.mkdir(parents=True)
                 properties = b'version=12.2\n'
                 (module / 'extension.properties').write_bytes(properties)
-                manifest = (package.digest(properties) + '  extension.properties\n').encode()
+                jar = module / 'lib/GhidraDwarfForge.jar'
+                jar.parent.mkdir()
+                with zipfile.ZipFile(jar, 'w') as writer:
+                    writer.writestr('ghidradwarfforge/dwarf/DwarfCompilationUnit.class', b'test writer')
+                manifest = (package.digest(properties) + '  extension.properties\n'
+                    + package.digest(jar.read_bytes()) + '  lib/GhidraDwarfForge.jar\n').encode()
                 (module / 'RELEASE-SHA256SUMS').write_bytes(manifest)
                 directory = root / role
                 directory.mkdir()
                 release = directory / 'release.zip'
                 with zipfile.ZipFile(release, 'w') as archive:
                     archive.write(module / 'RELEASE-SHA256SUMS', 'GhidraDwarfForge/RELEASE-SHA256SUMS')
+                    archive.write(jar, 'GhidraDwarfForge/lib/GhidraDwarfForge.jar')
                     archive.write(module / 'extension.properties', 'GhidraDwarfForge/extension.properties')
                 download = root / (role + '.zip')
                 with zipfile.ZipFile(download, 'w') as archive:
@@ -96,6 +102,22 @@ class PackageControls(unittest.TestCase):
             (installations['baseline'] / 'Ghidra/Extensions/GhidraDwarfForge/extension.properties').write_text('version=12.0.3\n')
             with self.assertRaises(AssertionError):
                 package.installed_production(root, installations, expected)
+
+    def test_java_only_packages(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            module = Path(temporary)
+            (module / 'lib').mkdir()
+            jar = module / 'lib/GhidraDwarfForge.jar'
+            writer = 'ghidradwarfforge/dwarf/DwarfCompilationUnit.class'
+            for classes, files, error in (([writer], ['os/win_x86_64/libdwarfp-2.dll'], 'native DWARF library'),
+                    ([writer], ['os/linux_x86_64/libdwarf.so.2'], 'native DWARF library'),
+                    ([writer, 'ghidradwarfforge/nativeapi/LibDwarfConsumer.class'], [], 'native DWARF binding'),
+                    (['ghidradwarfforge/ExporterPreflight.class'], [], 'Java DWARF writer missing')):
+                with zipfile.ZipFile(jar, 'w') as archive:
+                    for name in classes:
+                        archive.writestr(name, b'fixture')
+                with self.subTest(error=error), self.assertRaisesRegex(AssertionError, error):
+                    package.require_java_producer(module, files)
 
     def test_manifest_changes(self):
         with tempfile.TemporaryDirectory() as temporary:

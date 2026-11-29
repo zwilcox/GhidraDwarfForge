@@ -239,7 +239,7 @@ public final class ExternalFunctionInventorySmoke {
     private static ExportReport report(ProgramDB program, Target target,
             ExtractionResult extracted, ProgramTypeModel model, List<String> diagnostics) {
         var language = program.getLanguage();
-        var description = new DwarfTarget(target.name(), "test-only", language.getLanguageDescription()
+        var description = new DwarfTarget(target.name(), language.getLanguageDescription()
             .getSize() / 8, !language.isBigEndian(), language.getProcessor().toString());
         var source = SyntheticSourceFile.build("external-inventory", target.language(), List.of(
             new FunctionText("ordinary", 0x400000, "int ordinary(void) { return 7; }\n", null)));

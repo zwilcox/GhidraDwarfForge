@@ -126,7 +126,7 @@ def oracle(record, evidence):
     require(hashes(evidence.get('harnessSha256')) and hashes(evidence.get('protected'))
         and hashes({'jar': evidence.get('jarSha256')})
         and evidence.get('jarSha256') == record.get('productionJarSha256')
-        and evidence.get('validators') == ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'],
+        and evidence.get('validators') == ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'],
         'stack-flow lacks source, preservation or validator evidence')
     pair = evidence.get('artifactSha256')
     require(isinstance(pair, list) and len(pair) == 2

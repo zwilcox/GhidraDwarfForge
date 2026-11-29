@@ -107,7 +107,7 @@ def main():
         run(phase, [ghidra / 'support/analyzeHeadless', project, 'I386', '-process', binary.name,
             '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts',
             '-postScript', 'PrepareI386ExtendedReturn.java', 'observe', case / 'labels.txt', case / (phase + '.json'),
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(case / 'profile.dbg')], timeout=240)
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(case / 'profile.dbg')], timeout=240)
         log = (case / (phase + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in log
         if args.target == 'i386':

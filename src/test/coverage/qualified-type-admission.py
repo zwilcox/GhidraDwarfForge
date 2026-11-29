@@ -70,14 +70,12 @@ def oracle(record, evidence):
             'optional model export behavior is incomplete')
     require(evidence.get('invalidSourceNames') == [None, '', ' ', 'nested/file.c', 'nested\\file.c']
         and evidence.get('typedRetryAfterUntypedAndFailures') is True, 'source admission and typed retry are incomplete')
-    harnesses, native, protected = [evidence.get(key) for key in ('harnessSha256', 'nativeSha256', 'protected')]
+    harnesses, protected = [evidence.get(key) for key in ('harnessSha256', 'protected')]
     require(isinstance(harnesses, dict) and set(harnesses) == SOURCES
         and all(hash_value(value) for value in harnesses.values()), 'qualified type harness inventory differs')
-    require(isinstance(native, dict) and set(native) == {'consumer', 'producer'}
-        and all(hash_value(value) for value in native.values()), 'qualified type native pair differs')
-    require(isinstance(protected, dict) and len(protected) == 10
+    require(isinstance(protected, dict) and len(protected) == 8
         and all(isinstance(path, str) and path and hash_value(value) for path, value in protected.items())
-        and {evidence['productionJarSha256'], *native.values(), *harnesses.values()}.issubset(protected.values()),
+        and {evidence['productionJarSha256'], *harnesses.values()}.issubset(protected.values()),
         'qualified type protected input inventory differs')
     return 'linux', 'x86_64'
 

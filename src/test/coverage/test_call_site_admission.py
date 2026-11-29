@@ -56,14 +56,13 @@ def fixture(role='exec'):
             for view in ('original', 'rebased') for scenario in range(8)]}
     export = {'status': 'PASS_PACKAGED_CALL_SITE_EXPORT', 'readOnlyProject': True, 'correctedDriverBody': True,
         'analystNamedThunks': ['cs_indirect', 'cs_forward'], 'inputSha256': 'c' * 64, 'jarSha256': 'a' * 64,
-        'scriptSha256': 'd' * 64, 'consumerSha256': 'e' * 64, 'producerSha256': 'f' * 64,
+        'scriptSha256': 'd' * 64, 'producer': 'GhidraDwarfForge Java DWARF 5',
         'sidecarSha256': '1' * 64, 'sourceSha256': '2' * 64, 'rebaseDelta': 0}
     evidence = {'status': 'PASS_PACKAGED_CALL_SITES', 'target': 'x86_64', 'role': role, 'failures': [],
         'probeReport': 'switch-plan', 'measurement': {'directAnalyzerSessions': 2, 'exportsPerSession': 2,
             'prerequisitesMeasured': False}, 'packageSha256': '3' * 64, 'inputSha256': 'c' * 64,
         'savedProgramSha256': saved, 'testedSources': {'fixture.py': '4' * 64},
-        'installedInventory': {'lib/GhidraDwarfForge.jar': 'a' * 64, 'ghidra_scripts/GhidraDwarfForge.java': 'd' * 64,
-            'os/linux_x86_64/libdwarf.so.2': 'e' * 64, 'os/linux_x86_64/libdwarfp.so.2': 'f' * 64},
+        'installedInventory': {'lib/GhidraDwarfForge.jar': 'a' * 64, 'ghidra_scripts/GhidraDwarfForge.java': 'd' * 64},
         'exports': [export, {**export, 'rebaseDelta': 0x400000}],
         'sessions': [{'view': row['variant'], 'scenario': row['scenario'], 'status': row['status'],
             'observation': copy.deepcopy(row['observation'])} for row in runtime['sessions']],
@@ -100,7 +99,7 @@ class CallSiteAdmission(unittest.TestCase):
     def test_export_provenance_and_rebase_rejected(self):
         for field, value in [('status', 'FAIL'), ('readOnlyProject', False), ('correctedDriverBody', False),
                 ('analystNamedThunks', []), ('inputSha256', '9' * 64), ('jarSha256', '9' * 64),
-                ('scriptSha256', '9' * 64), ('consumerSha256', '9' * 64), ('producerSha256', '9' * 64),
+                ('scriptSha256', '9' * 64), ('producer', 'different writer'),
                 ('sidecarSha256', None), ('sourceSha256', None), ('rebaseDelta', 0), ('rebaseDelta', float(0x400000))]:
             record, evidence = fixture()
             evidence['exports'][1][field] = value

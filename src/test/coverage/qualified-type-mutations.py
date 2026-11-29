@@ -13,8 +13,8 @@ import tempfile
 MUTANTS = (
     ('flexible-array-invents-byte-size', 'if (array.byteSize() > 0) {',
         'if (true) {', ('incomplete-types', 'array-size')),
-    ('flexible-array-invents-element', 'array.elementCount(), errorOut);',
-        'array.elementCount() + 1, errorOut);', ('incomplete-types', 'count')),
+    ('flexible-array-invents-element', 'array.elementCount());',
+        'array.elementCount() + 1);', ('incomplete-types', 'count')),
     ('incomplete-structure-invents-size', 'if (aggregate.byteSize() > 0) {',
         'if (true) {', ('incomplete-types', 'incomplete-size')),
     ('atomic-as-const', 'case ATOMIC -> DW_TAG_ATOMIC_TYPE;',
@@ -23,11 +23,11 @@ MUTANTS = (
         'case UTF -> DW_ATE_UNSIGNED;', ('forge_utf16', 'base encoding')),
     ('signed-char-as-unsigned', 'case SIGNED_CHAR -> DW_ATE_SIGNED_CHAR;',
         'case SIGNED_CHAR -> DW_ATE_UNSIGNED_CHAR;', ('forge_schar', 'base encoding')),
-    ('untyped-high-pc-off-by-one', 'DW_AT_HIGH_PC, function.size(),',
-        'DW_AT_HIGH_PC, function.size() + 1,', ('untyped', 'high-pc')),
+    ('untyped-high-pc-off-by-one', 'DW_AT_HIGH_PC, function.size());',
+        'DW_AT_HIGH_PC, function.size() + 1);', ('untyped', 'high-pc')),
     ('untyped-invents-prototype',
         'if (sourceFailed) sourceFailedFunctions.add(function.address());',
-        'if (signature == null) addFlag(producer, consumer, debug, die, DW_AT_PROTOTYPED, true, errorOut);\n'
+        'if (signature == null) die.flag(DW_AT_PROTOTYPED, true);\n'
         '                if (sourceFailed) sourceFailedFunctions.add(function.address());',
         ('invented signature/storage', 'DW_AT_prototyped')),
 )
@@ -54,7 +54,7 @@ def main():
     command[0] = str(args.java_home.resolve() / 'bin/java')
     cp_index = command.index('-cp') + 1
     main_index = command.index('ghidradwarfforge.nativeapi.QualifiedTypeProducerProbe')
-    assert len(command) == main_index + 6
+    assert len(command) == main_index + 4
     classpath = command[cp_index]
     source = repo / 'src/main/java/ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java'
     original = source.read_text()
@@ -78,7 +78,7 @@ def main():
             assert compiled.returncode == 0, 'compilation failure is not mutation detection'
             selected = list(command)
             selected[cp_index] = str(root) + os.pathsep + classpath
-            selected[main_index + 4] = str(root / 'input.dbg')
+            selected[main_index + 2] = str(root / 'input.dbg')
             exported = subprocess.run(selected, capture_output=True, text=True, timeout=60)
             (output / (label + '-producer.log')).write_text(exported.stdout + exported.stderr)
             assert exported.returncode == 0 and 'qualified-type-producer=PASS' in exported.stdout, \

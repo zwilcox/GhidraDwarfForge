@@ -21,8 +21,8 @@ import ghidradwarfforge.types.TypeGraph.OpaqueType;
 
 /** Deterministic, dependency-free JSON summary for one export attempt. */
 public final class ExportReport {
-    public static final int SCHEMA_VERSION = 1;
-    public static final int COVERAGE_SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
+    public static final int COVERAGE_SCHEMA_VERSION = 4;
 
     public enum Status {
         SUCCESS, PARTIAL, CANCELLED, FATAL
@@ -126,7 +126,7 @@ public final class ExportReport {
     private final List<UnsupportedConstruct> unsupportedConstructs;
     private final List<String> diagnostics;
     private final ValidationStatus validationStatus;
-    private final String libdwarfVersion;
+    private final String producer;
     private final Failure failure;
 
     private ExportReport(Status status, TargetInfo target, Artifacts artifacts, Counts counts,
@@ -134,7 +134,7 @@ public final class ExportReport {
             List<SkippedFunctionInfo> skippedFunctions,
             List<OmittedLocation> omittedLocations,
             List<UnsupportedConstruct> unsupportedConstructs, List<String> diagnostics,
-            ValidationStatus validationStatus, String libdwarfVersion, Failure failure) {
+            ValidationStatus validationStatus, String producer, Failure failure) {
         this.status = status;
         this.target = target;
         this.artifacts = artifacts;
@@ -146,11 +146,11 @@ public final class ExportReport {
         this.unsupportedConstructs = List.copyOf(unsupportedConstructs);
         this.diagnostics = List.copyOf(diagnostics);
         this.validationStatus = validationStatus;
-        this.libdwarfVersion = libdwarfVersion;
+        this.producer = producer;
         this.failure = failure;
     }
 
-    public static ExportReport completed(DwarfTarget target, String libdwarfVersion,
+    public static ExportReport completed(DwarfTarget target, String producer,
             Path input, String inputSha256, Path output, String outputSha256,
             Path sourcePath, String sourceSha256, int functionCount,
             List<String> sectionNames, SyntheticSourceFile source,
@@ -223,7 +223,7 @@ public final class ExportReport {
                 normalize(sourcePath), sourceSha256), reportCounts,
             sectionNames.stream().distinct().sorted().toList(), failures, skippedFunctions,
             omitted, unsupported, diagnostics, ValidationStatus.NOT_RUN,
-            requireText(libdwarfVersion, "libdwarf version"), null);
+            requireText(producer, "DWARF producer"), null);
     }
 
     public static ExportReport terminal(Status status, Throwable throwable) {
@@ -255,7 +255,7 @@ public final class ExportReport {
             counts.defensibleVariableLocations(), counts.omittedLocationRanges(), counts.mappedSourceLines(),
             counts.unsupportedConstructs(), messages.size());
         return new ExportReport(Status.PARTIAL, target, artifacts, updated, sections, failedFunctions,
-            skippedFunctions, omittedLocations, unsupportedConstructs, messages, validationStatus, libdwarfVersion, failure);
+            skippedFunctions, omittedLocations, unsupportedConstructs, messages, validationStatus, producer, failure);
     }
 
     public Status status() {
@@ -267,7 +267,7 @@ public final class ExportReport {
     }
 
     /**
-     * Explicit schema-two writer. The legacy toJson() preserves schema-one bytes.
+     * Write the coverage-bearing report. The basic report omits the coverage field.
      * Full reader preflight finishes before returning publishable text; callers
      * must invoke this during staging, before replacing the final artifact pair.
      * Coverage remains informational and validation status remains NOT_RUN.
@@ -281,7 +281,7 @@ public final class ExportReport {
         ReportJsonReader.checkCancelled(cancelled);
         boolean terminal = status == Status.FATAL || status == Status.CANCELLED;
         if (terminal != (coverage == null)) {
-            throw new IllegalArgumentException("completed schema-two report needs coverage; terminal report must omit its claims");
+            throw new IllegalArgumentException("completed report needs coverage; terminal report must omit its claims");
         }
         var output = new CoverageReportJson.BoundedWriter(limits.bytes(), cancelled);
         try (var json = new JsonWriter(output)) {
@@ -363,7 +363,7 @@ public final class ExportReport {
             json.name("diagnostics");
             strings(json, diagnostics, cancelled);
             json.name("validation").beginObject().name("status").value(validationStatus.name()).endObject();
-            json.name("native").beginObject().name("libdwarfVersion").value(libdwarfVersion).endObject();
+            json.name("producer").value(producer);
             json.name("failure");
             if (failure == null) json.nullValue();
             else json.beginObject().name("type").value(failure.type()).name("message").value(failure.message()).endObject();
@@ -472,9 +472,7 @@ public final class ExportReport {
         json.append(",\"validation\":{");
         stringField(json, "status", validationStatus.name());
         json.append('}');
-        json.append(",\"native\":{");
-        nullableStringField(json, "libdwarfVersion", libdwarfVersion);
-        json.append('}');
+        nullableStringField(json, "producer", producer);
         json.append(",\"failure\":");
         if (failure == null) {
             json.append("null");

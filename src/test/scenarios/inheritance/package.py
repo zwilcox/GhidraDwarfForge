@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 
 HERE = Path(__file__).resolve().parent
 
@@ -87,8 +88,9 @@ def main():
                 assert not re.search(r'warning:|error:', decoded, re.I), decoded
                 verified = run(label + '-' + variant + '-llvm', ['llvm-dwarfdump', '--verify', artifact])
                 assert 'No errors.' in verified
-                checked = run(label + '-' + variant + '-strict', [os.environ.get('DWARFDUMP', 'dwarfdump'), artifact])
-                assert not re.search(r'warning:|error:', checked, re.I), checked
+                run(label + '-' + variant + '-validate', [sys.executable,
+                    HERE.parents[1] / 'integration/check-dwarfdump.py', artifact, case / (variant + '-strict.log'),
+                    '--original', runtime])
                 run(label + '-' + variant + '-gdb', ['bash', HERE / 'gdb.sh', case, target, variant])
                 actual = json.loads((case / (variant + '.gdb.json')).read_text())
                 expected = json.loads((reference / (variant + '.gdb.json')).read_text())

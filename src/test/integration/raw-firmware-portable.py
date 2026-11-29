@@ -8,6 +8,7 @@ from pathlib import Path, PureWindowsPath
 import runpy
 import shutil
 import subprocess
+import sys
 
 HERE = Path(__file__).resolve().parent
 REFERENCE_FILES = ('reference.elf', 'original.elf', 'curation.json', 'labels.json',
@@ -55,7 +56,7 @@ def consume(incoming, output, host, dwarfdump):
     before = verify(incoming)
     producer = json.loads((incoming / 'producer.json').read_text())
     assert producer['status'] == 'PASS_RAW_FIRMWARE_PRODUCER' and producer['host'] == host
-    assert producer['packagedNatives'] and producer['failureControls'] == 21 and producer['inputFiles'] == 2
+    assert producer['producer'] == 'GhidraDwarfForge Java DWARF 5' and producer['failureControls'] == 21 and producer['inputFiles'] == 2
     assert producer['inputSha256'] == before['firmware.bin']
     assert producer['outputsSha256'] == [before[name] for name in
         ('firmware.dbg', 'firmware.dbg.c', 'firmware.dbg.firmware.json')]
@@ -72,7 +73,7 @@ def consume(incoming, output, host, dwarfdump):
     for label, argv in (
             ('readelf', ['readelf', '-hSWn', '--debug-dump=info,abbrev,aranges,decodedline', sidecar]),
             ('llvm', ['llvm-dwarfdump', '--verify', sidecar]),
-            ('dwarfdump', [dwarfdump, sidecar])):
+            ('strict', [sys.executable, HERE / 'check-dwarfdump.py', sidecar, output / 'strict-raw.log', '--tool', dwarfdump])):
         completed = subprocess.run(list(map(str, argv)), capture_output=True, text=True, timeout=90)
         text = completed.stdout + completed.stderr
         (output / (label + '.log')).write_text(text)
@@ -102,7 +103,7 @@ def main():
     consumer.add_argument('--incoming', type=Path, required=True)
     consumer.add_argument('--output', type=Path, required=True)
     consumer.add_argument('--producer-host', choices=('Windows', 'Linux'), required=True)
-    consumer.add_argument('--dwarfdump', default=os.environ.get('DWARFDUMP', 'dwarfdump'))
+    consumer.add_argument('--dwarfdump', default=os.environ.get('DWARFDUMP', 'forge-dwarf-check'))
     args = parser.parse_args()
     if args.mode == 'pack':
         pack(args.case.resolve(strict=True), args.exported.resolve(strict=True), args.output.resolve())

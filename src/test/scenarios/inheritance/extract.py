@@ -146,9 +146,7 @@ def main():
             project = case / 'project'
             project.mkdir()
             produced = case / 'forge-vtables.dbg'
-            output_args = [
-                '--libdwarf=' + os.environ['LIBDWARF'], '--libdwarfp=' + os.environ['LIBDWARFP'],
-                '--output=' + str(produced)]
+            output_option = '--output=' + str(produced)
             phase_outputs, phase_reports = [], []
             for phase in ('curate', 'reopen'):
                 command = [headless, project, 'Inheritance', '-scriptPath', scripts, '-noanalysis']
@@ -171,11 +169,11 @@ def main():
                             model_dir / 'model.json', case / 'vtable-witnesses.json']
                     if args.rebase:
                         command += ['-postScript', 'RebaseInheritanceFixture.java']
-                    command += ['-postScript', 'GhidraDwarfForge.java', *output_args]
+                    command += ['-postScript', 'GhidraDwarfForge.java', '--export', output_option]
                 else:
                     command = [REPOSITORY / 'support/ghidra-dwarf-forge-headless',
                         '--ghidra-dir=' + str(args.ghidra.resolve()), '--project-dir=' + str(project),
-                        '--project-name=Inheritance', '--program=runtime.elf', *output_args]
+                        '--project-name=Inheritance', '--program=runtime.elf', output_option]
                 if phase == 'curate':
                     with measured.session(command, label + '-' + phase, headless=True) as invocation:
                         log = run(label + '-' + phase, invocation)
@@ -238,9 +236,10 @@ def main():
                 assert len(matches) == 1 and matches[0][3] == 'OBJECT', (label, table['name'], matches)
                 assert int(matches[0][1], 16) == table['address'] and int(matches[0][2]) == table['size']
             assert 'No errors.' in run(label + '-llvm', ['llvm-dwarfdump', '--verify', artifact])
-            for validator, command in [('gnu', ['readelf', '-hSWn', '--debug-dump=info,abbrev,aranges,decodedline']),
-                    ('strict', [os.environ['DWARFDUMP']])]:
-                output = run(label + '-' + validator, [*command, artifact])
+            for validator, command in [('gnu', ['readelf', '-hSWn', '--debug-dump=info,abbrev,aranges,decodedline', artifact]),
+                    ('strict', ['python3', HERE.parents[1] / 'integration/check-dwarfdump.py',
+                        artifact, case / 'strict.log', '--original', runtime])]:
+                output = run(label + '-' + validator, command)
                 assert not re.search(r'warning:|error:', output, re.I), label + '-' + validator
                 if validator == 'gnu':
                     dies = checker.read_dies(output)

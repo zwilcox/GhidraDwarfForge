@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp>" >&2
+if [[ $# -ne 1 ]]; then
+    echo "usage: $0 <ghidra-dir>" >&2
     exit 2
 fi
 
@@ -18,7 +18,7 @@ test ! -e "$missing"
 before=$(sha256sum "$fixture" | cut -d' ' -f1)
 GHIDRA_USE_DEFAULT_OUTPUT=1 GHIDRA_STALE_EXECUTABLE_PATH="$missing" \
     FIXTURE_ROLE=exec "$repository_dir/src/test/integration/headless-symbol-export.sh" \
-    "$1" "$2" "$3" x86_64
+    "$1" x86_64
 after=$(sha256sum "$fixture" | cut -d' ' -f1)
 test "$before" = "$after"
 test -s "$sidecar"
@@ -46,10 +46,10 @@ rm -f -- "$failure_output" "$failure_source"
     -analysisTimeoutPerFile 120 \
     -scriptPath "$repository_dir/src/test/integration/ghidra_scripts" \
     -postScript GhidraDwarfForge.java \
-    "--libdwarf=$2" "--libdwarfp=$3" \
+    --export \
     "--input=$wrong_input" "--output=$failure_output" \
     >"$failure_log" 2>&1 || true
-grep -Fq 'GhidraDwarfForge report: {"schemaVersion":2,"status":"FATAL"' \
+grep -Fq 'GhidraDwarfForge report: {"schemaVersion":4,"status":"FATAL"' \
     "$failure_log"
 grep -Fq 'selected original ELF does not match Ghidra' "$failure_log"
 test ! -e "$failure_output"

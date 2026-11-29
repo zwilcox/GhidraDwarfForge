@@ -50,7 +50,7 @@ class Measurement:
             if Path(name).is_relative_to(repository) and Path(name).relative_to(repository).parts[0] in ('src', 'ghidra_scripts')}
         assert digest(module / 'ghidra_scripts/GhidraDwarfForge.java') == digest(repository / 'ghidra_scripts/GhidraDwarfForge.java')
         evidence = {**result, 'status': 'PASS_RECOVERED_SIGNATURE_MEASUREMENT', 'kind': self.kind,
-            'target': 'x86_64', 'role': 'exec', 'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'],
+            'target': 'x86_64', 'role': 'exec', 'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'],
             'harnessSha256': harness, 'protectedBefore': before, 'protectedAfter': after,
             'projectBefore': project_before, 'projectAfter': project_after,
             'modelHashes': model_hashes, 'functions': metadata['functions'], 'functionDIEs': functions,

@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.elf.FixtureTextRange;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.Confidence;
@@ -21,18 +22,18 @@ import ghidradwarfforge.types.TypeGraph.BaseType;
 import ghidradwarfforge.types.TypeGraph.Parameter;
 import ghidradwarfforge.types.TypeGraph.TypeRef;
 
-/** Exercise operand-free dereference through both native exprloc and Java loclist encoding. */
+/** Exercise operand-free dereference through both exprloc and loclist encoding. */
 public final class IndirectStorageSmoke {
     public static void main(String[] args) throws Exception {
-        if (args.length != 4) {
-            throw new IllegalArgumentException("expected libdwarf libdwarfp input output");
+        if (args.length != 2) {
+            throw new IllegalArgumentException("expected input output");
         }
-        Path input = Path.of(args[2]);
+        Path input = Path.of(args[0]);
         var elf = ElfImage.read(input);
         if (!DwarfTarget.fromElf(elf).name().equals("aarch64")) {
             throw new IllegalArgumentException("indirect smoke requires the AArch64 fixture");
         }
-        long address = elf.preferredImageBase() + 0x1000;
+        long address = FixtureTextRange.start(elf, 16);
         var registers = TargetRegisterMap.forTarget("aarch64");
         var evidence = new Evidence(Confidence.USER_DEFINED, "isolated pointer carrier emission test");
         var scalar = new TypeRef("word");
@@ -48,8 +49,7 @@ public final class IndirectStorageSmoke {
                 new LocationRange(address + 4, address + 16, memory, evidence)));
         var model = new ProgramTypeModel(types, List.of(signature), List.of(),
             new VariableStorageModel(List.of(stable, changing)));
-        new MinimalDwarfSidecarExporter().export(input, Path.of(args[3]), Path.of(args[0]),
-            Path.of(args[1]), List.of(new FunctionSymbol("indirect", address, 16)), null, model);
+        new MinimalDwarfSidecarExporter().export(input, Path.of(args[1]), List.of(new FunctionSymbol("indirect", address, 16)), null, model);
         System.out.println("indirect-storage-smoke=PASS");
     }
 }

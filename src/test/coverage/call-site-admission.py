@@ -88,14 +88,10 @@ def oracle(record, evidence):
                 or export.get('inputSha256') != evidence['inputSha256']
                 or export.get('jarSha256') != record['productionJarSha256']
                 or export.get('scriptSha256') != inventory.get('ghidra_scripts/GhidraDwarfForge.java')
-                or not hashes([export.get(name) for name in ('jarSha256', 'scriptSha256',
-                    'consumerSha256', 'producerSha256', 'sidecarSha256', 'sourceSha256')])
+                or export.get('producer') != 'GhidraDwarfForge Java DWARF 5'
+                or not hashes([export.get(name) for name in ('jarSha256', 'scriptSha256', 'sidecarSha256', 'sourceSha256')])
                 or type(export.get('rebaseDelta')) is not int):
             raise ValueError('call-site export package, curated program or artifact evidence differs')
-        for library, field in [('libdwarf.so.', 'consumerSha256'), ('libdwarfp.so.', 'producerSha256')]:
-            if export[field] not in [value for name, value in inventory.items()
-                    if name.startswith('os/linux_x86_64/' + library)]:
-                raise ValueError('call-site export native library differs from installed package')
     if exports[1]['rebaseDelta'] - exports[0]['rebaseDelta'] != 0x400000:
         raise ValueError('call-site coverage lacks the rebased export')
     prerequisites = evidence.get('prerequisites', {})

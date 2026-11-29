@@ -96,7 +96,7 @@ def main():
     for label, destination, options in [('single', baseline, []), ('multi', sidecar, ['--source-lines=8']),
             ('repeat', sidecar, ['--source-lines=8'])]:
         run('export-' + label, [*headless, project, 'MultiFile', '-process', 'original', '-readOnly',
-            '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives',
+            '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export',
             '--output=' + str(destination), *options])
         log = (case / ('export-' + label + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in log
@@ -144,7 +144,7 @@ def main():
             '--index', Path(str(sidecar) + '.c'), '--work', case / 'attachment-source-binding',
             '--java', args.java or shutil.which('java')])
         if args.role == 'exec':
-            strict = os.environ.get('DWARFDUMP') or shutil.which('dwarfdump')
+            strict = os.environ.get('DWARFDUMP') or shutil.which('forge-dwarf-check')
             assert strict, 'split-source installation requires the pinned strict validator'
             run('build-id-source-bundle', ['python3', harness / 'build-id-source-bundle.py',
                 '--export', case, '--ghidra', ghidra, '--jar', module / 'lib/GhidraDwarfForge.jar',

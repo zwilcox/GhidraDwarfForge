@@ -42,7 +42,7 @@ for phase in natural curate reopen; do
     if [[ "$phase" == natural ]]; then mode=(-import "$case_dir/return.stripped" -analysisTimeoutPerFile 120); fi
     if [[ "$phase" == reopen ]]; then mode+=(-readOnly); fi
     export_script=()
-    if [[ "$phase" != natural ]]; then export_script=(-postScript GhidraDwarfForge.java --packaged-natives "--output=$case_dir/return.dbg"); fi
+    if [[ "$phase" != natural ]]; then export_script=(-postScript GhidraDwarfForge.java --export "--output=$case_dir/return.dbg"); fi
     timeout 240s "$ghidra/support/analyzeHeadless" "$case_dir/project" FormalReturn "${mode[@]}" \
         -scriptPath "$source_dir/ghidra_scripts" \
         -postScript PrepareReturnTriple.java "$phase" "$case_dir/labels.txt" "$case_dir/$phase.json" \

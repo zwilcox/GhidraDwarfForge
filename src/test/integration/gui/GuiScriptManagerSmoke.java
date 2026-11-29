@@ -247,11 +247,11 @@ public final class GuiScriptManagerSmoke {
                         String transcript = consoleText(console);
                         Files.writeString(work.resolve("console.txt"), transcript);
                         if (cancel) {
-                            GuiTestSupport.require(!transcript.contains("native policy:") && !transcript.contains("symbol export PASS"), "cancelled chooser started exporter");
+                            GuiTestSupport.require(!transcript.contains("DWARF producer:") && !transcript.contains("symbol export PASS"), "cancelled chooser started exporter");
                             for (var item : preserved.entrySet()) GuiTestSupport.require(item.getValue().equals(GuiTestSupport.sha256(item.getKey())), "chooser cancellation changed previous files");
                         }
                         else {
-                            GuiTestSupport.require(transcript.contains("symbol export PASS") && transcript.contains("verified packaged libraries") &&
+                            GuiTestSupport.require(transcript.contains("symbol export PASS") && transcript.contains("DWARF producer: GhidraDwarfForge Java DWARF 5") &&
                                 !transcript.contains("\"status\":\"FATAL\""), "GUI unwind export failed");
                             var coverage = GuiTestSupport.dialog(ghidradwarfforge.output.CoverageReportGui.TITLE);
                             var robot = new Robot();
@@ -340,8 +340,8 @@ public final class GuiScriptManagerSmoke {
                     awaitConsole(console, "Symbol export was not requested.");
                     awaitConsole(console, "Finished!");
                     String preflight = consoleText(console);
-                    GuiTestSupport.require(!preflight.contains("native policy:"),
-                        "native-free preflight loaded the native producer");
+                    GuiTestSupport.require(!preflight.contains("DWARF producer:"),
+                        "preflight invoked the DWARF producer");
                     Files.writeString(caseDirectory.resolve("preflight-console.txt"), preflight);
                     clearConsole(console);
                     CompletableFuture<Void> interaction = CompletableFuture.runAsync(() -> {
@@ -359,8 +359,8 @@ public final class GuiScriptManagerSmoke {
                     awaitConsole(console, cancel ? "User cancelled script." : "Finished!");
                     String transcript = consoleText(console);
                     Files.writeString(caseDirectory.resolve("export-console.txt"), transcript);
-                    GuiTestSupport.require(transcript.contains("native policy: verified packaged libraries"),
-                        "GUI export did not verify the installed native pair");
+                    GuiTestSupport.require(transcript.contains("DWARF producer: GhidraDwarfForge Java DWARF 5"),
+                        "GUI export did not select the Java DWARF writer");
                     GuiTestSupport.require(transcript.contains(cancel ? "\"status\":\"CANCELLED\"" :
                         "GhidraDwarfForge symbol export PASS"), "missing expected GUI export result");
                     GuiTestSupport.require(!transcript.contains("\"status\":\"FATAL\""),
@@ -497,7 +497,7 @@ public final class GuiScriptManagerSmoke {
             Files.writeString(work.resolve("console.txt"), transcript);
             if (mode.equals("cancel") || mode.equals("invalid")) {
                 try (var files = Files.list(output)) { GuiTestSupport.require(files.count() == 0, "refused source choice wrote outputs"); }
-                GuiTestSupport.require(!transcript.contains("native policy:"), "refused source choice loaded native producer");
+                GuiTestSupport.require(!transcript.contains("DWARF producer:"), "refused source choice invoked the DWARF producer");
                 if (mode.equals("invalid")) GuiTestSupport.require(transcript.contains("--source-lines requires a positive integer"),
                     "invalid source choice lacks diagnostic");
             }
@@ -599,7 +599,7 @@ public final class GuiScriptManagerSmoke {
                 GuiTestSupport.require(paths.count() == (mode.equals("Cancel") ? 0 : 2), "context artifact count differs");
             }
             if (mode.equals("Cancel")) {
-                GuiTestSupport.require(!transcript.contains("native policy:") &&
+                GuiTestSupport.require(!transcript.contains("DWARF producer:") &&
                     !transcript.contains("GhidraDwarfForge symbol export PASS"), "cancelled choice started export");
             }
             else {
@@ -658,7 +658,7 @@ public final class GuiScriptManagerSmoke {
             return status.getText().startsWith("Report saved:") ? Boolean.TRUE : null;
         });
         var retained = ghidradwarfforge.output.ExportReportClaims.readWithCoverage(report, () -> false);
-        GuiTestSupport.require(retained.claims().schemaVersion() == 2 && retained.coverage() != null,
+        GuiTestSupport.require(retained.claims().schemaVersion() == 4 && retained.coverage() != null,
             "saved report lost schema-two coverage");
         GuiTestSupport.onSwing(() -> {
             var table = (javax.swing.JTable) GuiTestSupport.find(dialog,
@@ -685,6 +685,10 @@ public final class GuiScriptManagerSmoke {
         var legacy = com.google.gson.JsonParser.parseString(original).getAsJsonObject();
         legacy.addProperty("schemaVersion", 1);
         legacy.remove("coverage");
+        legacy.remove("producer");
+        var historicalProducer = new com.google.gson.JsonObject();
+        historicalProducer.addProperty("libdwarfVersion", "2.3.2");
+        legacy.add("native", historicalProducer);
         Path legacyFile = Files.writeString(directory.resolve("coverage-legacy.json"), legacy.toString());
         chooseCoverageComparison(dialog, robot, legacyFile);
         checkCoverageComparison(robot, directory.resolve("comparison-incomparable.txt"), "INCOMPARABLE", "Coverage unavailable");
@@ -763,7 +767,7 @@ public final class GuiScriptManagerSmoke {
             reported.sourceSha256().equals(GuiTestSupport.sha256(source)),
             "saved coverage report does not describe the exported generation");
         var tools = new java.util.HashMap<String, Path>();
-        for (String role : java.util.List.of("helper", "readelf", "llvm", "strict", "configuration")) {
+        for (String role : java.util.List.of("helper", "readelf", "llvm", "strict")) {
             tools.put(role, Files.writeString(work.resolve(role), "not executed in declined GUI operation"));
         }
         var operation = new ghidradwarfforge.output.AttachmentOperation.Request(target, pair, synthetic,
@@ -853,7 +857,7 @@ public final class GuiScriptManagerSmoke {
         Path target = Files.copy(input, work.resolve("fixture"));
         Path records = Files.createDirectory(work.resolve("records"));
         var selectedTools = new java.util.HashMap<String, Path>();
-        for (String role : java.util.List.of("readelf", "llvm", "strict", "configuration")) {
+        for (String role : java.util.List.of("readelf", "llvm", "strict")) {
             selectedTools.put(role, Files.writeString(work.resolve(role), "not executed until attachment consent"));
         }
         String before = GuiTestSupport.sha256(target);
@@ -867,8 +871,7 @@ public final class GuiScriptManagerSmoke {
                 GuiTestSupport.operateChooser(records, work, false, "Select directory for attachment records and backups");
                 GuiTestSupport.selectFile("Select GNU readelf executable", selectedTools.get("readelf"));
                 GuiTestSupport.selectFile("Select llvm-dwarfdump executable", selectedTools.get("llvm"));
-                GuiTestSupport.selectFile("Select pinned libdwarf 2.3.2 raw checker executable", selectedTools.get("strict"));
-                GuiTestSupport.selectFile("Select pinned dwarfdump configuration", selectedTools.get("configuration"));
+                GuiTestSupport.selectFile("Select forge-dwarf-check executable", selectedTools.get("strict"));
                 var export = GuiTestSupport.dialog("Export and prepare attachment");
                 GuiTestSupport.clickButton(new Robot(), export, "Yes");
                 var review = (javax.swing.JDialog) GuiTestSupport.dialog("Review GhidraDwarfForge target change");
@@ -906,7 +909,7 @@ public final class GuiScriptManagerSmoke {
             target, request.operation().sidecar(), request.operation().source());
         var reported = ghidradwarfforge.output.ExportReportClaims.readWithCoverage(
             request.operation().exportReport(), () -> false);
-        GuiTestSupport.require(reported.claims().schemaVersion() == 2 && reported.coverage() != null &&
+        GuiTestSupport.require(reported.claims().schemaVersion() == 4 && reported.coverage() != null &&
             reported.claims().counts().functionsExported() == reported.coverage().coverage().functions().size(),
             "prepared GUI generation did not retain its schema-two coverage report");
         for (var artifact : java.util.List.of(binding.original(), binding.sidecar(), binding.source())) {
@@ -1066,8 +1069,7 @@ public final class GuiScriptManagerSmoke {
                 GuiTestSupport.operateChooser(records, work, false, "Select directory for attachment records and backups");
                 GuiTestSupport.selectFile("Select GNU readelf executable", Path.of(System.getenv("FORGE_GUI_READELF")));
                 GuiTestSupport.selectFile("Select llvm-dwarfdump executable", Path.of(System.getenv("FORGE_GUI_LLVM")));
-                GuiTestSupport.selectFile("Select pinned libdwarf 2.3.2 raw checker executable", Path.of(System.getenv("FORGE_GUI_STRICT")));
-                GuiTestSupport.selectFile("Select pinned dwarfdump configuration", Path.of(System.getenv("FORGE_GUI_CONFIGURATION")));
+                GuiTestSupport.selectFile("Select forge-dwarf-check executable", Path.of(System.getenv("FORGE_GUI_STRICT")));
                 GuiTestSupport.clickButton(new Robot(), GuiTestSupport.dialog("Export and prepare attachment"), "Yes");
                 confirmNativeChange(work.resolve(basename + "-review.png"), false, target,
                     "Sidecar", target.toRealPath().resolveSibling(basename));

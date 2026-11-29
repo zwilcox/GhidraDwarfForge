@@ -3,7 +3,7 @@ set -euo pipefail
 
 if [[ $# -ne 4 ]]; then
     echo "usage: $0 <ghidra-dir> <installed-extension-module> <fixture.stripped> <fixture.reference>" >&2
-    echo "requires Linux, Xvfb (or XVFB_BIN), Openbox (or OPENBOX_BIN), xprop/xwininfo, GUI Java 25+ (or JAVA_BIN), javac, Python 3, GNU/LLVM/libdwarf and GDB" >&2
+    echo "requires Linux, Xvfb (or XVFB_BIN), Openbox (or OPENBOX_BIN), xprop/xwininfo, GUI Java 25+ (or JAVA_BIN), javac, Python 3, GNU/LLVM/forge-dwarf-check and GDB" >&2
     exit 64
 fi
 repository=$(realpath "$(dirname "$0")/../../..")
@@ -19,7 +19,7 @@ reference=$(realpath "$4")
 xvfb=${XVFB_BIN:-Xvfb}
 openbox=${OPENBOX_BIN:-openbox}
 java=${JAVA_BIN:-java}
-for dependency in "$xvfb" "$openbox" xprop xwininfo "$java" javac python3 readelf llvm-dwarfdump dwarfdump gdb timeout; do
+for dependency in "$xvfb" "$openbox" xprop xwininfo "$java" javac python3 readelf llvm-dwarfdump "${DWARFDUMP:-forge-dwarf-check}" gdb timeout; do
     command -v "$dependency" >/dev/null
 done
 test -s "$module/ghidra_scripts/GhidraDwarfForge.java"
@@ -128,14 +128,11 @@ gui_timeout=300
 if [[ ${GHIDRA_GUI_NATIVE_ATTACHMENT:-0} == 1 ]]; then
     test "$(id -u)" != 0
     command -v pkexec >/dev/null
-    checker_bundle=$(dirname "$(dirname "$(realpath "${DWARFDUMP:?pinned checker selection required}")")")
-    export FORGE_GUI_READELF FORGE_GUI_LLVM FORGE_GUI_STRICT FORGE_GUI_CONFIGURATION
+    export FORGE_GUI_READELF FORGE_GUI_LLVM FORGE_GUI_STRICT
     FORGE_GUI_READELF=$(realpath "$(command -v readelf)")
     FORGE_GUI_LLVM=$(realpath "$(command -v llvm-dwarfdump)")
-    FORGE_GUI_STRICT="$checker_bundle/libexec/dwarfdump"
-    FORGE_GUI_CONFIGURATION="$checker_bundle/share/dwarfdump/dwarfdump.conf"
+    FORGE_GUI_STRICT=$(realpath "${DWARFDUMP:?independent checker selection required}")
     test -x "$FORGE_GUI_STRICT"
-    test -s "$FORGE_GUI_CONFIGURATION"
     export FORGE_GUI_CANCEL_VALIDATOR="$work/cancel-validator"
     cc -std=c11 -O2 -Wall -Wextra -Werror \
         "$repository/src/test/native/attachment-cancel-validator.c" -o "$FORGE_GUI_CANCEL_VALIDATOR"

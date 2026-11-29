@@ -37,15 +37,15 @@ COMMON_CHECK_CATEGORIES = frozenset({
     "duplicated_attributes"})
 
 
-def frame_diagnostics(text):
+def legacy_frame_diagnostics(text):
     return [line.strip() for line in text.splitlines()
         if FRAME_DIAGNOSTIC.fullmatch(line.strip())]
 
 
-def validate_output(text, inherited=(), original=False):
+def legacy_output(text, inherited=(), original=False):
     """Recognize libdwarf 20210528/2.3.2 summaries; never trust exit status alone."""
     require(text.strip(), "checker output is empty")
-    require(Counter(frame_diagnostics(text)) == Counter(inherited),
+    require(Counter(legacy_frame_diagnostics(text)) == Counter(inherited),
         "uncorroborated inherited frame diagnostics")
     # Multiplicity is established above; membership filtering need not rescan
     # thousands of independently corroborated frame messages for every line.
@@ -126,6 +126,49 @@ def validate_output(text, inherited=(), original=False):
             re.MULTILINE) is not None, "truncated final attribute usage report")
     return {"compilers": compilers, "check_tables": len(starts),
         "reported_errors": inherited_count, "uncorroborated_errors": 0}
+
+
+COUNTERS = ("units", "entries", "attributes", "references", "ranges", "line_rows",
+    "locations", "expressions", "frames", "frame_alignment")
+SUMMARY = re.compile("forge-dwarf-check 1 " + " ".join(key + r"=(0|[1-9][0-9]{0,19})" for key in COUNTERS))
+ALIGNMENT = re.compile(r"frame_alignment section=\.eh_frame kind=(?:cie|fde) "
+    r"offset=(0|[1-9][0-9]{0,19}) size=([1-9][0-9]{0,19}) address_size=(4|8)")
+
+
+def frame_diagnostics(text):
+    if "forge-dwarf-check " in text:
+        return [line for line in text.splitlines() if ALIGNMENT.fullmatch(line)]
+    return legacy_frame_diagnostics(text)
+
+
+def forge_output(text, inherited=(), original=False):
+    lines = text.splitlines()
+    require(0 < len(lines) <= 65537, "empty or oversized strict checker report")
+    summary = SUMMARY.fullmatch(lines[-1])
+    require(summary is not None, "missing complete forge-dwarf-check summary")
+    counts = dict(zip(COUNTERS, map(int, summary.groups())))
+    require(max(counts.values()) < 1 << 64, "checker counter exceeds 64 bits")
+    require(counts["entries"] >= counts["units"] >= (0 if original else 1) and
+        counts["references"] <= counts["attributes"] and counts["locations"] <= counts["expressions"] and
+        counts["frames"] >= counts["frame_alignment"] == len(lines) - 1, "inconsistent checker counters")
+    require(counts["units"] or not any(counts[key] for key in COUNTERS[:-2]), "missing units for DWARF counters")
+    previous_end = 0
+    for line in lines[:-1]:
+        record = ALIGNMENT.fullmatch(line)
+        require(record is not None, "unrecognized checker output")
+        offset, size, width = map(int, record.groups())
+        require(offset >= previous_end and offset + size < 1 << 64 and size >= 8 and size % width != 0,
+            "invalid or overlapping frame alignment diagnostic")
+        previous_end = offset + size
+    require(lines[:-1] == list(inherited), "uncorroborated inherited frame diagnostics")
+    return {"counts": counts, "reported_errors": counts["frame_alignment"], "uncorroborated_errors": 0}
+
+
+def validate_output(text, inherited=(), original=False):
+    """Read retained evidence written by either validator generation."""
+    if "forge-dwarf-check " in text:
+        return forge_output(text, inherited, original)
+    return legacy_output(text, inherited, original)
 
 
 def elf_frame_identity(path, include_offset=False):
@@ -234,38 +277,27 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path)
     parser.add_argument("log", type=Path)
-    parser.add_argument("--tool", default=os.environ.get("DWARFDUMP", "dwarfdump"))
-    parser.add_argument("--configuration", type=Path,
-        help="explicit pinned configuration for the native checker without its shell launcher")
+    parser.add_argument("--tool", default=os.environ.get("FORGE_DWARF_CHECK", os.environ.get("DWARFDUMP", "forge-dwarf-check")))
     parser.add_argument("--original", type=Path,
         help="corroborate only byte-identical inherited .eh_frame alignment diagnostics")
     parser.add_argument("--frame-reference", type=Path,
         help="section-backed fixture oracle, matching every original byte except cleared section-header fields")
     arguments = parser.parse_args()
     tool = shutil.which(arguments.tool)
-    require(tool is not None, "dwarfdump executable was not found: " + arguments.tool)
+    require(tool is not None, "forge-dwarf-check executable was not found: " + arguments.tool)
     artifact = arguments.artifact.resolve(strict=True)
     original = arguments.original.resolve(strict=True) if arguments.original is not None else None
     reference = arguments.frame_reference.resolve(strict=True) if arguments.frame_reference is not None else None
     require(reference is None or original is not None, "frame reference requires a sectionless original")
     log = arguments.log.absolute()
-    configuration_options = []
-    configuration = None
-    if arguments.configuration is not None:
-        configuration = arguments.configuration.resolve(strict=True)
-        require(hashlib.sha256(configuration.read_bytes()).hexdigest() ==
-            "842bba9230de82059dfcef1485114cf3c33eae8be2973c649d176f4ad18972ef",
-            "explicit checker configuration differs from pinned configuration")
-        configuration_options = ["--file-name=" + str(configuration)]
-    command = [tool, *configuration_options, "--no-follow-debuglink", "-ka", "-ki", "-kd", str(artifact)]
+    command = [tool, "--verify", str(artifact)]
     metadata = {"command": command, "cwd": str(Path.cwd()), "status": "FAILED"}
     metadata_path = log.with_name(log.name + ".check.json")
     stderr_path = log.with_name(log.name + ".stderr")
     original_log = log.with_name(log.name + ".original.txt")
     original_stderr = original_log.with_name(original_log.name + ".stderr")
     inputs = [artifact] + ([original] if original is not None else []) + ([reference] if reference is not None else [])
-    if configuration is not None:
-        inputs.append(configuration)
+    inputs.append(Path(tool))
     destinations = [log, stderr_path, metadata_path] + (
         [original_log, original_stderr] if original is not None else [])
 
@@ -308,7 +340,7 @@ def main():
                     original_identity["section_offset"] + len(original_bytes) <= original.stat().st_size and
                     len(actual_bytes) <= len(original_bytes) and original_bytes.startswith(actual_bytes) and
                     not any(original_bytes[len(actual_bytes):]), "discovered frame bytes differ from bound reference")
-            original_command = [*command[:-1], str(frame_original)]
+            original_command = [tool, "--verify-original", str(frame_original)]
             with original_log.open("wb") as output, original_stderr.open("wb") as errors:
                 original_result = subprocess.run(original_command, stdout=output,
                     stderr=errors, check=False)
@@ -318,13 +350,13 @@ def main():
             require(original_result.returncode == 0, "original checker exited nonzero")
             require(original_stderr.stat().st_size == 0,
                 "original checker wrote to stderr: " + str(original_stderr))
-            validate_output(original_log.read_text(encoding="utf-8", errors="strict"),
+            forge_output(original_log.read_text(encoding="utf-8", errors="strict"),
                 inherited, original=True)
             metadata["inherited_frame_evidence"] = {"original": str(original),
                 "identity": original_identity, "diagnostics": inherited}
         else:
             inherited = []
-        metadata.update(validate_output(text, inherited))
+        metadata.update(forge_output(text, inherited))
         metadata["status"] = "PASS"
     except (OSError, UnicodeError, ValidationFailure) as failure:
         metadata["failure"] = str(failure)

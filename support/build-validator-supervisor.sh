@@ -6,8 +6,8 @@ if [[ $# != 3 ]]; then
 fi
 repository=$(realpath "$(dirname "$0")/..")
 platform=$1
+mkdir -p "$2" "$3"
 output=$(realpath "$2")
-mkdir -p "$3"
 evidence=$(realpath "$3")
 case "$platform" in
     linux) binary=forge-validator-supervisor; extra=() ;;

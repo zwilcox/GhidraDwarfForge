@@ -100,7 +100,7 @@ def main():
     debug.mkdir()
     initial = root / 'initial.dbg'
     initial_text = run('initial-export', headless + ['-import', str(original), '-analysisTimeoutPerFile', '120',
-        *prepare, *anchor, '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(initial), *source_options])
+        *prepare, *anchor, '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(initial), *source_options])
     assert 'GhidraDwarfForge symbol export PASS' in initial_text
 
     def inventory(source, expected_name=None):
@@ -218,7 +218,7 @@ def main():
     verify = ['-postScript', 'CurateAttachmentRefresh.java', 'verify', function_address, str(original), original_hash]
     updated = root / 'updated.dbg'
     text = run('reopen-export', headless + ['-process', original.name, '-noanalysis', '-readOnly', *verify,
-        '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(updated), *source_options, *verify])
+        '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(updated), *source_options, *verify])
     assert text.count('curated-refresh-program=PASS mode=verify') == 2 and 'GhidraDwarfForge symbol export PASS' in text
     second = install('updated', updated, text, 'update')
     assert first['buildId'] == second['buildId'] and first['source'] != second['source']

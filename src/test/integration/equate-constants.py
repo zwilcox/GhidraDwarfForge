@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 from integration_coverage import Collection
@@ -23,8 +24,6 @@ def main():
     parser.add_argument('output_parent', type=Path)
     parser.add_argument('--classpath', required=True)
     parser.add_argument('--java', required=True)
-    parser.add_argument('--consumer', type=Path, required=True)
-    parser.add_argument('--producer', type=Path, required=True)
     parser.add_argument('--dwarfdump', required=True)
     args = parser.parse_args()
     root = Path(tempfile.mkdtemp(prefix='equate-constants-', dir=args.output_parent)).resolve()
@@ -37,7 +36,11 @@ def main():
     fixture = args.fixture.resolve(strict=True)
     original = fixture / 'stripped'
     observations = args.observations.resolve(strict=True)
-    protected = {str(p): digest(p) for p in [original, observations, args.consumer, args.producer]}
+    executable = shutil.which(args.dwarfdump)
+    if executable is None:
+        raise ValueError('equate validation requires the independent DWARF checker: ' + args.dwarfdump)
+    checker = Path(executable).resolve(strict=True)
+    protected = {str(p): digest(p) for p in [original, observations, checker, *jars]}
     commands = []
 
     def run(label, command):
@@ -57,7 +60,7 @@ def main():
     (root / 'equates.c').write_text('/* Synthetic equate lookup; no executable source rows. */\n')
     for generation in ('one', 'two'):
         run(generation, [args.java, '-cp', args.classpath, 'ghidradwarfforge.nativeapi.EquateConstantsSmoke',
-            original, root / (generation + '.dbg'), args.consumer, args.producer, observations,
+            original, root / (generation + '.dbg'), observations,
             labels['address'], labels['bytes']])
     sidecar = root / 'one.dbg'
     assert sidecar.read_bytes() == (root / 'two.dbg').read_bytes()
@@ -67,7 +70,7 @@ def main():
     run('identity', ['readelf', '-hSWn', original, sidecar])
     assert 'No errors.' in run('llvm', ['llvm-dwarfdump', '--verify', sidecar])
     run('strict', ['python3', Path(__file__).with_name('check-dwarfdump.py'), sidecar,
-        root / 'dwarfdump.log', '--tool', args.dwarfdump, '--original', original])
+        root / 'dwarfdump.log', '--tool', checker, '--original', original])
     constants = [c for e in json.loads(observations.read_text())['constants'] for c in e['constants']]
     constants.append({'name': 'forge_equate_type_u64', 'value': {'bits': 64, 'signed': False, 'value': 99}})
     for bits in (1, 3, 7, 9, 24, 31, 63, 64):

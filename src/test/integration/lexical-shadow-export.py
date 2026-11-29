@@ -127,7 +127,7 @@ def main():
         baseline = case / 'baseline' / output.name
         baseline.parent.mkdir()
         run('export-baseline', [*headless, project, 'Lexical', '-process', 'stripped',
-            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(baseline)])
+            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(baseline)])
         assert 'GhidraDwarfForge symbol export PASS' in (case / 'export-baseline.log').read_text()
         run('baseline-llvm', ['llvm-dwarfdump', '--verify', baseline])
         run('baseline-strict', ['python3', harness / 'check-dwarfdump.py', baseline,
@@ -143,7 +143,7 @@ def main():
     inventory = None
     for iteration in ['first', 'repeat']:
         run('export-' + iteration, [*headless, project, 'Lexical', '-process', 'stripped',
-            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output), *source_options])
+            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output), *source_options])
         assert 'GhidraDwarfForge symbol export PASS' in (case / ('export-' + iteration + '.log')).read_text()
         current = [digest(output), digest(Path(str(output) + '.c'))]
         assert pair is None or pair == current

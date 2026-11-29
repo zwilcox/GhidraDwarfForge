@@ -114,7 +114,7 @@ def main():
         run(iteration, [ghidra / 'support/analyzeHeadless', project, 'Overloads', '-process', binary.name,
             '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts', '-postScript',
             'PrepareOverloadedSignatures.java', 'observe', case / (iteration + '.json'), *map(hex, entries),
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)], clean=False)
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)], clean=False)
         log = (case / (iteration + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in log
         assert curated == json.loads((case / (iteration + '.json')).read_text())

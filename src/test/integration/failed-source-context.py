@@ -26,7 +26,7 @@ def snapshot(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('ghidra', 'curation', 'consumer', 'producer'):
+    for name in ('ghidra', 'curation'):
         parser.add_argument(name, type=Path)
     parser.add_argument('--source-lines', type=int, default=0)
     parser.add_argument('--java', type=Path)
@@ -35,7 +35,7 @@ def main():
     args = parser.parse_args()
     if args.source_lines < 0:
         parser.error('negative source line target')
-    for name in ('ghidra', 'curation', 'consumer', 'producer'):
+    for name in ('ghidra', 'curation'):
         setattr(args, name, getattr(args, name).resolve(strict=True))
     harness = Path(__file__).resolve().parent
     reference = args.curation.parent
@@ -63,7 +63,7 @@ def main():
     coverage = Collection('failed-source-export', jar, 'headless')
     protected = {str(p.resolve()): digest(p) for p in [helper, Path(__file__), jar,
         harness / 'check-multifile-semantics.py', harness / 'failed-source-context-gdb.py', harness / 'failed-source-context-gdb.sh',
-        reference / 'stripped', reference / 'reference', reference / 'labels.json', args.consumer, args.producer]}
+        reference / 'stripped', reference / 'reference', reference / 'labels.json']}
     headless = [args.ghidra / 'support/analyzeHeadless']
     if args.java:
         java = args.java.resolve(strict=True)
@@ -103,7 +103,7 @@ def main():
             log = run(layout + '-' + phase, [*headless, project, 'Annotations',
                 '-process', 'stripped', '-readOnly', '-noanalysis', '-scriptPath', scripts,
                 '-postScript', helper.name, reference / 'labels.json', reference / 'stripped', directory,
-                args.consumer, args.producer, *options])
+                *options])
             assert 'failed-source-context=PASS' in log and 'ERROR REPORT SCRIPT ERROR' not in log
             generations[layout].append(generation(directory))
             states.append(snapshot(project))

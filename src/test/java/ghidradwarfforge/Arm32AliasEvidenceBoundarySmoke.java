@@ -20,7 +20,7 @@ import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 
 /** Actual saved ARM/Thumb code: address boundaries and stale alias evidence. */
 final class Arm32AliasEvidenceBoundarySmoke {
-    private static final DwarfTarget TARGET = new DwarfTarget("arm", "arm", 4, true, "ARM");
+    private static final DwarfTarget TARGET = new DwarfTarget("arm", 4, true, "ARM");
     private static int checks;
 
     static int run() throws Exception {

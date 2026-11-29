@@ -15,7 +15,6 @@ import ghidradwarfforge.GhidraTypeGraph;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.nativeapi.DwarfTarget;
-import ghidradwarfforge.nativeapi.PackagedNativeLibraries;
 import ghidradwarfforge.output.CompanionArtifactPublisher;
 import ghidradwarfforge.output.SourceBundleStore;
 import ghidradwarfforge.output.AttachmentPreparation;
@@ -90,7 +89,7 @@ public class GhidraDwarfForge extends GhidraScript {
             println("GhidraDwarfForge report: " + prepared.json());
         }
         else {
-            println("GhidraDwarfForge report: schema 2; " +
+            println("GhidraDwarfForge report: schema 4; " +
                 ghidradwarfforge.output.CoveragePresentation.summary(prepared.coverage(), prepared.status()));
             if (!prepared.attachment()) {
                 // Publication is already complete. A presentation failure must not
@@ -117,8 +116,7 @@ public class GhidraDwarfForge extends GhidraScript {
         println(ExporterPreflight.describe(currentProgram));
         String[] arguments = getScriptArgs();
         if (arguments.length == 0) {
-            println("Symbol export was not requested. Pass --packaged-natives or explicit " +
-                "--libdwarf and --libdwarfp paths to enable the exporter.");
+            println("Symbol export was not requested. Pass --export to write the DWARF sidecar and generated source.");
             return;
         }
 
@@ -182,34 +180,7 @@ public class GhidraDwarfForge extends GhidraScript {
                 throw new IllegalArgumentException("attachment preparation requires GUI-selected input/output and a fresh pair");
             }
         }
-        boolean packagedNatives = options.containsKey("packaged-natives");
-        boolean explicitConsumer = options.containsKey("libdwarf");
-        boolean explicitProducer = options.containsKey("libdwarfp");
-        if (explicitConsumer != explicitProducer) {
-            throw new IllegalArgumentException(
-                "--libdwarf and --libdwarfp must be supplied together");
-        }
-        if (packagedNatives && explicitConsumer) {
-            throw new IllegalArgumentException(
-                "--packaged-natives cannot be combined with explicit native paths");
-        }
-        Path consumer;
-        Path producer;
-        if (packagedNatives) {
-            PackagedNativeLibraries.Pair pair = PackagedNativeLibraries.resolve();
-            consumer = pair.consumer();
-            producer = pair.producer();
-            println("  native policy: verified packaged libraries in " + pair.directory());
-        }
-        else if (explicitConsumer) {
-            consumer = hostPath(options.get("libdwarf"));
-            producer = hostPath(options.get("libdwarfp"));
-            println("  native policy: explicit library paths");
-        }
-        else {
-            throw new IllegalArgumentException(
-                "pass --packaged-natives or both --libdwarf and --libdwarfp");
-        }
+        println("DWARF producer: " + MinimalDwarfSidecarExporter.PRODUCER_VERSION);
         String executablePath = options.getOrDefault("input",
             currentProgram.getExecutablePath());
         if (executablePath == null || executablePath.isBlank()) {
@@ -266,7 +237,7 @@ public class GhidraDwarfForge extends GhidraScript {
         if (gdbLoader) generation.add(companionOutput);
         if (formatterSelection != null) generation.add(formatterOutput);
         if (mmioProfile != null) generation.add(mmioOutput);
-        var protectedInputs = new ArrayList<>(List.of(consumer, producer, reportedInput));
+        var protectedInputs = new ArrayList<>(List.of(reportedInput));
         String importedPath = currentProgram.getExecutablePath();
         if (importedPath != null && !importedPath.isBlank()) {
             try {
@@ -299,8 +270,6 @@ public class GhidraDwarfForge extends GhidraScript {
             if (targetProfile != null) {
                 ghidradwarfforge.GhidraCortexM3Profile.requireAgreement(currentProgram, originalElf, monitor);
             }
-            // Resolving protected native paths requires their parent directories to exist.
-            // Diagnose a wrong target before that check, while outputs are still untouched.
             if (firmware != null) protectedInputs.addAll(firmware.protectedInputs());
             CompanionArtifactPublisher.validate(input, generation, protectedInputs.toArray(Path[]::new));
             long importedImageBase = firmware == null ? GhidraImageBase.originalImageBase(currentProgram) :
@@ -424,7 +393,7 @@ public class GhidraDwarfForge extends GhidraScript {
             sourceProtectedPaths.addAll(protectedInputs);
             var formatterPlan = formatterSelection == null ? null :
                 ghidradwarfforge.formatters.FormatterPlan.prepare(typeModel, formatterSelection, monitor::isCancelled);
-            var request = new MinimalDwarfSidecarExporter.ExportRequest(consumer, producer, functions,
+            var request = new MinimalDwarfSidecarExporter.ExportRequest(functions,
                 source, typeModel, sourceOutput.getFileName().toString(), monitor::isCancelled,
                 modeCues, aliases, aliasModeCues, sectionModes, annotated.constants(), diagnostic,
                 firmware == null && recovered != null ? recovered.plan().orElse(null) : null);
@@ -471,7 +440,7 @@ public class GhidraDwarfForge extends GhidraScript {
                         currentProgram.getCompilerSpec().getCompilerSpecID().getIdAsString());
                     String outputHash = FileDigests.read(stagedOutput, monitor::isCancelled).sha256();
                     String sourceHash = FileDigests.read(stagedSource, monitor::isCancelled).sha256();
-                    ExportReport report = ExportReport.completed(result.target(), result.libdwarfVersion(),
+                    ExportReport report = ExportReport.completed(result.target(), result.producer(),
                         reportedInput, inputHash, output, outputHash, sourceOutput, sourceHash,
                         result.functionCount(), result.sectionNames(), source, typeModel,
                         extraction.skippedFunctions(), diagnostics);
@@ -590,7 +559,7 @@ public class GhidraDwarfForge extends GhidraScript {
             }
             else {
                 name = argument.substring(2);
-                if (name.equals("packaged-natives") || name.equals("gdb-loader") || name.equals("attachment-preparation") || name.equals("mmio")) {
+                if (name.equals("export") || name.equals("packaged-natives") || name.equals("gdb-loader") || name.equals("attachment-preparation") || name.equals("mmio")) {
                     value = "true";
                 }
                 else {
@@ -605,8 +574,7 @@ public class GhidraDwarfForge extends GhidraScript {
             }
         }
         for (String name : result.keySet()) {
-            if (!name.equals("libdwarf") && !name.equals("libdwarfp") &&
-                    !name.equals("input") && !name.equals("output") && !name.equals("formatters") && !name.equals("mmio") &&
+            if (!name.equals("export") && !name.equals("input") && !name.equals("output") && !name.equals("formatters") && !name.equals("mmio") &&
                     !name.equals("target-profile") && !name.equals("raw-firmware") && !name.equals("firmware-inputs") &&
                     !name.equals("packaged-natives") && !name.equals("gdb-loader") && !name.equals("attachment-preparation") &&
                     !name.equals("compress-debug-sections") && !name.equals("source-context") && !name.equals("source-lines") &&
@@ -616,7 +584,7 @@ public class GhidraDwarfForge extends GhidraScript {
                     !name.equals("annotation-source-limit")) {
                 throw new IllegalArgumentException("unknown option --" + name);
             }
-            if ((name.equals("packaged-natives") || name.equals("gdb-loader") || name.equals("attachment-preparation") || name.equals("mmio")) &&
+            if ((name.equals("export") || name.equals("packaged-natives") || name.equals("gdb-loader") || name.equals("attachment-preparation") || name.equals("mmio")) &&
                     !result.get(name).equals("true")) {
                 throw new IllegalArgumentException("--" + name + " does not take a value");
             }

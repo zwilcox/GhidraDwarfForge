@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -37,9 +38,14 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def verify_address_operands(info, address, count):
+    operands = [int(raw, 16) for raw in re.findall(r'\bDW_OP_addr: ([0-9a-fA-F]+)\b', info)]
+    assert operands == [address] * count, ('location address operands', address, operands)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('jar', 'consumer', 'producer', 'ghidra', 'java-home', 'results'):
+    for name in ('jar', 'ghidra', 'java-home', 'results'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--dwarfdump', required=True)
     parser.add_argument('--target', choices=TARGETS, required=True)
@@ -55,7 +61,7 @@ def main():
     repo = Path(__file__).resolve().parents[3]
     scripts = Path(__file__).resolve().parent
     harness = repo / 'src/test/java/ghidradwarfforge/nativeapi/LocationWidthProducerProbe.java'
-    protected = {str(p.resolve()): digest(p) for p in (args.jar, args.consumer, args.producer,
+    protected = {str(p.resolve()): digest(p) for p in (args.jar,
         Path(__file__), harness, scripts / 'qemu-socket.sh', scripts / 'check-dwarfdump.py',
         scripts / 'integration_coverage.py')}
     commands = []
@@ -121,7 +127,7 @@ def main():
         test_classes=('ghidradwarfforge.nativeapi.LocationWidthProducerProbe',))
     command = [args.java_home / 'bin/java', '--enable-native-access=ALL-UNNAMED',
         '-cp', classpath, 'ghidradwarfforge.nativeapi.LocationWidthProducerProbe',
-        args.consumer.resolve(), args.producer.resolve(), binary, sidecar,
+        binary, sidecar,
         hex(address), hex(size), hex(location), hex(split), args.mode]
     with coverage.session(command, 'producer') as measured:
         text = run('producer', measured)
@@ -131,7 +137,7 @@ def main():
         '--debug-dump=aranges', '--debug-dump=decodedline', '--debug-dump=loc', sidecar])
     listed = args.mode.startswith('listed')
     assert ('.debug_loclists' in info) == listed and 'DW_AT_location' in info
-    assert info.count('DW_OP_addr: ' + format(location, 'x')) == (2 if listed else 1)
+    verify_address_operands(info, location, 2 if listed else 1)
     assert info.count('DW_OP_deref') == ((2 if listed else 1) if args.mode.endswith('-indirect') else 0)
     run('llvm', ['llvm-dwarfdump', '--verify', sidecar])
     run('strict', [sys.executable, '-B', scripts / 'check-dwarfdump.py', sidecar,
@@ -178,10 +184,9 @@ qemu_socket_wait
         'compilerGdb': 'PASS', 'exportedGdb': 'PASS', 'deterministic': True,
         'inputPreserved': True, 'sidecarSha256': digest(sidecar), 'protectedSha256': protected,
         'productionJarSha256': digest(args.jar),
-        'nativeSha256': {'consumer': digest(args.consumer), 'producer': digest(args.producer)},
         'harnessSha256': {str(p.relative_to(repo)): digest(p) for p in (Path(__file__).resolve(), harness,
             scripts / 'qemu-socket.sh', scripts / 'check-dwarfdump.py', scripts / 'integration_coverage.py')},
-        'scope': 'Explicit compiler fixture model and actual native serializer; not a Ghidra extraction claim'}
+        'scope': 'Explicit compiler fixture model, Java serializer, independent location decoding and debugger observations'}
     (root / 'result.json').write_text(json.dumps(result, indent=4) + '\n')
     coverage.finish(root / 'result.json')
     print(json.dumps(result), flush=True)

@@ -38,7 +38,7 @@ import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 
 /** Real pinned instruction/prototype context and controlled inconsistent metadata. */
 public final class GhidraArm32FunctionModesSmoke {
-    private static final DwarfTarget TARGET = new DwarfTarget("arm", "arm", 4, true, "ARM");
+    private static final DwarfTarget TARGET = new DwarfTarget("arm", 4, true, "ARM");
     private static int checks;
 
     private GhidraArm32FunctionModesSmoke() {
@@ -99,7 +99,7 @@ public final class GhidraArm32FunctionModesSmoke {
                 aliases, "stored instruction decode mode");
             require(GhidraArm32FunctionModes.extractAliases(program(f.program(), "getRegister",
                 new AssertionError("other target accessed ARM mode")), aliases,
-                new DwarfTarget("aarch64", "arm64", 8, true, "AARCH64"), 0,
+                new DwarfTarget("aarch64", 8, true, "AARCH64"), 0,
                 TaskMonitor.DUMMY, messages::add).isEmpty(), "other target received alias mode evidence");
             for (int stop : new int[] { 1, 3, 8, 14, 30 }) {
                 var failure = new CancelledException("alias evidence cancelled");
@@ -281,7 +281,7 @@ public final class GhidraArm32FunctionModesSmoke {
             messages.isEmpty(), "ARM-only path scanned bodies or emitted diagnostics");
         require(GhidraArm32FunctionModes.extract(program(f.program(), "getRegister",
             new AssertionError("non-ARM context accessed")), symbols,
-            new DwarfTarget("aarch64", "arm64", 8, true, "AARCH64"), 0,
+            new DwarfTarget("aarch64", 8, true, "AARCH64"), 0,
             TaskMonitor.DUMMY, messages::add).isEmpty(), "other target received mode cues");
 
         int transaction = f.program().startTransaction("temporary shape controls");

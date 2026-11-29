@@ -28,7 +28,7 @@ def main():
     incoming = args.incoming.resolve()
     prior = json.loads((incoming / 'result.json').read_text())
     assert prior['status'] == 'PASS_POWERSHELL_UNWIND_EXPORT' and prior['host'] == args.producer_host
-    assert prior['packagedNatives']
+    assert prior['producer'] == 'GhidraDwarfForge Java DWARF 5'
     before = snapshot(incoming)
     assert prior['originalSha256'] == before['without-cfi'] and prior['referenceSha256'] == before['reference']
     assert all(before[name] == value for name, value in prior['generationSha256'].items())

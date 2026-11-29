@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Selected production faults against completed native failure fixtures; no coverage agent."""
+"""Selected production faults against completed Java failure fixtures; no coverage agent."""
 import argparse
 import hashlib
 import importlib.util
@@ -12,9 +12,9 @@ import time
 
 
 MUTANTS = (
-    ('missing-native-cleanup', 'section-null', 'if (!finished) {', 'if (false) {'),
-    ('unbounded-producer-buffer-count', 'buffer-count-large',
-        'bufferCount <= 0 || bufferCount > 100_000', 'bufferCount <= 0'),
+    ('ignored-reference-cancellation', 'unit-cancel-reference',
+        '            unit.checkCancelled();', '            // Cancellation check removed by mutation.'),
+    ('accepted-section-end-offset', 'unit-offset', 'offset >= section.length', 'offset > section.length'),
 )
 
 
@@ -27,15 +27,14 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     result = json.loads((baseline / 'result.json').read_text())
-    assert result['status'] == 'PASS_ISOLATED_PRODUCER_FAILURES' and len(result['controls']) == 28
+    assert result['status'] == 'PASS_ISOLATED_PRODUCER_FAILURES' and len(result['controls']) == 11
     digest = lambda path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
     for path, expected in result['protected'].items():
         assert digest(path) == expected
-    assert digest(baseline / 'producer-fault-shim.so') == result['shimSha256']
     repo = Path(__file__).resolve().parents[3]
     for path, expected in result['harnessSha256'].items():
         assert digest(repo / path) == expected, path
-    source = repo / 'src/main/java/ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java'
+    source = repo / 'src/main/java/ghidradwarfforge/dwarf/DwarfCompilationUnit.java'
     original = source.read_text()
     commands = {row['name']: row for row in json.loads((baseline / 'commands.json').read_text())}
     spec = importlib.util.spec_from_file_location('mutation_outcomes', Path(__file__).with_name('mutation-check.py'))
@@ -51,13 +50,13 @@ def main():
         command[0] = str(java)
         classpath_index = command.index('-cp') + 1
         main_index = command.index('ghidradwarfforge.nativeapi.ProducerFailureProbe')
-        assert len(command) == main_index + 9
+        assert len(command) == main_index + 7
         original_classpath = command[classpath_index]
         for mutant in (False, True):
             name = label + ('-mutant' if mutant else '-baseline')
             with tempfile.TemporaryDirectory(prefix=name + '-', dir=output) as temporary:
                 root = Path(temporary)
-                changed = root / 'ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java'
+                changed = root / 'ghidradwarfforge/dwarf/DwarfCompilationUnit.java'
                 changed.parent.mkdir(parents=True)
                 changed.write_text(original.replace(before, after) if mutant else original)
                 compile_path = os.pathsep.join([original_classpath,
@@ -69,7 +68,7 @@ def main():
                 assert compiled.returncode == 0, name + ': compilation is not mutation detection'
                 selected = list(command)
                 selected[classpath_index] = str(root) + os.pathsep + original_classpath
-                selected[main_index + 4] = str(root / 'artifacts')
+                selected[main_index + 2] = str(root / 'artifacts')
                 selected = [('-Djava.io.tmpdir=' + str(root)) if part.startswith('-Djava.io.tmpdir=') else
                     ('-Djna.tmpdir=' + str(root)) if part.startswith('-Djna.tmpdir=') else part for part in selected]
                 run = subprocess.run(selected, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
@@ -78,8 +77,7 @@ def main():
                 if not mutant:
                     assert 'producer-failure=PASS mode=' + mode + ' ' in run.stdout
                 else:
-                    expected = 'native producer handle unfinished' if mode == 'section-null' else 'wrong rejection'
-                    assert expected in run.stdout, name + ': wrong behavioral assertion'
+                    assert 'fault was accepted: ' + mode in run.stdout, name + ': wrong behavioral assertion'
                 results.append({'name': name, 'mode': mode, 'status': 'DETECTED' if mutant else 'BASELINE_PASS',
                     'detection': detection, 'exitCode': run.returncode,
                     'compileCommand': compile_command, 'command': selected})
@@ -89,7 +87,7 @@ def main():
     record = {'status': 'PASS', 'mutantsDetected': len(MUTANTS), 'results': results,
         'seconds': time.monotonic() - start, 'productionSourceSha256': digest(source),
         'baselineResultSha256': digest(baseline / 'result.json'), 'coverageCollected': False,
-        'scope': 'Selected native cleanup and result-bound faults only; not a repository-wide mutation score'}
+        'scope': 'Cancellation and section-offset boundary mutations in the production Java writer'}
     (output / 'result.json').write_text(json.dumps(record, indent=4) + '\n')
     print('producer-failure-mutations=PASS faults=' + str(len(MUTANTS)))
 

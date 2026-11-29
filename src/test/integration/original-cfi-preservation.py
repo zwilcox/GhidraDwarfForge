@@ -75,21 +75,15 @@ def main():
     parser.add_argument("ghidra", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--dwarfdump", required=True)
-    parser.add_argument("--libdwarf", type=Path)
-    parser.add_argument("--libdwarfp", type=Path)
     parser.add_argument("--variants", nargs="+", default=["plain", "gabi", "gnu", "rebased", "relocations"],
                         choices=["plain", "gabi", "gnu", "rebased", "relocations"])
     parser.add_argument("--roles", nargs="+", default=["exec", "pie", "shared"], choices=["exec", "pie", "shared"])
     args = parser.parse_args()
-    assert bool(args.libdwarf) == bool(args.libdwarfp)
     work = args.output.resolve()
     work.mkdir(parents=True, exist_ok=False)
     print(work, flush=True)
     ghidra = args.ghidra.resolve()
     module = ghidra / "Ghidra/Extensions/GhidraDwarfForge"
-    native_args = (["--libdwarf=" + str(args.libdwarf.resolve()),
-                    "--libdwarfp=" + str(args.libdwarfp.resolve())]
-                   if args.libdwarf else ["--packaged-natives"])
     prefix = "" if args.target == "x86_64" else "aarch64-linux-gnu-"
     source = ROOT / "src/test/fixtures/synthetic-cfi.c"
     start = source.with_name("synthetic-cfi-start-" + args.target + ".S")
@@ -98,8 +92,6 @@ def main():
          source.with_name("synthetic-cfi-shared-driver.c"), "-ldl", "-o", driver], work / "driver-build.log")
     protected = {str(path): digest(path) for path in (source, start, driver,
         module / "lib/GhidraDwarfForge.jar", source.with_name("synthetic-cfi-shared-driver.c"))}
-    if args.libdwarf:
-        protected.update({str(path.resolve()): digest(path) for path in (args.libdwarf, args.libdwarfp)})
     cases = []
     for role in args.roles:
         role_dir = work / role
@@ -173,7 +165,7 @@ def main():
                 if variant == "rebased":
                     command += ["-postScript", "RebaseFixtureProgram.java", "0x200000"]
                 command += ["-postScript", "PrepareCfiFixture.java", identities]
-                command += ["-postScript", "GhidraDwarfForge.java", *native_args,
+                command += ["-postScript", "GhidraDwarfForge.java", "--export",
                             "--input=" + str(original), "--output=" + str(sidecar)]
                 log = run(command, case / ("export-" + str(generation) + ".log"))
                 reports = [json.loads(line.split("GhidraDwarfForge report: ", 1)[1].split(" (GhidraScript)", 1)[0])

@@ -100,11 +100,11 @@ def validate_reference(original, sidecar, directory):
         directory / "llvm-verify.txt")
     if "No errors." not in output or "error:" in output.lower() or "warning:" in output.lower():
         raise AssertionError("compiler reference failed LLVM verification")
-    # A zero exit status alone does not establish successful libdwarf checks.
+    # A zero exit status alone does not establish a complete strict validator receipt.
     # Corroborate inherited frame diagnostics against the original ELF bytes.
     run([sys.executable, str(Path(__file__).with_name("check-dwarfdump.py")),
         str(sidecar), str(directory / "dwarfdump.txt"),
-        "--tool", os.environ.get("DWARFDUMP", "dwarfdump"),
+        "--tool", os.environ.get("DWARFDUMP", "forge-dwarf-check"),
         "--original", str(original)], directory, directory / "strict-check.txt")
     strict = json.loads((directory / "dwarfdump.txt.check.json").read_text())
     if strict["status"] != "PASS" or strict["exit_status"] != 0:
@@ -361,7 +361,7 @@ def main():
         help="exercise generator and packaged runtime from this extension JAR")
     args = parser.parse_args()
     for executable in ("gcc", "strip", "nm", "gdb-multiarch", "readelf",
-            "llvm-dwarfdump", os.environ.get("DWARFDUMP", "dwarfdump")):
+            "llvm-dwarfdump", os.environ.get("DWARFDUMP", "forge-dwarf-check")):
         if shutil.which(executable) is None:
             raise SystemExit(f"required tool unavailable: {executable}")
     RESULTS.mkdir(parents=True, exist_ok=True)

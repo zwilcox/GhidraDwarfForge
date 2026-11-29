@@ -98,7 +98,7 @@ def main():
         prior = [digest(sidecar), digest(source_output)]
         before_project = {str(p.relative_to(project)): digest(p) for p in project.rglob('*') if p.is_file()}
         log = run(case, 'export', [ghidra / 'support/analyzeHeadless', project, 'Limit', '-process', binary.name,
-            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(sidecar)])
+            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(sidecar)])
         exported = 'GhidraDwarfForge symbol export PASS' in log
         observation = {'role': role, 'count': count, 'exported': exported, 'originalUnchanged': digest(binary) == original_hash,
             'priorOutputsPreserved': [digest(sidecar), digest(source_output)] == prior,
@@ -113,7 +113,7 @@ def main():
         assert observation['functionsExported'] >= 3
         pair = [digest(sidecar), digest(source_output)]
         repeat = run(case, 'repeat', [ghidra / 'support/analyzeHeadless', project, 'Limit', '-process', binary.name,
-            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(sidecar)])
+            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(sidecar)])
         assert 'GhidraDwarfForge symbol export PASS' in repeat and 'Unexpected Exception' not in repeat
         assert [digest(sidecar), digest(source_output)] == pair
         observation['deterministicPair'] = True

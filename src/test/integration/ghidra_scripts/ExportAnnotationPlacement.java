@@ -36,7 +36,7 @@ public class ExportAnnotationPlacement extends GhidraScript {
     @Override
     public void run() throws Exception {
         String[] args = getScriptArgs();
-        if (args.length != 5) throw new IllegalArgumentException("labels input output consumer producer");
+        if (args.length != 3) throw new IllegalArgumentException("labels input output");
         var labels = JsonParser.parseString(Files.readString(Path.of(args[0]))).getAsJsonObject();
         long delta = Math.subtractExact(currentProgram.getImageBase().getOffset(),
             labels.getAsJsonObject("_imageBase").get("address").getAsLong());
@@ -118,9 +118,9 @@ public class ExportAnnotationPlacement extends GhidraScript {
         var exporter = new MinimalDwarfSidecarExporter();
         Path baselineOutput = output.resolveSibling("baseline.dbg");
         Files.write(Path.of(baselineOutput + ".c"), baseline.utf8());
-        exporter.export(Path.of(args[1]), baselineOutput, Path.of(args[3]), Path.of(args[4]), functions, baseline);
+        exporter.export(Path.of(args[1]), baselineOutput, functions, baseline);
         Files.write(Path.of(output + ".c"), composed.source().utf8());
-        var emitted = exporter.export(Path.of(args[1]), output, Path.of(args[3]), Path.of(args[4]), functions, composed.source());
+        var emitted = exporter.export(Path.of(args[1]), output, functions, composed.source());
         var observation = new TreeMap<String, Object>();
         observation.put("baseline", baseline);
         observation.put("composed", composed.source());

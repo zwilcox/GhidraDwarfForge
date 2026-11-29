@@ -25,9 +25,8 @@ def fixture():
             'sourceSha256': None if mode == 'symbols' else '8' * 64} for mode in ('symbols', 'source-only')],
         'invalidSourceNames': [None, '', ' ', 'nested/file.c', 'nested\\file.c'],
         'typedRetryAfterUntypedAndFailures': True,
-        'nativeSha256': {'consumer': 'd' * 64, 'producer': 'e' * 64},
         'harnessSha256': {name: 'f' * 64 for name in admission.SOURCES},
-        'protected': {'jar': 'a' * 64, 'consumer': 'd' * 64, 'producer': 'e' * 64,
+        'protected': {'jar': 'a' * 64,
             **{name: 'f' * 64 for name in admission.SOURCES}, 'input': '1' * 64, 'reference': '2' * 64}}
     return record, evidence
 
@@ -77,9 +76,6 @@ class Admission(unittest.TestCase):
         for name in fixture()[1]['protected']:
             self.reject(lambda r, e: e['protected'].pop(name))
             self.reject(lambda r, e: e['protected'].update({name: ''}))
-        for name in ('consumer', 'producer'):
-            self.reject(lambda r, e: e['nativeSha256'].pop(name))
-            self.reject(lambda r, e: e['nativeSha256'].update({name: '9' * 64}))
 
     def test_untyped_export_inventory(self):
         for value in (None, [], [{}], [{}, {}, {}]):

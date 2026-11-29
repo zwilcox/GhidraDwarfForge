@@ -1,0 +1,486 @@
+use std::collections::{HashMap, HashSet};
+
+use crate::elf::ExecutableRanges;
+use crate::{Reader, Result};
+use gimli::{
+    self as g, AttributeValue as Value, DwAt, DwTag, Dwarf, Encoding, Expression, Operation, Unit,
+};
+
+#[derive(Default)]
+pub struct Counts {
+    pub units: usize,
+    pub entries: usize,
+    pub attributes: usize,
+    pub references: usize,
+    pub ranges: usize,
+    pub line_rows: usize,
+    pub locations: usize,
+    pub expressions: usize,
+}
+
+fn is_type(tag: DwTag) -> bool {
+    matches!(
+        tag,
+        g::DW_TAG_array_type
+            | g::DW_TAG_class_type
+            | g::DW_TAG_enumeration_type
+            | g::DW_TAG_pointer_type
+            | g::DW_TAG_reference_type
+            | g::DW_TAG_string_type
+            | g::DW_TAG_structure_type
+            | g::DW_TAG_subroutine_type
+            | g::DW_TAG_typedef
+            | g::DW_TAG_union_type
+            | g::DW_TAG_ptr_to_member_type
+            | g::DW_TAG_set_type
+            | g::DW_TAG_subrange_type
+            | g::DW_TAG_base_type
+            | g::DW_TAG_const_type
+            | g::DW_TAG_file_type
+            | g::DW_TAG_packed_type
+            | g::DW_TAG_thrown_type
+            | g::DW_TAG_volatile_type
+            | g::DW_TAG_restrict_type
+            | g::DW_TAG_interface_type
+            | g::DW_TAG_unspecified_type
+            | g::DW_TAG_shared_type
+            | g::DW_TAG_rvalue_reference_type
+            | g::DW_TAG_coarray_type
+            | g::DW_TAG_dynamic_type
+            | g::DW_TAG_atomic_type
+            | g::DW_TAG_immutable_type
+            | g::DW_TAG_generic_subrange
+            | g::DW_TAG_template_alias
+    )
+}
+
+fn expression(
+    value: Expression<Reader<'_>>,
+    encoding: Encoding,
+    counts: &mut Counts,
+) -> Result<()> {
+    // Nested entry values contain real DWARF expressions too.
+    let mut pending = vec![value];
+    while let Some(expr) = pending.pop() {
+        counts.expressions += 1;
+        let mut operations = expr.operations(encoding);
+        while let Some(operation) = operations.next()? {
+            if let Operation::EntryValue { expression } = operation {
+                pending.push(Expression(expression));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn lines(unit: &Unit<Reader<'_>>, code: &ExecutableRanges, counts: &mut Counts) -> Result<()> {
+    let Some(mut program) = unit.line_program.clone() else {
+        return Ok(());
+    };
+    let mut instructions = program.header().instructions();
+    let mut row = g::LineRow::new(program.header());
+    let mut tombstone = false;
+    let mut first = None;
+    let mut previous = None;
+    while let Some(instruction) = instructions.next_instruction(program.header())? {
+        let set_address = match &instruction {
+            g::LineInstruction::SetAddress(address) => Some(*address),
+            _ => None,
+        };
+        let emitted = row.execute(instruction, &mut program)?;
+        if let Some(address) = set_address {
+            // gimli skips a decreasing set_address as a discarded linker range.
+            // A backward jump into live code must still fail this validation.
+            if previous.is_some_and(|last| address < last) && code.contains(address, address) {
+                return Err("line address decreases within a sequence".into());
+            }
+            tombstone = row.address() != address;
+        }
+        if !emitted {
+            continue;
+        }
+        if tombstone {
+            if row.end_sequence() {
+                tombstone = false;
+            }
+            row.reset(program.header());
+            continue;
+        }
+        counts.line_rows += 1;
+        let address = row.address();
+        if previous.is_some_and(|p| p > address) {
+            return Err("line address decreases within a sequence".into());
+        }
+        if row.end_sequence() {
+            if let Some(start) = first {
+                if !code.contains(start, address) {
+                    return Err("line sequence outside a valid .text range".into());
+                }
+            }
+            first = None;
+            previous = None;
+        } else {
+            if program.header().file(row.file_index()).is_none() {
+                return Err("line row references absent file".into());
+            }
+            // A final ordinary row may share the exclusive end_sequence address.
+            // Its interval is empty, so validate the span from the first row.
+            let start = *first.get_or_insert(address);
+            if !code.contains(start, address) {
+                return Err("line row outside a valid .text range".into());
+            }
+            previous = Some(address);
+        }
+        row.reset(program.header());
+    }
+    if previous.is_some() {
+        return Err("final row is missing DW_LNE_end_sequence".into());
+    }
+    Ok(())
+}
+
+type DieOffset = (g::SectionId, usize);
+
+#[derive(Clone, Copy)]
+enum Target {
+    Die(DieOffset),
+    Signature(g::DebugTypeSignature),
+}
+
+#[derive(Default)]
+struct References {
+    entries: HashMap<DieOffset, DwTag>,
+    signatures: HashMap<g::DebugTypeSignature, DieOffset>,
+    pending: Vec<(Target, DwAt)>,
+}
+
+impl References {
+    fn verify(self) -> Result<()> {
+        for (target, attr) in self.pending {
+            let (section, offset) = match target {
+                Target::Die(offset) => offset,
+                Target::Signature(signature) => {
+                    *self.signatures.get(&signature).ok_or_else(|| {
+                        format!(
+                            "{attr} references unknown type signature 0x{:016x}",
+                            signature.0
+                        )
+                    })?
+                }
+            };
+            let Some(&tag) = self.entries.get(&(section, offset)) else {
+                return Err(format!(
+                    "{attr} target {}+0x{offset:x} is not a DIE boundary",
+                    section.name()
+                )
+                .into());
+            };
+            let allowed = match attr {
+                g::DW_AT_type | g::DW_AT_containing_type => is_type(tag),
+                g::DW_AT_call_parameter => tag == g::DW_TAG_formal_parameter,
+                g::DW_AT_call_origin => tag == g::DW_TAG_subprogram,
+                g::DW_AT_sibling => true, // A sibling may point to the end of a child list.
+                _ => tag != g::DW_TAG_null,
+            };
+            if !allowed {
+                return Err(
+                    format!("{attr} refers to {tag} at {}+0x{offset:x}", section.name()).into(),
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+fn attributes(
+    dwarf: &Dwarf<Reader<'_>>,
+    unit: &Unit<Reader<'_>>,
+    entry: &g::DebuggingInformationEntry<Reader<'_>>,
+    refs: &mut References,
+    counts: &mut Counts,
+    code: &ExecutableRanges,
+) -> Result<()> {
+    let mut seen = HashSet::new();
+    let tag = entry.tag();
+    for attr in entry.attrs() {
+        counts.attributes += 1;
+        let name = attr.name();
+        if !seen.insert(name) {
+            return Err(format!("duplicate {name} on {tag}").into());
+        }
+        match name {
+            g::DW_AT_GNU_vector => {
+                if tag != g::DW_TAG_array_type
+                    || !matches!(attr.form(), g::DW_FORM_flag | g::DW_FORM_flag_present)
+                {
+                    return Err("DW_AT_GNU_vector requires an array type and flag form".into());
+                }
+            }
+            g::DW_AT_GNU_locviews if attr.form() != g::DW_FORM_sec_offset => {
+                return Err("DW_AT_GNU_locviews requires a location-section offset".into());
+            }
+            g::DW_AT_low_pc | g::DW_AT_return_addr if tag == g::DW_TAG_subroutine_type => {
+                return Err(format!("{name} is invalid on {tag}").into());
+            }
+            g::DW_AT_calling_convention => {
+                let Some(value) = attr.udata_value() else {
+                    return Err("invalid calling convention form".into());
+                };
+                if !(1..=5).contains(&value) && !(0x40..=0xff).contains(&value) {
+                    return Err(format!("unknown DW_AT_calling_convention 0x{value:x}").into());
+                }
+            }
+            _ => {}
+        }
+        let value = attr.value();
+        let target = match value {
+            Value::UnitRef(offset) => {
+                if offset.0 >= unit.header.length_including_self() {
+                    return Err("reference outside its CU".into());
+                }
+                Some(Target::Die((
+                    unit.header.section(),
+                    offset.to_unit_section_offset(&unit.header).0,
+                )))
+            }
+            Value::DebugInfoRef(offset) => Some(Target::Die((g::SectionId::DebugInfo, offset.0))),
+            Value::DebugTypesRef(signature) => Some(Target::Signature(signature)),
+            Value::DebugStrRef(_) | Value::DebugStrOffsetsIndex(_) | Value::DebugLineStrRef(_) => {
+                dwarf.attr_string(unit, value)?;
+                None
+            }
+            Value::Exprloc(expr) => {
+                expression(expr, unit.encoding(), counts)?;
+                None
+            }
+            Value::LocationListsRef(_) | Value::DebugLocListsIndex(_) => {
+                let mut locations = dwarf
+                    .attr_locations(unit, value)?
+                    .ok_or("invalid location list")?;
+                while let Some(location) = locations.next()? {
+                    let range = location.range;
+                    // DW_LLE_default_location covers all addresses by definition.
+                    if !(range.begin == 0 && range.end == u64::MAX)
+                        && !code.contains(range.begin, range.end)
+                    {
+                        return Err(format!(
+                            "location 0x{:x}..0x{:x} outside a valid .text range",
+                            range.begin, range.end
+                        )
+                        .into());
+                    }
+                    counts.locations += 1;
+                    expression(location.data, unit.encoding(), counts)?;
+                }
+                None
+            }
+            _ => None,
+        };
+        if let Some(offset) = target {
+            refs.pending.push((offset, name));
+            counts.references += 1;
+        } else if matches!(
+            name,
+            g::DW_AT_type
+                | g::DW_AT_containing_type
+                | g::DW_AT_call_origin
+                | g::DW_AT_call_parameter
+                | g::DW_AT_specification
+                | g::DW_AT_abstract_origin
+        ) {
+            return Err(format!("{name} lacks a resolvable reference").into());
+        }
+    }
+    Ok(())
+}
+
+fn ranges(
+    dwarf: &Dwarf<Reader<'_>>,
+    unit: &Unit<Reader<'_>>,
+    entry: &g::DebuggingInformationEntry<Reader<'_>>,
+    code: &ExecutableRanges,
+    counts: &mut Counts,
+) -> Result<()> {
+    let mut check = |begin, end| -> Result<()> {
+        let inside = if entry.tag() == g::DW_TAG_compile_unit {
+            code.contains_envelope(begin, end)
+        } else {
+            code.contains(begin, end)
+        };
+        if end < begin || (begin < end && !inside) {
+            return Err(format!(
+                "{} range 0x{begin:x}..0x{end:x} outside a valid .text range",
+                entry.tag()
+            )
+            .into());
+        }
+        counts.ranges += 1;
+        Ok(())
+    };
+    if let Some(attr) = entry.attr_value(g::DW_AT_ranges) {
+        let mut list = dwarf
+            .attr_ranges(unit, attr)?
+            .ok_or("invalid DW_AT_ranges form")?;
+        while let Some(range) = list.next()? {
+            check(range.begin, range.end)?;
+        }
+    } else if let Some(high) = entry.attr_value(g::DW_AT_high_pc) {
+        let low = entry
+            .attr_value(g::DW_AT_low_pc)
+            .ok_or("DW_AT_high_pc without DW_AT_low_pc")?;
+        let begin = dwarf
+            .attr_address(unit, low)?
+            .ok_or("invalid DW_AT_low_pc form")?;
+        let end = match high {
+            Value::Udata(size) => begin.checked_add(size).ok_or("DW_AT_high_pc overflow")?,
+            value => dwarf
+                .attr_address(unit, value)?
+                .ok_or("invalid DW_AT_high_pc form")?,
+        };
+        check(begin, end)?;
+    }
+    Ok(())
+}
+
+fn address_table(
+    dwarf: &Dwarf<Reader<'_>>,
+    compilation_units: &HashMap<usize, u8>,
+    code: &ExecutableRanges,
+    original: bool,
+) -> Result<()> {
+    use gimli::{Reader as _, Section as _};
+
+    let table = &dwarf.debug_aranges;
+    for header in table.headers() {
+        let header = header?;
+        let encoding = header.encoding();
+        let width = encoding.address_size;
+        let unit = header.debug_info_offset().0;
+        if compilation_units.get(&unit) != Some(&width) {
+            return Err(format!(
+                ".debug_aranges refers to an absent or incompatible CU at 0x{unit:x}"
+            )
+            .into());
+        }
+        // Read the whole contribution. The general-purpose iterator tolerates
+        // missing terminators and short trailing tuples in compiler output.
+        let prefix = usize::from(encoding.format.initial_length_size());
+        let size = prefix + header.length();
+        let tuple = 2 * usize::from(width);
+        let header_size = prefix + 4 + usize::from(encoding.format.word_size());
+        let start = header_size.next_multiple_of(tuple);
+        if size < start + tuple || !(size - start).is_multiple_of(tuple) {
+            return Err("truncated .debug_aranges tuple or terminator".into());
+        }
+        let mut section = table.reader().clone();
+        section.skip(header.offset().0 + start)?;
+        let mut tuples = section.split(size - start)?;
+        while !tuples.is_empty() {
+            let begin = tuples.read_address(width)?;
+            let length = tuples.read_address(width)?;
+            if begin == 0 && length == 0 {
+                // Linkers may zero a discarded range before the final terminator.
+                continue;
+            }
+            if tuples.is_empty() {
+                return Err("missing .debug_aranges terminator".into());
+            }
+            let end = begin
+                .checked_add(length)
+                .ok_or(".debug_aranges address overflow")?;
+            if !code.contains(begin, end) && !(original && code.contains_allocation(begin, end)) {
+                return Err(format!(
+                    ".debug_aranges tuple 0x{begin:x}..0x{end:x} outside a valid address range"
+                )
+                .into());
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn verify(
+    dwarf: &Dwarf<Reader<'_>>,
+    code: &ExecutableRanges,
+    original: bool,
+) -> Result<Counts> {
+    let mut counts = Counts::default();
+    let mut refs = References::default();
+    let mut compilation_units = HashMap::new();
+    for header in dwarf.units().chain(dwarf.type_units()) {
+        let header = header?;
+        let section = header.section();
+        match header.type_() {
+            g::UnitType::Type {
+                type_signature,
+                type_offset,
+            }
+            | g::UnitType::SplitType {
+                type_signature,
+                type_offset,
+            } => {
+                if !type_offset.is_in_bounds(&header) {
+                    return Err("type-unit signature offset outside its unit".into());
+                }
+                let target = (section, type_offset.to_unit_section_offset(&header).0);
+                refs.signatures.insert(type_signature, target);
+                refs.pending.push((Target::Die(target), g::DW_AT_type));
+            }
+            _ => {
+                compilation_units.insert(header.offset().0, header.address_size());
+            }
+        }
+        let unit = dwarf.unit(header)?;
+        let mut entries = unit.entries();
+        let mut parents = Vec::new();
+        let mut root = false;
+        while entries.next_entry()? {
+            let offset = (
+                section,
+                entries.offset().to_unit_section_offset(&unit.header).0,
+            );
+            let Some(entry) = entries.current() else {
+                refs.entries.insert(offset, g::DW_TAG_null);
+                parents.pop().ok_or("unexpected null DIE")?;
+                continue;
+            };
+            refs.entries.insert(offset, entry.tag());
+            if parents.is_empty() {
+                if root
+                    || !matches!(
+                        entry.tag(),
+                        g::DW_TAG_compile_unit
+                            | g::DW_TAG_partial_unit
+                            | g::DW_TAG_type_unit
+                            | g::DW_TAG_skeleton_unit
+                    )
+                {
+                    return Err("invalid root DIE".into());
+                }
+                root = true;
+            }
+            if entry.tag() == g::DW_TAG_call_site_parameter
+                && parents.last() != Some(&g::DW_TAG_call_site)
+            {
+                return Err("call-site parameter outside call site".into());
+            }
+            if entry.has_children() {
+                parents.push(entry.tag());
+            }
+            attributes(dwarf, &unit, entry, &mut refs, &mut counts, code)?;
+            ranges(dwarf, &unit, entry, code, &mut counts)?;
+            counts.entries += 1;
+        }
+        if !root || !parents.is_empty() {
+            return Err("incomplete DIE tree".into());
+        }
+        lines(&unit, code, &mut counts)?;
+        counts.units += 1;
+    }
+    if counts.units == 0 && !original {
+        return Err("missing DWARF compilation unit".into());
+    }
+    refs.verify()?;
+    address_table(dwarf, &compilation_units, code, original)?;
+    Ok(counts)
+}

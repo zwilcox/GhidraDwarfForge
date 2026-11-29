@@ -21,7 +21,7 @@ public class InheritanceDecompilerFailureExport extends GhidraScript {
     @Override
     protected void run() throws Exception {
         String[] args = getScriptArgs();
-        if (currentProgram != null || args.length != 5) throw new IllegalArgumentException("empty host: project-directory project-name output libdwarf libdwarfp");
+        if (currentProgram != null || args.length != 3) throw new IllegalArgumentException("empty host: project-directory project-name output");
         var project = new DefaultProjectData(new ProjectLocator(Path.of(args[0]).toRealPath().toString(), args[1]), false, false);
         try {
             var file = project.getFile("/runtime.elf");
@@ -76,7 +76,7 @@ public class InheritanceDecompilerFailureExport extends GhidraScript {
         }
         Path sourceOutput = Path.of(output + ".c");
         ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
-            staged -> new MinimalDwarfSidecarExporter().export(input, staged, Path.of(args[1]), Path.of(args[2]),
+            staged -> new MinimalDwarfSidecarExporter().export(input, staged,
                 functions, source, model, sourceOutput.getFileName().toString(), monitor::isCancelled, List.of(), this::println),
             source::writeAtomically, monitor::checkCancelled);
         failures.forEach(message -> println("native-decompiler-failure=" + message));

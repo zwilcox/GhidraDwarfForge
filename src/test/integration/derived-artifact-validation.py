@@ -55,7 +55,7 @@ def main():
         'ghidradwarfforge.output.AttachmentReceiptStoreSmoke'))
     tools = [ghidra / 'Ghidra/Extensions/GhidraDwarfForge/os/linux_x86_64/forge-validator-supervisor',
         Path(shutil.which('readelf')), Path(shutil.which('llvm-dwarfdump')),
-        bundle / 'libexec/dwarfdump', bundle / 'share/dwarfdump/dwarfdump.conf']
+        bundle / 'bin/forge-dwarf-check']
 
     def run(name, command):
         command = list(map(str, command))

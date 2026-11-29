@@ -23,7 +23,7 @@ def snapshot(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('ghidra', 'consumer', 'producer', 'results'):
+    for name in ('ghidra', 'results'):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     harness = Path(__file__).resolve().parent
@@ -72,7 +72,7 @@ def main():
         text = run(phase, common + ['-process', 'original', '-noanalysis', '-readOnly',
             '-postScript', script.name, 'read', root / (phase + '.json'),
             '-postScript', 'GhidraDwarfForge.java', '--input', original, '--output', root / 'forge.dbg',
-            '--libdwarf', args.consumer, '--libdwarfp', args.producer])
+            '--export'])
         assert 'retained-equate-names=PASS' in text and 'GhidraDwarfForge symbol export PASS' in text
         assert 'ERROR REPORT SCRIPT ERROR' not in text
         script_origin, = re.findall(r'(?m)^INFO  SCRIPT: (.+GhidraDwarfForge\.java) \(HeadlessAnalyzer\)', text)

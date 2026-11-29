@@ -149,7 +149,8 @@ public final class Dwarf5LocationLists {
         output.write(DW_LLE_END_OF_LIST);
     }
 
-    private static byte[] encodeExpression(Expression expression, int addressBytes,
+    /** Shared representation for inline and range-qualified variable locations. */
+    public static byte[] encodeExpression(Expression expression, int addressBytes,
             ByteOrder order, BooleanSupplier cancelled) {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         for (Operation operation : expression.operations()) {

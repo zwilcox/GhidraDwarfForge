@@ -137,7 +137,7 @@ def main():
         output = case / ('previous.dbg' if variant == 'previous' else 'chain.dbg')
         run(variant, [installation / 'support/analyzeHeadless', project, 'Chain', '-process', binary.name,
             '-readOnly', '-noanalysis', *([] if args.call_graph == 'none' else ['-scriptPath', source / 'ghidra_scripts', '-postScript', 'PrepareInspectedCalls.java', case / 'compiler-symbols.log', case / (variant + '-calls.json'), 'observe']), '-postScript', 'GhidraDwarfForge.java',
-            '--packaged-natives', '--output=' + str(output)], timeout=240)
+            '--export', '--output=' + str(output)], timeout=240)
         export_log = (case / (variant + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in export_log
         if args.call_graph != 'none':

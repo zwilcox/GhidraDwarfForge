@@ -151,7 +151,7 @@ def main():
             *(['-readOnly'] if phase == 'inspect' else []), '-scriptPath', source / 'ghidra_scripts',
             '-postScript', prepare_script, phase, case / 'labels.txt', case / (phase + '.json'),
             *([args.storage] if args.control else []),
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(case / 'calls.dbg')])
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(case / 'calls.dbg')])
         assert 'GhidraDwarfForge symbol export PASS' in (case / (phase + '.log')).read_text()
         if phase == 'curate':
             for leaf in ('calls.dbg', 'calls.dbg.c'):

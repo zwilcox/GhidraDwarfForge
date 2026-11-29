@@ -29,8 +29,8 @@ import java.util.TreeMap;
 public class ExportFailedSourceContext extends GhidraScript {
     @Override protected void run() throws Exception {
         String[] args = getScriptArgs();
-        if (args.length != 5 && args.length != 6) throw new IllegalArgumentException("labels input output-directory consumer producer [source-lines]");
-        int sourceLines = args.length == 6 ? Integer.parseInt(args[5]) : 0;
+        if (args.length != 3 && args.length != 4) throw new IllegalArgumentException("labels input output-directory [source-lines]");
+        int sourceLines = args.length == 4 ? Integer.parseInt(args[3]) : 0;
         if (sourceLines < 0) throw new IllegalArgumentException("negative source line target");
         var labels = JsonParser.parseString(Files.readString(Path.of(args[0]))).getAsJsonObject();
         long delta = Math.subtractExact(currentProgram.getImageBase().getOffset(), labels.getAsJsonObject("_imageBase").get("address").getAsLong());
@@ -41,7 +41,7 @@ public class ExportFailedSourceContext extends GhidraScript {
         var inventory = GhidraAnnotationInventory.read(currentProgram, new GhidraAnnotationInventory.Limits(10000, 1000000), monitor);
         Path directory = Path.of(args[2]);
         Files.createDirectories(directory);
-        for (String mode : args.length == 6 ? List.of("all", "mixed", "empty") : List.of("all", "mixed")) {
+        for (String mode : args.length == 4 ? List.of("all", "mixed", "empty") : List.of("all", "mixed")) {
             var functions = selectedFunctions;
             var decoded = ghidradwarfforge.GhidraInstructionEvidence.capture(currentProgram, functions, delta, monitor, ignored -> {});
             var context = new GhidraSourceContext(currentProgram, SourceContextMode.BOTH, GhidraSourceContext.Limits.DEFAULT);
@@ -83,10 +83,9 @@ public class ExportFailedSourceContext extends GhidraScript {
             var produced = new MinimalDwarfSidecarExporter.ExportResult[1];
             ArtifactPairPublisher.stageAndPublish(output, source, staged -> {
                 if (bundle != null) installed[0] = SourceBundleStore.install(source, bundle,
-                    List.of(Path.of(args[1]), output, source, Path.of(args[3]), Path.of(args[4])), monitor::isCancelled);
+                    List.of(Path.of(args[1]), output, source), monitor::isCancelled);
                 produced[0] = new MinimalDwarfSidecarExporter(DebugSectionCompression.NONE, Map.of(),
-                    bundle == null ? null : bundle.fileLayout()).export(Path.of(args[1]), staged,
-                        Path.of(args[3]), Path.of(args[4]), functions, annotated.source(), types,
+                    bundle == null ? null : bundle.fileLayout()).export(Path.of(args[1]), staged, functions, annotated.source(), types,
                         source.getFileName().toString(), monitor::isCancelled);
                 if (bundle != null) installed[0].synchronizeSidecarTime(staged, monitor::isCancelled);
             }, staged -> {
@@ -108,8 +107,7 @@ public class ExportFailedSourceContext extends GhidraScript {
                     try {
                         ArtifactPairPublisher.stageAndPublish(rejected, rejectedSource,
                             staged -> new MinimalDwarfSidecarExporter(DebugSectionCompression.NONE, Map.of(),
-                                bundle == null ? null : bundle.fileLayout()).export(Path.of(args[1]), staged,
-                                    Path.of(args[3]), Path.of(args[4]), List.of(), annotated.source(), types),
+                                bundle == null ? null : bundle.fileLayout()).export(Path.of(args[1]), staged, List.of(), annotated.source(), types),
                             staged -> Files.writeString(staged, "unexpected source publication"), monitor::checkCancelled);
                     }
                     catch (IllegalArgumentException expected) {

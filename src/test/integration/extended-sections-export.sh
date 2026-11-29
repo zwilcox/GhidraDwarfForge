@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -lt 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp> [target ...]" >&2
+if [[ $# -lt 1 ]]; then
+    echo "usage: $0 <ghidra-dir> [target ...]" >&2
     echo "requires generated semantic.{exec,pie}.extended-sections fixtures" >&2
     exit 2
 fi
@@ -11,16 +11,14 @@ export LC_ALL=C
 repository_dir=$(realpath "$(dirname "$0")/../../..")
 source "$repository_dir/src/test/integration/elf-layout-gdb-oracle.sh"
 ghidra_dir=$(realpath "$1")
-consumer=$(realpath "$2")
-producer=$(realpath "$3")
-shift 3
+shift
 if [[ $# -eq 0 ]]; then
     targets=(x86_64 mips32be)
 else
     targets=("$@")
 fi
 
-for tool in readelf llvm-dwarfdump dwarfdump gdb-multiarch sha256sum cmp; do
+for tool in readelf llvm-dwarfdump "${DWARFDUMP:-forge-dwarf-check}" gdb-multiarch sha256sum cmp; do
     command -v "$tool" >/dev/null
 done
 fixture_dir="$repository_dir/build/fixtures"
@@ -145,7 +143,7 @@ for target in "${targets[@]}"; do
             echo "extended-sections-export: $target $role $iteration import/export"
             FIXTURE_ROLE="$role" FIXTURE_INPUT_SUFFIX=extended-sections \
                 "$repository_dir/src/test/integration/headless-symbol-export.sh" \
-                "$ghidra_dir" "$consumer" "$producer" "$target" \
+                "$ghidra_dir" "$target" \
                 >"$active_case/headless-console.txt" 2>&1
 
             stage=extended-metadata

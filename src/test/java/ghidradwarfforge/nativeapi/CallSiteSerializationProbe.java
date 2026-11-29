@@ -22,14 +22,14 @@ import ghidradwarfforge.types.TypeGraph;
 /** Compiler-derived serialization controls, deliberately independent of Ghidra extraction. */
 public final class CallSiteSerializationProbe {
     public static void main(String[] args) throws Exception {
-        if (args.length != 7) throw new IllegalArgumentException("consumer producer input output model target variant");
-        var json = JsonParser.parseString(Files.readString(Path.of(args[4]))).getAsJsonObject();
-        String variant = args[6];
+        if (args.length != 5) throw new IllegalArgumentException("input output model target variant");
+        var json = JsonParser.parseString(Files.readString(Path.of(args[2]))).getAsJsonObject();
+        String variant = args[4];
         if (!List.of("complete", "partial", "tails", "failed", "empty", "no-values", "cancel").contains(variant)) {
             throw new IllegalArgumentException("unknown serialization control");
         }
-        int register = args[5].equals("x86_64") ? 5 : 0;
-        String registerName = args[5].equals("x86_64") ? "RDI" : "x0";
+        int register = args[3].equals("x86_64") ? 5 : 0;
+        String registerName = args[3].equals("x86_64") ? "RDI" : "x0";
         var integer = new TypeGraph.TypeRef("int");
         var types = new TypeGraph(List.of(new TypeGraph.BaseType("int", "int", 4, TypeGraph.BaseEncoding.SIGNED)));
         var functions = new ArrayList<FunctionSymbol>();
@@ -53,7 +53,7 @@ public final class CallSiteSerializationProbe {
                 // destination register still holds the parameter after modification.
                 locations.add(new VariableLocation(name, address, "value", VariableKind.PARAMETER, 4,
                     List.of(new LocationRange(address, address + 1,
-                        TargetRegisterMap.forTarget(args[5]).register(registerName, 0, 32),
+                        TargetRegisterMap.forTarget(args[3]).register(registerName, 0, 32),
                         new Evidence(Confidence.IMPORTED, "compiler ABI serialization control at entry only")),
                         new LocationRange(address + 1, address + size,
                             new UnavailableStorage(OmissionReason.UNKNOWN_LIFETIME, "body storage is outside this control"),
@@ -93,12 +93,12 @@ public final class CallSiteSerializationProbe {
         var model = new ProgramTypeModel(types, signatures, List.of(), new VariableStorageModel(locations));
         var source = SyntheticSourceFile.build("call-site serialization control", "fixture", texts);
         var exporter = new MinimalDwarfSidecarExporter(DebugSectionCompression.NONE, Map.of(), null, plan);
-        Path output = Path.of(args[3]);
+        Path output = Path.of(args[1]);
         // This isolated serializer probe bypasses the production pair publisher.
         // Write source first so GDB never sees it as newer than its debug objfile.
-        source.writeAtomically(Path.of(args[3] + ".c"));
+        source.writeAtomically(Path.of(args[1] + ".c"));
         var polls = new java.util.concurrent.atomic.AtomicInteger();
-        exporter.export(Path.of(args[2]), output, Path.of(args[0]), Path.of(args[1]), functions, source, model,
+        exporter.export(Path.of(args[0]), output, functions, source, model,
             output.getFileName() + ".c", () -> { polls.incrementAndGet(); return false; });
         if (variant.equals("cancel")) {
             int total = polls.get();
@@ -109,7 +109,7 @@ public final class CallSiteSerializationProbe {
                 polls.set(0);
                 final int stop = at;
                 try {
-                    exporter.export(Path.of(args[2]), output, Path.of(args[0]), Path.of(args[1]), functions, source, model,
+                    exporter.export(Path.of(args[0]), output, functions, source, model,
                         output.getFileName() + ".c", () -> polls.incrementAndGet() >= stop);
                     throw new AssertionError("ignored cancellation at " + stop);
                 }
@@ -125,9 +125,9 @@ public final class CallSiteSerializationProbe {
                 }
             }
             // A successful lifecycle after cancellation also checks producer cleanup.
-            exporter.export(Path.of(args[2]), output, Path.of(args[0]), Path.of(args[1]), functions, source, model);
+            exporter.export(Path.of(args[0]), output, functions, source, model);
             System.out.println("PASS_CANCEL_POLLS " + total);
         }
-        System.out.println("PASS_SERIALIZATION_PROBE " + args[5] + " " + variant);
+        System.out.println("PASS_SERIALIZATION_PROBE " + args[3] + " " + variant);
     }
 }

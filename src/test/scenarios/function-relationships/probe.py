@@ -17,14 +17,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('ghidra', type=Path)
     parser.add_argument('jdk', type=Path)
-    parser.add_argument('native', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--target', choices=['x86_64', 'aarch64'])
     parser.add_argument('--jar', type=Path, help='Test this packaged production JAR')
     args = parser.parse_args()
     directory = Path(__file__).resolve().parent
     repository = directory.parents[3]
-    ghidra, jdk, native = (p.resolve(strict=True) for p in [args.ghidra, args.jdk, args.native])
+    ghidra, jdk = (p.resolve(strict=True) for p in (args.ghidra, args.jdk))
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     commands = []
@@ -73,8 +72,7 @@ def main():
             for variant in ['compiler', 'plain', 'related', 'external', 'failed', 'bad-hash', 'bad-owner', 'collision']:
                 if variant != 'compiler':
                     log = run(name + '-' + variant + '-producer', [jdk / 'bin/java', '--enable-native-access=ALL-UNNAMED',
-                        '-cp', classpath, 'ghidradwarfforge.elf.FunctionRelationshipProducer', native / 'libdwarf.so.2.3.2',
-                        native / 'libdwarfp.so.2.3.2', case / 'input', case / (variant + '.dbg'), case / 'symbols.json', variant])
+                        '-cp', classpath, 'ghidradwarfforge.elf.FunctionRelationshipProducer', case / 'input', case / (variant + '.dbg'), case / 'symbols.json', variant])
                     assert 'PASS java=25.' in log
                     for view in ['info', 'abbrev', 'aranges', 'decodedline']:
                         text = run(name + '-' + variant + '-' + view, ['readelf', '--debug-dump=' + view, case / (variant + '.dbg')])

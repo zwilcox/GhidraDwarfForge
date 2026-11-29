@@ -30,15 +30,15 @@ import ghidradwarfforge.types.TypeGraph.*;
 /** Actual producer facts; Python separately inspects DWARF and runs the fixture. */
 public final class EmissionEvidenceSmoke {
     public static void main(String[] args) throws Exception {
-        if (args.length != 5 && !(args.length == 6 &&
-                List.of("--export-only", "--annotations").contains(args[5]))) {
-            throw new IllegalArgumentException("consumer producer input output nm-symbols [--export-only|--annotations]");
+        if (args.length != 3 && !(args.length == 4 &&
+                List.of("--export-only", "--annotations").contains(args[3]))) {
+            throw new IllegalArgumentException("input output nm-symbols [--export-only|--annotations]");
         }
-        Path input = Path.of(args[2]);
-        Path output = Path.of(args[3]);
+        Path input = Path.of(args[0]);
+        Path output = Path.of(args[1]);
         byte[] original = Files.readAllBytes(input);
         Map<String, Long> symbols = new LinkedHashMap<>();
-        for (String line : Files.readAllLines(Path.of(args[4]))) {
+        for (String line : Files.readAllLines(Path.of(args[2]))) {
             String[] fields = line.trim().split("\\s+");
             if (fields.length >= 3 && fields[0].matches("[0-9a-fA-F]+")) {
                 symbols.put(fields[fields.length - 1], Long.parseLong(fields[0], 16));
@@ -106,7 +106,7 @@ public final class EmissionEvidenceSmoke {
             new FunctionText("failed", symbols.get("failed"), null, "controlled unavailable source"),
             new FunctionText("empty", symbols.get("empty"), "void empty(void)\n{\n    return;\n}\n", null,
                 List.of(new RelativeLine(3, List.of(symbols.get("empty")))))));
-        if (args.length == 6 && args[5].equals("--annotations")) {
+        if (args.length == 4 && args[3].equals("--annotations")) {
             var baseline = source;
             int beforeLine = source.functionTokens().stream().flatMap(f -> f.lines().stream())
                 .filter(line -> line.addresses().contains(moved)).findFirst().orElseThrow().line();
@@ -124,8 +124,8 @@ public final class EmissionEvidenceSmoke {
         var exporter = new MinimalDwarfSidecarExporter();
         // These direct-producer fixtures bypass the publisher's source freshness adjustment.
         Files.write(Path.of(output + ".c"), source.utf8());
-        var result = exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, source, model);
-        if (args.length == 6 && args[5].equals("--export-only")) {
+        var result = exporter.export(input, output, functions, source, model);
+        if (args.length == 4 && args[3].equals("--export-only")) {
             // This branch intentionally uses only the parent revision's API.
             System.out.println("emission-export-only=PASS");
             return;
@@ -240,7 +240,7 @@ public final class EmissionEvidenceSmoke {
         require(ghidradwarfforge.output.CoverageReportJson.write(claims, () -> false)
             .equals(Files.readString(Path.of(output + ".coverage.json"))), "strict coverage roundtrip preserves exact payload bytes");
         Path sourcePath = Path.of(output + ".c");
-        var report = ghidradwarfforge.output.ExportReport.completed(result.target(), result.libdwarfVersion(),
+        var report = ghidradwarfforge.output.ExportReport.completed(result.target(), result.producer(),
             input, ghidradwarfforge.output.FileDigests.read(input).sha256(),
             output, ghidradwarfforge.output.FileDigests.read(output).sha256(),
             sourcePath, ghidradwarfforge.output.FileDigests.read(sourcePath).sha256(),
@@ -260,7 +260,7 @@ public final class EmissionEvidenceSmoke {
         byte[] previous = "previous artifact".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(cancelled, previous);
         try {
-            exporter.export(input, cancelled, Path.of(args[0]), Path.of(args[1]), functions, source, model,
+            exporter.export(input, cancelled, functions, source, model,
                 output.getFileName() + ".c", () -> Arrays.stream(Thread.currentThread().getStackTrace())
                     .anyMatch(frame -> frame.getMethodName().equals("populateTypes")));
             throw new AssertionError("native-phase cancellation ignored");
@@ -269,12 +269,12 @@ public final class EmissionEvidenceSmoke {
             require(Arrays.equals(previous, Files.readAllBytes(cancelled)), "cancelled native phase preserves prior artifact");
         }
         byte[] first = Files.readAllBytes(output);
-        var repeated = exporter.export(input, output, Path.of(args[0]), Path.of(args[1]), functions, source, model);
+        var repeated = exporter.export(input, output, functions, source, model);
         require(Arrays.equals(first, Files.readAllBytes(output)), "deterministic repeat after native cancellation");
         require(gson.toJson(repeated.emission()).equals(gson.toJson(facts)), "deterministic emission evidence");
         require(Arrays.equals(original, Files.readAllBytes(input)), "original input unchanged");
-        TypePairEmissionSmoke.run(input, output.toAbsolutePath().getParent(), Path.of(args[0]), Path.of(args[1]), symbols);
-        System.out.println("emission-evidence-native=PASS");
+        TypePairEmissionSmoke.run(input, output.toAbsolutePath().getParent(), symbols);
+        System.out.println("emission-evidence-java=PASS");
     }
 
     private static void require(boolean condition, String message) {

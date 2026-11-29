@@ -33,22 +33,22 @@ def prepare(archive, sdk, output):
     with zipfile.ZipFile(archive) as bundle:
         manifest = bundle.read("GhidraDwarfForge/RELEASE-SHA256SUMS").decode()
         expected = {path: checksum for checksum, path in (row.split("  ", 1) for row in manifest.splitlines())}
-        for member in ("lib/GhidraDwarfForge.jar", "os/linux_x86_64/libdwarf.so.2",
-                       "os/linux_x86_64/libdwarf.so.2.3.2", "os/linux_x86_64/libdwarfp.so.2.3.2"):
-            data = bundle.read("GhidraDwarfForge/" + member)
-            if hashlib.sha256(data).hexdigest() != expected[member]:
-                raise ValueError("release manifest mismatch for " + member)
-            (libraries / Path(member).name).write_bytes(data)
+        member = "lib/GhidraDwarfForge.jar"
+        data = bundle.read("GhidraDwarfForge/" + member)
+        if hashlib.sha256(data).hexdigest() != expected[member]:
+            raise ValueError("release manifest mismatch for " + member)
+        jar = libraries / Path(member).name
+        jar.write_bytes(data)
     classes = output / "classes"
     classes.mkdir(exist_ok=True)
     jars = sorted((sdk / "Ghidra").glob("*/*/lib/*.jar"))
     if not jars:
         raise ValueError(f"no SDK libraries found in {sdk}")
-    cp = os.pathsep.join(map(str, [classes, libraries / "GhidraDwarfForge.jar", *jars]))
+    cp = os.pathsep.join(map(str, [classes, jar, *jars]))
     run(["javac", "-proc:none", "-cp", cp, "-d", classes, *sorted(HERE.glob("*.java"))])
     java = ["java", "--enable-native-access=ALL-UNNAMED", "-cp", cp]
     run([*java, "evaluation.EncodingChecks"], log=output / "encoding.log")
-    return libraries, java
+    return jar, java
 
 
 def symbols(reference, prefix):
@@ -77,19 +77,18 @@ def build(case, directory):
     return target, symbols(reference, prefix)
 
 
-def compare(case, directory, libraries, java, mode):
+def compare(case, directory, java, mode):
     directory.mkdir(parents=True)
     target, names = build(case, directory)
     original = digest(target)
     start, size = names["eval_probe"]
     addresses = [start, size, *(names[key][0] for key in ("eval_transition", "eval_first", "eval_second"))]
     addresses.append(names["eval_gap" if case == "mips64high" else "eval_transition"][0])
-    for backend in ("java", "libdwarf"):
+    for backend in ("standalone", "packaged"):
         dest = directory / backend
         dest.mkdir()
         sidecar = dest / "fixture.dbg"
-        native_path = libraries if backend == "libdwarf" else dest / "no-native-libraries"
-        args = [*java, "evaluation.EvaluationFixture", backend, native_path, target, sidecar,
+        args = [*java, "evaluation.EvaluationFixture", backend, target, sidecar,
                 mode, "eval_probe", *addresses, case]
         run(args, log=dest / "export.log")
         source = sidecar.with_suffix(".dbg.c")
@@ -119,9 +118,9 @@ def compare(case, directory, libraries, java, mode):
         if mode == "rich":
             lifecycle = dest / "lifecycle"
             lifecycle.mkdir()
-            run([*java, "evaluation.LifecycleChecks", backend, native_path, target,
+            run([*java, "evaluation.LifecycleChecks", backend, target,
                  lifecycle / "aba.dbg", *addresses, case], log=dest / "lifecycle.log")
-    results = [(directory / backend / "observations.json").read_text() for backend in ("java", "libdwarf")]
+    results = [(directory / backend / "observations.json").read_text() for backend in ("standalone", "packaged")]
     assert json.loads(results[0]) == json.loads(results[1]), results
     print(f"{case}/{mode}: both producers PASS", flush=True)
 
@@ -137,12 +136,12 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(dir=output) as temp:
-        libraries, java = prepare(args.extension, args.ghidra, Path(temp))
-        (output / "package.json").write_text(json.dumps({p.name: digest(p) for p in sorted(libraries.iterdir())}) + "\n")
+        jar, java = prepare(args.extension, args.ghidra, Path(temp))
+        (output / "package.json").write_text(json.dumps({jar.name: digest(jar)}) + "\n")
         (output / "encoding.log").write_bytes((Path(temp) / "encoding.log").read_bytes())
         for case in args.cases:
             for mode in ("simple", "rich"):
-                compare(case, output / case / mode, libraries, java, mode)
+                compare(case, output / case / mode, java, mode)
 
 
 if __name__ == "__main__":

@@ -119,8 +119,8 @@ def main():
     result = run("operation", [java_bin / "java.exe", "--enable-native-access=ALL-UNNAMED", "-cp",
         str(classes) + os.pathsep + classpath, "ghidradwarfforge.output.WindowsAttachmentOperationProbe",
         report_file, originals["original"], originals["sidecar"], originals["source"], args.helper.resolve(strict=True),
-        args.readelf.resolve(strict=True), args.llvm.resolve(strict=True), checker / "libexec/dwarfdump.exe",
-        checker / "share/dwarfdump/dwarfdump.conf", root / "owned", args.ghidra.resolve(), module,
+        args.readelf.resolve(strict=True), args.llvm.resolve(strict=True), checker / "bin/forge-dwarf-check.exe",
+        root / "owned", args.ghidra.resolve(), module,
         Path(shutil.which("pwsh.exe")).resolve()])
     require(not result.stderr, "unexpected native operation diagnostics")
     results = json.loads((root / "owned/result.json").read_text(encoding="utf-8"))
@@ -130,7 +130,7 @@ def main():
     def verify_live_evidence(path):
         evidence = json.loads(path.read_text(encoding="utf-8"))
         require(evidence["schemaVersion"] == 2 and evidence["status"] == "PASS" and
-            evidence["policy"] == "gnu-llvm-libdwarf-2.3.2-v1",
+            evidence["policy"] == "gnu-llvm-forge-dwarf-check-v1",
             "production validator evidence missing")
         for tool in evidence["tools"].values():
             require(tool["observationContract"] == "readonly-file-identity-content-v1" and
@@ -217,12 +217,12 @@ def main():
         "saved import path/hash rejection controls failed")
     rejected = directory / "must-not-exist.dbg"
     refused = headless("attached-input-rejection", [*process, *verify, "-postScript", "GhidraDwarfForge.java",
-        "--packaged-natives", "--input=" + str(target), "--output=" + str(rejected)])
+        "--export", "--input=" + str(target), "--output=" + str(rejected)])
     require(b"imported executable SHA-256" in refused.stdout and not rejected.exists() and
         not Path(str(rejected) + ".c").exists(), "modified target bypassed the saved import hash")
     fresh = directory / "refreshed.dbg"
     exported = headless("refresh-export", [*process, *verify, "-postScript", "GhidraDwarfForge.java",
-        "--packaged-natives", "--input=" + str(backup), "--output=" + str(fresh), *verify])
+        "--export", "--input=" + str(backup), "--output=" + str(fresh), *verify])
     require(exported.stdout.count(b"curated-refresh-program=PASS mode=verify") == 2 and
         b"GhidraDwarfForge symbol export PASS" in exported.stdout, "saved backup-based export failed")
     require(digest(target) == attached_hash, "re-export changed the attached target")
@@ -241,8 +241,7 @@ def main():
         "exportReport": str(fresh_report), "originalBackup": str(backup), "previousReceipt": str(previous_receipt),
         "previousSidecar": str(previous_sidecar), "previousSource": str(originals["source"]),
         "validatorTools": {"helper": str(args.helper.resolve()), "readelf": str(args.readelf.resolve()),
-            "llvm": str(args.llvm.resolve()), "strict": str(checker / "libexec/dwarfdump.exe"),
-            "configuration": str(checker / "share/dwarfdump/dwarfdump.conf")}}
+            "llvm": str(args.llvm.resolve()), "strict": str(checker / "bin/forge-dwarf-check.exe")}}
     for role, name in (("priorTargetBackup", "prior-target.backup"), ("validationEvidence", "refresh.validation.json"),
             ("receipt", "refresh.receipt.json"), ("recoveryReceipt", "refresh.recovery.json"), ("restoreImage", "refresh.restore.elf")):
         request[role] = str(directory / name)

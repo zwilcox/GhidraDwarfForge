@@ -9,8 +9,8 @@ fi
 result_directory=$1
 shift
 mkdir -p "$result_directory"
-log_file="$result_directory/native-producer.log"
-status_file="$result_directory/native-producer-status.txt"
+log_file="$result_directory/producer.log"
+status_file="$result_directory/producer-status.txt"
 
 set +e
 "$@" 2>&1 | tee "$log_file"
@@ -20,9 +20,9 @@ set -e
 printf 'exit_status=%d\n' "$command_status" > "$status_file"
 if [[ "$command_status" -ne 0 ]]; then
     printf '%s\n' \
-        "::error title=Isolated native producer failure::The isolated native producer process failed or crashed (exit status $command_status). See native-producer.log." \
+        "::error title=Isolated DWARF producer failure::The isolated DWARF producer process failed (exit status $command_status). See producer.log." \
         >&2
     exit "$command_status"
 fi
 
-printf '%s\n' 'isolated-native-producer=PASS' | tee -a "$status_file"
+printf '%s\n' 'isolated-producer=PASS' | tee -a "$status_file"

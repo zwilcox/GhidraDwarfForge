@@ -10,8 +10,6 @@ Usage:
 
 Common options:
   --ghidra-dir=<dir>      Ghidra installation (or GHIDRA_INSTALL_DIR)
-  --libdwarf=<path>       Override packaged libdwarf (requires --libdwarfp)
-  --libdwarfp=<path>      Override packaged libdwarfp (requires --libdwarf)
   --input=<elf>           Original ELF override (defaults to --import value)
   --target-profile=cortex-m3  Require the bounded ARMv7-M Thumb/base-PCS profile
   --raw-firmware=cortex-m3   Export an existing saved raw-firmware program
@@ -159,7 +157,7 @@ validate_log_path() {
         selected_output="$selected_input.dbg"
     fi
     for protected in "$import_path" "$input" "$selected_output" \
-            "$consumer" "$producer" "$formatter_selection" "$headless" "$0"; do
+            "$formatter_selection" "$headless" "$0"; do
         reject_log_alias "$protected"
     done
     if [[ -n "$selected_output" ]]; then
@@ -192,8 +190,6 @@ validate_log_path() {
 }
 
 ghidra_dir=${GHIDRA_INSTALL_DIR:-}
-consumer=
-producer=
 input=
 output=
 gdb_loader=0
@@ -217,8 +213,6 @@ unwind_options=()
 for argument in "$@"; do
     case "$argument" in
         --ghidra-dir=*) ghidra_dir=${argument#*=} ;;
-        --libdwarf=*) consumer=${argument#*=} ;;
-        --libdwarfp=*) producer=${argument#*=} ;;
         --input=*) input=${argument#*=} ;;
         --output=*) output=${argument#*=} ;;
         --gdb-loader) gdb_loader=1 ;;
@@ -265,9 +259,6 @@ case "$source_context" in
     *) die_usage "--source-context must be off, assembly, pcode or both" ;;
 esac
 [[ -n "$ghidra_dir" ]] || die_usage "--ghidra-dir or GHIDRA_INSTALL_DIR is required"
-if [[ -n "$consumer" && -z "$producer" || -z "$consumer" && -n "$producer" ]]; then
-    die_usage "--libdwarf and --libdwarfp must be supplied together"
-fi
 [[ "$analysis_timeout" =~ ^[1-9][0-9]*$ ]] ||
     die_usage "--analysis-timeout must be a positive integer"
 
@@ -305,10 +296,6 @@ fi
 
 headless="$ghidra_dir/support/analyzeHeadless"
 [[ -x "$headless" ]] || die_usage "Ghidra headless launcher is not executable: $headless"
-if [[ -n "$consumer" ]]; then
-    [[ -f "$consumer" ]] || die_usage "libdwarf does not exist: $consumer"
-    [[ -f "$producer" ]] || die_usage "libdwarfp does not exist: $producer"
-fi
 
 command -v python3 >/dev/null || { echo "Python 3 is required to read the export report" >&2; exit 12; }
 
@@ -351,11 +338,7 @@ else
     fi
 fi
 
-if [[ -n "$consumer" ]]; then
-    export_options=("--libdwarf=$consumer" "--libdwarfp=$producer")
-else
-    export_options=("--packaged-natives")
-fi
+export_options=(--export)
 [[ -n "$input" ]] && export_options+=("--input=$input")
 [[ -n "$output" ]] && export_options+=("--output=$output")
 ((gdb_loader)) && export_options+=("--gdb-loader")

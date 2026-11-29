@@ -145,7 +145,7 @@ def main():
     parser.add_argument('--compression', choices=['none', 'zlib'], default='none')
     parser.add_argument('--companions', action='store_true', help='Combine formatters with the GDB loader and strict unwind evidence')
     parser.add_argument('--lldb')
-    parser.add_argument('--dwarfdump', default=os.environ.get('DWARFDUMP', 'dwarfdump'))
+    parser.add_argument('--dwarfdump', default=os.environ.get('DWARFDUMP', 'forge-dwarf-check'))
     parser.add_argument('--sysroot', type=Path, help='Explicit cross-toolchain/QEMU sysroot when not installed system-wide')
     parser.add_argument('--source-lines', type=int, help='exercise formatters with a complete multi-file source bundle')
     parser.add_argument('--java', type=Path, help='explicit runtime through the production headless entry point')
@@ -246,7 +246,7 @@ def main():
             '--compress-debug-sections=' + args.compression]
         if args.java:
             command = [*headless, str(project), 'Formatters', '-process', 'original', '-readOnly', '-noanalysis',
-                '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--input=' + str(original),
+                '-postScript', 'GhidraDwarfForge.java', '--export', '--input=' + str(original),
                 '--output=' + str(sidecar), '--compress-debug-sections=' + args.compression]
         if args.source_lines is not None:
             command.append('--source-lines=' + str(args.source_lines))

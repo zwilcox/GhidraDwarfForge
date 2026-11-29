@@ -124,7 +124,7 @@ class Controls:
             shutil.copyfile(original, copies / name)
         self.check("different selected spellings retain byte association",
                    EVIDENCE.verify_selection(self.baseline / "index.json", "test", "exec",
-                       copies / "other-original", copies / "other-sidecar")["strict"]["compilers"] > 0)
+                       copies / "other-original", copies / "other-sidecar")["strict"]["counts"]["units"] > 0)
 
     def schema_controls(self):
         path = self.work / "json-control"
@@ -179,9 +179,8 @@ class Controls:
                 ("LLVM diagnostic", "llvm.stdout", lambda text: text + "warning: controlled\n"),
                 ("LLVM stderr", "llvm.stderr", lambda text: "controlled stderr\n"),
                 ("strict empty", "dwarfdump.txt", lambda text: ""),
-                ("strict category missing", "dwarfdump.txt", lambda text: "\n".join(
-                    line for line in text.splitlines() if not line.strip().startswith("locations "))),
-                ("strict tail missing", "dwarfdump.txt", lambda text: text.rsplit("Number of TAG records", 1)[0]),
+                ("strict category missing", "dwarfdump.txt", lambda text: re.sub(r" locations=[0-9]+", "", text)),
+                ("strict tail missing", "dwarfdump.txt", lambda text: text.rsplit(" frame_alignment=", 1)[0]),
                 ("strict diagnostic", "dwarfdump.txt", lambda text: text + "error: controlled\n"),
                 ("strict stderr", "dwarfdump.txt.stderr", lambda text: "controlled\n"),
                 ("runner stderr", "strict-runner.stderr", lambda text: "controlled\n"),
@@ -207,7 +206,7 @@ class Controls:
             rejected(label, root)
         for label, name, change in (
                 ("LLVM version marker", "llvmVersion.stdout", "unrecognized version\n"),
-                ("GNU version marker", "dwarfdumpVersion.stdout", "wrong version\n"),
+                ("checker version marker", "dwarfdumpVersion.stdout", "wrong version\n"),
                 ("version stderr", "llvmVersion.stderr", "warning\n"),
                 ("parser policy changed", "sources/check-dwarfdump.py", "# not current source\n"),
                 ("capture policy changed", "sources/validation-evidence.py", "# not current source\n")):
@@ -231,8 +230,8 @@ class Controls:
         root = self.clone("frame-same-count-different-message")
         path = root / "cases/exec/dwarfdump.txt.original.txt"
         raw = path.read_text()
-        altered = re.sub(r"offset 0x[0-9a-f]+\.", "offset 0xdeadbeef.", raw, count=1)
-        self.check("frame offset control changes actual message", altered != raw)
+        altered = re.sub(r"kind=(cie|fde)", lambda m: "kind=" + ("fde" if m[1] == "cie" else "cie"), raw, count=1)
+        self.check("frame kind control changes actual message", altered != raw)
         path.write_text(altered)
         self.refresh(root, role="exec")
         try:
@@ -295,19 +294,11 @@ class Controls:
         case = root / "cases/exec"
         metadata_path = case / "dwarfdump.txt.check.json"
         metadata = load(metadata_path)
-        message = metadata["inherited_frame_evidence"]["diagnostics"][0]
-        messages = [message] * 65536
-        categories = sorted(parser.COMMON_CHECK_CATEGORIES | {"function_coverage"})
-        rows = [name + " " + str(65536 if name == "harmless_errors" else 1) + " " +
-                str(65536 if name == "harmless_errors" else 0) for name in categories]
-        table = ("DWARF CHECK RESULT\n<item> <checks> <errors>\n" + "\n".join(rows) +
-                 "\n** Summarize ** " + str(65536 + len(categories) - 1) + " 65536\n")
-        raw = ("\n".join(messages) + "\nHARMLESS ERROR COUNT: 65536\n1 Compilers detected:\n" +
-               "1 Compilers verified:\n*** ERRORS PER COMPILER ***\n1: errors = 65536, controlled\n" +
-               table + "*** TOTAL ERRORS FOR ALL COMPILERS ***\n" + table +
-               "Number of TAG records 1\nNumber of distinct TAGs in object 1\n" +
-               "[ 1] 0x11 DW_TAG_compile_unit 1 100.0\n")
-        summary = parser.validate_output(raw, messages)
+        messages = [f"frame_alignment section=.eh_frame kind=fde offset={i * 12} size=12 address_size=8"
+                    for i in range(65536)]
+        raw = ("\n".join(messages) + "\nforge-dwarf-check 1 units=1 entries=1 attributes=1 references=0 "
+               "ranges=0 line_rows=0 locations=0 expressions=0 frames=65536 frame_alignment=65536\n")
+        summary = parser.forge_output(raw, messages)
         for suffix in ("dwarfdump.txt", "dwarfdump.txt.original.txt"):
             (case / suffix).write_text(raw)
         metadata.update(summary)
@@ -330,7 +321,7 @@ class Controls:
             value = EVIDENCE.read_json(paths[2], EVIDENCE.LARGE_FILE)
             inherited = value["inherited_frame_evidence"]["diagnostics"]
             for path, original in ((paths[0], False), (paths[1], True)):
-                summary = parser.validate_output(EVIDENCE.read_text(path, EVIDENCE.LARGE_FILE),
+                summary = parser.forge_output(EVIDENCE.read_text(path, EVIDENCE.LARGE_FILE),
                                                  inherited, original=original)
                 self.check("actual retained capacity complete " + str(original), summary["reported_errors"] == 65536)
             self.check("actual capacity corpus unchanged", before == {str(path): EVIDENCE.snapshot(path) for path in paths})
@@ -480,7 +471,7 @@ class Controls:
                     message="exceeds evidence limit")
         manifest = self.work / "oversized-manifest"
         manifest.mkdir()
-        (manifest / "SHA256SUMS").write_text("".join("0" * 64 + "  ./" + str(i) + "\n" for i in range(64)))
+        (manifest / "SHA256SUMS").write_text("".join("0" * 64 + "  " + str(i) + "\n" for i in range(64)))
         calls = []
         def fake_snapshot(selected, *args, **kwargs):
             calls.append(str(selected))
@@ -492,7 +483,7 @@ class Controls:
         self.check("manifest did not hash forbidden 64th entry", len(calls) == 63)
         total = self.work / "oversized-total"
         total.mkdir()
-        (total / "SHA256SUMS").write_text("".join("0" * 64 + "  ./" + name + "\n" for name in ("one", "two", "three")))
+        (total / "SHA256SUMS").write_text("".join("0" * 64 + "  " + name + "\n" for name in ("one", "two", "three")))
         for name in ("one", "two", "three"):
             with (total / name).open("wb") as output:
                 output.truncate(EVIDENCE.TOOL_FILE)

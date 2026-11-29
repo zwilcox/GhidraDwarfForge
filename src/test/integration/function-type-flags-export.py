@@ -83,7 +83,7 @@ def main():
         run(variant, [installation / 'support/analyzeHeadless', project, 'Flags', '-process', binary.name,
             '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts', '-postScript',
             'PrepareFunctionTypeFlags.java', 'observe', case / (variant + '.json'),
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)], clean=False)
+            '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)], clean=False)
         text = (case / (variant + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in text
         observed = json.loads((case / (variant + '.json')).read_text())

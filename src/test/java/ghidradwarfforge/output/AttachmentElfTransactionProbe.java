@@ -29,12 +29,12 @@ public final class AttachmentElfTransactionProbe {
     }
 
     public static void main(String[] args) throws Exception {
-        if ((args.length != 7 && args.length != 12) || !(args[6].equals("commit") || args[6].equals("rollback"))) {
+        if ((args.length != 7 && args.length != 11) || !(args[6].equals("commit") || args[6].equals("rollback"))) {
             throw new IllegalArgumentException("supply report original sidecar source validation-evidence fresh-directory " +
-                "commit|rollback [helper readelf llvm raw-strict-checker configuration]");
+                "commit|rollback [helper readelf llvm raw-strict-checker]");
         }
         boolean productionHost = Boolean.getBoolean("forge.test.attachment.productionLinuxHost");
-        if (productionHost && args.length != 12) throw new IOException("production host requires live validators");
+        if (productionHost && args.length != 11) throw new IOException("production host requires live validators");
         var host = new Host();
         String selectedBasename = System.getProperty("forge.test.attachment.sidecarBasename");
         if (selectedBasename != null) {
@@ -85,8 +85,8 @@ public final class AttachmentElfTransactionProbe {
             var original = binding.files().get("exportOriginal");
             // Select the live production policy when supplied explicit tools. The
             // shorter historical fixture form rebinds the harness's captured checks.
-            AttachmentOperation.Validator validator = args.length == 12
-                ? new AttachmentValidator(Path.of(args[7]), Path.of(args[8]), Path.of(args[9]), Path.of(args[10]), Path.of(args[11]))
+            AttachmentOperation.Validator validator = args.length == 11
+                ? new AttachmentValidator(Path.of(args[7]), Path.of(args[8]), Path.of(args[9]), Path.of(args[10]))
                 : capturedValidator(paths.get("validationEvidence"), host);
             var operation = AttachmentOperation.execute(request, operationHost, validator, () -> false,
                 boundary -> {

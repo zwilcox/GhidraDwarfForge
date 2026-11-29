@@ -12,6 +12,6 @@ public class ExportGhidraDwarfForgeMultiFile extends GhidraScript {
         }
         String target = askString("Multi-file synthetic source",
             "Target lines per source file (whole functions stay together)", "1000");
-        runScript("GhidraDwarfForge.java", new String[] {"--packaged-natives", "--source-lines=" + target});
+        runScript("GhidraDwarfForge.java", new String[] {"--export", "--source-lines=" + target});
     }
 }

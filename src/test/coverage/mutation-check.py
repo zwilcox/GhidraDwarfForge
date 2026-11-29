@@ -62,10 +62,11 @@ UNWIND_ARITHMETIC_MUTANTS = [
     ("unwind-arithmetic-exceeds-target-offset-width", UNWIND_ARITHMETIC, UNWIND_ARITHMETIC_TEST,
      "bytes < 8 && (offset <", "false && (offset <"),
 ]
-REPAIR = "ghidradwarfforge/dwarf/Dwarf32InfoRepair.java"
+UNIT = "ghidradwarfforge/dwarf/DwarfCompilationUnit.java"
+DWARF_OUTPUT = "ghidradwarfforge/dwarf/DwarfOutput.java"
 RELOCATE = "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java"
 PUBLISH = "ghidradwarfforge/output/CompanionArtifactPublisher.java"
-REPAIR_TEST = "ghidradwarfforge.dwarf.Dwarf32InfoRepairBoundarySmoke"
+UNIT_TEST = "ghidradwarfforge.dwarf.DwarfCompilationUnitSmoke"
 RELOCATE_TEST = "ghidradwarfforge.dwarf.SyntheticSourceRelocationBoundarySmoke"
 PUBLISH_TEST = "ghidradwarfforge.output.CompanionPublicationFailureSmoke"
 PROTECT = "ghidradwarfforge/GhidraProjectOutputProtection.java"
@@ -223,15 +224,14 @@ REPORT_LEXICAL_MUTANTS = [
 STRICT_REPORT = "ghidradwarfforge/output/StrictDwarfReport.java"
 STRICT_REPORT_TEST = "ghidradwarfforge.output.StrictDwarfReportSmoke"
 STRICT_REPORT_MUTANTS = [
-    ("strict-report-accepts-duplicate-category", STRICT_REPORT, STRICT_REPORT_TEST,
-     "rows.put(row.group(1), counts) == null", "rows.put(row.group(1), counts) == null || true"),
-    ("strict-report-accepts-zero-checks", STRICT_REPORT, STRICT_REPORT_TEST,
-     "checks > 0 && checks ==", "checks >= 0 && checks =="),
-    ("strict-report-accepts-trailing-record", STRICT_REPORT, STRICT_REPORT_TEST,
-     "tail.substring(lastEnd).isBlank()", "true"),
-    ("strict-report-accepts-duplicate-tag-report", STRICT_REPORT, STRICT_REPORT_TEST,
-     'require(tagStart == -1, "duplicate final tag report")',
-     'require(true, "duplicate final tag report")'),
+    ("strict-report-accepts-overlapping-frames", STRICT_REPORT, STRICT_REPORT_TEST,
+     "offset >= previousEnd &&", ""),
+    ("strict-report-accepts-zero-units", STRICT_REPORT, STRICT_REPORT_TEST,
+     "original || units > 0", "original || units >= 0"),
+    ("strict-report-accepts-inconsistent-frame-count", STRICT_REPORT, STRICT_REPORT_TEST,
+     'counts.get("frame_alignment") == frames.size() &&', ""),
+    ("strict-report-accepts-aligned-diagnostic", STRICT_REPORT, STRICT_REPORT_TEST,
+     "size % width != 0", "true"),
 ]
 I386_ALLOCATION = "ghidradwarfforge/targets/I386ParameterAllocation.java"
 I386_ALLOCATION_TEST = "ghidradwarfforge.I386ParameterAllocationSmoke"
@@ -1707,11 +1707,11 @@ MUTANTS = [
      "value >>= 7;", "value >>>= 7;"),
     ("inheritance-accepts-excessive-slot", INHERITANCE, INHERITANCE_TEST,
      "slot >= 65536", "slot > 65536"),
-    ("repair-offset-truncation", REPAIR, REPAIR_TEST,
-     "if ((buffer.getLong(cursor.offset) & 0xffffffff00000000L) != 0)", "if (false)"),
-    ("repair-reference-not-adjusted", REPAIR, REPAIR_TEST,
-     "long adjusted = adjust(reference.target(), deletions);", "long adjusted = reference.target();"),
-    ("repair-wrong-byte-order", REPAIR, REPAIR_TEST,
+    ("unit-offset-truncation", DWARF_OUTPUT, UNIT_TEST,
+     "fixed(offset, 4);", "fixed(Integer.toUnsignedLong((int) offset), 4);"),
+    ("unit-reference-off-by-one", UNIT, UNIT_TEST,
+     "patch.putInt(reference.position, offset);", "patch.putInt(reference.position, offset + 1);"),
+    ("unit-wrong-byte-order", DWARF_OUTPUT, UNIT_TEST,
      "order == ByteOrder.LITTLE_ENDIAN", "order == ByteOrder.BIG_ENDIAN"),
     ('relocation-rejects-exact-attribute-cap', RELOCATE, RELOCATE_TEST,
      'attributes.size() < 128', 'attributes.size() < 127'),
@@ -1810,10 +1810,10 @@ REGISTER_SLICE_MUTANTS = [
 NATIVE_MANIFEST_MUTANTS = [
     ('native-manifest-allows-duplicate-entry', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
      'result.put(name, hash) != null', '(result.put(name, hash) != null && false)'),
-    ('native-manifest-allows-uncovered-producer', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
-     '!expectedHashes.containsKey(producerName)', 'false'),
-    ('native-manifest-allows-dot-name', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
-     'value.equals(".")', 'false'),
+    ('native-manifest-allows-missing-supervisor', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
+     '!expectedHashes.containsKey(name) || !Files.isRegularFile(helper, java.nio.file.LinkOption.NOFOLLOW_LINKS)', 'false'),
+    ('native-manifest-ignores-content-mismatch', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
+     '!actualHash.equals(entry.getValue())', 'false'),
 ]
 
 DIRECT_CALL_SHAPE_MUTANTS = [
@@ -2504,8 +2504,6 @@ def main():
                 test_args.append(root / "provenance-fixtures")
             if test == BUILD_ID_LOCK_TEST:
                 test_args.extend(["exercise", root / "owned-lock"])
-            if test == STRICT_REPORT_TEST:
-                test_args.append(REPO / "src/test/fixtures/dwarfdump")
             if test == LINUX_MOUNT_TEST:
                 test_args.append("--parser-only")
             if test == LINUX_CANARY_TEST:

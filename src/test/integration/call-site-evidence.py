@@ -244,12 +244,10 @@ def main():
                         help="fresh report directory when reusing a saved project")
     parser.add_argument("--bind-parameters", action="store_true", help="temporarily curate fixture integer signatures and validate actual entry binding")
     parser.add_argument("--correct-driver-body", action="store_true", help="explicit rolled-back source-known correction of the split x86 fixture body; preserve the original-view negative test")
-    parser.add_argument("--consumer", type=Path, help="emit and validate native sidecars from recovered plans")
-    parser.add_argument("--producer", type=Path)
     parser.add_argument("--dwarfdump", type=Path)
     args = parser.parse_args()
-    if any((args.consumer, args.producer, args.dwarfdump)):
-        assert all((args.consumer, args.producer, args.dwarfdump, args.bind_parameters)), "emission requires both libraries, validator and binding"
+    if args.dwarfdump and not args.bind_parameters:
+        parser.error("sidecar validation requires --bind-parameters")
     reference = args.reference.resolve()
     compiler = json.loads((reference / "result.json").read_text())
     if args.correct_driver_body:
@@ -294,8 +292,7 @@ def main():
                     "-PcallSiteReport=" + str(output), "-PcallSiteRebase=" + str(shift),
                     *(["-PcallSiteBindings=true"] if args.bind_parameters else []),
                     *(["-PcallSiteCorrectDriverBody=true"] if args.correct_driver_body else []),
-                    *(["-PcallSiteConsumer=" + str(args.consumer.resolve()), "-PcallSiteProducer=" + str(args.producer.resolve())]
-                      if args.consumer else [])], reports_root / (variant + "-capture"), env)
+                    *(["-PcallSiteExport=true"] if args.dwarfdump else [])], reports_root / (variant + "-capture"), env)
         assert "call-site-evidence-probe=PASS" in text
         require_program_preserved(project, saved, reports_root / (variant + "-program-preservation.json"))
         captured = json.loads(output.read_text())
@@ -308,7 +305,7 @@ def main():
         if args.bind_parameters:
             reports[-1]["bindings"] = compare_bindings(compiler, captured)
             reports[-1]["plan"] = compare_plan(compiler, captured)
-        if args.consumer:
+        if args.dwarfdump:
             sidecar = Path(captured["sidecar"])
             run(["readelf", "-h", "-S", "-n", "--debug-dump=info,abbrev,aranges,decodedline", sidecar], reports_root / (variant + "-gnu"), env)
             run(["llvm-dwarfdump", "--verify", sidecar], reports_root / (variant + "-llvm"), env)
@@ -326,7 +323,7 @@ def main():
     assert digest(original) == protected, "capture changed the original executable"
     require_program_preserved(project, saved, reports_root / "program-preservation.json")
     (reports_root / "result.json").write_text(json.dumps({
-        "status": "PASS_RECOVERED_PLAN_STRUCTURAL" if args.consumer else
+        "status": "PASS_RECOVERED_PLAN_STRUCTURAL" if args.dwarfdump else
             "PASS_CURATED_PARAMETER_BINDING" if args.bind_parameters else "PASS_CAPTURE_TAIL_ARGUMENT_REFERENCE",
         "target": compiler["target"], "role": compiler["role"],
         "scope": "Captured transfers, tails, integer bindings and composed plans; optional emission validates structure/determinism. Full debugger behavior and normal-script execution remain separate acceptance gates.",

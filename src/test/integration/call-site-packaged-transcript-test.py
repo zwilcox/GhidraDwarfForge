@@ -16,7 +16,7 @@ def report_line(report):
 
 class TranscriptTests(unittest.TestCase):
     def setUp(self):
-        self.report = {"schemaVersion": 2, "status": "PARTIAL", "failure": None,
+        self.report = {"schemaVersion": 4, "status": "PARTIAL", "failure": None,
                        "failedFunctions": [], "diagnostics": ["Skipped thunk function fixture"]}
         self.omission = "ERROR GhidraDwarfForge.java> GhidraDwarfForge: Skipped thunk function fixture (GhidraScript)  \n"
         self.one = self.omission + report_line(self.report)

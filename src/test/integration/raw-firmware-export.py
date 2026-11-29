@@ -5,6 +5,7 @@ from contextlib import nullcontext
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path
 import runpy
 import shutil
@@ -132,6 +133,7 @@ def main():
                 *(['--firmware-inputs=' + str(selection)] if input_selection else [])]
             text = run(phase, command)
             assert 'GhidraDwarfForge symbol export PASS' in text
+            assert 'DWARF producer: GhidraDwarfForge Java DWARF 5' in text
             assert 'REPORT SCRIPT ERROR' not in text and 'Script error' not in text
             assert inventory(project) == saved, 'raw export changed saved project'
             assert digest(original) == before, 'raw export changed original input'
@@ -159,7 +161,6 @@ def main():
                 assert record['regions'][1]['fileSpans'] == [
                     {'regionOffset': 0, 'size': ram.stat().st_size, 'inputId': 'ram', 'fileOffset': 0}]
         if args.mmio:
-            import sys
             text = run('controls', [sys.executable, '-B', HERE.parent / 'scenarios/mmio-access/failures.py',
                 '--ghidra', ghidra, '--project', project, '--original', original, '--sidecar', sidecar,
                 '--results', root / 'mmio-failures', '--raw-firmware'])
@@ -197,7 +198,7 @@ def main():
                 shutil.copyfile(path, transport / path.name)
             producer = {'status': 'PASS_RAW_FIRMWARE_PRODUCER', 'host': 'Windows' if os.name == 'nt' else 'Linux',
                 'failureControls': failure_controls, 'inputFiles': 2, 'sourceOrigin': str(source),
-                'inputSha256': before, 'outputsSha256': previous, 'packagedNatives': True,
+                'inputSha256': before, 'outputsSha256': previous, 'producer': 'GhidraDwarfForge Java DWARF 5',
                 'packageSha256': package, 'savedProjectSha256': saved}
             (transport / 'producer.json').write_text(json.dumps(producer, indent=4) + '\n')
             portable['seal'](transport)
@@ -208,7 +209,7 @@ def main():
         for label, command in [
                 ('readelf', ['readelf', '-hSWn', '--debug-dump=info,abbrev,aranges,decodedline', sidecar]),
                 ('llvm', ['llvm-dwarfdump', '--verify', sidecar]),
-                ('dwarfdump', [os.environ.get('DWARFDUMP', 'dwarfdump'), sidecar])]:
+                ('strict', [sys.executable, HERE / 'check-dwarfdump.py', sidecar, root / 'strict-raw.log'])]:
             text = run(label, command)
             assert 'warning:' not in text.lower() and 'error:' not in text.lower(), text
         runtime = runpy.run_path(str(HERE / 'cortex-m-runtime.py'))

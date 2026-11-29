@@ -118,7 +118,7 @@ public class CheckRawFirmwareFailures extends GhidraScript {
     }
 
     private String[] options(Path original, Path output, String... extra) {
-        var options = new java.util.ArrayList<>(List.of("--packaged-natives", "--raw-firmware=cortex-m3",
+        var options = new java.util.ArrayList<>(List.of("--export", "--raw-firmware=cortex-m3",
             "--input=" + original, "--output=" + output));
         if (selectionPath != null && Arrays.stream(extra).noneMatch(value -> value.startsWith("--firmware-inputs="))) {
             options.add("--firmware-inputs=" + selectionPath);

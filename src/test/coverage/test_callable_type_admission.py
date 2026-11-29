@@ -18,9 +18,8 @@ def fixture():
         'variants': [{'mode': mode, 'negativeControls': [] if mode == 'compiler' else list(admission.CONTROLS),
             'gdb': 'PASS', 'validators': ['readelf', 'llvm', 'strict'], 'sidecarSha256': 'b' * 64}
             for mode in ('compiler', 'normal', 'unknown', 'blocked')],
-        'nativeSha256': {'consumer': 'c' * 64, 'producer': 'd' * 64},
         'harnessSha256': {name: 'e' * 64 for name in admission.SOURCES},
-        'protected': {'jar': 'a' * 64, 'consumer': 'c' * 64, 'producer': 'd' * 64,
+        'protected': {'jar': 'a' * 64,
             **{name: 'e' * 64 for name in admission.SOURCES}, 'input': 'f' * 64, 'reference': '1' * 64}}
     return record, evidence
 
@@ -60,10 +59,7 @@ class Admission(unittest.TestCase):
                 for control in range(len(admission.CONTROLS)):
                     self.reject(lambda r, e: e['variants'][mode]['negativeControls'].pop(control))
 
-    def test_native_and_input_provenance(self):
-        for name in ('consumer', 'producer'):
-            self.reject(lambda r, e: e['nativeSha256'].pop(name))
-            self.reject(lambda r, e: e['nativeSha256'].update({name: '0' * 64}))
+    def test_producer_and_input_provenance(self):
         for name in admission.SOURCES:
             self.reject(lambda r, e: e['harnessSha256'].pop(name))
             self.reject(lambda r, e: e['harnessSha256'].update({name: ''}))

@@ -29,7 +29,7 @@ def finish(collection, case, result, source_hashes, status, measurement):
         'compilerObjects': json.loads((case / 'compiler-objects.json').read_text()),
         'labels': json.loads((case / 'labels.json').read_text()),
         'compilerObservations': json.loads((case / 'compiler-observations.json').read_text()),
-        'validators': ['readelf', 'llvm-dwarfdump', 'libdwarf-consumer'],
+        'validators': ['readelf', 'llvm-dwarfdump', 'forge-dwarf-check'],
         'debugger': 'GDB batch: values, types, addresses, lexical lookup, instruction stepping and exit 0'}
     path = case / (collection.record['suite'] + '-' + collection.record['layer'] + '-coverage-oracle.json')
     path.write_text(json.dumps(evidence, indent=4) + '\n')

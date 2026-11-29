@@ -81,7 +81,7 @@ record EvaluationFixture(String function, long start, long size, long split, lon
                 new LocationRange(split, start + size, new MemoryStorage(second), evidence)));
     }
 
-    ProgramTypeModel nativeModel(int width) {
+    ProgramTypeModel productionModel(int width) {
         var integer = new TypeRef(INTEGER_ID.key());
         var node = new TypeRef(NODE_ID.key());
         var pointer = new TypeRef(POINTER_ID.key());
@@ -151,12 +151,12 @@ record EvaluationFixture(String function, long start, long size, long split, lon
         return JavaUnitWriter.write(unit, width, order, extra, cancelled);
     }
 
-    void export(String backend, Path input, Path output, Path nativeDirectory, BooleanSupplier cancelled)
+    void export(String backend, Path input, Path output, BooleanSupplier cancelled)
             throws Exception {
-        export(backend, input, output, nativeDirectory, cancelled, () -> { });
+        export(backend, input, output, cancelled, () -> { });
     }
 
-    void export(String backend, Path input, Path output, Path nativeDirectory, BooleanSupplier cancelled,
+    void export(String backend, Path input, Path output, BooleanSupplier cancelled,
             ArtifactPairPublisher.PrePublishCheck beforePublish) throws Exception {
         var paths = OutputPathPolicy.resolve(input, output);
         var elf = ElfImage.readForExport(paths.input());
@@ -164,23 +164,21 @@ record EvaluationFixture(String function, long start, long size, long split, lon
         var source = source();
         ArtifactPairPublisher.stageAndPublish(paths.artifact(), paths.source(), stage -> {
             switch (backend) {
-                case "java" -> {
+                case "standalone" -> {
                     var writer = new MatchedElfSidecarWriter();
                     var sections = javaSections(elf, paths.source(), source, cancelled);
                     if (frame == null) writer.write(elf, stage, sections, List.of(), cancelled);
                     else writer.writeWithFrames(elf, stage, sections, List.of(), frame, cancelled, System.err::println);
                 }
-                case "libdwarf" -> {
+                case "packaged" -> {
                     var exporter = new MinimalDwarfSidecarExporter();
-                    var consumer = nativeDirectory.resolve("libdwarf.so.2");
-                    var producer = nativeDirectory.resolve("libdwarfp.so.2.3.2");
-                    var model = nativeModel(elf.is64Bit() ? 8 : 4);
+                    var model = productionModel(elf.is64Bit() ? 8 : 4);
                     var name = paths.source().getFileName().toString();
                     if (frame == null) {
-                        exporter.export(paths.input(), stage, consumer, producer, List.of(symbol()), source, model, name, cancelled);
+                        exporter.export(paths.input(), stage, List.of(symbol()), source, model, name, cancelled);
                     }
                     else {
-                        exporter.exportWithFrames(paths.input(), stage, consumer, producer, List.of(symbol()), source, model,
+                        exporter.exportWithFrames(paths.input(), stage, List.of(symbol()), source, model,
                             name, cancelled, List.of(), List.of(), List.of(), List.of(), System.err::println, frame);
                     }
                 }
@@ -195,20 +193,20 @@ record EvaluationFixture(String function, long start, long size, long split, lon
     static long hex(String value) { return Long.parseUnsignedLong(value, 16); }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 13) throw new IllegalArgumentException(
-            "backend native-dir input output simple|rich name start size split first second first-range-end profile (numbers hexadecimal)");
-        boolean rich = switch (args[4]) {
+        if (args.length != 12) throw new IllegalArgumentException(
+            "backend input output simple|rich name start size split first second first-range-end profile (numbers hexadecimal)");
+        boolean rich = switch (args[3]) {
             case "simple" -> false;
             case "rich" -> true;
-            default -> throw new IllegalArgumentException("unknown fixture model " + args[4]);
+            default -> throw new IllegalArgumentException("unknown fixture model " + args[3]);
         };
-        boolean x86Leaf = switch (args[12]) {
+        boolean x86Leaf = switch (args[11]) {
             case "x86_64" -> true;
             case "mips64high", "mips32be" -> false;
             default -> throw new IllegalArgumentException("unknown fixture profile");
         };
-        var model = new EvaluationFixture(args[5], hex(args[6]), hex(args[7]), hex(args[8]), hex(args[9]),
-            hex(args[10]), hex(args[11]), rich, x86Leaf);
-        model.export(args[0], Path.of(args[2]), Path.of(args[3]), Path.of(args[1]), () -> false);
+        var model = new EvaluationFixture(args[4], hex(args[5]), hex(args[6]), hex(args[7]), hex(args[8]),
+            hex(args[9]), hex(args[10]), rich, x86Leaf);
+        model.export(args[0], Path.of(args[1]), Path.of(args[2]), () -> false);
     }
 }

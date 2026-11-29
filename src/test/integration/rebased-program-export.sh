@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-    echo "usage: $0 <ghidra-dir> <libdwarf> <libdwarfp>" >&2
+if [[ $# -ne 1 ]]; then
+    echo "usage: $0 <ghidra-dir>" >&2
     exit 2
 fi
 
@@ -15,7 +15,7 @@ mkdir -p "$result_dir"
 
 before_input=$(sha256sum "$fixture" | cut -d' ' -f1)
 FIXTURE_ROLE=exec "$repository_dir/src/test/integration/headless-symbol-export.sh" \
-    "$1" "$2" "$3" x86_64
+    "$1" x86_64
 baseline_sidecar=$(sha256sum "$sidecar" | cut -d' ' -f1)
 baseline_source=$(sha256sum "$source" | cut -d' ' -f1)
 headless_log="$repository_dir/build/test-results/headless-symbol-export/x86_64.exec.log"
@@ -31,7 +31,7 @@ fi
 
 GHIDRA_REBASE_DELTA=0x2000000 FIXTURE_ROLE=exec \
     "$repository_dir/src/test/integration/headless-symbol-export.sh" \
-    "$1" "$2" "$3" x86_64
+    "$1" x86_64
 rebased_sidecar=$(sha256sum "$sidecar" | cut -d' ' -f1)
 rebased_source=$(sha256sum "$source" | cut -d' ' -f1)
 after_input=$(sha256sum "$fixture" | cut -d' ' -f1)
@@ -58,7 +58,7 @@ GHIDRA_NAME_REBASE_DELTA=0x2000000 FIXTURE_ROLE=exec \
 # Leave the standard artifact in its ordinary (non-rebased) deterministic state
 # for subsequent CI consumers such as the Windows cross-host comparison.
 FIXTURE_ROLE=exec "$repository_dir/src/test/integration/headless-symbol-export.sh" \
-    "$1" "$2" "$3" x86_64 >/dev/null
+    "$1" x86_64 >/dev/null
 test "$baseline_sidecar" = "$(sha256sum "$sidecar" | cut -d' ' -f1)"
 test "$baseline_source" = "$(sha256sum "$source" | cut -d' ' -f1)"
 

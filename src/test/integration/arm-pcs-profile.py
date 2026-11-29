@@ -142,7 +142,7 @@ def main():
             case / 'labels.txt', case / (phase + '.json'), *(['implicit-default'] if args.implicit_default else []),
             *(['guard-controls'] if args.guard_controls else []),
             *(['declarations'] if args.declarations else []),
-            '-postScript', 'GhidraDwarfForge.java', '--packaged-natives',
+            '-postScript', 'GhidraDwarfForge.java', '--export',
             '--output=' + str(case / 'calls.dbg')])
         log = (case / (phase + '.log')).read_text()
         assert 'arm-pcs-profile-preparation=PASS' in log and 'GhidraDwarfForge symbol export PASS' in log

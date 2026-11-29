@@ -39,12 +39,10 @@ def oracle(record, evidence):
     harnesses = evidence.get('harnessSha256', {})
     require(isinstance(harnesses, dict) and set(harnesses) == SOURCES
         and all(hash_value(value) for value in harnesses.values()), 'callable harness provenance missing')
-    native, protected = evidence.get('nativeSha256'), evidence.get('protected')
-    require(isinstance(native, dict) and set(native) == {'consumer', 'producer'}
-        and all(hash_value(value) for value in native.values()), 'callable native pair missing')
-    require(isinstance(protected, dict) and len(protected) == 10
+    protected = evidence.get('protected')
+    require(isinstance(protected, dict) and len(protected) == 8
         and all(isinstance(path, str) and path and hash_value(value) for path, value in protected.items())
-        and {evidence['productionJarSha256'], *native.values(), *harnesses.values()}.issubset(protected.values()),
+        and {evidence['productionJarSha256'], *harnesses.values()}.issubset(protected.values()),
         'callable protected inputs missing')
     return 'linux', 'x86_64'
 

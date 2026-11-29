@@ -161,11 +161,11 @@ def main():
     hashes = None
     for phase in ('first', 'repeat'):
         text = run(phase, [ghidra / 'support/analyzeHeadless', project, 'FprSystem', '-process', original.name,
-            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives',
+            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export',
             '--output=' + str(case / 'floating.dbg')], native=True, timeout=240)
         assert 'GhidraDwarfForge symbol export PASS' in text
         assert 'language: MIPS:' + args.endian.upper() + ':32:default' in text
-        assert 'native policy: verified packaged libraries in ' + str(module / 'os/linux_x86_64') in text
+        assert 'DWARF producer: GhidraDwarfForge Java DWARF 5' in text
         report, = [json.JSONDecoder().raw_decode(line.split('GhidraDwarfForge report: ', 1)[1])[0]
             for line in text.splitlines() if 'GhidraDwarfForge report: {' in line]
         write(phase + '-report.json', report)

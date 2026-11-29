@@ -29,7 +29,7 @@ def main():
     parser.add_argument('target', choices=TARGETS)
     parser.add_argument('--role', choices=['shared', 'shared-rebased'], default='shared')
     parser.add_argument('--java', type=Path, help='explicit Java runtime with isolated script caches')
-    parser.add_argument('--dwarfdump', default=os.environ.get('DWARFDUMP', 'dwarfdump'))
+    parser.add_argument('--dwarfdump', default=os.environ.get('DWARFDUMP', 'forge-dwarf-check'))
     args = parser.parse_args()
     ghidra = args.ghidra.resolve(strict=True)
     harness = Path(__file__).resolve().parent
@@ -127,7 +127,7 @@ int main(int argc, char **argv) {
     for label, destination, options in [('single', baseline, []), ('multi', sidecar, ['--source-lines=8']),
             ('repeat', sidecar, ['--source-lines=8'])]:
         run('export-' + label, [*headless, project, 'MultiFile', '-process', 'original', '-readOnly',
-            '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives',
+            '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export',
             '--output=' + str(destination), *options])
         log = (case / ('export-' + label + '.log')).read_text()
         assert 'GhidraDwarfForge symbol export PASS' in log

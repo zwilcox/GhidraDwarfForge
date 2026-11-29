@@ -336,7 +336,7 @@ def inspect(case):
         row = roots[function['function']['address']]
         assert row['recovered'] == expected_roots and row['emitted'] == actual_roots
     report = json.loads((case / 'forge.dbg.report.json').read_text())
-    assert report['schemaVersion'] == 2 and report['coverage'] == wire
+    assert report['schemaVersion'] == 4 and report['coverage'] == wire
     assert report['status'] == 'PARTIAL' and report['validation']['status'] == 'NOT_RUN'
     assert report['counts']['functionsExported'] == len(scorecards['functions']) == 3
     for role, name in [('input', 'input'), ('output', 'forge.dbg'), ('source', 'forge.dbg.c')]:
@@ -429,8 +429,6 @@ def inspect_annotations(case):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('ghidra', type=Path)
-    parser.add_argument('consumer', type=Path)
-    parser.add_argument('producer', type=Path)
     parser.add_argument('--annotations', action='store_true', help='Validate controlled annotation composition through the producer')
     parser.add_argument('--results', type=Path, help='Override the retained test-results directory')
     parser.add_argument('--gradle-init', type=Path, help='Optional Gradle build-directory configuration')
@@ -456,17 +454,17 @@ def main():
     run('strip', ['objcopy', '--strip-all', case / 'reference', case / 'input'])
     run('symbols', ['nm', '-n', case / 'reference'])
     run('disassembly', ['objdump', '-d', case / 'reference'])
-    protected = {str(p): digest(p) for p in [*sources, case / 'reference', case / 'input', args.consumer, args.producer]}
+    protected = {str(p): digest(p) for p in [*sources, case / 'reference', case / 'input']}
     gradle_options = ['--no-daemon', '--project-cache-dir', str(case / 'gradle-cache')]
     if args.gradle_init:
         gradle_options.extend(['--init-script', str(args.gradle_init.resolve(strict=True))])
-    native_command = [repository / 'src/test/integration/run-isolated-native-smoke.sh', case / 'native-process',
+    producer_command = [repository / 'src/test/integration/run-isolated-producer.sh', case / 'producer-process',
         repository / 'gradlew', *gradle_options, 'emissionEvidenceSmoke',
-        '-PemissionAnnotations=' + str(args.annotations).lower(), '-PlibdwarfPath=' + str(args.consumer.resolve()),
-        '-PlibdwarfpPath=' + str(args.producer.resolve()), '-PsidecarInput=' + str(case / 'input'),
+        '-PemissionAnnotations=' + str(args.annotations).lower(),
+        '-PsidecarInput=' + str(case / 'input'),
         '-PsidecarOutput=' + str(case / 'forge.dbg'), '-PfixtureSymbols=' + str(case / 'symbols.log')]
-    run('native', native_command)
-    assert 'emission-evidence-native=PASS' in (case / 'native.log').read_text()
+    run('producer', producer_command)
+    assert 'emission-evidence-java=PASS' in (case / 'producer.log').read_text()
     for view in ['info', 'abbrev', 'aranges', 'decodedline', 'loc']:
         run(view, ['readelf', '--debug-dump=' + view, case / 'forge.dbg'])
         assert 'Warning:' not in (case / (view + '.log')).read_text()
@@ -487,7 +485,7 @@ def main():
         '-x', repository / 'src/test/integration/emission-evidence-gdb.py'])
     assert 'emission-evidence-gdb=PASS' in (case / 'gdb.log').read_text()
     assert not re.search(r'(?im)^\s*(warning:|error:)', (case / 'gdb.log').read_text())
-    assert 'type-pair-emission=PASS' in (case / 'native.log').read_text()
+    assert 'type-pair-emission=PASS' in (case / 'producer.log').read_text()
     for phase in ('before', 'after', 'unattached'):
         sidecar = case / f'type-{phase}.dbg'
         for view in ['info', 'abbrev', 'aranges', 'decodedline', 'loc']:
@@ -516,8 +514,8 @@ def main():
         names = ['forge.dbg', 'forge.dbg.c', 'forge.dbg.annotations.json', 'forge.dbg.report.json',
             'forge.dbg.coverage.json', 'type-before.dbg', 'type-after.dbg', 'type-unattached.dbg']
         repeated = {name: digest(case / name) for name in names}
-        run('native-repeat', [native_command[0], case / 'native-process-repeat', *native_command[2:]])
-        assert 'emission-evidence-native=PASS' in (case / 'native-repeat.log').read_text()
+        run('producer-repeat', [producer_command[0], case / 'producer-process-repeat', *producer_command[2:]])
+        assert 'emission-evidence-java=PASS' in (case / 'producer-repeat.log').read_text()
         assert repeated == {name: digest(case / name) for name in names}
         annotation_checks['freshProcessIdenticalFiles'] = repeated
     assert protected == {p: digest(Path(p)) for p in protected}

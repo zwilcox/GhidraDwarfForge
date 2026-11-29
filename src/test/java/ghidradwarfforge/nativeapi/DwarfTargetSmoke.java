@@ -1,9 +1,5 @@
 package ghidradwarfforge.nativeapi;
 
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_DLC_POINTER32;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_DLC_POINTER64;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_DLC_TARGET_BIGENDIAN;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_DLC_TARGET_LITTLEENDIAN;
 
 import java.nio.ByteOrder;
 import java.nio.ByteBuffer;
@@ -19,18 +15,18 @@ import ghidradwarfforge.calls.CallSitePlan;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
 
-/** Checks the isolated, fail-closed ELF-to-libdwarf target description table. */
+/** Checks the isolated, fail-closed ELF-to-DWARF target description table. */
 public final class DwarfTargetSmoke {
     private DwarfTargetSmoke() {
     }
 
     public static void main(String[] arguments) throws Exception {
-        assertTarget(3, 4, ByteOrder.LITTLE_ENDIAN, "x86", "x86", true);
-        assertTarget(62, 8, ByteOrder.LITTLE_ENDIAN, "x86_64", "x86_64", true);
-        assertTarget(183, 8, ByteOrder.LITTLE_ENDIAN, "aarch64", "arm64", true);
-        assertTarget(40, 4, ByteOrder.LITTLE_ENDIAN, "arm", "arm", true);
-        assertTarget(8, 4, ByteOrder.LITTLE_ENDIAN, "mipsel", "mips", true);
-        assertTarget(8, 4, ByteOrder.BIG_ENDIAN, "mips", "mips", false);
+        assertTarget(3, 4, ByteOrder.LITTLE_ENDIAN, "x86", true);
+        assertTarget(62, 8, ByteOrder.LITTLE_ENDIAN, "x86_64", true);
+        assertTarget(183, 8, ByteOrder.LITTLE_ENDIAN, "aarch64", true);
+        assertTarget(40, 4, ByteOrder.LITTLE_ENDIAN, "arm", true);
+        assertTarget(8, 4, ByteOrder.LITTLE_ENDIAN, "mipsel", true);
+        assertTarget(8, 4, ByteOrder.BIG_ENDIAN, "mips", false);
 
         expectFailure(() -> DwarfTarget.fromMetadata(3, 8,
             ByteOrder.LITTLE_ENDIAN), "requires ELF32");
@@ -40,8 +36,8 @@ public final class DwarfTargetSmoke {
             ByteOrder.LITTLE_ENDIAN), "unsupported ELF machine");
         expectFailure(() -> DwarfTarget.fromMetadata(62, 4,
             ByteOrder.LITTLE_ENDIAN), "requires ELF64");
-        assertTarget(8, 8, ByteOrder.BIG_ENDIAN, "mips64", "mips", false);
-        assertTarget(8, 8, ByteOrder.LITTLE_ENDIAN, "mips64el", "mips", true);
+        assertTarget(8, 8, ByteOrder.BIG_ENDIAN, "mips64", false);
+        assertTarget(8, 8, ByteOrder.LITTLE_ENDIAN, "mips64el", true);
         expectFailure(() -> DwarfTarget.fromMetadata(8, 16,
             ByteOrder.BIG_ENDIAN), "requires ELF32");
         expectFailure(() -> DwarfTarget.fromMetadata(62, 8,
@@ -50,7 +46,7 @@ public final class DwarfTargetSmoke {
             ByteOrder.LITTLE_ENDIAN), "requires ELF64");
         expectFailure(() -> DwarfTarget.fromMetadata(183, 8,
             ByteOrder.BIG_ENDIAN), "big-endian producer mode has not been audited");
-        assertTarget(40, 4, ByteOrder.BIG_ENDIAN, "arm", "arm", false);
+        assertTarget(40, 4, ByteOrder.BIG_ENDIAN, "arm", false);
         expectFailure(() -> DwarfTarget.fromMetadata(8, 4, null),
             "ELF byte order is required");
         descriptorAdmission();
@@ -60,12 +56,11 @@ public final class DwarfTargetSmoke {
 
     private static void descriptorAdmission() throws Exception {
         for (String invalid : new String[] {null, "", " \t"}) {
-            expectFailure(() -> new DwarfTarget(invalid, "x86_64", 8, true, "x86"), "invalid DWARF target");
-            expectFailure(() -> new DwarfTarget("x86_64", invalid, 8, true, "x86"), "invalid DWARF target");
-            expectFailure(() -> new DwarfTarget("x86_64", "x86_64", 8, true, invalid), "invalid DWARF target");
+            expectFailure(() -> new DwarfTarget(invalid, 8, true, "x86"), "invalid DWARF target");
+            expectFailure(() -> new DwarfTarget("x86_64", 8, true, invalid), "invalid DWARF target");
         }
         for (int width : new int[] {-1, 0, 1, 2, 16, Integer.MAX_VALUE}) {
-            expectFailure(() -> new DwarfTarget("x86_64", "x86_64", width, true, "x86"), "invalid DWARF target");
+            expectFailure(() -> new DwarfTarget("x86_64", width, true, "x86"), "invalid DWARF target");
         }
     }
 
@@ -83,11 +78,10 @@ public final class DwarfTargetSmoke {
             var aliases = List.of(new ElfFunctionAlias("alias", "owner", 0x1000, 1, "0".repeat(64)));
             var cues = List.of(new ElfFunctionModeCue("owner", 0x1000, 1, 0x1000, "0".repeat(64)));
             for (var wrong : List.of(
-                    new DwarfTarget("aarch64", "x86_64", 8, true, "x86"),
-                    new DwarfTarget("x86_64", "arm64", 8, true, "x86"),
-                    new DwarfTarget("x86_64", "x86_64", 4, true, "x86"),
-                    new DwarfTarget("x86_64", "x86_64", 8, false, "x86"),
-                    new DwarfTarget("x86_64", "x86_64", 8, true, "ARM"))) {
+                    new DwarfTarget("aarch64", 8, true, "x86"),
+                    new DwarfTarget("x86_64", 4, true, "x86"),
+                    new DwarfTarget("x86_64", 8, false, "x86"),
+                    new DwarfTarget("x86_64", 8, true, "ARM"))) {
                 var diagnostics = new ArrayList<String>();
                 expectFailure(() -> wrong.requiredInstructionByteOrder(image), "instruction target disagrees with ELF");
                 expectFailure(() -> wrong.elfAbiCallRestriction(image), "call ABI target disagrees with ELF");
@@ -119,20 +113,14 @@ public final class DwarfTargetSmoke {
     }
 
     private static void assertTarget(int machine, int addressBytes, ByteOrder byteOrder,
-            String name, String producerIsa, boolean littleEndian) {
+            String name, boolean littleEndian) {
         DwarfTarget target = DwarfTarget.fromMetadata(machine, addressBytes, byteOrder);
-        if (!target.name().equals(name) || !target.producerIsa().equals(producerIsa) ||
+        if (!target.name().equals(name) ||
                 target.addressBytes() != addressBytes ||
                 target.littleEndian() != littleEndian) {
             throw new AssertionError("unexpected target description " + target);
         }
-        long expectedPointer = addressBytes == 8 ? DW_DLC_POINTER64 : DW_DLC_POINTER32;
-        long expectedByteOrder = littleEndian
-            ? DW_DLC_TARGET_LITTLEENDIAN : DW_DLC_TARGET_BIGENDIAN;
-        if ((target.producerFlags() & expectedPointer) == 0 ||
-                (target.producerFlags() & expectedByteOrder) == 0) {
-            throw new AssertionError("target flags do not match " + target);
-        }
+
     }
 
     @FunctionalInterface private interface Checked { void run() throws Exception; }

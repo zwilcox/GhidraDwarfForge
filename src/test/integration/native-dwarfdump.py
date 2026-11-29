@@ -12,9 +12,6 @@ import struct
 import subprocess
 
 
-CONFIGURATION_SHA256 = "842bba9230de82059dfcef1485114cf3c33eae8be2973c649d176f4ad18972ef"
-
-
 def require(condition, message):
     if not condition:
         raise AssertionError(message)
@@ -59,39 +56,32 @@ def main():
     require(original[:6] == b"\x7fELF\x02\x01", "fixture must be ELF64 little endian")
     require(struct.unpack_from("<H", original, 16)[0] == 1, "fixture must be compiler-built ET_REL")
     relocated = root / "relocated validator with spaces"
-    shutil.copytree(bundle / "libexec", relocated / "libexec")
-    shutil.copytree(bundle / "share", relocated / "share")
-    executable = relocated / "libexec" / ("dwarfdump.exe" if os.name == "nt" else "dwarfdump")
-    configuration = relocated / "share/dwarfdump/dwarfdump.conf"
-    require(digest(configuration) == CONFIGURATION_SHA256, "unexpected checker configuration")
+    shutil.copytree(bundle, relocated)
+    executable = relocated / "bin" / ("forge-dwarf-check.exe" if os.name == "nt" else "forge-dwarf-check")
     before = {str(p.relative_to(relocated)): digest(p) for p in relocated.rglob("*") if p.is_file()}
-    # The product passes the selected configuration directly. A hostile CWD
-    # must not replace it; the Windows checker cannot find DLLs via MSYS PATH.
-    (root / "dwarfdump.conf").write_bytes(b"\xff\n")
     environment = os.environ.copy()
     if os.name == "nt":
         environment["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
         require(executable.read_bytes()[:2] == b"MZ", "checker is not native PE")
     version = run("version", [executable, "--version"], environment)
     require(version.returncode == 0 and not version.stderr and
-        b"libdwarf 2.3.2 dwarfdump 2.3.2" in version.stdout, "unexpected checker version")
-    command = [executable, "--file-name=" + str(configuration), "--no-follow-debuglink", "-ka", "-ki", "-kd"]
+        version.stdout.splitlines() == [b"forge-dwarf-check 1.0.0"], "unexpected checker version")
+    command = [executable, "--verify"]
     valid = run("valid", [*command, artifact], environment)
-    require(valid.returncode == 0 and not valid.stderr, "checker failed on compiler ELF")
-    checker.validate_output(valid.stdout.decode("utf-8"))
+    require(valid.returncode == 0 and not valid.stderr,
+        f"checker failed on compiler ELF (exit {valid.returncode}): {valid.stderr.decode(errors='replace').strip()}")
+    checker.forge_output(valid.stdout.decode("utf-8"))
     # Exercise Unicode ancestors separately from the already checked ASCII
     # baseline. No alternate basename or path fallback may select another file.
     unicode_root = root / "validator λ 字 with spaces"
     shutil.copytree(relocated, unicode_root)
-    unicode_tool = unicode_root / "libexec" / executable.name
-    unicode_configuration = unicode_root / "share/dwarfdump/dwarfdump.conf"
+    unicode_tool = unicode_root / "bin" / executable.name
     unicode_artifact = unicode_root / "input λ 字.o"
     unicode_artifact.write_bytes(original)
-    unicode_result = run("unicode-paths", [unicode_tool, "--file-name=" + str(unicode_configuration),
-        "--no-follow-debuglink", "-ka", "-ki", "-kd", unicode_artifact], environment)
+    unicode_result = run("unicode-paths", [unicode_tool, "--verify", unicode_artifact], environment)
     require(unicode_result.returncode == 0 and not unicode_result.stderr,
         "native checker failed on explicit Unicode paths")
-    checker.validate_output(unicode_result.stdout.decode("utf-8"))
+    checker.forge_output(unicode_result.stdout.decode("utf-8"))
     require(unicode_artifact.read_bytes() == original, "checker changed Unicode-path input")
     for relative, expected in before.items():
         require(digest(unicode_root / relative) == expected, "checker changed Unicode-path bundle")
@@ -117,10 +107,10 @@ def main():
     malformed = root / "invalid-version.o"
     malformed.write_bytes(corrupted)
     rejected = run("invalid-version", [*command, malformed], environment)
-    require(b"DW_DLE_VERSION_STAMP_ERROR" in rejected.stdout + rejected.stderr,
+    require(rejected.returncode == 1 and not rejected.stdout and b"version" in rejected.stderr.lower(),
         "malformed control did not reach the intended version check")
     try:
-        checker.validate_output(rejected.stdout.decode("utf-8"))
+        checker.forge_output(rejected.stdout.decode("utf-8"))
     except checker.ValidationFailure:
         pass
     else:
@@ -132,7 +122,7 @@ def main():
     (root / "result.json").write_text(json.dumps({"status": "PASS", "host": os.name,
         "compiler": str(compiler), "compilerSha256": digest(compiler), "sourceSha256": digest(source),
         "fixtureSha256": digest(artifact), "malformedSha256": digest(malformed), "bundle": before,
-        "scope": "Raw native checker: compiler ELF/DWARF5, relocated explicit config, Unicode paths, corrupt-version refusal; no attachment acceptance"}, indent=4) + "\n", encoding="utf-8")
+        "scope": "Raw native checker: compiler ELF/DWARF5, relocated self-contained tool, Unicode paths, corrupt-version refusal; no attachment acceptance"}, indent=4) + "\n", encoding="utf-8")
     print("native-dwarfdump=PASS")
 
 

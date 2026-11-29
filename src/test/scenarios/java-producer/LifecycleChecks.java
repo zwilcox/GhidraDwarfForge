@@ -23,13 +23,13 @@ final class LifecycleChecks {
     }
 
     private static void failedPublication(EvaluationFixture model, String backend, Path input,
-            Path output, Path libraries, boolean cancel) throws Exception {
+            Path output, boolean cancel) throws Exception {
         PrePublishCheck fail = () -> {
             if (cancel) throw new CancellationException("injected cancellation");
             throw new IOException("injected failed prepublication check");
         };
         try {
-            model.export(backend, input, output, libraries, () -> false, fail);
+            model.export(backend, input, output, () -> false, fail);
         }
         catch (CancellationException expected) {
             if (!cancel || !"injected cancellation".equals(expected.getMessage())) throw expected;
@@ -44,34 +44,33 @@ final class LifecycleChecks {
 
     public static void main(String[] args) throws Exception {
         String backend = args[0];
-        Path libraries = Path.of(args[1]);
-        Path input = Path.of(args[2]);
-        Path output = Path.of(args[3]);
+        Path input = Path.of(args[1]);
+        Path output = Path.of(args[2]);
         Path source = Path.of(output + ".c");
         byte[] original = Files.readAllBytes(input);
-        long start = EvaluationFixture.hex(args[4]);
-        long size = EvaluationFixture.hex(args[5]);
-        long split = EvaluationFixture.hex(args[6]);
-        long first = EvaluationFixture.hex(args[7]);
-        long second = EvaluationFixture.hex(args[8]);
-        long firstRangeEnd = EvaluationFixture.hex(args[9]);
-        boolean x86Leaf = args[10].equals("x86_64");
+        long start = EvaluationFixture.hex(args[3]);
+        long size = EvaluationFixture.hex(args[4]);
+        long split = EvaluationFixture.hex(args[5]);
+        long first = EvaluationFixture.hex(args[6]);
+        long second = EvaluationFixture.hex(args[7]);
+        long firstRangeEnd = EvaluationFixture.hex(args[8]);
+        boolean x86Leaf = args[9].equals("x86_64");
         var a = new EvaluationFixture("first_unique_export_name", start, size, split, first, second, firstRangeEnd, true, x86Leaf);
         var b = new EvaluationFixture("second_unique_export_name", start, size, split, first, second, firstRangeEnd, true, x86Leaf);
         for (boolean cancel : List.of(true, false)) {
-            failedPublication(b, backend, input, output, libraries, cancel);
+            failedPublication(b, backend, input, output, cancel);
             if (Files.exists(output) || Files.exists(source)) throw new AssertionError("partial new output");
             same(original, input);
         }
-        a.export(backend, input, output, libraries, () -> false);
+        a.export(backend, input, output, () -> false);
         byte[] bytes = Files.readAllBytes(output);
         byte[] text = Files.readAllBytes(source);
-        b.export(backend, input, output, libraries, () -> false);
+        b.export(backend, input, output, () -> false);
         String secondStrings = strings(output);
         if (secondStrings.contains(a.function()) || !secondStrings.contains(b.function())) {
             throw new AssertionError("string lifetime crossed A/B");
         }
-        a.export(backend, input, output, libraries, () -> false);
+        a.export(backend, input, output, () -> false);
         String firstStrings = strings(output);
         if (firstStrings.contains(b.function()) || !firstStrings.contains(a.function())) {
             throw new AssertionError("string lifetime crossed B/A");
@@ -79,7 +78,7 @@ final class LifecycleChecks {
         same(bytes, output);
         same(text, source);
         for (boolean cancel : List.of(true, false)) {
-            failedPublication(b, backend, input, output, libraries, cancel);
+            failedPublication(b, backend, input, output, cancel);
             same(bytes, output);
             same(text, source);
             same(original, input);

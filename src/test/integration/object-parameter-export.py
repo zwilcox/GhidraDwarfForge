@@ -100,7 +100,7 @@ def main():
     pair = None
     for iteration in ['first', 'repeat']:
         run('export-' + iteration, [ghidra / 'support/analyzeHeadless', project, 'Object', '-process', 'reference',
-            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--packaged-natives', '--output=' + str(output)])
+            '-readOnly', '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(output)])
         assert 'GhidraDwarfForge symbol export PASS' in (case / ('export-' + iteration + '.log')).read_text()
         if args.binding_control:
             expected = 'saved class type identity is stale' if args.binding_control == 'stale' else 'current method object types contradict the class layout'

@@ -23,10 +23,10 @@ import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.source.SyntheticSourceFile.FunctionText;
 import ghidradwarfforge.source.SyntheticSourceFile.RelativeLine;
 
-/** Isolated native process: real raw bytes, checked synthetic carriers and production DWARF. */
+/** Checks raw bytes, synthetic carriers and production DWARF. */
 public final class FirmwareExportSmoke {
     public static void main(String[] args) throws Exception {
-        Path root = Path.of(args[2]);
+        Path root = Path.of(args[0]);
         Files.createDirectory(root);
         Path input = root.resolve("firmware.bin");
         byte[] raw = new byte[128];
@@ -74,7 +74,7 @@ public final class FirmwareExportSmoke {
                 var cues = List.of(new ElfFunctionModeCue("recovered", base, 2, base | 1, codeSha));
                 for (int iteration = 0; iteration < 2; iteration++) {
                     byte[] previous = Files.exists(sidecar) ? Files.readAllBytes(sidecar) : null;
-                    var exported = exporter.exportFirmware(image, sidecar, Path.of(args[0]), Path.of(args[1]),
+                    var exported = exporter.exportFirmware(image, sidecar,
                         symbols, source, null, sourcePath.getFileName().toString(), () -> false,
                         cues, List.of(), List.of(), List.of(), new SyntheticConstants(List.of(), Set.of()),
                         message -> { throw new AssertionError("unexpected omission: " + message); }, null);
@@ -87,7 +87,7 @@ public final class FirmwareExportSmoke {
                 }
                 byte[] good = Files.readAllBytes(sidecar);
                 try {
-                    exporter.exportFirmware(image, input, Path.of(args[0]), Path.of(args[1]),
+                    exporter.exportFirmware(image, input,
                         symbols, source, null, sourcePath.getFileName().toString(), () -> false,
                         cues, List.of(), List.of(), List.of(), new SyntheticConstants(List.of(), Set.of()),
                         ignored -> { }, null);
@@ -98,7 +98,7 @@ public final class FirmwareExportSmoke {
                     checks++;
                 }
                 try {
-                    exporter.exportFirmware(image, sidecar, Path.of(args[0]), Path.of(args[1]),
+                    exporter.exportFirmware(image, sidecar,
                         symbols, source, null, sourcePath.getFileName().toString(), () -> true,
                         cues, List.of(), List.of(), List.of(), new SyntheticConstants(List.of(), Set.of()),
                         ignored -> { }, null);

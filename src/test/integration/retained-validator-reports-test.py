@@ -36,10 +36,13 @@ def main():
             elif case == 'wrapper-overwrite':
                 raw.write_text('strict-dwarfdump=PASS reported-errors=0\n')
             elif case == 'truncated-tail':
-                raw.write_text(raw.read_text().rsplit('Number of TAG records', 1)[0])
+                report = raw.read_text()
+                marker = ' frame_alignment=' if 'forge-dwarf-check ' in report else 'Number of TAG records'
+                assert marker in report, 'fixture has no terminal checker summary'
+                raw.write_text(report.rsplit(marker, 1)[0])
             elif case == 'receipt-mismatch':
                 metadata = json.loads(receipt.read_text())
-                metadata['check_tables'] += 1
+                metadata['reported_errors'] += 1
                 receipt.write_text(json.dumps(metadata))
             elif case == 'missing-raw':
                 raw.unlink()

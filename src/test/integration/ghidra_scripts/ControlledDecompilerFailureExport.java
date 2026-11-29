@@ -25,16 +25,14 @@ public class ControlledDecompilerFailureExport extends GhidraScript {
     @Override
     protected void run() throws Exception {
         String[] arguments = getScriptArgs();
-        if (arguments.length != 6) {
+        if (arguments.length != 4) {
             throw new IllegalArgumentException(
-                "usage: ControlledDecompilerFailureExport <libdwarf> <libdwarfp> " +
+                "usage: ControlledDecompilerFailureExport " +
                     "<output> <failed-function> <failed-static-address> " +
                     "<successful-static-address>");
         }
-        Path consumer = Path.of(arguments[0]).toAbsolutePath().normalize();
-        Path producer = Path.of(arguments[1]).toAbsolutePath().normalize();
-        Path output = Path.of(arguments[2]).toAbsolutePath().normalize();
-        String failedName = arguments[3];
+        Path output = Path.of(arguments[0]).toAbsolutePath().normalize();
+        String failedName = arguments[1];
         Path input = Path.of(currentProgram.getExecutablePath()).toAbsolutePath().normalize();
         ElfImage elf = ElfImage.read(input);
         long rebaseDelta = AddressNormalizer.rebaseDelta(
@@ -52,8 +50,8 @@ public class ControlledDecompilerFailureExport extends GhidraScript {
             function.name().equals(failedName)).findFirst().orElseThrow();
         var successfulOwner = functions.stream().filter(function ->
             function.name().equals("recovered_composite")).findFirst().orElseThrow();
-        ownedStatic(arguments[4], "failed_private", failedOwner.address() + rebaseDelta);
-        ownedStatic(arguments[5], "successful_private", successfulOwner.address() + rebaseDelta);
+        ownedStatic(arguments[2], "failed_private", failedOwner.address() + rebaseDelta);
+        ownedStatic(arguments[3], "successful_private", successfulOwner.address() + rebaseDelta);
         var source = GhidraSyntheticSource.decompile(currentProgram, functions,
             rebaseDelta, monitor, (decompiler, function, timeoutSeconds, taskMonitor) -> {
                 if (function.getName().equals(failedName)) {
@@ -80,12 +78,11 @@ public class ControlledDecompilerFailureExport extends GhidraScript {
         var resultHolder = new MinimalDwarfSidecarExporter.ExportResult[1];
         ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
             stagedOutput -> resultHolder[0] = new MinimalDwarfSidecarExporter().export(
-                input, stagedOutput,
-                consumer, producer, functions, source, typeModel,
+                input, stagedOutput, functions, source, typeModel,
                 sourceOutput.getFileName().toString()),
             source::writeAtomically, monitor::checkCancelled);
         var result = resultHolder[0];
-        var report = ExportReport.completed(result.target(), result.libdwarfVersion(), input,
+        var report = ExportReport.completed(result.target(), result.producer(), input,
             sha256(input), output, sha256(output), sourceOutput, sha256(sourceOutput),
             result.functionCount(), result.sectionNames(), source, typeModel,
             extraction.skippedFunctions(), diagnostics);

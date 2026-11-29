@@ -11,9 +11,9 @@ import ghidradwarfforge.types.TypeGraph;
 /** Isolated real-producer lookup and collision controls. No replacement production classes. */
 public final class NamespaceGlobalLookupSmoke {
     public static void main(String[] args) throws Exception {
-        var symbols = JsonParser.parseString(Files.readString(Path.of(args[4]))).getAsJsonObject();
+        var symbols = JsonParser.parseString(Files.readString(Path.of(args[2]))).getAsJsonObject();
         var integer = new TypeGraph.TypeRef("int");
-        String variant = args[5];
+        String variant = args[3];
         var nodes = new ArrayList<TypeGraph.TypeNode>();
         nodes.add(new TypeGraph.BaseType("int", "int", 4, TypeGraph.BaseEncoding.SIGNED));
         String collision = variant.endsWith("full") ? "left::item" : "unique_value";
@@ -31,7 +31,7 @@ public final class NamespaceGlobalLookupSmoke {
             "left::item", symbols.get("left::unique_value").getAsLong(), 4, integer, false, "USER_DEFINED"));
         var function = new MinimalDwarfSidecarExporter.FunctionSymbol(variant.startsWith("function-") ? collision : "marker", symbols.get("marker").getAsLong(), symbols.get("marker.size").getAsLong());
         var model = new ProgramTypeModel(types, List.of(), globals);
-        new MinimalDwarfSidecarExporter().export(Path.of(args[2]), Path.of(args[3]), Path.of(args[0]), Path.of(args[1]),
+        new MinimalDwarfSidecarExporter().export(Path.of(args[0]), Path.of(args[1]),
             List.of(function), null, model, "fixture.dbg.c", () -> false, List.of(), System.out::println);
         System.out.println("producer-origin=" + MinimalDwarfSidecarExporter.class.getProtectionDomain().getCodeSource().getLocation());
         System.out.println("namespace-global-producer=PASS java=" + System.getProperty("java.version"));

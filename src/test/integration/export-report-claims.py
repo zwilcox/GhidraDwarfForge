@@ -32,6 +32,21 @@ CARDINALITIES = {
 }
 
 
+def terminal_report(base, status):
+    terminal = copy.deepcopy(base)
+    terminal.update(status=status, target=None, artifacts=None, counts=None,
+                    failure={"type": "fixture", "message": "fixture"})
+    if terminal["schemaVersion"] < 3:
+        terminal["native"] = {"libdwarfVersion": None}
+    else:
+        terminal["producer"] = None
+    if terminal["schemaVersion"] in (2, 4):
+        terminal["coverage"] = None
+    for key in ("sections", *CARDINALITIES.values()):
+        terminal[key] = []
+    return terminal
+
+
 def require(condition, message):
     if not condition:
         raise AssertionError(message)
@@ -67,7 +82,7 @@ DECODER = json.JSONDecoder(object_pairs_hook=unique_object, parse_int=integer,
 
 
 def claims(report):
-    require(report["schemaVersion"] in (1, 2) and report["status"] in ("SUCCESS", "PARTIAL"),
+    require(report["schemaVersion"] in (1, 2, 3, 4) and report["status"] in ("SUCCESS", "PARTIAL"),
             "not a completed current report")
     require(report["failure"] is None and report["validation"] == {"status": "NOT_RUN"},
             "unexpected failure or validator attestation")
@@ -76,14 +91,14 @@ def claims(report):
         require(report["counts"][count] == len(report[inventory]), "report cardinality mismatch")
     partial = any(report[inventory] for inventory in CARDINALITIES.values())
     require(report["status"] == ("PARTIAL" if partial else "SUCCESS"), "report status mismatch")
-    if report["schemaVersion"] == 1:
+    if report["schemaVersion"] in (1, 3):
         require("coverage" not in report, "legacy report unexpectedly carries coverage")
     else:
         coverage_claims(report)
     return {"schemaVersion": report["schemaVersion"], "status": report["status"],
             "target": report["target"], "artifacts": report["artifacts"],
             "counts": report["counts"], "validationStatus": report["validation"]["status"],
-            "libdwarfVersion": report["native"]["libdwarfVersion"]}
+            "producer": report["native"]["libdwarfVersion"] if report["schemaVersion"] < 3 else report["producer"]}
 
 
 def coverage_claims(report):
@@ -374,10 +389,13 @@ def main():
         reordered = dict(reversed(list(opaque.items())))
         reordered["counts"] = dict(reversed(list(reordered["counts"].items())))
         positive_values = [("opaque-paths", opaque), ("reordered", reordered)]
-        if base["schemaVersion"] == 2:
+        if base["schemaVersion"] in (2, 4):
             legacy = copy.deepcopy(base)
             legacy["schemaVersion"] = 1
             legacy.pop("coverage")
+            if "producer" in legacy:
+                del legacy["producer"]
+                legacy["native"] = {"libdwarfVersion": "2.3.2"}
             positive_values.append(("compatible-legacy-shape", legacy))
         for name, value in positive_values:
             path = work / (name + ".json")
@@ -408,7 +426,7 @@ def main():
         negatives[name] = raw.replace(b'"architecture":"' + base["target"]["architecture"].encode() + b'"',
                                       b'"architecture":' + value, 1)
     mutations = {
-        "unknown-schema": lambda value: value.update(schemaVersion=3),
+        "unknown-schema": lambda value: value.update(schemaVersion=5),
         "missing-static-count": lambda value: value["counts"].pop("functionStaticVariables"),
         "unknown-field": lambda value: value["target"].update(unrecognized=1),
         "null-target": lambda value: value.update(target=None),
@@ -416,7 +434,7 @@ def main():
         "false-validator-claim": lambda value: value["validation"].update(status="PASSED"),
         "invalid-hash": lambda value: value["artifacts"].update(inputSha256="x" * 64),
     }
-    if base["schemaVersion"] == 2:
+    if base["schemaVersion"] in (2, 4):
         mutations.update({
             "missing-coverage": lambda value: value.pop("coverage"),
             "null-completed-coverage": lambda value: value.update(coverage=None),
@@ -429,13 +447,7 @@ def main():
         mutate(changed)
         negatives[name] = encoded(changed)
     for status in ("CANCELLED", "FATAL"):
-        terminal = copy.deepcopy(base)
-        terminal.update(status=status, target=None, artifacts=None, counts=None,
-                        native={"libdwarfVersion": None}, failure={"type": "fixture", "message": "fixture"})
-        if terminal["schemaVersion"] == 2:
-            terminal["coverage"] = None
-        for key in ("sections", *CARDINALITIES.values()):
-            terminal[key] = []
+        terminal = terminal_report(base, status)
         negatives[status.lower() + "-no-claims"] = encoded(terminal)
         terminal["failure"] = None
         negatives[status.lower() + "-malformed-terminal"] = encoded(terminal)

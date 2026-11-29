@@ -14,8 +14,6 @@ output="$output_parent/$(basename "$4")"
 repository_dir=$(realpath "$(dirname "$0")/..")
 release_version=$(tr -d '\r\n' < "$repository_dir/VERSION")
 ghidra_version=12.2
-pinned_patch_sha256=b98561b3e63b76546bd2f18d81d53e188b56deb637b5e145205b3b6eedadf696
-pinned_call_site_patch_sha256=0594de0f49bba5dcec9a37206bbca612bcc430740e87670264e1d3cef26a3714
 
 [[ "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || {
     echo "invalid semantic version in VERSION: $release_version" >&2
@@ -55,10 +53,6 @@ fi
     echo "base ZIP does not contain GhidraDwarfForge/THIRD_PARTY_NOTICES.md" >&2
     exit 1
 }
-[[ -f "$module/third_party/CORRESPONDING_SOURCE.md" ]] || {
-    echo "base ZIP does not contain corresponding-source instructions" >&2
-    exit 1
-}
 for entry_point in GhidraDwarfForge.java GhidraDwarfForgeReadOnly.java ExportGhidraDwarfForge.java ExportGhidraDwarfForgeMultiFile.java AttachGhidraDwarfForge.java RecoverGhidraDwarfForgeAttachment.java ExportAndAttachGhidraDwarfForge.java; do
     [[ -s "$module/ghidra_scripts/$entry_point" ]] || {
         echo "base ZIP is missing required script: $entry_point" >&2
@@ -92,68 +86,11 @@ for build_id_launcher in ghidra-dwarf-forge-build-id ghidra-dwarf-forge-build-id
 done
 chmod 755 "$module/support/ghidra-dwarf-forge-build-id"
 
-for bundled_directory in os third_party/libdwarf third_party/windows-runtime; do
-    if [[ -e "$module/$bundled_directory" || -L "$module/$bundled_directory" ]]; then
-        echo "base ZIP already contains $bundled_directory; supply the unbundled Gradle extension ZIP" >&2
+for directory in os third_party native/libdwarf; do
+    if [[ -e "$module/$directory" || -L "$module/$directory" ]]; then
+        echo "base ZIP already contains $directory; supply the unbundled extension" >&2
         exit 1
     fi
-done
-
-copy_platform() {
-    local platform=$1 input=$2 consumer_pattern=$3 producer_pattern=$4
-    local destination="$module/os/$platform"
-    if [[ ! -f "$input/BUILD-METADATA.txt" || -L "$input/BUILD-METADATA.txt" ||
-            ! -s "$input/BUILD-METADATA.txt" ]]; then
-        echo "$platform native input requires its own nonempty regular BUILD-METADATA.txt" >&2
-        exit 1
-    fi
-    mkdir -p "$destination"
-    local file name
-    for file in "$input"/*; do
-        [[ -f $file && ! -L $file ]] || continue
-        name=${file##*/}
-        case "$platform/$name" in
-            */BUILD-METADATA.txt|*/SUPERVISOR-BUILD-METADATA.txt|*/NATIVE-RUNTIME-SHA256SUMS|\
-            linux_x86_64/forge-validator-supervisor|linux_x86_64/libdwarf.so.2|\
-            linux_x86_64/libdwarf.so.2.3.2|linux_x86_64/libdwarfp.so.2.3.2|\
-            win_x86_64/forge-validator-supervisor.exe|win_x86_64/libdwarf-2.dll|win_x86_64/libdwarfp-2.dll|\
-            win_x86_64/libzstd.dll|win_x86_64/zlib1.dll|win_x86_64/libz-1.dll)
-                cp -- "$file" "$destination/" ;;
-            win_x86_64/*.[dD][lL][lL])
-                echo "bundled DLL has no reviewed notice policy: $name" >&2
-                return 1 ;;
-            linux_x86_64/*.so|linux_x86_64/*.so.*)
-                echo "unexpected native Linux library: $name" >&2
-                return 1 ;;
-        esac
-    done
-
-    local consumers=() producers=()
-    mapfile -t consumers < <(find "$destination" -maxdepth 1 -type f \
-        -name "$consumer_pattern" ! -name 'libdwarfp*' -printf '%f\n' | LC_ALL=C sort)
-    mapfile -t producers < <(find "$destination" -maxdepth 1 -type f \
-        -name "$producer_pattern" -printf '%f\n' | LC_ALL=C sort)
-    if [[ ${#consumers[@]} -ne 1 || ${#producers[@]} -ne 1 ]]; then
-        echo "$platform requires exactly one versioned consumer and producer" >&2
-        exit 1
-    fi
-    {
-        echo "consumer=${consumers[0]}"
-        echo "producer=${producers[0]}"
-    } > "$destination/NATIVE-PAIR.properties"
-}
-
-copy_platform linux_x86_64 "$linux_input" 'libdwarf.so.2.3.2' 'libdwarfp.so.2.3.2'
-copy_platform win_x86_64 "$windows_input" 'libdwarf-*.dll' 'libdwarfp-*.dll'
-for supervisor in \
-        "$module/os/linux_x86_64/forge-validator-supervisor" \
-        "$module/os/win_x86_64/forge-validator-supervisor.exe" \
-        "$module/os/linux_x86_64/SUPERVISOR-BUILD-METADATA.txt" \
-        "$module/os/win_x86_64/SUPERVISOR-BUILD-METADATA.txt"; do
-    [[ -f "$supervisor" && ! -L "$supervisor" && -s "$supervisor" ]] || {
-        echo "required validator supervisor/provenance is missing: $supervisor" >&2
-        exit 1
-    }
 done
 for platform in linux windows; do
     platform_directory=linux_x86_64
@@ -162,7 +99,18 @@ for platform in linux windows; do
         platform_directory=win_x86_64
         supervisor_name=forge-validator-supervisor.exe
     fi
-    metadata="$module/os/$platform_directory/SUPERVISOR-BUILD-METADATA.txt"
+    input="$linux_input"
+    if [[ "$platform" == windows ]]; then input="$windows_input"; fi
+    destination="$module/os/$platform_directory"
+    mkdir -p "$destination"
+    for name in "$supervisor_name" SUPERVISOR-BUILD-METADATA.txt; do
+        if [[ -L "$input/$name" || ! -f "$input/$name" || ! -s "$input/$name" ]]; then
+            echo "required regular validator supervisor or provenance is missing: $input/$name" >&2
+            exit 1
+        fi
+        cp -- "$input/$name" "$destination/$name"
+    done
+    metadata="$destination/SUPERVISOR-BUILD-METADATA.txt"
     for kind in source binary; do
         selected="$repository_dir/native/supervisor/forge-supervisor-$platform.c"
         if [[ "$kind" == binary ]]; then selected="$module/os/$platform_directory/$supervisor_name"; fi
@@ -188,86 +136,8 @@ done
 # Artifact downloads preserve bytes but normalize file permissions. Restore the
 # executable contract in the assembled ZIP, after verifying exact provenance.
 chmod 755 "$module/os/linux_x86_64/forge-validator-supervisor"
-libdwarf_compliance="$linux_input/compliance/libdwarf"
-windows_runtime_compliance="$windows_input/compliance/windows-runtime"
-required_compliance_files=(
-    "$libdwarf_compliance/licenses/UPSTREAM-COPYING"
-    "$libdwarf_compliance/licenses/LGPL-2.1.txt"
-    "$libdwarf_compliance/licenses/LIBDWARFCOPYRIGHT"
-    "$libdwarf_compliance/licenses/LIBDWARFP-COPYING"
-    "$libdwarf_compliance/patches/0001-preserve-aarch64-relocation-type.patch"
-    "$libdwarf_compliance/patches/0002-admit-dwarf5-call-site-attributes.patch"
-    "$libdwarf_compliance/source/libdwarf-2.3.2.tar.xz"
-    "$libdwarf_compliance/SOURCE-SHA256SUMS"
-    "$windows_runtime_compliance/PACKAGE-VERSIONS.txt"
-    "$windows_runtime_compliance/RUNTIME-SHA256SUMS"
-    "$windows_runtime_compliance/zlib/licenses/LICENSE"
-    "$windows_runtime_compliance/zstd/licenses/LICENSE"
-)
-for compliance_file in "${required_compliance_files[@]}"; do
-    [[ -s "$compliance_file" ]] || {
-        echo "required third-party compliance file is missing: $compliance_file" >&2
-        exit 1
-    }
-done
-mkdir -p "$module/third_party"
-cp -R "$libdwarf_compliance" "$module/third_party/libdwarf"
-cp -R "$windows_runtime_compliance" "$module/third_party/windows-runtime"
-(
-    cd "$module/third_party/libdwarf"
-    sha256sum -c SOURCE-SHA256SUMS
-)
-(
-    cd "$module/third_party/windows-runtime"
-    sha256sum -c RUNTIME-SHA256SUMS
-)
-
-patch_names=(0001-preserve-aarch64-relocation-type.patch 0002-admit-dwarf5-call-site-attributes.patch)
-patch_hashes=("$pinned_patch_sha256" "$pinned_call_site_patch_sha256")
-patch_headers=('source patch SHA-256:' 'call-site source patch SHA-256:')
-for patch_index in "${!patch_names[@]}"; do
-    bundled_patch_sha256=$(sha256sum < "$module/third_party/libdwarf/patches/${patch_names[$patch_index]}")
-    bundled_patch_sha256=${bundled_patch_sha256%% *}
-    if [[ $bundled_patch_sha256 != "${patch_hashes[$patch_index]}" ]]; then
-        echo 'bundled corresponding-source patch does not match the pinned SHA-256' >&2
-        exit 1
-    fi
-    for platform in linux_x86_64 win_x86_64; do
-        metadata="$module/os/$platform/BUILD-METADATA.txt"
-        # GNU sha256sum prefixes a record with '\' when its filename is escaped.
-        # Accept that encoding and CRLF metadata, but require the canonical hash.
-        if ! recorded_patch_sha256=$(awk -v marker="${patch_headers[$patch_index]}" '
-            {
-                sub(/\r$/, "")
-                if ($0 == marker) {
-                    records++
-                    if (getline <= 0) invalid = 1
-                    sub(/\r$/, "")
-                    sub(/^\\/, "")
-                    hash = substr($0, 1, 64)
-                    separator = substr($0, 65, 2)
-                    if (length(hash) != 64 || hash ~ /[^0-9a-f]/ || length($0) <= 66 ||
-                            (separator != "  " && separator != " *")) invalid = 1
-                }
-            }
-            END {
-                if (records != 1 || invalid) exit 1
-                print hash
-            }
-        ' "$metadata"); then
-            echo "invalid source patch SHA-256 record in $platform BUILD-METADATA.txt" >&2
-            exit 1
-        fi
-        if [[ $recorded_patch_sha256 != "$bundled_patch_sha256" ]]; then
-            echo "$platform patch SHA-256 does not match bundled corresponding source" >&2
-            exit 1
-        fi
-    done
-done
-
 for platform in linux_x86_64 win_x86_64; do
     destination="$module/os/$platform"
-    python3 "$repository_dir/support/verify-native-runtime.py" "$platform" "$destination"
     (
         cd "$destination"
         find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%P\0' |
@@ -278,11 +148,7 @@ done
 {
     echo "release-version=$release_version"
     echo "ghidra-version=$ghidra_version"
-    echo "libdwarf-release=v2.3.2"
-    echo "libdwarf-source-commit=af7b278c6aa2ae9daad94fb7f8bffdc0e9980993"
-    echo "libdwarf-archive-sha256=7992e7b9019ebfabdda5773e86243517c48cf89fafed3209e853692bc9573efd"
-    echo "libdwarf-patch-sha256=$pinned_patch_sha256"
-    echo "libdwarf-call-site-patch-sha256=$pinned_call_site_patch_sha256"
+    echo "dwarf-producer=java"
     echo "host-platforms=linux_x86_64,win_x86_64"
 } > "$module/RELEASE-MANIFEST.txt"
 
