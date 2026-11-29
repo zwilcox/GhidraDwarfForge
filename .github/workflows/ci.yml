@@ -2487,6 +2487,7 @@ jobs:
         if: contains(fromJSON(matrix.steps), 'target-150') && (matrix.target == 'x86_64')
         run: |
           src/test/integration/nonzero-load-offset-export.sh "$GHIDRA_INSTALL_DIR"
+          src/test/integration/elf32-wrapped-export.sh "$GHIDRA_INSTALL_DIR"
 
       - name: "[target-151] BE8 scalar data and instruction encoding"
         if: contains(fromJSON(matrix.steps), 'target-151') && (matrix.target == 'arm32')

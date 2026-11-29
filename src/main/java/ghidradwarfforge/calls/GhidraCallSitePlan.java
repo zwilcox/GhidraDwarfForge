@@ -44,7 +44,7 @@ public final class GhidraCallSitePlan {
         for (var symbol : symbols) {
             monitor.checkCancelled();
             if (exported.put(symbol.address(), symbol) != null) throw new IllegalArgumentException("duplicate exported function entry");
-            var function = program.getFunctionManager().getFunctionAt(space.getAddress(AddressNormalizer.toGhidraAddress(symbol.address(), delta)));
+            var function = program.getFunctionManager().getFunctionAt(AddressNormalizer.toGhidraAddress(space, symbol.address(), delta));
             if (function == null) {
                 note(diagnostics, symbol.address(), "no exact Ghidra function entry");
                 continue;
@@ -164,7 +164,7 @@ public final class GhidraCallSitePlan {
     }
 
     private static long normalize(Address address, long delta) {
-        return AddressNormalizer.toElfAddress(address.getOffset(), delta);
+        return AddressNormalizer.toElfAddress(address, delta);
     }
     private static void note(Map<Long, List<String>> diagnostics, long address, String reason) {
         diagnostics.computeIfAbsent(address, ignored -> new ArrayList<>()).add(reason);

@@ -30,7 +30,8 @@ public final class GhidraFunctionSymbols {
         ENTRY_OUTSIDE_BODY,
         UNSUPPORTED_RANGE,
         UNTRANSLATABLE_ADDRESS,
-        UNMAPPED_MEMORY
+        UNMAPPED_MEMORY,
+        NON_EXECUTABLE_MEMORY
     }
 
     public record SkippedFunction(String name, SkipReason reason) {
@@ -73,10 +74,21 @@ public final class GhidraFunctionSymbols {
         if (original != null) {
             for (var segment : original.segments()) {
                 monitor.checkCancelled();
-                if (!segment.mapsMemory()) continue;
+                if (!segment.mapsExecutableMemory()) continue;
                 long first = segment.virtualAddress();
                 long last = UnsignedAddress.lastByte(first, segment.memorySize());
                 mapped.addRange(space.getAddress(first), space.getAddress(last));
+            }
+            if (!original.sections().isEmpty()) {
+                AddressSet executableSections = new AddressSet();
+                for (var section : original.sections()) {
+                    monitor.checkCancelled();
+                    if (!section.isExecutableAllocation()) continue;
+                    long first = section.virtualAddress();
+                    long last = UnsignedAddress.lastByte(first, section.size());
+                    executableSections.addRange(space.getAddress(first), space.getAddress(last));
+                }
+                mapped = mapped.intersect(executableSections);
             }
         }
         List<FunctionSymbol> result = new ArrayList<>();
@@ -121,13 +133,13 @@ public final class GhidraFunctionSymbols {
                     rejection = SkipReason.UNSUPPORTED_RANGE;
                     break;
                 }
-                if (!hasRuntimeMapping(program, range)) {
-                    rejection = SkipReason.UNMAPPED_MEMORY;
+                rejection = mappingFailure(program, range, original != null);
+                if (rejection != null) {
                     break;
                 }
                 try {
                     var linked = new FunctionRange(AddressNormalizer.toElfAddress(
-                        range.getMinAddress().getOffset(), rebaseDelta), range.getLength());
+                        range.getMinAddress(), rebaseDelta), range.getLength());
                     if (!UnsignedAddress.fitsObject(linked.address(), linked.size(), program.getDefaultPointerSize())) {
                         rejection = SkipReason.UNSUPPORTED_RANGE;
                         break;
@@ -135,6 +147,7 @@ public final class GhidraFunctionSymbols {
                     if (original != null && !mapped.contains(space.getAddress(linked.address()),
                             space.getAddress(linked.endExclusive() - 1))) {
                         rejection = SkipReason.UNMAPPED_MEMORY;
+                        detail = " (outside executable ELF mappings)";
                         break;
                     }
                     translated.add(linked);
@@ -155,17 +168,7 @@ public final class GhidraFunctionSymbols {
                     ": " + rejection + detail);
                 continue;
             }
-            long entry;
-            try {
-                entry = AddressNormalizer.toElfAddress(
-                    function.getEntryPoint().getOffset(), rebaseDelta);
-            }
-            catch (ArithmeticException overflow) {
-                skipped.add(new SkippedFunction(function.getName(),
-                    SkipReason.UNTRANSLATABLE_ADDRESS));
-                diagnostic.accept("Skipped untranslatable function " + function.getName());
-                continue;
-            }
+            long entry = AddressNormalizer.toElfAddress(function.getEntryPoint(), rebaseDelta);
             // A rebase can move a fragment through zero and change its position in ELF order.
             translated.sort(Comparator.comparing(FunctionRange::address, Long::compareUnsigned));
             result.add(new FunctionSymbol(function.getName(), entry, translated,
@@ -191,19 +194,20 @@ public final class GhidraFunctionSymbols {
         return new ExtractionResult(result, skipped);
     }
 
-    private static boolean hasRuntimeMapping(Program program, AddressRange range) {
+    private static SkipReason mappingFailure(Program program, AddressRange range, boolean requireExecute) {
         var cursor = range.getMinAddress();
         if (!cursor.getAddressSpace().equals(program.getAddressFactory().getDefaultAddressSpace())) {
-            return false;
+            return SkipReason.UNMAPPED_MEMORY;
         }
         // A function range can span several adjacent blocks. Every byte must have
         // the same evidenced mapping before we discard its Ghidra address space.
         while (true) {
             var block = program.getMemory().getBlock(cursor);
-            if (block == null || !block.isLoaded() || block.isMapped() || block.isOverlay()) return false;
-            if (block.contains(range.getMaxAddress())) return true;
+            if (block == null || !block.isLoaded() || block.isMapped() || block.isOverlay()) return SkipReason.UNMAPPED_MEMORY;
+            if (requireExecute && !block.isExecute()) return SkipReason.NON_EXECUTABLE_MEMORY;
+            if (block.contains(range.getMaxAddress())) return null;
             cursor = block.getEnd().next();
-            if (cursor == null) return false;
+            if (cursor == null) return SkipReason.UNMAPPED_MEMORY;
         }
     }
 

@@ -216,11 +216,11 @@ public final class GhidraSourceContext {
             Long address = null;
             var trigger = block.trigger();
             try {
-                long entry = AddressNormalizer.toElfAddress(block.function().getOffset(), rebaseDelta);
+                long entry = AddressNormalizer.toElfAddress(block.function(), rebaseDelta);
                 var function = functions.get(entry);
                 if (function != null && trigger.evidence() != null && trigger.relativeLine() > 0 &&
                         trigger.evidence().getAddressSpace().equals(program.getAddressFactory().getDefaultAddressSpace())) {
-                    long candidate = AddressNormalizer.toElfAddress(trigger.evidence().getOffset(), rebaseDelta);
+                    long candidate = AddressNormalizer.toElfAddress(trigger.evidence(), rebaseDelta);
                     int proposed = Math.addExact(function.startLine(), trigger.relativeLine() - 1);
                     for (var token : tokens.getOrDefault(entry, List.of())) {
                         monitor.checkCancelled();

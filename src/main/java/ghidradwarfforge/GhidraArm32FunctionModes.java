@@ -77,9 +77,8 @@ public final class GhidraArm32FunctionModes {
             }
             String omission = null;
             try {
-                long analysisOffset = Math.addExact(alias.address(), rebaseDelta);
-                require(analysisOffset >= 0 && analysisOffset <= 0xffff_ffffL,
-                    "analysis entry is outside ARM32 addresses");
+                require(Long.compareUnsigned(alias.address(), 0xffff_ffffL) <= 0, "alias entry range is outside ARM32 addresses");
+                long analysisOffset = AddressNormalizer.toGhidraAddress(alias.address(), rebaseDelta, Integer.SIZE);
                 Address entry = program.getAddressFactory().getDefaultAddressSpace().getAddress(analysisOffset);
                 Function function = program.getFunctionManager().getFunctionAt(entry);
                 require(function != null && !function.isExternal() &&
@@ -92,7 +91,7 @@ public final class GhidraArm32FunctionModes {
                     require(++comparedRanges <= 16L * 1024 * 1024, "body comparison budget exceeded");
                     var next = actual.next();
                     require(next.getMinAddress().getAddressSpace().equals(entry.getAddressSpace()) &&
-                        Math.subtractExact(next.getMinAddress().getOffset(), rebaseDelta) == range.address() &&
+                        AddressNormalizer.toElfAddress(next.getMinAddress(), rebaseDelta) == range.address() &&
                         next.getLength() == range.size(), "alias body changed");
                     if (range.contains(alias.address())) {
                         selected = range;
@@ -156,9 +155,8 @@ public final class GhidraArm32FunctionModes {
             monitor.checkCancelled();
             Address entry;
             try {
-                long analysisOffset = Math.addExact(symbol.address(), rebaseDelta);
-                require(analysisOffset >= 0 && analysisOffset <= 0xffff_ffffL,
-                    "analysis entry is outside ARM32 addresses");
+                require(Long.compareUnsigned(symbol.address(), 0xffff_ffffL) <= 0, "code extent is outside ELF32");
+                long analysisOffset = AddressNormalizer.toGhidraAddress(symbol.address(), rebaseDelta, Integer.SIZE);
                 entry = program.getAddressFactory().getDefaultAddressSpace()
                     .getAddress(analysisOffset);
             }
@@ -171,15 +169,13 @@ public final class GhidraArm32FunctionModes {
             selected.add(new Selected(symbol, entry, entryMode, null));
         }
         monitor.checkCancelled();
-        if (!knownThumbEntry) {
-            return List.of();
-        }
         List<ElfFunctionModeCue> cues = new ArrayList<>();
         List<String> omissions = new ArrayList<>();
         for (Selected item : selected) {
             monitor.checkCancelled();
             String reason = item.issue();
             if (reason == null) {
+                if (!knownThumbEntry) continue;
                 try {
                     cues.add(prove(program, item.symbol(), item.entry(), modeRegister,
                         item.mode(), monitor));

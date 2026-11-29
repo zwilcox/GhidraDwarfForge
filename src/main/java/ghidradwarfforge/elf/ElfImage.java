@@ -525,6 +525,9 @@ public final class ElfImage {
             return name;
         }
 
+        public long virtualAddress() { return address; }
+        public boolean isExecutableAllocation() { return size != 0 && (flags & 6) == 6; }
+
         public long size() {
             return size;
         }
@@ -540,6 +543,7 @@ public final class ElfImage {
         long alignment;
 
         public boolean mapsMemory() { return type == PT_LOAD && memorySize != 0; }
+        public boolean mapsExecutableMemory() { return mapsMemory() && (flags & 1) != 0; }
         public long virtualAddress() { return virtualAddress; }
         public long memorySize() { return memorySize; }
     }

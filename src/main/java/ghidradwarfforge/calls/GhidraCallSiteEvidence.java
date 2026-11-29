@@ -202,7 +202,7 @@ public final class GhidraCallSiteEvidence {
             byte[] live = new byte[parsed.length];
             require(parsed.length == instruction.getLength() && program.getMemory().getBytes(address, live) == live.length &&
                 Arrays.equals(parsed, live), "instruction bytes changed after decoding");
-            long normalized = AddressNormalizer.toElfAddress(address.getOffset(), delta);
+            long normalized = AddressNormalizer.toElfAddress(address, delta);
             effects.requireUnchanged(normalized, parsed.length, cancelled);
             match = original.requireMatches(normalized, parsed, cancelled);
         }

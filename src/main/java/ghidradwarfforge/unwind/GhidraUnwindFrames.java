@@ -65,7 +65,7 @@ public final class GhidraUnwindFrames {
                 }
                 boolean call = function.getValue().graph().get(address).effects().stream()
                     .anyMatch(effect -> effect instanceof UnwindFlow.Call);
-                long normalized = AddressNormalizer.toElfAddress(address.getOffset(), rebaseDelta);
+                long normalized = AddressNormalizer.toElfAddress(address, rebaseDelta);
                 var projected = evidence.originalCoverage().overlaps(normalized, length) ?
                     new UnwindFrameRows.Projected(null, Map.of(), Map.of(), "original frame coverage takes precedence") :
                     project(flow.before().get(address), call ? flow.after().get(address) : null, policy, monitor);

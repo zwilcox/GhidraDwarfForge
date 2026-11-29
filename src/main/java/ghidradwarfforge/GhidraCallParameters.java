@@ -67,7 +67,7 @@ public final class GhidraCallParameters {
             TargetRegisterMap registers, ElfImage image, long delta, TaskMonitor monitor) throws CancelledException {
         monitor.checkCancelled();
         if (signature == null || values == null) return new Result(List.of(), List.of("no formal declaration or actual-value proof"));
-        if (signature.address() != AddressNormalizer.toElfAddress(callee.getEntryPoint().getOffset(), delta)) {
+        if (signature.address() != AddressNormalizer.toElfAddress(callee.getEntryPoint(), delta)) {
             throw new IllegalArgumentException("callee signature address differs from entry storage");
         }
         final UnwindAbiProfile.Bound profile;
@@ -128,7 +128,7 @@ public final class GhidraCallParameters {
         var captured = new HashMap<Long, GhidraCallSiteEvidence.FunctionEvidence>();
         for (var capture : captures) {
             monitor.checkCancelled();
-            captured.put(AddressNormalizer.toElfAddress(capture.function().entry().getOffset(), delta), capture);
+            captured.put(AddressNormalizer.toElfAddress(capture.function().entry(), delta), capture);
         }
         var snapshots = new HashMap<Address, List<Entry>>();
         for (var entry : entries) {

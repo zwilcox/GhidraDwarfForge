@@ -99,8 +99,8 @@ public final class GhidraListingAnnotationSource {
         long entry;
         long instructionAddress;
         try {
-            entry = AddressNormalizer.toElfAddress(function.getEntryPoint().getOffset(), rebaseDelta);
-            instructionAddress = AddressNormalizer.toElfAddress(instruction.getMinAddress().getOffset(), rebaseDelta);
+            entry = AddressNormalizer.toElfAddress(function.getEntryPoint(), rebaseDelta);
+            instructionAddress = AddressNormalizer.toElfAddress(instruction.getMinAddress(), rebaseDelta);
         }
         catch (ArithmeticException overflow) {
             return catalog(comment, Reason.UNTRANSLATABLE_ADDRESS);

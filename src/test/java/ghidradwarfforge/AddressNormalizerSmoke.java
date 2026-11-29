@@ -11,6 +11,10 @@ public final class AddressNormalizerSmoke {
     }
 
     public static void main(String[] args) {
+        long delta32 = AddressNormalizer.rebaseDelta(0xffff0000L, 0x10000L);
+        assertEquals(0x20000L, AddressNormalizer.toGhidraAddress(0x40000L, delta32, 32));
+        assertEquals(0x40000L, AddressNormalizer.toElfAddress(0x20000L, delta32, 32));
+        assertEquals(0x100000000L, AddressNormalizer.toElfExclusiveEnd(0x20000L, 0x20000L, 32));
         assertEquals(0x2000000L,
             AddressNormalizer.rebaseDelta(0x2400000L, 0x400000L));
         assertEquals(0x401136L,

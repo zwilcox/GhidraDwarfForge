@@ -116,7 +116,7 @@ public final class GhidraUnwindCalls {
                 for (var captured : captures.values()) {
                     for (var instruction : captured.observations().entrySet()) {
                         monitor.checkCancelled();
-                        long normalized = AddressNormalizer.toElfAddress(instruction.getKey().getOffset(), rebaseDelta);
+                        long normalized = AddressNormalizer.toElfAddress(instruction.getKey(), rebaseDelta);
                         originalCoverage.effects().requireUnchanged(normalized, instruction.getValue().bytes().length() / 2, cancelled);
                         originalBytes.put(instruction.getKey(), original.requireMatches(normalized,
                             HexFormat.of().parseHex(instruction.getValue().bytes()), cancelled));

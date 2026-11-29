@@ -203,7 +203,7 @@ public final class GhidraArm32FunctionModesSmoke {
             long modification = f.program().getModificationNumber();
             require(extract(f.program(), List.of(bad, selected.getFirst()), messages, TaskMonitor.DUMMY)
                 .equals(List.of(baseline.getFirst())), "out-of-range analysis entry must not wrap to code");
-            require(messages.size() == 1 && messages.getFirst().contains("analysis entry is outside ARM32"),
+            require(messages.size() == 1 && messages.getFirst().contains("extent is outside ELF32"),
                 "out-of-range analysis entry diagnostic");
             require(f.program().getModificationNumber() == modification, "address refusal changed program");
         }
