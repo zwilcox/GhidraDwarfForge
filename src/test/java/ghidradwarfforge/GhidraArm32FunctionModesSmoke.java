@@ -101,6 +101,7 @@ public final class GhidraArm32FunctionModesSmoke {
                 new AssertionError("other target accessed ARM mode")), aliases,
                 new DwarfTarget("aarch64", 8, true, "AARCH64"), 0,
                 TaskMonitor.DUMMY, messages::add).isEmpty(), "other target received alias mode evidence");
+            checkModeProfile(f, aliases);
             for (int stop : new int[] { 1, 3, 8, 14, 30 }) {
                 var failure = new CancelledException("alias evidence cancelled");
                 var polls = new AtomicInteger();
@@ -141,6 +142,33 @@ public final class GhidraArm32FunctionModesSmoke {
         }
         finally {
             f.program().endTransaction(transaction, false);
+        }
+    }
+
+    private static void checkModeProfile(Fixture fixture, List<ElfFunctionAlias> aliases) throws Exception {
+        Program real = fixture.program();
+        var symbols = symbols(real);
+        var messages = new ArrayList<String>();
+        var bigEndian = new DwarfTarget("arm", 4, false, "ARM");
+        Program noContext = program(real, "getRegister", new AssertionError("out-of-profile TMode lookup"));
+        require(GhidraArm32FunctionModes.extract(noContext, symbols, bigEndian, 0,
+            TaskMonitor.DUMMY, messages::add).isEmpty(), "big-endian primary mode cue");
+        require(GhidraArm32FunctionModes.extractAliases(noContext, aliases, bigEndian, 0,
+            TaskMonitor.DUMMY, messages::add).isEmpty(), "big-endian alias mode cue");
+        require(messages.isEmpty(), "out-of-profile modes produced a diagnostic");
+
+        // A data register and the entire context register are both unsuitable as TMode.
+        for (var invalid : java.util.Arrays.asList(null, real.getRegister("r0"),
+                real.getRegister("TMode").getBaseRegister())) {
+            Program observed = program(real, "getRegister", invalid);
+            require(extract(observed, symbols, messages, TaskMonitor.DUMMY).isEmpty(),
+                "primary mode inferred from invalid TMode metadata");
+            require(messages.isEmpty(), "primary lookup with invalid TMode produced a diagnostic");
+            require(GhidraArm32FunctionModes.extractAliases(observed, aliases, TARGET, 0,
+                TaskMonitor.DUMMY, messages::add).isEmpty(), "alias mode inferred from invalid TMode metadata");
+            require(messages.size() == 1 && messages.getFirst().contains("missing TMode"),
+                "invalid alias TMode should produce one omission");
+            messages.clear();
         }
     }
 
