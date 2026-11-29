@@ -1466,7 +1466,7 @@ STATIC_RECOVERY_MUTANTS = [
      'if (!memoryBlock.contains(memoryAddress.addNoWrap(type.getLength() - 1L))) continue;',
      'if (!memoryBlock.contains(memoryAddress.addNoWrap(0))) continue;'),
     ("memory-local-loses-address-normalization", "ghidradwarfforge/GhidraTypeGraph.java", STATIC_RECOVERY_TEST,
-     'long memoryOffset = AddressNormalizer.toElfAddress(memoryAddress, rebaseDelta);',
+     'long memoryOffset = GhidraImageBase.toElfAddress(memoryAddress, rebaseDelta);',
      'long memoryOffset = memoryAddress.getOffset();'),
     ("memory-local-loses-inferred-provenance", "ghidradwarfforge/GhidraTypeGraph.java", STATIC_RECOVERY_TEST,
      '(inferred ? "DECOMPILER_INFERRED_TYPE; " : "")', '""'),

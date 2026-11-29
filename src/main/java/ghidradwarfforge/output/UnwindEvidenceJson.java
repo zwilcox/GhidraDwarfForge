@@ -9,6 +9,7 @@ import java.util.function.BooleanSupplier;
 import com.google.gson.stream.JsonWriter;
 import ghidra.program.model.address.Address;
 import ghidradwarfforge.AddressNormalizer;
+import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.unwind.CallFramePlan.*;
 import ghidradwarfforge.unwind.GhidraUnwindFrames.Observation;
@@ -168,7 +169,7 @@ public final class UnwindEvidenceJson {
             check(cancelled);
             var observation = item.getValue();
             var bytes = recovered.originalBytes().get(item.getKey());
-            long normalized = AddressNormalizer.toElfAddress(item.getKey(), delta);
+            long normalized = GhidraImageBase.toElfAddress(item.getKey(), delta);
             require(item.getKey().equals(observation.instruction()) &&
                 recovered.verifiedFunctions().contains(observation.function()), "observation owner/address mismatch");
             require(observation.length() > 0 && observation.length() <= 4096 &&

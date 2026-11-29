@@ -19,7 +19,7 @@ import ghidra.program.model.listing.Program;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.AddressNormalizer;
+import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.unwind.GhidraUnwindInstructions;
 import ghidradwarfforge.unwind.UnwindFlow.*;
@@ -126,7 +126,7 @@ public final class UnwindAbiProfile {
             profile.compiler().equals(program.getCompilerSpec().getCompilerSpecID().getIdAsString())).findFirst()
             .orElseThrow(() -> new IllegalArgumentException("no audited unwind language/compiler profile"));
         long entry = ByteBuffer.wrap(header).order(image.byteOrder()).getLong(24);
-        if (entry != 0 && AddressNormalizer.toElfAddress(function.getEntryPoint(), rebaseDelta) == entry) {
+        if (entry != 0 && GhidraImageBase.toElfAddress(function.getEntryPoint(), rebaseDelta) == entry) {
             throw new IllegalArgumentException("ELF process entry is not an ordinary called frame");
         }
         var fallback = program.getCompilerSpec().getDefaultCallingConvention();

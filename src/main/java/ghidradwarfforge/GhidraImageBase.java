@@ -1,11 +1,21 @@
 package ghidradwarfforge;
 
 import ghidra.app.util.opinion.ElfLoader;
+import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.listing.Program;
 
-/** The base recorded by the ELF loader, before any subsequent program rebase. */
+/** The original ELF image base and translations to and from the program address space. */
 public final class GhidraImageBase {
     private GhidraImageBase() {
+    }
+
+    public static long toElfAddress(Address address, long rebaseDelta) {
+        return AddressNormalizer.toElfAddress(address.getOffset(), rebaseDelta, address.getAddressSpace().getSize());
+    }
+
+    public static Address toGhidraAddress(AddressSpace space, long elfAddress, long rebaseDelta) {
+        return space.getAddress(AddressNormalizer.toGhidraAddress(elfAddress, rebaseDelta, space.getSize()));
     }
 
     /**

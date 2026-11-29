@@ -198,7 +198,7 @@ public final class GhidraTypeGraph {
             if (!function.getEntryPoint().getAddressSpace().equals(program.getAddressFactory().getDefaultAddressSpace())) continue;
             long address;
             try {
-                address = AddressNormalizer.toElfAddress(
+                address = GhidraImageBase.toElfAddress(
                     function.getEntryPoint(), rebaseDelta);
             }
             catch (ArithmeticException overflow) {
@@ -423,8 +423,8 @@ public final class GhidraTypeGraph {
                             var ranges = new ArrayList<ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange>();
                             for (var range : block.body().getAddressRanges()) {
                                 monitor.checkCancelled();
-                                long start = AddressNormalizer.toElfAddress(range.getMinAddress(), rebaseDelta);
-                                long end = UnsignedAddress.endExclusive(AddressNormalizer.toElfAddress(range.getMaxAddress(), rebaseDelta), 1);
+                                long start = GhidraImageBase.toElfAddress(range.getMinAddress(), rebaseDelta);
+                                long end = UnsignedAddress.endExclusive(GhidraImageBase.toElfAddress(range.getMaxAddress(), rebaseDelta), 1);
                                 ranges.add(new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange(start, UnsignedAddress.distance(start, end)));
                             }
                             blocks.add(new ghidradwarfforge.types.LexicalScopeModel.Block(block.id(), block.parent(), ranges));
@@ -472,7 +472,7 @@ public final class GhidraTypeGraph {
                 if (type == null || type.getLength() <= 0 || type.getLength() != variable.getLength()) continue;
                 try {
                     if (!memoryBlock.contains(memoryAddress.addNoWrap(type.getLength() - 1L))) continue;
-                    long memoryOffset = AddressNormalizer.toElfAddress(memoryAddress, rebaseDelta);
+                    long memoryOffset = GhidraImageBase.toElfAddress(memoryAddress, rebaseDelta);
                     if (!UnsignedAddress.fitsObject(memoryOffset, type.getLength(), program.getDefaultPointerSize())) continue;
                     var binding = savedScopes.isEmpty() ? null : savedScopes.get().locals().stream()
                         .filter(local -> local.variable().equals(variable)).findFirst().orElse(null);
@@ -548,7 +548,7 @@ public final class GhidraTypeGraph {
             if (objectSize <= 0) continue;
             long address;
             try {
-                address = AddressNormalizer.toElfAddress(symbol.getAddress(), rebaseDelta);
+                address = GhidraImageBase.toElfAddress(symbol.getAddress(), rebaseDelta);
             }
             catch (ArithmeticException invalidAddress) {
                 diagnostic.accept("Skipped unsupported global address extent " + symbol.getName() + ": " + invalidAddress.getMessage());

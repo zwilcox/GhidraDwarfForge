@@ -42,7 +42,7 @@ public final class GhidraInstructionEvidence {
             if (!function.getEntryPoint().getAddressSpace().equals(program.getAddressFactory().getDefaultAddressSpace())) continue;
             long entry;
             try {
-                entry = AddressNormalizer.toElfAddress(function.getEntryPoint(), rebaseDelta);
+                entry = GhidraImageBase.toElfAddress(function.getEntryPoint(), rebaseDelta);
             }
             catch (ArithmeticException failure) {
                 continue;
@@ -66,7 +66,7 @@ public final class GhidraInstructionEvidence {
                                 function.getEntryPoint().getAddressSpace())) {
                         throw new IllegalArgumentException("Unsupported mixed function address spaces");
                     }
-                    ranges.add(new FunctionRange(AddressNormalizer.toElfAddress(
+                    ranges.add(new FunctionRange(GhidraImageBase.toElfAddress(
                         range.getMinAddress(), rebaseDelta), range.getLength()));
                 }
                 ranges.sort(Comparator.comparing(FunctionRange::address, Long::compareUnsigned));
@@ -81,7 +81,7 @@ public final class GhidraInstructionEvidence {
                     var instruction = instructions.next();
                     var address = instruction.getAddress();
                     if (!body.contains(address)) continue;
-                    starts.add(AddressNormalizer.toElfAddress(address, rebaseDelta));
+                    starts.add(GhidraImageBase.toElfAddress(address, rebaseDelta));
                 }
                 captured.put(key, new DecodedInstructions(symbol, starts, ""));
             }

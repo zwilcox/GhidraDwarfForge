@@ -138,7 +138,7 @@ public final class GhidraFunctionSymbols {
                     break;
                 }
                 try {
-                    var linked = new FunctionRange(AddressNormalizer.toElfAddress(
+                    var linked = new FunctionRange(GhidraImageBase.toElfAddress(
                         range.getMinAddress(), rebaseDelta), range.getLength());
                     if (!UnsignedAddress.fitsObject(linked.address(), linked.size(), program.getDefaultPointerSize())) {
                         rejection = SkipReason.UNSUPPORTED_RANGE;
@@ -168,7 +168,7 @@ public final class GhidraFunctionSymbols {
                     ": " + rejection + detail);
                 continue;
             }
-            long entry = AddressNormalizer.toElfAddress(function.getEntryPoint(), rebaseDelta);
+            long entry = GhidraImageBase.toElfAddress(function.getEntryPoint(), rebaseDelta);
             // A rebase can move a fragment through zero and change its position in ELF order.
             translated.sort(Comparator.comparing(FunctionRange::address, Long::compareUnsigned));
             result.add(new FunctionSymbol(function.getName(), entry, translated,

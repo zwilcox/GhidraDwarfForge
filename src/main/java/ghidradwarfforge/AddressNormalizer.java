@@ -1,8 +1,5 @@
 package ghidradwarfforge;
 
-import ghidra.program.model.address.Address;
-import ghidra.program.model.address.AddressSpace;
-
 /** Inverse of the ELF loader's modular target-address translation. Extent sizes are checked separately. */
 public final class AddressNormalizer {
     private AddressNormalizer() {
@@ -18,14 +15,6 @@ public final class AddressNormalizer {
 
     public static long toElfAddress(long ghidraAddress, long rebaseDelta) {
         return ghidraAddress - rebaseDelta;
-    }
-
-    public static long toElfAddress(Address address, long rebaseDelta) {
-        return toElfAddress(address.getOffset(), rebaseDelta, address.getAddressSpace().getSize());
-    }
-
-    public static Address toGhidraAddress(AddressSpace space, long elfAddress, long rebaseDelta) {
-        return space.getAddress(toGhidraAddress(elfAddress, rebaseDelta, space.getSize()));
     }
 
     public static long toGhidraAddress(long elfAddress, long rebaseDelta, int addressBits) {

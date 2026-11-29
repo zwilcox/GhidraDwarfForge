@@ -91,7 +91,7 @@ public final class GhidraArm32FunctionModes {
                     require(++comparedRanges <= 16L * 1024 * 1024, "body comparison budget exceeded");
                     var next = actual.next();
                     require(next.getMinAddress().getAddressSpace().equals(entry.getAddressSpace()) &&
-                        AddressNormalizer.toElfAddress(next.getMinAddress(), rebaseDelta) == range.address() &&
+                        GhidraImageBase.toElfAddress(next.getMinAddress(), rebaseDelta) == range.address() &&
                         next.getLength() == range.size(), "alias body changed");
                     if (range.contains(alias.address())) {
                         selected = range;
