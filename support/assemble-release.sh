@@ -25,7 +25,9 @@ ghidra_version=12.2
 
 temporary_parent=$(realpath "${TMPDIR:-/tmp}")
 temporary_root=$(mktemp -d -p "$temporary_parent" ghidra-dwarf-forge-release.XXXXXXXX)
+publish_directory=
 cleanup() {
+    if [[ -n $publish_directory ]]; then rm -rf -- "$publish_directory"; fi
     case "$temporary_root" in
         "$temporary_parent"/ghidra-dwarf-forge-release.*)
             rm -rf -- "$temporary_root"
@@ -39,52 +41,25 @@ trap cleanup EXIT
 
 stage="$temporary_root/stage"
 mkdir -p "$stage"
+# Validate the distribution manifest before accepting any archive contents.
+sed 's|^|GhidraDwarfForge/|' "$repository_dir/support/extension-files.txt" | LC_ALL=C sort > "$temporary_root/expected"
+zipinfo -1 "$base_archive" | sed '/\/$/d' | LC_ALL=C sort > "$temporary_root/actual"
+diff -u "$temporary_root/expected" "$temporary_root/actual"
 unzip -q "$base_archive" -d "$stage"
 module="$stage/GhidraDwarfForge"
-[[ -f "$module/extension.properties" ]] || {
-    echo "base ZIP does not contain GhidraDwarfForge/extension.properties" >&2
-    exit 1
-}
+while IFS= read -r member; do
+    if [[ ! -f "$module/$member" || ! -s "$module/$member" || -L "$module/$member" ]]; then
+        echo "required regular extension file is missing or empty: $member" >&2
+        exit 1
+    fi
+done < "$repository_dir/support/extension-files.txt"
 if [[ $(sed -n 's/^version=//p' "$module/extension.properties" | tr -d '\r') != "$ghidra_version" ]]; then
     echo "base extension must target Ghidra $ghidra_version" >&2
     exit 1
 fi
-[[ -f "$module/THIRD_PARTY_NOTICES.md" ]] || {
-    echo "base ZIP does not contain GhidraDwarfForge/THIRD_PARTY_NOTICES.md" >&2
-    exit 1
-}
-for entry_point in GhidraDwarfForge.java GhidraDwarfForgeReadOnly.java ExportGhidraDwarfForge.java ExportGhidraDwarfForgeMultiFile.java AttachGhidraDwarfForge.java RecoverGhidraDwarfForgeAttachment.java ExportAndAttachGhidraDwarfForge.java; do
-    [[ -s "$module/ghidra_scripts/$entry_point" ]] || {
-        echo "base ZIP is missing required script: $entry_point" >&2
-        exit 1
-    }
+for command in attach build-id headless report; do
+    chmod 755 "$module/support/ghidra-dwarf-forge-$command"
 done
-
-[[ -s "$module/support/ghidra-dwarf-forge-attach" ]] || {
-    echo 'base ZIP is missing the explicit attachment launcher' >&2
-    exit 1
-}
-chmod 755 "$module/support/ghidra-dwarf-forge-attach"
-[[ -s "$module/support/ghidra-dwarf-forge-attach.ps1" ]] || {
-    echo 'base ZIP is missing the Windows attachment launcher' >&2
-    exit 1
-}
-
-for report_launcher in ghidra-dwarf-forge-report ghidra-dwarf-forge-report.ps1; do
-    [[ -s "$module/support/$report_launcher" ]] || {
-        echo "base ZIP is missing report launcher: $report_launcher" >&2
-        exit 1
-    }
-done
-chmod 755 "$module/support/ghidra-dwarf-forge-report"
-
-for build_id_launcher in ghidra-dwarf-forge-build-id ghidra-dwarf-forge-build-id.ps1; do
-    [[ -s "$module/support/$build_id_launcher" ]] || {
-        echo "base ZIP is missing build-ID launcher: $build_id_launcher" >&2
-        exit 1
-    }
-done
-chmod 755 "$module/support/ghidra-dwarf-forge-build-id"
 
 for directory in os third_party native/libdwarf; do
     if [[ -e "$module/$directory" || -L "$module/$directory" ]]; then
@@ -159,11 +134,12 @@ done
 )
 
 find "$stage" -exec touch -h -t 198002010000.00 {} +
-temporary_archive="$temporary_root/release.zip"
+publish_directory=$(mktemp -d -- "$output_parent/.ghidra-dwarf-forge-release.XXXXXXXX")
+temporary_archive="$publish_directory/release.zip"
 (
     cd "$stage"
     find GhidraDwarfForge -print | LC_ALL=C sort | zip -X -q "$temporary_archive" -@
 )
 unzip -tq "$temporary_archive" >/dev/null
-mv "$temporary_archive" "$output"
+mv -fT -- "$temporary_archive" "$output"
 sha256sum "$output"

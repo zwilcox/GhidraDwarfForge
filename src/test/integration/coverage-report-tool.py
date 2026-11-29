@@ -111,8 +111,16 @@ def main():
     legacy['native'] = {'libdwarfVersion': '2.3.2'}
     legacy_path = work / 'legacy.json'
     legacy_path.write_text(json.dumps(legacy), encoding='utf-8')
-    require('UNAVAILABLE (schema one)' in run('legacy', legacy_path), 'legacy coverage invented')
+    require('UNAVAILABLE (schema 1)' in run('legacy', legacy_path), 'legacy coverage invented')
     run('legacy-compare', selected, option(before_option, legacy_path), 2)
+    basic = copy.deepcopy(original)
+    basic['schemaVersion'] = 3
+    del basic['coverage']
+    basic_path = work / 'basic.json'
+    basic_path.write_text(json.dumps(basic), encoding='utf-8')
+    require('UNAVAILABLE (schema 3)' in run('basic', basic_path), 'basic report schema misidentified')
+    require('A selected report omits coverage' in run('basic-compare', selected, option(before_option, basic_path), 2),
+            'missing coverage comparison reason')
     malformed = work / 'malformed.json'
     malformed.write_text('{', encoding='utf-8')
     run('malformed', malformed, expected=1)

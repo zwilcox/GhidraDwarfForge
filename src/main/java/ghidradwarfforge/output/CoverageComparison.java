@@ -23,7 +23,7 @@ public final class CoverageComparison {
             Consumer<Change> output, BooleanSupplier cancelled) {
         check(cancelled);
         List<String> reasons = new ArrayList<>();
-        if (before.coverage() == null || after.coverage() == null) reasons.add("Coverage unavailable in schema one");
+        if (before.coverage() == null || after.coverage() == null) reasons.add("A selected report omits coverage");
         if (!before.claims().artifacts().inputSha256().equalsIgnoreCase(after.claims().artifacts().inputSha256())) {
             reasons.add("Reported original SHA-256 differs");
         }
