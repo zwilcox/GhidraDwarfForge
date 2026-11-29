@@ -143,11 +143,18 @@ public final class UnwindEvidenceJsonBoundarySmoke {
         require(range.get("last").getAsString().equals(width == 4 ? "0xffffffff" : "0xffffffffffffffff"),
             "unsigned conditional range changed");
         if (width == 4) {
-            refuse(() -> describe(image, conditional, -16), "original address width");
+            var translated = JsonParser.parseString(describe(image, conditional, -16)).getAsJsonObject()
+                .getAsJsonObject("stackSeparation").getAsJsonArray("ranges").get(0).getAsJsonObject();
+            require(translated.get("first").getAsString().equals("0x0") &&
+                translated.get("last").getAsString().equals("0xf"), "translated ELF32 range lost its bounds");
+            refuse(() -> describe(image, conditional, -8), "separation region wraps");
             var fixed = new UnwindStackSeparation(4, List.of(new UnwindStackSeparation.Region(0x1000, 0x1003)),
                 "explicit pointer condition", List.of(new UnwindStackSeparation.Pointer(0x1000, 0xffff_fff0L)));
             var pointer = new Recovered(Optional.empty(), Set.of(), Map.of(), Map.of(), Map.of(), fixed);
-            refuse(() -> describe(image, pointer, -32), "pointer value exceeds original address width");
+            var translatedPointer = JsonParser.parseString(describe(image, pointer, -32)).getAsJsonObject()
+                .getAsJsonObject("stackSeparation").getAsJsonArray("fixedPointers").get(0).getAsJsonObject();
+            require(translatedPointer.get("address").getAsString().equals("0x1020") &&
+                translatedPointer.get("value").getAsString().equals("0x10"), "translated ELF32 pointer changed");
         }
     }
 

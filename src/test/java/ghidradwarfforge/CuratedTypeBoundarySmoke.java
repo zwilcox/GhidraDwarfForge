@@ -137,8 +137,10 @@ public final class CuratedTypeBoundarySmoke {
             var translated = GhidraTypeGraph.extract(program, List.of(), target, delta, TaskMonitor.DUMMY, diagnostics::add);
             for (var original : model.globals()) {
                 var found = translated.globals().stream().filter(variable -> variable.name().equals(original.name())).findFirst();
-                if (program.getDefaultPointerSize() == 8) {
-                    require(found.isPresent() && found.get().address() == original.address() - delta,
+                boolean wide = program.getDefaultPointerSize() == 8;
+                if (wide || delta == 0x10000) {
+                    long expected = wide ? original.address() - delta : Integer.toUnsignedLong((int) (original.address() - delta));
+                    require(found.isPresent() && found.get().address() == expected,
                         "upper-half global translation changed " + original.name());
                 }
                 else {

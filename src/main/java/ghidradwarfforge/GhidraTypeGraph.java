@@ -546,7 +546,14 @@ public final class GhidraTypeGraph {
             if (objectType == null) continue;
             int objectSize = inferredType ? objectType.getLength() : data.getLength();
             if (objectSize <= 0) continue;
-            long address = AddressNormalizer.toElfAddress(symbol.getAddress(), rebaseDelta);
+            long address;
+            try {
+                address = AddressNormalizer.toElfAddress(symbol.getAddress(), rebaseDelta);
+            }
+            catch (ArithmeticException invalidAddress) {
+                diagnostic.accept("Skipped unsupported global address extent " + symbol.getName() + ": " + invalidAddress.getMessage());
+                continue;
+            }
             if (!UnsignedAddress.fitsObject(address, objectSize, program.getDefaultPointerSize())) {
                 diagnostic.accept("Skipped unsupported global address extent " + symbol.getName());
                 continue;
