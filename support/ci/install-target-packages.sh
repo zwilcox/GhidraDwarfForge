@@ -14,10 +14,10 @@ ubuntu_sources=(-o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Et
 # Retry only the network phases. A second attempt can reuse complete or
 # partial downloads from the first. Stagger retries from parallel groups.
 fetch() {
-    local phase=$1 status attempt
+    local phase=$1 status attempt deadline=10m
     shift
     for attempt in 1 2; do
-        if sudo timeout --kill-after=15s 10m apt-get "${ubuntu_sources[@]}" \
+        if sudo timeout --kill-after=15s "$deadline" apt-get "${ubuntu_sources[@]}" \
                 -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
                 -o Acquire::https::Timeout=30 "$@" 2>&1 \
                 | tee "$log"; then
@@ -30,6 +30,11 @@ fetch() {
             return 0
         fi
         if [[ $attempt == 1 ]]; then
+            # Slow mirrors can need more than ten minutes for the remaining
+            # cross-compiler and QEMU archives, even after a partial download.
+            if [[ $phase == packages && $status == 124 ]]; then
+                deadline=30m
+            fi
             sleep "$((30 + RANDOM % 31))"
         fi
     done
