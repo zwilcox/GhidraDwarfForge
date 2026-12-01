@@ -14,11 +14,14 @@ PACKAGES = ["gdb-multiarch", "lldb-18=1:18.1.3-1ubuntu1"]
 
 class TargetInstallerTest(unittest.TestCase):
     def run_scenario(self, outcomes, expected_status, expected_calls, *,
-            workflow_command=None, packages=PACKAGES, recommends=False):
+            workflow_command=None, packages=PACKAGES, recommends=False, expected_deadlines=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             programs = {
-                "sudo": 'exec "$@"',
+                "sudo": '''if [ "$1" = timeout ]; then
+    echo "$3" >> deadlines
+fi
+exec "$@"''',
                 "sleep": 'exit 0',
                 "apt-get": '''
 echo "$*" >> calls
@@ -60,6 +63,10 @@ exit "${status:?unexpected invocation}"
                     if phases[-1] == "install":
                         self.assertIn("--no-download", call)
             self.assertEqual(phases, expected_calls)
+            deadlines = (root / "deadlines").read_text().splitlines()
+            if expected_deadlines is None:
+                expected_deadlines = ["10m" for phase in expected_calls if phase != "install"]
+            self.assertEqual(deadlines, expected_deadlines)
             logs = list((root / "build/test-results/target-toolchain").glob("*.log"))
             self.assertEqual(len(logs), sum(phase != "install" for phase in phases))
             for log in logs:
@@ -112,6 +119,15 @@ exit "${status:?unexpected invocation}"
 
     def test_fetch_exhausted(self):
         self.run_scenario([0, 100, 100], 100, ["indexes", "packages", "packages"])
+
+    def test_retry_slow_archive_download_with_more_time(self):
+        self.run_scenario([124, 0, 124, 0, 0], 0,
+            ["indexes", "indexes", "packages", "packages", "install"],
+            expected_deadlines=["10m", "10m", "10m", "30m"])
+
+    def test_second_archive_timeout_stops_before_install(self):
+        self.run_scenario([0, 124, 124], 124, ["indexes", "packages", "packages"],
+            expected_deadlines=["10m", "10m", "30m"])
 
     def test_index_failure_stops_before_downloading_packages(self):
         self.run_scenario([100, 100], 100, ["indexes", "indexes"])

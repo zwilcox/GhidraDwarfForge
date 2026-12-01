@@ -33,8 +33,8 @@ import java.util.function.BooleanSupplier;
  * Program-count differences have no common physical offset: PN_XNUM values can
  * reside at different section-table locations.
  *
- * ElfImage's bounded metadata and signed offset/address limits apply; not every
- * maximum table combination is promised to fit a 64 MiB heap. Comparison uses
+ * ElfImage bounds metadata and file offsets. Maximum-size table combinations
+ * may require more than 64 MiB of heap. Comparison uses
  * two 64 KiB buffers and at most MAX_HEADER_COUNT payload intervals, sorted and
  * merged once. Unknown program kinds, p_paddr, PT_NULL rows and entry extensions
  * are retained as bytes. Cancellation is checked around metadata reads and each

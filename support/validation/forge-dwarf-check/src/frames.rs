@@ -122,7 +122,10 @@ fn debug_frame_data<'a>(
     Ok(Cow::Owned(output))
 }
 
-pub fn verify(file: &File<'_>, endian: RunTimeEndian) -> Result<Frames> {
+pub fn verify<'a, R: object::ReadRef<'a>>(
+    file: &File<'a, R>,
+    endian: RunTimeEndian,
+) -> Result<Frames> {
     let mut frames = Frames {
         count: 0,
         alignment: Vec::new(),

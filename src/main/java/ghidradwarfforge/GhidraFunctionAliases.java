@@ -103,7 +103,7 @@ public final class GhidraFunctionAliases {
                 Address entry = symbol.getAddress();
                 require(entry.isMemoryAddress() && entry.getAddressSpace().equals(
                     program.getAddressFactory().getDefaultAddressSpace()), "nondefault memory address");
-                long address = AddressNormalizer.toElfAddress(entry.getOffset(), rebaseDelta);
+                long address = GhidraImageBase.toElfAddress(entry, rebaseDelta);
                 FunctionSymbol owner = owners.get(address);
                 require(owner != null && !ambiguousEntries.contains(address), "not a unique exported function entry");
                 var function = program.getFunctionManager().getFunctionAt(entry);
@@ -115,11 +115,10 @@ public final class GhidraFunctionAliases {
                 for (var range : owner.ranges()) {
                     monitor.checkCancelled();
                     require(++comparedRanges <= MAX_NAME_BYTES, "body comparison budget exceeded");
-                    var start = entry.getAddressSpace().getAddress(
-                        AddressNormalizer.toGhidraAddress(range.address(), rebaseDelta));
+                    var start = GhidraImageBase.toGhidraAddress(entry.getAddressSpace(), range.address(), rebaseDelta);
                     var actual = body.getRangeContaining(start);
                     require(actual != null && actual.getMinAddress().equals(start) &&
-                        AddressNormalizer.toElfAddress(actual.getMinAddress().getOffset(), rebaseDelta) == range.address() &&
+                        GhidraImageBase.toElfAddress(actual.getMinAddress(), rebaseDelta) == range.address() &&
                         actual.getLength() == range.size(), "primary body disagrees with exported ranges");
                 }
                 List<ElfFunctionAlias.CodeRange> evidence = bodies.get(address);
@@ -129,7 +128,7 @@ public final class GhidraFunctionAliases {
                         monitor.checkCancelled();
                         require(range.size() <= MAX_CODE_BYTES - codeBytes, "original-code comparison budget exceeded");
                         codeBytes += range.size();
-                        Address start = entry.getAddressSpace().getAddress(AddressNormalizer.toGhidraAddress(range.address(), rebaseDelta));
+                        Address start = GhidraImageBase.toGhidraAddress(entry.getAddressSpace(), range.address(), rebaseDelta);
                         collected.add(new ElfFunctionAlias.CodeRange(range.address(), range.size(),
                             hash(program, start, range.size(), monitor)));
                     }

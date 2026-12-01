@@ -53,6 +53,14 @@ tasks.register("compileGhidraScripts", JavaCompile) {
     destinationDirectory = layout.buildDirectory.dir("classes/ghidra-scripts")
 }
 
+tasks.named("check") { dependsOn "compileGhidraScripts" }
+
+def configureGhidraSmoke = { JavaExec task, String directory ->
+    task.systemProperty "java.awt.headless", "true"
+    task.systemProperty "application.settingsdir", file("build/tmp/$directory/settings").absolutePath
+    task.systemProperty "application.cachedir", file("build/tmp/$directory/cache").absolutePath
+}
+
 // The Ghidra SDK also defines JavaExec tasks for help generation with its own classpath.
 def probes = ["unwindFrameRecoveryProbe", "callSiteEvidenceProbe", "coverageReportWorkload", "coverageReportFileProbe"]
 tasks.withType(JavaExec).matching { it.name.endsWith("Smoke") || it.name in probes }.configureEach {
@@ -227,9 +235,7 @@ tasks.register("unwindFrameRecoveryProbe", JavaExec) {
             project.findProperty("frameRoot") ?: "cf_recurse", project.findProperty("frameInspect") ?: "false",
             project.findProperty("frameExpectedFailure") ?: "", project.findProperty("frameSeparation") ?: ""
     }
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/unwind-frame-probe/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/unwind-frame-probe/cache").absolutePath
+    configureGhidraSmoke(delegate, "unwind-frame-probe")
 }
 
 tasks.register("exportConsistencySmoke", JavaExec) {
@@ -237,9 +243,7 @@ tasks.register("exportConsistencySmoke", JavaExec) {
     description = "Rejects changed program/input evidence and honors consistency-check cancellation"
     mainClass = "ghidradwarfforge.GhidraExportConsistencySmoke"
     args ghidraInstallDir, layout.buildDirectory.dir("test-results/export-consistency").get().asFile
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/export-consistency/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/export-consistency/cache").absolutePath
+    configureGhidraSmoke(delegate, "export-consistency")
 }
 
 tasks.register("ghidraUnwindCallsSmoke", JavaExec) {
@@ -247,9 +251,7 @@ tasks.register("ghidraUnwindCallsSmoke", JavaExec) {
     description = "Checks native direct and recursive callee proofs and rejected effects"
     mainClass = "ghidradwarfforge.unwind.GhidraUnwindCallsSmoke"
     args ghidraInstallDir, layout.buildDirectory.dir("test-results/unwind-calls").get().asFile
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/unwind-calls/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/unwind-calls/cache").absolutePath
+    configureGhidraSmoke(delegate, "unwind-calls")
 }
 
 tasks.register("callSiteEvidenceSmoke", JavaExec) {
@@ -257,9 +259,7 @@ tasks.register("callSiteEvidenceSmoke", JavaExec) {
     description = "Checks raw call/branch evidence, original bytes, overrides, thunks and incomplete bodies"
     mainClass = "ghidradwarfforge.calls.GhidraCallSiteEvidenceSmoke"
     args ghidraInstallDir, layout.buildDirectory.dir("test-results/call-site-evidence").get().asFile
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/call-site-evidence/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/call-site-evidence/cache").absolutePath
+    configureGhidraSmoke(delegate, "call-site-evidence")
     if (System.getenv("TMPDIR")) {
         systemProperty "jna.tmpdir", System.getenv("TMPDIR")
     }
@@ -282,9 +282,7 @@ tasks.register("callSiteEvidenceProbe", JavaExec) {
         }
     }
     jvmArgs "--enable-native-access=ALL-UNNAMED"
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/call-site-evidence/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/call-site-evidence/cache").absolutePath
+    configureGhidraSmoke(delegate, "call-site-evidence")
     if (System.getenv("TMPDIR")) {
         systemProperty "jna.tmpdir", System.getenv("TMPDIR")
     }
@@ -295,9 +293,7 @@ tasks.register("tailStateProofSmoke", JavaExec) {
     description = "Proves direct tail entry state and rejects unproved stack, return and preserved-register effects"
     mainClass = "ghidradwarfforge.calls.GhidraTailStateProofSmoke"
     args ghidraInstallDir, layout.buildDirectory.dir("test-results/tail-state-proof").get().asFile
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/tail-state-proof/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/tail-state-proof/cache").absolutePath
+    configureGhidraSmoke(delegate, "tail-state-proof")
     if (System.getenv("TMPDIR")) {
         systemProperty "jna.tmpdir", System.getenv("TMPDIR")
     }
@@ -315,9 +311,7 @@ tasks.register("callArgumentFlowSmoke", JavaExec) {
     description = "Recovers actual integer arguments from decoded Ghidra instructions"
     mainClass = "ghidradwarfforge.calls.GhidraCallArgumentFlowSmoke"
     args ghidraInstallDir, layout.buildDirectory.dir("test-results/call-argument-flow").get().asFile
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/call-argument-flow/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/call-argument-flow/cache").absolutePath
+    configureGhidraSmoke(delegate, "call-argument-flow")
     if (System.getenv("TMPDIR")) {
         systemProperty "jna.tmpdir", System.getenv("TMPDIR")
     }
@@ -327,9 +321,7 @@ tasks.register("callEntryContractSmoke", JavaExec) {
     group = "verification"
     mainClass = "ghidradwarfforge.calls.CallEntryContractSmoke"
     args ghidraInstallDir, layout.buildDirectory.dir("test-results/call-entry-contract").get().asFile
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/call-entry-contract/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/call-entry-contract/cache").absolutePath
+    configureGhidraSmoke(delegate, "call-entry-contract")
     if (System.getenv("TMPDIR")) {
         systemProperty "jna.tmpdir", System.getenv("TMPDIR")
     }
@@ -339,9 +331,7 @@ tasks.register("boundedSwitchProofSmoke", JavaExec) {
     group = "verification"
     mainClass = "ghidradwarfforge.calls.BoundedSwitchProofSmoke"
     args ghidraInstallDir, layout.buildDirectory.dir("test-results/bounded-switch").get().asFile
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/bounded-switch/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/bounded-switch/cache").absolutePath
+    configureGhidraSmoke(delegate, "bounded-switch")
     if (System.getenv("TMPDIR")) {
         systemProperty "jna.tmpdir", System.getenv("TMPDIR")
     }
@@ -352,9 +342,7 @@ tasks.register("ghidraUnwindInstructionsSmoke", JavaExec) {
     description = "Checks native p-code caller identity flow and incomplete graph rejection"
     mainClass = "ghidradwarfforge.unwind.GhidraUnwindInstructionsSmoke"
     args ghidraInstallDir, layout.buildDirectory.file("test-results/unwind-instructions/native.txt").get().asFile
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/unwind-instructions/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/unwind-instructions/cache").absolutePath
+    configureGhidraSmoke(delegate, "unwind-instructions")
 }
 
 tasks.register("unwindAbiProfileSmoke", JavaExec) {
@@ -362,9 +350,7 @@ tasks.register("unwindAbiProfileSmoke", JavaExec) {
     description = "Checks unwind ABI selection, hidden authentication and register-mode exclusions"
     mainClass = "ghidradwarfforge.unwind.UnwindAbiProfileSmoke"
     args ghidraInstallDir, layout.buildDirectory.dir("test-results/unwind-profiles").get().asFile
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/unwind-profiles/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/unwind-profiles/cache").absolutePath
+    configureGhidraSmoke(delegate, "unwind-profiles")
 }
 
 tasks.register("sectionlessSidecarSmoke", JavaExec) {
@@ -899,9 +885,7 @@ tasks.register("registerAliasSmoke", JavaExec) {
     description = "Checks mapped scalar slices against pinned Ghidra register hierarchies"
     mainClass = "ghidradwarfforge.RegisterAliasSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/register-alias/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/register-alias/cache").absolutePath
+    configureGhidraSmoke(delegate, "register-alias")
 }
 
 tasks.register("registerCopySmoke", JavaExec) {
@@ -909,9 +893,7 @@ tasks.register("registerCopySmoke", JavaExec) {
     description = "Checks bounded incoming-parameter register copies and unavailable tails"
     mainClass = "ghidradwarfforge.RegisterCopySmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/register-copy/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/register-copy/cache").absolutePath
+    configureGhidraSmoke(delegate, "register-copy")
 }
 
 tasks.register("secondRegisterCopySmoke", JavaExec) {
@@ -919,9 +901,7 @@ tasks.register("secondRegisterCopySmoke", JavaExec) {
     description = "Checks two proven incoming-parameter register backups and unavailable tails"
     mainClass = "ghidradwarfforge.SecondRegisterCopySmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/second-register-copy/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/second-register-copy/cache").absolutePath
+    configureGhidraSmoke(delegate, "second-register-copy")
 }
 
 tasks.register("registerCopyChainSmoke", JavaExec) {
@@ -929,9 +909,7 @@ tasks.register("registerCopyChainSmoke", JavaExec) {
     description = "Checks repeated proven register handoffs, reused registers and unavailable tails"
     mainClass = "ghidradwarfforge.RegisterCopyChainSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/register-copy-chain/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/register-copy-chain/cache").absolutePath
+    configureGhidraSmoke(delegate, "register-copy-chain")
 }
 
 tasks.register("stackLocalIdentitySmoke", JavaExec) {
@@ -939,9 +917,7 @@ tasks.register("stackLocalIdentitySmoke", JavaExec) {
     description = "Checks distinct saved stack locals with overlapping storage and first-use offsets"
     mainClass = "ghidradwarfforge.StackLocalIdentitySmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/stack-local-identity/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/stack-local-identity/cache").absolutePath
+    configureGhidraSmoke(delegate, "stack-local-identity")
 }
 
 tasks.register("stackControlFlowSmoke", JavaExec) {
@@ -949,9 +925,7 @@ tasks.register("stackControlFlowSmoke", JavaExec) {
     description = "Checks stack/register agreement across closed branches, loops and split bodies"
     mainClass = "ghidradwarfforge.StackControlFlowSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/stack-control-flow/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/stack-control-flow/cache").absolutePath
+    configureGhidraSmoke(delegate, "stack-control-flow")
 }
 
 tasks.register("stackLocalLifetimeSmoke", JavaExec) {
@@ -959,9 +933,7 @@ tasks.register("stackLocalLifetimeSmoke", JavaExec) {
     description = "Checks initialization, reload and reuse boundaries for saved stack locals"
     mainClass = "ghidradwarfforge.StackLocalLifetimeSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/stack-local-lifetime/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/stack-local-lifetime/cache").absolutePath
+    configureGhidraSmoke(delegate, "stack-local-lifetime")
 }
 
 tasks.register("compositeValueFlowSmoke", JavaExec) {
@@ -969,9 +941,7 @@ tasks.register("compositeValueFlowSmoke", JavaExec) {
     description = "Checks independently migrating incoming pieces and whole-value loss"
     mainClass = "ghidradwarfforge.CompositeValueFlowSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/composite-value-flow/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/composite-value-flow/cache").absolutePath
+    configureGhidraSmoke(delegate, "composite-value-flow")
 }
 
 tasks.register("indirectParameterStorageSmoke", JavaExec) {
@@ -979,9 +949,7 @@ tasks.register("indirectParameterStorageSmoke", JavaExec) {
     description = "Checks genuine indirect ABI pointer spill, reload and invalidation"
     mainClass = "ghidradwarfforge.IndirectParameterStorageSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/indirect-parameter/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/indirect-parameter/cache").absolutePath
+    configureGhidraSmoke(delegate, "indirect-parameter")
 }
 
 tasks.register("stackValueFlowSmoke", JavaExec) {
@@ -989,9 +957,7 @@ tasks.register("stackValueFlowSmoke", JavaExec) {
     description = "Checks exact stack spill/reload transitions and retired memory facts"
     mainClass = "ghidradwarfforge.StackValueFlowSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/stack-value-flow/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/stack-value-flow/cache").absolutePath
+    configureGhidraSmoke(delegate, "stack-value-flow")
 }
 
 tasks.register("intraInstructionFlowSmoke", JavaExec) {
@@ -999,9 +965,7 @@ tasks.register("intraInstructionFlowSmoke", JavaExec) {
     description = "Checks must-path incoming values across internal predicated execution"
     mainClass = "ghidradwarfforge.IntraInstructionFlowSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/intra-instruction-flow/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/intra-instruction-flow/cache").absolutePath
+    configureGhidraSmoke(delegate, "intra-instruction-flow")
 }
 
 tasks.register("registerByteSliceFlowSmoke", JavaExec) {
@@ -1009,9 +973,7 @@ tasks.register("registerByteSliceFlowSmoke", JavaExec) {
     description = "Checks partial object bytes across wider register and memory transfers"
     mainClass = "ghidradwarfforge.RegisterByteSliceFlowSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/register-byte-slice-flow/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/register-byte-slice-flow/cache").absolutePath
+    configureGhidraSmoke(delegate, "register-byte-slice-flow")
 }
 
 tasks.register("armCompositeParameterAllocationSmoke", JavaExec) {
@@ -1019,9 +981,7 @@ tasks.register("armCompositeParameterAllocationSmoke", JavaExec) {
     description = "Checks partial aggregate padding in computed core and stack arguments"
     mainClass = "ghidradwarfforge.ArmCompositeParameterAllocationSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/arm-composite-allocation/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/arm-composite-allocation/cache").absolutePath
+    configureGhidraSmoke(delegate, "arm-composite-allocation")
 }
 
 tasks.register("localMappingsSmoke", JavaExec) {
@@ -1029,9 +989,7 @@ tasks.register("localMappingsSmoke", JavaExec) {
     description = "Checks canonical saved Ghidra local identities and all storage mappings"
     mainClass = "ghidradwarfforge.LocalMappingsSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/local-mappings/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/local-mappings/cache").absolutePath
+    configureGhidraSmoke(delegate, "local-mappings")
 }
 
 tasks.register("mergedLocalLifetimeSmoke", JavaExec) {
@@ -1039,9 +997,7 @@ tasks.register("mergedLocalLifetimeSmoke", JavaExec) {
     description = "Checks saved local register migration, assignments and stale backup rejection"
     mainClass = "ghidradwarfforge.MergedLocalLifetimeSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/merged-local-lifetime/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/merged-local-lifetime/cache").absolutePath
+    configureGhidraSmoke(delegate, "merged-local-lifetime")
 }
 
 tasks.register("localDefinitionFlowSmoke", JavaExec) {
@@ -1049,9 +1005,7 @@ tasks.register("localDefinitionFlowSmoke", JavaExec) {
     description = "Checks definite local availability through closed branches, loops and split bodies"
     mainClass = "ghidradwarfforge.LocalDefinitionFlowSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/local-definition-flow/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/local-definition-flow/cache").absolutePath
+    configureGhidraSmoke(delegate, "local-definition-flow")
 }
 
 tasks.register("localCallLifetimeSmoke", JavaExec) {
@@ -1059,9 +1013,7 @@ tasks.register("localCallLifetimeSmoke", JavaExec) {
     description = "Checks saved later locals across inspected calls and clobber boundaries"
     mainClass = "ghidradwarfforge.LocalCallLifetimeSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/local-call-lifetime/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/local-call-lifetime/cache").absolutePath
+    configureGhidraSmoke(delegate, "local-call-lifetime")
 }
 
 tasks.register("callMemoryEffectsSmoke", JavaExec) {
@@ -1069,9 +1021,7 @@ tasks.register("callMemoryEffectsSmoke", JavaExec) {
     description = "Checks exact callee stack and memory effects through raw instruction control flow"
     mainClass = "ghidradwarfforge.CallMemoryEffectsSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/call-memory-effects/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/call-memory-effects/cache").absolutePath
+    configureGhidraSmoke(delegate, "call-memory-effects")
 }
 
 tasks.register("definedRegisterLocalSmoke", JavaExec) {
@@ -1079,9 +1029,7 @@ tasks.register("definedRegisterLocalSmoke", JavaExec) {
     description = "Checks that a curated local's recorded register definition completes before availability"
     mainClass = "ghidradwarfforge.DefinedRegisterLocalSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/defined-register-local/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/defined-register-local/cache").absolutePath
+    configureGhidraSmoke(delegate, "defined-register-local")
 }
 
 tasks.register("laterRegisterLocalSmoke", JavaExec) {
@@ -1089,9 +1037,7 @@ tasks.register("laterRegisterLocalSmoke", JavaExec) {
     description = "Checks curated later register starts and conservative unavailable intervals"
     mainClass = "ghidradwarfforge.LaterRegisterLocalSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/later-register-local/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/later-register-local/cache").absolutePath
+    configureGhidraSmoke(delegate, "later-register-local")
 }
 
 tasks.register("stackSpillSmoke", JavaExec) {
@@ -1099,9 +1045,7 @@ tasks.register("stackSpillSmoke", JavaExec) {
     description = "Checks bounded register-to-stack spills and conservative memory-write boundaries"
     mainClass = "ghidradwarfforge.StackSpillSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/stack-spill/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/stack-spill/cache").absolutePath
+    configureGhidraSmoke(delegate, "stack-spill")
 }
 
 tasks.register("directLeafCallSmoke", JavaExec) {
@@ -1109,9 +1053,7 @@ tasks.register("directLeafCallSmoke", JavaExec) {
     description = "Checks bounded direct leaf call backups and conservative rejection"
     mainClass = "ghidradwarfforge.DirectLeafCallSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/direct-leaf-call/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/direct-leaf-call/cache").absolutePath
+    configureGhidraSmoke(delegate, "direct-leaf-call")
 }
 
 tasks.register("mutableStackMappingsSmoke", JavaExec) {
@@ -1119,9 +1061,7 @@ tasks.register("mutableStackMappingsSmoke", JavaExec) {
     description = "Checks saved stack-local identity through register assignments and reloads"
     mainClass = "ghidradwarfforge.MutableStackMappingsSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/mutable-stack-mappings/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/mutable-stack-mappings/cache").absolutePath
+    configureGhidraSmoke(delegate, "mutable-stack-mappings")
 }
 
 tasks.register("inspectedCallsSmoke", JavaExec) {
@@ -1129,9 +1069,7 @@ tasks.register("inspectedCallsSmoke", JavaExec) {
     description = "Checks physical direct-call graphs, preserved handoffs and nested clobbers"
     mainClass = "ghidradwarfforge.InspectedCallsSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/inspected-calls/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/inspected-calls/cache").absolutePath
+    configureGhidraSmoke(delegate, "inspected-calls")
 }
 
 tasks.register("compositeRegisterPrefixSmoke", JavaExec) {
@@ -1139,9 +1077,7 @@ tasks.register("compositeRegisterPrefixSmoke", JavaExec) {
     description = "Checks complete incoming register composites before their first clobber"
     mainClass = "ghidradwarfforge.CompositeRegisterPrefixSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/composite-register-prefix/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/composite-register-prefix/cache").absolutePath
+    configureGhidraSmoke(delegate, "composite-register-prefix")
 }
 
 tasks.register("stackFirstUseSmoke", JavaExec) {
@@ -1149,9 +1085,7 @@ tasks.register("stackFirstUseSmoke", JavaExec) {
     description = "Checks omission of unsupported nonzero stack-local first-use storage"
     mainClass = "ghidradwarfforge.StackFirstUseSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/stack-first-use/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/stack-first-use/cache").absolutePath
+    configureGhidraSmoke(delegate, "stack-first-use")
 }
 
 tasks.register("outsideBodyFlowSmoke", JavaExec) {
@@ -1159,9 +1093,7 @@ tasks.register("outsideBodyFlowSmoke", JavaExec) {
     description = "Checks register lifetimes across body boundaries and delayed control flow"
     mainClass = "ghidradwarfforge.OutsideBodyFlowSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/outside-body-flow/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/outside-body-flow/cache").absolutePath
+    configureGhidraSmoke(delegate, "outside-body-flow")
 }
 
 tasks.register("registerBodyCoverageSmoke", JavaExec) {
@@ -1169,9 +1101,7 @@ tasks.register("registerBodyCoverageSmoke", JavaExec) {
     description = "Checks complete decoded register lifetimes across five language models"
     mainClass = "ghidradwarfforge.RegisterBodyCoverageSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/register-body/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/register-body/cache").absolutePath
+    configureGhidraSmoke(delegate, "register-body")
 }
 
 tasks.register("opaqueRegisterEffectsSmoke", JavaExec) {
@@ -1179,9 +1109,7 @@ tasks.register("opaqueRegisterEffectsSmoke", JavaExec) {
     description = "Checks conservative register locations around unmodeled instruction effects"
     mainClass = "ghidradwarfforge.OpaqueRegisterEffectsSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/opaque-register/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/opaque-register/cache").absolutePath
+    configureGhidraSmoke(delegate, "opaque-register")
 }
 
 tasks.register("mixedParameterPrefixSmoke", JavaExec) {
@@ -1189,9 +1117,7 @@ tasks.register("mixedParameterPrefixSmoke", JavaExec) {
     description = "Checks bounded incoming register/stack pieces and stack-pointer translation"
     mainClass = "ghidradwarfforge.MixedParameterPrefixSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/mixed-prefix/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/mixed-prefix/cache").absolutePath
+    configureGhidraSmoke(delegate, "mixed-prefix")
 }
 
 tasks.register("qualifiedFunctionNameSmoke", JavaExec) {
@@ -1199,9 +1125,7 @@ tasks.register("qualifiedFunctionNameSmoke", JavaExec) {
     description = "Checks qualified analyst display names without changing lexical identity"
     mainClass = "ghidradwarfforge.QualifiedFunctionNameSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/qualified-function/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/qualified-function/cache").absolutePath
+    configureGhidraSmoke(delegate, "qualified-function")
 }
 
 tasks.register("externalFunctionInventorySmoke", JavaExec) {
@@ -1209,9 +1133,7 @@ tasks.register("externalFunctionInventorySmoke", JavaExec) {
     description = "Checks complete external-function omission inventories in actual Ghidra programs"
     mainClass = "ghidradwarfforge.ExternalFunctionInventorySmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/external-function/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/external-function/cache").absolutePath
+    configureGhidraSmoke(delegate, "external-function")
 }
 
 tasks.register("localSymbolMergeSmoke", JavaExec) {
@@ -1237,9 +1159,7 @@ tasks.register("ghidraFunctionAliasesSmoke", JavaExec) {
     description = "Checks explicit analyst aliases in six Ghidra language models"
     mainClass = "ghidradwarfforge.GhidraFunctionAliasesSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/function-aliases/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/function-aliases/cache").absolutePath
+    configureGhidraSmoke(delegate, "function-aliases")
 }
 
 tasks.register("mipsFunctionAliasSymbolsSmoke", JavaExec) {
@@ -1271,9 +1191,7 @@ tasks.register("ghidraArm32SectionModesSmoke", JavaExec) {
     description = "Checks complete mixed-mode listing evidence and honest gap rejection"
     mainClass = "ghidradwarfforge.GhidraArm32SectionModesSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/section-modes/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/section-modes/cache").absolutePath
+    configureGhidraSmoke(delegate, "section-modes")
 }
 
 tasks.register("ghidraArm32FunctionModesSmoke", JavaExec) {
@@ -1281,9 +1199,7 @@ tasks.register("ghidraArm32FunctionModesSmoke", JavaExec) {
     description = "Checks evidence-backed instruction-mode extraction from Ghidra programs"
     mainClass = "ghidradwarfforge.GhidraArm32FunctionModesSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/function-modes/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/function-modes/cache").absolutePath
+    configureGhidraSmoke(delegate, "function-modes")
 }
 
 tasks.register("curatedThunkSmoke", JavaExec) {
@@ -1291,9 +1207,7 @@ tasks.register("curatedThunkSmoke", JavaExec) {
     description = "Checks curated thunk identity and deliberate source omission across five targets"
     mainClass = "ghidradwarfforge.CuratedThunkSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/curated-thunk/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/curated-thunk/cache").absolutePath
+    configureGhidraSmoke(delegate, "curated-thunk")
 }
 
 tasks.register("callingConventionPolicySmoke", JavaExec) {
@@ -1301,9 +1215,7 @@ tasks.register("callingConventionPolicySmoke", JavaExec) {
     description = "Checks resolved calling conventions and saved external declarations across five targets"
     mainClass = "ghidradwarfforge.CallingConventionPolicySmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/convention-policy/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/convention-policy/cache").absolutePath
+    configureGhidraSmoke(delegate, "convention-policy")
 }
 
 tasks.register("functionPointerCallPolicySmoke", JavaExec) {
@@ -1311,9 +1223,7 @@ tasks.register("functionPointerCallPolicySmoke", JavaExec) {
     description = "Checks function-pointer conventions and immutable saved types across five targets"
     mainClass = "ghidradwarfforge.FunctionPointerCallPolicySmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/pointer-convention-policy/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/pointer-convention-policy/cache").absolutePath
+    configureGhidraSmoke(delegate, "pointer-convention-policy")
 }
 
 tasks.register("customCallStorageSmoke", JavaExec) {
@@ -1321,9 +1231,7 @@ tasks.register("customCallStorageSmoke", JavaExec) {
     description = "Checks custom return/parameter storage before claiming default callability"
     mainClass = "ghidradwarfforge.CustomCallStorageSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/custom-call-storage/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/custom-call-storage/cache").absolutePath
+    configureGhidraSmoke(delegate, "custom-call-storage")
 }
 
 tasks.register("aarch64ParameterAllocationSmoke", JavaExec) {
@@ -1331,9 +1239,7 @@ tasks.register("aarch64ParameterAllocationSmoke", JavaExec) {
     description = "Checks isolated AAPCS64 computed aggregate allocation and preserved analyst storage"
     mainClass = "ghidradwarfforge.Aarch64ParameterAllocationSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/aarch64-allocation/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/aarch64-allocation/cache").absolutePath
+    configureGhidraSmoke(delegate, "aarch64-allocation")
 }
 
 tasks.register("mipsN32ParameterAllocationSmoke", JavaExec) {
@@ -1341,9 +1247,7 @@ tasks.register("mipsN32ParameterAllocationSmoke", JavaExec) {
     description = "Checks isolated N32 positional aggregate allocation and preserved analyst storage"
     mainClass = "ghidradwarfforge.MipsN32ParameterAllocationSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/mips-n32-allocation/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/mips-n32-allocation/cache").absolutePath
+    configureGhidraSmoke(delegate, "mips-n32-allocation")
 }
 
 tasks.register("delayedReturnPrefixSmoke", JavaExec) {
@@ -1351,9 +1255,7 @@ tasks.register("delayedReturnPrefixSmoke", JavaExec) {
     description = "Checks incoming value prefixes with actual delayed returns and malformed controls"
     mainClass = "ghidradwarfforge.DelayedReturnPrefixSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/delayed-return-prefix/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/delayed-return-prefix/cache").absolutePath
+    configureGhidraSmoke(delegate, "delayed-return-prefix")
 }
 
 tasks.register("aarch64AbiSelectionSmoke", JavaExec) {
@@ -1373,9 +1275,7 @@ tasks.register("compilerCallPolicySmoke", JavaExec) {
     description = "Checks unverified compiler specifications against the ELF call ABI baseline"
     mainClass = "ghidradwarfforge.CompilerCallPolicySmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/compiler-call-policy/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/compiler-call-policy/cache").absolutePath
+    configureGhidraSmoke(delegate, "compiler-call-policy")
 }
 
 tasks.register("dynamicParameterStorageSmoke", JavaExec) {
@@ -1383,9 +1283,7 @@ tasks.register("dynamicParameterStorageSmoke", JavaExec) {
     description = "Checks computed parameter storage in saved Ghidra programs across pinned target profiles"
     mainClass = "ghidradwarfforge.DynamicParameterStorageSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/dynamic-parameters/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/dynamic-parameters/cache").absolutePath
+    configureGhidraSmoke(delegate, "dynamic-parameters")
 }
 
 tasks.register("dynamicCompositeOrderSmoke", JavaExec) {
@@ -1393,9 +1291,7 @@ tasks.register("dynamicCompositeOrderSmoke", JavaExec) {
     description = "Checks Ghidra register join order across computed, custom and local storage"
     mainClass = "ghidradwarfforge.DynamicCompositeOrderSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/dynamic-composites/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/dynamic-composites/cache").absolutePath
+    configureGhidraSmoke(delegate, "dynamic-composites")
 }
 
 tasks.register("truncatedSpaceStoreSmoke", JavaExec) {
@@ -1403,9 +1299,7 @@ tasks.register("truncatedSpaceStoreSmoke", JavaExec) {
     description = "Checks register preservation by stores into explicitly truncated memory spaces"
     mainClass = "ghidradwarfforge.TruncatedSpaceStoreSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/truncated-stores/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/truncated-stores/cache").absolutePath
+    configureGhidraSmoke(delegate, "truncated-stores")
 }
 
 tasks.register("floatingRegisterSliceSmoke", JavaExec) {
@@ -1511,9 +1405,7 @@ tasks.register("mipsFp32PairSmoke", JavaExec) {
     description = "Checks explicit FP32 alias decomposition against real MIPS registers and instructions"
     mainClass = "ghidradwarfforge.MipsFp32PairSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/mips-fp32/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/mips-fp32/cache").absolutePath
+    configureGhidraSmoke(delegate, "mips-fp32")
 }
 
 tasks.register("elfBuildIdSmoke", JavaExec) {
@@ -1600,9 +1492,7 @@ tasks.register("formalFunctionReturnSmoke", JavaExec) {
     description = "Checks formal function returns and hidden ABI parameters in five saved Ghidra models"
     mainClass = "ghidradwarfforge.FormalFunctionReturnSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/formal-returns/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/formal-returns/cache").absolutePath
+    configureGhidraSmoke(delegate, "formal-returns")
 }
 
 tasks.register("recoveredReturnSmoke", JavaExec) {
@@ -1610,9 +1500,7 @@ tasks.register("recoveredReturnSmoke", JavaExec) {
     description = "Checks conservative recovered scalar returns and preserved signature provenance"
     mainClass = "ghidradwarfforge.RecoveredReturnSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/recovered-returns/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/recovered-returns/cache").absolutePath
+    configureGhidraSmoke(delegate, "recovered-returns")
 }
 
 tasks.register("recoveredParameterSmoke", JavaExec) {
@@ -1620,9 +1508,7 @@ tasks.register("recoveredParameterSmoke", JavaExec) {
     description = "Checks conservative decompiler parameter metadata without invented locations"
     mainClass = "ghidradwarfforge.RecoveredParameterSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/recovered-parameters/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/recovered-parameters/cache").absolutePath
+    configureGhidraSmoke(delegate, "recovered-parameters")
 }
 
 
@@ -1662,9 +1548,7 @@ tasks.register("lexicalScopeEvidenceSmoke", JavaExec) {
     description = "Checks saved lexical ownership, ambiguity, rebasing and immutable reopening"
     mainClass = "ghidradwarfforge.LexicalScopeEvidenceSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/lexical-evidence/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/lexical-evidence/cache").absolutePath
+    configureGhidraSmoke(delegate, "lexical-evidence")
 }
 
 tasks.register("lexicalScopeSmoke", JavaExec) {
@@ -1708,36 +1592,28 @@ tasks.register("vtableBindingEvidenceSmoke", JavaExec) {
     group = "verification"
     mainClass = "ghidradwarfforge.VtableBindingEvidenceSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/vtable-binding/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/vtable-binding/cache").absolutePath
+    configureGhidraSmoke(delegate, "vtable-binding")
 }
 
 tasks.register("inheritanceBindingEvidenceSmoke", JavaExec) {
     group = "verification"
     mainClass = "ghidradwarfforge.InheritanceBindingEvidenceSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/inheritance-binding/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/inheritance-binding/cache").absolutePath
+    configureGhidraSmoke(delegate, "inheritance-binding")
 }
 
 tasks.register("cxxProfileSmoke", JavaExec) {
     group = "verification"
     mainClass = "ghidradwarfforge.CxxProfileSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/cxx-profile/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/cxx-profile/cache").absolutePath
+    configureGhidraSmoke(delegate, "cxx-profile")
 }
 
 tasks.register("declarationBindingEvidenceSmoke", JavaExec) {
     group = "verification"
     mainClass = "ghidradwarfforge.DeclarationBindingEvidenceSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/declaration-binding/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/declaration-binding/cache").absolutePath
+    configureGhidraSmoke(delegate, "declaration-binding")
 }
 
 tasks.register("inheritanceModelSmoke", JavaExec) {
@@ -1756,9 +1632,7 @@ tasks.register("classBindingEvidenceSmoke", JavaExec) {
     description = "Checks explicit class/type identities, stale records, cancellation and immutable reopen"
     mainClass = "ghidradwarfforge.ClassBindingEvidenceSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/class-binding/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/class-binding/cache").absolutePath
+    configureGhidraSmoke(delegate, "class-binding")
 }
 
 tasks.register("classScopeExtractionSmoke", JavaExec) {
@@ -1766,9 +1640,7 @@ tasks.register("classScopeExtractionSmoke", JavaExec) {
     description = "Checks real saved class/method ownership, conflicting layouts and immutable extraction"
     mainClass = "ghidradwarfforge.ClassScopeExtractionSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/class-extraction/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/class-extraction/cache").absolutePath
+    configureGhidraSmoke(delegate, "class-extraction")
 }
 
 tasks.register("classScopeSmoke", JavaExec) {
@@ -1796,9 +1668,7 @@ tasks.register("staticBindingEvidenceSmoke", JavaExec) {
     description = "Checks saved static object ownership, lexical identity, rebasing and immutable reopen"
     mainClass = "ghidradwarfforge.StaticBindingEvidenceSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/static-binding/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/static-binding/cache").absolutePath
+    configureGhidraSmoke(delegate, "static-binding")
 }
 
 tasks.register("staticScopeExtractionSmoke", JavaExec) {
@@ -1806,9 +1676,7 @@ tasks.register("staticScopeExtractionSmoke", JavaExec) {
     description = "Checks static lexical extraction, shadowing, conflict isolation and immutable reopen"
     mainClass = "ghidradwarfforge.StaticScopeExtractionSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/static-extraction/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/static-extraction/cache").absolutePath
+    configureGhidraSmoke(delegate, "static-extraction")
 }
 
 tasks.register("staticRecoverySmoke", JavaExec) {
@@ -1816,9 +1684,7 @@ tasks.register("staticRecoverySmoke", JavaExec) {
     description = "Checks inferred static typing and saved memory-local ownership"
     mainClass = "ghidradwarfforge.StaticRecoverySmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/static-recovery/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/static-recovery/cache").absolutePath
+    configureGhidraSmoke(delegate, "static-recovery")
 }
 
 tasks.register("functionRelationsSmoke", JavaExec) {
@@ -1832,9 +1698,7 @@ tasks.register("functionRelationExtractionSmoke", JavaExec) {
     description = "Checks saved direct thunk targets, external identities and immutable rebases"
     mainClass = "ghidradwarfforge.FunctionRelationExtractionSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/function-relations/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/function-relations/cache").absolutePath
+    configureGhidraSmoke(delegate, "function-relations")
 }
 
 tasks.register("globalScopeNamesSmoke", JavaExec) {
@@ -1848,9 +1712,7 @@ tasks.register("truncatedStackDepthSmoke", JavaExec) {
     description = "Checks stack depth across narrow operations in declared truncated memory"
     mainClass = "ghidradwarfforge.TruncatedStackDepthSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/truncated-stack-depth/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/truncated-stack-depth/cache").absolutePath
+    configureGhidraSmoke(delegate, "truncated-stack-depth")
 }
 
 tasks.register("mipsWideCallPolicySmoke", JavaExec) {
@@ -1858,9 +1720,7 @@ tasks.register("mipsWideCallPolicySmoke", JavaExec) {
     description = "Checks N32/N64 ELF, Ghidra compiler and typed debugger call contracts"
     mainClass = "ghidradwarfforge.elf.MipsWideCallPolicySmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/mips-wide-calls/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/mips-wide-calls/cache").absolutePath
+    configureGhidraSmoke(delegate, "mips-wide-calls")
 }
 
 tasks.register("i386ParameterAllocationSmoke", JavaExec) {
@@ -1868,9 +1728,7 @@ tasks.register("i386ParameterAllocationSmoke", JavaExec) {
     description = "Checks isolated i386 computed extended floating-return allocation and preserved analyst storage"
     mainClass = "ghidradwarfforge.I386ParameterAllocationSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/i386-allocation/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/i386-allocation/cache").absolutePath
+    configureGhidraSmoke(delegate, "i386-allocation")
 }
 
 tasks.register("floatingTypeLayoutSmoke", JavaExec) {
@@ -1878,9 +1736,7 @@ tasks.register("floatingTypeLayoutSmoke", JavaExec) {
     description = "Checks floating object sizes and meaningful storage widths across actual Ghidra models"
     mainClass = "ghidradwarfforge.FloatingTypeLayoutSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/floating-layout/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/floating-layout/cache").absolutePath
+    configureGhidraSmoke(delegate, "floating-layout")
 }
 
 tasks.register("allocationDecompilerSmoke", JavaExec) {
@@ -1888,9 +1744,7 @@ tasks.register("allocationDecompilerSmoke", JavaExec) {
     description = "Checks typed decompiler encoding, bounds and preserved analyst call overrides"
     mainClass = "ghidradwarfforge.AllocationDecompilerSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/allocation-decompiler/settings").absolutePath
-    systemProperty "application.cachedir", file("build/tmp/allocation-decompiler/cache").absolutePath
+    configureGhidraSmoke(delegate, "allocation-decompiler")
 }
 
 tasks.register("cortexM3ProfileSmoke", JavaExec) {
@@ -1948,6 +1802,9 @@ tasks.register("ghidraMmioEvidenceSmoke", JavaExec) {
 }
 
 tasks.register("projectOutputProtectionSmoke", JavaExec) {
+    if (System.env.FORGE_GHIDRA_PROJECT_TMPDIR) {
+        systemProperty "java.io.tmpdir", System.env.FORGE_GHIDRA_PROJECT_TMPDIR
+    }
     group = "verification"
     description = "Checks saved-project output aliases, cancellation and file preservation"
     mainClass = "ghidradwarfforge.GhidraProjectOutputProtectionSmoke"

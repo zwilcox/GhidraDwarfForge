@@ -9,7 +9,7 @@ import java.util.concurrent.CancellationException;
 import ghidra.program.model.address.Address;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.AddressNormalizer;
+import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.unwind.CallFramePlan.*;
 
 /** Address-preserving evidence to original-image frame ranges; not an exporter entry point. */
@@ -65,7 +65,7 @@ public final class GhidraUnwindFrames {
                 }
                 boolean call = function.getValue().graph().get(address).effects().stream()
                     .anyMatch(effect -> effect instanceof UnwindFlow.Call);
-                long normalized = AddressNormalizer.toElfAddress(address.getOffset(), rebaseDelta);
+                long normalized = GhidraImageBase.toElfAddress(address, rebaseDelta);
                 var projected = evidence.originalCoverage().overlaps(normalized, length) ?
                     new UnwindFrameRows.Projected(null, Map.of(), Map.of(), "original frame coverage takes precedence") :
                     project(flow.before().get(address), call ? flow.after().get(address) : null, policy, monitor);

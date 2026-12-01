@@ -31,28 +31,18 @@ if (( $# == 1 )); then
     grep -Fq 'Usage: ghidra-dwarf-forge-report' "$work/development-report-help"
 fi
 
-mkdir -p "$work/base/GhidraDwarfForge/support" "$work/base/GhidraDwarfForge/ghidra_scripts" \
-    "$work/linux" "$work/windows"
-printf 'name=GhidraDwarfForge\nversion=12.2\n' \
-    > "$work/base/GhidraDwarfForge/extension.properties"
-printf 'third-party notices\n' > "$work/base/GhidraDwarfForge/THIRD_PARTY_NOTICES.md"
-printf '#!/usr/bin/env bash\n' > "$work/base/GhidraDwarfForge/support/wrapper"
-chmod 755 "$work/base/GhidraDwarfForge/support/wrapper"
-cp "$repository_dir/support/ghidra-dwarf-forge-attach" "$work/base/GhidraDwarfForge/support/ghidra-dwarf-forge-attach"
-chmod 644 "$work/base/GhidraDwarfForge/support/ghidra-dwarf-forge-attach"
-cp "$repository_dir/support/ghidra-dwarf-forge-attach.ps1" "$work/base/GhidraDwarfForge/support/ghidra-dwarf-forge-attach.ps1"
-for report_launcher in ghidra-dwarf-forge-report ghidra-dwarf-forge-report.ps1; do
-    cp "$repository_dir/support/$report_launcher" "$work/base/GhidraDwarfForge/support/$report_launcher"
-    chmod 644 "$work/base/GhidraDwarfForge/support/$report_launcher"
-done
-for build_id_launcher in ghidra-dwarf-forge-build-id ghidra-dwarf-forge-build-id.ps1; do
-    cp "$repository_dir/support/$build_id_launcher" "$work/base/GhidraDwarfForge/support/$build_id_launcher"
-    chmod 644 "$work/base/GhidraDwarfForge/support/$build_id_launcher"
-done
-for entry_point in GhidraDwarfForge.java GhidraDwarfForgeReadOnly.java ExportGhidraDwarfForge.java ExportGhidraDwarfForgeMultiFile.java AttachGhidraDwarfForge.java RecoverGhidraDwarfForgeAttachment.java ExportAndAttachGhidraDwarfForge.java; do
-    printf '// fixture %s\n' "$entry_point" \
-        > "$work/base/GhidraDwarfForge/ghidra_scripts/$entry_point"
-done
+module="$work/base/GhidraDwarfForge"
+mkdir -p "$work/linux" "$work/windows"
+while IFS= read -r member; do
+    mkdir -p "$module/$(dirname "$member")"
+    if [[ -f "$repository_dir/$member" ]]; then
+        cp "$repository_dir/$member" "$module/$member"
+    else
+        printf 'fixture %s\n' "$member" > "$module/$member"
+    fi
+done < "$repository_dir/support/extension-files.txt"
+printf 'name=GhidraDwarfForge\nversion=12.2\n' > "$module/extension.properties"
+chmod 644 "$module"/support/ghidra-dwarf-forge-*
 (
     cd "$work/base"
     find GhidraDwarfForge -print | LC_ALL=C sort | zip -X -q "$work/base.zip" -@
@@ -84,6 +74,35 @@ reject_package() {
 
 printf 'existing archive\n' > "$work/old.zip"
 cp "$work/old.zip" "$work/protected.zip"
+cp "$work/base.zip" "$work/missing-jar.zip"
+zip -qd "$work/missing-jar.zip" GhidraDwarfForge/lib/GhidraDwarfForge.jar
+reject_package "$work/missing-jar.zip" "$work/linux" "$work/windows" 'GhidraDwarfForge/lib/GhidraDwarfForge.jar'
+
+# Exercise the last validation point and check the candidate is on the
+# destination volume even when the caller selects a different scratch parent.
+mkdir "$work/bin" "$work/scratch"
+assembly_scratch=${FORGE_TEST_RELEASE_SCRATCH:-$work/scratch}
+if [[ -n ${FORGE_TEST_RELEASE_SCRATCH:-} ]]; then
+    [[ $(stat -c %d "$assembly_scratch") != "$(stat -c %d "$work")" ]] || {
+        echo 'cross-filesystem release test requires separate devices' >&2
+        exit 1
+    }
+fi
+export FORGE_TEST_UNZIP
+FORGE_TEST_UNZIP=$(command -v unzip)
+export FORGE_TEST_DESTINATION="$work"
+cat > "$work/bin/unzip" <<'SH'
+#!/usr/bin/env bash
+if [[ $1 == -tq ]]; then
+    [[ $(dirname "$(dirname "$2")") == "$FORGE_TEST_DESTINATION" ]] || exit 2
+    echo 'injected archive validation failure' >&2
+    exit 1
+fi
+exec "$FORGE_TEST_UNZIP" "$@"
+SH
+chmod 755 "$work/bin/unzip"
+TMPDIR="$assembly_scratch" PATH="$work/bin:$PATH" reject_package "$work/base.zip" "$work/linux" "$work/windows" 'injected archive validation failure'
+if compgen -G "$work/.ghidra-dwarf-forge-release.*" > /dev/null; then exit 1; fi
 for platform in linux windows; do
     helper=forge-validator-supervisor
     if [[ $platform == windows ]]; then helper+=.exe; fi
@@ -113,7 +132,7 @@ done
 
 # Match downloaded native artifacts, whose Unix executable bit is not retained.
 chmod 644 "$work/linux/forge-validator-supervisor"
-"$assembler" "$work/base.zip" "$work/linux" "$work/windows" "$work/first.zip"
+TMPDIR="$assembly_scratch" "$assembler" "$work/base.zip" "$work/linux" "$work/windows" "$work/first.zip"
 "$assembler" "$work/base.zip" "$work/linux" "$work/windows" "$work/second.zip"
 cmp "$work/first.zip" "$work/second.zip"
 unzip -q "$work/first.zip" -d "$work/unpacked"
@@ -148,6 +167,8 @@ done
 test -x "$module/support/ghidra-dwarf-forge-attach"
 cmp "$repository_dir/support/ghidra-dwarf-forge-attach" "$module/support/ghidra-dwarf-forge-attach"
 test -x "$module/support/ghidra-dwarf-forge-build-id"
+"$module/support/ghidra-dwarf-forge-build-id" --help > "$work/build-id-help"
+grep -Fq '"tools" selects helper, readelf, llvm and strict.' "$work/build-id-help"
 for build_id_launcher in ghidra-dwarf-forge-build-id ghidra-dwarf-forge-build-id.ps1; do
     cmp "$repository_dir/support/$build_id_launcher" "$module/support/$build_id_launcher"
 done
@@ -157,7 +178,7 @@ for entry_point in GhidraDwarfForge.java GhidraDwarfForgeReadOnly.java ExportGhi
 done
 test ! -e "$module/third_party"
 zipinfo -l "$work/first.zip" | grep -Eq \
-    '^-rwxr-xr-x.*GhidraDwarfForge/support/wrapper$'
+    '^-rwxr-xr-x.*GhidraDwarfForge/support/ghidra-dwarf-forge-headless$'
 # Inspect ZIP entries, not zipinfo's archive-path header. A managed TMPDIR
 # inside the repository legitimately contains "GhidraDwarfForge" in that header.
 python3 - "$work/first.zip" <<'PY_ZIP_TIMESTAMPS'

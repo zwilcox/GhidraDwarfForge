@@ -192,9 +192,13 @@ public final class GhidraArm32SectionModesSmoke {
             var messages = new ArrayList<String>();
             long modification = program.getModificationNumber();
             require(GhidraArm32SectionModes.extract(program, original, selected, TARGET, delta,
-                TaskMonitor.DUMMY, messages::add).isEmpty(), "invalid selection coordinate cannot wrap");
-            require(messages.size() == 1 && messages.getFirst().startsWith("Omitted ARM32 section mapping selection for mixed:"),
-                "selection address failure has a function-specific diagnostic");
+                TaskMonitor.DUMMY, messages::add).isEmpty(), "unmapped rebased coordinate cannot authorize a section mapping");
+            if (delta == Long.MAX_VALUE) {
+                require(messages.size() == 1 && messages.getFirst().startsWith("Omitted ARM32 section mapping selection for mixed:"),
+                    "out-of-class delta has a function-specific diagnostic");
+            } else {
+                require(messages.isEmpty(), "valid wrapped lookup without a function follows ordinary missing selection");
+            }
             require(program.getModificationNumber() == modification, "selection address check changed program");
         }
         var messages = new ArrayList<String>();

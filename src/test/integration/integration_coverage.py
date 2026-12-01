@@ -278,8 +278,11 @@ class Collection:
             with tempfile.TemporaryDirectory(prefix='headless-', dir=self.root) as temporary:
                 directory = Path(temporary)
                 (directory / 'support').mkdir()
-                # Post-export report validation uses the same installed extension and framework JARs.
-                (directory / 'Ghidra').symlink_to(Path(ghidra).resolve() / 'Ghidra', target_is_directory=True)
+                # Report validation needs the same extension, framework JARs and JDK selection as Ghidra.
+                installation = Path(ghidra).resolve()
+                (directory / 'Ghidra').symlink_to(installation / 'Ghidra', target_is_directory=True)
+                for name in ('LaunchSupport.jar', 'launch.properties'):
+                    (directory / 'support' / name).symlink_to(installation / 'support' / name)
                 adapter = directory / 'support/analyzeHeadless'
                 adapter.write_text('#!' + sys.executable + '\n' + template.read_text(encoding='utf-8'), encoding='utf-8')
                 adapter.chmod(0o700)

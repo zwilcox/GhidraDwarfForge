@@ -29,6 +29,10 @@ final class DwarfOutput extends ByteArrayOutputStream {
     }
 
     void fixed(long bits, int width) {
+        writeFixed(this, bits, width, order);
+    }
+
+    static void writeFixed(ByteArrayOutputStream out, long bits, int width, ByteOrder order) {
         if (width != 1 && width != 2 && width != 4 && width != 8) {
             throw new IllegalArgumentException("unsupported fixed-width operand");
         }
@@ -37,28 +41,41 @@ final class DwarfOutput extends ByteArrayOutputStream {
         }
         for (int index = 0; index < width; index++) {
             int significance = order == ByteOrder.LITTLE_ENDIAN ? index : width - index - 1;
-            write((int) (bits >>> (significance * 8)));
+            out.write((int) (bits >>> (significance * 8)));
         }
     }
 
     void uleb(long bits) {
+        writeUlebBits(this, bits);
+    }
+
+    static void writeUleb(ByteArrayOutputStream out, long value) {
+        if (value < 0) throw new IllegalArgumentException("negative ULEB128 value");
+        writeUlebBits(out, value);
+    }
+
+    private static void writeUlebBits(ByteArrayOutputStream out, long bits) {
         do {
             int chunk = (int) (bits & 0x7f);
             bits >>>= 7;
-            write(bits == 0 ? chunk : chunk | 0x80);
+            out.write(bits == 0 ? chunk : chunk | 0x80);
         } while (bits != 0);
     }
 
     void sleb(long value) {
+        writeSleb(this, value);
+    }
+
+    static void writeSleb(ByteArrayOutputStream out, long value) {
         while (true) {
             int chunk = (int) (value & 0x7f);
             value >>= 7;
             boolean sign = (chunk & 0x40) != 0;
             if ((value == 0 && !sign) || (value == -1 && sign)) {
-                write(chunk);
+                out.write(chunk);
                 return;
             }
-            write(chunk | 0x80);
+            out.write(chunk | 0x80);
         }
     }
 

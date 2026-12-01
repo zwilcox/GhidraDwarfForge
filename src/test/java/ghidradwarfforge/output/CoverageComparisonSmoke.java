@@ -92,9 +92,11 @@ public final class CoverageComparisonSmoke {
             require(run("--report", before.toString(), "--summary", "--before", after.toString()).status() == 64, "incompatible CLI modes admitted");
             require(run("--report", before.toString(), "--report", before.toString()).status() == 64, "duplicate option admitted");
             require(run("--report", directory.resolve("missing.json").toString()).status() == 1, "missing report not reported");
-            Path legacy = Files.writeString(directory.resolve("legacy.json"), ExportReportClaimsFixtures.completed(false).toJson());
-            require(run("--report", legacy.toString()).out().contains("UNAVAILABLE (schema one)"), "legacy coverage fabricated");
-            require(run("--report", before.toString(), "--before", legacy.toString()).status() == 2, "legacy comparison fabricated");
+            Path basic = Files.writeString(directory.resolve("basic.json"), ExportReportClaimsFixtures.completed(false).toJson());
+            require(run("--report", basic.toString(), "--summary").out().contains("UNAVAILABLE (schema 3)"), "basic report schema");
+            var basicComparison = run("--report", before.toString(), "--before", basic.toString());
+            require(basicComparison.status() == 2 && basicComparison.out().contains("Coverage unavailable in the earlier report (schema 3)"),
+                "basic comparison fabricated");
             var out = new StringWriter();
             var err = new StringWriter();
             require(CoverageReportTool.run(new String[] {"--report", before.toString()}, new PrintWriter(out), new PrintWriter(err), () -> true) == 11,

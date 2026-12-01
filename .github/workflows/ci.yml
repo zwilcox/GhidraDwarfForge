@@ -96,7 +96,7 @@ jobs:
           rustup toolchain install 1.98.0 --profile minimal
           python3 support/build-validation-checker.py strict-checker
           python3 -B src/test/integration/validation-evidence.py verify-bundle strict-checker
-          python3 -B src/test/integration/strict-checker-controls.py strict-checker/bin/forge-dwarf-check --results build/test-results/strict-checker
+          python3 -B src/test/integration/strict-checker-controls.py strict-checker/bin/forge-dwarf-check --gcc-tests --results build/test-results/strict-checker
 
       - uses: actions/upload-artifact@v7
         with:
@@ -449,7 +449,10 @@ jobs:
             python3 -B src/test/integration/linux-directory-sync.py \
                 --jar build/libs/GhidraDwarfForge.jar --ghidra "$GHIDRA_INSTALL_DIR" \
                 --results "$PWD/build/test-results/extension-build/linux-directory-sync"
-            src/test/integration/release-package.sh dist/*.zip
+            release_scratch=$(mktemp -d "$RUNNER_TEMP/forge-release.XXXXXXXX")
+            sudo mount -t tmpfs -o "size=16m,nodev,nosuid,noexec,mode=0700,uid=$(id -u),gid=$(id -g)" tmpfs "$release_scratch"
+            trap 'sudo umount "$release_scratch" && rmdir "$release_scratch"' EXIT
+            FORGE_TEST_RELEASE_SCRATCH="$release_scratch" src/test/integration/release-package.sh dist/*.zip
           } 2>&1 | tee build/test-results/extension-build/build.log
 
       - name: Measure Java test code coverage
@@ -2487,6 +2490,7 @@ jobs:
         if: contains(fromJSON(matrix.steps), 'target-150') && (matrix.target == 'x86_64')
         run: |
           src/test/integration/nonzero-load-offset-export.sh "$GHIDRA_INSTALL_DIR"
+          src/test/integration/elf32-wrapped-export.sh "$GHIDRA_INSTALL_DIR"
 
       - name: "[target-151] BE8 scalar data and instruction encoding"
         if: contains(fromJSON(matrix.steps), 'target-151') && (matrix.target == 'arm32')

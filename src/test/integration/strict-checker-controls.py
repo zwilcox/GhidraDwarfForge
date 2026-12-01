@@ -39,6 +39,35 @@ def type_units(order, width, version, fault=None):
     return sections
 
 
+def list_sections(order, width, locations, fault=None, indexed=False):
+    pack = lambda fmt, *args: struct.pack(order + fmt, *args)
+    attr = 0x02 if locations else 0x55
+    base_attr = 0x8c if locations else 0x74
+    form = (0x22 if locations else 0x23) if indexed else 0x17
+    # Keep one variable or subprogram below the CU and target four text bytes.
+    abbrev = bytes([1, 0x11, 1])
+    if indexed:
+        abbrev += (bytes([0x8c, 1]) if locations else bytes([base_attr])) + bytes([0x17])
+    abbrev += bytes([0, 0, 2, 0x34 if locations else 0x2e, 0, attr, form, 0, 0, 0])
+    cu = pack("HBBI", 5, 1, width, 0) + bytes([1]) + (pack("I", 12) if indexed else b"")
+    cu += bytes([2]) + (bytes([int(fault == "index")]) if indexed else pack("I", 12)) + bytes(1)
+    table = pack("I", 0 if fault == "table" else 4) if indexed else b""
+    body = pack("HBBI", 4 if fault == "version" else 5,
+        3 if fault == "width" else width, 0, int(indexed)) + table
+    body += bytes([8 if locations else 7]) + pack("Q" if width == 8 else "I", 0x1000) + bytes([4])
+    if locations:
+        body += bytes([2, 0x08, 0])  # DW_OP_const1u with a zero operand
+    if fault not in ("end", "next"):
+        body += bytes(1)
+    length = {"empty": 0, "long": len(body) + 1}.get(fault, len(body))
+    lists = pack("I", length) + body
+    if fault == "next":
+        # A second, valid contribution cannot terminate the first one.
+        lists += pack("IHBBIB", 9, 5, width, 0, 0, 0)
+    return {".debug_info": pack("I", len(cu)) + cu, ".debug_abbrev": abbrev,
+        ".debug_loclists" if locations else ".debug_rnglists": lists}
+
+
 def address_table(order, width, cu=0, begin=0x1000, length=4, terminated=True):
     word = "Q" if width == 8 else "I"
     body = struct.pack(order + "HIBB", 2, cu, width, 0)
@@ -49,10 +78,54 @@ def address_table(order, width, cu=0, begin=0x1000, length=4, terminated=True):
     return struct.pack(order + "I", len(body)) + body
 
 
+def gcc_controls(work, checker):
+    source = work / "legacy.cpp"
+    source.write_text("""struct Point { int x, y; };
+struct Rect { Point a, b; };
+Rect rect;
+__attribute__((noinline)) int work(int n) {
+    int result = n + rect.a.x;
+    result += result * n;
+    return result - rect.b.y;
+}
+int main(int argc, char **) {
+    return work(argc);
+}
+""", encoding="ascii")
+    for version, bits in ((2, 32), (3, 32), (2, 64), (3, 64), (4, 32)):
+        image = work / f"gcc-dwarf{version}-{bits}"
+        subprocess.run(["g++", "-O2", "-fvar-tracking-assignments", f"-gdwarf-{version}",
+            f"-gdwarf{bits}", "-fdebug-types-section", "-no-pie", source, "-o", image], check=True)
+        abbrevs = subprocess.check_output(["readelf", "--debug-dump=abbrev", image], text=True)
+        if version < 4:
+            assert f"DW_AT_GNU_locviews DW_FORM_data{bits // 8}" in abbrevs, image
+        else:
+            assert "DW_TAG_type_unit" in abbrevs, image
+        lines = subprocess.check_output(["readelf", "--debug-dump=decodedline", image], text=True)
+        expected_rows = len(re.findall(r"^legacy\.cpp\s+(?:\d+|-)\s+0x", lines, re.MULTILINE))
+        report = subprocess.check_output([checker, "--verify-original", image], text=True)
+        assert expected_rows > 0 and f" line_rows={expected_rows} " in report, (image, lines, report)
+        if version == 4:
+            assert int(re.search(r" units=(\d+) ", report).group(1)) >= 3, report
+
+
+def terminal_allocation(wide, order, data, size):
+    # The appended section is NOBITS data at the last address of the target.
+    word = "Q" if wide else "I"
+    fmt = order + ("II4QII2Q" if wide else "10I")
+    shoff = struct.unpack_from(order + word, data, 40 if wide else 32)[0]
+    address = 2 ** (64 if wide else 32) - 1
+    offset = shoff + 5 * struct.calcsize(fmt)
+    name = struct.unpack_from(order + "I", data, offset)[0]
+    struct.pack_into(fmt, data, offset, name, 8, 3, address, 0, size, 0, 0, 1, 0)
+    return data
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checker", type=Path)
     parser.add_argument("--results", type=Path, required=True)
+    parser.add_argument("--gcc-tests", action="store_true")
     args = parser.parse_args()
     checker = args.checker.resolve(strict=True)
     args.results.mkdir(parents=True, exist_ok=True)
@@ -67,6 +140,8 @@ def main():
     print(f"strict-checker-controls={evidence}", flush=True)
     with tempfile.TemporaryDirectory(dir=evidence) as work:
         path = Path(work) / "fixture.elf"
+        if args.gcc_tests:
+            gcc_controls(Path(work), checker)
 
         def check(name, data, diagnostic=None):
             path.write_bytes(data)
@@ -89,6 +164,10 @@ def main():
                 prefix = ("elf64" if wide else "elf32") + ("le/" if order == "<" else "be/")
                 ordinary = extended["fixture"](wide, order)
                 check(prefix + "ordinary", ordinary)
+                for size, diagnostic in ((1, None), (2, "allocated section address overflow")):
+                    data = frames["with_sections"](wide, order, {".bss": b""})
+                    check(prefix + f"last-allocated-byte-{size}", terminal_allocation(wide, order, data, size),
+                        diagnostic)
                 for count in (65535, 65536):
                     check(prefix + f"extended-{count}", extended["extended"](ordinary, count))
                 valid = extended["extended"](ordinary, 65535)
@@ -125,6 +204,18 @@ def main():
                     if base:
                         check(prefix + f"before-{base}", bounds(wide, order, base, base - 4), "outside a valid")
                 width = 8 if wide else 4
+                for locations in (False, True):
+                    name = "loclists" if locations else "rnglists"
+                    for indexed in (False, True):
+                        faults = [(None, None), ("end", "terminator"), ("next", "terminator"),
+                            ("version", "version"), ("width", "address size"), ("empty", "end of|EOF"),
+                            ("long", "end of|EOF")]
+                        if indexed:
+                            faults += [("index", "index"), ("table", "outside contribution entries")]
+                        for fault, diagnostic in faults:
+                            sections = list_sections(order, width, locations, fault, indexed)
+                            check(prefix + f"{name}-indexed{int(indexed)}-{fault or 'valid'}",
+                                frames["with_sections"](wide, order, sections), diagnostic)
                 for version in (4, 5):
                     for fault, error in ((None, None), ("missing", "unknown type signature"),
                             ("wrong-tag", "refers to DW_TAG_type_unit"),

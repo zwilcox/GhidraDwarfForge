@@ -259,7 +259,7 @@ public final class GhidraVtableBindings {
                     throw invalid("complete-object offset-to-top disagrees with saved subobject geometry");
                 }
             }
-            long originalAddress = AddressNormalizer.toElfAddress(address.getOffset(),
+            long originalAddress = GhidraImageBase.toElfAddress(address,
                 AddressNormalizer.rebaseDelta(program.getImageBase().getOffset(), GhidraImageBase.originalImageBase(program)));
             var digest = sha256();
             try (var out = new DataOutputStream(new java.security.DigestOutputStream(OutputStream.nullOutputStream(), digest))) {

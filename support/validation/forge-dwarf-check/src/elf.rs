@@ -1,11 +1,11 @@
 use object::{
-    File, Object, ObjectSection, SectionFlags, elf,
+    File, Object, ObjectSection, ReadRef, SectionFlags, elf,
     read::elf::{FileHeader, SectionHeader},
 };
 
 use crate::Result;
 
-fn check_header<H: FileHeader>(header: &H, bytes: &[u8]) -> Result<()> {
+fn check_header<'a, H: FileHeader, R: ReadRef<'a>>(header: &H, bytes: R) -> Result<()> {
     let endian = header.endian()?;
     let ehsize = u64::from(header.e_ehsize(endian));
     let phoff: u64 = header.e_phoff(endian).into();
@@ -44,8 +44,8 @@ fn check_header<H: FileHeader>(header: &H, bytes: &[u8]) -> Result<()> {
 }
 
 pub struct ExecutableRanges {
-    code: Vec<(u64, u64)>,
-    allocated: Vec<(u64, u64)>,
+    code: Vec<(u64, u128)>,
+    allocated: Vec<(u64, u128)>,
 }
 
 impl ExecutableRanges {
@@ -55,7 +55,10 @@ impl ExecutableRanges {
             .first()
             .zip(self.code.last())
             .is_some_and(|(first, last)| {
-                first.0 <= begin && begin < last.1 && begin <= end && end <= last.1
+                first.0 <= begin
+                    && u128::from(begin) < last.1
+                    && begin <= end
+                    && u128::from(end) <= last.1
             })
     }
 
@@ -68,17 +71,30 @@ impl ExecutableRanges {
     }
 }
 
-fn contains(ranges: &[(u64, u64)], begin: u64, end: u64) -> bool {
+fn contains(ranges: &[(u64, u128)], begin: u64, end: u64) -> bool {
     let i = ranges.partition_point(|&(start, _)| start <= begin);
-    i != 0 && begin <= end && begin < ranges[i - 1].1 && end <= ranges[i - 1].1
+    i != 0
+        && begin <= end
+        && u128::from(begin) < ranges[i - 1].1
+        && u128::from(end) <= ranges[i - 1].1
 }
 
-pub fn executable_ranges(file: &File<'_>, bytes: &[u8]) -> Result<ExecutableRanges> {
-    match file {
-        File::Elf32(f) => check_header(f.elf_header(), bytes)?,
-        File::Elf64(f) => check_header(f.elf_header(), bytes)?,
+pub fn executable_ranges<'a, R: ReadRef<'a>>(
+    file: &File<'a, R>,
+    bytes: R,
+    size_on_disk: u64,
+) -> Result<ExecutableRanges> {
+    let address_limit: u128 = match file {
+        File::Elf32(f) => {
+            check_header(f.elf_header(), bytes)?;
+            1 << 32
+        }
+        File::Elf64(f) => {
+            check_header(f.elf_header(), bytes)?;
+            1 << 64
+        }
         _ => return Err("expected an ELF file".into()),
-    }
+    };
     let mut ranges = Vec::new();
     let mut allocated = Vec::new();
     let mut debug_sections = std::collections::HashSet::new();
@@ -87,7 +103,7 @@ pub fn executable_ranges(file: &File<'_>, bytes: &[u8]) -> Result<ExecutableRang
             if size != 0
                 && offset
                     .checked_add(size)
-                    .is_none_or(|end| end > bytes.len() as u64)
+                    .is_none_or(|end| end > size_on_disk)
             {
                 return Err("ELF section outside file".into());
             }
@@ -106,9 +122,10 @@ pub fn executable_ranges(file: &File<'_>, bytes: &[u8]) -> Result<ExecutableRang
         };
         if sh_flags & elf::SHF_ALLOC == elf::SHF_ALLOC && section.size() != 0 {
             let begin = section.address();
-            let end = begin
-                .checked_add(section.size())
-                .ok_or("allocated section address overflow")?;
+            let end = u128::from(begin) + u128::from(section.size());
+            if end > address_limit {
+                return Err("allocated section address overflow".into());
+            }
             allocated.push((begin, end));
             if sh_flags & elf::SHF_EXECINSTR == elf::SHF_EXECINSTR {
                 ranges.push((begin, end));
@@ -121,11 +138,11 @@ pub fn executable_ranges(file: &File<'_>, bytes: &[u8]) -> Result<ExecutableRang
     })
 }
 
-fn merge(mut ranges: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
+fn merge(mut ranges: Vec<(u64, u128)>) -> Vec<(u64, u128)> {
     ranges.sort_unstable();
-    let mut merged: Vec<(u64, u64)> = Vec::new();
+    let mut merged: Vec<(u64, u128)> = Vec::new();
     for (begin, end) in ranges {
-        if let Some(previous) = merged.last_mut().filter(|r| begin <= r.1) {
+        if let Some(previous) = merged.last_mut().filter(|r| u128::from(begin) <= r.1) {
             previous.1 = previous.1.max(end);
         } else {
             merged.push((begin, end));

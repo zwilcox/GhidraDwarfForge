@@ -138,7 +138,14 @@ public final class DwarfCompilationUnitSmoke {
         expected.putInt(19).putShort((short) 5).put((byte) 1).put((byte) profile.width).putInt(0);
         expected.put((byte) 1).putInt(21).putInt(7).put((byte) 2).put((byte) 0);
         if (!Arrays.equals(expected.array(), info)) throw new AssertionError("DWARF32 reference or section offset encoding");
-        rejected(() -> new DwarfOutput(profile.width, profile.order).offset(0x1_0000_0007L));
+        var out = new DwarfOutput(profile.width, profile.order);
+        out.fixed(0x7e, 1);
+        rejected(() -> out.offset(0x1_0000_0007L));
+        rejected(() -> out.fixed(0, 3));
+        rejected(() -> DwarfOutput.writeUleb(out, -1));
+        if (!Arrays.equals(out.toByteArray(), new byte[] {0x7e})) {
+            throw new AssertionError("rejected DWARF operand left partial bytes in the stream");
+        }
     }
 
     private static Map<String, byte[]> check(Profile profile) {

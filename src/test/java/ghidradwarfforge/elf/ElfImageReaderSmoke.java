@@ -63,6 +63,10 @@ public final class ElfImageReaderSmoke {
         require(image.sections().get(1).name().equals(".payload"), "wrong section name");
         require(Arrays.equals(image.sectionData(image.sections().get(1)), PAYLOAD), "wrong data");
         require(image.sectionData(image.sections().get(0)).length == 0, "NULL section has data");
+        expectFailure(() -> ElfImage.read(input).readSourceRange(-1, 1, "slice"), "invalid slice range");
+        expectFailure(() -> ElfImage.read(input).readSourceRange(0, -1, "slice"), "invalid slice range");
+        require(image.readSourceRange(image.fileSize(), 0, "slice").length == 0,
+            "empty slice at EOF must be readable");
         byte[] header = image.headerBytes();
         header[0] = 0;
         require(image.headerBytes()[0] == 0x7f, "header is mutable through accessor");
@@ -146,6 +150,8 @@ public final class ElfImageReaderSmoke {
             (elf64 ? 64 : 52) - 1, "section table metadata");
         expectBadHeader(input, fixture, valid, elf64 ? 32 : 28, elf64 ? 8 : 4,
             (elf64 ? 64 : 52) - 1, "program table metadata");
+        expectBadHeader(input, fixture, valid, elf64 ? 62 : 50, 2, 0xffff,
+            "section-name table index");
         // A zero count does not make a dangling section-name index legitimate.
         Files.write(input, valid);
         fixture.address(elf64 ? 40 : 32, 0);

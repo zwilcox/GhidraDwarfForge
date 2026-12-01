@@ -162,7 +162,7 @@ public final class GhidraSyntheticSource {
                 monitor.checkCancelled();
                 Function function = functions.next();
                 if (!function.getEntryPoint().getAddressSpace().equals(program.getAddressFactory().getDefaultAddressSpace())) continue;
-                long address = AddressNormalizer.toElfAddress(function.getEntryPoint().getOffset(), rebaseDelta);
+                long address = GhidraImageBase.toElfAddress(function.getEntryPoint(), rebaseDelta);
                 FunctionSymbol symbol = selected.remove(address);
                 if (symbol == null) {
                     continue;
@@ -285,7 +285,7 @@ public final class GhidraSyntheticSource {
                 if (evidence == null || !evidence.isMemoryAddress()) {
                     continue;
                 }
-                long address = AddressNormalizer.toElfAddress(evidence.getOffset(), rebaseDelta);
+                long address = GhidraImageBase.toElfAddress(evidence, rebaseDelta);
                 if (function.contains(address)) {
                     lines.computeIfAbsent(line, ignored -> new ArrayList<>()).add(address);
                 }

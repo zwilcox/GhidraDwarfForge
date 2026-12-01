@@ -1,13 +1,17 @@
 """Prepare the real Java report reader and shared launcher transcripts for both wrapper suites."""
 import json
+import os
 from pathlib import Path
 import shutil
+import subprocess
+import tempfile
 import sys
 
 
 def prepare(ghidra, jar, fake):
     files = {'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar': jar}
-    for path in ('Ghidra/Framework/Pty/lib/jna-5.14.0.jar', 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar'):
+    for path in ('support/LaunchSupport.jar', 'support/launch.properties', 'Ghidra/application.properties',
+                 'Ghidra/Framework/Pty/lib/jna-5.14.0.jar', 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar'):
         files[path] = ghidra / path
     for relative, source in files.items():
         destination = fake / relative
@@ -49,5 +53,52 @@ def prepare(ghidra, jar, fake):
         (reports / (name + '.log')).write_text(contents, encoding='utf-8')
 
 
+def split_java(fake):
+    legacy = os.environ.get("JAVA_HOME_21_X64", "/usr/lib/jvm/java-21-openjdk-amd64")
+    java = "java.exe" if os.name == "nt" else "java"
+    legacy = Path(legacy) / "bin" / java
+    if not legacy.is_file():
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            raise RuntimeError("mixed-JDK wrapper check requires JDK 21")
+        print("mixed-JDK wrapper check skipped: JDK 21 unavailable")
+        return
+    modern = Path(os.environ["JAVA_HOME"])
+    launcher = Path(__file__).resolve().parents[3] / "support" / "ghidra-dwarf-forge-headless"
+    props = fake / "support/launch.properties"
+    original = props.read_bytes()
+    with tempfile.TemporaryDirectory(dir=fake.parent) as directory:
+        work = Path(directory)
+        env = os.environ.copy()
+        env.pop("JAVA_HOME", None)
+        env.update(PATH=str(legacy.parent) + os.pathsep + env["PATH"],
+            JAVA_TOOL_OPTIONS=f'"-Duser.home={work.as_posix()}"',
+            XDG_CONFIG_HOME=str(work), APPDATA=str(work), LOCALAPPDATA=str(work),
+            FAKE_ARGUMENT_LOG=str(work / "args"), FAKE_REPORT_STATUS="PARTIAL", FAKE_HEADLESS_EXIT="0")
+        version = subprocess.run([legacy, "-version"], capture_output=True, text=True, check=True)
+        assert 'version "21.' in version.stderr, version.stderr
+        source = work / "fixture.elf"
+        source.write_bytes(b"fixture")
+        command = ([str(launcher), f"--ghidra-dir={fake}", f"--import={source}"] if os.name != "nt" else
+            ["pwsh", "-NoProfile", "-File", str(launcher) + ".ps1", "-GhidraDirectory", fake, "-Import", source])
+        try:
+            for selection in ("saved", "override"):
+                if selection == "saved":
+                    subprocess.run([modern / "bin" / java, "-cp", fake / "support/LaunchSupport.jar",
+                        "LaunchSupport", fake, "-jdk_home", "-save"], env=env, check=True, capture_output=True)
+                    saved = list(work.rglob("java_home.save"))
+                    assert len(saved) == 1 and Path(saved[0].read_text().strip()).samefile(modern), saved
+                else:
+                    saved[0].unlink()
+                    props.write_text("JAVA_HOME_OVERRIDE=" + modern.as_posix() + "\n", encoding="utf-8")
+                result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
+                assert result.returncode == 0, (selection, result.stdout[-300:], result.stderr)
+        finally:
+            props.write_bytes(original)
+    print("mixed-JDK wrapper check passed using saved and overridden Ghidra settings")
+
+
 if __name__ == '__main__':
-    prepare(*(Path(argument) for argument in sys.argv[1:]))
+    if sys.argv[1] == "--split-java":
+        split_java(Path(sys.argv[2]))
+    else:
+        prepare(*(Path(argument) for argument in sys.argv[1:]))

@@ -415,4 +415,5 @@ for name in "$source_part" "$source_manifest"; do
     done
 done
 
+python3 "$repository_dir/src/test/integration/headless-wrapper-fixture.py" --split-java "$fake_ghidra"
 echo headless-wrapper=PASS

@@ -78,7 +78,7 @@ public final class CoverageReportTool {
                 return result.comparable() ? 0 : 2;
             }
             if (report.coverage() == null) {
-                out.println("Coverage: UNAVAILABLE (schema one). No zero coverage is inferred.");
+                out.printf("Coverage: UNAVAILABLE (schema %d).%n", report.claims().schemaVersion());
                 check(cancelled, out);
                 return 0;
             }

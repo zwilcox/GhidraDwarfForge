@@ -170,7 +170,7 @@ public final class Dwarf5RangeLists {
             boolean endsAfterLastAddress = addressBytes == 4 && range.endExclusive() == (1L << 32);
             output.write(endsAfterLastAddress ? DW_RLE_START_LENGTH : DW_RLE_START_END);
             writeUnsigned(output, range.address(), addressBytes, order);
-            if (endsAfterLastAddress) Dwarf5LineTable.writeUleb(output, range.size());
+            if (endsAfterLastAddress) DwarfOutput.writeUleb(output, range.size());
             else writeUnsigned(output, range.endExclusive(), addressBytes, order);
         }
         output.write(DW_RLE_END_OF_LIST);
@@ -181,10 +181,6 @@ public final class Dwarf5RangeLists {
         if (width < Long.BYTES && value >>> (width * 8) != 0) {
             throw new IllegalArgumentException("range value exceeds serialized width");
         }
-        for (int index = 0; index < width; index++) {
-            int shift = order == ByteOrder.LITTLE_ENDIAN ? index * 8 :
-                (width - index - 1) * 8;
-            output.write((int) (value >>> shift) & 0xff);
-        }
+        DwarfOutput.writeFixed(output, value, width, order);
     }
 }

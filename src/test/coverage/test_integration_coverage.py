@@ -68,7 +68,8 @@ class IntegrationCoverageTest(unittest.TestCase):
         installed.write_bytes(self.jar.read_bytes())
         support = ghidra / 'support'
         support.mkdir(exist_ok=True)
-        (support / 'analyzeHeadless').touch()
+        for name in ('analyzeHeadless', 'LaunchSupport.jar', 'launch.properties'):
+            (support / name).touch()
         launcher = support / 'launch.sh'
         # This executable validates process plumbing only, never Java coverage.
         launcher.write_text('#!' + sys.executable + '\n'
@@ -91,7 +92,8 @@ class IntegrationCoverageTest(unittest.TestCase):
             'GhidraDwarfForgeReadOnly.java', 'λ "quoted"', '', '$(never-execute)', 'line\nbreak']
         with collection.launcher_headless(ghidra, 'expected-failure') as selected:
             adapter = Path(selected) / 'support/analyzeHeadless'
-            self.assertTrue((Path(selected) / dependency).samefile(ghidra / dependency))
+            for required in (dependency, Path('support/LaunchSupport.jar'), Path('support/launch.properties')):
+                self.assertTrue((Path(selected) / required).samefile(ghidra / required))
             installed = Path(selected) / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar'
             self.assertTrue(installed.samefile(collection.jar))
             process = subprocess.Popen([adapter, *arguments], stdout=subprocess.PIPE, text=True,

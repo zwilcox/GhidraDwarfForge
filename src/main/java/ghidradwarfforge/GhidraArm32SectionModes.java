@@ -50,7 +50,7 @@ public final class GhidraArm32SectionModes {
         for (var symbol : functions) {
             monitor.checkCancelled();
             try {
-                var entry = address(program, Math.addExact(symbol.address(), delta));
+                var entry = address(program, AddressNormalizer.toGhidraAddress(symbol.address(), delta, Integer.SIZE));
                 var function = program.getFunctionManager().getFunctionAt(entry);
                 if (function == null || function.isExternal()) continue;
                 int modes = 0;
@@ -70,7 +70,7 @@ public final class GhidraArm32SectionModes {
                 // independently prove its entire mapping extent before emission.
                 for (var allocation : allocations) {
                     monitor.checkCancelled();
-                    var start = address(program, Math.addExact(allocation.address(), delta));
+                    var start = address(program, AddressNormalizer.toGhidraAddress(allocation.address(), delta, Integer.SIZE));
                     var end = start.addNoWrap(allocation.size() - 1);
                     if (function.getBody().intersects(start, end)) selected.add(allocation.index());
                 }
@@ -102,7 +102,7 @@ public final class GhidraArm32SectionModes {
     private static Arm32SectionModes.Evidence prove(Program program, Arm32SectionModes.Allocation allocation,
             long delta, Register register, TaskMonitor monitor, long[] units)
             throws CancelledException, AddressOverflowException, MemoryAccessException {
-        var start = address(program, Math.addExact(allocation.address(), delta));
+        var start = address(program, AddressNormalizer.toGhidraAddress(allocation.address(), delta, Integer.SIZE));
         var end = start.addNoWrap(allocation.size() - 1);
         require(program.getMemory().getLoadedAndInitializedAddressSet().contains(start, end),
             "allocation has unmapped or uninitialized bytes");

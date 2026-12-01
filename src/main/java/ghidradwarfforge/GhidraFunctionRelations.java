@@ -26,8 +26,7 @@ public final class GhidraFunctionRelations {
             monitor.checkCancelled();
             Function function;
             try {
-                var address = program.getAddressFactory().getDefaultAddressSpace().getAddress(
-                    AddressNormalizer.toGhidraAddress(signature.address(), rebaseDelta));
+                var address = GhidraImageBase.toGhidraAddress(program.getAddressFactory().getDefaultAddressSpace(), signature.address(), rebaseDelta);
                 function = program.getFunctionManager().getFunctionAt(address);
             }
             catch (ArithmeticException | IllegalArgumentException invalid) { continue; }

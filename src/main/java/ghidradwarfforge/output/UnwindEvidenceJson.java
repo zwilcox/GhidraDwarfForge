@@ -9,6 +9,7 @@ import java.util.function.BooleanSupplier;
 import com.google.gson.stream.JsonWriter;
 import ghidra.program.model.address.Address;
 import ghidradwarfforge.AddressNormalizer;
+import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.unwind.CallFramePlan.*;
 import ghidradwarfforge.unwind.GhidraUnwindFrames.Observation;
@@ -40,6 +41,7 @@ public final class UnwindEvidenceJson {
             json.name("provenance").value("instruction-and-ABI recovery; not original compiler facts");
             json.name("validationStatus").value("NOT_RUN");
             var separation = recovered.separation();
+            int addressBits = image.is64Bit() ? 64 : 32;
             json.name("memoryPolicy").value(separation.conditional() ?
                 "explicitly conditioned absolute-range separation; other unresolved stores invalidate saved-memory evidence" :
                 "unresolved stores invalidate saved-memory evidence");
@@ -52,15 +54,15 @@ public final class UnwindEvidenceJson {
                 json.name("ranges").beginArray();
                 for (var region : separation.regions()) {
                     check(cancelled);
-                    json.beginObject().name("first").value(hex(AddressNormalizer.toElfAddress(region.first(), rebaseDelta)));
-                    json.name("last").value(hex(AddressNormalizer.toElfAddress(region.last(), rebaseDelta))).endObject();
+                    json.beginObject().name("first").value(hex(AddressNormalizer.toElfAddress(region.first(), rebaseDelta, addressBits)));
+                    json.name("last").value(hex(AddressNormalizer.toElfAddress(region.last(), rebaseDelta, addressBits))).endObject();
                 }
                 json.endArray();
                 json.name("fixedPointers").beginArray();
                 for (var pointer : separation.fixedPointers()) {
                     check(cancelled);
-                    json.beginObject().name("address").value(hex(AddressNormalizer.toElfAddress(pointer.address(), rebaseDelta)));
-                    json.name("value").value(hex(AddressNormalizer.toElfAddress(pointer.value(), rebaseDelta))).endObject();
+                    json.beginObject().name("address").value(hex(AddressNormalizer.toElfAddress(pointer.address(), rebaseDelta, addressBits)));
+                    json.name("value").value(hex(AddressNormalizer.toElfAddress(pointer.value(), rebaseDelta, addressBits))).endObject();
                 }
                 json.endArray().endObject();
             }
@@ -142,21 +144,14 @@ public final class UnwindEvidenceJson {
             long delta, BooleanSupplier cancelled) {
         var separation = recovered.separation();
         if (separation.conditional()) {
-            require(separation.addressBytes() == (image.is64Bit() ? 8 : 4), "separation condition target width differs");
+            int addressBits = image.is64Bit() ? 64 : 32;
+            require(separation.addressBytes() * Byte.SIZE == addressBits, "separation condition target width differs");
             for (var region : separation.regions()) {
                 check(cancelled);
-                long first = AddressNormalizer.toElfAddress(region.first(), delta);
-                long last = AddressNormalizer.toElfAddress(region.last(), delta);
-                require(Long.compareUnsigned(first, last) <= 0 &&
-                    (image.is64Bit() || Long.compareUnsigned(last, 0xffff_ffffL) <= 0),
-                    "separation region wraps or exceeds original address width");
+                long first = AddressNormalizer.toElfAddress(region.first(), delta, addressBits);
+                long last = AddressNormalizer.toElfAddress(region.last(), delta, addressBits);
+                require(Long.compareUnsigned(first, last) <= 0, "separation region wraps in the original address space");
             }
-        }
-        for (var pointer : separation.fixedPointers()) {
-            check(cancelled);
-            long value = AddressNormalizer.toElfAddress(pointer.value(), delta);
-            require(image.is64Bit() || Long.compareUnsigned(value, 0xffff_ffffL) <= 0,
-                "fixed pointer value exceeds original address width");
         }
         require(recovered.verifiedFunctions().size() <= 65536 && recovered.refusals().size() <= 65536 &&
             recovered.observations().size() <= 1_000_000, "recovery report population exceeds bounds");
@@ -174,7 +169,7 @@ public final class UnwindEvidenceJson {
             check(cancelled);
             var observation = item.getValue();
             var bytes = recovered.originalBytes().get(item.getKey());
-            long normalized = AddressNormalizer.toElfAddress(item.getKey().getOffset(), delta);
+            long normalized = GhidraImageBase.toElfAddress(item.getKey(), delta);
             require(item.getKey().equals(observation.instruction()) &&
                 recovered.verifiedFunctions().contains(observation.function()), "observation owner/address mismatch");
             require(observation.length() > 0 && observation.length() <= 4096 &&

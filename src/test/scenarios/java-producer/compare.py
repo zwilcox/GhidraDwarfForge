@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -77,6 +79,31 @@ def build(case, directory):
     return target, symbols(reference, prefix)
 
 
+def check_location_list_rejections(sidecar, checker):
+    original = sidecar.read_bytes()
+    sections = runpy.run_path(str(TEST / "integration/elf-build-id.py"))["sections"]
+    order, wide, inventory = sections(original)
+    info = inventory[".debug_loclists"]
+    offset, size = info["offset"], info["size"]
+    assert struct.unpack_from(order + "I", original, offset)[0] + 4 == size
+    assert original[offset + size - 1] == 0
+    with tempfile.TemporaryDirectory(dir=sidecar.parent) as temp:
+        copy = Path(temp) / "copy.dbg"
+        for case, diagnostic in (("version", "version 5"), ("end", "explicit terminator")):
+            data = bytearray(original)
+            if case == "version":
+                struct.pack_into(order + "H", data, offset + 4, 4)
+            else:
+                struct.pack_into(order + "I", data, offset, size - 5)
+                field = info["header"] + (32 if wide else 20)
+                struct.pack_into(order + ("Q" if wide else "I"), data, field, size - 1)
+            copy.write_bytes(data)
+            result = subprocess.run([checker, "--verify", copy], capture_output=True, text=True, timeout=30)
+            if result.returncode != 1 or diagnostic not in result.stderr or result.stdout:
+                raise AssertionError((case, result))
+    assert sidecar.read_bytes() == original
+
+
 def compare(case, directory, java, mode):
     directory.mkdir(parents=True)
     target, names = build(case, directory)
@@ -113,6 +140,9 @@ def compare(case, directory, java, mode):
             raise ValueError(checked)
         run(["python3", TEST / "integration/check-dwarfdump.py", sidecar, dest / "strict.log",
              "--original", target], log=dest / "strict-result.log")
+        if case == "x86_64" and backend == "packaged" and mode == "rich":
+            checker = os.environ.get("FORGE_DWARF_CHECK", os.environ.get("DWARFDUMP", "forge-dwarf-check"))
+            check_location_list_rejections(sidecar, checker)
         run(["bash", HERE / "debug.sh", case, target, sidecar, mode, *addresses,
              names.get("boot_case", ("0",))[0], names.get("eval_returned", ("0",))[0]], log=dest / "gdb.log")
         if mode == "rich":

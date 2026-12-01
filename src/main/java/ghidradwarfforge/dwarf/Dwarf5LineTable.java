@@ -1,5 +1,9 @@
 package ghidradwarfforge.dwarf;
 
+import static ghidradwarfforge.dwarf.DwarfOutput.writeFixed;
+import static ghidradwarfforge.dwarf.DwarfOutput.writeSleb;
+import static ghidradwarfforge.dwarf.DwarfOutput.writeUleb;
+
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -222,15 +226,15 @@ public final class Dwarf5LineTable {
         }
 
         ByteArrayOutputStream body = new ByteArrayOutputStream();
-        writeUnsigned(body, 5, 2, byteOrder);
+        writeFixed(body, 5, 2, byteOrder);
         body.write(addressBytes);
         body.write(0); // segment selector size
-        writeUnsigned(body, header.size(), 4, byteOrder);
+        writeFixed(body, header.size(), 4, byteOrder);
         body.writeBytes(header.toByteArray());
         body.writeBytes(program.toByteArray());
 
         ByteArrayOutputStream result = new ByteArrayOutputStream();
-        writeUnsigned(result, body.size(), 4, byteOrder);
+        writeFixed(result, body.size(), 4, byteOrder);
         result.writeBytes(body.toByteArray());
         return new Result(result.toByteArray(), sequences, files);
     }
@@ -270,7 +274,7 @@ public final class Dwarf5LineTable {
 
     private static byte[] address(long value, int width, ByteOrder order) {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        writeUnsigned(output, value, width, order);
+        writeFixed(output, value, width, order);
         return output.toByteArray();
     }
 
@@ -280,35 +284,5 @@ public final class Dwarf5LineTable {
         writeUleb(output, 1L + operands.length);
         output.write(opcode);
         output.writeBytes(operands);
-    }
-
-    private static void writeUnsigned(ByteArrayOutputStream output, long value, int width,
-            ByteOrder order) {
-        for (int index = 0; index < width; index++) {
-            int shift = order == ByteOrder.LITTLE_ENDIAN ? index * 8 : (width - index - 1) * 8;
-            output.write((int) (value >>> shift) & 0xff);
-        }
-    }
-
-    static void writeUleb(ByteArrayOutputStream output, long value) {
-        if (value < 0) {
-            throw new IllegalArgumentException("negative ULEB128 value");
-        }
-        do {
-            int next = (int) (value & 0x7f);
-            value >>>= 7;
-            output.write(value == 0 ? next : next | 0x80);
-        } while (value != 0);
-    }
-
-    private static void writeSleb(ByteArrayOutputStream output, long value) {
-        boolean more;
-        do {
-            int next = (int) (value & 0x7f);
-            value >>= 7;
-            more = !((value == 0 && (next & 0x40) == 0) ||
-                (value == -1 && (next & 0x40) != 0));
-            output.write(more ? next | 0x80 : next);
-        } while (more);
     }
 }

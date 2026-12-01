@@ -1466,7 +1466,7 @@ STATIC_RECOVERY_MUTANTS = [
      'if (!memoryBlock.contains(memoryAddress.addNoWrap(type.getLength() - 1L))) continue;',
      'if (!memoryBlock.contains(memoryAddress.addNoWrap(0))) continue;'),
     ("memory-local-loses-address-normalization", "ghidradwarfforge/GhidraTypeGraph.java", STATIC_RECOVERY_TEST,
-     'long memoryOffset = AddressNormalizer.toElfAddress(memoryAddress.getOffset(), rebaseDelta);',
+     'long memoryOffset = GhidraImageBase.toElfAddress(memoryAddress, rebaseDelta);',
      'long memoryOffset = memoryAddress.getOffset();'),
     ("memory-local-loses-inferred-provenance", "ghidradwarfforge/GhidraTypeGraph.java", STATIC_RECOVERY_TEST,
      '(inferred ? "DECOMPILER_INFERRED_TYPE; " : "")', '""'),
@@ -1781,8 +1781,9 @@ UNWIND_REPORT_MUTANTS = [
      "bytes.address() == normalized && bytes.fileOffset() >= 0", "bytes.fileOffset() >= 0"),
     ("unwind-report-shifts-file-offset", UNWIND_REPORT, UNWIND_REPORT_TEST,
      "hex(bytes.fileOffset())", "hex(bytes.fileOffset() + 1)"),
-    ("unwind-report-accepts-pointer-overflow", UNWIND_REPORT, UNWIND_REPORT_TEST,
-     "require(image.is64Bit() || Long.compareUnsigned(value, 0xffff_ffffL) <= 0,", "require(true,"),
+    ("unwind-report-widens-elf32-pointer", UNWIND_REPORT, UNWIND_REPORT_TEST,
+     "AddressNormalizer.toElfAddress(pointer.value(), rebaseDelta, addressBits)",
+     "AddressNormalizer.toElfAddress(pointer.value(), rebaseDelta)"),
 ]
 
 RECOVERY_CONTRACT_MUTANTS = [

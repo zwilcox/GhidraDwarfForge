@@ -20,7 +20,7 @@ import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.FlowType;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.AddressNormalizer;
+import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.GhidraTargetAgreement;
 import ghidradwarfforge.elf.ElfCodeBytes;
 import ghidradwarfforge.elf.ElfImage;
@@ -202,7 +202,7 @@ public final class GhidraCallSiteEvidence {
             byte[] live = new byte[parsed.length];
             require(parsed.length == instruction.getLength() && program.getMemory().getBytes(address, live) == live.length &&
                 Arrays.equals(parsed, live), "instruction bytes changed after decoding");
-            long normalized = AddressNormalizer.toElfAddress(address.getOffset(), delta);
+            long normalized = GhidraImageBase.toElfAddress(address, delta);
             effects.requireUnchanged(normalized, parsed.length, cancelled);
             match = original.requireMatches(normalized, parsed, cancelled);
         }

@@ -373,6 +373,19 @@ try {
         }
     }
 
+    $projectBase = $env:FORGE_GHIDRA_PROJECT_TMPDIR
+    if ([string]::IsNullOrEmpty($projectBase)) {
+        $projectBase = [IO.Path]::GetTempPath()
+        if ((Get-AbsoluteFilesystemPath $projectBase) -match '(?:^|[\\/])\.') {
+            $projectBase = if ($IsWindows) {
+                Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Temp'
+            } else { '/tmp' }
+        }
+    }
+    $projectBase = (Resolve-Path -LiteralPath $projectBase).ProviderPath
+    if ($projectBase -match '(?:^|[\\/])\.') {
+        throw "Ghidra project temporary directory contains a hidden component: $projectBase"
+    }
     if ($importMode) {
         if (-not (Test-Path -LiteralPath $Import -PathType Leaf)) {
             Exit-Usage "import ELF does not exist: $Import"
@@ -380,7 +393,7 @@ try {
         if ([string]::IsNullOrWhiteSpace($OriginalElf)) {
             $exportOptions += @('--input', $Import)
         }
-        $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) (
+        $temporaryRoot = Join-Path $projectBase (
             "ghidra-dwarf-forge-headless-wrapper-$([guid]::NewGuid())")
         New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
         $headlessArguments = @(
@@ -394,7 +407,7 @@ try {
         if (-not (Test-Path -LiteralPath $ProjectDirectory -PathType Container)) {
             Exit-Usage "project directory does not exist: $ProjectDirectory"
         }
-        $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) (
+        $temporaryRoot = Join-Path $projectBase (
             "ghidra-dwarf-forge-headless-wrapper-$([guid]::NewGuid())")
         New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
         $savedProgram = $Program

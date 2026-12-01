@@ -171,6 +171,7 @@ public final class GhidraTypeGraph {
             Map<Long, GhidraStaticRecovery.Result> recoveredStatics,
             GhidraParameterAllocation allocation,
             Consumer<GhidraCallParameters.Entry> parameterEntries, GhidraMmioProfile mmio) throws CancelledException {
+        int addressBits = program.getAddressFactory().getDefaultAddressSpace().getSize();
         Extractor extractor = new Extractor(program, diagnostic);
         var classScopes = new GhidraClassScopes(program, monitor, diagnostic);
         List<DataType> favoriteTypes = new ArrayList<>(
@@ -197,8 +198,8 @@ public final class GhidraTypeGraph {
             if (!function.getEntryPoint().getAddressSpace().equals(program.getAddressFactory().getDefaultAddressSpace())) continue;
             long address;
             try {
-                address = AddressNormalizer.toElfAddress(
-                    function.getEntryPoint().getOffset(), rebaseDelta);
+                address = GhidraImageBase.toElfAddress(
+                    function.getEntryPoint(), rebaseDelta);
             }
             catch (ArithmeticException overflow) {
                 continue;
@@ -263,9 +264,9 @@ public final class GhidraTypeGraph {
                         stackDepths = GhidraVariableStorage.stackDepthProfile(program, function, monitor);
                     }
                     List<LocationRange> ranges = prefix.isEmpty()
-                        ? locationRanges(symbol, storage, stackDepths, registerMap, rebaseDelta,
+                        ? locationRanges(symbol, storage, stackDepths, registerMap, rebaseDelta, addressBits,
                             parameter.getSource())
-                        : parameterPrefixRanges(prefix, rebaseDelta, parameter.getSource());
+                        : parameterPrefixRanges(prefix, rebaseDelta, addressBits, parameter.getSource());
                     variableLocations.add(new VariableLocation(symbol.name(), address,
                         parameterName, VariableKind.PARAMETER, logicalLength, ranges));
                     if (storage instanceof UnavailableStorage unavailable) {
@@ -383,10 +384,10 @@ public final class GhidraTypeGraph {
                     stackDepths = GhidraVariableStorage.stackDepthProfile(program, function, monitor);
                 }
                 List<LocationRange> ranges = prefix.isEmpty()
-                    ? locationRanges(symbol, storage, stackDepths, registerMap, rebaseDelta, variable.getSource())
+                    ? locationRanges(symbol, storage, stackDepths, registerMap, rebaseDelta, addressBits, variable.getSource())
                     : prefix.stream().map(interval -> new LocationRange(
-                        AddressNormalizer.toElfAddress(interval.start(), rebaseDelta),
-                        AddressNormalizer.toElfAddress(interval.end(), rebaseDelta), interval.storage(),
+                        AddressNormalizer.toElfAddress(interval.start(), rebaseDelta, addressBits),
+                        AddressNormalizer.toElfExclusiveEnd(interval.end(), rebaseDelta, addressBits), interval.storage(),
                         new Evidence(evidence(variable.getSource(), interval.storage()).confidence(),
                             lifetimeEvidence)))
                         .toList();
@@ -422,8 +423,8 @@ public final class GhidraTypeGraph {
                             var ranges = new ArrayList<ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange>();
                             for (var range : block.body().getAddressRanges()) {
                                 monitor.checkCancelled();
-                                long start = AddressNormalizer.toElfAddress(range.getMinAddress().getOffset(), rebaseDelta);
-                                long end = UnsignedAddress.endExclusive(AddressNormalizer.toElfAddress(range.getMaxAddress().getOffset(), rebaseDelta), 1);
+                                long start = GhidraImageBase.toElfAddress(range.getMinAddress(), rebaseDelta);
+                                long end = UnsignedAddress.endExclusive(GhidraImageBase.toElfAddress(range.getMaxAddress(), rebaseDelta), 1);
                                 ranges.add(new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange(start, UnsignedAddress.distance(start, end)));
                             }
                             blocks.add(new ghidradwarfforge.types.LexicalScopeModel.Block(block.id(), block.parent(), ranges));
@@ -471,7 +472,7 @@ public final class GhidraTypeGraph {
                 if (type == null || type.getLength() <= 0 || type.getLength() != variable.getLength()) continue;
                 try {
                     if (!memoryBlock.contains(memoryAddress.addNoWrap(type.getLength() - 1L))) continue;
-                    long memoryOffset = AddressNormalizer.toElfAddress(memoryAddress.getOffset(), rebaseDelta);
+                    long memoryOffset = GhidraImageBase.toElfAddress(memoryAddress, rebaseDelta);
                     if (!UnsignedAddress.fitsObject(memoryOffset, type.getLength(), program.getDefaultPointerSize())) continue;
                     var binding = savedScopes.isEmpty() ? null : savedScopes.get().locals().stream()
                         .filter(local -> local.variable().equals(variable)).findFirst().orElse(null);
@@ -545,7 +546,14 @@ public final class GhidraTypeGraph {
             if (objectType == null) continue;
             int objectSize = inferredType ? objectType.getLength() : data.getLength();
             if (objectSize <= 0) continue;
-            long address = AddressNormalizer.toElfAddress(symbol.getAddress().getOffset(), rebaseDelta);
+            long address;
+            try {
+                address = GhidraImageBase.toElfAddress(symbol.getAddress(), rebaseDelta);
+            }
+            catch (ArithmeticException invalidAddress) {
+                diagnostic.accept("Skipped unsupported global address extent " + symbol.getName() + ": " + invalidAddress.getMessage());
+                continue;
+            }
             if (!UnsignedAddress.fitsObject(address, objectSize, program.getDefaultPointerSize())) {
                 diagnostic.accept("Skipped unsupported global address extent " + symbol.getName());
                 continue;
@@ -744,7 +752,7 @@ public final class GhidraTypeGraph {
 
     private static List<LocationRange> locationRanges(FunctionSymbol symbol,
             Storage storage, GhidraVariableStorage.StackDepthProfile stackDepths,
-            TargetRegisterMap registerMap, long rebaseDelta, SourceType source) {
+            TargetRegisterMap registerMap, long rebaseDelta, int addressBits, SourceType source) {
         if (!(storage instanceof StackStorage stack)) {
             return symbol.ranges().stream()
                 .map(range -> new LocationRange(range.address(), range.endExclusive(),
@@ -754,8 +762,8 @@ public final class GhidraTypeGraph {
         List<LocationRange> result = new ArrayList<>();
         for (GhidraVariableStorage.StorageInterval interval :
                 GhidraVariableStorage.stackIntervals(stackDepths, stack, registerMap)) {
-            long start = AddressNormalizer.toElfAddress(interval.start(), rebaseDelta);
-            long end = AddressNormalizer.toElfAddress(interval.end(), rebaseDelta);
+            long start = AddressNormalizer.toElfAddress(interval.start(), rebaseDelta, addressBits);
+            long end = AddressNormalizer.toElfExclusiveEnd(interval.end(), rebaseDelta, addressBits);
             if (Long.compareUnsigned(start, end) < 0) {
                 result.add(new LocationRange(start, end, interval.storage(),
                     evidence(source, interval.storage())));
@@ -773,7 +781,7 @@ public final class GhidraTypeGraph {
     }
 
     private static List<LocationRange> parameterPrefixRanges(
-            List<GhidraVariableStorage.StorageInterval> intervals, long rebaseDelta,
+            List<GhidraVariableStorage.StorageInterval> intervals, long rebaseDelta, int addressBits,
             SourceType source) {
         boolean mixed = intervals.stream().anyMatch(interval ->
             interval.storage() instanceof CompositeStorage composite && composite.pieces().stream()
@@ -786,8 +794,8 @@ public final class GhidraTypeGraph {
                         "stack-pointer coordinates; each piece must survive every incoming path" :
                         "instruction path with incoming bits and completed exact-bit register " +
                         "copies, stack stores/reloads or inspected direct-leaf preservation, as applicable") + "; unproven intervals are unavailable");
-            return new LocationRange(AddressNormalizer.toElfAddress(interval.start(), rebaseDelta),
-                AddressNormalizer.toElfAddress(interval.end(), rebaseDelta),
+            return new LocationRange(AddressNormalizer.toElfAddress(interval.start(), rebaseDelta, addressBits),
+                AddressNormalizer.toElfExclusiveEnd(interval.end(), rebaseDelta, addressBits),
                 interval.storage(), evidence);
         }).toList();
     }

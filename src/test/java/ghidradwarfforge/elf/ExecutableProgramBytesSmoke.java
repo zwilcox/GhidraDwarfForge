@@ -260,19 +260,22 @@ public final class ExecutableProgramBytesSmoke {
 
     private static void rereadChanges(Pair pair) throws Exception {
         Snapshot saved = snapshot(pair);
-        for (boolean header : List.of(false, true)) {
+        // Changing the same field in both files keeps their bytes equal to each
+        // other. Each file must still match the metadata used to plan the reads.
+        int program = pair.program(0);
+        int[] fields = pair.wide() ? new int[] {0, 8, 16, 32, 40, 4, 48}
+            : new int[] {0, 4, 8, 16, 20, 24, 28};
+        var offsets = new ArrayList<Integer>();
+        offsets.add(pair.wide() ? 40 : 32);
+        for (int field : fields) offsets.add(program + field);
+        for (int offset : offsets) {
+            boolean header = offset < program;
             Tracking access = new Tracking();
             access.beforeFirstOpen = () -> {
                 for (Path path : List.of(pair.original(), pair.candidate())) {
                     byte[] bytes = Files.readAllBytes(path);
                     FileTime time = Files.getLastModifiedTime(path);
-                    if (header) {
-                        bytes[pair.wide() ? 40 : 32] ^= 1;
-                    }
-                    else {
-                        ExecutableProgramBytesFixtures.putWord(ByteBuffer.wrap(bytes).order(pair.order()),
-                            pair.program(0) + (pair.wide() ? 8 : 4), 0x1200, pair.wide());
-                    }
+                    bytes[offset] ^= 1;
                     Files.write(path, bytes);
                     Files.setLastModifiedTime(path, time);
                     require(Files.size(path) == bytes.length && Files.getLastModifiedTime(path).equals(time),

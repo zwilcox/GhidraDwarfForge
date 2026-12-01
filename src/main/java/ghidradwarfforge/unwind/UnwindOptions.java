@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 import ghidradwarfforge.UnsignedAddress;
+import ghidradwarfforge.AddressNormalizer;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.elf.ElfRelocatedPointers;
 
@@ -62,7 +63,7 @@ public record UnwindOptions(Mode mode, List<UnwindStackSeparation.Region> ranges
         for (var pointer : candidates) {
             if (!fixedRelocatedPointers) throw new IllegalArgumentException("pointer candidates require explicit fixed-pointer mode");
             all.add(new UnwindStackSeparation.Region(pointer.address(), UnsignedAddress.lastByte(pointer.address(), width)));
-            pointers.add(new UnwindStackSeparation.Pointer(pointer.address() + delta, pointer.value() + delta));
+            pointers.add(new UnwindStackSeparation.Pointer(AddressNormalizer.toGhidraAddress(pointer.address(), delta, width * Byte.SIZE), AddressNormalizer.toGhidraAddress(pointer.value(), delta, width * Byte.SIZE)));
         }
         all.sort((left, right) -> Long.compareUnsigned(left.first(), right.first()));
         var merged = new ArrayList<UnwindStackSeparation.Region>();
@@ -81,7 +82,7 @@ public record UnwindOptions(Mode mode, List<UnwindStackSeparation.Region> ranges
             merged.add(range);
         }
         var rebased = new ArrayList<UnwindStackSeparation.Region>();
-        for (var range : merged) rebased.add(new UnwindStackSeparation.Region(range.first() + delta, range.last() + delta));
+        for (var range : merged) rebased.add(new UnwindStackSeparation.Region(AddressNormalizer.toGhidraAddress(range.first(), delta, width * Byte.SIZE), AddressNormalizer.toGhidraAddress(range.last(), delta, width * Byte.SIZE)));
         rebased.sort((left, right) -> Long.compareUnsigned(left.first(), right.first()));
         pointers.sort((left, right) -> Long.compareUnsigned(left.address(), right.address()));
         String basis = "Explicit export condition: these original ELF ranges never overlap live stack storage of the analyzed call groups or their callers";

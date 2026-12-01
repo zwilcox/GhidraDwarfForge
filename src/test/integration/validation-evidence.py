@@ -27,10 +27,11 @@ TOOL_TOTAL = 256 * 1024 * 1024
 PINS = {
     "source/Cargo.lock": "34ecabd53391a41bdd28d8912b0088c610d86343ea41d39a9484df45c83f7a6a",
     "source/Cargo.toml": "89b15ced010d004b1a2413aedb3b164b4a775b3934be48f005c5ed5a4b6e34cc",
-    "source/src/elf.rs": "cc8dfa7d708483f6ffff7184207762ef300cd23cf1656e134da7be9ba7be4340",
-    "source/src/frames.rs": "f11b362fd23cd1b044853887f916d812da8748baaab56ffa01262fba787285c9",
-    "source/src/main.rs": "dda3266584d8cade82327a10b1a60bf930e290e44de1f2c85fb6bcd0dfe12fce",
-    "source/src/units.rs": "41e6d9e874e1b689d183ebb0c99aca41c44ef7e99f62a080f84820a073bbbdad"
+    "source/src/elf.rs": "e18e053535ae622f52a757887b12d37927a2bd0ad19ff91e544c4bf19c89c730",
+    "source/src/frames.rs": "c69265f1c62799420ed393a4509dec4fdfb53519723b533e1c4b91ba37ff3d9b",
+    "source/src/lists.rs": "797aca6869242b1b1f1349e3d7c760642a029e457e3cae2fb21730f71cd18044",
+    "source/src/main.rs": "2b2527eea09e947c83fa344b33b065e3633b84a12dadedaec6fca39e5f12e880",
+    "source/src/units.rs": "58162f1306d33d69b66af75bc45143d446b212ac5968675c5d9cc89c97ee8638"
 }
 PROFILE = "forge-dwarf-check-1.0.0-and-llvm-verify"
 

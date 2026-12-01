@@ -1,5 +1,8 @@
 package ghidradwarfforge.dwarf;
 
+import static ghidradwarfforge.dwarf.DwarfOutput.writeSleb;
+import static ghidradwarfforge.dwarf.DwarfOutput.writeUleb;
+
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteOrder;
 import java.util.LinkedHashMap;
@@ -186,38 +189,12 @@ public final class Dwarf5LocationLists {
         return output.toByteArray();
     }
 
-    private static void writeUleb(ByteArrayOutputStream output, long value) {
-        if (value < 0) {
-            throw new IllegalArgumentException("ULEB128 value must be nonnegative");
-        }
-        do {
-            int next = (int) (value & 0x7f);
-            value >>>= 7;
-            output.write(value == 0 ? next : next | 0x80);
-        } while (value != 0);
-    }
-
-    private static void writeSleb(ByteArrayOutputStream output, long value) {
-        boolean more;
-        do {
-            int next = (int) (value & 0x7f);
-            value >>= 7;
-            boolean sign = (next & 0x40) != 0;
-            more = !((value == 0 && !sign) || (value == -1 && sign));
-            output.write(more ? next | 0x80 : next);
-        } while (more);
-    }
-
     private static void writeUnsigned(ByteArrayOutputStream output, long value,
             int width, ByteOrder order) {
         if (width < Long.BYTES && value >>> (width * 8) != 0) {
             throw new IllegalArgumentException("location-list value exceeds serialized width");
         }
-        for (int index = 0; index < width; index++) {
-            int shift = order == ByteOrder.LITTLE_ENDIAN ? index * 8 :
-                (width - index - 1) * 8;
-            output.write((int) (value >>> shift) & 0xff);
-        }
+        DwarfOutput.writeFixed(output, value, width, order);
     }
 
     private static void checkCancelled(BooleanSupplier cancelled) {

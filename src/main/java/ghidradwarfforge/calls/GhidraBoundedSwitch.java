@@ -18,7 +18,7 @@ import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.AddressNormalizer;
+import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.elf.ElfCodeBytes;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.elf.ElfRelocationEffects;
@@ -70,7 +70,7 @@ public final class GhidraBoundedSwitch {
             require(second[second.length - 1].getNumInputs() == 2 &&
                 second[second.length - 1].getInput(0).isAddress() &&
                 second[second.length - 1].getInput(0).getOffset() !=
-                    AddressNormalizer.toElfAddress(branch.getDefaultFallThrough().getOffset(), delta),
+                    GhidraImageBase.toElfAddress(branch.getDefaultFallThrough(), delta),
                 "guard taken edge enters its bounded fallthrough");
             var state = new LinkedHashMap<Cell, Term>();
             for (var operation : first) { monitor.checkCancelled(); symbolic(operation, state); }
@@ -147,7 +147,7 @@ public final class GhidraBoundedSwitch {
                     }
                 }
                 require(target != null, "missing computed target");
-                Address address = program.getAddressFactory().getDefaultAddressSpace().getAddress(AddressNormalizer.toGhidraAddress(target, delta));
+                Address address = GhidraImageBase.toGhidraAddress(program.getAddressFactory().getDefaultAddressSpace(), target, delta);
                 var instruction = program.getListing().getInstructionAt(address);
                 require(instruction != null, "switch target lacks a decoded instruction boundary");
                 operations(program, instruction, image, delta, profile, original, effects, monitor);
@@ -173,7 +173,7 @@ public final class GhidraBoundedSwitch {
             byte[] live = new byte[bytes.length];
             require(program.getMemory().getBytes(instruction.getAddress(), live) == bytes.length && Arrays.equals(bytes, live),
                 "switch instruction bytes changed");
-            long address = AddressNormalizer.toElfAddress(instruction.getAddress().getOffset(), delta);
+            long address = GhidraImageBase.toElfAddress(instruction.getAddress(), delta);
             effects.requireUnchanged(address, bytes.length, monitor::isCancelled);
             original.requireMatches(address, bytes, monitor::isCancelled);
             var normalized = instruction.getAddress().getAddressSpace().getAddress(address);

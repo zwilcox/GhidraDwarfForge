@@ -11,6 +11,10 @@ public final class AddressNormalizerSmoke {
     }
 
     public static void main(String[] args) {
+        long delta32 = AddressNormalizer.rebaseDelta(0xffff0000L, 0x10000L);
+        assertEquals(0x20000L, AddressNormalizer.toGhidraAddress(0x40000L, delta32, 32));
+        assertEquals(0x40000L, AddressNormalizer.toElfAddress(0x20000L, delta32, 32));
+        assertEquals(0x100000000L, AddressNormalizer.toElfExclusiveEnd(0x20000L, 0x20000L, 32));
         assertEquals(0x2000000L,
             AddressNormalizer.rebaseDelta(0x2400000L, 0x400000L));
         assertEquals(0x401136L,
@@ -27,8 +31,37 @@ public final class AddressNormalizerSmoke {
         assertEquals(Long.MIN_VALUE, AddressNormalizer.toGhidraAddress(Long.MAX_VALUE, 1));
         assertEquals(0x401123L, AddressNormalizer.toGhidraAddress(kernel + 0x123,
             AddressNormalizer.rebaseDelta(0x401000L, kernel)));
+        checkRebaseWidths();
         checkUnsignedArithmetic();
         System.out.println("address-normalizer-smoke=PASS");
+    }
+
+    private static void checkRebaseWidths() {
+        for (int width : new int[] {1, 16, 32}) {
+            long maximum = (1L << width) - 1;
+            assertEquals(0, AddressNormalizer.toGhidraAddress(maximum, 1, width));
+            assertEquals(maximum, AddressNormalizer.toElfAddress(0, 1, width));
+            assertEquals(maximum, AddressNormalizer.toGhidraAddress(0, maximum, width));
+            assertEquals(0, AddressNormalizer.toGhidraAddress(maximum, -maximum, width));
+            for (long delta : new long[] {maximum + 1, -maximum - 1}) {
+                try {
+                    AddressNormalizer.toGhidraAddress(0, delta, width);
+                    throw new AssertionError("accepted out-of-width rebase delta " + delta);
+                }
+                catch (ArithmeticException expected) {
+                    // Only differences between representable bases are admissible.
+                }
+            }
+        }
+        for (int width : new int[] {0, 65}) {
+            try {
+                AddressNormalizer.toGhidraAddress(0, 0, width);
+                throw new AssertionError("accepted invalid target address width " + width);
+            }
+            catch (IllegalArgumentException expected) {
+                // Invalid widths must fail before computing a shifted mask.
+            }
+        }
     }
 
     private static void checkUnsignedArithmetic() {
