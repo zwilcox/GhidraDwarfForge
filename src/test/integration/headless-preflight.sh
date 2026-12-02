@@ -16,12 +16,13 @@ fi
 repository_dir=$(realpath "$(dirname "$0")/../../..")
 fixture_dir="$repository_dir/build/fixtures"
 result_dir="$repository_dir/build/test-results/headless-preflight"
-temporary_projects=$(mktemp -d -t ghidra-dwarf-forge-headless.XXXXXXXX)
+temporary_parent=$(realpath -- "${FORGE_GHIDRA_PROJECT_TMPDIR:-${TMPDIR:-/tmp}}")
+temporary_projects=$(mktemp -d -- "$temporary_parent/ghidra-dwarf-forge-headless.XXXXXXXX")
 fixture_suffix=${FIXTURE_SUFFIX:-exec.stripped}
 
 cleanup() {
     case "$temporary_projects" in
-        /tmp/ghidra-dwarf-forge-headless.*)
+        "$temporary_parent"/ghidra-dwarf-forge-headless.*)
             rm -rf -- "$temporary_projects"
             ;;
         *)
@@ -41,14 +42,24 @@ for target in "${targets[@]}"; do
         exit 1
     fi
 
+    # Direct script calls may select an input or formatting option for preflight.
+    # Keep a prior pair next to a private input so any unintended publication is visible.
+    input="$temporary_projects/$target.elf"
+    cp -- "$fixture" "$input"
+    printf 'prior sidecar\n' > "$input.dbg"
+    printf 'prior source\n' > "$input.dbg.c"
+    sha256sum "$input" "$input.dbg" "$input.dbg.c" > "$temporary_projects/$target.sha256"
     "$ghidra_dir/support/analyzeHeadless" \
         "$temporary_projects" "GhidraDwarfForge_$target" \
         -deleteProject \
-        -import "$fixture" \
+        -import "$input" \
         -analysisTimeoutPerFile 120 \
-        -scriptPath "$repository_dir/ghidra_scripts" \
-        -postScript GhidraDwarfForge.java 2>&1 | tee "$log"
+        -postScript GhidraDwarfForge.java \
+        -postScript GhidraDwarfForge.java "--input=$input" \
+        -postScript GhidraDwarfForge.java --source-context=assembly 2>&1 | tee "$log"
 
+    test "$(grep -c 'Symbol export was not requested' "$log")" = 3
+    sha256sum -c "$temporary_projects/$target.sha256"
     grep -q "GhidraDwarfForge preflight" "$log"
     grep -q "REPORT: Import succeeded" "$log"
 done

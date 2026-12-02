@@ -62,11 +62,8 @@ public final class AttachmentGui {
                 selectFile(script, "Select previous synthetic source to retain"));
         }
         Path exportInput = previous == null ? target : previous.originalBackup();
-        String importedHash = script.getState().getCurrentProgram().getExecutableSHA256();
-        if (importedHash != null && !importedHash.isBlank() &&
-                !importedHash.equalsIgnoreCase(FileDigests.read(exportInput, monitor::isCancelled).sha256())) {
-            throw new IOException("Selected export input does not match the program's imported executable SHA-256");
-        }
+        ghidradwarfforge.GhidraExportConsistency.capture(script.getState().getCurrentProgram(), exportInput,
+            monitor::isCancelled).requireImportedElf(monitor::isCancelled);
         Path targetParent = target.toRealPath().getParent();
         var destinations = new ArrayList<Path>();
         destinations.add(targetParent);

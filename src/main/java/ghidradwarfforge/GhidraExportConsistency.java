@@ -2,6 +2,9 @@ package ghidradwarfforge;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
@@ -38,6 +41,69 @@ public final class GhidraExportConsistency {
     public Path inputPath() { return input; }
 
     public String inputSha256() { return digest.sha256(); }
+
+    /** The ELF loader saves one complete original FileBytes object before applying relocations or analyst edits. */
+    public void requireImportedElf(BooleanSupplier cancelled) throws IOException {
+        checkCancelled(cancelled);
+        requireProgramUnchanged();
+        String storedSha = program.getExecutableSHA256();
+        if (hasImportDigest(storedSha)) {
+            if (!storedSha.equalsIgnoreCase(digest.sha256())) {
+                throw new IOException("selected original ELF does not match Ghidra's imported executable SHA-256: " + selected);
+            }
+            return;
+        }
+        var originals = program.getMemory().getAllFileBytes();
+        String storedMd5 = program.getExecutableMD5();
+        boolean hasMd5 = hasImportDigest(storedMd5);
+        if (originals.isEmpty() || (!hasMd5 && originals.size() != 1)) {
+            throw new IOException("cannot establish original ELF identity: missing imported SHA-256 and unambiguous retained import bytes");
+        }
+
+        // Additional imports can have the same name and layout. Select a complete byte witness
+        // using the stored MD5 when present, then require SHA-256 equality to the selected ELF.
+        var sha = messageDigest("SHA-256");
+        var md5 = hasMd5 ? messageDigest("MD5") : null;
+        byte[] buffer = new byte[65536];
+        boolean matched = false;
+        for (var bytes : originals) {
+            checkCancelled(cancelled);
+            if (bytes.getFileOffset() != 0 || bytes.getSize() != digest.byteCount()) continue;
+            sha.reset();
+            if (md5 != null) md5.reset();
+            for (long offset = 0; offset < bytes.getSize();) {
+                checkCancelled(cancelled);
+                int count = (int)Math.min(buffer.length, bytes.getSize() - offset);
+                if (bytes.getOriginalBytes(offset, buffer, 0, count) != count) {
+                    throw new IOException("incomplete Ghidra original ELF import bytes");
+                }
+                sha.update(buffer, 0, count);
+                if (md5 != null) md5.update(buffer, 0, count);
+                offset += count;
+            }
+            if (md5 != null && !storedMd5.equalsIgnoreCase(HexFormat.of().formatHex(md5.digest()))) continue;
+            if (!digest.sha256().equals(HexFormat.of().formatHex(sha.digest()))) {
+                throw new IOException("selected original ELF does not match Ghidra's retained import bytes: " + selected);
+            }
+            matched = true;
+        }
+        if (!matched) throw new IOException("cannot establish original ELF identity: no complete retained import bytes match the selected length and stored import metadata");
+        requireProgramUnchanged();
+        checkCancelled(cancelled);
+    }
+
+    private static boolean hasImportDigest(String value) {
+        return value != null && !value.isBlank() && !value.equalsIgnoreCase("unknown");
+    }
+
+    private static MessageDigest messageDigest(String algorithm) {
+        try {
+            return MessageDigest.getInstance(algorithm);
+        }
+        catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("missing digest " + algorithm, impossible);
+        }
+    }
 
     /** Run after extraction and immediately before publishing the staged generation. */
     public void requireUnchanged(BooleanSupplier cancelled) throws IOException {

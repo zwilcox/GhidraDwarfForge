@@ -1426,6 +1426,9 @@ jobs:
             src/test/integration/headless-preflight.sh "$GHIDRA_INSTALL_DIR" "$TARGET"
           after=$(sha256sum "$fixture" | cut -d' ' -f1)
           test "$before" = "$after"
+          if [[ "$TARGET" == x86_64 ]]; then
+              python3 -B src/test/integration/elf-import-identity.py "$GHIDRA_INSTALL_DIR"
+          fi
 
       - name: "[target-066] Build and validate matched sidecar containers"
         if: contains(fromJSON(matrix.steps), 'target-066')

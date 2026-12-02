@@ -115,12 +115,12 @@ public class GhidraDwarfForge extends GhidraScript {
 
         println(ExporterPreflight.describe(currentProgram));
         String[] arguments = getScriptArgs();
-        if (arguments.length == 0) {
+        Map<String, String> options = parseOptions(arguments);
+        if (!options.containsKey("export")) {
             println("Symbol export was not requested. Pass --export to write the DWARF sidecar and generated source.");
             return;
         }
 
-        Map<String, String> options = parseOptions(arguments);
         String targetProfile = options.get("target-profile");
         if (targetProfile != null && !targetProfile.equals("cortex-m3")) {
             throw new IllegalArgumentException("unsupported --target-profile=" + targetProfile);
@@ -253,7 +253,10 @@ public class GhidraDwarfForge extends GhidraScript {
         ghidradwarfforge.GhidraProjectOutputProtection.requireSafeOutputs(currentProgram, generation, monitor);
         String inputHash = consistency.inputSha256();
         String importedHash = currentProgram.getExecutableSHA256();
-        if (importedHash != null && !importedHash.isBlank() &&
+        if (rawTarget == null) {
+            consistency.requireImportedElf(monitor::isCancelled);
+        }
+        else if (importedHash != null && !importedHash.isBlank() &&
                 !importedHash.equalsIgnoreCase(inputHash)) {
             throw new IllegalStateException("selected original ELF does not match Ghidra's " +
                 "imported executable SHA-256: " + input);

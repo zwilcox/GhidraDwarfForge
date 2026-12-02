@@ -1017,7 +1017,8 @@
                 "mips32be": "primary",
                 "mips32le": "primary"
             },
-            "stepSha256": "d060a29f08b39bf939bd3ca1f88f14a09de97b5463905116923037dd9a7bdcfb"
+            "stepSha256": "d060a29f08b39bf939bd3ca1f88f14a09de97b5463905116923037dd9a7bdcfb",
+            "groupedStepSha256": "c284bb5b280b8acfdb447d77c30b1228af26377015851058619cc8d6606e4e70"
         },
         {
             "id": "target-066",
