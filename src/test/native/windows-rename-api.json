@@ -21,6 +21,8 @@
     "documentation": [
         "https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle",
         "https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info",
-        "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information"
+        "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information",
+        "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/fltkernel/nf-fltkernel-fltgettunneledname",
+        "https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_basic_info"
     ]
 }

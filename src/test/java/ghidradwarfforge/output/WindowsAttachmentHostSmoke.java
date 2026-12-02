@@ -51,6 +51,7 @@ public final class WindowsAttachmentHostSmoke {
             var host = new WindowsAttachmentHost();
             var metadata = new WindowsAttachmentMetadata();
             sameContentReplacement(root, host, facts);
+            publishToReusedName(root, host, facts);
             Path target = root.resolve("original target");
             Path stageParent = Files.createDirectory(root.resolve("owned stage"));
             Path stage = stageParent.resolve("candidate");
@@ -189,6 +190,21 @@ public final class WindowsAttachmentHostSmoke {
         Files.writeString(root.resolve("result.json"), json.toJson(facts),
             StandardOpenOption.CREATE_NEW);
         System.out.println("windows-attachment-host=PASS checks=" + checks);
+    }
+
+    private static void publishToReusedName(Path root, WindowsAttachmentHost host,
+            Map<String, Object> facts) throws IOException {
+        Path stage = Files.writeString(root.resolve("timestamp stage"), "staged data", StandardOpenOption.CREATE_NEW);
+        Path target = Files.writeString(root.resolve("timestamp target"), "prior data", StandardOpenOption.CREATE_NEW);
+        Files.setAttribute(stage, "basic:creationTime", FileTime.fromMillis(1_700_000_000_000L));
+        Files.setAttribute(target, "basic:creationTime", FileTime.fromMillis(1_600_000_000_000L));
+        var before = AttachmentFileStore.observe(stage, host, () -> false);
+        Files.delete(target);
+        host.publishNew(stage, target);
+        var after = AttachmentFileStore.observe(target, host, () -> false);
+        require(Files.notExists(stage) && after.digest().equals(before.digest()) &&
+            after.fingerprint().equals(before.fingerprint()), "reused destination changed the stage");
+        facts.put("reusedDestination", after);
     }
 
     private static void sameContentReplacement(Path root, WindowsAttachmentHost host,

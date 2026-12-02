@@ -385,6 +385,21 @@ Same-State $crossFacts $crossMarker
 Save-Json (Join-Path $root 'rename-cross-volume.json') $crossResult
 Remove-Item -LiteralPath $crossMarker
 Remove-Item -LiteralPath $crossRoot
+# A stage that cannot restore its timestamps must be refused before publication.
+$deniedStage = Join-Path $owned 'rename denied attributes'
+$deniedTarget = Join-Path $owned 'rename denied destination'
+[IO.File]::WriteAllText($deniedStage, 'preserve on refusal', $utf8)
+$stageAcl = Get-Acl -LiteralPath $deniedStage
+$stageAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+    [Security.Principal.WindowsIdentity]::GetCurrent().User, [Security.AccessControl.FileSystemRights]::WriteAttributes,
+    [Security.AccessControl.AccessControlType]::Deny))
+Set-Acl -LiteralPath $deniedStage -AclObject $stageAcl
+$deniedBefore = Independent-State $deniedStage
+$denied = Run-Rename 'rename-denied-write-attributes' @('publish',$deniedStage,$deniedTarget) $false
+Require ($denied.stderr.Contains('CreateFileW stage failed (error=5)')) 'Rename did not refuse missing timestamp access at open'
+Same-State $deniedBefore $deniedStage
+Require (-not [IO.File]::Exists($deniedTarget)) 'Refused rename published a destination'
+
 # NTFS can retain the creation time of a recently deleted destination name.
 # Keep the prior file and stage distinguishable through independent observations.
 $reuseDir = (New-Item -ItemType Directory -Path (Join-Path $owned 'reused destination')).FullName

@@ -68,7 +68,11 @@ public final class WindowsFileMetadata {
     public record Snapshot(Facts facts, Security security, Map<String, Long> dataStreams) {
         public Snapshot { dataStreams = Map.copyOf(dataStreams); }
         public Preservation preservation() {
-            return new Preservation(facts.attributes(), facts.created(), facts.modified(),
+            return preservation(facts.created());
+        }
+        // A rename verifies the other fields before restoring a tunneled creation time.
+        Preservation preservation(long creationTime) {
+            return new Preservation(facts.attributes(), creationTime, facts.modified(),
                 security.control(), security.owner(), security.group(), security.dacl());
         }
     }

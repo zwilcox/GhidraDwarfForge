@@ -68,8 +68,9 @@ public final class WindowsFileRename {
         require(expectedStage.facts().links() == 1, "Windows rename rejects multiply linked stages");
         require(metadata.inspect(stage, cancelled).equals(expectedStage), "Windows rename stage changed");
         checkDestination(stage, expectedStage, destination, expectedDestination, cancelled);
-        Pointer handle = kernel.CreateFileW(new WString("\\\\?\\" + source), 0x10080, 7, null, 3, 0x02200000, null);
-        // DELETE | FILE_READ_ATTRIBUTES, all sharing, OPEN_EXISTING, OPEN_REPARSE_POINT/BACKUP_SEMANTICS.
+        Pointer handle = kernel.CreateFileW(new WString("\\\\?\\" + source), 0x10180, 7, null, 3, 0x02200000, null);
+        // Acquire DELETE and FILE_READ/WRITE_ATTRIBUTES before publishing. NTFS can
+        // apply a deleted destination's creation time during FileRenameInfo.
         if (handle == null || Pointer.nativeValue(handle) == -1L) throw error("CreateFileW stage");
         try (var opened = new Opened(handle)) {
             require(metadata.facts(handle).equals(expectedStage.facts()), "Windows opened rename stage changed");
@@ -90,17 +91,38 @@ public final class WindowsFileRename {
                 success(kernel.SetFileInformationByHandle(handle, 3, data, (int) data.size()), "FileRenameInfo");
             }
             // Finish identity/readback even if cancellation arrives after publication.
-            var installed = metadata.inspect(destination, () -> false);
-            require(installed.facts().identity().equals(expectedStage.facts().identity()) &&
-                installed.facts().links() == 1 && installed.facts().bytes() == expectedStage.facts().bytes(),
-                "Windows renamed file differs from its owned stage");
-            require(installed.preservation().equals(expectedStage.preservation()) &&
-                installed.dataStreams().equals(expectedStage.dataStreams()),
-                "Windows rename changed supported preservation metadata");
-            require(metadata.facts(handle).equals(installed.facts()), "Windows renamed handle/path differs");
+            var installed = inspectRenamedStage(handle, destination, expectedStage);
+            long creationTime = expectedStage.facts().created();
+            if (installed.facts().created() != creationTime) {
+                try (var basic = new Memory(40)) {
+                    basic.clear(); // FileBasicInfo: zero leaves the other times and attributes unchanged.
+                    basic.setLong(0, creationTime);
+                    success(kernel.SetFileInformationByHandle(handle, 0, basic, (int) basic.size()),
+                        "FileBasicInfo creation time");
+                }
+                installed = inspectRenamedStage(handle, destination, expectedStage);
+                require(installed.facts().created() == creationTime, "Windows rename creation time readback differs");
+            }
             absent(stage);
             return installed;
         }
+    }
+
+    private WindowsFileMetadata.Snapshot inspectRenamedStage(Pointer handle, Path destination,
+            WindowsFileMetadata.Snapshot expected) throws IOException {
+        var installed = metadata.inspect(destination, () -> false);
+        verifyRenamedStage(expected, installed, metadata.facts(handle));
+        return installed;
+    }
+
+    static void verifyRenamedStage(WindowsFileMetadata.Snapshot expected,
+            WindowsFileMetadata.Snapshot installed, WindowsFileMetadata.Facts opened) throws IOException {
+        var facts = installed.facts();
+        require(facts.identity().equals(expected.facts().identity()) && facts.links() == 1 &&
+            facts.bytes() == expected.facts().bytes(), "Windows renamed file differs from its owned stage");
+        require(installed.preservation().equals(expected.preservation(facts.created())) &&
+            installed.dataStreams().equals(expected.dataStreams()), "Windows rename changed supported preservation metadata");
+        require(opened.equals(facts), "Windows renamed handle/path differs");
     }
 
     private void checkDestination(Path stage, WindowsFileMetadata.Snapshot expectedStage,

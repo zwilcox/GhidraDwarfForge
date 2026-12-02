@@ -23,6 +23,7 @@ public final class AttachmentFileStoreSmoke {
             crashChild(args);
             return;
         }
+        WindowsRenameReadbackSmoke.run();
         Path root = Files.createTempDirectory("forge-backup-smoke-");
         try {
             Path source = Files.write(root.resolve("target"), new byte[256 * 1024 + 7]);
