@@ -1,6 +1,7 @@
-"""Check section-relative function ranges in real compiler objects and controlled assembler inputs."""
+"""Check section-relative ranges in compiler objects and identical-code folding in linked programs."""
 import argparse
 import hashlib
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -83,7 +84,37 @@ end_unit:
             if case != 'oversize':
                 check([llvm, '--verify', '--debug-info', image], name + '.llvm', 'overlapping' if error else None)
             count += 1
-    print(f'relocatable-function-scopes=PASS objects={count} results={work}')
+    body = '__attribute__((noinline)) int NAME(int n) { return n + 1; }\n'
+    main = 'int first(int); int second(int); int main(void) { return first(1) + second(2) != 5; }\n'
+    for name in ('first', 'second'):
+        (work / (name + '.c')).write_text(body.replace('NAME', name))
+    (work / 'main.c').write_text(main)
+    (work / 'together.c').write_text(body.replace('NAME', 'first') + body.replace('NAME', 'second') + main)
+    for version in (4, 5):
+        for together in (False, True):
+            name = f'folded-v{version}-same-cu{int(together)}'
+            inputs = ['together.c'] if together else ['first.c', 'second.c', 'main.c']
+            image = work / name
+            check(['gcc', '-O2', '-fno-ipa-icf', f'-gdwarf-{version}', '-ffunction-sections',
+                '-fuse-ld=gold', '-Wl,--icf=all', *inputs, '-o', image], name + '.build')
+            before = hashlib.sha256(image.read_bytes()).digest()
+            check([image], name + '.run')
+            symbols = subprocess.check_output(['nm', '-S', image], text=True)
+            folded = re.findall(r'(?m)^([0-9a-f]+) ([0-9a-f]+) T (first|second)$', symbols)
+            assert len(folded) == 2 and folded[0][:2] == folded[1][:2] and int(folded[0][1], 16) > 0, folded
+            check([*checker, image], name + '.java')
+            result = subprocess.run([llvm, '--verify', image], cwd=work, capture_output=True, text=True, timeout=45)
+            output = result.stdout + result.stderr
+            (work / (name + '.llvm')).write_text(output)
+            # LLVM 18 diagnoses the repeated CU tuple and sibling DIEs for same-CU gold folding.
+            # Other LLVM versions may accept both forms.
+            if result.returncode:
+                errors = [line for line in output.splitlines() if line.startswith('error:')]
+                assert together and result.returncode == 1 and errors and all(
+                    line.startswith(('error: DIE has overlapping ranges in DW_AT_ranges attribute:',
+                                     'error: DIEs have overlapping address ranges:')) for line in errors), output
+            assert hashlib.sha256(image.read_bytes()).digest() == before
+    print(f'relocatable-function-scopes=PASS objects={count} folded-executables=4 results={work}')
 
 
 if __name__ == '__main__':
