@@ -247,6 +247,7 @@
             "ghidradwarfforge/output/WindowsFileMetadata.java",
             "ghidradwarfforge/output/WindowsFileRename.java",
             "ghidradwarfforge/output/WindowsFileSecurity.java",
+            "ghidradwarfforge/supervisor/CheckerArchiveLauncher.java",
             "ghidradwarfforge/supervisor/LinuxValidatorChildren.java",
             "ghidradwarfforge/supervisor/LinuxValidatorProcess.java",
             "ghidradwarfforge/supervisor/ValidatorProcess.java",
