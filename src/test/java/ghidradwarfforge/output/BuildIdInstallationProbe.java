@@ -43,7 +43,7 @@ public final class BuildIdInstallationProbe {
         var published = new AtomicBoolean();
         AttachmentOperation.Host delegate = switch (System.getProperty("forge.test.buildId.host", "model")) {
             case "model" -> new AttachmentElfTransactionProbe.Host();
-            case "linux" -> new LinuxBuildIdHost();
+            case "linux" -> new LinuxBuildIdHost(root);
             case "windows" -> new WindowsAttachmentHost();
             default -> throw new IllegalArgumentException("unknown build-ID test host");
         };
@@ -55,6 +55,9 @@ public final class BuildIdInstallationProbe {
             public String directoryIdentity(Path path) throws IOException { return delegate.directoryIdentity(path); }
             public void preserveMetadata(Path source, AttachmentReceiptStore.Fingerprint before, Path stage) throws IOException {
                 delegate.preserveMetadata(source, before, stage);
+            }
+            public String preserveCopyMetadata(Path source, AttachmentReceiptStore.Fingerprint before, Path stage) throws IOException {
+                return delegate.preserveCopyMetadata(source, before, stage);
             }
             public void publishNew(Path stage, Path target) throws IOException { delegate.publishNew(stage, target); }
             public void replaceAtomic(Path stage, Path target) throws IOException { delegate.replaceAtomic(stage, target); }

@@ -5,10 +5,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.EnumSet;
 import java.util.HexFormat;
+import java.util.Set;
 
 /**
- * Linux Intel LP64/ext4 installation host. Preserves ordinary mode, uid/gid,
+ * Linux Intel LP64 installation host for a selected local filesystem. Preserves ordinary mode, uid/gid,
  * mtime, visible user xattrs and access ACLs through the audited metadata primitive.
  * Unlike executable attachment, installation only publishes new debug artifacts;
  * it never modifies the selected executable or enables privileges. Hidden metadata,
@@ -18,21 +20,32 @@ import java.util.HexFormat;
 public final class LinuxBuildIdHost implements AttachmentOperation.Host {
     private final LinuxFileMetadata metadata = new LinuxFileMetadata();
     private final LinuxDirectorySync directories = new LinuxDirectorySync();
-    private final LinuxAttachmentMount mounts = new LinuxAttachmentMount(directories);
+    private final LinuxAttachmentMount.FileSystem fs;
+    private final LinuxAttachmentMount mounts;
+    private final LinuxAttachmentMount inputs = new LinuxAttachmentMount(directories, EnumSet.allOf(LinuxAttachmentMount.FileSystem.class));
     private final LinuxAtomicRename names = new LinuxAtomicRename();
 
-    public LinuxBuildIdHost() throws IOException { }
+    /** Existing API selects the original ext4 contract. */
+    public LinuxBuildIdHost() throws IOException {
+        fs = LinuxAttachmentMount.FileSystem.EXT4;
+        mounts = new LinuxAttachmentMount(directories, Set.of(fs));
+    }
 
-    @Override public String contract() { return "linux-x64-ext4-build-id-visible-metadata-v1"; }
+    public LinuxBuildIdHost(Path root) throws IOException {
+        fs = LinuxAttachmentMount.FileSystem.forBuildId(directories.inspect(root.toRealPath(), () -> false).fileSystemType());
+        mounts = new LinuxAttachmentMount(directories, Set.of(fs));
+    }
+
+    @Override public String contract() { return "linux-x64-" + fs.name + "-build-id-visible-metadata-v1"; }
     @Override public String durability() { return "linux-file-force-directory-fsync-v1"; }
 
     @Override public AttachmentReceiptStore.Fingerprint inspect(Path path) throws IOException {
         Path selected = FileSystemPaths.resolveLeaf(path, "build-ID file");
-        var parent = mounts.inspect(selected.getParent(), () -> false);
+        var parent = inputs.inspect(selected.getParent(), () -> false);
         var observed = observe(selected);
         require(sameDevice(observed.facts().identity(), parent.directory().identity()),
             "build-ID file and parent devices differ");
-        require(parent.equals(mounts.inspect(selected.getParent(), () -> false)) &&
+        require(parent.equals(inputs.inspect(selected.getParent(), () -> false)) &&
             selected.equals(FileSystemPaths.resolveLeaf(path, "build-ID file")), "build-ID file traversal changed");
         return fingerprint(observed);
     }
@@ -47,13 +60,19 @@ public final class LinuxBuildIdHost implements AttachmentOperation.Host {
 
     @Override public void preserveMetadata(Path source, AttachmentReceiptStore.Fingerprint expected, Path stage)
             throws IOException {
+        preserveCopyMetadata(source, expected, stage);
+    }
+
+    @Override public String preserveCopyMetadata(Path source, AttachmentReceiptStore.Fingerprint expected, Path stage)
+            throws IOException {
         require(inspect(source).equals(expected), "build-ID metadata source changed");
         inspect(stage);
         var before = observe(source);
         require(fingerprint(before).equals(expected), "build-ID source metadata changed");
-        metadata.applyToOwnedStage(source, before, stage, () -> false);
-        require(inspect(stage).metadataSha256().equals(expected.metadataSha256()) && inspect(source).equals(expected),
-            "build-ID metadata preservation differs");
+        var applied = metadata.applyToOwnedStage(source, before, stage, () -> false, true);
+        var copied = fingerprint(applied);
+        require(inspect(stage).equals(copied) && inspect(source).equals(expected), "build-ID metadata preservation differs");
+        return copied.metadataSha256();
     }
 
     @Override public void publishNew(Path stage, Path destination) throws IOException { rename(stage, destination, false); }

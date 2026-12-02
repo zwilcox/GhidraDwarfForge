@@ -42,9 +42,9 @@ public final class LinuxAttachmentMountSmoke {
                 RECORD.replace("/ /", "/  /") + "\n"}) {
             refused(() -> select(bad), IOException.class);
         }
-        refused(() -> LinuxAttachmentMount.select(new byte[LinuxAttachmentMount.LIMIT + 1], IDENTITY), IOException.class);
+        refused(() -> LinuxAttachmentMount.select(new byte[LinuxAttachmentMount.LIMIT + 1], IDENTITY, LinuxAttachmentMount.FileSystem.EXT4), IOException.class);
         refused(() -> LinuxAttachmentMount.select((RECORD + "\n").getBytes(StandardCharsets.US_ASCII),
-            "259:2:123"), IOException.class);
+            "259:2:123", LinuxAttachmentMount.FileSystem.EXT4), IOException.class);
         Path directory = Files.createDirectory(Path.of(args[0]));
         var mount = new LinuxAttachmentMount(new LinuxDirectorySync());
         var observed = mount.inspect(directory, () -> false);
@@ -88,6 +88,26 @@ public final class LinuxAttachmentMountSmoke {
      * https://www.kernel.org/doc/html/latest/filesystems/proc.html#proc-pid-mountinfo-information-about-mounts
      * Synthetic parser cases do not establish real host attachment eligibility. */
     private static void parserBoundaries() throws Exception {
+        for (var fs : LinuxAttachmentMount.FileSystem.values()) {
+            var record = RECORD.replace("ext4", fs.name) + "\n";
+            require(LinuxAttachmentMount.FileSystem.forBuildId(fs.magic) == fs, "build-ID filesystem magic");
+            var bytes = record.getBytes(StandardCharsets.US_ASCII);
+            for (var expected : LinuxAttachmentMount.FileSystem.values()) {
+                if (fs == expected) require(LinuxAttachmentMount.select(bytes, IDENTITY, expected).equals(record.trim()), "mount type");
+                else refused(() -> LinuxAttachmentMount.select(bytes, IDENTITY, expected), IOException.class);
+            }
+        }
+        byte[] subvolume = RECORD.replace("259:2", "0:30").replace("ext4", "btrfs").concat("\n")
+            .getBytes(StandardCharsets.US_ASCII);
+        var btrfs = LinuxAttachmentMount.FileSystem.BTRFS;
+        require(LinuxAttachmentMount.select(subvolume, "0:31:256@33", btrfs).contains("0:30"), "Btrfs subvolume device");
+        for (String identity : new String[] {"0:31:256@34", "8:31:256@33", "0:bad:256@33"}) {
+            refused(() -> LinuxAttachmentMount.select(subvolume, identity, btrfs), IOException.class);
+        }
+        byte[] mismatched = RECORD.replace("259:2", "0:30").concat("\n").getBytes(StandardCharsets.US_ASCII);
+        refused(() -> LinuxAttachmentMount.select(mismatched, "0:31:256@33", btrfs), IOException.class);
+        refused(() -> LinuxAttachmentMount.select(mismatched, "0:31:256@33", LinuxAttachmentMount.FileSystem.EXT4), IOException.class);
+        refused(() -> LinuxAttachmentMount.FileSystem.forBuildId(0x01021994), IOException.class); // tmpfs
         for (String optional : new String[] {"", "unbindable", "master:1", "shared:1 master:2",
                 "master:2 propagate_from:3", "shared:18446744073709551615"}) {
             String record = RECORD.replace("shared:1 ", optional.isEmpty() ? "" : optional + " ");
@@ -96,7 +116,7 @@ public final class LinuxAttachmentMountSmoke {
         for (String id : new String[] {"0", "1", "9223372036854775808", "18446744073709551615"}) {
             String record = RECORD.replace("33 2 ", id + " " + id + " ");
             require(LinuxAttachmentMount.select((record + "\n").getBytes(StandardCharsets.US_ASCII),
-                "259:2:123@" + id).equals(record), "unsigned mount ID changed");
+                "259:2:123@" + id, LinuxAttachmentMount.FileSystem.EXT4).equals(record), "unsigned mount ID changed");
         }
         for (String bad : new String[] {"", "+1", "-1", "01", "1x", "x1", "18446744073709551616"}) {
             for (String prefix : new String[] {"shared:", "master:", "propagate_from:"}) {
@@ -141,7 +161,7 @@ public final class LinuxAttachmentMountSmoke {
         byte[] bytes = record.getBytes(StandardCharsets.ISO_8859_1);
         byte[] before = bytes.clone();
         try {
-            LinuxAttachmentMount.select(bytes, identity);
+            LinuxAttachmentMount.select(bytes, identity, LinuxAttachmentMount.FileSystem.EXT4);
             throw new AssertionError("accepted invalid mount record: " + diagnostic);
         }
         catch (IOException expected) {
@@ -154,7 +174,7 @@ public final class LinuxAttachmentMountSmoke {
         try (var entries = Files.list(Path.of("/proc/self/fd"))) { return entries.count(); }
     }
     private static String select(String records) throws IOException {
-        return LinuxAttachmentMount.select(records.getBytes(StandardCharsets.ISO_8859_1), IDENTITY);
+        return LinuxAttachmentMount.select(records.getBytes(StandardCharsets.ISO_8859_1), IDENTITY, LinuxAttachmentMount.FileSystem.EXT4);
     }
     private static void refused(Action action, Class<? extends Exception> expected) throws Exception {
         try { action.run(); }

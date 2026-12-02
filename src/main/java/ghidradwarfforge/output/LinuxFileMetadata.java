@@ -49,6 +49,8 @@ public final class LinuxFileMetadata {
         int ioctl(int fd, long request, Pointer result);
     }
 
+    private static final long FS_EXTENT_FL = 0x80000L;
+    private static final long FS_XFLAG_HASATTR = 0x80000000L;
     private static final int REQUIRED_FIELDS = 0x3df;
     private static final int XATTR_LIMIT = 65536;
     private static final int TOTAL_LIMIT = 8 * 1024 * 1024;
@@ -71,13 +73,15 @@ public final class LinuxFileMetadata {
         }
 
         /** Digest of this primitive's supported preservation fields, not full host metadata. */
-        public String preservationSha256() {
+        public String preservationSha256() { return preservationSha256(false); }
+
+        private String preservationSha256(boolean transferable) {
             try {
                 var bytes = new ByteArrayOutputStream();
                 try (var out = new DataOutputStream(bytes)) {
                     out.writeInt(2);
-                    out.writeLong(inodePolicy.flags());
-                    out.writeLong(inodePolicy.extendedFlags());
+                    out.writeLong(transferable ? inodePolicy.flags() & ~FS_EXTENT_FL : inodePolicy.flags());
+                    out.writeLong(transferable ? inodePolicy.extendedFlags() & ~FS_XFLAG_HASATTR : inodePolicy.extendedFlags());
                     out.writeLong(inodePolicy.extentSize());
                     out.writeLong(inodePolicy.projectId());
                     out.writeLong(inodePolicy.cowExtentSize());
@@ -160,6 +164,11 @@ public final class LinuxFileMetadata {
     /** Caller must own the stage and establish complete host admission separately. */
     public Snapshot applyToOwnedStage(Path source, Snapshot expected, Path stage, BooleanSupplier cancelled)
             throws IOException {
+        return applyToOwnedStage(source, expected, stage, cancelled, false);
+    }
+
+    Snapshot applyToOwnedStage(Path source, Snapshot expected, Path stage, BooleanSupplier cancelled,
+            boolean buildIdCopy) throws IOException {
         check(cancelled);
         supported(expected);
         try (var input = open(source, cancelled); var output = open(stage, cancelled)) {
@@ -212,7 +221,13 @@ public final class LinuxFileMetadata {
             require(after.facts().identity().equals(prior.facts().identity()) &&
                 after.facts().bytes() == prior.facts().bytes() && after.facts().links() == 1,
                 "metadata stage identity or size changed");
-            require(after.preservationSha256().equals(before.preservationSha256()), "metadata application readback differs");
+            // File extent format and xattr storage presence are kernel bookkeeping.
+            // Unprivileged debug-artifact copies can cross filesystems; the original
+            // executable attachment contract and stored raw fingerprints stay exact.
+            boolean preserved = buildIdCopy
+                ? after.preservationSha256(true).equals(before.preservationSha256(true))
+                : after.preservationSha256().equals(before.preservationSha256());
+            require(preserved, "metadata application readback differs");
             require(observe(input.fd, cancelled).equals(before) &&
                 stat(-100, pathBytes(source), 0x100).equals(before.facts()), "metadata source changed during application");
             require(stat(-100, pathBytes(stage), 0x100).equals(after.facts()), "metadata stage path changed");
@@ -225,7 +240,7 @@ public final class LinuxFileMetadata {
         require(snapshot.facts().attributes() == 0, "special inode attributes require separate preservation policy");
         var inode = snapshot.inodePolicy();
         // EXTENTS and HASATTR describe storage/attribute presence, not a requested policy.
-        require((inode.flags() & ~0x80000L) == 0 && (inode.extendedFlags() & ~0x80000000L) == 0 &&
+        require((inode.flags() & ~FS_EXTENT_FL) == 0 && (inode.extendedFlags() & ~FS_XFLAG_HASATTR) == 0 &&
             inode.extentSize() == 0 && inode.projectId() == 0 && inode.cowExtentSize() == 0,
             "unsupported inode flags, project ID or allocation policy");
         for (String name : snapshot.visibleAttributes().keySet()) {

@@ -137,12 +137,13 @@ public final class AttachmentFileStore {
             if (!stageIdentity.equals(copied.fingerprint().identity()) || !source.digest().equals(copied.digest())) {
                 throw new IOException("backup copied bytes or identity differ from the expected source");
             }
+            String expectedMetadata;
             try (FileChannel output = FileChannel.open(stage, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
-                host.preserveMetadata(metadata.path(), metadata.fingerprint(), stage);
+                expectedMetadata = host.preserveCopyMetadata(metadata.path(), metadata.fingerprint(), stage);
                 output.force(true);
             }
             var staged = observe(stage, host, cancelled);
-            requireCopy(source, metadata, staged);
+            requireCopy(source, metadata, expectedMetadata, staged);
             if (!stageIdentity.equals(staged.fingerprint().identity())) {
                 throw new IOException("backup stage identity changed while preserving metadata");
             }
@@ -159,7 +160,7 @@ public final class AttachmentFileStore {
             // Finish flush/readback after publication, even if cancellation arrives.
             host.syncDirectory(destination.getParent());
             var installed = observe(destination, host, () -> false);
-            requireCopy(source, metadata, installed);
+            requireCopy(source, metadata, expectedMetadata, installed);
             if (!stageIdentity.equals(installed.fingerprint().identity())) {
                 throw new IOException("published backup identity differs from its owned stage");
             }
@@ -221,9 +222,9 @@ public final class AttachmentFileStore {
         check(cancelled);
     }
 
-    private static void requireCopy(Snapshot source, Snapshot metadata, Snapshot copy) throws IOException {
+    private static void requireCopy(Snapshot source, Snapshot metadata, String expectedMetadata, Snapshot copy) throws IOException {
         if (!source.digest().equals(copy.digest()) ||
-                !metadata.fingerprint().metadataSha256().equals(copy.fingerprint().metadataSha256()) ||
+                !expectedMetadata.equals(copy.fingerprint().metadataSha256()) ||
                 source.fingerprint().identity().equals(copy.fingerprint().identity()) ||
                 metadata.fingerprint().identity().equals(copy.fingerprint().identity()) ||
                 copy.fingerprint().links() != 1) {

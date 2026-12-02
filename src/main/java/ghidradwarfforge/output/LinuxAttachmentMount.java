@@ -5,26 +5,51 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
-/** Binds the opened directory's mount ID/device to this thread's ext4 mount record. */
+/** Binds the opened directory's mount ID/device to the selected local filesystem and this thread's mount record. */
 final class LinuxAttachmentMount {
     static final int LIMIT = 2 * 1024 * 1024;
     record Snapshot(LinuxDirectorySync.Snapshot directory, String mountRecord) { }
-    private final LinuxDirectorySync directories;
+    enum FileSystem {
+        EXT4(0xef53L, "ext4"), XFS(0x58465342L, "xfs"), BTRFS(0x9123683eL, "btrfs");
 
-    LinuxAttachmentMount(LinuxDirectorySync directories) { this.directories = directories; }
+        final long magic;
+        final String name;
+
+        FileSystem(long magic, String name) {
+            this.magic = magic;
+            this.name = name;
+        }
+
+        static FileSystem forBuildId(long magic) throws IOException {
+            for (FileSystem fs : values()) if (fs.magic == magic) return fs;
+            throw new IOException("Build-ID installation requires a local ext4, XFS or Btrfs mount");
+        }
+    }
+
+    private final LinuxDirectorySync directories;
+    private final Set<FileSystem> accepted;
+
+    LinuxAttachmentMount(LinuxDirectorySync directories) { this(directories, Set.of(FileSystem.EXT4)); }
+
+    LinuxAttachmentMount(LinuxDirectorySync directories, Set<FileSystem> accepted) {
+        this.directories = directories;
+        this.accepted = Set.copyOf(accepted);
+    }
 
     Snapshot inspect(Path path, BooleanSupplier cancelled) throws IOException {
         check(cancelled);
         require(!Thread.currentThread().isVirtual(), "mount observation requires a platform thread");
         var before = directories.inspect(path, cancelled);
-        require(before.fileSystemType() == 0xef53, "attachment requires an ext4 mount");
-        String record = select(read(), before.identity());
+        var fs = accepted.stream().filter(type -> type.magic == before.fileSystemType()).findFirst()
+            .orElseThrow(() -> new IOException("Unsupported filesystem for this operation (requires " + accepted + ")"));
+        String record = select(read(), before.identity(), fs);
         check(cancelled);
         require(before.equals(directories.inspect(path, cancelled)), "attachment directory or mount changed");
-        require(record.equals(select(read(), before.identity())), "attachment mount record changed");
+        require(record.equals(select(read(), before.identity(), fs)), "attachment mount record changed");
         check(cancelled);
         return new Snapshot(before, record);
     }
@@ -38,7 +63,7 @@ final class LinuxAttachmentMount {
     }
 
     /** Paths remain escaped opaque bytes; selection uses native mount ID, never a path prefix. */
-    static String select(byte[] bytes, String identity) throws IOException {
+    static String select(byte[] bytes, String identity, FileSystem fs) throws IOException {
         require(bytes.length > 0 && bytes.length <= LIMIT && bytes[bytes.length - 1] == '\n',
             "incomplete or oversized mount information");
         String[] nativeParts = identity.split(":", -1);
@@ -60,8 +85,12 @@ final class LinuxAttachmentMount {
             while (separator < fields.length && !fields[separator].equals("-")) separator++;
             require(separator + 4 == fields.length, "malformed selected mount entry");
             for (String field : fields) require(!field.isEmpty(), "empty selected mount field");
-            require(fields[2].equals(device), "native mount device differs from mount record");
-            require(fields[separator + 1].equals("ext4"), "attachment requires an ext4 mount");
+            // Btrfs may allocate different anonymous device numbers for the superblock
+            // and subvolume. statx MNT_ID still identifies this exact mountinfo record.
+            boolean anonymousSubvolume = fs == FileSystem.BTRFS && nativeParts[0].equals("0") &&
+                decimal(nativeParts[1]) && fields[2].startsWith("0:") && decimal(fields[2].substring(2));
+            require(fields[2].equals(device) || anonymousSubvolume, "native mount device differs from mount record");
+            require(fields[separator + 1].equals(fs.name), "mount record does not match the selected " + fs.name + " filesystem");
             require(writable(fields[5]) && writable(fields[separator + 3]), "attachment mount is not writable");
             for (int i = 6; i < separator; i++) {
                 String field = fields[i];

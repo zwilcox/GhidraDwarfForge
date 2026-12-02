@@ -43,6 +43,11 @@ public final class AttachmentReceiptStore {
         String directoryIdentity(Path directory) throws IOException;
         /** Copy supported preservation attributes, then independently verify them. */
         void preserveMetadata(Path source, Fingerprint expected, Path stage) throws IOException;
+        /** Digest required on both the staged and published copy after verified metadata transfer. */
+        default String preserveCopyMetadata(Path source, Fingerprint expected, Path stage) throws IOException {
+            preserveMetadata(source, expected, stage);
+            return expected.metadataSha256();
+        }
         /**
          * Atomically consume the stage at an absent destination. Must refuse an
          * existing name, including a dangling link, without any copy fallback.

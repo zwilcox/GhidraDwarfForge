@@ -2859,6 +2859,31 @@ jobs:
               "$PWD/build/test-results/build-id/installation" --target "$TARGET" \
               --ghidra "$GHIDRA_INSTALL_DIR" --jar "$FORGE_SOURCE_RELOCATION_JAR" \
               --test-classes "$FORGE_DERIVED_TEST_CLASSES"
+          if [[ "$TARGET" == x86_64 ]]; then
+              bash support/ci/install-target-packages.sh xfsprogs btrfs-progs
+              profile_work=$(mktemp -d "$RUNNER_TEMP/forge-build-id-fs.XXXXXXXX")
+              mkdir "$profile_work/mount"
+              cleanup_profiles() {
+                  if mountpoint -q "$profile_work/mount"; then sudo umount "$profile_work/mount" || return 1; fi
+                  rm -f -- "$profile_work/image"
+                  rmdir "$profile_work/mount" "$profile_work"
+              }
+              trap cleanup_profiles EXIT
+              classpath="$FORGE_SOURCE_RELOCATION_JAR:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Pty/lib/*:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Generic/lib/*"
+              for fs in xfs btrfs; do
+                  truncate -s 512M "$profile_work/image"
+                  "mkfs.$fs" -q "$profile_work/image"
+                  sudo mount -t "$fs" -o loop,nodev,nosuid "$profile_work/image" "$profile_work/mount"
+                  sudo chown "$(id -u):$(id -g)" "$profile_work/mount"
+                  for inputs in "$profile_work/mount" "$profile_work"; do
+                      python3 src/test/integration/build-id-filesystems.py \
+                          build/test-results/build-id/installation/{none,zlib}-exec.json "$profile_work/mount" \
+                          --filesystem "$fs" --input-root "$inputs" --classpath "$classpath" --symbol fp_float
+                  done
+                  sudo umount "$profile_work/mount"
+                  rm -- "$profile_work/image"
+              done
+          fi
           if [[ "$TARGET" == x86_64 || "$TARGET" == aarch64 ]]; then
               for role in exec pie; do
                   other='pie'

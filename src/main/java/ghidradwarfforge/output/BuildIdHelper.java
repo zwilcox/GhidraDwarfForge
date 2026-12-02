@@ -95,7 +95,7 @@ public final class BuildIdHelper {
                 readRequest(command, cancelled);
                 boolean sectionless = invocation.files().containsKey("original") &&
                     ghidradwarfforge.elf.ElfImage.read(invocation.files().get("original")).sections().isEmpty();
-                try (var session = open(command.securityPrivilege())) {
+                try (var session = open(invocation.root(), command.securityPrivilege())) {
                     var host = session.host();
                     BuildIdInstallation.Result result = switch (invocation.action()) {
                         case "install", "update" -> {
@@ -254,8 +254,8 @@ public final class BuildIdHelper {
         return path;
     }
 
-    private static Session open(boolean security) throws IOException {
-        if (Platform.isLinux()) return new Session(new LinuxBuildIdHost(), () -> { });
+    private static Session open(Path root, boolean security) throws IOException {
+        if (Platform.isLinux()) return new Session(new LinuxBuildIdHost(root), () -> { });
         if (!Platform.isWindows()) throw new IOException("build-ID installation requires a Linux or Windows host");
         WindowsAttachmentPrivilege privilege = security ? new WindowsAttachmentPrivilege() : null;
         try { return new Session(new WindowsAttachmentHost(), privilege == null ? () -> { } : privilege); }
