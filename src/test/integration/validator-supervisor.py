@@ -147,12 +147,21 @@ def main():
             collision(directory)
         if tool is None:
             tool = [sys.executable, str(child), mode, str(directory), *(extra or [])]
-        command = [*launch, str(timeout), '65536', str(status), str(out), str(err), '--', *tool]
+        helper_args = [str(timeout), '65536', str(status), str(out), str(err), '--', *tool]
+        environment = None
+        if args.java and (os.name == 'nt' or label == 'unicode-environment'):
+            environment = os.environ.copy()
+            for index, value in enumerate(helper_args):
+                environment['FORGE_VALIDATOR_ARGUMENT_' + str(index)] = '.' + value
+            command = [*launch, '--windows-environment-arguments', str(len(helper_args))]
+        else:
+            command = [*launch, *helper_args]
         started = time.monotonic()
         session = coverage.session(command, f'{len(cases)}-{mode}') if coverage else nullcontext(command)
         with session as measured, (directory / 'helper.stdout').open('wb') as helper_out, (directory / 'helper.stderr').open('wb') as helper_err:
             (directory / 'argv.json').write_text(json.dumps(measured, indent=4) + '\n')
-            process = subprocess.Popen(measured, stdin=subprocess.PIPE, stdout=helper_out, stderr=helper_err)
+            process = subprocess.Popen(measured, stdin=subprocess.PIPE, stdout=helper_out, stderr=helper_err,
+                                       env=environment)
             try:
                 if mode in ('cancel', 'term'):
                     deadline = time.monotonic() + 5
@@ -214,6 +223,12 @@ def main():
                         'checker failed for a different reason')
             require(artifact.read_bytes() == data, 'checker changed input')
         require(hashlib.sha256(copied_jar.read_bytes()).hexdigest() == helper_hash, 'checker JAR changed')
+        unicode_root = root / '雪 λ 🐉'
+        unicode_root.mkdir()
+        values = [*arguments, '雪 λ 🐉']
+        run('arguments', 'completed', extra=values, parent=unicode_root, label='unicode-environment')
+        require(json.loads((unicode_root / 'unicode-environment/stdout.bin').read_bytes()) == values,
+                'Unicode environment changed validator arguments')
     if os.name == 'nt':
         # A retained handle to the exited root formerly kept job accounting
         # nonzero and misclassified this ordinary exit as a descendant leak.

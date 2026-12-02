@@ -23,7 +23,7 @@ public final class ValidatorSupervisorMain {
     public static void main(String[] args) {
         int code;
         try {
-            code = run(args);
+            code = run(WindowsJavaArguments.restore(args, System.getenv()));
         }
         catch (IllegalArgumentException invalid) {
             System.err.println("invalid validator supervisor arguments: " + invalid.getMessage());
