@@ -125,6 +125,12 @@ public final class ElfBuildId {
         return original.hex().equals(sidecar.hex()) ? Relationship.SAME_BUILD_ID : Relationship.DIFFERENT_BUILD_IDS;
     }
 
+    private static boolean usesOpenVmsIa64NoteHeader(ElfImage image) {
+        // GNU binutils 2.42 is_ia64_vms selects EM_IA_64 and ELFOSABI_OPENVMS together.
+        // Elf64_External_VMS_Note has three 64-bit header fields instead of three 32-bit fields.
+        return image.machine() == 50 && Byte.toUnsignedInt(image.headerBytes()[7]) == 13;
+    }
+
     private static void checkCancelled(BooleanSupplier cancelled) {
         if (cancelled.getAsBoolean()) {
             throw new CancellationException("ELF build-ID observation cancelled");
@@ -190,9 +196,8 @@ public final class ElfBuildId {
 
         private void parse(ContainerKind kind, int index, long offset, long size, long declared)
                 throws IOException {
-            String unsupported = ElfNoteFormats.unsupportedFormat(image);
-            if (unsupported != null) {
-                throw new IOException(unsupported + " is unsupported");
+            if (usesOpenVmsIa64NoteHeader(image)) {
+                throw new IOException("OpenVMS IA-64 note-header format is unsupported");
             }
             if (++views > MAX_VIEWS) {
                 throw new IOException("note views exceed safety limit " + MAX_VIEWS);
