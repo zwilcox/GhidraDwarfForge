@@ -1,0 +1,88 @@
+package ghidradwarfforge.validation;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+public final class DwarfArangesSmoke {
+    public static void main(String[] args) throws Exception {
+        for (var order : List.of(ByteOrder.BIG_ENDIAN, ByteOrder.LITTLE_ENDIAN)) {
+            for (int width : List.of(4, 8)) {
+                long last = width == 8 ? -1L : 0xffff_ffffL;
+                var map = new DwarfAddressSpace(width, List.of(new DwarfAddressSpace.Section(last - 1, 2, true),
+                    new DwarfAddressSpace.Section(0x120, 4, false)));
+                for (int offsetWidth : List.of(4, 8)) {
+                    byte[] valid = table(order, width, offsetWidth, last, 1);
+                    verify(valid, order, width, map, false);
+                    byte[] joined = Arrays.copyOf(valid, valid.length * 2);
+                    System.arraycopy(valid, 0, joined, valid.length, valid.length);
+                    verify(joined, order, width, map, false);
+                    rejected(table(order, width, offsetWidth, last, 2), order, width, map, false, "exceeds");
+                    rejected(valid, order, width == 4 ? 8 : 4, map, false, "unit");
+                    byte[] data = table(order, width, offsetWidth, 0x120, 4);
+                    verify(data, order, width, map, true);
+                    rejected(data, order, width, map, false, "exceeds");
+                    valid[valid.length - 1] = 1;
+                    rejected(valid, order, width, map, true, "terminator");
+                    rejected(Arrays.copyOf(valid, valid.length - 1), order, width, map, true, "available bytes");
+                }
+            }
+        }
+        var overflow = new byte[10];
+        Arrays.fill(overflow, (byte)0xff);
+        overflow[9] = 1;
+        require(input(overflow).leb(false) == -1, "unsigned 64-bit maximum");
+        overflow[9] = 127;
+        require(input(overflow).leb(true) == -1, "negative signed 64-bit padding");
+        for (boolean signed : List.of(true, false)) {
+            overflow[9] = 2;
+            try { input(overflow).leb(signed); throw new AssertionError("LEB overflow accepted"); }
+            catch (IOException expected) { require(expected.getMessage().contains("overflow"), expected.getMessage()); }
+        }
+        System.out.println("java-dwarf-aranges=PASS elf32=both-endian elf64=both-endian dwarf32=true dwarf64=true");
+    }
+
+    private static void verify(byte[] bytes, ByteOrder order, int width, DwarfAddressSpace addresses,
+            boolean original) throws IOException {
+        DwarfAranges.verify(new DwarfInput(".debug_aranges", bytes, order), Map.of(0L, width), addresses, original);
+    }
+
+    private static void rejected(byte[] bytes, ByteOrder order, int width, DwarfAddressSpace addresses,
+            boolean original, String reason) throws Exception {
+        try { verify(bytes, order, width, addresses, original); throw new AssertionError("accepted invalid aranges"); }
+        catch (IOException expected) { require(expected.getMessage().contains(reason), expected.getMessage()); }
+    }
+
+    private static byte[] table(ByteOrder order, int width, int offsetWidth, long address, long length) {
+        int prefix = offsetWidth == 4 ? 4 : 12;
+        int header = prefix + 4 + offsetWidth;
+        int tuple = width * 2;
+        int first = header + Math.floorMod(-header, tuple);
+        var b = ByteBuffer.allocate(first + 3 * tuple).order(order);
+        if (offsetWidth == 8) b.putInt(-1);
+        word(b, offsetWidth, b.capacity() - prefix);
+        b.putShort((short)2);
+        word(b, offsetWidth, 0);
+        b.put((byte)width).put((byte)0);
+        b.position(first + tuple); // Linker-cleared tuple before a live entry.
+        word(b, width, address);
+        word(b, width, length);
+        return b.array();
+    }
+
+    private static void word(ByteBuffer buffer, int width, long value) {
+        if (width == 4) buffer.putInt((int)value);
+        else buffer.putLong(value);
+    }
+
+    private static DwarfInput input(byte[] bytes) {
+        return new DwarfInput("test", bytes, ByteOrder.LITTLE_ENDIAN);
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}

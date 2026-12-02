@@ -1,0 +1,65 @@
+package ghidradwarfforge.validation;
+
+import java.io.IOException;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/** Address limits derived from allocated ELF sections, including the exclusive end 2^64. */
+final class DwarfAddressSpace {
+    record Section(long address, long size, boolean executable) { }
+    private record Span(BigInteger begin, BigInteger end) { }
+
+    private final List<Span> allocations;
+    private final List<Span> executable;
+
+    DwarfAddressSpace(int width, List<Section> sections) throws IOException {
+        if (width != 4 && width != 8) throw new IOException("invalid ELF address width");
+        BigInteger limit = BigInteger.ONE.shiftLeft(8 * width);
+        var all = new ArrayList<Span>();
+        var code = new ArrayList<Span>();
+        for (Section section : sections) {
+            if (section.size() == 0) continue;
+            BigInteger begin = unsigned(section.address());
+            BigInteger end = begin.add(unsigned(section.size()));
+            if (end.compareTo(limit) > 0) throw new IOException("allocated section overflows ELF address space");
+            var span = new Span(begin, end);
+            all.add(span);
+            if (section.executable()) code.add(span);
+        }
+        allocations = merge(all);
+        executable = merge(code);
+    }
+
+    boolean containsSized(long address, long length, boolean includeData) {
+        BigInteger start = unsigned(address);
+        BigInteger end = start.add(unsigned(length));
+        List<Span> spans = includeData ? allocations : executable;
+        int low = 0, high = spans.size();
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (spans.get(mid).begin().compareTo(start) <= 0) low = mid + 1;
+            else high = mid;
+        }
+        if (low == 0) return false;
+        BigInteger bound = spans.get(low - 1).end();
+        return start.compareTo(bound) < 0 && end.compareTo(bound) <= 0;
+    }
+
+    private static List<Span> merge(ArrayList<Span> ranges) {
+        ranges.sort(Comparator.comparing(Span::begin));
+        var result = new ArrayList<Span>();
+        for (Span span : ranges) {
+            if (result.isEmpty() || result.getLast().end().compareTo(span.begin()) < 0) result.add(span);
+            else if (result.getLast().end().compareTo(span.end()) < 0) {
+                result.set(result.size() - 1, new Span(result.getLast().begin(), span.end()));
+            }
+        }
+        return result;
+    }
+
+    private static BigInteger unsigned(long bits) {
+        return bits < 0 ? BigInteger.valueOf(bits & Long.MAX_VALUE).setBit(63) : BigInteger.valueOf(bits);
+    }
+}
