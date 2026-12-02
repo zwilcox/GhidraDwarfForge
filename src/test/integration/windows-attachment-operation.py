@@ -64,7 +64,8 @@ def main():
     sources = [repo / "src/test/java/ghidradwarfforge/output" / name for name in
         ("WindowsFileSecurityProbe.java", "WindowsAttachmentOperationProbe.java", "WindowsAttachmentRefreshProbe.java")]
     scripts = repo / "src/test/integration/ghidra_scripts"
-    retained = [*dependencies, *sources, Path(__file__), args.report_log, args.reference, module / "lib/GhidraDwarfForge-src.zip",
+    helper_input = args.helper.resolve(strict=True)
+    retained = [*dependencies, *sources, helper_input, Path(__file__), args.report_log, args.reference, module / "lib/GhidraDwarfForge-src.zip",
         module / "support/ghidra-dwarf-forge-attach.ps1", Path(__file__).with_name("windows-attachment-headless.ps1"), scripts / "CurateAttachmentRefresh.java",
         scripts / "RenameFixtureFunction.java", Path(__file__).with_name("check-dwarfdump.py")]
     origin = {}
@@ -75,6 +76,9 @@ def main():
         require(digest(path) == digest(copied), "retained source/dependency mismatch")
         origin[str(path)] = digest(path)
     (provenance / "origin.json").write_text(json.dumps(origin, indent=4) + "\n", encoding="utf-8")
+    # The probe hard-links the supervisor inside its owned fixture. The downloaded
+    # input can be on a different volume, so use its verified fixture copy.
+    helper = provenance / helper_input.name
     commands = []
 
     def execute(label, command):
@@ -118,7 +122,7 @@ def main():
     checker = args.checker_bundle.resolve(strict=True)
     result = run("operation", [java_bin / "java.exe", "--enable-native-access=ALL-UNNAMED", "-cp",
         str(classes) + os.pathsep + classpath, "ghidradwarfforge.output.WindowsAttachmentOperationProbe",
-        report_file, originals["original"], originals["sidecar"], originals["source"], args.helper.resolve(strict=True),
+        report_file, originals["original"], originals["sidecar"], originals["source"], helper,
         args.readelf.resolve(strict=True), args.llvm.resolve(strict=True), checker / "bin/forge-dwarf-check.exe",
         root / "owned", args.ghidra.resolve(), module,
         Path(shutil.which("pwsh.exe")).resolve()])
@@ -136,7 +140,9 @@ def main():
             require(tool["observationContract"] == "readonly-file-identity-content-v1" and
                 int(tool["links"]) >= 1 and tool["identity"] and "metadataSha256" not in tool and
                 digest(Path(tool["path"])) == tool["sha256"], "validator input provenance differs")
-        require(int(evidence["tools"]["validatorHelper"]["links"]) >= 2,
+        live_helper = evidence["tools"]["validatorHelper"]
+        require(int(live_helper["links"]) >= 2 and Path(live_helper["path"]).samefile(helper)
+            and live_helper["sha256"] == origin[str(helper_input)],
             "live validator did not use the deliberately hardlinked supervisor")
         for label in ("gnuReadelf", "llvmDwarfdump", "strictSidecar"):
             require(label in evidence["checks"], "missing live validator " + label)
@@ -240,7 +246,7 @@ def main():
     request = {"target": str(target), "sidecar": str(fresh), "source": str(fresh_source),
         "exportReport": str(fresh_report), "originalBackup": str(backup), "previousReceipt": str(previous_receipt),
         "previousSidecar": str(previous_sidecar), "previousSource": str(originals["source"]),
-        "validatorTools": {"helper": str(args.helper.resolve()), "readelf": str(args.readelf.resolve()),
+        "validatorTools": {"helper": str(helper), "readelf": str(args.readelf.resolve()),
             "llvm": str(args.llvm.resolve()), "strict": str(checker / "bin/forge-dwarf-check.exe")}}
     for role, name in (("priorTargetBackup", "prior-target.backup"), ("validationEvidence", "refresh.validation.json"),
             ("receipt", "refresh.receipt.json"), ("recoveryReceipt", "refresh.recovery.json"), ("restoreImage", "refresh.restore.elf")):
