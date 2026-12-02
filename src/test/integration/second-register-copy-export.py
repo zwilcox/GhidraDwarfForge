@@ -48,6 +48,7 @@ def main():
     fixture = source.parent / 'fixtures/second-register-copy.c'
     protected = [fixture, Path(__file__).resolve(), source / 'second-register-copy-gdb.py',
         source / 'second-register-copy-gdb.sh', source / 'check-second-register-copy-locations.py',
+        source / 'register_copy_locations.py',
         source / 'qemu-socket.sh', source / 'ghidra_scripts/PrepareRegisterCopy.java',
         source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [p for p in module.rglob('*') if p.is_file()]
