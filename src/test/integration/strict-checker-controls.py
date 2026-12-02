@@ -141,6 +141,48 @@ int main(int argc, char **) {
             assert int(re.search(r" units=(\d+) ", report).group(1)) >= 3, report
 
 
+def rust_last_byte(work, checker):
+    # rustc emits a real data tuple in .debug_aranges; the code is linked separately.
+    root = work / "rust-final-byte"
+    root.mkdir()
+    (root / "fixture.rs").write_text("""#![no_std]
+#[used]
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".last")]
+pub static LAST_BYTE: u8 = 0;
+#[unsafe(no_mangle)]
+pub extern "C" fn entry() -> u8 { 7 }
+""")
+    (root / "layout.ld").write_text("""ENTRY(entry)
+PHDRS { code PT_LOAD FLAGS(5); data PT_LOAD FLAGS(6); }
+SECTIONS {
+    .text 0x401000 : { *(.text .text.*) } :code
+    .last 0xffffffffffffffff (NOLOAD) : { KEEP(*(.last)) } :data
+    /DISCARD/ : { *(.eh_frame) *(.comment) *(.note*) }
+}
+""")
+
+    def run(*command):
+        return subprocess.run(command, cwd=root, check=True, capture_output=True, timeout=45).stdout
+
+    run("rustc", "--edition=2024", "--crate-type=lib", "--emit=obj", "-Cpanic=abort",
+        "-Crelocation-model=static", "-Cdebuginfo=2", "-Copt-level=1", "fixture.rs", "-o", "fixture.o")
+    run("ld", "-T", "layout.ld", "fixture.o", "-o", "original")
+    original = (root / "original").read_bytes()
+    run("llvm-dwarfdump", "--verify", "original")
+    run(checker, "--verify-original", "original")
+    run("objcopy", "--dump-section", ".debug_aranges=tuples", "original", "dump-copy")
+    tuples = (root / "tuples").read_bytes()
+    last = (1 << 64) - 1
+    entry = struct.pack("<QQ", last, 1)
+    assert tuples.count(entry) == 1, "missing compiler tuple for LAST_BYTE"
+    (root / "invalid-tuples").write_bytes(tuples.replace(entry, struct.pack("<QQ", last, 2)))
+    run("objcopy", "--update-section", ".debug_aranges=invalid-tuples", "original", "past-end")
+    bad = subprocess.run([checker, "--verify-original", "past-end"], cwd=root, capture_output=True, timeout=45)
+    assert bad.returncode == 1 and b"outside a valid" in bad.stderr, bad
+    assert (root / "original").read_bytes() == original
+
+
 def terminal_allocation(wide, order, data, size):
     # The appended section is NOBITS data at the last address of the target.
     word = "Q" if wide else "I"
@@ -160,9 +202,10 @@ def main():
         help="write the same fixture bytes and diagnostic expectations for the Java test JVM")
     parser.add_argument("--results", type=Path, required=True)
     parser.add_argument("--gcc-tests", action="store_true")
+    parser.add_argument("--rust-tests", action="store_true", help="link a rustc data tuple at the final ELF64 address on Linux x86-64")
     args = parser.parse_args()
-    if args.emit_corpus == bool(args.checker) or (args.emit_corpus and args.gcc_tests):
-        parser.error("select a checker or --emit-corpus; --gcc-tests requires a checker")
+    if args.emit_corpus == bool(args.checker) or (args.emit_corpus and (args.gcc_tests or args.rust_tests)):
+        parser.error("select a checker or --emit-corpus; compiler tests require a checker")
     checker = args.checker.resolve(strict=True) if args.checker else None
     args.results.mkdir(parents=True, exist_ok=True)
     evidence = args.results if args.emit_corpus else Path(tempfile.mkdtemp(dir=args.results, prefix="run."))
@@ -180,6 +223,8 @@ def main():
         path = Path(work) / "fixture.elf"
         if args.gcc_tests:
             gcc_controls(Path(work), checker)
+        if args.rust_tests:
+            rust_last_byte(Path(work), checker)
 
         def check(name, data, diagnostic=None):
             before = hashlib.sha256(data).hexdigest()
@@ -205,6 +250,27 @@ def main():
         for wide in (False, True):
             for order in ("<", ">"):
                 prefix = ("elf64" if wide else "elf32") + ("le/" if order == "<" else "be/")
+                width = 8 if wide else 4
+                limit = 1 << (width * 8)
+                base = limit - 4
+                last = struct.pack(order + ("Q" if wide else "I"), limit - 1)
+                end_sequence = bytes([0, 1, 1])
+                # Scope covers all four bytes. The parameter uses a register for three,
+                # so both absolute loclist endpoints are representable.
+                for label, ops, max_ops, error in (
+                        ("advance", bytes([2, 4]), 1, None),
+                        ("fixed", bytes([9]) + struct.pack(order + "H", 4), 1, None),
+                        ("special", bytes([13 + 3 * 14, 2, 1]), 1, None),
+                        ("const-add", bytes([8]), 4, None),
+                        ("multi-op", bytes([2, 3, 2, 13]), 4, None),
+                        ("set-last", bytes([0, width + 1, 2]) + last + bytes([1, 2, 1]), 1, None),
+                        ("past", bytes([2, 5]), 1, "outside a valid"),
+                        ("fixed-past", bytes([9]) + struct.pack(order + "H", 5), 1, "outside a valid")):
+                    check(prefix + "line-ceiling-" + label, bounds(wide, order, base, base,
+                        location_size=3, line_ops=bytes([1]) + ops + end_sequence, max_ops=max_ops), error)
+                for length, error in ((1, None), (2, "outside a valid|address overflow")):
+                    check(prefix + f"aranges-ceiling-{length}", bounds(wide, order, base, base,
+                        location_size=3, aranges=address_table(order, width, begin=limit - 1, length=length)), error)
                 ordinary = extended["fixture"](wide, order)
                 check(prefix + "ordinary", ordinary)
                 for size, diagnostic in ((1, None), (2, "allocated section address overflow")):
@@ -246,7 +312,6 @@ def main():
                     check(prefix + f"after-{base}", bounds(wide, order, base, base + 8), "outside a valid")
                     if base:
                         check(prefix + f"before-{base}", bounds(wide, order, base, base - 4), "outside a valid")
-                width = 8 if wide else 4
                 if args.emit_corpus:
                     # These checks extend the Java verifier beyond the gimli oracle.
                     for label, attribute, owner, target, valid in (

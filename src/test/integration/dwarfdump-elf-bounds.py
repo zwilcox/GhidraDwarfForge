@@ -12,7 +12,8 @@ import tempfile
 source = Path(__file__).resolve().parent
 
 
-def fixture(wide, order, text_address, dwarf_address):
+def fixture(wide, order, text_address, dwarf_address, *, location_size=4, max_ops=1,
+        line_ops=bytes([1, 2, 4, 0, 1, 1]), aranges=None):
     width, word = (8, 'Q') if wide else (4, 'I')
     pack = lambda fmt, *values: struct.pack(order + fmt, *values)
     # CU, function, formal and base type. The CU/function agree with each
@@ -32,14 +33,14 @@ def fixture(wide, order, text_address, dwarf_address):
     body = bytearray(body)
     struct.pack_into(order + 'I', body, reference, dtype)
     info = pack('I', len(body)) + body
-    loc = pack('HBBI', 5, width, 0, 0) + b'\x07' + pack(word * 2, dwarf_address, dwarf_address + 4)
+    loc = pack('HBBI', 5, width, 0, 0) + b'\x07' + pack(word * 2, dwarf_address, dwarf_address + location_size)
     loc += bytes([1, 0x50, 0])
     loc = pack('I', len(loc)) + loc
     # A standard DWARF4 line table used by the DWARF5 CU. Its one-past
     # sequence end must remain valid; no synthetic instruction is executed.
-    prologue = bytes([1, 1, 1, 251, 14, 13, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0])
+    prologue = bytes([1, max_ops, 1, 251, 14, 13, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0])
     prologue += b'bounds.c\0' + bytes(4)
-    program = bytes([0, width + 1, 2]) + pack(word, dwarf_address) + bytes([1, 2, 4, 0, 1, 1])
+    program = bytes([0, width + 1, 2]) + pack(word, dwarf_address) + line_ops
     line = pack('HI', 4, len(prologue)) + prologue + program
     line = pack('I', len(line)) + line
     sections = [('.text', bytes(4), 1, 6, text_address),
@@ -47,6 +48,8 @@ def fixture(wide, order, text_address, dwarf_address):
         ('.nonalloc', bytes(4), 1, 0, 1),
         ('.debug_abbrev', abbrev, 1, 0, 0), ('.debug_info', info, 1, 0, 0),
         ('.debug_loclists', loc, 1, 0, 0), ('.debug_line', line, 1, 0, 0)]
+    if aranges is not None:
+        sections.append(('.debug_aranges', aranges, 1, 0, 0))
     names = b'\0' + b''.join(name.encode() + b'\0' for name, *_ in sections) + b'.shstrtab\0'
     sections.append(('.shstrtab', names, 3, 0, 0))
     header_size, section_size = (64, 64) if wide else (52, 40)

@@ -74,65 +74,127 @@ fn expression(
     Ok(())
 }
 
+// The line program can advance to the exclusive end of the last instruction.
+// Keep that PC wide while gimli decodes the instructions and file table.
+#[derive(Default)]
+struct LinePosition {
+    address: u128,
+    op_index: u128,
+}
+
+impl LinePosition {
+    fn advance(&mut self, operations: u64, encoding: &g::LineEncoding) {
+        let operations = self.op_index + u128::from(operations);
+        let max_ops = u128::from(encoding.maximum_operations_per_instruction);
+        self.address += u128::from(encoding.minimum_instruction_length) * (operations / max_ops);
+        self.op_index = operations % max_ops;
+    }
+}
+
 fn lines(unit: &Unit<Reader<'_>>, code: &ExecutableRanges, counts: &mut Counts) -> Result<()> {
+    use g::LineInstruction as Op;
     let Some(mut program) = unit.line_program.clone() else {
         return Ok(());
     };
-    let mut instructions = program.header().instructions();
-    let mut row = g::LineRow::new(program.header());
-    let mut tombstone = false;
+    let header = program.header();
+    let encoding = header.line_encoding();
+    let opcode_base = header.opcode_base();
+    let limit = 1u128 << (8 * header.address_size());
+    let mut instructions = header.instructions();
+    let mut position = LinePosition::default();
+    let mut file = 1;
+    let mut discarded = false;
     let mut first = None;
     let mut previous = None;
     while let Some(instruction) = instructions.next_instruction(program.header())? {
-        let set_address = match &instruction {
-            g::LineInstruction::SetAddress(address) => Some(*address),
-            _ => None,
+        let emission = match instruction {
+            Op::SetAddress(value) => {
+                let address = u128::from(value);
+                let live = code.contains(value, address);
+                if live && previous.is_some_and(|last| address < last) {
+                    return Err("line address decreases within a sequence".into());
+                }
+                // Some linkers use zero, -1, or -2 for discarded code. ELF may
+                // also map those addresses as real instructions.
+                discarded = !live && (address < position.address || address >= limit - 2);
+                if !discarded {
+                    position = LinePosition {
+                        address,
+                        op_index: 0,
+                    };
+                }
+                continue;
+            }
+            Op::SetFile(value) => {
+                file = value;
+                continue;
+            }
+            Op::DefineFile(entry) => {
+                g::LineProgram::add_file(&mut program, entry);
+                continue;
+            }
+            Op::EndSequence => Some(true),
+            _ if discarded => continue,
+            Op::Copy => Some(false),
+            Op::FixedAddPc(bytes) => {
+                position.address += u128::from(bytes);
+                position.op_index = 0;
+                None
+            }
+            Op::AdvancePc(operations) => {
+                position.advance(operations, &encoding);
+                None
+            }
+            Op::ConstAddPc => {
+                position.advance(
+                    u64::from((255 - opcode_base) / encoding.line_range),
+                    &encoding,
+                );
+                None
+            }
+            Op::Special(opcode) => {
+                position.advance(
+                    u64::from((opcode - opcode_base) / encoding.line_range),
+                    &encoding,
+                );
+                Some(false)
+            }
+            _ => continue,
         };
-        let emitted = row.execute(instruction, &mut program)?;
-        if let Some(address) = set_address {
-            // gimli skips a decreasing set_address as a discarded linker range.
-            // A backward jump into live code must still fail this validation.
-            if previous.is_some_and(|last| address < last) && code.contains(address, address) {
+        if position.address > limit {
+            return Err("line address outside a valid address range".into());
+        }
+        let Some(end) = emission else {
+            continue;
+        };
+        if !discarded {
+            if previous.is_some_and(|last| position.address < last) {
                 return Err("line address decreases within a sequence".into());
             }
-            tombstone = row.address() != address;
-        }
-        if !emitted {
-            continue;
-        }
-        if tombstone {
-            if row.end_sequence() {
-                tombstone = false;
-            }
-            row.reset(program.header());
-            continue;
-        }
-        counts.line_rows += 1;
-        let address = row.address();
-        if previous.is_some_and(|p| p > address) {
-            return Err("line address decreases within a sequence".into());
-        }
-        if row.end_sequence() {
-            if let Some(start) = first {
-                if !code.contains(start, address) {
-                    return Err("line sequence outside a valid .text range".into());
+            if !end {
+                if program.header().file(file).is_none() {
+                    return Err("line row references absent file".into());
                 }
+                if first.is_none() {
+                    first = Some(
+                        u64::try_from(position.address)
+                            .map_err(|_| "line starts outside a valid .text range")?,
+                    );
+                }
+                previous = Some(position.address);
             }
+            if first.is_some_and(|start| !code.contains(start, position.address)) {
+                return Err("line sequence outside a valid .text range".into());
+            }
+            counts.line_rows += 1;
+        }
+        if end {
+            position = LinePosition::default();
+            file = 1;
+            discarded = false;
             first = None;
             previous = None;
-        } else {
-            if program.header().file(row.file_index()).is_none() {
-                return Err("line row references absent file".into());
-            }
-            // A final ordinary row may share the exclusive end_sequence address.
-            // Its interval is empty, so validate the span from the first row.
-            let start = *first.get_or_insert(address);
-            if !code.contains(start, address) {
-                return Err("line row outside a valid .text range".into());
-            }
-            previous = Some(address);
         }
-        row.reset(program.header());
     }
     if previous.is_some() {
         return Err("final row is missing DW_LNE_end_sequence".into());
@@ -272,7 +334,7 @@ fn attributes(
                     let range = location.range;
                     // DW_LLE_default_location covers all addresses by definition.
                     if !(range.begin == 0 && range.end == u64::MAX)
-                        && !code.contains(range.begin, range.end)
+                        && !code.contains(range.begin, u128::from(range.end))
                     {
                         return Err(format!(
                             "location 0x{:x}..0x{:x} outside a valid .text range",
@@ -319,7 +381,10 @@ fn ranges(
         } else {
             code.contains(begin, end)
         };
-        if end < begin || (begin < end && !inside) {
+        if end < u128::from(begin)
+            || end > 1u128 << (8 * unit.encoding().address_size)
+            || (u128::from(begin) < end && !inside)
+        {
             return Err(format!(
                 "{} range 0x{begin:x}..0x{end:x} outside a valid .text range",
                 entry.tag()
@@ -335,7 +400,7 @@ fn ranges(
             .attr_ranges(unit, attr)?
             .ok_or("invalid DW_AT_ranges form")?;
         while let Some(range) = list.next()? {
-            check(range.begin, range.end)?;
+            check(range.begin, u128::from(range.end))?;
         }
     } else if let Some(high) = entry.attr_value(g::DW_AT_high_pc) {
         let low = entry
@@ -345,10 +410,12 @@ fn ranges(
             .attr_address(unit, low)?
             .ok_or("invalid DW_AT_low_pc form")?;
         let end = match high {
-            Value::Udata(size) => begin.checked_add(size).ok_or("DW_AT_high_pc overflow")?,
-            value => dwarf
-                .attr_address(unit, value)?
-                .ok_or("invalid DW_AT_high_pc form")?,
+            Value::Udata(size) => u128::from(begin) + u128::from(size),
+            value => u128::from(
+                dwarf
+                    .attr_address(unit, value)?
+                    .ok_or("invalid DW_AT_high_pc form")?,
+            ),
         };
         check(begin, end)?;
     }
@@ -398,10 +465,11 @@ fn address_table(
             if tuples.is_empty() {
                 return Err("missing .debug_aranges terminator".into());
             }
-            let end = begin
-                .checked_add(length)
-                .ok_or(".debug_aranges address overflow")?;
-            if !code.contains(begin, end) && !(original && code.contains_allocation(begin, end)) {
+            let end = u128::from(begin) + u128::from(length);
+            if end > 1u128 << (8 * width)
+                || (!code.contains(begin, end)
+                    && !(original && code.contains_allocation(begin, end)))
+            {
                 return Err(format!(
                     ".debug_aranges tuple 0x{begin:x}..0x{end:x} outside a valid address range"
                 )

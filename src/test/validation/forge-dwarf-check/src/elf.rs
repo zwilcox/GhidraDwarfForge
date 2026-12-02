@@ -50,33 +50,33 @@ pub struct ExecutableRanges {
 
 impl ExecutableRanges {
     // A CU can span several disjoint executable sections.
-    pub fn contains_envelope(&self, begin: u64, end: u64) -> bool {
+    pub fn contains_envelope(&self, begin: u64, end: u128) -> bool {
         self.code
             .first()
             .zip(self.code.last())
             .is_some_and(|(first, last)| {
                 first.0 <= begin
                     && u128::from(begin) < last.1
-                    && begin <= end
-                    && u128::from(end) <= last.1
+                    && u128::from(begin) <= end
+                    && end <= last.1
             })
     }
 
-    pub fn contains(&self, begin: u64, end: u64) -> bool {
+    pub fn contains(&self, begin: u64, end: u128) -> bool {
         contains(&self.code, begin, end)
     }
 
-    pub fn contains_allocation(&self, begin: u64, end: u64) -> bool {
+    pub fn contains_allocation(&self, begin: u64, end: u128) -> bool {
         contains(&self.allocated, begin, end)
     }
 }
 
-fn contains(ranges: &[(u64, u128)], begin: u64, end: u64) -> bool {
+fn contains(ranges: &[(u64, u128)], begin: u64, end: u128) -> bool {
     let i = ranges.partition_point(|&(start, _)| start <= begin);
     i != 0
-        && begin <= end
+        && u128::from(begin) <= end
         && u128::from(begin) < ranges[i - 1].1
-        && u128::from(end) <= ranges[i - 1].1
+        && end <= ranges[i - 1].1
 }
 
 pub fn executable_ranges<'a, R: ReadRef<'a>>(
@@ -99,23 +99,21 @@ pub fn executable_ranges<'a, R: ReadRef<'a>>(
     let mut allocated = Vec::new();
     let mut debug_sections = std::collections::HashSet::new();
     for section in file.sections() {
-        if let Some((offset, size)) = section.file_range() {
-            if size != 0
-                && offset
-                    .checked_add(size)
-                    .is_none_or(|end| end > size_on_disk)
-            {
-                return Err("ELF section outside file".into());
-            }
+        if let Some((offset, size)) = section.file_range()
+            && size != 0
+            && offset
+                .checked_add(size)
+                .is_none_or(|end| end > size_on_disk)
+        {
+            return Err("ELF section outside file".into());
         }
         let name = section.name_bytes()?;
         if let Some(name) = name
             .strip_prefix(b".debug_")
             .or_else(|| name.strip_prefix(b".zdebug_"))
+            && !debug_sections.insert(name)
         {
-            if !debug_sections.insert(name) {
-                return Err("duplicate DWARF section".into());
-            }
+            return Err("duplicate DWARF section".into());
         }
         let SectionFlags::Elf { sh_flags, .. } = section.flags() else {
             continue;
