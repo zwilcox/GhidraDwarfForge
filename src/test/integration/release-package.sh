@@ -99,6 +99,11 @@ printf 'changed helper JAR\n' > "$work/changed/GhidraDwarfForge/lib/GhidraDwarfF
 (cd "$work/changed" && zip -q "$work/tampered.zip" GhidraDwarfForge/lib/GhidraDwarfForge.jar)
 reject_package "$work/tampered.zip" 'staged Java archive checksum mismatch'
 
+cp "$work/base.zip" "$work/stale-version.zip"
+printf '0.0.0-stale-fixture\n' > "$work/changed/GhidraDwarfForge/VERSION"
+(cd "$work/changed" && zip -q "$work/stale-version.zip" GhidraDwarfForge/VERSION)
+reject_package "$work/stale-version.zip" 'staged Forge VERSION does not match the release checkout'
+
 for inherited in os third_party native; do
     candidate=$(mktemp -d "$work/inherited.XXXXXXXX")
     cp -R "$work/base/GhidraDwarfForge" "$candidate/"
