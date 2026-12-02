@@ -385,6 +385,29 @@ Same-State $crossFacts $crossMarker
 Save-Json (Join-Path $root 'rename-cross-volume.json') $crossResult
 Remove-Item -LiteralPath $crossMarker
 Remove-Item -LiteralPath $crossRoot
+# NTFS can retain the creation time of a recently deleted destination name.
+# Keep the prior file and stage distinguishable through independent observations.
+$reuseDir = (New-Item -ItemType Directory -Path (Join-Path $owned 'reused destination')).FullName
+$reuseStage = Join-Path $reuseDir 'stage'
+$reuseTarget = Join-Path $reuseDir 'published'
+[IO.File]::WriteAllText($reuseStage, 'new contents', $utf8)
+[IO.File]::WriteAllText($reuseTarget, 'prior contents', $utf8)
+[IO.File]::SetCreationTimeUtc($reuseStage, [DateTime]::FromFileTimeUtc(133713240001234567L))
+[IO.File]::SetCreationTimeUtc($reuseTarget, [DateTime]::FromFileTimeUtc(132713240008765432L))
+$expectedReuse = Independent-State $reuseStage
+$priorReuse = Independent-State $reuseTarget
+[IO.File]::Delete($reuseTarget)
+try {
+    $null = Run-Rename 'rename-reused-name' @('publish',$reuseStage,$reuseTarget)
+}
+finally {
+    $installedReuse = if ([IO.File]::Exists($reuseTarget)) { Independent-State $reuseTarget }
+    Save-Json (Join-Path $root 'rename-reused-name.json') ([ordered]@{
+        expected=$expectedReuse; prior=$priorReuse; installed=$installedReuse; stageExists=[IO.File]::Exists($reuseStage)})
+}
+Same-State $expectedReuse $reuseTarget
+Require (-not [IO.File]::Exists($reuseStage)) 'Reused-name publication retained its stage'
+
 $renameLifetime = Run-Rename 'rename-handle-lifetime' @('lifetime',$renameStage,$renameTarget) $true $true
 Require ($renameLifetime.stdout.Contains('windows-rename-controlled-replies=PASS cases=5')) 'Rename reply controls did not complete'
 Same-State $beforeStage $renameStage
