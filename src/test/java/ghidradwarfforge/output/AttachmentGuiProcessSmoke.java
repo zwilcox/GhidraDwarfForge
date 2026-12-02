@@ -47,8 +47,8 @@ public final class AttachmentGuiProcessSmoke {
                 "child exit=" + result.exitCode() + "; cancellation requested=" + result.cancellationRequested() +
                 "; stderr tail=" + result.errors().substring(Math.max(0, result.errors().length() - 4096)));
             require(Files.readString(receipt).equals("cleanup-completed"), "returned before safe cleanup");
-            require(result.output().endsWith("SAFE_STOP\n") && result.output().length() > 128 * 1024 &&
-                result.errors().length() == 128 * 1024, "child output was lost or pipe blocked");
+            require(result.output().endsWith("x".repeat(128 * 1024) + "\nSAFE_STOP\n") &&
+                result.errors().endsWith("y".repeat(128 * 1024)), "child output was lost or pipe blocked");
         }
         finally {
             for (String name : List.of("cancel", "receipt", "ready")) Files.deleteIfExists(root.resolve(name));

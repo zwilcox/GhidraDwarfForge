@@ -135,6 +135,12 @@ public final class ValidatorSupervisorSmoke {
                     default -> "timeout";
                 };
                 require(expected.evidence().status().reason().equals(reason), "wrong failure reason");
+                if (mode.equals("flood")) {
+                    require(expected.getMessage().contains("4096-byte per-stream validator output limit") &&
+                        expected.getMessage().contains(expected.evidence().tool().toString()) &&
+                        expected.getMessage().contains("stdout observed " + expected.evidence().status().stdoutObserved()),
+                        "missing tool, cap or observed byte count in output-limit diagnostic");
+                }
                 require(Files.size(expected.evidence().stdout()) <= 4096, "unbounded output");
             }
             absent(marker);

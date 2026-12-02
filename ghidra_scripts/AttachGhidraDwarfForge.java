@@ -1,5 +1,5 @@
 // Review and explicitly attach a validated sidecar using a separate helper process.
-// Select an ATTACH or REFRESH request described in docs/ATTACHMENT-HELPER.md.
+// Select an ATTACH or REFRESH request to preview the files and confirm the target change.
 // @category DWARF
 
 import ghidra.app.script.GhidraScript;

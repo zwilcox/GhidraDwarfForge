@@ -161,7 +161,8 @@ for target in "${targets[@]}"; do
     cp "$output.c" "$case_dir/first.dbg.c"
     export_command[0]="${FORGE_BITFIELD_REPEAT_GHIDRA:-$ghidra_dir}/support/analyzeHeadless"
     # Exercise the legacy option on the deterministic repeat using the same Java producer.
-    "${export_command[@]}" --packaged-natives > "$case_dir/repeat-export.log" 2>&1
+    "${export_command[@]}" --export --packaged-natives > "$case_dir/repeat-export.log" 2>&1
+    grep -Fq -- '--packaged-natives is deprecated. DWARF export uses the Java producer.' "$case_dir/repeat-export.log"
     grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/repeat-export.log"
     grep -Fq 'DWARF producer: GhidraDwarfForge Java DWARF 5' "$case_dir/repeat-export.log"
     cmp "$output" "$case_dir/first.dbg"

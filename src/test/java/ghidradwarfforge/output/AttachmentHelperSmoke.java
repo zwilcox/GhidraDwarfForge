@@ -41,13 +41,13 @@ public final class AttachmentHelperSmoke {
             Files.writeString(selection, invocation.toJson());
             String[] command = {"--request", selection.toString(), "--request-sha256", digest(selection), "--confirm-target-change"};
             var before = snapshot(root);
-            var admitted = AttachmentHelper.admit(command, () -> false);
+            var admitted = AttachmentHelper.admit(AttachmentHelper.command(command), () -> false);
             equal(invocation, admitted.invocation());
             admitted.plan().recheck();
             String[] encodedCommand = command.clone();
             encodedCommand[0] = "--request-utf8-base64";
             encodedCommand[1] = AttachmentPathArgument.encode(selection.toString());
-            equal(invocation, AttachmentHelper.admit(encodedCommand, () -> false).invocation());
+            equal(invocation, AttachmentHelper.admit(AttachmentHelper.command(encodedCommand), () -> false).invocation());
             var encodedOutput = new ByteArrayOutputStream();
             equal(0, AttachmentHelper.run(append(Arrays.copyOf(encodedCommand, 4), "--preview"),
                 () -> false, new PrintStream(encodedOutput)));
@@ -66,6 +66,7 @@ public final class AttachmentHelperSmoke {
             equal("PREVIEW", JsonParser.parseString(previewOutput.toString(StandardCharsets.UTF_8)).getAsJsonObject().get("outcome").getAsString());
             equal(before, snapshot(root));
             previewBoundaries(root, command);
+            stdinCancellation(command);
             for (String[] rejected : new String[][] {
                     {}, {"--confirm-target-change"}, {"--request"}, {"--request-utf8-base64"},
                     {"--request-sha256"}, Arrays.copyOf(command, 4),
@@ -129,6 +130,32 @@ public final class AttachmentHelperSmoke {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
         }
+    }
+
+    private static void stdinCancellation(String[] command) {
+        var output = new ByteArrayOutputStream();
+        var read = new java.util.concurrent.CountDownLatch(1);
+        var control = new java.io.InputStream() {
+            @Override public int read() {
+                read.countDown();
+                return -1;
+            }
+        };
+        var preview = append(Arrays.copyOf(command, 4), "--preview");
+        equal(0, AttachmentHelper.run(preview, () -> false, new PrintStream(output), control));
+        equal(1, AttachmentHelper.run(append(preview, "--cancel-on-stdin", "--bad-option"),
+            () -> false, new PrintStream(output), control));
+        equal(1L, read.getCount());
+        output.reset();
+        equal(130, AttachmentHelper.run(append(preview, "--cancel-on-stdin"), () -> {
+            try {
+                if (!read.await(5, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("stdin was never read");
+            }
+            catch (InterruptedException failure) { throw new AssertionError(failure); }
+            return false;
+        }, new PrintStream(output), control));
+        equal("CANCELLED", JsonParser.parseString(output.toString(StandardCharsets.UTF_8)).getAsJsonObject()
+            .get("outcome").getAsString());
     }
 
     private static void previewBoundaries(Path root, String[] command) throws Exception {
@@ -292,13 +319,13 @@ public final class AttachmentHelperSmoke {
             var arguments = append(command, "--cancel-file", file.toString());
             var encodedArguments = append(command, "--cancel-file-utf8-base64", AttachmentPathArgument.encode(file.toString()));
             equal(file, AttachmentHelper.command(encodedArguments).cancelFile());
-            AttachmentHelper.admit(encodedArguments, () -> false).plan().recheck();
+            AttachmentHelper.admit(AttachmentHelper.command(encodedArguments), () -> false).plan().recheck();
             var output = new ByteArrayOutputStream();
             equal(0, AttachmentHelper.run(append(encodedArguments, "--preview"), () -> false, new PrintStream(output)));
             output.reset();
             equal(0, AttachmentHelper.run(append(arguments, "--preview"), () -> false, new PrintStream(output)));
             equal(0L, Files.size(file));
-            AttachmentHelper.admit(arguments, () -> false).plan().recheck();
+            AttachmentHelper.admit(AttachmentHelper.command(arguments), () -> false).plan().recheck();
             Files.writeString(file, "cancel");
             equal(true, channel.getAsBoolean());
             failure(arguments, false, "CANCELLED", 130);
@@ -333,7 +360,7 @@ public final class AttachmentHelperSmoke {
             // All-role admission rejects the control path aliasing any artifact,
             // independently of whether its bytes would also request cancellation.
             try {
-                AttachmentHelper.admit(append(command, "--cancel-file", root.resolve("target").toString()), () -> false);
+                AttachmentHelper.admit(AttachmentHelper.command(append(command, "--cancel-file", root.resolve("target").toString())), () -> false);
                 throw new AssertionError("accepted target as cancellation channel");
             }
             catch (IOException expected) { checks++; }

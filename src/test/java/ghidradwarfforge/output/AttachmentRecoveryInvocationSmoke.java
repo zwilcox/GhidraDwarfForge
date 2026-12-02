@@ -203,13 +203,17 @@ public final class AttachmentRecoveryInvocationSmoke {
         if (Files.getFileAttributeView(directory, java.nio.file.attribute.PosixFileAttributeView.class) != null) {
             Path privateDirectory = Files.createDirectory(directory.resolve("private-candidate-directory"));
             var permissions = Files.getPosixFilePermissions(privateDirectory);
+            Path candidate = Files.writeString(privateDirectory.resolve("candidate.elf"), "private candidate");
             try {
                 Files.setPosixFilePermissions(privateDirectory, java.util.Set.of());
-                equal(false, Files.isReadable(privateDirectory));
-                checkDeferredCandidate(original, requestFile, privateDirectory.resolve("candidate.elf"));
+                if (Files.isReadable(candidate)) {
+                    System.out.println("private candidate permission-denial check skipped: this account can read through mode 000");
+                }
+                else checkDeferredCandidate(original, requestFile, candidate);
             }
             finally {
                 Files.setPosixFilePermissions(privateDirectory, permissions);
+                Files.delete(candidate);
                 Files.delete(privateDirectory);
             }
         }

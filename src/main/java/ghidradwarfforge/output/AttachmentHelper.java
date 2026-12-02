@@ -6,6 +6,7 @@ import com.sun.jna.Platform;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -40,7 +41,7 @@ public final class AttachmentHelper {
 
     record Command(Path request, String sha256, boolean cancelOnStdin, boolean recovery, boolean preview, boolean securityPrivilege,
             Path cancelFile) { }
-    record Admitted(Command command, AttachmentInvocation invocation, AttachmentPaths.Plan plan) { }
+    record Admitted(AttachmentInvocation invocation, AttachmentPaths.Plan plan) { }
 
     private AttachmentHelper() { }
 
@@ -49,29 +50,21 @@ public final class AttachmentHelper {
         // in the launcher protocol, even when the host uses a legacy code page.
         System.setOut(new PrintStream(System.out, true, StandardCharsets.UTF_8));
         System.setErr(new PrintStream(System.err, true, StandardCharsets.UTF_8));
-        var cancelled = new AtomicBoolean();
-        // The opt-in channel is deliberately inert data: no command, path or
-        // receipt is ever interpreted from stdin. Closing the launcher cancels.
-        if (java.util.Arrays.asList(args).contains("--cancel-on-stdin")) {
-            Thread watcher = new Thread(() -> {
-                try { System.in.read(); }
-                catch (IOException closed) { /* A lost control channel cancels. */ }
-                finally { cancelled.set(true); }
-            }, "forge-attachment-cancel");
-            watcher.setDaemon(true);
-            watcher.start();
-        }
-        int status = run(args, cancelled::get, System.out);
-        System.exit(status);
+        System.exit(run(args, () -> false, System.out, System.in));
     }
 
     static int run(String[] args, BooleanSupplier cancelled, PrintStream output) {
+        return run(args, cancelled, output, null);
+    }
+
+    static int run(String[] args, BooleanSupplier cancelled, PrintStream output, InputStream control) {
         if (args.length == 1 && args[0].equals("--help")) {
             output.print(HELP);
             return output.checkError() ? 1 : 0;
         }
+        Command command;
         try {
-            var command = command(args);
+            command = command(args);
             if (command.cancelFile() != null) {
                 var file = new AttachmentCancellationFile(command.cancelFile());
                 var external = cancelled;
@@ -87,24 +80,36 @@ public final class AttachmentHelper {
             output.println(response);
             return 1;
         }
-        return execute(args, cancelled, output);
+        if (command.cancelOnStdin() && control != null) {
+            var stopped = new AtomicBoolean();
+            Thread watcher = new Thread(() -> {
+                try { control.read(); }
+                catch (IOException closed) { /* A lost control channel cancels. */ }
+                finally { stopped.set(true); }
+            }, "forge-attachment-cancel");
+            watcher.setDaemon(true);
+            watcher.start();
+            var external = cancelled;
+            cancelled = () -> stopped.get() || external.getAsBoolean();
+        }
+        if (command.preview()) return preview(command, cancelled, output);
+        if (command.recovery()) return recover(command, cancelled, output);
+        return execute(command, cancelled, output);
     }
 
-    private static int execute(String[] args, BooleanSupplier cancelled, PrintStream output) {
-        if (java.util.Arrays.asList(args).contains("--preview")) return preview(args, cancelled, output);
-        if (java.util.Arrays.asList(args).contains("--recover")) return recover(args, cancelled, output);
+    private static int execute(Command command, BooleanSupplier cancelled, PrintStream output) {
         AttachmentOperation.Result completed = null;
         AttachmentInvocation invocation = null;
         JsonObject response = new JsonObject();
         response.addProperty("schemaVersion", 1);
         int status;
         try {
-            var admitted = admit(args, cancelled);
+            var admitted = admit(command, cancelled);
             invocation = admitted.invocation();
-            response.addProperty("requestSha256", admitted.command().sha256());
+            response.addProperty("requestSha256", command.sha256());
             response.add("selection", JsonParser.parseString(invocation.toJson()));
             admitted.plan().recheck();
-            try (var session = open(invocation.operation(), cancelled, admitted.command().securityPrivilege())) {
+            try (var session = open(invocation.operation(), cancelled, command.securityPrivilege())) {
                 admitted.plan().recheck();
                 var host = session.host();
                 // Hold just the immutable helper inputs after preparation starts;
@@ -120,7 +125,7 @@ public final class AttachmentHelper {
                     }
                     else inputs.put(entry.getKey(), AttachmentFileStore.observe(entry.getValue(), host, cancelled));
                 }
-                if (!inputs.get("invocation").digest().sha256().equals(admitted.command().sha256())) {
+                if (!inputs.get("invocation").digest().sha256().equals(command.sha256())) {
                     throw new IOException("attachment request changed after explicit selection");
                 }
                 var validator = invocation.validator();
@@ -180,11 +185,10 @@ public final class AttachmentHelper {
         return output.checkError() ? 1 : status;
     }
 
-    static Admitted admit(String[] args, BooleanSupplier cancelled) throws IOException {
-        Command command = command(args);
+    static Admitted admit(Command command, BooleanSupplier cancelled) throws IOException {
         byte[] bytes = readPinned(command.request(), command.sha256(), REQUEST_LIMIT, cancelled);
         var invocation = AttachmentInvocation.read(new ByteArrayInputStream(bytes), cancelled);
-        return new Admitted(command, invocation, withCancellation(invocation.preflight(command.request()), command));
+        return new Admitted(invocation, withCancellation(invocation.preflight(command.request()), command));
     }
 
     private static AttachmentPaths.Plan withCancellation(AttachmentPaths.Plan plan, Command command) throws IOException {
@@ -250,12 +254,11 @@ public final class AttachmentHelper {
     }
 
     /** Read-only user review, including path/receipt checks but no native host or validator execution. */
-    private static int preview(String[] args, BooleanSupplier cancelled, PrintStream output) {
+    private static int preview(Command command, BooleanSupplier cancelled, PrintStream output) {
         var response = new JsonObject();
         response.addProperty("schemaVersion", 1);
         int status;
         try {
-            var command = command(args);
             if (command.recovery()) {
                 var invocation = AttachmentRecoveryInvocation.read(new ByteArrayInputStream(
                     readPinned(command.request(), command.sha256(), REQUEST_LIMIT, cancelled)), cancelled);
@@ -266,7 +269,7 @@ public final class AttachmentHelper {
                 response.add("deferredPathChecks", deferred);
             }
             else {
-                var admitted = admit(args, cancelled);
+                var admitted = admit(command, cancelled);
                 admitted.plan().recheck();
                 response.add("selection", JsonParser.parseString(admitted.invocation().toJson()));
             }
@@ -287,13 +290,12 @@ public final class AttachmentHelper {
         return output.checkError() ? 1 : status;
     }
 
-    private static int recover(String[] args, BooleanSupplier cancelled, PrintStream output) {
+    private static int recover(Command command, BooleanSupplier cancelled, PrintStream output) {
         var response = new JsonObject();
         response.addProperty("schemaVersion", 1);
         AttachmentTransaction.Result completed = null;
         int status;
         try {
-            var command = command(args);
             byte[] bytes = readPinned(command.request(), command.sha256(), REQUEST_LIMIT, cancelled);
             var invocation = AttachmentRecoveryInvocation.read(new ByteArrayInputStream(bytes), cancelled);
             var transaction = invocation.transaction(cancelled);

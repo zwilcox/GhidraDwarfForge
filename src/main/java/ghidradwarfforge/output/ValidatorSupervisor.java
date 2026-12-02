@@ -201,6 +201,11 @@ public final class ValidatorSupervisor {
                 throw failure;
             }
             if (requestedCancellation || cancelled.getAsBoolean() || status.reason().equals("cancelled")) throw new Cancelled(directory);
+            if (status.reason().equals("output_limit")) {
+                throw new Failure(tool + " exceeded the " + streamByteCap + "-byte per-stream validator output limit" +
+                    " (stdout observed " + status.stdoutObserved() + ", stderr observed " + status.stderrObserved() + ")",
+                    directory, evidence);
+            }
             if (process.exitValue() != 0 || !status.reason().equals("completed") || status.exitCode() != 0 || status.exitSignal() != 0) {
                 throw new Failure("validator process failed: " + status.reason(), directory, evidence);
             }

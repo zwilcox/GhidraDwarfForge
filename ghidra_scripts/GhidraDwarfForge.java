@@ -116,6 +116,9 @@ public class GhidraDwarfForge extends GhidraScript {
         println(ExporterPreflight.describe(currentProgram));
         String[] arguments = getScriptArgs();
         Map<String, String> options = parseOptions(arguments);
+        if (options.containsKey("packaged-natives")) {
+            println("--packaged-natives is deprecated. DWARF export uses the Java producer.");
+        }
         if (!options.containsKey("export")) {
             println("Symbol export was not requested. Pass --export to write the DWARF sidecar and generated source.");
             return;

@@ -14,7 +14,6 @@ import java.io.IOException;
  * Enables only an already-owned SeSecurityPrivilege in the isolated helper's
  * own process token, and restores its original state. Never opens another
  * process, grants a missing privilege, requests UAC or adjusts Ghidra's token.
- * See docs/WINDOWS-ATTACHMENT-AUTHORIZATION.md for the audited native contract.
  */
 final class WindowsAttachmentPrivilege implements AutoCloseable {
     private interface Kernel extends StdCallLibrary {

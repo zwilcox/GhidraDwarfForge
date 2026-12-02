@@ -27,7 +27,10 @@ The extension includes its Java DWARF checker. Debug-link attachment and
 build-ID installation use it to validate the selected files. For scripted
 requests, set `validatorTools.helper` (attachment) or `tools.helper`
 (build-ID installation) to the absolute path of the installed
-`lib/GhidraDwarfForge.jar`.
+`lib/GhidraDwarfForge.jar`. Older requests that explicitly select GNU and
+LLVM tools also run those readers. Each validator has a 32 MiB limit per
+output stream. If the full GNU DWARF dump reaches that limit, prepare a new
+request with the bundled checker, which emits a short verification report.
 
 The installable extension now exports deterministic synthetic C and DWARF 5
 functions, source rows, canonical recursive types, signatures, globals,
