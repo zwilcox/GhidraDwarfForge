@@ -226,6 +226,7 @@
             "ghidradwarfforge/output/LinuxMetadataVisibility.java",
             "ghidradwarfforge/output/MmioSelection.java",
             "ghidradwarfforge/output/OutputPathPolicy.java",
+            "ghidradwarfforge/output/PosixPublicationAccess.java",
             "ghidradwarfforge/output/PublicationExchange.java",
             "ghidradwarfforge/output/PublicationJournal.java",
             "ghidradwarfforge/output/ReportFileSave.java",

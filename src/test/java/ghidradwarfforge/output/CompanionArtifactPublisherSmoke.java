@@ -95,6 +95,36 @@ public final class CompanionArtifactPublisherSmoke {
             if (!expected.getMessage().contains("changed") ||
                     !independent.equals(Files.getPosixFilePermissions(targets.get(0)))) throw expected;
         }
+        if (System.getProperty("os.name").equals("Linux")) changingNamedAcl(input, targets, write);
+    }
+
+    private static void changingNamedAcl(Path input, List<Path> targets,
+            CompanionArtifactPublisher.GenerationWriter write) throws Exception {
+        Path setfacl = Path.of("/usr/bin/setfacl");
+        if (!Files.isExecutable(setfacl)) {
+            System.out.println("publication-acl-race=SKIP setfacl unavailable");
+            return;
+        }
+        Path debug = targets.getFirst();
+        Files.writeString(debug, "retain these public bytes");
+        if (new ProcessBuilder(setfacl.toString(), "-m", "u:65533:---,m:r--", debug.toString()).inheritIO().start().waitFor() != 0) {
+            throw new AssertionError("unable to create publication ACL fixture");
+        }
+        var mode = Files.getPosixFilePermissions(debug);
+        try {
+            CompanionArtifactPublisher.stageAndPublish(input, targets, stages -> {
+                write.write(stages);
+                if (new ProcessBuilder(setfacl.toString(), "-n", "-m", "u:65533:r--", debug.toString()).inheritIO().start().waitFor() != 0) {
+                    throw new AssertionError("unable to change publication ACL");
+                }
+            }, () -> { });
+            throw new AssertionError("publication overwrote an independent named ACL change");
+        }
+        catch (IOException expected) {
+            if (!expected.getMessage().contains("changed") || !mode.equals(Files.getPosixFilePermissions(debug)) ||
+                    !Files.readString(debug).equals("retain these public bytes")) throw expected;
+        }
+        System.out.println("publication-acl-race=PASS");
     }
 
     private static void freshPair(Path root) throws Exception {

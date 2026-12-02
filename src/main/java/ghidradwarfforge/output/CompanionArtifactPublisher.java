@@ -9,16 +9,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
-import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFileAttributeView;
-import java.nio.file.attribute.PosixFilePermission;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.Set;
 
 /** Recoverable publication of a sidecar/source generation with up to three companions. */
 public final class CompanionArtifactPublisher {
@@ -37,13 +33,13 @@ public final class CompanionArtifactPublisher {
         void afterInstall(int index) throws Exception;
     }
 
-    record State(Object key, long size, FileTime modified, String sha256, Path link, Set<PosixFilePermission> permissions) {
+    record State(Object key, long size, FileTime modified, String sha256, Path link, PosixPublicationAccess access) {
         void record(Properties inventory, String prefix) {
             inventory.setProperty(prefix + ".type", link == null ? "regular" : "symlink");
             inventory.setProperty(prefix + (link == null ? ".sha256" : ".link"), link == null ? sha256 : link.toString());
             inventory.setProperty(prefix + ".size", Long.toString(size));
             inventory.setProperty(prefix + ".modified", modified.toString());
-            if (permissions != null) inventory.setProperty(prefix + ".permissions", PosixFilePermissions.toString(permissions));
+            if (access != null) access.record(inventory, prefix);
             if (key != null) inventory.setProperty(prefix + ".fileKey", key.toString());
         }
     }
@@ -180,17 +176,16 @@ public final class CompanionArtifactPublisher {
                 // Only complete bytes enter the private transaction directory. An ordinary
                 // file there inherits the output directory's defaults, including the umask.
                 Path probe = Files.createFile(directory.resolve("creation-mode"));
-                Set<PosixFilePermission> defaults;
-                try { defaults = Files.getPosixFilePermissions(probe); }
+                PosixPublicationAccess defaults;
+                try { defaults = PosixPublicationAccess.read(probe, readAttributes(probe)); }
                 finally { Files.delete(probe); }
                 for (int index = 0; index < stages.length; index++) {
                     State old = previous.get(index);
-                    var mode = old == null || old.link() != null ? defaults : old.permissions();
+                    var access = old == null || old.link() != null ? defaults : old.access();
                     Path staged = directory.resolve("stage-" + index);
                     move(stages[index], staged);
                     stages[index] = staged;
-                    Files.getFileAttributeView(staged, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
-                        .setPermissions(mode);
+                    access.apply(staged);
                 }
             }
             Properties inventory = new Properties();
@@ -392,6 +387,7 @@ public final class CompanionArtifactPublisher {
         if (!attributes.isRegularFile() && !attributes.isSymbolicLink()) {
             throw new IOException("generation destination is not a regular file or symbolic link: " + path);
         }
+        var access = PosixPublicationAccess.read(path, attributes);
         String hash = null;
         if (attributes.isRegularFile()) {
             try {
@@ -413,21 +409,16 @@ public final class CompanionArtifactPublisher {
         BasicFileAttributes after = readAttributes(path);
         if (!Objects.equals(attributes.fileKey(), after.fileKey()) || attributes.size() != after.size() ||
                 !attributes.lastModifiedTime().equals(after.lastModifiedTime()) ||
-                !Objects.equals(permissions(attributes), permissions(after))) {
+                !Objects.equals(access, PosixPublicationAccess.read(path, after))) {
             throw new IOException("generation destination changed while observing it: " + path);
         }
-        return new State(attributes.fileKey(), attributes.size(), attributes.lastModifiedTime(), hash, link, permissions(after));
+        return new State(attributes.fileKey(), attributes.size(), attributes.lastModifiedTime(), hash, link, access);
     }
 
     private static BasicFileAttributes readAttributes(Path path) throws IOException {
         var view = Files.getFileAttributeView(path, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         return view == null ? Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
             : view.readAttributes();
-    }
-
-    private static Set<PosixFilePermission> permissions(BasicFileAttributes attributes) {
-        return attributes instanceof PosixFileAttributes posix && attributes.isRegularFile()
-            ? posix.permissions() : null;
     }
 
     static void requireUnchanged(Path path, State expected) throws IOException {

@@ -78,7 +78,7 @@ sha256sum -c original.sha256
 # scratch remains there while the disposable Ghidra project has a valid path.
 import_example() {
     TMPDIR="$work/.private-tmp" "$wrapper" --ghidra-dir="$ghidra" --import="$work/example" \
-        --output="$work/import.dbg"
+        --output="$work/${1:-import.dbg}"
 }
 (umask 027; touch creation-mode; import_example) > import.log 2>&1
 default_mode=$(stat -c %a creation-mode)
@@ -86,9 +86,30 @@ test "$(stat -c %a import.dbg)" = "$default_mode"
 test "$(stat -c %a import.dbg.c)" = "$default_mode"
 chmod 644 import.dbg
 chmod 640 import.dbg.c
+for group in $(id -G); do
+    if [[ "$group" != "$(id -g)" ]]; then
+        chgrp "$group" import.dbg
+        break
+    fi
+done
+setfacl -m u:65534:r-- import.dbg
+getfacl -cn import.dbg > prior-debug.acl
+getfacl -cn import.dbg.c > prior-source.acl
+stat -c '%u:%g' import.dbg import.dbg.c > prior-owners
+# Fresh files will inherit this different named ACL. The existing source has no named ACL.
+setfacl -dm u:65533:rw- .
 (umask 077; import_example) > reimport.log 2>&1
 test "$(stat -c %a import.dbg)" = 644
 test "$(stat -c %a import.dbg.c)" = 640
+getfacl -cn import.dbg | cmp prior-debug.acl -
+getfacl -cn import.dbg.c | cmp prior-source.acl -
+stat -c '%u:%g' import.dbg import.dbg.c | cmp prior-owners -
+(umask 077; touch default-acl-control; import_example inherited.dbg) > inherited.log 2>&1
+getfacl -cn default-acl-control > inherited.acl
+grep -q '^user:65533:rw-' inherited.acl
+getfacl -cn inherited.dbg | cmp inherited.acl -
+getfacl -cn inherited.dbg.c | cmp inherited.acl -
+setfacl -k .
 sha256sum -c original.sha256
 llvm-dwarfdump --verify import.dbg > import.verify
 cat > observe.gdb <<'GDB'
