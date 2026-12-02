@@ -18,7 +18,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Java supervisor compilation failed' }
 & jar --create --file $jar -C $classes.FullName .
 if ($LASTEXITCODE -ne 0) { throw 'Java supervisor packaging failed' }
 python src/test/integration/validator-supervisor.py --helper $jar --jna $Jna `
-    --java (Get-Command java).Source --results (Join-Path $Results 'runtime')
+    --java (Get-Command java).Source --supervisor-only --results (Join-Path $Results 'runtime')
 if ($LASTEXITCODE -ne 0) { throw 'Java supervisor behavior checks failed' }
 & javac --release 25 -cp "$jar;$Jna" -d $classes.FullName src/test/java/ghidradwarfforge/supervisor/WindowsValidatorPipeSmoke.java
 if ($LASTEXITCODE -ne 0) { throw 'Windows pipe test compilation failed' }

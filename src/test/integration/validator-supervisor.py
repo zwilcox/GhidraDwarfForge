@@ -109,6 +109,7 @@ def main():
     parser.add_argument('--java', type=Path, help='JDK launcher for a Java supervisor JAR')
     parser.add_argument('--jna', type=Path, help='Ghidra JNA JAR for the Java supervisor')
     parser.add_argument('--measure', action='store_true', help='collect coverage for the installed supervisor JAR')
+    parser.add_argument('--supervisor-only', action='store_true', help='test the standalone supervisor build without a DWARF checker')
     parser.add_argument('--results', type=Path, required=True)
     args = parser.parse_args()
     root = args.results.resolve()
@@ -201,7 +202,7 @@ def main():
     run('arguments', 'completed', extra=arguments)
     require(json.loads((root / 'arguments/stdout.bin').read_bytes()) == arguments, 'argument codec changed bytes')
     require((root / 'arguments/stderr.bin').read_bytes() == b'expected-stderr\x00bytes', 'stderr bytes changed')
-    if args.java:
+    if args.java and not args.supervisor_only:
         frames = runpy.run_path(str(Path(__file__).with_name('dwarfdump-eh-terminators.py')))
         copied_jar = root / 'extension λ é.jar'
         shutil.copyfile(helper, copied_jar)
@@ -223,6 +224,7 @@ def main():
                         'checker failed for a different reason')
             require(artifact.read_bytes() == data, 'checker changed input')
         require(hashlib.sha256(copied_jar.read_bytes()).hexdigest() == helper_hash, 'checker JAR changed')
+    if args.java:
         unicode_root = root / '雪 λ 🐉'
         unicode_root.mkdir()
         values = [*arguments, '雪 λ 🐉']
