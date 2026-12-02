@@ -39,8 +39,12 @@ public final class StrictDwarfChecker {
                 }
             }
             int width = image.is64Bit() ? 8 : 4;
-            var allocations = image.sections().stream().filter(ElfImage.Section::isAllocated)
-                .map(s -> new DwarfAddressSpace.Section(s.virtualAddress(), s.size(), s.isExecutableAllocation())).toList();
+            var allocations = new java.util.ArrayList<DwarfAddressSpace.Section>();
+            for (int index = 0; index < image.sections().size(); index++) {
+                var s = image.sections().get(index);
+                if (s.isAllocated()) allocations.add(new DwarfAddressSpace.Section(s.virtualAddress(), s.size(),
+                    s.isExecutableAllocation(), image.type() == 1 ? index : 0));
+            }
             var units = DwarfUnits.read(sections, new DwarfAddressSpace(width, allocations), args[0].equals("--verify-original"));
             var addresses = new HashMap<String, Long>();
             for (var section : image.sections()) addresses.putIfAbsent(section.name(), section.virtualAddress());

@@ -15,6 +15,13 @@ final class ElfDebugRelocations {
             Map<Integer, String> targets, Map<String, byte[]> sections) throws IOException {
         var result = new HashMap<String, Map<Integer, ElfValidationSections.Relocation>>();
         var symbolTables = new HashMap<Long, ByteBuffer>();
+        var extendedSections = new HashMap<Long, ElfImage.Section>();
+        for (var section : image.sections()) {
+            if (section.type == 18 && extendedSections.putIfAbsent(section.link, section) != null) {
+                throw new IOException("duplicate extended symbol section index table");
+            }
+        }
+        var extendedIndices = new HashMap<Long, ByteBuffer>();
         boolean wide = image.is64Bit();
         int symbolSize = wide ? 24 : 16;
         for (var rel : image.sections()) {
@@ -29,10 +36,18 @@ final class ElfDebugRelocations {
             if (sym == null) {
                 sym = ByteBuffer.wrap(ElfValidationSections.sectionData(file, symbols)).order(image.byteOrder());
                 symbolTables.put(rel.link, sym);
+                var extra = extendedSections.get(rel.link);
+                if (extra != null) {
+                    if (extra.entrySize != 4 || extra.size != symbols.size / symbolSize * 4) {
+                        throw new IOException("invalid extended symbol section index table");
+                    }
+                    extendedIndices.put(rel.link, ByteBuffer.wrap(ElfValidationSections.sectionData(file, extra)).order(image.byteOrder()));
+                }
             }
             var entries = ByteBuffer.wrap(ElfValidationSections.sectionData(file, rel)).order(image.byteOrder());
             var map = result.computeIfAbsent(name, unused -> new HashMap<>());
-            var target = new Target(image.machine(), wide, sections.get(name).length, sym, map);
+            var target = new Target(image.machine(), wide, sections.get(name).length, sym, extendedIndices.get(rel.link),
+                image.sections().size(), map);
             if (rel.type == SHT_CREL) {
                 readCompact(entries, target);
             }
@@ -66,7 +81,7 @@ final class ElfDebugRelocations {
         return result;
     }
 
-    private record Target(int machine, boolean wide, int size, ByteBuffer symbols,
+    private record Target(int machine, boolean wide, int size, ByteBuffer symbols, ByteBuffer extendedIndices, int sectionCount,
             Map<Integer, ElfValidationSections.Relocation> values) {
         void add(long offset, long symbol, int type, long addend, boolean explicitAddend) throws IOException {
             if (DwarfValidationProfile.none(machine, type)) return;
@@ -78,9 +93,17 @@ final class ElfDebugRelocations {
                 throw new IOException("debug relocation offset or symbol outside section");
             }
             int at = (int)symbol * symbolSize;
+            int section = Short.toUnsignedInt(symbols.getShort(at + (wide ? 6 : 14)));
+            if (section == 0xffff) {
+                if (extendedIndices == null) throw new IOException("missing extended relocation symbol section index");
+                section = extendedIndices.getInt((int)symbol * 4);
+                if (section <= 0) throw new IOException("invalid extended relocation symbol section index");
+            }
+            else if (section >= 0xff00) section = 0; // Reserved, including SHN_ABS and SHN_COMMON.
+            if (section >= sectionCount) throw new IOException("relocation symbol section index outside table");
             long value = wide ? symbols.getLong(at + 8) : Integer.toUnsignedLong(symbols.getInt(at + 4));
             boolean implicit = !explicitAddend || DwarfValidationProfile.inPlaceAddend(machine, type);
-            if (values.put((int)offset, new ElfValidationSections.Relocation(value + addend, implicit)) != null) {
+            if (values.put((int)offset, new ElfValidationSections.Relocation(value + addend, implicit, section)) != null) {
                 throw new IOException("multiple ELF debug relocations at one offset");
             }
         }

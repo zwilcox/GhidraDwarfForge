@@ -16,9 +16,9 @@ final class DwarfUnits {
     record Result(long units, long entries, long attributes, long references, long expressions, long ranges, long locations, long lineRows,
             Map<Long, Integer> compilationUnits) {}
 
-    private record Scope(int depth, int tag, List<DwarfAddressSpace.Span> spans, BigInteger clearedEnd) {
-        boolean containsCleared(BigInteger begin, BigInteger end) {
-            return clearedEnd.signum() > 0 && end.compareTo(clearedEnd) <= 0 && DwarfAddressSpace.contains(spans, begin, end);
+    private record Scope(int depth, int tag, Map<Integer, List<DwarfAddressSpace.Span>> spans, BigInteger clearedEnd) {
+        boolean containsCleared(int index, BigInteger begin, BigInteger end) {
+            return index == 0 && clearedEnd.signum() > 0 && end.compareTo(clearedEnd) <= 0 && DwarfAddressSpace.contains(spans.getOrDefault(0, List.of()), begin, end);
         }
     }
 
@@ -68,11 +68,12 @@ final class DwarfUnits {
         int root = unit.entries().position();
         class UnitVisitor implements DwarfDieReader.Visitor {
             final ArrayDeque<Scope> scopes = new ArrayDeque<>();
-            final Map<Integer, TreeMap<BigInteger, BigInteger>> siblingRanges = new HashMap<>();
+            final Map<Integer, Map<Integer, TreeMap<BigInteger, BigInteger>>> siblingRanges = new HashMap<>();
             DwarfLineProgram.Table fileTable;
             BigInteger discardedFunctionEnd = BigInteger.ZERO, requiredDiscardedEnd = BigInteger.ZERO;
             long stringBase;
-            long addressBase, locationBase, rangeBase, initialAddress;
+            long addressBase, locationBase, rangeBase;
+            DwarfCodeAddress initialAddress = DwarfCodeAddress.of(0, 0);
 
             @Override
             public void entry(int offset, int depth, int tag, Map<Integer, DwarfValue> values) throws IOException {
@@ -95,47 +96,47 @@ final class DwarfUnits {
                 }
                 var list = values.get((int)DW_AT_RANGES);
                 var high = values.get((int)DW_AT_HIGH_PC);
-                var spans = list != null || high != null ? new ArrayList<DwarfAddressSpace.Span>() : null;
+                var spans = list != null || high != null ? new HashMap<Integer, ArrayList<DwarfAddressSpace.Span>>() : null;
                 if (list != null) {
                     rangeLists.read(unit, list, rangeBase, initialAddress, addressBase, tables,
-                        (begin, end, ignored) -> scopeRange(tag, begin, end, spans));
+                        (index, begin, end, ignored) -> scopeRange(tag, index, begin, end, spans));
                 }
                 else if (high != null) {
                     var low = values.get((int)DW_AT_LOW_PC);
                     if (low == null) throw new IOException("DW_AT_high_pc without DW_AT_low_pc");
-                    BigInteger begin = DwarfAddressSpace.unsigned(tables.address(unit, low, addressBase));
-                    BigInteger end;
+                    var begin = tables.address(unit, low, addressBase);
+                    DwarfCodeAddress end;
                     if (unit.version() >= 4 && high.constant()) {
                         if ((high.form() == DwarfValue.SDATA || high.form() == DwarfValue.IMPLICIT_CONST) && high.value() < 0) {
                             throw new IOException("negative DW_AT_high_pc offset");
                         }
-                        end = begin.add(DwarfAddressSpace.unsigned(high.value()));
-                        if (end.compareTo(BigInteger.ONE.shiftLeft(8 * unit.addressWidth())) > 0) {
+                        end = begin.plus(DwarfAddressSpace.unsigned(high.value()));
+                        if (end.offset().compareTo(BigInteger.ONE.shiftLeft(8 * unit.addressWidth())) > 0) {
                             throw new IOException("DW_AT_high_pc overflow");
                         }
                     }
-                    else end = DwarfAddressSpace.unsigned(tables.address(unit, high, addressBase));
-                    scopeRange(tag, begin, end, spans);
+                    else end = tables.address(unit, high, addressBase);
+                    scopeRange(tag, begin.commonSection(end), begin.offset(), end.offset(), spans);
                 }
                 if (spans != null && !spans.isEmpty()) {
-                    var merged = DwarfAddressSpace.merge(spans);
+                    var merged = new HashMap<Integer, List<DwarfAddressSpace.Span>>();
+                    spans.forEach((index, intervals) -> merged.put(index, DwarfAddressSpace.merge(intervals)));
                     BigInteger cleared = scopes.isEmpty() ? BigInteger.ZERO : scopes.peek().clearedEnd();
                     if (tag == DW_TAG_SUBPROGRAM) {
-                        cleared = allowClearedZero && merged.getFirst().begin().signum() == 0 ? merged.getFirst().end() : BigInteger.ZERO;
+                        var unqualified = merged.getOrDefault(0, List.of());
+                        cleared = allowClearedZero && !unqualified.isEmpty() && unqualified.getFirst().begin().signum() == 0
+                            ? unqualified.getFirst().end() : BigInteger.ZERO;
                     }
                     var scope = new Scope(depth, tag, merged, cleared);
-                    var siblings = siblingRanges.computeIfAbsent(depth, ignored -> new TreeMap<>());
-                    for (var span : merged) {
-                        // Discarded sibling functions can all have the same cleared address.
-                        if (scope.containsCleared(span.begin(), span.end()) &&
-                                !addresses.containsCode(span.begin(), span.end(), false)) continue;
-                        // Prior intervals are disjoint. Only the last start below this end could overlap.
-                        var prior = siblings.lowerEntry(span.end());
-                        if (prior != null && prior.getValue().compareTo(span.begin()) > 0) {
-                            throw new IOException("overlapping sibling DIE ranges at 0x" +
-                                span.begin().max(prior.getKey()).toString(16));
+                    var siblings = siblingRanges.computeIfAbsent(depth, ignored -> new HashMap<>());
+                    for (var entry : merged.entrySet()) {
+                        int index = entry.getKey();
+                        var inSection = siblings.computeIfAbsent(index, ignored -> new TreeMap<>());
+                        for (var span : entry.getValue()) {
+                            if (scope.containsCleared(index, span.begin(), span.end()) &&
+                                    !addresses.containsCode(index, span.begin(), span.end(), false)) continue;
+                            checkSibling(inSection, span);
                         }
-                        siblings.put(span.begin(), span.end());
                     }
                     scopes.push(scope);
                 }
@@ -158,9 +159,9 @@ final class DwarfUnits {
                         expressions += DwarfExpressions.verify(value.block(), unit);
                     }
                     else if (DwarfLists.isLocation(unit, attribute.getKey(), value)) {
-                        locationLists.read(unit, value, locationBase, initialAddress, addressBase, tables, (begin, end, bytes) -> {
-                            boolean cleared = begin != null && !scopes.isEmpty() && scopes.peek().containsCleared(begin, end);
-                            if (begin != null && !cleared && !addresses.containsCode(begin, end, false)) {
+                        locationLists.read(unit, value, locationBase, initialAddress, addressBase, tables, (index, begin, end, bytes) -> {
+                            boolean cleared = begin != null && !scopes.isEmpty() && scopes.peek().containsCleared(index, begin, end);
+                            if (begin != null && !cleared && !addresses.containsCode(index, begin, end, false)) {
                                 throw new IOException("location outside a valid .text range");
                             }
                             if (!cleared) locations++;
@@ -173,23 +174,23 @@ final class DwarfUnits {
                 attributes += values.size();
             }
 
-            private void scopeRange(int tag, BigInteger begin, BigInteger end,
-                    ArrayList<DwarfAddressSpace.Span> spans) throws IOException {
+            private void scopeRange(int tag, int index, BigInteger begin, BigInteger end,
+                    Map<Integer, ArrayList<DwarfAddressSpace.Span>> spans) throws IOException {
                 Scope parent = scopes.peek();
-                boolean zero = allowClearedZero && begin.signum() == 0 && end.signum() > 0 &&
+                boolean zero = allowClearedZero && index == 0 && begin.signum() == 0 && end.signum() > 0 &&
                     (tag == DW_TAG_SUBPROGRAM || tag == DW_TAG_COMPILE_UNIT);
-                boolean cleared = zero || (begin.compareTo(end) <= 0 && parent != null && parent.containsCleared(begin, end));
+                boolean cleared = zero || (begin.compareTo(end) <= 0 && parent != null && parent.containsCleared(index, begin, end));
                 if (zero && tag == DW_TAG_SUBPROGRAM) discardedFunctionEnd = discardedFunctionEnd.max(end);
                 if (cleared) requiredDiscardedEnd = requiredDiscardedEnd.max(end);
-                else checkRange(tag, begin, end);
+                else checkRange(tag, index, begin, end);
                 if (begin.equals(end)) return;
                 // A nested subprogram can have its own out-of-line machine code.
                 if (parent != null && !(zero && parent.tag() == DW_TAG_COMPILE_UNIT) &&
                         !(tag == DW_TAG_SUBPROGRAM && parent.tag() == DW_TAG_SUBPROGRAM) &&
-                        !DwarfAddressSpace.contains(parent.spans(), begin, end)) {
+                        !DwarfAddressSpace.contains(parent.spans().getOrDefault(index, List.of()), begin, end)) {
                     throw new IOException("DIE range outside its enclosing scope");
                 }
-                spans.add(new DwarfAddressSpace.Span(begin, end));
+                spans.computeIfAbsent(index, ignored -> new ArrayList<>()).add(new DwarfAddressSpace.Span(begin, end));
             }
         }
         var visitor = new UnitVisitor();
@@ -203,8 +204,16 @@ final class DwarfUnits {
         units++;
     }
 
-    private void checkRange(int tag, BigInteger begin, BigInteger end) throws IOException {
-        if (begin.compareTo(end) > 0 || (!begin.equals(end) && !addresses.containsCode(begin, end, tag == DW_TAG_COMPILE_UNIT))) {
+    private static void checkSibling(TreeMap<BigInteger, BigInteger> siblings, DwarfAddressSpace.Span span) throws IOException {
+        var prior = siblings.lowerEntry(span.end());
+        if (prior != null && prior.getValue().compareTo(span.begin()) > 0) {
+            throw new IOException("overlapping sibling DIE ranges at 0x" + span.begin().max(prior.getKey()).toString(16));
+        }
+        siblings.put(span.begin(), span.end());
+    }
+
+    private void checkRange(int tag, int index, BigInteger begin, BigInteger end) throws IOException {
+        if (begin.compareTo(end) > 0 || (!begin.equals(end) && !addresses.containsCode(index, begin, end, tag == DW_TAG_COMPILE_UNIT))) {
             throw new IOException("DIE range 0x" + begin.toString(16) + "..0x" + end.toString(16) + " outside a valid .text range");
         }
         ranges++;

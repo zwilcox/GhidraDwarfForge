@@ -5,14 +5,19 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Address limits derived from allocated ELF sections, including the exclusive end 2^64. */
 final class DwarfAddressSpace {
-    record Section(long address, long size, boolean executable) { }
+    record Section(long address, long size, boolean executable, int index) {
+        Section(long address, long size, boolean executable) { this(address, size, executable, 0); }
+    }
     record Span(BigInteger begin, BigInteger end) { }
 
     private final List<Span> allocations;
     private final List<Span> executable;
+    private final Map<Integer, Section> objectSections = new HashMap<>();
 
     DwarfAddressSpace(int width, List<Section> sections) throws IOException {
         if (width != 4 && width != 8) throw new IOException("invalid ELF address width");
@@ -20,6 +25,7 @@ final class DwarfAddressSpace {
         var all = new ArrayList<Span>();
         var code = new ArrayList<Span>();
         for (Section section : sections) {
+            if (section.index() != 0) objectSections.put(section.index(), section);
             if (section.size() == 0) continue;
             BigInteger begin = unsigned(section.address());
             BigInteger end = begin.add(unsigned(section.size()));
@@ -42,6 +48,23 @@ final class DwarfAddressSpace {
         if (!envelope) return contains(executable, start, end);
         return !executable.isEmpty() && executable.getFirst().begin().compareTo(start) <= 0 &&
             start.compareTo(executable.getLast().end()) < 0 && end.compareTo(executable.getLast().end()) <= 0;
+    }
+
+    boolean containsCode(int section, BigInteger start, BigInteger end, boolean envelope) {
+        if (section == 0) return containsCode(start, end, envelope);
+        return withinObjectSection(section, start, end, false);
+    }
+
+    boolean containsSized(DwarfCodeAddress address, long length, boolean includeData) {
+        if (address.section() == 0) return containsSized(address.offset().longValue(), length, includeData);
+        return withinObjectSection(address.section(), address.offset(), address.offset().add(unsigned(length)), includeData);
+    }
+
+    private boolean withinObjectSection(int section, BigInteger start, BigInteger end, boolean includeData) {
+        var allocation = objectSections.get(section);
+        if (allocation == null || (!includeData && !allocation.executable())) return false;
+        BigInteger size = unsigned(allocation.size());
+        return start.signum() >= 0 && start.compareTo(size) < 0 && end.compareTo(size) <= 0;
     }
 
     static boolean contains(List<Span> spans, BigInteger start, BigInteger end) {

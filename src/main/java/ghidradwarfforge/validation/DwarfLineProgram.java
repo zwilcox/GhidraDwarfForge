@@ -81,7 +81,7 @@ final class DwarfLineProgram {
                     var extended = body.take(body.leb(false));
                     switch (extended.u8()) {
                         case 1 -> state.row(true);
-                        case 2 -> state.setAddress(DwarfAddressSpace.unsigned(extended.relocated(width)));
+                        case 2 -> state.setAddress(extended.codeAddress(width));
                         case 3 -> {
                             if (version < 5) {
                                 extended.string();
@@ -160,6 +160,7 @@ final class DwarfLineProgram {
         boolean discarded;
         boolean clearedSequence;
         BigInteger clearedEnd = BigInteger.ZERO;
+        int section;
 
         State(int width, int minimum, int maxOps, long files, int version, boolean hasUnitFile) {
             this.limit = BigInteger.ONE.shiftLeft(width * 8);
@@ -170,14 +171,17 @@ final class DwarfLineProgram {
             this.hasUnitFile = hasUnitFile;
         }
 
-        void setAddress(BigInteger value) throws IOException {
-            boolean live = code.containsCode(value, value, false);
-            clearedSequence = allowClearedZero && value.signum() == 0 && previous == null;
+        void setAddress(DwarfCodeAddress selected) throws IOException {
+            BigInteger value = selected.offset();
+            boolean live = code.containsCode(selected.section(), value, value, false);
+            if (previous != null && selected.section() != section) throw new IOException("line sequence changes ELF sections");
+            clearedSequence = allowClearedZero && selected.section() == 0 && value.signum() == 0 && previous == null;
             if (previous != null && value.compareTo(previous) < 0 && live) {
                 throw new IOException("line address decreases within a sequence");
             }
             discarded = !clearedSequence && !live && (value.compareTo(address) < 0 || value.compareTo(limit.subtract(BigInteger.TWO)) >= 0);
             if (!discarded) {
+                section = selected.section();
                 address = value;
                 opIndex = BigInteger.ZERO;
             }
@@ -216,12 +220,13 @@ final class DwarfLineProgram {
                     // The CU must supply a discarded function covering this whole sequence.
                     clearedEnd = clearedEnd.max(address.max(BigInteger.ONE));
                 }
-                else if (first != null && !code.containsCode(first, address, false)) {
+                else if (first != null && !code.containsCode(section, first, address, false)) {
                     throw new IOException("line sequence outside a valid .text range");
                 }
                 if (!clearedSequence) rows++;
             }
             if (end) {
+                section = 0;
                 first = null;
                 previous = null;
                 address = BigInteger.ZERO;

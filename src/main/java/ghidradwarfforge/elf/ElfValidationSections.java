@@ -23,7 +23,7 @@ public final class ElfValidationSections {
 
     private ElfValidationSections() {}
 
-    public record Relocation(long addend, boolean implicit) {}
+    public record Relocation(long addend, boolean implicit, int symbolSection) {}
     public record Contents(Map<String, byte[]> sections, Map<String, Map<Integer, Relocation>> relocations) {}
 
     public static Contents read(ElfImage image) throws IOException {

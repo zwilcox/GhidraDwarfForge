@@ -362,6 +362,8 @@ jobs:
             ./gradlew --no-daemon jar compileGhidraScripts
             python3 -B src/test/integration/linker-gc-original.py --jar build/libs/GhidraDwarfForge.jar \
               --results build/test-results/extension-build/linker-gc-original
+            python3 -B src/test/integration/relocatable-function-scopes.py --jar build/libs/GhidraDwarfForge.jar \
+              --results build/test-results/extension-build/relocatable-function-scopes
             src/test/integration/headless-wrapper.sh
             python3 src/test/integration/attachment-launcher.py
             src/test/integration/architecture-neutrality.sh

@@ -3,7 +3,10 @@ package ghidradwarfforge.validation;
 import java.io.IOException;
 
 /** One encoded attribute. Block contents have their own reader and cannot consume the next DIE. */
-record DwarfValue(int form, long value, DwarfInput block) {
+record DwarfValue(int form, long value, DwarfInput block, int addressSection) {
+    DwarfValue(int form, long value, DwarfInput block) {
+        this(form, value, block, 0);
+    }
     static final int ADDR = 0x01, BLOCK2 = 0x03, BLOCK4 = 0x04, DATA2 = 0x05, DATA4 = 0x06, DATA8 = 0x07,
         STRING = 0x08, BLOCK = 0x09, BLOCK1 = 0x0a, DATA1 = 0x0b, FLAG = 0x0c, SDATA = 0x0d, STRP = 0x0e,
         UDATA = 0x0f, REF_ADDR = 0x10, REF1 = 0x11, REF2 = 0x12, REF4 = 0x13, REF8 = 0x14, REF_UDATA = 0x15,
@@ -20,7 +23,10 @@ record DwarfValue(int form, long value, DwarfInput block) {
         long value = 0;
         DwarfInput block = null;
         switch (form) {
-            case ADDR -> value = input.relocated(addressWidth);
+            case ADDR -> {
+                var address = input.codeAddress(addressWidth);
+                return new DwarfValue(form, address.offset().longValue(), null, address.section());
+            }
             case DATA1, FLAG, REF1, STRX1, ADDRX1 -> value = input.integer(1);
             case DATA2, REF2, STRX2, ADDRX2 -> value = input.integer(2);
             case STRX3, ADDRX3 -> value = input.integer(3);

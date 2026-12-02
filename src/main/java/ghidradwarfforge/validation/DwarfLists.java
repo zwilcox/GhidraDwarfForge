@@ -52,10 +52,10 @@ final class DwarfLists {
     @FunctionalInterface
     interface Visitor {
         /** Null addresses denote DW_LLE_default_location. */
-        void range(BigInteger begin, BigInteger end, DwarfInput expression) throws IOException;
+        void range(int section, BigInteger begin, BigInteger end, DwarfInput expression) throws IOException;
     }
 
-    void read(DwarfUnitHeader unit, DwarfValue value, long base, long initialAddress, long addressBase,
+    void read(DwarfUnitHeader unit, DwarfValue value, long base, DwarfCodeAddress initialAddress, long addressBase,
             DwarfIndexedTables tables, Visitor visitor) throws IOException {
         boolean indexed = value.form() == (locations ? DwarfValue.LOCLISTX : DwarfValue.RNGLISTX);
         if (!indexed && !isOffset(unit, value)) throw new IOException("invalid DWARF list offset form");
@@ -84,25 +84,25 @@ final class DwarfLists {
         readEntries(body.at(offset), unit, initialAddress, addressBase, tables, visitor);
     }
 
-    private void readEntries(DwarfInput input, DwarfUnitHeader unit, long initialAddress, long addressBase,
+    private void readEntries(DwarfInput input, DwarfUnitHeader unit, DwarfCodeAddress initialAddress, long addressBase,
             DwarfIndexedTables tables, Visitor visitor) throws IOException {
         int width = unit.addressWidth();
         BigInteger limit = BigInteger.ONE.shiftLeft(width * 8);
         BigInteger sentinel = limit.subtract(BigInteger.ONE);
-        BigInteger base = DwarfAddressSpace.unsigned(initialAddress);
+        DwarfCodeAddress base = initialAddress;
         boolean modern = unit.version() >= 5;
         while (input.remaining() > 0) {
-            BigInteger begin, end;
+            DwarfCodeAddress begin, end;
             if (!modern) {
-                begin = word(input, width);
-                end = word(input, width);
-                if (begin.signum() == 0 && end.signum() == 0) return;
-                if (begin.equals(sentinel)) {
+                begin = input.codeAddress(width);
+                end = input.codeAddress(width);
+                if (begin.section() == 0 && end.section() == 0 && begin.offset().signum() == 0 && end.offset().signum() == 0) return;
+                if (begin.section() == 0 && begin.offset().equals(sentinel)) {
                     base = end;
                     continue;
                 }
-                begin = base.add(begin);
-                end = base.add(end);
+                begin = new DwarfCodeAddress(base.commonSection(begin), base.offset().add(begin.offset()));
+                end = new DwarfCodeAddress(base.commonSection(end), base.offset().add(end.offset()));
             }
             else {
                 int op = input.u8();
@@ -112,42 +112,39 @@ final class DwarfLists {
                     continue;
                 }
                 if (op == (locations ? 6 : 5)) {
-                    base = word(input, width);
+                    base = input.codeAddress(width);
                     continue;
                 }
                 if (locations && op == 5) {
-                    visitor.range(null, null, input.take(input.leb(false)));
+                    visitor.range(0, null, null, input.take(input.leb(false)));
                     continue;
                 }
                 if (op == 2 || op == 3) {
                     begin = indexedAddress(unit, tables, addressBase, input);
-                    end = op == 2 ? indexedAddress(unit, tables, addressBase, input) : begin.add(uleb(input));
+                    end = op == 2 ? indexedAddress(unit, tables, addressBase, input) : begin.plus(uleb(input));
                 }
                 else if (op == 4) {
-                    begin = base.add(uleb(input));
-                    end = base.add(uleb(input));
+                    begin = base.plus(uleb(input));
+                    end = base.plus(uleb(input));
                 }
                 else if (op == (locations ? 7 : 6) || op == (locations ? 8 : 7)) {
-                    begin = word(input, width);
-                    end = op == (locations ? 7 : 6) ? word(input, width) : begin.add(uleb(input));
+                    begin = input.codeAddress(width);
+                    end = op == (locations ? 7 : 6) ? input.codeAddress(width) : begin.plus(uleb(input));
                 }
                 else throw new IOException("unknown " + name + " entry 0x" + Integer.toHexString(op));
             }
             DwarfInput expression = locations ? input.take(modern ? input.leb(false) : input.integer(2)) : null;
-            if (begin.equals(end)) continue;
-            input.require(begin.compareTo(end) < 0 && end.compareTo(limit) <= 0, "list entry outside a valid address range");
-            visitor.range(begin, end, expression);
+            int section = begin.commonSection(end);
+            if (begin.offset().equals(end.offset())) continue;
+            input.require(begin.offset().compareTo(end.offset()) < 0 && end.offset().compareTo(limit) <= 0, "list entry outside a valid address range");
+            visitor.range(section, begin.offset(), end.offset(), expression);
         }
         throw new IOException(name + " list lacks an explicit terminator");
     }
 
-    private static BigInteger indexedAddress(DwarfUnitHeader unit, DwarfIndexedTables tables, long base,
+    private static DwarfCodeAddress indexedAddress(DwarfUnitHeader unit, DwarfIndexedTables tables, long base,
             DwarfInput input) throws IOException {
-        return DwarfAddressSpace.unsigned(tables.address(unit, new DwarfValue(DwarfValue.ADDRX, input.leb(false), null), base));
-    }
-
-    private static BigInteger word(DwarfInput input, int width) throws IOException {
-        return DwarfAddressSpace.unsigned(input.relocated(width));
+        return tables.address(unit, new DwarfValue(DwarfValue.ADDRX, input.leb(false), null), base);
     }
 
     private static BigInteger uleb(DwarfInput input) throws IOException {
