@@ -71,9 +71,11 @@ public final class ElfImageBaseSmoke {
         assertEquals(expected, actual);
         long linkAddress = expected + 0x20;
         for (long rebase : new long[] { 0, 0x2000000, -0x100000 }) {
-            long delta = AddressNormalizer.rebaseDelta(expected + rebase, actual);
-            assertEquals(rebase, delta);
-            assertEquals(linkAddress, AddressNormalizer.toElfAddress(linkAddress + rebase, delta));
+            int width = elf64 ? Long.SIZE : Integer.SIZE;
+            long mask = elf64 ? -1L : 0xffff_ffffL;
+            long delta = AddressNormalizer.rebaseDelta((expected + rebase) & mask, actual);
+            assertEquals(rebase & mask, delta & mask);
+            assertEquals(linkAddress, AddressNormalizer.toElfAddress((linkAddress + rebase) & mask, delta, width));
         }
     }
 
