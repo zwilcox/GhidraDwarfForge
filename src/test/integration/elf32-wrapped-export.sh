@@ -76,8 +76,20 @@ sha256sum -c original.sha256
 
 # Exercise both public wrapper modes with a hidden scratch path. Ordinary
 # scratch remains there while the disposable Ghidra project has a valid path.
-TMPDIR="$work/.private-tmp" "$wrapper" --ghidra-dir="$ghidra" --import="$work/example" \
-    --output="$work/import.dbg" > import.log 2>&1
+import_example() {
+    TMPDIR="$work/.private-tmp" "$wrapper" --ghidra-dir="$ghidra" --import="$work/example" \
+        --output="$work/import.dbg"
+}
+(umask 027; touch creation-mode; import_example) > import.log 2>&1
+default_mode=$(stat -c %a creation-mode)
+test "$(stat -c %a import.dbg)" = "$default_mode"
+test "$(stat -c %a import.dbg.c)" = "$default_mode"
+chmod 644 import.dbg
+chmod 640 import.dbg.c
+(umask 077; import_example) > reimport.log 2>&1
+test "$(stat -c %a import.dbg)" = 644
+test "$(stat -c %a import.dbg.c)" = 640
+sha256sum -c original.sha256
 llvm-dwarfdump --verify import.dbg > import.verify
 cat > observe.gdb <<'GDB'
 set debuginfod enabled off

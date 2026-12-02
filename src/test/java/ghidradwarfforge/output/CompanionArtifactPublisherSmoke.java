@@ -3,6 +3,8 @@ package ghidradwarfforge.output;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -20,6 +22,7 @@ public final class CompanionArtifactPublisherSmoke {
             // The journal resolves physical parent directories, including Windows short-name aliases.
             PublicationInterruptionSmoke.exercise(root.resolve("."));
             freshPair(root);
+            if (root.getFileSystem().supportedFileAttributeViews().contains("posix")) outputPermissions(root);
             multipleFiles(root, 4);
             multipleFiles(root, 5);
             rejectAliases(root);
@@ -39,6 +42,58 @@ public final class CompanionArtifactPublisherSmoke {
                     Files.delete(path);
                 }
             }
+        }
+    }
+
+    private static void outputPermissions(Path root) throws Exception {
+        Path directory = Files.createDirectory(root.resolve("permissions"));
+        Path input = Files.writeString(directory.resolve("input"), "original");
+        var defaults = Files.getPosixFilePermissions(input);
+        var targets = List.of(directory.resolve("debug"), directory.resolve("source"), directory.resolve("loader"));
+        CompanionArtifactPublisher.GenerationWriter write = stages -> {
+            for (Path stage : stages) {
+                if (Files.getPosixFilePermissions(stage).contains(PosixFilePermission.GROUP_READ)) {
+                    throw new AssertionError("unpublished bytes are group-readable");
+                }
+                Files.writeString(stage, "new generation");
+            }
+        };
+        CompanionArtifactPublisher.stageAndPublish(input, targets, write, () -> { });
+        for (Path target : targets) {
+            if (!defaults.equals(Files.getPosixFilePermissions(target))) {
+                throw new AssertionError("first export mode differs from ordinary file creation: " + target);
+            }
+        }
+
+        var debugMode = PosixFilePermissions.fromString("rw-r-----");
+        var sourceMode = PosixFilePermissions.fromString("rw----r--");
+        Files.setPosixFilePermissions(targets.get(0), debugMode);
+        Files.setPosixFilePermissions(targets.get(1), sourceMode);
+        Path referent = Files.writeString(directory.resolve("unrelated"), "keep");
+        var referentMode = PosixFilePermissions.fromString("rwx------");
+        Files.setPosixFilePermissions(referent, referentMode);
+        Files.delete(targets.get(2));
+        Files.createSymbolicLink(targets.get(2), referent);
+        CompanionArtifactPublisher.stageAndPublish(input, targets, write, () -> { });
+        if (!debugMode.equals(Files.getPosixFilePermissions(targets.get(0))) ||
+                !sourceMode.equals(Files.getPosixFilePermissions(targets.get(1))) ||
+                !defaults.equals(Files.getPosixFilePermissions(targets.get(2))) ||
+                Files.isSymbolicLink(targets.get(2)) || !referentMode.equals(Files.getPosixFilePermissions(referent)) ||
+                !Files.readString(referent).equals("keep")) {
+            throw new AssertionError("replacement lost permissions or followed the old symlink");
+        }
+
+        var independent = PosixFilePermissions.fromString("rw-------");
+        try {
+            CompanionArtifactPublisher.stageAndPublish(input, targets, stages -> {
+                write.write(stages);
+                Files.setPosixFilePermissions(targets.get(0), independent);
+            }, () -> { });
+            throw new AssertionError("competing permission change was overwritten");
+        }
+        catch (IOException expected) {
+            if (!expected.getMessage().contains("changed") ||
+                    !independent.equals(Files.getPosixFilePermissions(targets.get(0)))) throw expected;
         }
     }
 

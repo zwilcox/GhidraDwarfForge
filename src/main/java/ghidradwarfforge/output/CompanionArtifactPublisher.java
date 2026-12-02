@@ -9,11 +9,16 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFileAttributes;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 
 /** Recoverable publication of a sidecar/source generation with up to three companions. */
 public final class CompanionArtifactPublisher {
@@ -32,12 +37,13 @@ public final class CompanionArtifactPublisher {
         void afterInstall(int index) throws Exception;
     }
 
-    record State(Object key, long size, FileTime modified, String sha256, Path link) {
+    record State(Object key, long size, FileTime modified, String sha256, Path link, Set<PosixFilePermission> permissions) {
         void record(Properties inventory, String prefix) {
             inventory.setProperty(prefix + ".type", link == null ? "regular" : "symlink");
             inventory.setProperty(prefix + (link == null ? ".sha256" : ".link"), link == null ? sha256 : link.toString());
             inventory.setProperty(prefix + ".size", Long.toString(size));
             inventory.setProperty(prefix + ".modified", modified.toString());
+            if (permissions != null) inventory.setProperty(prefix + ".permissions", PosixFilePermissions.toString(permissions));
             if (key != null) inventory.setProperty(prefix + ".fileKey", key.toString());
         }
     }
@@ -50,6 +56,8 @@ public final class CompanionArtifactPublisher {
             this.failure = failure;
         }
     }
+
+    enum StagePermissions { EXPORT, PRESERVE }
 
     private CompanionArtifactPublisher() {
     }
@@ -106,7 +114,7 @@ public final class CompanionArtifactPublisher {
     public static Optional<IOException> stageAndPublishNewPair(Path input, Path sidecar, Path source,
             GenerationWriter writer, ArtifactPairPublisher.PrePublishCheck check,
             ArtifactPairPublisher.PrePublishCheck pollCancellation) throws Exception {
-        return publishResolved(resolve(input, List.of(sidecar, source)), true, writer, check, pollCancellation, index -> { });
+        return publishResolved(resolve(input, List.of(sidecar, source)), true, StagePermissions.EXPORT, writer, check, pollCancellation, index -> { });
     }
 
     static Optional<IOException> stageAndPublish(Path input, List<Path> outputs, GenerationWriter writer,
@@ -119,10 +127,11 @@ public final class CompanionArtifactPublisher {
     static Optional<IOException> stageAndPublish(Path input, List<Path> outputs, GenerationWriter writer,
             ArtifactPairPublisher.PrePublishCheck check, ArtifactPairPublisher.PrePublishCheck pollCancellation,
             InstallHook hook) throws Exception {
-        return publishResolved(resolve(input, outputs), false, writer, check, pollCancellation, hook);
+        return publishResolved(resolve(input, outputs), false, StagePermissions.EXPORT, writer, check, pollCancellation, hook);
     }
 
-    static Optional<IOException> publishResolved(List<Path> targets, boolean exclusive, GenerationWriter writer,
+    static Optional<IOException> publishResolved(List<Path> targets, boolean exclusive, StagePermissions permissions,
+            GenerationWriter writer,
             ArtifactPairPublisher.PrePublishCheck check, ArtifactPairPublisher.PrePublishCheck pollCancellation,
             InstallHook hook) throws Exception {
         Objects.requireNonNull(writer, "writer");
@@ -166,6 +175,23 @@ public final class CompanionArtifactPublisher {
             FileTime sourceTime = Files.getLastModifiedTime(stages[1]);
             if (Files.getLastModifiedTime(stages[0]).compareTo(sourceTime) < 0) {
                 Files.setLastModifiedTime(stages[0], sourceTime);
+            }
+            if (permissions == StagePermissions.EXPORT && Files.getFileAttributeView(directory, PosixFileAttributeView.class) != null) {
+                // Only complete bytes enter the private transaction directory. An ordinary
+                // file there inherits the output directory's defaults, including the umask.
+                Path probe = Files.createFile(directory.resolve("creation-mode"));
+                Set<PosixFilePermission> defaults;
+                try { defaults = Files.getPosixFilePermissions(probe); }
+                finally { Files.delete(probe); }
+                for (int index = 0; index < stages.length; index++) {
+                    State old = previous.get(index);
+                    var mode = old == null || old.link() != null ? defaults : old.permissions();
+                    Path staged = directory.resolve("stage-" + index);
+                    move(stages[index], staged);
+                    stages[index] = staged;
+                    Files.getFileAttributeView(staged, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
+                        .setPermissions(mode);
+                }
             }
             Properties inventory = new Properties();
             for (int index = 0; index < targets.size(); index++) {
@@ -358,7 +384,7 @@ public final class CompanionArtifactPublisher {
         check.check();
         BasicFileAttributes attributes;
         try {
-            attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            attributes = readAttributes(path);
         }
         catch (NoSuchFileException missing) {
             return null;
@@ -384,12 +410,24 @@ public final class CompanionArtifactPublisher {
             }
         }
         Path link = attributes.isSymbolicLink() ? Files.readSymbolicLink(path) : null;
-        BasicFileAttributes after = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        BasicFileAttributes after = readAttributes(path);
         if (!Objects.equals(attributes.fileKey(), after.fileKey()) || attributes.size() != after.size() ||
-                !attributes.lastModifiedTime().equals(after.lastModifiedTime())) {
+                !attributes.lastModifiedTime().equals(after.lastModifiedTime()) ||
+                !Objects.equals(permissions(attributes), permissions(after))) {
             throw new IOException("generation destination changed while observing it: " + path);
         }
-        return new State(attributes.fileKey(), attributes.size(), attributes.lastModifiedTime(), hash, link);
+        return new State(attributes.fileKey(), attributes.size(), attributes.lastModifiedTime(), hash, link, permissions(after));
+    }
+
+    private static BasicFileAttributes readAttributes(Path path) throws IOException {
+        var view = Files.getFileAttributeView(path, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        return view == null ? Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+            : view.readAttributes();
+    }
+
+    private static Set<PosixFilePermission> permissions(BasicFileAttributes attributes) {
+        return attributes instanceof PosixFileAttributes posix && attributes.isRegularFile()
+            ? posix.permissions() : null;
     }
 
     static void requireUnchanged(Path path, State expected) throws IOException {

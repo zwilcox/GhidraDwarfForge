@@ -220,7 +220,7 @@ public final class PublicationInterruptionSmoke {
         return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
     }
 
-    private static Properties properties(Path file) throws IOException {
+    static Properties properties(Path file) throws IOException {
         Properties result = new Properties();
         try (var input = Files.newInputStream(file)) { result.load(input); }
         return result;

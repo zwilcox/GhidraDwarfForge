@@ -48,7 +48,8 @@ public final class ArtifactPairPublisher {
     private static Optional<IOException> stageAndPublish(Path artifact, Path source, StagedWriter artifactWriter,
             StagedWriter sourceWriter, PrePublishCheck prePublishCheck, boolean exclusive) throws Exception {
         List<Path> targets = validatePair(artifact, source, artifactWriter, sourceWriter, prePublishCheck);
-        return CompanionArtifactPublisher.publishResolved(targets, exclusive, stages -> {
+        return CompanionArtifactPublisher.publishResolved(targets, exclusive,
+            CompanionArtifactPublisher.StagePermissions.PRESERVE, stages -> {
             artifactWriter.write(stages.get(0));
             sourceWriter.write(stages.get(1));
             prePublishCheck.check();
@@ -102,7 +103,7 @@ public final class ArtifactPairPublisher {
         try (var suppliedArtifact = new SuppliedStage(artifactStage, exclusive);
                 var suppliedSource = new SuppliedStage(sourceStage, exclusive)) {
             var warning = CompanionArtifactPublisher.publishResolved(List.of(artifactTarget, sourceTarget), exclusive,
-                stages -> {
+                CompanionArtifactPublisher.StagePermissions.PRESERVE, stages -> {
                     suppliedArtifact.transferTo(stages.get(0));
                     suppliedSource.transferTo(stages.get(1));
                 }, () -> { }, () -> { }, index -> {

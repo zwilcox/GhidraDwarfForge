@@ -143,6 +143,14 @@ public final class CompanionPublicationFailureSmoke {
                     // The first poll after writing occurs when the publisher observes the staged sidecar.
                     Path stage = pending.getAndSet(null);
                     if (stage != null) {
+                        if (!Files.exists(stage, LinkOption.NOFOLLOW_LINKS)) {
+                            // POSIX publication has moved the completed bytes into its private transaction.
+                            try (var entries = Files.list(dir)) {
+                                stage = entries.filter(entry -> Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS))
+                                    .map(entry -> entry.resolve("stage-0")).filter(Files::exists)
+                                    .findFirst().orElseThrow();
+                            }
+                        }
                         Files.delete(stage);
                         if (replaceWithLink) Files.createSymbolicLink(stage, original);
                     }

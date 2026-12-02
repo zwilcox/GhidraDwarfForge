@@ -109,8 +109,10 @@ public final class SourceBundleStore {
             rejectAliases(target, protectedResolved);
             State state = observe(target, plan.expectedBytes(name), plan.expectedSha256(name), cancelled);
             if (state == null) {
-                Path stage = Files.createTempFile(directory, ".forge-source-part-", ".staged");
+                Path privateDirectory = Files.createTempDirectory(directory, ".forge-source-part-");
+                Path stage = privateDirectory.resolve("part");
                 try {
+                    Files.createFile(stage);
                     write(stage, plan.bytes(name), cancelled);
                     observe(stage, plan.expectedBytes(name), plan.expectedSha256(name), cancelled);
                     SourceBundle.check(cancelled);
@@ -132,6 +134,7 @@ public final class SourceBundleStore {
                 }
                 finally {
                     Files.deleteIfExists(stage);
+                    Files.delete(privateDirectory);
                 }
             }
             entries.add(new Entry(target, state));
