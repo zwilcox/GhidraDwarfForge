@@ -15,26 +15,9 @@ Set-StrictMode -Version Latest
 if ([string]::IsNullOrWhiteSpace($GhidraDirectory)) { throw 'GhidraDirectory or GHIDRA_INSTALL_DIR is required' }
 $ghidra = (Resolve-Path -LiteralPath $GhidraDirectory).Path
 $extension = (Resolve-Path -LiteralPath $ExtensionDirectory).Path
-if ([string]::IsNullOrWhiteSpace($JavaExecutable)) {
-    $javaName = if ($IsWindows) { 'java.exe' } else { 'java' }
-    $bootstrap = Get-Command $javaName -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    $bootstrapPath = if ($null -ne $bootstrap) { $bootstrap.Source } else { Join-Path $env:JAVA_HOME "bin/$javaName" }
-    $selectedHome = & $bootstrapPath -cp (Join-Path $ghidra 'support/LaunchSupport.jar') LaunchSupport $ghidra '-jdk_home'
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($selectedHome)) {
-        throw 'Ghidra could not select a supported JDK'
-    }
-    $JavaExecutable = Join-Path $selectedHome "bin/$javaName"
-}
-$java = (Resolve-Path -LiteralPath $JavaExecutable).Path
-$dependencies = @(
-    (Join-Path $extension 'lib/GhidraDwarfForge.jar'),
-    (Join-Path $ghidra 'Ghidra/Framework/Pty/lib/jna-5.14.0.jar'),
-    (Join-Path $ghidra 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar')
-)
-foreach ($dependency in $dependencies) {
-    if (-not (Test-Path -LiteralPath $dependency -PathType Leaf)) { throw "Missing installed dependency: $dependency" }
-    if ($dependency.Contains([IO.Path]::PathSeparator)) { throw 'Installation path contains the Java classpath separator' }
-}
+. (Join-Path $PSScriptRoot 'forge-java-runtime.ps1')
+$java = Get-ForgeJava $ghidra $JavaExecutable
+$classpath = Get-ForgeClasspath $ghidra $extension
 function Encode-PathArgument([string]$Value) {
     if ($Value.Length -eq 0 -or $Value.Length -gt 16384 -or $Value.Contains([char]0)) { throw 'Path must be nonempty, bounded and contain no NUL' }
     return [Convert]::ToBase64String([Text.UTF8Encoding]::new($false, $true).GetBytes($Value))
@@ -46,7 +29,7 @@ $info.RedirectStandardOutput = $true
 $info.RedirectStandardError = $true
 $info.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
 $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
-foreach ($argument in @('-cp',($dependencies -join [IO.Path]::PathSeparator),
+foreach ($argument in @('-cp',$classpath,
         'ghidradwarfforge.output.CoverageReportTool','--report-utf8-base64',(Encode-PathArgument $ReportFile))) {
     $info.ArgumentList.Add($argument)
 }

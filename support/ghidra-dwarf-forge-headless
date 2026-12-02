@@ -384,7 +384,6 @@ else
     )
 fi
 
-set +e
 "$headless" "${headless_arguments[@]}" 2>&1 | tee -- "$log_path"
 pipeline_status=("${PIPESTATUS[@]}")
 set -e

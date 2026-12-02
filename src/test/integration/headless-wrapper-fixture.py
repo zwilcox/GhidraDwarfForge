@@ -1,4 +1,5 @@
 """Prepare the real Java report reader and shared launcher transcripts for both wrapper suites."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -53,6 +54,33 @@ def prepare(ghidra, jar, fake):
         (reports / (name + '.log')).write_text(contents, encoding='utf-8')
 
 
+def preview_commands(fake, work):
+    support = Path(__file__).resolve().parents[3] / "support"
+    module = fake / "Ghidra/Extensions/GhidraDwarfForge"
+    roles = ("target", "sidecar", "source", "exportReport", "originalBackup", "validationEvidence",
+        "receipt", "recoveryReceipt", "restoreImage", "recoveryInvocation")
+    paths = {role: str(work / role) for role in roles}
+    for role in ("target", "sidecar", "source", "exportReport"):
+        Path(paths[role]).write_text("preview fixture", encoding="ascii")
+    requests = {
+        "attach": ({"schemaVersion": 1, "operation": "ATTACH", "paths": paths,
+            "validatorTools": {"helper": str(module / "lib/GhidraDwarfForge.jar")}}, "PREVIEW"),
+        "build-id": ({"schema": "forge-build-id-request-v1", "action": "remove",
+            "root": str(work), "buildId": "ab" * 20}, "PREVIEW_NOT_VALIDATED")}
+    commands = []
+    for name, (body, outcome) in requests.items():
+        request = work / (name + ".json")
+        request.write_text(json.dumps(body), encoding="ascii")
+        digest = hashlib.sha256(request.read_bytes()).hexdigest()
+        launcher = support / ("ghidra-dwarf-forge-" + name)
+        command = ([str(launcher), f"--ghidra-dir={fake}", f"--extension-dir={module}",
+            f"--request={request}", f"--request-sha256={digest}", "--preview"] if os.name != "nt" else
+            ["pwsh", "-NoProfile", "-File", str(launcher) + ".ps1", "-GhidraDirectory", fake,
+                "-ExtensionDirectory", module, "-RequestFile", request, "-RequestSha256", digest, "-Preview"])
+        commands.append((command, outcome, digest))
+    return commands
+
+
 def split_java(fake):
     legacy = os.environ.get("JAVA_HOME_21_X64", "/usr/lib/jvm/java-21-openjdk-amd64")
     java = "java.exe" if os.name == "nt" else "java"
@@ -78,6 +106,7 @@ def split_java(fake):
         assert 'version "21.' in version.stderr, version.stderr
         source = work / "fixture.elf"
         source.write_bytes(b"fixture")
+        previews = preview_commands(fake, work)
         command = ([str(launcher), f"--ghidra-dir={fake}", f"--import={source}"] if os.name != "nt" else
             ["pwsh", "-NoProfile", "-File", str(launcher) + ".ps1", "-GhidraDirectory", fake, "-Import", source])
         try:
@@ -92,9 +121,14 @@ def split_java(fake):
                     props.write_text("JAVA_HOME_OVERRIDE=" + modern.as_posix() + "\n", encoding="utf-8")
                 result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
                 assert result.returncode == 0, (selection, result.stdout[-300:], result.stderr)
+                for preview, outcome, digest in previews:
+                    result = subprocess.run(preview, env=env, capture_output=True, text=True, timeout=60)
+                    assert result.returncode == 0, (selection, result.stdout[-300:], result.stderr)
+                    record = json.loads(result.stdout)
+                    assert (record["outcome"], record["requestSha256"]) == (outcome, digest)
         finally:
             props.write_bytes(original)
-    print("mixed-JDK wrapper check passed using saved and overridden Ghidra settings")
+    print("mixed-JDK headless, attachment and build-ID checks passed using saved and overridden Ghidra settings")
 
 
 if __name__ == '__main__':
