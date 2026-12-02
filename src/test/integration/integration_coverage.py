@@ -32,6 +32,18 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def production_classes(jar):
+    """Match the Forge-only JaCoCo report while binding the complete JAR separately."""
+    with ZipFile(jar) as archive:
+        classes = [name[:-6].replace('/', '.') for name in archive.namelist()
+            if name.endswith('.class') and not name.startswith('io/airlift/compress/')]
+    if not classes or any(not name.startswith('ghidradwarfforge.') for name in classes):
+        raise ValueError('unexpected production JAR population')
+    if len(set(classes)) != len(classes):
+        raise ValueError('duplicate production class')
+    return classes
+
+
 def save(path, value):
     path.write_text(json.dumps(value, indent=4) + '\n', encoding='utf-8')
 
@@ -81,11 +93,7 @@ class Collection:
         # A direct java argv supports spaces; JaCoCo option separators do not.
         if any(re.search(r'[,=\r\n]', str(path)) for path in (parent, self.agent)):
             raise ValueError('coverage paths must not contain JaCoCo option separators')
-        with ZipFile(self.jar) as archive:
-            classes = [name[:-6].replace('/', '.') for name in archive.namelist()
-                if name.endswith('.class')]
-        if not classes or any(not name.startswith('ghidradwarfforge.') for name in classes):
-            raise ValueError('unexpected production JAR population')
+        classes = production_classes(self.jar)
         if any(fnmatch.fnmatchcase(name, pattern) for name in classes for pattern in excludes):
             raise ValueError('test exclusions would remove a production class')
         parent.mkdir(parents=True, exist_ok=True)
@@ -327,9 +335,7 @@ def validate_collection(root, jar):
             or record.get('layer') not in ('native-java', 'headless', 'windows')
             or record.get('host') not in ('posix', 'nt')):
         raise ValueError('invalid integration collection metadata')
-    with ZipFile(jar) as archive:
-        classes = [name[:-6].replace('/', '.') for name in archive.namelist()
-            if name.endswith('.class')]
+    classes = production_classes(jar)
     if record.get('productionClasses') != len(classes):
         raise ValueError('incorrect production class population')
     excludes = record.get('excludes', [])
