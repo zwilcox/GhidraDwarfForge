@@ -123,13 +123,17 @@ def terminal_allocation(wide, order, data, size):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("checker", type=Path)
+    parser.add_argument("checker", type=Path, nargs="?")
+    parser.add_argument("--emit-corpus", action="store_true",
+        help="write the same fixture bytes and diagnostic expectations for the Java test JVM")
     parser.add_argument("--results", type=Path, required=True)
     parser.add_argument("--gcc-tests", action="store_true")
     args = parser.parse_args()
-    checker = args.checker.resolve(strict=True)
+    if args.emit_corpus == bool(args.checker) or (args.emit_corpus and args.gcc_tests):
+        parser.error("select a checker or --emit-corpus; --gcc-tests requires a checker")
+    checker = args.checker.resolve(strict=True) if args.checker else None
     args.results.mkdir(parents=True, exist_ok=True)
-    evidence = Path(tempfile.mkdtemp(dir=args.results, prefix="run."))
+    evidence = args.results if args.emit_corpus else Path(tempfile.mkdtemp(dir=args.results, prefix="run."))
     cases = []
     extended = runpy.run_path(str(HERE / "dwarfdump-extended-programs.py"))
     vector = runpy.run_path(str(HERE / "dwarfdump-gnu-vector.py"))["fixture"]
@@ -144,8 +148,13 @@ def main():
             gcc_controls(Path(work), checker)
 
         def check(name, data, diagnostic=None):
-            path.write_bytes(data)
             before = hashlib.sha256(data).hexdigest()
+            if args.emit_corpus:
+                filename = f"{len(cases)}.elf"
+                (evidence / filename).write_bytes(data)
+                cases.append({"case": name, "file": filename, "sha256": before, "diagnostic": diagnostic})
+                return
+            path.write_bytes(data)
             result = subprocess.run([str(checker), "--verify", str(path)], capture_output=True,
                 text=True, timeout=30)
             if diagnostic is None:
@@ -246,6 +255,9 @@ def main():
             struct.pack(">Q", len(cie)) + cie + struct.pack(">Q", len(fde)) + fde))
         check("irix64be/truncated", frames["framed"](True, ">", ".debug_frame", bytes(4)), "IRIX frame")
     (evidence / "results.json").write_text(json.dumps(cases, indent=4) + "\n")
+    if args.emit_corpus:
+        print(f"strict-checker-corpus={len(cases)}")
+        return
     failures = sum(row["exit"] != 0 for row in cases)
     print(f"strict-checker-controls=PASS accepted={len(cases) - failures} rejected={failures}")
 

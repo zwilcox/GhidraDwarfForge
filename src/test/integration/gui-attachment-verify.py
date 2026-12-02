@@ -91,6 +91,13 @@ else:
         host_contract = 'windows-x64-local-ntfs-raw-security-v1' if windows_transfer else 'linux-x64-ext4-protected-metadata-v1'
         require(record['phase'] == 'COMMITTED' and record['hostContract'] == host_contract,
                 'GUI did not use the production host/commit')
+        invocation = json.loads((records[index] / 'request.json').read_text())
+        validation = json.loads((records[index] / 'validation.json').read_text())
+        require(set(invocation['validatorTools']) == {'helper'} and
+                validation['status'] == 'PASS' and validation['policy'] == 'java-forge-dwarf-check-v1',
+                'GUI did not use the installed Java checker')
+        check = validation['checks']['strictSidecar']
+        require(check['exitCode'] == 0 and check['cleanupComplete'], 'Java sidecar check did not complete')
         target = work / (generation + '-target')
         sidecar = work / (generation + '.dbg')
         source = work / (generation + '.dbg.c')

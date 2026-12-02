@@ -467,7 +467,21 @@ tasks.register("validatorSupervisorSmoke", JavaExec) {
     }
 }
 
+def strictCheckerCorpus = layout.buildDirectory.dir("test-fixtures/strict-checker")
+tasks.register("generateStrictCheckerCorpus", Exec) {
+    def fixtures = fileTree("src/test/integration") {
+        include "strict-checker-controls.py", "dwarfdump-*.py"
+    }
+    inputs.files(fixtures)
+    outputs.dir(strictCheckerCorpus)
+    def python = System.getProperty("os.name").startsWith("Windows") ? "python" : "python3"
+    commandLine python, "-B", "src/test/integration/strict-checker-controls.py", "--emit-corpus",
+        "--results", strictCheckerCorpus.get().asFile
+}
+
 tasks.register("strictDwarfReaderSmoke", JavaExec) {
+    dependsOn "generateStrictCheckerCorpus"
+    args strictCheckerCorpus.get().asFile
     group = "verification"
     description = "Checks the independent Java reader against DWARF byte and boundary fixtures"
     mainClass = "ghidradwarfforge.validation.StrictDwarfReaderSmoke"

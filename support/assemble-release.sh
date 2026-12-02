@@ -75,6 +75,7 @@ done
     echo "ghidra-version=$ghidra_version"
     echo "dwarf-producer=java"
     echo "validator-supervisor=java"
+    echo "dwarf-validator=java"
     echo "host-platforms=linux_x86_64,win_x86_64"
 } > "$module/RELEASE-MANIFEST.txt"
 

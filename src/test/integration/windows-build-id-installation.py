@@ -157,7 +157,8 @@ def main():
     def public(name, debug, action, index=0, extra=(), expected=0, outcome=None, contains=None, files_override=None):
         value = {'schema': 'forge-build-id-request-v1', 'action': action, 'root': str(debug)}
         if action in ['install', 'update']:
-            value.update(files=files_override or configs[index][1]['files'], tools=tools)
+            value.update(files=files_override or configs[index][1]['files'],
+                tools={'helper': str(dependencies[0])})
         else:
             value['buildId'] = build_id
         request = root / (name + ' request λ 雪.json')

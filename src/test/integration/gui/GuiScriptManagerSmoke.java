@@ -1000,7 +1000,10 @@ public final class GuiScriptManagerSmoke {
             java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
         Path marker = Path.of(validator + ".started");
         var tools = new java.util.LinkedHashMap<>(initial.validatorTools());
+        // The scripted cancellation fixture uses explicit external tools so it can hold one child open.
         tools.put("readelf", validator);
+        tools.put("llvm", Path.of(System.getenv("FORGE_GUI_LLVM")));
+        tools.put("strict", Path.of(System.getenv("FORGE_GUI_STRICT")));
         var request = new ghidradwarfforge.output.AttachmentOperation.Request(target, initial.operation().sidecar(),
             initial.operation().source(), initial.operation().exportReport(), directory.resolve("original.backup"),
             directory.resolve("validation.json"), directory.resolve("receipt.json"), directory.resolve("recovery.json"),

@@ -23,7 +23,9 @@ if (( $# == 1 )); then
     zipinfo -1 "$1" | sed '/\/$/d' | LC_ALL=C sort > "$work/actual-files"
     diff -u "$work/expected-files" "$work/actual-files"
     unzip -q "$1" -d "$work/development"
+    python3 -B "$repository_dir/src/test/validation/check-release-contents.py" "$1"
     installed="$work/development/GhidraDwarfForge/support"
+    test "$(java -cp "$installed/../lib/GhidraDwarfForge.jar" ghidradwarfforge.validation.StrictDwarfChecker --version)" = 'forge-dwarf-check 1.0.0'
     for command in attach build-id headless report; do
         test "$(stat -c %a "$installed/ghidra-dwarf-forge-$command")" = 755
     done
@@ -116,6 +118,7 @@ test ! -e "$module/native"
 (cd "$module/lib" && sha256sum -c SHA256SUMS)
 grep -Fxq 'dwarf-producer=java' "$module/RELEASE-MANIFEST.txt"
 grep -Fxq 'validator-supervisor=java' "$module/RELEASE-MANIFEST.txt"
+grep -Fxq 'dwarf-validator=java' "$module/RELEASE-MANIFEST.txt"
 test -s "$module/THIRD_PARTY_NOTICES.md"
 "$module/support/ghidra-dwarf-forge-report" --help > "$work/release-report-help"
 grep -Fq 'Usage: ghidra-dwarf-forge-report' "$work/release-report-help"
@@ -126,7 +129,7 @@ test -x "$module/support/ghidra-dwarf-forge-attach"
 cmp "$repository_dir/support/ghidra-dwarf-forge-attach" "$module/support/ghidra-dwarf-forge-attach"
 test -x "$module/support/ghidra-dwarf-forge-build-id"
 "$module/support/ghidra-dwarf-forge-build-id" --help > "$work/build-id-help"
-grep -Fq '"tools" selects helper, readelf, llvm and strict.' "$work/build-id-help"
+grep -Fq '"tools.helper" to the installed lib/GhidraDwarfForge.jar.' "$work/build-id-help"
 for build_id_launcher in ghidra-dwarf-forge-build-id ghidra-dwarf-forge-build-id.ps1; do
     cmp "$repository_dir/support/$build_id_launcher" "$module/support/$build_id_launcher"
 done

@@ -4,8 +4,10 @@ package ghidradwarfforge.validation;
 public final class StrictDwarfReaderSmoke {
     public static void main(String[] args) throws Exception {
         DwarfArangesSmoke.main(args);
+        ghidradwarfforge.elf.ElfCompactRelocationsSmoke.main(args);
         DwarfDieReaderSmoke.main(args);
         DwarfOperandSmoke.main(args);
         DwarfLineProgramSmoke.main(args);
+        StrictDwarfCorpusSmoke.verify(java.nio.file.Path.of(args[0]));
     }
 }

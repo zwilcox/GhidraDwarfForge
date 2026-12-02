@@ -547,6 +547,8 @@ jobs:
           test -s "$module/ghidra_scripts/GhidraDwarfForge.java"
           test -s "$module/ghidra_scripts/ExportGhidraDwarfForge.java"
           grep -Fx 'dwarf-producer=java' "$module/RELEASE-MANIFEST.txt"
+          grep -Fx 'dwarf-validator=java' "$module/RELEASE-MANIFEST.txt"
+          python3 -B src/test/validation/check-release-contents.py "$output"
           unzip -Z1 "$output" > build/test-results/release-package/members.txt
           jar tf "$module/lib/GhidraDwarfForge.jar" > build/test-results/release-package/classes.txt
           grep -Fx 'ghidradwarfforge/dwarf/DwarfCompilationUnit.class' build/test-results/release-package/classes.txt

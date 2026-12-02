@@ -101,6 +101,7 @@ def main():
     debug = root / "debug root λ 'quote' $literal"
     debug.mkdir()
     baseline = selected('install', debug, configs[0])
+    baseline['tools'] = {'helper': str(extension / 'lib/GhidraDwarfForge.jar')}
     first = request('request λ "literal"', baseline)
     run('preview', command(first, ['--preview']), outcome='PREVIEW_NOT_VALIDATED')
     encoded = base64.b64encode(str(first).encode()).decode()
