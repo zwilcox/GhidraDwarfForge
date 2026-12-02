@@ -251,6 +251,7 @@
             "ghidradwarfforge/supervisor/LinuxValidatorProcess.java",
             "ghidradwarfforge/supervisor/ValidatorProcess.java",
             "ghidradwarfforge/supervisor/ValidatorSupervisorMain.java",
+            "ghidradwarfforge/supervisor/WindowsJavaArguments.java",
             "ghidradwarfforge/supervisor/WindowsValidatorProcess.java"
         ],
         "remainingProduction": [
