@@ -29,7 +29,6 @@ public final class GhidraFunctionSymbols {
         NON_MEMORY,
         ENTRY_OUTSIDE_BODY,
         UNSUPPORTED_RANGE,
-        UNTRANSLATABLE_ADDRESS,
         UNMAPPED_MEMORY,
         NON_EXECUTABLE_MEMORY
     }

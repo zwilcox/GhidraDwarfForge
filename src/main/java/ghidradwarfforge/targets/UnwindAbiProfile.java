@@ -24,7 +24,7 @@ import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.unwind.GhidraUnwindInstructions;
 import ghidradwarfforge.unwind.UnwindFlow.*;
 
-/** Ordinary integer profiles only; pinned ABI sources are in UNWIND-ABI-AUDIT.md. */
+/** Integer register and stack rules for the supported unwind profiles. */
 public final class UnwindAbiProfile {
     public record Description(String id, int machine, String language, String compiler,
             String convention, int stackNumber, int returnNumber, int counterNumber,

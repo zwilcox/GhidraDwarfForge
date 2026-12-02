@@ -3,6 +3,7 @@
 /support/ghidra-dwarf-forge-attach text eol=lf
 /support/ghidra-dwarf-forge-build-id text eol=lf
 /support/ghidra-dwarf-forge-headless text eol=lf
+/support/ghidra-dwarf-forge-recover-export text eol=lf
 /support/ghidra-dwarf-forge-report text eol=lf
 /support/forge-java-runtime.sh text eol=lf
 
