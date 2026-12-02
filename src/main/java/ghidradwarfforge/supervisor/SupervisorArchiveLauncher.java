@@ -56,7 +56,8 @@ public final class SupervisorArchiveLauncher {
             try {
                 var module = ModuleFinder.of(source).findAll().stream().findFirst()
                     .orElseThrow(() -> new IOException("no supervisor bootstrap module in " + source));
-                launch.addAll(List.of("--module-path", classPath, "--module",
+                // The selected supervisor uses ExtendedOpenOption for Windows share modes.
+                launch.addAll(List.of("--add-modules", "jdk.unsupported", "--module-path", classPath, "--module",
                     module.descriptor().name() + "/" + SupervisorArchiveLauncher.class.getName()));
             }
             catch (FindException invalid) { throw new IOException("invalid supervisor bootstrap module: " + source, invalid); }
