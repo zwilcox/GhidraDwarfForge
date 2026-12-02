@@ -13,8 +13,14 @@ public final class CompilerArangesSmoke {
             ElfImage image = ElfImage.read(Path.of(arg));
             var units = new HashMap<Long, Integer>();
             var info = section(image, ".debug_info");
+            var abbreviations = new DwarfAbbreviations(section(image, ".debug_abbrev"));
+            int[] entriesAndAttributes = new int[2];
             while (info.remaining() > 0) {
                 var header = DwarfUnitHeader.read(info, false);
+                DwarfDieReader.read(header, abbreviations, (offset, tag, attributes) -> {
+                    if (tag != 0) entriesAndAttributes[0]++;
+                    entriesAndAttributes[1] += attributes.size();
+                });
                 if (header.typeDie() < 0) units.put((long)header.offset(), header.addressWidth());
             }
             if (units.isEmpty()) throw new AssertionError("compiler fixture contains no compilation units");
@@ -23,7 +29,11 @@ public final class CompilerArangesSmoke {
             var table = section(image, ".debug_aranges");
             if (table.remaining() == 0) throw new AssertionError("compiler fixture contains no aranges");
             DwarfAranges.verify(table, units, new DwarfAddressSpace(image.is64Bit() ? 8 : 4, code), false);
-            System.out.println("compiler-aranges=PASS file=" + Path.of(arg).getFileName() + " units=" + units.size());
+            if (entriesAndAttributes[0] <= units.size() || entriesAndAttributes[1] == 0) {
+                throw new AssertionError("expected child DIEs and attributes in compiler fixture");
+            }
+            System.out.println("compiler-aranges=PASS file=" + Path.of(arg).getFileName() + " units=" + units.size() +
+                " entries=" + entriesAndAttributes[0] + " attributes=" + entriesAndAttributes[1]);
         }
     }
 

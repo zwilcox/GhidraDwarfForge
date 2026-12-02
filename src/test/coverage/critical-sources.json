@@ -161,7 +161,14 @@
             "ghidradwarfforge/unwind/UnwindFlow.java",
             "ghidradwarfforge/unwind/UnwindFrameRows.java",
             "ghidradwarfforge/unwind/UnwindOptions.java",
-            "ghidradwarfforge/unwind/UnwindStackSeparation.java"
+            "ghidradwarfforge/unwind/UnwindStackSeparation.java",
+            "ghidradwarfforge/validation/DwarfAbbreviations.java",
+            "ghidradwarfforge/validation/DwarfAddressSpace.java",
+            "ghidradwarfforge/validation/DwarfAranges.java",
+            "ghidradwarfforge/validation/DwarfDieReader.java",
+            "ghidradwarfforge/validation/DwarfInput.java",
+            "ghidradwarfforge/validation/DwarfUnitHeader.java",
+            "ghidradwarfforge/validation/DwarfValue.java"
         ],
         "fileTransactionsAndValidation": [
             "ghidradwarfforge/GhidraProjectOutputProtection.java",

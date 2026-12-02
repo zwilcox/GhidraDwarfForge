@@ -10,6 +10,7 @@ final class DwarfInput {
     private final String section;
     private final byte[] data;
     private final ByteOrder order;
+    private final int start;
     private final int end;
     private int at;
 
@@ -21,12 +22,31 @@ final class DwarfInput {
         this.section = section;
         this.data = data;
         this.order = order;
+        this.start = at;
         this.at = at;
         this.end = end;
     }
 
     int position() { return at; }
     int remaining() { return end - at; }
+    int end() { return end; }
+
+    DwarfInput at(long offset) throws IOException {
+        require(offset >= start && offset <= end, "offset outside section or contribution");
+        return new DwarfInput(section, data, order, (int)offset, end);
+    }
+
+    void string() throws IOException {
+        while (u8() != 0) {
+            // DWARF permits arbitrary non-NUL bytes in a string.
+        }
+    }
+
+    int code() throws IOException {
+        long value = leb(false);
+        require(value >= 0 && value <= Integer.MAX_VALUE, "DWARF code exceeds supported domain");
+        return (int)value;
+    }
 
     void require(boolean condition, String message) throws IOException {
         if (!condition) throw new IOException(section + " at 0x" + Integer.toHexString(at) + ": " + message);
