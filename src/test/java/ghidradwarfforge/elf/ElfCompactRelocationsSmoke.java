@@ -16,11 +16,11 @@ public final class ElfCompactRelocationsSmoke {
             for (boolean wide : new boolean[] {false, true}) {
                 for (var order : new ByteOrder[] {ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN}) {
                     var explicit = read(file, wide, order, 30, 15, 2, 2, 0x7d, 0xc5, 2, 0x7f, 8, 10, 0x7f);
-                    var expected = Map.of(4, new ElfValidationSections.Relocation(197, false),
-                        164, new ElfValidationSections.Relocation(105, false), 168, new ElfValidationSections.Relocation(105, false));
+                    var expected = Map.of(4, new ElfValidationSections.Relocation(197, false, 2),
+                        164, new ElfValidationSections.Relocation(105, false, 1), 168, new ElfValidationSections.Relocation(105, false, 1));
                     if (!expected.equals(explicit)) throw new AssertionError("incorrect CREL explicit addends: " + explicit);
                     var implicit = read(file, wide, order, 17, 7, 1, 2, 12);
-                    var relocated = new ElfValidationSections.Relocation(100, true);
+                    var relocated = new ElfValidationSections.Relocation(100, true, 1);
                     if (!Map.of(2, relocated, 8, relocated).equals(implicit)) throw new AssertionError("incorrect CREL implicit addends");
                     if (!read(file, wide, order, 0).isEmpty()) throw new AssertionError("nonempty table");
                 }
@@ -59,22 +59,25 @@ public final class ElfCompactRelocationsSmoke {
         if (wide) data.putLong(0).putLong(0).putLong(1200);
         else data.putInt(0).putInt(0).putInt(1200);
         data.putInt(0).putShort((short)(wide ? 64 : 52)).putShort((short)0).putShort((short)0)
-            .putShort((short)(wide ? 64 : 40)).putShort((short)5).putShort((short)1);
-        String names = "\0.shstrtab\0.symtab\0.debug_info\0.crel.debug_info\0";
+            .putShort((short)(wide ? 64 : 40)).putShort((short)6).putShort((short)1);
+        String names = "\0.shstrtab\0.symtab\0.debug_info\0.crel.debug_info\0.symtab_shndx\0";
         data.position(64).put(names.getBytes(StandardCharsets.US_ASCII));
         int stride = wide ? 24 : 16;
         for (int index = 1; index <= 2; index++) {
+            data.putShort(192 + index * stride + (wide ? 6 : 14), (short)(index == 1 ? 1 : 0xffff));
             data.position(192 + index * stride + (wide ? 8 : 4));
             if (wide) data.putLong(index * 100L);
             else data.putInt(index * 100);
         }
         data.position(900);
         for (int value : encoded) data.put((byte)value);
+        data.putInt(1000 + 2 * 4, 2); // SHN_XINDEX for the second symbol.
         data.position(1200 + (wide ? 64 : 40));
         section(data, wide, 1, 3, 64, names.length(), 0, 0, 0);
         section(data, wide, names.indexOf(".symtab"), 2, 192, 3 * stride, 1, 3, stride);
         section(data, wide, names.indexOf(".debug_info"), 1, 320, 512, 0, 0, 0);
         section(data, wide, names.indexOf(".crel"), 0x40000014, 900, encoded.length, 2, 3, 0);
+        section(data, wide, names.indexOf(".symtab_shndx"), 18, 1000, 12, 2, 0, 4);
         Files.write(file, data.array());
         return ElfValidationSections.read(ElfImage.read(file)).relocations().get(".debug_info");
     }

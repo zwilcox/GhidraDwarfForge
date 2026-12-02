@@ -91,10 +91,10 @@ public final class DwarfOperandSmoke {
         buffer.putInt(12).putShort((short)5).put((byte)8).put((byte)0).putLong(Long.MIN_VALUE);
         var tables = new DwarfIndexedTables(Map.of(".debug_addr", new DwarfInput("addr", buffer.array(), order)));
         var first = new DwarfValue(DwarfValue.ADDRX, 0, null);
-        require(tables.address(unit(5, 8, 4), first, 8) == Long.MIN_VALUE, "upper-half indexed address");
+        require(tables.address(unit(5, 8, 4), first, 8).offset().longValue() == Long.MIN_VALUE, "upper-half indexed address");
         rejected("entry width", () -> tables.address(unit(5, 4, 4), first, 8));
         var legacy = new DwarfIndexedTables(Map.of(".debug_addr", input(8, 6, 4, 2)));
-        require(legacy.address(unit(4, 2, 4), new DwarfValue(DwarfValue.GNU_ADDR_INDEX, 1, null), 0) == 0x0204,
+        require(legacy.address(unit(4, 2, 4), new DwarfValue(DwarfValue.GNU_ADDR_INDEX, 1, null), 0).offset().intValueExact() == 0x0204,
             "legacy headerless address table");
     }
 }

@@ -22,10 +22,10 @@ final class DwarfAranges {
             body.skip(Math.floorMod(contribution.start() - body.position(), tuple));
             body.require(body.remaining() >= tuple && body.remaining() % tuple == 0, "truncated tuple or terminator");
             while (body.remaining() > 0) {
-                long start = body.relocated(width);
+                var start = body.codeAddress(width);
                 long length = body.integer(width);
                 // GNU linkers can leave cleared tuples before the final terminator.
-                if (start == 0 && length == 0) continue;
+                if (start.section() == 0 && start.offset().signum() == 0 && length == 0) continue;
                 body.require(body.remaining() > 0, "missing final terminator");
                 body.require(addresses.containsSized(start, length, original), "tuple outside a valid address range (exceeds allocation)");
             }

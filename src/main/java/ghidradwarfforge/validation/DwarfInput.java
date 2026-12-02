@@ -99,6 +99,11 @@ final class DwarfInput {
         return relocation.implicit() ? raw + relocation.addend() : relocation.addend();
     }
 
+    DwarfCodeAddress codeAddress(int width) throws IOException {
+        var relocation = relocations.get(at);
+        return DwarfCodeAddress.of(relocation == null ? 0 : relocation.symbolSection(), relocated(width));
+    }
+
     Contribution contribution() throws IOException {
         int start = at;
         long length = integer(4);

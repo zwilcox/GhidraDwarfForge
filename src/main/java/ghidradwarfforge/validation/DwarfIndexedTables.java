@@ -21,7 +21,7 @@ final class DwarfIndexedTables {
 
     void string(DwarfUnitHeader unit, DwarfValue value, long base) throws IOException {
         if (value.indexedString()) {
-            long offset = indexed(".debug_str_offsets", unit.version(), unit.offsetWidth(), base, value.value());
+            long offset = indexed(".debug_str_offsets", unit.version(), unit.offsetWidth(), base, value.value()).relocated(unit.offsetWidth());
             section(".debug_str").at(offset).string();
         }
         else if (value.form() == DwarfValue.STRP || value.form() == DwarfValue.LINE_STRP) {
@@ -29,13 +29,13 @@ final class DwarfIndexedTables {
         }
     }
 
-    long address(DwarfUnitHeader unit, DwarfValue value, long base) throws IOException {
-        if (value.form() == DwarfValue.ADDR) return value.value();
+    DwarfCodeAddress address(DwarfUnitHeader unit, DwarfValue value, long base) throws IOException {
+        if (value.form() == DwarfValue.ADDR) return DwarfCodeAddress.of(value.addressSection(), value.value());
         if (!value.indexedAddress()) throw new IOException("invalid address form");
-        return indexed(".debug_addr", unit.version(), unit.addressWidth(), base, value.value());
+        return indexed(".debug_addr", unit.version(), unit.addressWidth(), base, value.value()).codeAddress(unit.addressWidth());
     }
 
-    private long indexed(String name, int version, int width, long base, long index) throws IOException {
+    private DwarfInput indexed(String name, int version, int width, long base, long index) throws IOException {
         DwarfInput entries;
         if (version < 5) {
             entries = section(name).at(base);
@@ -51,7 +51,7 @@ final class DwarfIndexedTables {
             entries = table.values();
         }
         entries.require(index >= 0 && index < entries.remaining() / width, "index outside " + name + " contribution");
-        return entries.at(entries.position() + index * width).relocated(width);
+        return entries.at(entries.position() + index * width);
     }
 
     private Map<Long, Table> readContributions(String name) throws IOException {
