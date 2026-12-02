@@ -1,5 +1,7 @@
 package ghidradwarfforge.unwind;
 
+import ghidradwarfforge.AddressNormalizer;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -13,9 +15,13 @@ import java.util.Objects;
  * A result using this condition is valid only when all attached conditions hold.
  */
 public record UnwindStackSeparation(int addressBytes, List<Region> regions, String basis,
-        List<Pointer> fixedPointers) {
+        List<Pointer> fixedPointers, boolean splitAtZero) {
     /** Optional additional condition: this entire pointer slot retains this value throughout execution. */
     public record Pointer(long address, long value) { }
+
+    public UnwindStackSeparation(int addressBytes, List<Region> regions, String basis, List<Pointer> fixedPointers) {
+        this(addressBytes, regions, basis, fixedPointers, false);
+    }
 
     public UnwindStackSeparation(int addressBytes, List<Region> regions, String basis) {
         this(addressBytes, regions, basis, List.of());
@@ -31,7 +37,7 @@ public record UnwindStackSeparation(int addressBytes, List<Region> regions, Stri
     }
 
     public UnwindStackSeparation {
-        Objects.requireNonNull(regions);
+        regions = List.copyOf(regions);
         Objects.requireNonNull(basis);
         fixedPointers = List.copyOf(fixedPointers);
         if (regions.isEmpty()) {
@@ -39,11 +45,14 @@ public record UnwindStackSeparation(int addressBytes, List<Region> regions, Stri
                 throw new IllegalArgumentException("empty separation condition must be unconditional");
             }
         }
-        else if ((addressBytes != 4 && addressBytes != 8) || regions.size() > 128 || fixedPointers.size() > 64 ||
+        else if ((addressBytes != 4 && addressBytes != 8) || regions.size() > (splitAtZero ? 129 : 128) || fixedPointers.size() > 64 ||
                 basis.isBlank() || basis.length() > 4096) {
             throw new IllegalArgumentException("invalid or unbounded stack separation condition");
         }
-        regions = List.copyOf(regions);
+        if (splitAtZero && (regions.size() < 2 || regions.getFirst().first() != 0 ||
+                regions.getLast().last() != (-1L >>> (Long.SIZE - addressBytes * Byte.SIZE)))) {
+            throw new IllegalArgumentException("split separation range must meet both ends of the address space");
+        }
         long previous = 0;
         boolean first = true;
         for (Region region : regions) {
@@ -75,6 +84,21 @@ public record UnwindStackSeparation(int addressBytes, List<Region> regions, Stri
 
     public boolean conditional() { return !regions.isEmpty(); }
 
+    /** Report the original ELF ranges, rejoining only the range split by the database rebase. */
+    public List<Region> elfRegions(long delta) {
+        int bits = addressBytes * Byte.SIZE;
+        int count = regions.size() - (splitAtZero ? 1 : 0);
+        var result = new ArrayList<Region>(count);
+        for (int i = 0; i < count; i++) {
+            var region = regions.get(i);
+            long first = splitAtZero && i == 0 ? regions.getLast().first() : region.first();
+            result.add(new Region(AddressNormalizer.toElfAddress(first, delta, bits),
+                AddressNormalizer.toElfAddress(region.last(), delta, bits)));
+        }
+        result.sort((left, right) -> Long.compareUnsigned(left.first(), right.first()));
+        return List.copyOf(result);
+    }
+
     public boolean permits(UnwindFlow.Value address, int bytes) {
         if (!(address instanceof UnwindFlow.Constant constant) || constant.bytes() != addressBytes ||
                 bytes < 1 || bytes > 8) return false;
@@ -105,7 +129,7 @@ public record UnwindStackSeparation(int addressBytes, List<Region> regions, Stri
             throw new IllegalArgumentException("unknown write may change a fixed pointer condition");
         }
         long end = constant.value() + bytes - 1;
-        if (Long.compareUnsigned(end, constant.value()) < 0) {
+        if (Long.compareUnsigned(end, constant.value()) < 0 || (addressBytes == 4 && end > 0xffff_ffffL)) {
             throw new IllegalArgumentException("wrapping write may change a fixed pointer condition");
         }
         for (Pointer pointer : fixedPointers) {
