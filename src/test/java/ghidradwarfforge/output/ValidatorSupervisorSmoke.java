@@ -1,9 +1,13 @@
 package ghidradwarfforge.output;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonParser;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -16,7 +20,7 @@ public final class ValidatorSupervisorSmoke {
         Path root = Path.of(args[2]).toAbsolutePath();
         Files.createDirectory(root);
         ValidatorStatusBoundarySmoke.run(root);
-        Path script = root.resolve("validator with spaces é.py");
+        Path script = root.resolve("validator with spaces λ 雪.py");
         Files.writeString(script, """
             import json, os, signal, subprocess, sys, time
             from pathlib import Path
@@ -51,20 +55,24 @@ public final class ValidatorSupervisorSmoke {
         var runner = new ValidatorSupervisor(Path.of(args[0]));
         Path python = Path.of(args[1]);
         ValidatorLaunchBoundarySmoke.run(runner, python, script, root);
-        var success = runner.run(python, List.of(script.toString(), "ok", root.resolve("unused").toString(), "", "é", "a b", "quote\"slash\\"),
+        var values = List.of("", "é", "λ 雪 🐉", "a b", "quote\"slash\\");
+        var arguments = new ArrayList<>(List.of(script.toString(), "ok", root.resolve("unused").toString()));
+        arguments.addAll(values);
+        var success = runner.run(python, arguments,
             root, Duration.ofSeconds(5), 65536, () -> false);
         require(success.status().cleanupComplete(), "successful cleanup not established");
-        require(Files.readString(success.stdout()).contains("a b"), "argument with space lost");
+        require(JsonParser.parseString(Files.readString(success.stdout()))
+            .equals(new Gson().toJsonTree(values)), "validator arguments changed");
         require(success.stderrDigest().byteCount() == 0, "unexpected stderr");
         require(success.stdoutDigest().equals(FileDigests.read(success.stdout())), "retained evidence digest differs");
         Path deep = root;
         while (deep.toString().length() < 310) {
-            deep = Files.createDirectory(deep.resolve("long evidence é " + "x".repeat(40)));
+            deep = Files.createDirectory(deep.resolve("long evidence 雪 " + "x".repeat(40)));
         }
         var longPaths = runner.run(python, List.of(script.toString(), "cwd", root.resolve("unused").toString()),
             deep, Duration.ofSeconds(5), 65536, () -> false);
         require(longPaths.directory().getParent().equals(deep), "long evidence was relocated");
-        String observedCwd = com.google.gson.JsonParser.parseString(Files.readString(longPaths.stdout())).getAsString();
+        String observedCwd = JsonParser.parseString(Files.readString(longPaths.stdout())).getAsString();
         require(Files.isSameFile(Path.of(observedCwd),
             ValidatorSupervisor.workingDirectory(longPaths.directory())), "validator working directory differs");
         require(longPaths.status().cleanupComplete() && longPaths.stderrDigest().byteCount() == 0,
