@@ -21,6 +21,11 @@ public final class DwarfLineProgramSmoke {
                 check(width, order, 0, 2, new int[]{4, 2, 1, 0, 1, 1}, 0, "absent file");
                 for (int version : new int[]{4, 5}) {
                     int last = version == 4 ? 1 : 0;
+                    // A four-byte function at 0xfffffffc (or the ELF64 equivalent) ends at
+                    // exactly 2^addressBits. Only the relative advance can encode that bound.
+                    check(width, order, top - 3, 4, new int[]{4, last, 1, 2, 8, 0, 1, 1}, 2, null, version, last);
+                    check(width, order, top - 3, 4, new int[]{4, last, 1, 2, 12, 0, 1, 1}, 0,
+                        "outside a valid", version, last);
                     check(width, order, 0, 2, new int[]{}, 0, null, version, last);
                     check(width, order, 0, 2, new int[]{}, 0, "absent directory", version, last + 1);
                 }
