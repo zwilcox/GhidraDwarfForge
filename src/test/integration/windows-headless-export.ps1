@@ -1,11 +1,12 @@
 param(
     [Parameter(Mandatory = $true)] [string] $GhidraDirectory,
-    [Parameter(Mandatory = $true)] [string] $LinuxReferenceDirectory
+    [Parameter(Mandatory = $true)] [string] $LinuxReferenceDirectory,
+    [string] $Results = (Join-Path $PSScriptRoot '..\..\..\build\test-results\windows-host')
 )
 
 $ErrorActionPreference = 'Stop'
 $repositoryDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$resultDirectory = Join-Path $repositoryDirectory 'build\test-results\windows-host'
+$resultDirectory = [IO.Path]::GetFullPath($Results)
 $workDirectory = Join-Path $resultDirectory 'work'
 $scriptDirectory = Join-Path $repositoryDirectory 'src\test\integration\ghidra_scripts'
 $headless = Join-Path $GhidraDirectory 'support\analyzeHeadless.bat'

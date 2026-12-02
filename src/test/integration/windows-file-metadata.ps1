@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory=$true)][string]$Compiler,
     [Parameter(Mandatory=$true)][string]$Jna,
     [Parameter(Mandatory=$true)][string]$Gson,
-    [Parameter(Mandatory=$true)][string]$Results
+    [Parameter(Mandatory=$true)][string]$Results,
+    [string]$CrossVolumeParent = [IO.Path]::GetTempPath()
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -365,7 +366,7 @@ Same-State $readonlyBefore $renameTarget
 Same-State $beforeStage $renameStage
 [IO.File]::SetAttributes($renameTarget, [IO.FileAttributes]::Archive)
 Remove-Item -LiteralPath $renameTarget
-$crossRoot = Join-Path ([IO.Path]::GetTempPath()) ('forge-rename-cross-' + [Guid]::NewGuid().ToString('N'))
+$crossRoot = Join-Path $CrossVolumeParent ('forge-rename-cross-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $crossRoot
 $crossMarker = Join-Path $crossRoot 'owned marker'
 $crossTarget = Join-Path $crossRoot 'absent target'
@@ -379,7 +380,7 @@ if ($beforeStage.volume -ne $crossFacts.volume) {
     Require (-not (Test-Path -LiteralPath $crossTarget)) 'Cross-volume refusal copied a destination'
     $crossResult.tested = $true
 }
-else { $crossResult['reason'] = 'Runner temporary directory is on the same volume; cross-volume control unavailable' }
+else { $crossResult['reason'] = 'Selected cross-volume directory is on the same volume; cross-volume control unavailable' }
 Same-State $crossFacts $crossMarker
 Save-Json (Join-Path $root 'rename-cross-volume.json') $crossResult
 Remove-Item -LiteralPath $crossMarker
@@ -509,15 +510,29 @@ function Run-Directory([string]$Label, [string[]]$Arguments, [bool]$Success=$tru
     return Run-Captured $Label $JavaExe ($options + @('--enable-native-access=ALL-UNNAMED','-cp',($classes + ';' + $dependencies),
         'ghidradwarfforge.output.WindowsDirectorySyncProbe','--request-file',$request)) $Success
 }
+function Assert-DirectoryFacts($actual, $native) {
+    $fileSystemUtf16 = [Convert]::ToHexString([Text.Encoding]::BigEndianUnicode.GetBytes($actual.fileSystem))
+    Require ($actual.identity -ceq (([Convert]::ToUInt64($native.volume128,16).ToString('x')) + ':' + $native.fileId128) -and
+        $actual.volumeSerial -eq $native.volumeSerial -and $actual.maximumNameUnits -eq $native.maximumNameUnits -and
+        $actual.fileSystemFlags -eq $native.fileSystemFlags -and $fileSystemUtf16 -ieq $native.fileSystemUtf16) 'Java directory facts differ from C/C#'
+}
 $directorySyncResults = [Collections.Generic.List[object]]::new()
 foreach ($mode in @('inspect','sync')) {
     $result = Run-Directory "directory-java-$mode" @($mode,$directoryPath)
     $actual = ConvertFrom-Json $result.stdout
-    Require ($actual.identity -ceq (([Convert]::ToUInt64($directoryFacts.volume128,16).ToString('x')) + ':' + $directoryFacts.fileId128) -and
-        $actual.volumeSerial -eq $directoryFacts.volumeSerial -and $actual.maximumNameUnits -eq $directoryFacts.maximumNameUnits -and
-        $actual.fileSystemFlags -eq $directoryFacts.fileSystemFlags -and $actual.fileSystem -ceq 'NTFS') 'Java directory facts differ from C/C#'
+    Assert-DirectoryFacts $actual $directoryFacts
     Same-State $directoryBefore $directoryChild
     $directorySyncResults.Add([ordered]@{mode=$mode; actual=$actual; independent=$directoryFacts})
+}
+# Compare the same readers on the checkout volume when it differs from the
+# NTFS fixture volume. The metadata readers can inspect volumes outside the attachment profile.
+if ($PSBoundParameters.ContainsKey('CrossVolumeParent') -and $crossResult.tested) {
+    $otherDirectory = Join-Path $CrossVolumeParent ('forge-directory-' + [Guid]::NewGuid().ToString('N'))
+    $otherNative = Run-Captured 'directory-cross-volume-native' $directoryProbe @($otherDirectory)
+    $otherJava = Run-Directory 'directory-cross-volume-java' @('inspect',$otherDirectory)
+    Assert-DirectoryFacts (ConvertFrom-Json $otherJava.stdout) (ConvertFrom-Json $otherNative.stdout)
+    [IO.File]::Delete((Join-Path $otherDirectory 'after'))
+    [IO.Directory]::Delete($otherDirectory)
 }
 foreach ($mode in @('cancel-before','cancel-open')) {
     $refused = Run-Directory "directory-java-$mode" @($mode,$directoryPath) $false

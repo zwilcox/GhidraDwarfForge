@@ -1,11 +1,9 @@
-param()
+param([string] $Results = (Join-Path $PSScriptRoot '..\..\..\build\test-results\windows-desktop-acl'))
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) {
     throw 'This evidence probe must run on native Windows.'
 }
-$repository = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
-$resultRoot = Join-Path $repository 'build\test-results\windows-desktop-acl'
-$work = Join-Path $resultRoot ('run.' + [Guid]::NewGuid().ToString('N'))
+$work = Join-Path $Results ('run.' + [Guid]::NewGuid().ToString('N'))
 $classes = Join-Path $work 'classes'
 New-Item -ItemType Directory -Force $classes | Out-Null
 $gui = Join-Path $PSScriptRoot 'gui'
