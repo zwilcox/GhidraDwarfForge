@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native supervisor behavior, process cleanup and exact argument controls."""
+"""Validator supervisor behavior, process cleanup and exact argument controls."""
 import argparse
 import ctypes
 import hashlib
@@ -103,15 +103,24 @@ else:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--helper', type=Path, required=True)
+    parser.add_argument('--java', type=Path, help='JDK launcher for a Java supervisor JAR')
+    parser.add_argument('--jna', type=Path, help='Ghidra JNA JAR for the Java supervisor')
     parser.add_argument('--results', type=Path, required=True)
     args = parser.parse_args()
     root = args.results.resolve()
     root.mkdir(parents=True, exist_ok=False)
     helper = args.helper.resolve(strict=True)
+    if bool(args.java) != bool(args.jna):
+        parser.error('--java and --jna must be supplied together')
+    launch = [str(helper)]
+    if args.java:
+        launch = [str(args.java.resolve(strict=True)), '--enable-native-access=ALL-UNNAMED',
+                  '-cp', os.pathsep.join(map(str, [helper, args.jna.resolve(strict=True)])),
+                  'ghidradwarfforge.supervisor.ValidatorSupervisorMain']
     helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
     child = root / 'child with spaces é.py'
     child.write_text(CHILD)
-    version = subprocess.run([str(helper), '--version'], capture_output=True, timeout=5, check=True)
+    version = subprocess.run([*launch, '--version'], capture_output=True, timeout=5, check=True)
     (root / 'version.txt').write_bytes(version.stdout + version.stderr)
     require(version.stdout.startswith(b'forge-validator-supervisor 1 '), 'wrong helper version')
     cases = []
@@ -124,7 +133,7 @@ def main():
         out, err = directory / 'stdout.bin', directory / 'stderr.bin'
         if collision:
             collision(directory)
-        command = [str(helper), str(timeout), '65536', str(status), str(out), str(err), '--',
+        command = [*launch, str(timeout), '65536', str(status), str(out), str(err), '--',
                    sys.executable, str(child), mode, str(directory), *(extra or [])]
         (directory / 'argv.json').write_text(json.dumps(command, indent=4) + '\n')
         started = time.monotonic()

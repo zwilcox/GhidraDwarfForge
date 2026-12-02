@@ -421,9 +421,16 @@ tasks.register("windowsAttachmentHostSmoke", JavaExec) {
     }
 }
 
+tasks.register("linuxValidatorChildrenSmoke", JavaExec) {
+    group = "verification"
+    mainClass = "ghidradwarfforge.supervisor.LinuxValidatorChildrenSmoke"
+    jvmArgs "--enable-native-access=ALL-UNNAMED"
+}
+
 tasks.register("validatorSupervisorSmoke", JavaExec) {
     group = "verification"
-    description = "Checks native validator ownership, bounded output and actual JVM cancellation"
+    dependsOn jar
+    description = "Checks validator process ownership, bounded output and actual JVM cancellation"
     mainClass = "ghidradwarfforge.output.ValidatorSupervisorSmoke"
     doFirst {
         ["supervisorPath", "supervisorPython", "supervisorResults"].each { name ->

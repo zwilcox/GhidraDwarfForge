@@ -195,6 +195,22 @@ jobs:
               throw 'Test dependency differs from the selected Ghidra JNA/Gson bytes'
           }
 
+      - name: Exercise Java validator process ownership on Windows
+        shell: pwsh
+        run: |
+          $jna = (Resolve-Path build/test-dependencies/jna-5.14.0.jar).Path
+          $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'java-supervisor'
+          $classes = New-Item -ItemType Directory -Force (Join-Path $results 'classes')
+          $jar = Join-Path $results 'supervisor.jar'
+          $sources = (Get-ChildItem src/main/java/ghidradwarfforge/supervisor/*.java).FullName
+          & javac --release 25 -cp $jna -d $classes.FullName @sources
+          if ($LASTEXITCODE -ne 0) { throw 'Java supervisor compilation failed' }
+          & jar --create --file $jar -C $classes.FullName .
+          if ($LASTEXITCODE -ne 0) { throw 'Java supervisor packaging failed' }
+          python src/test/integration/validator-supervisor.py --helper $jar --jna $jna `
+              --java (Get-Command java).Source --results (Join-Path $results 'runtime')
+          if ($LASTEXITCODE -ne 0) { throw 'Java supervisor behavior checks failed' }
+
       - name: Check Windows companion publication
         shell: pwsh
         run: |
@@ -408,9 +424,12 @@ jobs:
             cc -std=c11 -Wall -Wextra -Werror src/test/native/linux-build-id-lock-contract.c -o build/linux-build-id-lock-contract
             build/linux-build-id-lock-contract
             ./gradlew buildIdFileLockSmoke -PbuildIdLockFile="$PWD/build/test-results/extension-build/owned-build-id-lock"
-            cc -std=c11 -O2 -Wall -Wextra -Werror native/supervisor/forge-supervisor-linux.c -o build/forge-validator-supervisor
-            ./gradlew validatorSupervisorSmoke \
-                -PsupervisorPath="$PWD/build/forge-validator-supervisor" \
+            python3 src/test/integration/validator-supervisor.py \
+                --helper "$PWD/build/libs/GhidraDwarfForge.jar" --java "$JAVA_HOME/bin/java" \
+                --jna "$GHIDRA_INSTALL_DIR/Ghidra/Framework/Pty/lib/jna-5.14.0.jar" \
+                --results build/test-results/extension-build/java-supervisor
+            ./gradlew linuxValidatorChildrenSmoke validatorSupervisorSmoke \
+                -PsupervisorPath="$PWD/build/libs/GhidraDwarfForge.jar" \
                 -PsupervisorPython="$(command -v python3)" \
                 -PsupervisorResults="$PWD/build/test-results/extension-build/supervisor"
             ./gradlew formatterPlanSmoke exportPhaseSmoke addressNormalizerSmoke elfImageBaseSmoke dwarfTargetSmoke \

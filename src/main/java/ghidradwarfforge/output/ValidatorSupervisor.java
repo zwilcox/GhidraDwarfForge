@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 /**
- * Executes a selected validator through the native process owner. Lifecycle
+ * Executes a selected validator through the selected process owner. Lifecycle
  * success is not DWARF validity: the caller must interpret the retained output
  * and bind it to unchanged selected artifacts before attachment.
  */
@@ -34,6 +34,7 @@ public final class ValidatorSupervisor {
     private static final long MAX_TOOL_BYTES = 128L * 1024 * 1024;
     private static final long MAX_STREAM_BYTES = 256L * 1024 * 1024;
     private final Path helper;
+    private final boolean javaHelper;
 
     public record Status(String reason, long exitCode, long exitSignal, boolean cleanupComplete,
             long stdoutObserved, long stdoutRetained, long stderrObserved, long stderrRetained) { }
@@ -78,7 +79,8 @@ public final class ValidatorSupervisor {
             throw new IOException("validator supervision requires a UTF-8 Linux native filename/argument encoding");
         }
         this.helper = Objects.requireNonNull(helper).toRealPath();
-        toolState(this.helper, () -> false);
+        javaHelper = this.helper.getFileName().toString().endsWith(".jar");
+        toolState(this.helper, !javaHelper, () -> false);
     }
 
     public Evidence run(Path selectedTool, List<String> arguments, Path evidenceParent,
@@ -96,8 +98,8 @@ public final class ValidatorSupervisor {
         }
         check(cancelled);
         Path tool = selectedTool.toRealPath();
-        ToolState beforeHelper = toolState(helper, cancelled);
-        ToolState beforeTool = toolState(tool, cancelled);
+        ToolState beforeHelper = toolState(helper, !javaHelper, cancelled);
+        ToolState beforeTool = toolState(tool, true, cancelled);
         Path directory = Files.createTempDirectory(evidenceParent.toRealPath(), ".forge-validation-");
         Path stdout = directory.resolve("tool.stdout");
         Path stderr = directory.resolve("tool.stderr");
@@ -105,7 +107,8 @@ public final class ValidatorSupervisor {
         Path helperOut = Files.createFile(directory.resolve("supervisor.stdout"));
         Path helperErr = Files.createFile(directory.resolve("supervisor.stderr"));
         var command = new ArrayList<String>();
-        command.add(helper.toString());
+        if (javaHelper) command.addAll(javaLaunchCommand());
+        else command.add(helper.toString());
         command.add(Long.toString(timeoutMillis));
         command.add(Long.toString(streamByteCap));
         command.add(statusPath.toString());
@@ -121,7 +124,7 @@ public final class ValidatorSupervisor {
                 .redirectOutput(helperOut.toFile()).redirectError(helperErr.toFile());
             // Keep diagnostic grammar stable independently of the user's UI
             // locale. This does not change the JVM's native argument encoding.
-            builder.environment().put("LC_ALL", "C");
+            builder.environment().put("LC_ALL", javaHelper ? "C.UTF-8" : "C");
             builder.environment().put("LANG", "C");
             builder.environment().put("LANGUAGE", "C");
             process = builder.start();
@@ -172,7 +175,7 @@ public final class ValidatorSupervisor {
             }
             // Recheck tool provenance after execution without allowing late
             // cancellation to skip resource/status reconciliation.
-            if (!beforeHelper.equals(toolState(helper, () -> false)) || !beforeTool.equals(toolState(tool, () -> false))) {
+            if (!beforeHelper.equals(toolState(helper, !javaHelper, () -> false)) || !beforeTool.equals(toolState(tool, true, () -> false))) {
                 throw new Failure("validator/helper changed during execution", directory, null);
             }
             var evidence = new Evidence(directory, command, helper, beforeHelper.sha256(), tool, beforeTool.sha256(),
@@ -218,9 +221,24 @@ public final class ValidatorSupervisor {
         return directory;
     }
 
-    private static ToolState toolState(Path tool, BooleanSupplier cancelled) throws IOException {
+    private List<String> javaLaunchCommand() throws IOException {
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        Path launcher = Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java").toRealPath();
+        Path jna;
+        try {
+            jna = Path.of(com.sun.jna.Native.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+        }
+        catch (java.net.URISyntaxException invalid) { throw new IOException("invalid Ghidra JNA location", invalid); }
+        if (helper.toString().contains(java.io.File.pathSeparator) || jna.toString().contains(java.io.File.pathSeparator)) {
+            throw new IOException("supervisor JAR locations cannot contain the classpath separator");
+        }
+        return List.of(launcher.toString(), "--enable-native-access=ALL-UNNAMED", "-cp",
+            helper + java.io.File.pathSeparator + jna, "ghidradwarfforge.supervisor.ValidatorSupervisorMain");
+    }
+
+    private static ToolState toolState(Path tool, boolean executable, BooleanSupplier cancelled) throws IOException {
         BasicFileAttributes before = Files.readAttributes(tool, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        if (!before.isRegularFile() || before.size() == 0 || before.size() > MAX_TOOL_BYTES || !Files.isExecutable(tool)) {
+        if (!before.isRegularFile() || before.size() == 0 || before.size() > MAX_TOOL_BYTES || (executable && !Files.isExecutable(tool))) {
             throw new IOException("validator/helper must be a bounded executable regular file: " + tool);
         }
         var digest = FileDigests.read(tool, cancelled);
