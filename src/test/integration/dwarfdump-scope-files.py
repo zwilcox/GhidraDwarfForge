@@ -2,7 +2,8 @@
 import struct
 
 
-def sections(order, width, version, *, child=0, tag=0x0b, file=None, directory=None, discontiguous=False, define_file=False):
+def sections(order, width, version, *, child=0, tag=0x0b, file=None, directory=None, discontiguous=False,
+        define_file=False, sibling=None, separate_namespaces=False):
     pack = lambda fmt, *args: struct.pack(order + fmt, *args)
     word = "Q" if width == 8 else "I"
     address = lambda offset: pack(word, 0x1000 + offset)
@@ -41,10 +42,18 @@ def sections(order, width, version, *, child=0, tag=0x0b, file=None, directory=N
     file_attr = 0x58 if tag == 0x1d else 0x3a
     result[".debug_abbrev"] = (bytes([1, 0x11, 1, 0x10, 0x17, 3, 8, 0, 0, 2, 0x2e, 1]) +
         parent_attrs + bytes([0, 0, 3, tag, 0]) + pc_attrs + bytes([file_attr, 0x0b, 0, 0, 4, 0x2e, 0]) +
-        pc_attrs + bytes([0, 0, 0]))
-    cu += b"\x01" + pack("I", 0) + b"example.c\0\x02" + parent + b"\x03" + address(child) + bytes([1, file, 0])
-    if not discontiguous:
-        cu += b"\x04" + address(2) + b"\x02"
+        pc_attrs + bytes([0, 0, 5, 0x39, 1, 3, 8, 0, 0, 0]))
+    cu += b"\x01" + pack("I", 0) + b"example.c\0"
+    if separate_namespaces:
+        cu += b"\x05first\0"
+    cu += b"\x02" + parent + b"\x03" + address(child) + bytes([1, file, 0])
+    if separate_namespaces:
+        cu += b"\0\x05second\0"
+    if sibling is not None or not discontiguous:
+        start, length = (2, 2) if sibling is None else sibling
+        cu += b"\x04" + address(start) + bytes([length])
+    if separate_namespaces:
+        cu += b"\0"
     cu += b"\0"
     result[".debug_info"] = pack("I", len(cu)) + cu
     return result
