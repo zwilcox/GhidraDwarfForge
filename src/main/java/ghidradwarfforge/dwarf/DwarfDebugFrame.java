@@ -148,20 +148,11 @@ public final class DwarfDebugFrame {
                 if (row.cfa().equals(priorCfa) && row.rules().equals(priorRules)) continue;
                 long delta = row.address() - address;
                 if (delta != 0) {
-                    if (delta <= 0xffff_ffffL) {
-                        out.octet(0x04); // DW_CFA_advance_loc4
-                        out.integer(delta, 4);
-                    }
-                    else {
-                        out.octet(0x01); // DW_CFA_set_loc for a larger proven gap
-                        out.integer(row.address(), plan.addressBytes());
-                    }
+                    advance(out, delta, row.address(), plan.addressBytes());
                     address = row.address();
                 }
                 if (!row.cfa().equals(priorCfa)) {
-                    out.octet(0x12); // DW_CFA_def_cfa_sf
-                    out.uleb(row.cfa().register());
-                    out.sleb(row.cfa().offset());
+                    defineCfa(out, priorCfa, row.cfa());
                 }
                 for (var rule : row.rules().entrySet()) {
                     checkCancelled(cancelled);
@@ -176,6 +167,46 @@ public final class DwarfDebugFrame {
         }
         checkCancelled(cancelled);
         return out.toByteArray();
+    }
+
+    private static void advance(Buffer out, long delta, long address, int addressBytes) {
+        // The CIE code alignment is one byte. The primary opcode carries six delta bits.
+        if (delta <= 0x3f) out.octet(0x40 | (int) delta);
+        else if (delta <= 0xff) {
+            out.octet(0x02); // DW_CFA_advance_loc1
+            out.integer(delta, 1);
+        }
+        else if (delta <= 0xffff) {
+            out.octet(0x03); // DW_CFA_advance_loc2
+            out.integer(delta, 2);
+        }
+        else if (delta <= 0xffff_ffffL) {
+            out.octet(0x04); // DW_CFA_advance_loc4
+            out.integer(delta, 4);
+        }
+        else {
+            out.octet(0x01); // DW_CFA_set_loc
+            out.integer(address, addressBytes);
+        }
+    }
+
+    private static void defineCfa(Buffer out, Cfa previous, Cfa next) {
+        if (previous != null && previous.offset() == next.offset()) {
+            out.octet(0x0d); // DW_CFA_def_cfa_register
+            out.uleb(next.register());
+            return;
+        }
+        boolean negative = next.offset() < 0;
+        if (previous != null && previous.register() == next.register()) {
+            out.octet(negative ? 0x13 : 0x0e); // def_cfa_offset_sf or def_cfa_offset
+        }
+        else {
+            out.octet(negative ? 0x12 : 0x0c); // def_cfa_sf or def_cfa
+            out.uleb(next.register());
+        }
+        // Data alignment is +1, so signed factored offsets are also exact bytes.
+        if (negative) out.sleb(next.offset());
+        else out.uleb(next.offset());
     }
 
     private static void writeRule(Buffer out, int register, Rule rule) {

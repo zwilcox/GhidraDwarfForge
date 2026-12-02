@@ -67,14 +67,25 @@ def decode(data, width, order, initial_rules=None):
             opcode = integer(1)
             if opcode == 0:
                 continue
-            if opcode in (1, 4):
+            if opcode in (1, 2, 3, 4) or opcode >> 6 == 1:
                 assert address is not None and state["cfa"] is not None
                 rows.append({"address": address, **copy.deepcopy(state)})
-                next_address = integer(width) if opcode == 1 else address + integer(4)
+                if opcode == 1:
+                    next_address = integer(width)
+                elif opcode >> 6 == 1:
+                    next_address = address + (opcode & 63)
+                else:
+                    next_address = address + integer({2: 1, 3: 2, 4: 4}[opcode])
                 assert address < next_address < frame_end
                 address = next_address
-            elif opcode == 0x12:
-                state["cfa"] = [leb(), leb(True)]
+            elif opcode in (0x0c, 0x12):
+                state["cfa"] = [leb(), leb(opcode == 0x12)]
+            elif opcode == 0x0d:
+                assert state["cfa"] is not None
+                state["cfa"][0] = leb()
+            elif opcode in (0x0e, 0x13):
+                assert state["cfa"] is not None
+                state["cfa"][1] = leb(opcode == 0x13)
             elif opcode in (7, 8):
                 state["rules"][leb()] = ["u" if opcode == 7 else "s"]
             elif opcode in (9, 0x11, 0x15):
