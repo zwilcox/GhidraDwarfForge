@@ -2,6 +2,7 @@ package ghidradwarfforge.output;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParser;
+import ghidradwarfforge.elf.Arm32SectionModesSmoke;
 
 import java.io.IOException;
 import java.net.URL;
@@ -213,6 +214,33 @@ public final class ValidatorSupervisorSmoke {
             require(Files.readString(expected.directory().resolve("supervisor.stderr"))
                 .contains("ClassNotFoundException: ghidradwarfforge.supervisor.ValidatorSupervisorMain") &&
                 Files.notExists(expected.directory().resolve("status.json")), "empty selected archive did not fail in isolation");
+        }
+        var supervisor = new ValidatorSupervisor(helper);
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        Path java = Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java");
+        var version = new ArrayList<>(List.of("--sun-misc-unsafe-memory-access=allow", "-cp", helper.toString(),
+            "ghidradwarfforge.validation.StrictDwarfChecker", "--version"));
+        var checker = supervisor.run(java, version, root, Duration.ofSeconds(10), 4096, () -> false);
+        require(Files.readString(checker.stdout()).strip().equals("forge-dwarf-check 1.0.0"),
+            "installed supervisor did not run the selected checker");
+        Path artifact = Files.write(root.resolve("original 雪 🐉.elf"), Arm32SectionModesSmoke.fixture());
+        var before = FileDigests.read(artifact);
+        var verify = new ArrayList<>(version);
+        verify.set(4, "--verify-original");
+        Path input = windows && root.toString().length() + 60 > 240 ? artifact : Path.of("..").resolve(artifact.getFileName());
+        verify.add(input.toString());
+        var checked = supervisor.run(java, verify, root, Duration.ofSeconds(10), 4096, () -> false);
+        require(Files.readString(checked.stdout()).startsWith("forge-dwarf-check 1 units=0 ") &&
+            before.equals(FileDigests.read(artifact)), "installed checker did not verify the selected original ELF");
+        version.set(2, empty.toString());
+        try {
+            supervisor.run(java, version, root, Duration.ofSeconds(10), 4096, () -> false);
+            throw new AssertionError("checker loaded from the bootstrap despite the empty selected archive");
+        }
+        catch (ValidatorSupervisor.Failure expected) {
+            require(expected.evidence() != null && Files.readString(expected.evidence().stderr())
+                .contains("ClassNotFoundException: ghidradwarfforge.validation.StrictDwarfChecker"),
+                "empty checker did not fail in isolation");
         }
     }
 

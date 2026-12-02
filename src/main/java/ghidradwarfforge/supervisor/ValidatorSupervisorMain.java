@@ -63,8 +63,9 @@ public final class ValidatorSupervisorMain {
         Runtime.getRuntime().addShutdownHook(hook);
         try (var status = newFile(args[2], windows); var out = newFile(args[3], windows); var err = newFile(args[4], windows)) {
             if (stopping.get()) return 20;
-            List<String> command = CheckerArchiveLauncher.childCommand(List.of(args).subList(6, args.length), launchArguments);
-            try (ValidatorProcess process = windows ? WindowsValidatorProcess.start(command) : LinuxValidatorProcess.start(command)) {
+            var launch = CheckerArchiveLauncher.childCommand(List.of(args).subList(6, args.length));
+            try (ValidatorProcess process = windows ? WindowsValidatorProcess.start(launch.command(), launch.directory()) :
+                    LinuxValidatorProcess.start(launch.command(), launch.directory())) {
                 return supervise(process, status, new Capture(out, cap), new Capture(err, cap), timeout, stopping, windows);
             }
         }

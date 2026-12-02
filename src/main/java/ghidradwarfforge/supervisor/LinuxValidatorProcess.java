@@ -38,12 +38,12 @@ final class LinuxValidatorProcess implements ValidatorProcess {
         if ((mode & 0170000) != 0010000) throw new IOException("supervisor requires a cancellation pipe");
     }
 
-    static LinuxValidatorProcess start(List<String> command) throws IOException {
+    static LinuxValidatorProcess start(List<String> command, String directory) throws IOException {
         var process = new LinuxValidatorProcess();
         try {
             openPipe(process.stdout);
             openPipe(process.stderr);
-            process.children = LinuxValidatorChildren.spawn(command, process.stdout[1], process.stderr[1]);
+            process.children = LinuxValidatorChildren.spawn(command, directory, process.stdout[1], process.stderr[1]);
             closeDescriptor(process.stdout, 1);
             closeDescriptor(process.stderr, 1);
             return process;
