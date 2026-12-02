@@ -30,7 +30,7 @@ final class WindowsValidatorProcess implements ValidatorProcess {
         int UpdateProcThreadAttribute(Pointer list, int flags, long attribute, Pointer value, long size, Pointer previous, Pointer returned);
         void DeleteProcThreadAttributeList(Pointer list);
         int CreateProcessW(WString name, Pointer command, Pointer processAttributes, Pointer threadAttributes,
-            int inherit, int flags, Pointer environment, Pointer directory, Pointer startup, Pointer process);
+            int inherit, int flags, Pointer environment, WString directory, Pointer startup, Pointer process);
         int AssignProcessToJobObject(Pointer job, Pointer process);
         int ResumeThread(Pointer thread);
         int WaitForSingleObject(Pointer handle, int timeout);
@@ -132,9 +132,10 @@ final class WindowsValidatorProcess implements ValidatorProcess {
                 startup.setPointer(96, writes[1]);
                 startup.setPointer(104, attributes);
                 command.setWideString(0, commandLine);
+                String directory = SupervisorArchiveLauncher.toolDirectory();
                 success(Kernel.K.CreateProcessW(new WString(executable), command, null, null, 1,
                     CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
-                    null, null, startup, process), "CreateProcessW");
+                    null, directory == null ? null : new WString(directory), startup, process), "CreateProcessW");
                 root = process.getPointer(0);
                 thread = process.getPointer(8);
             }

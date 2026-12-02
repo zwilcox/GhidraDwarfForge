@@ -25,6 +25,7 @@ final class LinuxValidatorChildren {
         Pointer signal(int number, Pointer handler);
         int setrlimit(int resource, Pointer limits);
         int posix_spawn_file_actions_init(Pointer actions);
+        int posix_spawn_file_actions_addchdir_np(Pointer actions, String path);
         int posix_spawn_file_actions_addopen(Pointer actions, int fd, String path, int flags, int mode);
         int posix_spawn_file_actions_adddup2(Pointer actions, int fd, int target);
         int posix_spawn_file_actions_addclosefrom_np(Pointer actions, int low);
@@ -73,6 +74,8 @@ final class LinuxValidatorChildren {
                 var argv = new StringArray(command.toArray(String[]::new), StandardCharsets.UTF_8.name())) {
             check(LibC.C.posix_spawn_file_actions_init(actions), "file_actions_init");
             try {
+                String directory = SupervisorArchiveLauncher.toolDirectory();
+                if (directory != null) check(LibC.C.posix_spawn_file_actions_addchdir_np(actions, directory), "validator cwd");
                 check(LibC.C.posix_spawn_file_actions_addopen(actions, 0, "/dev/null", 0, 0), "redirect stdin");
                 check(LibC.C.posix_spawn_file_actions_adddup2(actions, stdout, 1), "redirect stdout");
                 check(LibC.C.posix_spawn_file_actions_adddup2(actions, stderr, 2), "redirect stderr");
