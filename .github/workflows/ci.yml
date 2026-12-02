@@ -333,7 +333,7 @@ jobs:
           unzip -q "$archive" -d "$RUNNER_TEMP/ghidra"
           echo "GHIDRA_INSTALL_DIR=$RUNNER_TEMP/ghidra/ghidra_12.2_PUBLIC" >> "$GITHUB_ENV"
 
-      - name: Fetch pinned Java coverage tools
+      - name: Fetch pinned Java coverage tools and checker codec
         run: |
           set -euo pipefail
           directory="$RUNNER_TEMP/coverage-tools"
@@ -346,8 +346,9 @@ jobs:
               fi
             done
             echo "$digest  $destination" | sha256sum -c -
-          done < support/ci/jacoco-tools.sha256
+          done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256)
           echo "FORGE_PINNED_COVERAGE_TOOLS=$directory" >> "$GITHUB_ENV"
+          echo "FORGE_CHECKER_CODEC_JAR=$directory/$(awk '{print $2}' support/ci/checker-codec.sha256)" >> "$GITHUB_ENV"
 
       - name: Build extension
         env:
@@ -460,6 +461,7 @@ jobs:
               --expected-tasks src/test/coverage/javaexec-tasks.json \
               --output build/combined-javaexec-input/collection --commit "$SOURCE_COMMIT" --run-id "$SOURCE_RUN"
           cp build/libs/GhidraDwarfForge.jar build/combined-javaexec-input/production.jar
+          cp "$FORGE_CHECKER_CODEC_JAR" build/combined-javaexec-input/checker-codec.jar
           cp -R build/test-coverage-tools/report-libs build/combined-javaexec-input/tools
           cp build/test-coverage-tools/report-libs.json build/combined-javaexec-input/tools.json
           python3 -B support/test-coverage-report.py \
@@ -636,6 +638,7 @@ jobs:
       matrix: ${{ fromJSON(needs.integration-plan.outputs.matrix) }}
     env:
       FORGE_COVERAGE_TOOLS_BUNDLE: ${{ github.workspace }}/build/coverage-tools-input
+      FORGE_CHECKER_CODEC_JAR: ${{ github.workspace }}/build/coverage-tools-input/checker-codec.jar
       FORGE_CI_TARGET: ${{ matrix.target }}
       FORGE_CI_GROUP: ${{ matrix.group }}
     steps:
@@ -3310,6 +3313,7 @@ jobs:
     timeout-minutes: 30
     env:
       FORGE_COVERAGE_TOOLS_BUNDLE: ${{ github.workspace }}/build/coverage-tools-input
+      FORGE_CHECKER_CODEC_JAR: ${{ github.workspace }}/build/coverage-tools-input/checker-codec.jar
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -3606,6 +3610,7 @@ jobs:
     env:
       FORGE_GUI_CHECKER_BUNDLE: ${{ github.workspace }}/validation-tool-windows
       FORGE_COVERAGE_TOOLS_BUNDLE: ${{ github.workspace }}/build/coverage-tools-input
+      FORGE_CHECKER_CODEC_JAR: ${{ github.workspace }}/build/coverage-tools-input/checker-codec.jar
     steps:
       - uses: actions/checkout@v7
       - name: Select a local NTFS volume for Windows validation

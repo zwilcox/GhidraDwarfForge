@@ -78,6 +78,15 @@ class CollectionIntegrity(unittest.TestCase):
             collector.collect(self.args)
         self.assertFalse(self.args.output.exists())
 
+    def test_codec_is_outside_the_forge_population_and_bound_by_the_archive_hash(self):
+        codec = 'io/airlift/compress/zstd/ZstdInputStream.class'
+        self.write_jar(self.jar, {**self.production, codec: b'pinned codec'})
+        collector.collect(self.args)
+        self.assertEqual(self.validate()['productionClasses'], 1)
+        self.write_jar(self.jar, {**self.production, codec: b'changed codec'})
+        with self.assertRaises(ValueError):
+            self.validate()
+
     def test_negative_task_oracles_and_stale_receipts(self):
         receipt = self.root / 'sessions/firstSmoke.json'
         original = receipt.read_bytes()

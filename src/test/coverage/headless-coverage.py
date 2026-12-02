@@ -77,7 +77,8 @@ def collect(args):
     # Ghidra 12.2 launch.sh splits its VM argument string on whitespace.
     # JaCoCo additionally separates option values with commas. This test-only
     # launcher refuses ambiguous paths rather than changing a user's install.
-    for path in (output, agent, Path(tempfile.gettempdir())):
+    projects = Path(os.environ.get('FORGE_GHIDRA_PROJECT_TMPDIR', tempfile.gettempdir()))
+    for path in (output, agent, projects):
         if re.search(r'[\s,=]', str(path)):
             raise ValueError('coverage launcher requires paths without whitespace, comma or equals')
     record = {'schema': 1, 'status': 'INCOMPLETE', 'productionJarSha256': digest(jar)}
@@ -90,7 +91,7 @@ def collect(args):
     run_logged(['strip', '--strip-debug', fixture], output, 'strip')
     original = digest(fixture)
     artifacts = []
-    with tempfile.TemporaryDirectory(prefix='forge-coverage-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='forge-coverage-', dir=projects) as temporary:
         for index in range(2):
             execution = output / f'headless-{index}.exec'
             vmargs = ' '.join(['-XX:ParallelGCThreads=2', '-XX:CICompilerCount=2',

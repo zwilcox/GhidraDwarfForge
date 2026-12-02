@@ -290,7 +290,10 @@ tasks.register("headlessCoverageReport", org.gradle.testing.jacoco.tasks.JacocoR
     dependsOn "validateHeadlessCoverage"
     executionData.from(headlessDirectory.map { it.file("headless-0.exec") },
         headlessDirectory.map { it.file("headless-1.exec") })
-    classDirectories.from(zipTree(headlessJar).matching { include "**/*.class" })
+    classDirectories.from(zipTree(headlessJar).matching {
+        include "**/*.class"
+        exclude "io/airlift/compress/**"
+    })
     sourceDirectories.from(files("src/main/java"))
     reports {
         xml.required = true
