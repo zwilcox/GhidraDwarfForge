@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -163,6 +164,39 @@ class IdentityTests(unittest.TestCase):
         loader.verify_memory(self.manifest, 0x200000, read)
         self.assertEqual(reads, [(0x201000, 65536), (0x211000, 256)])
         self.assertEqual(loader.verification_work(self.manifest), (sum(n for _, n in reads), len(reads)))
+
+    def test_companions_share_only_current_stop_observations(self):
+        gdb = Mock()
+        gdb.error = RuntimeError
+        inferior = gdb.selected_inferior.return_value
+        gdb.inferiors.return_value = [inferior]
+        thread = Mock()
+        thread.is_running.return_value = False
+        inferior.threads.return_value = [thread]
+        inferior.read_memory.side_effect = lambda address, size: self.code[address - 0x1000:address - 0x1000 + size]
+        gdb.execute.return_value = "0x1000 0x12000 0x11000 0x0 r-xp /image"
+        registry = object.__new__(loader._Registry)
+        registry.gdb, registry.busy = gdb, False
+        state = dict(pending=False, inferior=inferior, discovered=True, module="/image", bias=0)
+        registry.loaded = {key: state.copy() for key in ("one", "two", "wrong")}
+        registry.manifests = {key: json.loads(json.dumps(self.manifest)) for key in registry.loaded}
+        registry.manifests["wrong"]["checks"][0]["sha256"] = "0" * 64
+        registry.retire = lambda identifier, state: registry.loaded.pop(identifier)
+        registry.stopped(None)
+        self.assertEqual(set(registry.loaded), {"one", "two"})
+        self.assertEqual(inferior.read_memory.call_count, 2)
+        self.assertEqual(gdb.execute.call_count, 1)
+        # A normal target change between stops has no Python-side invalidation notification.
+        self.code = bytes(len(self.code))
+        registry.stopped(None)
+        self.assertFalse(registry.loaded)
+        self.assertEqual(inferior.read_memory.call_count, 4)
+        self.assertEqual(gdb.execute.call_count, 2)
+        registry.loaded["one"] = state
+        thread.is_running.return_value = True
+        registry.stopped(None)
+        self.assertFalse(registry.loaded)
+        self.assertEqual(inferior.read_memory.call_count, 4)
 
     def test_runtime_mismatch_short_unreadable_and_overflow(self):
         def unreadable(address, size):

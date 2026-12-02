@@ -5,6 +5,7 @@ section table. The GDB adapter and manifest generator supply selected identity
 and PT_LOAD evidence; a mapping pathname alone is not an identity proof.
 """
 
+import functools
 import hashlib
 import json
 import os
@@ -321,7 +322,27 @@ def verification_work(manifest):
     return sum(sizes), sum((size + _MEMORY_CHUNK_BYTES - 1) // _MEMORY_CHUNK_BYTES for size in sizes)
 
 
+def _runtime_digest(address, size, read_memory):
+    digest = hashlib.sha256()
+    cursor = 0
+    while cursor < size:
+        count = min(_MEMORY_CHUNK_BYTES, size - cursor)
+        try:
+            chunk = memoryview(read_memory(address + cursor, count)).cast("B")
+        except Exception as error:
+            raise LoaderError("runtime identity bytes are unreadable at the proposed load bias") from error
+        if len(chunk) != count:
+            raise LoaderError("incomplete runtime identity read")
+        digest.update(chunk)
+        cursor += count
+    return digest.hexdigest()
+
+
 def verify_memory(manifest, bias, read_memory):
+    _verify_ranges(manifest, bias, lambda address, size: _runtime_digest(address, size, read_memory))
+
+
+def _verify_ranges(manifest, bias, read_digest):
     """Check selected immutable file bytes at the proposed runtime addresses.
 
     The producer selects executable file-backed LOAD ranges. Text relocations,
@@ -335,19 +356,8 @@ def verify_memory(manifest, bias, read_memory):
         if not 0 <= address + bias < limit or address + bias + memory_size > limit:
             raise LoaderError("relocated LOAD range exceeds target address width")
     for check in manifest["checks"]:
-        digest = hashlib.sha256()
-        cursor = 0
-        while cursor < check["size"]:
-            count = min(_MEMORY_CHUNK_BYTES, check["size"] - cursor)
-            try:
-                chunk = bytes(read_memory(bias + check["address"] + cursor, count))
-            except Exception as error:
-                raise LoaderError("runtime identity bytes are unreadable at the proposed load bias") from error
-            if len(chunk) != count:
-                raise LoaderError("incomplete runtime identity read")
-            digest.update(chunk)
-            cursor += count
-        if digest.hexdigest() != check["sha256"]:
+        actual = read_digest(bias + check["address"], check["size"])
+        if actual != check["sha256"]:
             raise LoaderError("runtime image mismatch; wrong load bias, changed code or unsupported text relocation")
 
 
@@ -449,20 +459,22 @@ class _Registry:
         module = _path(options.get("--module", self.manifests[identifier]["target"]["path"]))
         self.load(identifier, module, bias)
 
-    def mapping_bias(self, manifest, module, override):
+    def read_mappings(self):
         try:
             text = self.gdb.execute("info proc mappings", to_string=True)
-        except self.gdb.error as error:
-            if override is None:
-                raise LoaderError("runtime mappings unavailable; supply --bias and retain runtime identity verification") from error
-            return override, False
-        # Empty/unsupported output may occur on remote transports. Malformed
-        # rows or contradictory existing mappings must never become a bypass.
+        except self.gdb.error:
+            return None
+        # Remote transports may have no rows. A malformed row must still fail parsing.
         if not any(line.lstrip().startswith("0x") for line in text.splitlines()):
+            return None
+        return parse_mappings(text)
+
+    def mapping_bias(self, manifest, module, override, snapshot):
+        if snapshot is None:
             if override is None:
-                raise LoaderError("runtime mappings unavailable; supply --bias")
+                raise LoaderError("runtime mappings unavailable; supply --bias and retain runtime identity verification")
             return override, False
-        mappings = [row for row in parse_mappings(text) if row.path == module]
+        mappings = [row for row in snapshot if row.path == module]
         segments = [LoadSegment(*row) for row in manifest["segments"]]
         return select_bias(segments, mappings, manifest["address_bits"], override), True
 
@@ -477,7 +489,7 @@ class _Registry:
         if gdb.lookup_type("void").pointer().sizeof * 8 != manifest["address_bits"]:
             raise LoaderError("GDB target address width disagrees with the companion")
         verify_files(manifest)
-        bias, discovered = self.mapping_bias(manifest, module, override)
+        bias, discovered = self.mapping_bias(manifest, module, override, self.read_mappings())
         verify_memory(manifest, bias, inferior.read_memory)
         previous = self.loaded.get(identifier)
         if previous is not None:
@@ -617,22 +629,45 @@ class _Registry:
                 self.retire(identifier, state)
 
     def stopped(self, event):
-        if self.busy:
+        if self.busy or not self.loaded:
             return
+        # A stopped inferior can have several companion symbol files for the same bytes.
+        # Keep observations local to this callback. Continuing can change mappings and text.
+        mappings = functools.lru_cache(maxsize=1)(self.read_mappings)
+
+        @functools.lru_cache(maxsize=1)
+        def stopped_inferior():
+            if len(self.gdb.inferiors()) != 1:
+                raise LoaderError("inferior selection changed")
+            inferior = self.gdb.selected_inferior()
+            if any(thread.is_running() for thread in inferior.threads()):
+                raise LoaderError("another thread is running during runtime identity verification")
+            return inferior
+
+        @functools.lru_cache(maxsize=None)
+        def read_digest(address, size):
+            return _runtime_digest(address, size, stopped_inferior().read_memory)
+
+        removals = []
         for identifier, state in list(self.loaded.items()):
             if state["pending"]:
-                self.retire(identifier, state)
+                removals.append((identifier, state, None))
                 continue
             manifest = self.manifests[identifier]
             try:
-                if len(self.gdb.inferiors()) != 1 or state["inferior"] != self.gdb.selected_inferior():
+                if state["inferior"] != stopped_inferior():
                     raise LoaderError("inferior selection changed")
                 if state["discovered"]:
-                    unused_bias, discovered = self.mapping_bias(manifest, state["module"], state["bias"])
+                    unused_bias, discovered = self.mapping_bias(manifest, state["module"], state["bias"], mappings())
                     if not discovered:
                         raise LoaderError("previously available runtime mappings were lost")
-                verify_memory(manifest, state["bias"], state["inferior"].read_memory)
+                _verify_ranges(manifest, state["bias"], read_digest)
             except (LoaderError, self.gdb.error) as error:
+                removals.append((identifier, state, str(error)))
+        # Removing an objfile triggers other GDB callbacks; finish observing memory first.
+        for identifier, state, reason in removals:
+            if self.loaded.get(identifier) is state:
                 self.retire(identifier, state)
-                self.gdb.write("Forge companion invalidated: " + str(error) +
-                    "; invoke forge-load again after establishing the mapping\n")
+                if reason is not None:
+                    self.gdb.write("Forge companion invalidated: " + reason +
+                        "; invoke forge-load again after establishing the mapping\n")

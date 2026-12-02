@@ -164,6 +164,44 @@ for role in ('target', 'sidecar', 'source', 'checks'):
 print('FORGE_REJECTIONS=PASS')""")
 
 
+def shared_stop_observations():
+    return python_command("""import os, shutil
+registry = gdb._forge_loader_registry_v1
+other = json.loads(json.dumps(registry.manifests[identifier]))
+alternate = other['sidecar']['path'] + '.second.dbg'
+shutil.copyfile(other['sidecar']['path'], alternate)
+other['sidecar']['path'] = alternate
+if 'name' in other['sidecar']:
+    other['sidecar']['name'] = os.path.basename(alternate)
+alternate_id = registry.register(other)
+gdb.execute('forge-load ' + alternate_id)
+engine = registry.stopped.__globals__
+compute = engine['_runtime_digest']
+snapshot = registry.read_mappings
+digests, maps = [], []
+def measured_digest(address, size, read):
+    digests.append((address, size))
+    return compute(address, size, read)
+def measured_mappings():
+    maps.append(None)
+    return snapshot()
+engine['_runtime_digest'] = measured_digest
+registry.read_mappings = measured_mappings
+try:
+    expected = {(registry.loaded[identifier]['bias'] + row['address'], row['size']) for row in other['checks']}
+    for repeat in range(2):
+        digests.clear()
+        maps.clear()
+        gdb.execute('stepi', to_string=True)
+        assert set(digests) == expected and len(digests) == len(expected), digests
+        assert len(maps) == 1 and len(registry.loaded) == 2, (maps, registry.loaded)
+finally:
+    engine['_runtime_digest'] = compute
+    del registry.read_mappings
+    gdb.execute('forge-unload ' + alternate_id)
+print('FORGE_TWO_COMPANION_STOPS=PASS')""")
+
+
 def foreign_inferior_events():
     return python_command("""registry = gdb._forge_loader_registry_v1
 owner = gdb.selected_inferior()
@@ -256,6 +294,8 @@ int main(void) { return mapping_function(19, 23) == 42 ? 0 : 1; }
             "assert int(gdb.parse_and_eval('mapping_global')) == 7\n"
             "assert 'mapping_global = left + right' in gdb.execute('list mapping_function', to_string=True)\n"
             "point = gdb.Breakpoint('mapping_function')"))
+        if iteration == 0:
+            commands.append(shared_stop_observations())
         commands.append("continue")
         commands.append(python_command(
             "assert int(gdb.parse_and_eval('left')) == 19\n"
@@ -277,7 +317,7 @@ int main(void) { return mapping_function(19, 23) == 42 ? 0 : 1; }
     script.write_text("\n".join(commands) + "\n")
     text = run(["gdb-multiarch", "-nx", "-q", "-batch", "-x", str(script)],
         directory, directory / "gdb.txt")
-    if any(marker not in text for marker in ("FORGE_MAPPING_RESULT=", "FORGE_REJECTIONS=PASS", "FORGE_PROGRAM_SPACE=PASS")):
+    if any(marker not in text for marker in ("FORGE_MAPPING_RESULT=", "FORGE_REJECTIONS=PASS", "FORGE_PROGRAM_SPACE=PASS", "FORGE_TWO_COMPANION_STOPS=PASS")):
         raise AssertionError("missing GDB completion marker")
     if "Python Exception" in text or "Traceback" in text:
         raise AssertionError("GDB Python callback failed")

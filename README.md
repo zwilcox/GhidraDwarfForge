@@ -285,6 +285,12 @@ alongside the sidecar/source pair. Select the option again to regenerate the
 loader when replacing the sidecar. An export that finds an existing loader
 without this option prints its path in the completion summary and preserves any analyst edits.
 
+`forge-load` reports how many executable bytes it verifies at each debugger stop.
+Remote debugging pays the cost of transferring those bytes. Companions that
+cover the same runtime range share one read and SHA-256 calculation during a
+stop. At the next stop, Forge checks again so a target-side change invalidates
+symbols bound to the previous image.
+
 Formatter development adds `--formatters=<selection.json>` (PowerShell
 `-Formatters`) for explicitly selected flag enums and aggregate summaries in GDB
 and LLDB. It is disabled by default. The companion preserves raw values and
