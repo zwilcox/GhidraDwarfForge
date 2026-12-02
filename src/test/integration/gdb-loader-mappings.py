@@ -164,6 +164,46 @@ for role in ('target', 'sidecar', 'source', 'checks'):
 print('FORGE_REJECTIONS=PASS')""")
 
 
+def foreign_inferior_events():
+    return python_command("""registry = gdb._forge_loader_registry_v1
+owner = gdb.selected_inferior()
+state = registry.loaded[identifier]
+owned = state['object']
+sidecar_path = loader._quote(owned.filename)
+# Deliver a real new-inferior event after changing the selected program space.
+# This ordering exercises callbacks independently of GDB's current selection.
+events = []
+capture = events.append
+bus = gdb.events.new_inferior
+handler = next(fn for event, fn in registry.handlers if event is bus)
+bus.disconnect(handler)
+bus.connect(capture)
+try:
+    gdb.execute('add-inferior', to_string=True)
+finally:
+    bus.disconnect(capture)
+    bus.connect(handler)
+other = events[0].inferior
+gdb.execute('inferior %d' % other.num, to_string=True)
+gdb.execute('file ' + loader._quote(state['module']), to_string=True)
+gdb.execute('add-symbol-file ' + sidecar_path + ' -o ' + hex(state['bias']), to_string=True)
+foreign = next(obj for obj in gdb.objfiles() if obj.filename == owned.filename)
+assert foreign != owned and foreign.progspace != owned.progspace
+assert owned.is_valid() and not state['pending']
+handler(events[0])
+assert state['pending'] and owned.is_valid() and foreign.is_valid()
+gdb.execute('forge-load --list', to_string=True)
+assert foreign.is_valid() and owned.is_valid()
+gdb.execute('inferior %d' % owner.num, to_string=True)
+gdb.execute('forge-load --list', to_string=True)
+assert identifier not in registry.loaded and not owned.is_valid()
+assert foreign.is_valid(), 'unloaded the user-selected sidecar in the other program space'
+gdb.execute('remove-inferiors %d' % other.num, to_string=True)
+gdb.execute('forge-load ' + identifier)
+assert registry.loaded[identifier]['object'].is_valid()
+print('FORGE_PROGRAM_SPACE=PASS')""")
+
+
 def live_check(directory, role, classpath, coverage):
     source = directory / "mapping fixture.c"
     source.write_text("""volatile int mapping_global = 7;
@@ -223,6 +263,8 @@ int main(void) { return mapping_function(19, 23) == 42 ? 0 : 1; }
             "assert gdb.selected_frame().name() == 'mapping_function'"))
         commands.extend(["next", "next"])
         commands.append(python_command("assert int(gdb.parse_and_eval('mapping_global')) == 42\npoint.delete()"))
+        if iteration == 0:
+            commands.append(foreign_inferior_events())
         commands.append("continue")
         commands.append(python_command(
             "assert not gdb._forge_loader_registry_v1.loaded, 'exit retained symbols'\n"
@@ -235,7 +277,7 @@ int main(void) { return mapping_function(19, 23) == 42 ? 0 : 1; }
     script.write_text("\n".join(commands) + "\n")
     text = run(["gdb-multiarch", "-nx", "-q", "-batch", "-x", str(script)],
         directory, directory / "gdb.txt")
-    if "FORGE_MAPPING_RESULT=" not in text or "FORGE_REJECTIONS=PASS" not in text:
+    if any(marker not in text for marker in ("FORGE_MAPPING_RESULT=", "FORGE_REJECTIONS=PASS", "FORGE_PROGRAM_SPACE=PASS")):
         raise AssertionError("missing GDB completion marker")
     if "Python Exception" in text or "Traceback" in text:
         raise AssertionError("GDB Python callback failed")

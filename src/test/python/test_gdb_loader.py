@@ -119,8 +119,8 @@ class IdentityTests(unittest.TestCase):
             "checks": [{"address": 0x1000, "size": len(self.code),
                 "sha256": hashlib.sha256(self.code).hexdigest()}]}
         for role in ("target", "sidecar", "source"):
-            path = self.root / (role + ' "with spaces"')
-            path.write_bytes(role.encode() + self.code)
+            path = self.root / (role + (' with spaces' if os.name == 'nt' else ' "with spaces"'))
+            path.write_bytes(role.encode() + b"\r\n\x1a" + self.code)
             self.manifest[role] = {"path": str(path),
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
@@ -176,7 +176,8 @@ class IdentityTests(unittest.TestCase):
 
     def test_unsupported_or_unbound_manifest(self):
         mutations = [lambda m: m.update(schema=3), lambda m: m.update(extra=True),
-            lambda m: m.update(checks=[]),
+            lambda m: m.update(checks=[]), lambda m: m.update(address_bits=64.0),
+            lambda m: m.update(address_bits=32.0),
             lambda m: m["target"].update(path="relative"),
             lambda m: m["source"].update(path="/tmp/a\nquit"),
             lambda m: m["sidecar"].update(sha256="0"),

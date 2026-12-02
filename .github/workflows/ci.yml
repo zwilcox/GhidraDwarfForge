@@ -3733,6 +3733,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'JFR phase summary controls failed' }
           python -B -m unittest discover -s src/test/python -p test_headless_observations.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Headless observation controls failed' }
+          python -B src/test/python/test_gdb_loader.py IdentityTests -v
+          if ($LASTEXITCODE -ne 0) { throw 'GDB companion file identity checks failed' }
           [scriptblock]::Create((Get-Content -Raw .\support\ghidra-dwarf-forge-headless.ps1)) | Out-Null
           & .\src\test\integration\attachment-path-argument.ps1 |
             Tee-Object -FilePath "$resultDirectory\path-argument.log"

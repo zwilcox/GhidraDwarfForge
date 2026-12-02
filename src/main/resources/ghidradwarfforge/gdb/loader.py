@@ -76,7 +76,7 @@ def parse_mappings(text):
 
 
 def _check_segments(segments, address_bits):
-    if address_bits not in (32, 64):
+    if type(address_bits) is not int or address_bits not in (32, 64):
         raise LoaderError("unsupported target address width")
     if not segments or len(segments) > _MAX_SEGMENTS:
         raise LoaderError("missing or excessive ELF load segments")
@@ -287,7 +287,7 @@ def verify_files(manifest):
         try:
             if not stat.S_ISREG((os.lstat(path) if dependency else os.stat(path)).st_mode):
                 raise LoaderError(role + " is not a regular file")
-            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) |
+            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0) |
                 (getattr(os, "O_NOFOLLOW", 0) if dependency else 0))
             with os.fdopen(descriptor, "rb") as stream:
                 before = os.fstat(stream.fileno())
@@ -375,7 +375,7 @@ class _Registry:
         self.source_rules = {}
         self.busy = False
         event_names = ("exited", "executable_changed", "new_inferior",
-            "clear_objfiles", "free_objfile", "stop")
+            "clear_objfiles", "free_objfile", "stop", "before_prompt")
         for name in event_names:
             if not hasattr(gdb.events, name):
                 raise LoaderError("GDB lacks required lifecycle event: " + name)
@@ -397,10 +397,11 @@ class _Registry:
 
         self.commands = (Command("forge-load", False), Command("forge-unload", True))
         self.handlers = []
-        for name, handler in (("exited", self.invalidate),
-                ("executable_changed", self.invalidate),
-                ("new_inferior", self.invalidate), ("clear_objfiles", self.cleared),
-                ("free_objfile", self.freed), ("stop", self.stopped)):
+        for name, handler in (("exited", lambda event: self.invalidate(event.inferior.progspace)),
+                ("executable_changed", lambda event: self.invalidate(event.progspace)),
+                ("new_inferior", lambda event: self.invalidate()), ("clear_objfiles", self.cleared),
+                ("free_objfile", self.freed), ("stop", self.stopped),
+                ("before_prompt", self.finish_pending)):
             event = getattr(gdb.events, name, None)
             event.connect(handler)
             self.handlers.append((event, handler))
@@ -415,6 +416,7 @@ class _Registry:
         return identifier
 
     def invoke(self, argument, unload):
+        self.finish_pending()
         args = self.gdb.string_to_argv(argument)
         if args == ["--list"] and not unload:
             for identifier, manifest in sorted(self.manifests.items()):
@@ -498,7 +500,8 @@ class _Registry:
             if len(added) != 1:
                 raise LoaderError("GDB did not install exactly one selected sidecar")
             self.loaded[identifier] = {"object": added[0], "bias": bias,
-                "inferior": inferior, "module": module, "discovered": discovered}
+                "inferior": inferior, "progspace": added[0].progspace, "module": module,
+                "discovered": discovered, "pending": False}
             verify_files(manifest)
         except BaseException:
             # A cancelled command may have installed an objfile before returning.
@@ -572,11 +575,29 @@ class _Registry:
         self.loaded.pop(identifier, None)
         self.release_source_rule(identifier)
 
-    def invalidate(self, event):
+    def retire(self, identifier, state):
+        # remove-symbol-file acts in the selected program space. GDB may
+        # deliver an event for another inferior while this one is selected.
+        if state["object"].is_valid() and state["progspace"] != self.gdb.current_progspace():
+            if not state["pending"]:
+                self.gdb.write("Forge companion " + identifier +
+                    " will unload when its program space is selected again.\n")
+            state["pending"] = True
+            return
+        self.remove(identifier)
+
+    def finish_pending(self):
+        if not self.busy:
+            for identifier, state in list(self.loaded.items()):
+                if state["pending"]:
+                    self.retire(identifier, state)
+
+    def invalidate(self, progspace=None):
         if self.busy:
             return
-        for identifier in list(self.loaded):
-            self.remove(identifier)
+        for identifier, state in list(self.loaded.items()):
+            if progspace is None or state["progspace"] == progspace:
+                self.retire(identifier, state)
 
     def cleared(self, event):
         if not self.busy:
@@ -592,13 +613,16 @@ class _Registry:
             if event.objfile == state["object"]:
                 self.loaded.pop(identifier)
                 self.release_source_rule(identifier)
-            elif event.objfile.filename == state["module"]:
-                self.remove(identifier)
+            elif event.objfile.progspace == state["progspace"] and event.objfile.filename == state["module"]:
+                self.retire(identifier, state)
 
     def stopped(self, event):
         if self.busy:
             return
         for identifier, state in list(self.loaded.items()):
+            if state["pending"]:
+                self.retire(identifier, state)
+                continue
             manifest = self.manifests[identifier]
             try:
                 if len(self.gdb.inferiors()) != 1 or state["inferior"] != self.gdb.selected_inferior():
@@ -609,6 +633,6 @@ class _Registry:
                         raise LoaderError("previously available runtime mappings were lost")
                 verify_memory(manifest, state["bias"], state["inferior"].read_memory)
             except (LoaderError, self.gdb.error) as error:
-                self.remove(identifier)
+                self.retire(identifier, state)
                 self.gdb.write("Forge companion invalidated: " + str(error) +
                     "; invoke forge-load again after establishing the mapping\n")
