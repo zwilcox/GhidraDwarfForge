@@ -9,18 +9,18 @@ import java.util.concurrent.TimeUnit;
 public final class LinuxValidatorChildrenSmoke {
     public static void main(String[] args) throws Exception {
         LinuxValidatorChildren.prepare();
-        var success = LinuxValidatorChildren.spawn(List.of("/bin/true"), 1, 2);
+        var success = LinuxValidatorChildren.spawn(List.of("/bin/true"), null, 1, 2);
         awaitExit(success);
         require(success.exitCode() == 0 && success.exitSignal() == 0, "normal exit");
 
-        var signalled = LinuxValidatorChildren.spawn(List.of("/bin/sh", "-c", "kill -TERM $$"), 1, 2);
+        var signalled = LinuxValidatorChildren.spawn(List.of("/bin/sh", "-c", "kill -TERM $$"), null, 1, 2);
         awaitExit(signalled);
         require(signalled.exitCode() == -1 && signalled.exitSignal() == 15, "signal status");
 
         Path pidFile = Files.createTempFile("forge-validator-orphan-", ".pid");
         try {
             var orphan = LinuxValidatorChildren.spawn(List.of("/bin/sh", "-c",
-                "/bin/sleep 15 </dev/null >/dev/null 2>&1 & echo $! > \"$1\"; exit 7", "sh", pidFile.toString()), 1, 2);
+                "/bin/sleep 15 </dev/null >/dev/null 2>&1 & echo $! > \"$1\"; exit 7", "sh", pidFile.toString()), null, 1, 2);
             try {
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
                 while (!orphan.rootExited()) {

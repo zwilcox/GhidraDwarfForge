@@ -20,7 +20,7 @@ public final class DwarfDieReaderSmoke {
 
     private static void rejects(int[] declarations, int[] entries, String reason) throws IOException {
         try {
-            read(input("abbrev", declarations), input("info", entries), (offset, tag, values) -> {});
+            read(input("abbrev", declarations), input("info", entries), (offset, depth, tag, values) -> {});
             throw new AssertionError("accepted invalid DIE tree: " + reason);
         }
         catch (IOException expected) {
@@ -31,7 +31,7 @@ public final class DwarfDieReaderSmoke {
     public static void main(String[] args) throws IOException {
         int[] tree = {1, 0x11, 1, 0, 0, 2, 0x48, 1, 0, 0, 3, 0x49, 0, 0, 0, 0};
         var actual = new ArrayList<Integer>();
-        read(input("abbrev", tree), input("info", 1, 2, 3, 0, 0), (offset, tag, values) -> {
+        read(input("abbrev", tree), input("info", 1, 2, 3, 0, 0), (offset, depth, tag, values) -> {
             if (offset != actual.size()) throw new AssertionError("incorrect section offset");
             actual.add(tag);
         });

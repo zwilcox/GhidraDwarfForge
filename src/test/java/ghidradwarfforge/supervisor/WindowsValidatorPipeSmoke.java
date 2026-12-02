@@ -26,7 +26,7 @@ public final class WindowsValidatorPipeSmoke {
                                   ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
                 payload = ctypes.create_string_buffer(b'q' * 65536)
                 write(msvcrt.get_osfhandle(1), payload, 65536, ctypes.byref(wintypes.DWORD()), None)
-                """))) {
+                """), null)) {
             int pending = awaitOutput(writer);
             writer.terminate();
             long deadline = deadline();
@@ -45,7 +45,7 @@ public final class WindowsValidatorPipeSmoke {
         for (int cap : List.of(64, 256)) {
             Path path = dir.resolve("capture-" + cap);
             try (var file = FileChannel.open(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-                    var writer = WindowsValidatorProcess.start(List.of(python, "-c", "import os; os.write(1, b'q' * 128)"))) {
+                    var writer = WindowsValidatorProcess.start(List.of(python, "-c", "import os; os.write(1, b'q' * 128)"), null)) {
                 var capture = new ValidatorSupervisorMain.Capture(file, cap);
                 long deadline = deadline();
                 while (!capture.eof) {

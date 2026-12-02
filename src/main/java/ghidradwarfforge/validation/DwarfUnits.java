@@ -4,13 +4,18 @@ import static ghidradwarfforge.nativeapi.DwarfConstants.*;
 
 import java.io.IOException;
 import java.math.BigInteger;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Decode both unit sections before resolving references between them. */
 final class DwarfUnits {
     record Result(long units, long entries, long attributes, long references, long expressions, long ranges, long locations, long lineRows,
             Map<Long, Integer> compilationUnits) {}
+
+    private record Scope(int depth, int tag, List<DwarfAddressSpace.Span> spans) {}
 
     private final DwarfIndexedTables tables;
     private final DwarfAbbreviations abbreviations;
@@ -19,7 +24,7 @@ final class DwarfUnits {
     private final DwarfLists rangeLists, locationLists;
     private final DwarfAddressSpace addresses;
     private final DwarfLineProgram lines;
-    private long units, entries, attributes, expressions, ranges, locations, lineRows;
+    private long units, entries, attributes, expressions, ranges, locations;
 
     private DwarfUnits(Map<String, DwarfInput> sections, DwarfAddressSpace addresses) throws IOException {
         this.addresses = addresses;
@@ -46,7 +51,7 @@ final class DwarfUnits {
         var aranges = sections.get(".debug_aranges");
         if (aranges != null) DwarfAranges.verify(aranges.at(0), reader.compilationUnits, addresses, original);
         return new Result(reader.units, reader.entries, reader.attributes, reader.references.verify(),
-            reader.expressions, reader.ranges, reader.locations, reader.lineRows, Map.copyOf(reader.compilationUnits));
+            reader.expressions, reader.ranges, reader.locations, reader.lines.rows(), Map.copyOf(reader.compilationUnits));
     }
 
     private void readUnit(DwarfReferences.Section section, DwarfUnitHeader unit) throws IOException {
@@ -54,11 +59,14 @@ final class DwarfUnits {
         if (unit.typeDie() < 0) compilationUnits.put((long)unit.offset(), unit.addressWidth());
         int root = unit.entries().position();
         class UnitVisitor implements DwarfDieReader.Visitor {
+            final ArrayDeque<Scope> scopes = new ArrayDeque<>();
+            DwarfLineProgram.Table fileTable;
             long stringBase;
             long addressBase, locationBase, rangeBase, initialAddress;
 
             @Override
-            public void entry(int offset, int tag, Map<Integer, DwarfValue> values) throws IOException {
+            public void entry(int offset, int depth, int tag, Map<Integer, DwarfValue> values) throws IOException {
+                while (!scopes.isEmpty() && scopes.peek().depth() >= depth) scopes.pop();
                 if (offset == root) {
                     stringBase = base(values, 0x72);
                     addressBase = values.containsKey(0x73) ? base(values, 0x73) : base(values, 0x2133);
@@ -67,7 +75,7 @@ final class DwarfUnits {
                     var statementList = values.get((int)DW_AT_STMT_LIST);
                     if (statementList != null) {
                         if (!DwarfLists.isOffset(unit, statementList)) throw new IOException("invalid DW_AT_stmt_list form");
-                        lineRows += lines.verify(statementList.value(), unit, values.containsKey((int)DW_AT_NAME), stringBase);
+                        fileTable = lines.verify(statementList.value(), unit, values.containsKey((int)DW_AT_NAME), stringBase);
                     }
                     if (values.containsKey((int)DW_AT_LOW_PC)) {
                         initialAddress = tables.address(unit, values.get((int)DW_AT_LOW_PC), addressBase);
@@ -76,6 +84,16 @@ final class DwarfUnits {
                 for (var attribute : values.entrySet()) {
                     var value = attribute.getValue();
                     DwarfAttributeChecks.verify(unit, tag, attribute.getKey(), value);
+                    if (attribute.getKey() == DW_AT_DECL_FILE || attribute.getKey() == 0x58) { // DW_AT_call_file
+                        if (!value.constant() || value.value() < 0) throw new IOException("invalid DIE file index form or value");
+                        // Split compile units obtain source files from their skeleton. A zero
+                        // declaration index in DWARF 2–4 can explicitly mean unspecified.
+                        boolean unspecified = value.value() == 0 && (fileTable == null ? unit.version() : fileTable.version()) < 5;
+                        if (!(unit.type() == 5 && fileTable == null) && !unspecified &&
+                                (fileTable == null || !fileTable.contains(value.value()))) {
+                            throw new IOException("DIE references absent file index " + value.value());
+                        }
+                    }
                     tables.string(unit, value, stringBase);
                     if (value.indexedAddress()) tables.address(unit, value, addressBase);
                     if (DwarfExpressions.isExpression(attribute.getKey(), value)) {
@@ -93,9 +111,10 @@ final class DwarfUnits {
                 }
                 var list = values.get((int)DW_AT_RANGES);
                 var high = values.get((int)DW_AT_HIGH_PC);
+                var spans = list != null || high != null ? new ArrayList<DwarfAddressSpace.Span>() : null;
                 if (list != null) {
                     rangeLists.read(unit, list, rangeBase, initialAddress, addressBase, tables,
-                        (begin, end, ignored) -> checkRange(tag, begin, end));
+                        (begin, end, ignored) -> scopeRange(tag, begin, end, spans));
                 }
                 else if (high != null) {
                     var low = values.get((int)DW_AT_LOW_PC);
@@ -112,11 +131,25 @@ final class DwarfUnits {
                         }
                     }
                     else end = DwarfAddressSpace.unsigned(tables.address(unit, high, addressBase));
-                    checkRange(tag, begin, end);
+                    scopeRange(tag, begin, end, spans);
                 }
+                if (spans != null && !spans.isEmpty()) scopes.push(new Scope(depth, tag, DwarfAddressSpace.merge(spans)));
                 references.entry(section, unit, offset, tag, values);
                 if (tag != 0) entries++;
                 attributes += values.size();
+            }
+
+            private void scopeRange(int tag, BigInteger begin, BigInteger end,
+                    ArrayList<DwarfAddressSpace.Span> spans) throws IOException {
+                checkRange(tag, begin, end);
+                if (begin.equals(end)) return;
+                Scope parent = scopes.peek();
+                // A nested subprogram can have its own out-of-line machine code.
+                if (parent != null && !(tag == DW_TAG_SUBPROGRAM && parent.tag() == DW_TAG_SUBPROGRAM) &&
+                        !DwarfAddressSpace.contains(parent.spans(), begin, end)) {
+                    throw new IOException("DIE range outside its enclosing scope");
+                }
+                spans.add(new DwarfAddressSpace.Span(begin, end));
             }
         }
         DwarfDieReader.read(unit, abbreviations, new UnitVisitor());

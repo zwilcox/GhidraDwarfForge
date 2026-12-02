@@ -2,14 +2,24 @@ package ghidradwarfforge.validation;
 
 import java.io.IOException;
 import java.math.BigInteger;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /** Verify source file indices, instruction boundaries and monotonically addressed line sequences. */
 final class DwarfLineProgram {
     private record Key(long offset, int width) {}
+    private record Context(Key table, int unitVersion, int offsetWidth, long stringBase, boolean hasUnitFile) {}
+    record Table(int version, long files) {
+        boolean contains(long file) {
+            return version < 5 ? file >= 1 && file <= files : file >= 0 && file < files;
+        }
+    }
     private record Format(int content, DwarfAbbreviations.Attribute attribute) {}
-    private final Set<Key> verified = new HashSet<>();
+    private final Map<Context, Table> verified = new HashMap<>();
+    private final Set<Key> counted = new HashSet<>();
+    private long rows;
     private final DwarfAddressSpace code;
     private final DwarfIndexedTables tables;
 
@@ -18,8 +28,13 @@ final class DwarfLineProgram {
         this.tables = tables;
     }
 
-    long verify(long offset, DwarfUnitHeader unit, boolean hasUnitFile, long stringBase) throws IOException {
-        if (!verified.add(new Key(offset, unit.addressWidth()))) return 0;
+    long rows() { return rows; }
+
+    Table verify(long offset, DwarfUnitHeader unit, boolean hasUnitFile, long stringBase) throws IOException {
+        var key = new Key(offset, unit.addressWidth());
+        var context = new Context(key, unit.version(), unit.offsetWidth(), stringBase, hasUnitFile);
+        var cached = verified.get(context);
+        if (cached != null) return cached;
         var contribution = tables.section(".debug_line").at(offset).contribution();
         var body = contribution.body();
         int version = (int)body.integer(2);
@@ -38,18 +53,19 @@ final class DwarfLineProgram {
         header.require(lineRange > 0 && opcodeBase > 0, "invalid line range or opcode base");
         int[] operands = new int[opcodeBase];
         for (int op = 1; op < opcodeBase; op++) operands[op] = header.u8();
+        long directories = 0;
         long files;
         if (version < 5) {
-            while (header.string()) { /* directory */ }
+            while (header.string()) directories++;
             files = 0;
             while (header.string()) {
-                legacyFile(header);
+                legacyFile(header, directories);
                 files++;
             }
         }
         else {
-            names(header, unit, contribution.offsetWidth(), stringBase);
-            files = names(header, unit, contribution.offsetWidth(), stringBase);
+            directories = names(header, unit, contribution.offsetWidth(), stringBase, -1);
+            files = names(header, unit, contribution.offsetWidth(), stringBase, directories);
         }
         var state = new State(code, width, minimum, maxOps, files, version, hasUnitFile);
         while (body.remaining() > 0) {
@@ -67,7 +83,7 @@ final class DwarfLineProgram {
                         case 3 -> {
                             if (version < 5) {
                                 extended.string();
-                                legacyFile(extended);
+                                legacyFile(extended, directories);
                                 state.files++;
                             }
                         }
@@ -89,10 +105,13 @@ final class DwarfLineProgram {
             }
         }
         body.require(state.previous == null, "final row is missing DW_LNE_end_sequence");
-        return state.rows;
+        var table = new Table(version, state.files);
+        verified.put(context, table);
+        if (counted.add(key)) rows += state.rows;
+        return table;
     }
 
-    private long names(DwarfInput header, DwarfUnitHeader unit, int offsetWidth, long stringBase) throws IOException {
+    private long names(DwarfInput header, DwarfUnitHeader unit, int offsetWidth, long stringBase, long directories) throws IOException {
         var formats = new Format[header.u8()];
         int paths = 0;
         for (int i = 0; i < formats.length; i++) {
@@ -111,13 +130,20 @@ final class DwarfLineProgram {
                         value.form() == DwarfValue.LINE_STRP || value.indexedString(), "invalid line table path form");
                     tables.string(unit, value, stringBase);
                 }
+                else if (directories >= 0 && format.content() == 2) { // DW_LNCT_directory_index
+                    header.require(value.form() == DwarfValue.DATA1 || value.form() == DwarfValue.DATA2 ||
+                        value.form() == DwarfValue.UDATA, "invalid directory index form");
+                    header.require(value.value() >= 0 && value.value() < directories, "file references absent directory");
+                }
             }
         }
         return count;
     }
 
-    private static void legacyFile(DwarfInput input) throws IOException {
-        input.leb(false); // directory index
+    private static void legacyFile(DwarfInput input, long directories) throws IOException {
+        long index = input.leb(false);
+        // Before DWARF 5, zero selects the compilation directory and external entries start at one.
+        input.require(index >= 0 && index <= directories, "file references absent directory");
         input.leb(false); // modification time
         input.leb(false); // file size
     }

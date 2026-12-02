@@ -82,8 +82,13 @@ final class DwarfFrameInstructions {
                     expression(input, width, offsetWidth, version);
                     state = new State(true, state.assignedReturnAddressState());
                 }
-                case 0x2d -> input.require(DwarfValidationProfile.hasReturnAddressSigning(machine) && !state.assignedReturnAddressState(),
-                    "invalid CFI return-address signing rule");
+                case 0x2d -> {
+                    // DW_CFA_GNU_window_save has no operands and leaves the CFA unchanged.
+                    if (!DwarfValidationProfile.hasRegisterWindowSave(machine)) {
+                        input.require(DwarfValidationProfile.hasReturnAddressSigning(machine) && !state.assignedReturnAddressState(),
+                            "invalid CFI return-address signing rule");
+                    }
+                }
                 case 0x2e -> input.leb(false);
                 default -> input.require(false, "unknown CFI instruction 0x" + Integer.toHexString(op));
             }

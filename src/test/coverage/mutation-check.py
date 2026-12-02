@@ -885,7 +885,7 @@ INVOCATION_BOUNDARY_MUTANTS = [
     ('invocation-rejects-exact-byte-limit', "ghidradwarfforge/output/AttachmentInvocation.java", INVOCATION_BOUNDARY_TEST,
      'result.getBytes(StandardCharsets.UTF_8).length > LIMITS.bytes()', 'result.getBytes(StandardCharsets.UTF_8).length >= LIMITS.bytes()'),
     ('invocation-ignores-tool-inventory', "ghidradwarfforge/output/AttachmentInvocation.java", INVOCATION_BOUNDARY_TEST,
-     '!validatorTools.keySet().equals(TOOLS)', 'false'),
+     '!validToolRoles(validatorTools.keySet())', 'false'),
     ('invocation-ignores-operation-paths', "ghidradwarfforge/output/AttachmentInvocation.java", INVOCATION_BOUNDARY_TEST,
      'for (var path : paths(operation).values()) absolute(path);', ''),
 ]

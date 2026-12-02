@@ -52,7 +52,16 @@ public final class DwarfOperandSmoke {
             for (int offsetWidth : List.of(4, 8)) testStrings(order, offsetWidth);
             testAddresses(order);
         }
+        for (int machine : List.of(2, 18, 43)) windowInstruction(machine, 8, 34, 0x2d, 0x2d);
+        windowInstruction(183, 0x2d);
+        rejected("return-address signing", () -> windowInstruction(183, 8, 34, 0x2d));
+        rejected("return-address signing", () -> windowInstruction(3, 0x2d));
         System.out.println("java-dwarf-operands=PASS expressions=true indexed-tables=true");
+    }
+
+    private static void windowInstruction(int machine, int... bytes) throws IOException {
+        DwarfFrameInstructions.read(input(bytes), machine == 2 || machine == 18 || machine == 3 ? 4 : 8, 4, 1, 1,
+            0, new DwarfFrames.Bases(null, null, null), machine, null, java.math.BigInteger.ZERO, null);
     }
 
     private static void testStrings(ByteOrder order, int width) throws IOException {

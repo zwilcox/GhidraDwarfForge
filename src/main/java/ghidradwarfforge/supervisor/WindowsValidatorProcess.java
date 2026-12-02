@@ -30,7 +30,7 @@ final class WindowsValidatorProcess implements ValidatorProcess {
         int UpdateProcThreadAttribute(Pointer list, int flags, long attribute, Pointer value, long size, Pointer previous, Pointer returned);
         void DeleteProcThreadAttributeList(Pointer list);
         int CreateProcessW(WString name, Pointer command, Pointer processAttributes, Pointer threadAttributes,
-            int inherit, int flags, Pointer environment, Pointer directory, Pointer startup, Pointer process);
+            int inherit, int flags, Pointer environment, WString directory, Pointer startup, Pointer process);
         int AssignProcessToJobObject(Pointer job, Pointer process);
         int ResumeThread(Pointer thread);
         int WaitForSingleObject(Pointer handle, int timeout);
@@ -61,11 +61,11 @@ final class WindowsValidatorProcess implements ValidatorProcess {
         if (Kernel.K.GetFileType(Kernel.K.GetStdHandle(-10)) != 3) throw new IOException("supervisor requires a cancellation pipe");
     }
 
-    static WindowsValidatorProcess start(List<String> argv) throws IOException {
+    static WindowsValidatorProcess start(List<String> argv, String directory) throws IOException {
         String commandLine = quoteCommand(argv);
         var owner = new WindowsValidatorProcess();
         try {
-            owner.create(commandLine, argv.getFirst());
+            owner.create(commandLine, argv.getFirst(), directory);
             return owner;
         }
         catch (Throwable failure) {
@@ -75,7 +75,7 @@ final class WindowsValidatorProcess implements ValidatorProcess {
         }
     }
 
-    private void create(String commandLine, String executable) throws IOException {
+    private void create(String commandLine, String executable, String directory) throws IOException {
         // SECURITY_ATTRIBUTES (24 bytes on Win64), and JOBOBJECT_EXTENDED_LIMIT_INFORMATION.
         try (var inherited = zeroed(24); var limits = zeroed(144)) {
             inherited.setInt(0, 24);
@@ -95,7 +95,7 @@ final class WindowsValidatorProcess implements ValidatorProcess {
             limits.setInt(16, 0x2000); // BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
             success(Kernel.K.SetInformationJobObject(job, 9, limits, 144), "set job limits");
         }
-        startSuspended(commandLine, executable);
+        startSuspended(commandLine, executable, directory);
         success(Kernel.K.AssignProcessToJobObject(job, root), "AssignProcessToJobObject");
         assigned = true;
         if (Kernel.K.ResumeThread(thread) == -1) throw error("ResumeThread");
@@ -109,7 +109,7 @@ final class WindowsValidatorProcess implements ValidatorProcess {
         }
     }
 
-    private void startSuspended(String commandLine, String executable) throws IOException {
+    private void startSuspended(String commandLine, String executable, String directory) throws IOException {
         var size = new LongByReference();
         if (Kernel.K.InitializeProcThreadAttributeList(null, 1, 0, size) != 0 ||
                 Native.getLastError() != ERROR_INSUFFICIENT_BUFFER || size.getValue() <= 0 || size.getValue() > 65536) {
@@ -134,7 +134,7 @@ final class WindowsValidatorProcess implements ValidatorProcess {
                 command.setWideString(0, commandLine);
                 success(Kernel.K.CreateProcessW(new WString(executable), command, null, null, 1,
                     CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
-                    null, null, startup, process), "CreateProcessW");
+                    null, directory == null ? null : new WString(directory), startup, process), "CreateProcessW");
                 root = process.getPointer(0);
                 thread = process.getPointer(8);
             }

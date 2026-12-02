@@ -9,7 +9,7 @@ import java.util.List;
 /** Address limits derived from allocated ELF sections, including the exclusive end 2^64. */
 final class DwarfAddressSpace {
     record Section(long address, long size, boolean executable) { }
-    private record Span(BigInteger begin, BigInteger end) { }
+    record Span(BigInteger begin, BigInteger end) { }
 
     private final List<Span> allocations;
     private final List<Span> executable;
@@ -44,7 +44,7 @@ final class DwarfAddressSpace {
             start.compareTo(executable.getLast().end()) < 0 && end.compareTo(executable.getLast().end()) <= 0;
     }
 
-    private static boolean contains(List<Span> spans, BigInteger start, BigInteger end) {
+    static boolean contains(List<Span> spans, BigInteger start, BigInteger end) {
         int low = 0, high = spans.size();
         while (low < high) {
             int mid = (low + high) >>> 1;
@@ -56,7 +56,7 @@ final class DwarfAddressSpace {
         return start.compareTo(bound) < 0 && end.compareTo(bound) <= 0;
     }
 
-    private static List<Span> merge(ArrayList<Span> ranges) {
+    static List<Span> merge(ArrayList<Span> ranges) {
         ranges.sort(Comparator.comparing(Span::begin));
         var result = new ArrayList<Span>();
         for (Span span : ranges) {
