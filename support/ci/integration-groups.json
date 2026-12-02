@@ -199,7 +199,7 @@
         {
             "id": "target-014",
             "baselineStep": 14,
-            "name": "actions/download-artifact@v8",
+            "name": "Verify the packaged Java supervisor",
             "kind": "setup",
             "targets": [
                 "x86_64",
@@ -210,7 +210,7 @@
             ],
             "groups": {},
             "stepSha256": "5f36c7e9ff4d8b99f8ab499a40d880db83e1957bafdbc6be9e5e8745507ad21f",
-            "groupedStepSha256": "edac64fabe53066f2c34c70919a8ca19e9b814ce895b0a6470c2cc1a27e22a3e"
+            "groupedStepSha256": "5bf56fa996e6f8799c12d46f4b16c318b04a8121c816f43eecae1200459bc3de"
         },
         {
             "id": "target-015",
@@ -1154,7 +1154,7 @@
                 "mips32le": "primary"
             },
             "stepSha256": "140aaeb758909fcae03cd5d6e0413fde01b5696b6662be19feded1afb9b5f33a",
-            "groupedStepSha256": "079fc0ce41b23a36aba42342ecc2439da7928ffb7df95e3cf784b45e832113e5"
+            "groupedStepSha256": "110b4305a8d3eaf7636b14295ed723aecc6691358bb49ac2deda1b4304a7b38f"
         },
         {
             "id": "target-073",
@@ -1390,7 +1390,8 @@
             "groups": {
                 "x86_64": "primary"
             },
-            "stepSha256": "d0dc008e3e9f3bc52d8f249b5ed93ee77b75907904ac5a3905181b8b97e69b12"
+            "stepSha256": "d0dc008e3e9f3bc52d8f249b5ed93ee77b75907904ac5a3905181b8b97e69b12",
+            "groupedStepSha256": "89f2602a4e268b3483b8bb9221bd26cdea1acca1f7d0cc1cb5f8c8399cca4819"
         },
         {
             "id": "target-086",

@@ -43,7 +43,7 @@ def main():
     original_hash = digest(original)
     module = ghidra / 'Ghidra/Extensions/GhidraDwarfForge'
     tools = json.loads(args.tools_configuration.read_text())['tools']
-    tools['helper'] = str(module / 'os/linux_x86_64/forge-validator-supervisor')
+    tools['helper'] = str(module / 'lib/GhidraDwarfForge.jar')
     protected = {str(p): digest(p) for p in [fixture, reference, module / 'lib/GhidraDwarfForge.jar',
         scripts / 'ghidra_scripts/CurateAttachmentRefresh.java', scripts / 'ghidra_scripts/RenameFixtureFunction.java']}
     env = dict(os.environ, JAVA_HOME=str(args.java.resolve().parent.parent),

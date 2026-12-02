@@ -195,22 +195,35 @@ final class WindowsValidatorProcess implements ValidatorProcess {
         throw error("PeekNamedPipe");
     }
 
+    int outputAvailable(boolean stdout) throws IOException {
+        Pointer pipe = reads[stdout ? 0 : 1];
+        return pipe == null ? -1 : available(pipe);
+    }
+
     @Override public int read(boolean stdout, byte[] buffer) throws IOException {
+        return readAfterPeek(stdout, buffer, outputAvailable(stdout));
+    }
+
+    int readAfterPeek(boolean stdout, byte[] buffer, int pending) throws IOException {
         int index = stdout ? 0 : 1;
-        Pointer pipe = reads[index];
-        if (pipe == null) return -1;
-        int pending = available(pipe);
         if (pending > 0) {
-            if (Kernel.K.ReadFile(pipe, buffer, Math.min(pending, buffer.length), count, null) != 0) {
-                drainedBytes |= count.getValue() > 0;
-                return count.getValue();
+            int n = readPipe(reads[index], buffer, pending, count);
+            if (n >= 0) {
+                drainedBytes |= n > 0;
+                return n;
             }
-            if (Native.getLastError() != ERROR_BROKEN_PIPE) throw error("ReadFile");
         }
         else if (pending == 0) return 0;
-        closeHandle(pipe);
+        closeHandle(reads[index]);
         reads[index] = null;
         return -1;
+    }
+
+    static int readPipe(Pointer handle, byte[] buffer, int pending, IntByReference count) throws IOException {
+        if (Kernel.K.ReadFile(handle, buffer, Math.min(pending, buffer.length), count, null) != 0) return count.getValue();
+        // A pending write can disappear after PeekNamedPipe when the writer is killed.
+        if (Native.getLastError() == ERROR_BROKEN_PIPE) return -1;
+        throw error("ReadFile");
     }
 
     @Override public boolean waitForEvents(boolean monitorControl) throws IOException {

@@ -209,19 +209,19 @@ grep -Fxq -- '--export' "$argument_log"
 override="$work/override.elf"
 explicit_output="$work/explicit.dbg"
 project_database="$project_dir/Existing.rep/db.1"
-packaged_library="$fake_ghidra/Ghidra/Extensions/GhidraDwarfForge/os/linux_x86_64/forge-validator-supervisor"
+packaged_library="$fake_ghidra/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar"
 mkdir -p "$(dirname "$project_database")" "$(dirname "$packaged_library")"
 mkdir -p "$work/lexical" "$work/physical/child"
 ln -s "$work/physical/child" "$work/lexical/alias"
 ambiguous_input="$work/lexical/alias/../original.elf"
 formatter_hash=$(printf '%s' "$(basename "$explicit_output")" | sha256sum | cut -d ' ' -f 1)
 formatter_output="$work/forge_formatters_$formatter_hash.py"
-protected=("$input" "$selection" "$fake_ghidra/support/analyzeHeadless")
+protected=("$input" "$selection" "$fake_ghidra/support/analyzeHeadless" "$packaged_library")
 for protected_file in "$override" "$output" "$output.c" "$output.gdb.py" "$output.unwind.json" \
         "$override.dbg" "$override.dbg.c" "$override.dbg.gdb.py" "$override.dbg.unwind.json" \
         "$explicit_output" "$explicit_output.c" "$explicit_output.gdb.py" "$explicit_output.unwind.json" \
         "$project_dir/Existing.gpr" "$project_dir/Existing.lock" \
-        "$project_database" "$packaged_library" "$formatter_output" \
+        "$project_database" "$formatter_output" \
         "$work/lexical/original.elf" "$work/physical/original.elf" \
         "$work/lexical/original.elf.dbg" "$work/lexical/original.elf.dbg.c"; do
     printf 'preserve this file: %s\n' "$protected_file" >"$protected_file"

@@ -1,4 +1,4 @@
-package ghidradwarfforge.nativeapi;
+package ghidradwarfforge.supervisor;
 
 import ghidradwarfforge.output.FileDigests;
 
@@ -11,23 +11,23 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
-/** Verifies the installed validator supervisor against its platform manifest. */
-public final class PackagedNativeLibraries {
+/** Verifies the installed validator supervisor against the installed Java archive checksums. */
+public final class PackagedSupervisor {
     private static final String CHECKSUM_FILE = "SHA256SUMS";
     private static final Set<String> SUPPORTED_PLATFORMS = Set.of(
         "linux_x86_64", "win_x86_64");
 
-    private PackagedNativeLibraries() {
+    private PackagedSupervisor() {
     }
 
     public static Path resolveSupervisor(Path moduleRoot, String platformDirectory) throws IOException {
         if (!SUPPORTED_PLATFORMS.contains(platformDirectory)) {
             throw new IOException("validator supervisor is unavailable for host platform " + platformDirectory);
         }
-        Path directory = moduleRoot.toRealPath().resolve("os").resolve(platformDirectory);
+        Path directory = moduleRoot.toRealPath().resolve("lib");
         Path checksumFile = directory.resolve(CHECKSUM_FILE);
         if (!Files.isRegularFile(checksumFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("packaged native metadata is missing from " + directory);
+            throw new IOException("packaged Java metadata is missing from " + directory);
         }
         Map<String, String> expectedHashes = readChecksums(checksumFile);
         Set<String> actualFiles = new TreeSet<>();
@@ -38,16 +38,16 @@ public final class PackagedNativeLibraries {
                 .forEach(actualFiles::add);
         }
         if (!actualFiles.equals(new TreeSet<>(expectedHashes.keySet()))) {
-            throw new IOException("packaged native file set does not match " + checksumFile);
+            throw new IOException("packaged Java file set does not match " + checksumFile);
         }
         for (Map.Entry<String, String> entry : expectedHashes.entrySet()) {
             Path file = directory.resolve(entry.getKey());
             String actualHash = sha256(file);
             if (!actualHash.equals(entry.getValue())) {
-                throw new IOException("packaged native SHA-256 mismatch for " + file);
+                throw new IOException("packaged Java SHA-256 mismatch for " + file);
             }
         }
-        String name = platformDirectory.equals("win_x86_64") ? "forge-validator-supervisor.exe" : "forge-validator-supervisor";
+        String name = "GhidraDwarfForge.jar";
         Path helper = directory.resolve(name);
         if (!expectedHashes.containsKey(name) || !Files.isRegularFile(helper, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("packaged validator supervisor is missing: " + helper);
@@ -71,7 +71,7 @@ public final class PackagedNativeLibraries {
             }
         }
         if (result.isEmpty()) {
-            throw new IOException("empty packaged native checksum manifest " + checksumFile);
+            throw new IOException("empty packaged Java checksum manifest " + checksumFile);
         }
         return result;
     }

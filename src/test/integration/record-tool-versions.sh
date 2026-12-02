@@ -51,8 +51,7 @@ fi
     printf 'ghidra_archive=%s\n' "$GHIDRA_ARCHIVE"
     printf 'ghidra_archive_sha256=%s\n' "$GHIDRA_ARCHIVE_SHA256"
     grep -E '^application\.(version|release\.name|build\.date)=' "$properties"
-    cat native-integration/SUPERVISOR-BUILD-METADATA.txt
-    sha256sum native-integration/forge-validator-supervisor
+    unzip -p dist/*.zip GhidraDwarfForge/lib/SHA256SUMS
     printf '\n[java]\n'
     java -version
     printf '\n[gradle]\n'

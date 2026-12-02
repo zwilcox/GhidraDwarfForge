@@ -124,7 +124,13 @@ public final class ValidatorSupervisor {
                 .redirectOutput(helperOut.toFile()).redirectError(helperErr.toFile());
             // Keep diagnostic grammar stable independently of the user's UI
             // locale. This does not change the JVM's native argument encoding.
-            builder.environment().put("LC_ALL", javaHelper ? "C.UTF-8" : "C");
+            builder.environment().put("LC_ALL", javaHelper && System.getProperty("os.name").equals("Linux") ? "C.UTF-8" : "C");
+            if (javaHelper) {
+                // A fresh helper JVM must execute only its selected main class and dependencies.
+                for (String option : List.of("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")) {
+                    builder.environment().remove(option);
+                }
+            }
             builder.environment().put("LANG", "C");
             builder.environment().put("LANGUAGE", "C");
             process = builder.start();

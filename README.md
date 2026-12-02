@@ -63,8 +63,8 @@ Address ranges may cross bit 63. If a function body includes the byte at
 and reports `UNSUPPORTED_RANGE` because the DWARF line table needs a
 representable end address.
 
-The extension generates DWARF in Java. Its installable bundle includes Linux
-x86-64 and Windows x86-64 helpers for supervising external validators. Windows
+The extension generates DWARF in Java. Its JAR also supervises external
+validators on Linux x86-64 and Windows x86-64. Windows
 CI exercises ELF export, file publication, locking and structural validation.
 Linux CI runs debugger tests on native targets and under QEMU. Curated
 external prototypes emit as addressless declarations. Uncurated thunks remain
@@ -171,7 +171,7 @@ unpack the downloaded archive. Inside is `GhidraDwarfForge-<version>-ghidra-12.2
 With Ghidra closed, extract this inner ZIP into the `Ghidra/Extensions` directory
 of a fresh, matching Ghidra installation. On either host, the installed module
 contains `Ghidra/Extensions/GhidraDwarfForge/extension.properties`, the scripts,
-the Java exporter JAR and the validator supervisors for both platforms. Open an analyzed program in Ghidra's CodeBrowser,
+and the Java JAR containing the exporter and validator supervisor. Open an analyzed program in Ghidra's CodeBrowser,
 then run `ExportGhidraDwarfForge.java` from **Script Manager**.
 
 ## Headless entry point
@@ -390,8 +390,8 @@ validator results, and scope boundaries.
 GhidraDwarfForge is licensed under the [MIT License](LICENSE). Bundled and
 host-provided dependencies retain their respective upstream licenses. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the dependency inventory
-and [native/supervisor](native/supervisor/) for the platform helper sources included
-in the extension ZIP. The separate strict-checker download includes its source,
+and [the Java supervisor sources](src/main/java/ghidradwarfforge/supervisor/)
+for the process owner included in the extension JAR. The separate strict-checker download includes its source,
 dependency license notices, and build metadata.
 
 The accepted bounded [i386 shared-library

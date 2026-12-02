@@ -108,7 +108,7 @@ public final class ValidatorSupervisorMain {
         return complete && reason.equals("completed") ? 0 : 20;
     }
 
-    private static final class Capture {
+    static final class Capture {
         final FileChannel file;
         final long cap;
         long observed;

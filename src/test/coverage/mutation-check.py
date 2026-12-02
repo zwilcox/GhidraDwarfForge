@@ -127,7 +127,7 @@ MMIO = "ghidradwarfforge/output/MmioSelection.java"
 MMIO_TEST = "ghidradwarfforge.output.MmioSelectionBoundarySmoke"
 MMIO_PROFILE_TEST = "ghidradwarfforge.GhidraMmioEvidenceSmoke"
 DIRECT_CALL_SHAPE_TEST = "ghidradwarfforge.DirectLeafCallSmoke"
-NATIVE_MANIFEST_TEST = "ghidradwarfforge.nativeapi.PackagedNativeLibrariesSmoke"
+NATIVE_MANIFEST_TEST = "ghidradwarfforge.supervisor.PackagedSupervisorSmoke"
 REGISTER_SLICE_TEST = "ghidradwarfforge.RegisterByteSliceFlowSmoke"
 FUNCTION_EXTRACTION_TEST = "ghidradwarfforge.QualifiedFunctionNameSmoke"
 RECOVERY_CONTRACT_TEST = "ghidradwarfforge.RecoveredParameterSmoke"
@@ -1809,11 +1809,11 @@ REGISTER_SLICE_MUTANTS = [
 ]
 
 NATIVE_MANIFEST_MUTANTS = [
-    ('native-manifest-allows-duplicate-entry', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
+    ('native-manifest-allows-duplicate-entry', "ghidradwarfforge/supervisor/PackagedSupervisor.java", NATIVE_MANIFEST_TEST,
      'result.put(name, hash) != null', '(result.put(name, hash) != null && false)'),
-    ('native-manifest-allows-missing-supervisor', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
+    ('native-manifest-allows-missing-supervisor', "ghidradwarfforge/supervisor/PackagedSupervisor.java", NATIVE_MANIFEST_TEST,
      '!expectedHashes.containsKey(name) || !Files.isRegularFile(helper, java.nio.file.LinkOption.NOFOLLOW_LINKS)', 'false'),
-    ('native-manifest-ignores-content-mismatch', "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java", NATIVE_MANIFEST_TEST,
+    ('native-manifest-ignores-content-mismatch', "ghidradwarfforge/supervisor/PackagedSupervisor.java", NATIVE_MANIFEST_TEST,
      '!actualHash.equals(entry.getValue())', 'false'),
 ]
 

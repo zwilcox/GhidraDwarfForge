@@ -90,7 +90,6 @@ def main():
         *sorted(p for p in ghidra.rglob('*.jar') if 'Extensions' not in p.parts)]))
     run('isolated-compile', ['javac', '--release', '25', '-proc:none', '-cp', classpath, '-d', classes,
         repository / 'src/test/java/ghidradwarfforge/nativeapi/StaticScopeSmoke.java'])
-    native = module.parent.parent / 'os/linux_x86_64'
     run('isolated-producer', ['java', '--enable-native-access=ALL-UNNAMED', '-cp', classpath,
         'ghidradwarfforge.nativeapi.StaticScopeSmoke', stripped, case / 'isolated.dbg', case / 'labels.json', case / 'compiler-objects.json'])
     run('isolated-llvm', ['llvm-dwarfdump', '--verify', case / 'isolated.dbg'])
