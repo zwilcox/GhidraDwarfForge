@@ -12,7 +12,7 @@ final class DwarfDieReader {
 
     @FunctionalInterface
     interface Visitor {
-        void entry(int sectionOffset, int tag, Map<Integer, DwarfValue> attributes) throws IOException;
+        void entry(int sectionOffset, int depth, int tag, Map<Integer, DwarfValue> attributes) throws IOException;
     }
 
     static void read(DwarfUnitHeader unit, DwarfAbbreviations abbreviations, Visitor visitor) throws IOException {
@@ -26,7 +26,7 @@ final class DwarfDieReader {
             if (code == 0) {
                 entries.require(!parents.isEmpty(), "unexpected null DIE");
                 parents.pop();
-                visitor.entry(offset, 0, Map.of());
+                visitor.entry(offset, parents.size(), 0, Map.of());
                 continue;
             }
             var declaration = table.get(code);
@@ -44,7 +44,7 @@ final class DwarfDieReader {
             for (var spec : declaration.attributes()) {
                 attributes.put(spec.name(), DwarfValue.read(entries, spec, unit.version(), unit.addressWidth(), unit.offsetWidth()));
             }
-            visitor.entry(offset, tag, attributes);
+            visitor.entry(offset, parents.size(), tag, attributes);
             if (declaration.children()) parents.push(tag);
         }
         entries.require(root && parents.isEmpty(), "missing root or unterminated DIE children");

@@ -6,6 +6,10 @@ public final class DwarfValidationProfile {
 
     public static boolean hasWideFrameAdvance(int machine) { return machine == 8; } // DW_CFA_MIPS_advance_loc8
 
+    public static boolean hasRegisterWindowSave(int machine) {
+        return machine == 2 || machine == 18 || machine == 43; // SPARC, SPARC32PLUS and SPARCV9
+    }
+
     public static boolean hasReturnAddressSigning(int machine) { return machine == 183; } // DW_CFA_AARCH64_negate_ra_state
 
     public static boolean hasMixedEndianRelocationInfo(int machine, boolean wide, java.nio.ByteOrder order) {

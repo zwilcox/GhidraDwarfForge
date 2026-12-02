@@ -140,6 +140,7 @@ def main():
     locviews = runpy.run_path(str(HERE / "dwarfdump-locviews.py"))["fixture"]
     conventions = runpy.run_path(str(HERE / "dwarfdump-subroutine-conventions.py"))["fixture"]
     bounds = runpy.run_path(str(HERE / "dwarfdump-elf-bounds.py"))["fixture"]
+    scopes = runpy.run_path(str(HERE / "dwarfdump-scope-files.py"))["sections"]
     frames = runpy.run_path(str(HERE / "dwarfdump-eh-terminators.py"))
     print(f"strict-checker-controls={evidence}", flush=True)
     with tempfile.TemporaryDirectory(dir=evidence) as work:
@@ -213,6 +214,24 @@ def main():
                     if base:
                         check(prefix + f"before-{base}", bounds(wide, order, base, base - 4), "outside a valid")
                 width = 8 if wide else 4
+                if args.emit_corpus:
+                    # These checks extend the Java verifier beyond the gimli oracle.
+                    for version in (4, 5):
+                        for label, options, diagnostic in (
+                                ("lexical", {}, None), ("second-range", {"discontiguous": True, "child": 3}, None),
+                                ("range-hole", {"discontiguous": True, "child": 1}, "enclosing scope"),
+                                ("sibling-code", {"child": 2}, "enclosing scope"),
+                                ("inline", {"tag": 0x1d}, None),
+                                ("nested-function", {"tag": 0x2e, "child": 2}, None),
+                                ("first-absent-file", {"file": 2 if version == 4 else 1}, "absent file"),
+                                ("escaped-inline", {"tag": 0x1d, "child": 2}, "enclosing scope"),
+                                ("decl-file", {"file": 255}, "absent file"),
+                                ("call-file", {"tag": 0x1d, "file": 255}, "absent file"),
+                                ("file-directory", {"directory": 127}, "absent directory")):
+                            sample = scopes(order, width, version, **options)
+                            check(prefix + f"scope-{version}-{label}", frames["with_sections"](wide, order, sample), diagnostic)
+                    sample = scopes(order, width, 4, file=2, define_file=True)
+                    check(prefix + "scope-4-defined-file", frames["with_sections"](wide, order, sample))
                 for locations in (False, True):
                     name = "loclists" if locations else "rnglists"
                     for indexed in (False, True):
