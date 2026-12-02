@@ -11,7 +11,10 @@ _Static_assert(offsetof(FILE_RENAME_INFO, ReplaceIfExists) == 0, "replace offset
 _Static_assert(offsetof(FILE_RENAME_INFO, RootDirectory) == 8, "root handle offset");
 _Static_assert(offsetof(FILE_RENAME_INFO, FileNameLength) == 16, "length offset");
 _Static_assert(offsetof(FILE_RENAME_INFO, FileName) == 20, "name offset");
-_Static_assert(FileRenameInfo == 3 && DELETE == 0x10000 && FILE_READ_ATTRIBUTES == 0x80, "operation/access");
+_Static_assert(FileRenameInfo == 3 && DELETE == 0x10000 && FILE_READ_ATTRIBUTES == 0x80 &&
+    FILE_WRITE_ATTRIBUTES == 0x100, "operation/access");
+_Static_assert(FileBasicInfo == 0 && sizeof(FILE_BASIC_INFO) == 40 &&
+    offsetof(FILE_BASIC_INFO, CreationTime) == 0, "creation time restoration");
 _Static_assert(OPEN_EXISTING == 3 && FILE_FLAG_OPEN_REPARSE_POINT == 0x200000 &&
     FILE_FLAG_BACKUP_SEMANTICS == 0x2000000, "open policy");
 _Static_assert((FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE) == 7, "sharing");

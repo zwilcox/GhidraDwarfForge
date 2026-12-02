@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory=$true)][string]$Compiler,
     [Parameter(Mandatory=$true)][string]$Jna,
     [Parameter(Mandatory=$true)][string]$Gson,
-    [Parameter(Mandatory=$true)][string]$Results
+    [Parameter(Mandatory=$true)][string]$Results,
+    [string]$CrossVolumeParent = [IO.Path]::GetTempPath()
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -365,7 +366,7 @@ Same-State $readonlyBefore $renameTarget
 Same-State $beforeStage $renameStage
 [IO.File]::SetAttributes($renameTarget, [IO.FileAttributes]::Archive)
 Remove-Item -LiteralPath $renameTarget
-$crossRoot = Join-Path ([IO.Path]::GetTempPath()) ('forge-rename-cross-' + [Guid]::NewGuid().ToString('N'))
+$crossRoot = Join-Path $CrossVolumeParent ('forge-rename-cross-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $crossRoot
 $crossMarker = Join-Path $crossRoot 'owned marker'
 $crossTarget = Join-Path $crossRoot 'absent target'
@@ -379,11 +380,49 @@ if ($beforeStage.volume -ne $crossFacts.volume) {
     Require (-not (Test-Path -LiteralPath $crossTarget)) 'Cross-volume refusal copied a destination'
     $crossResult.tested = $true
 }
-else { $crossResult['reason'] = 'Runner temporary directory is on the same volume; cross-volume control unavailable' }
+else { $crossResult['reason'] = 'Selected cross-volume directory is on the same volume; cross-volume control unavailable' }
 Same-State $crossFacts $crossMarker
 Save-Json (Join-Path $root 'rename-cross-volume.json') $crossResult
 Remove-Item -LiteralPath $crossMarker
 Remove-Item -LiteralPath $crossRoot
+# A stage that cannot restore its timestamps must be refused before publication.
+$deniedStage = Join-Path $owned 'rename denied attributes'
+$deniedTarget = Join-Path $owned 'rename denied destination'
+[IO.File]::WriteAllText($deniedStage, 'preserve on refusal', $utf8)
+$stageAcl = Get-Acl -LiteralPath $deniedStage
+$stageAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+    [Security.Principal.WindowsIdentity]::GetCurrent().User, [Security.AccessControl.FileSystemRights]::WriteAttributes,
+    [Security.AccessControl.AccessControlType]::Deny))
+Set-Acl -LiteralPath $deniedStage -AclObject $stageAcl
+$deniedBefore = Independent-State $deniedStage
+$denied = Run-Rename 'rename-denied-write-attributes' @('publish',$deniedStage,$deniedTarget) $false
+Require ($denied.stderr.Contains('CreateFileW stage failed (error=5)')) 'Rename did not refuse missing timestamp access at open'
+Same-State $deniedBefore $deniedStage
+Require (-not [IO.File]::Exists($deniedTarget)) 'Refused rename published a destination'
+
+# NTFS can retain the creation time of a recently deleted destination name.
+# Keep the prior file and stage distinguishable through independent observations.
+$reuseDir = (New-Item -ItemType Directory -Path (Join-Path $owned 'reused destination')).FullName
+$reuseStage = Join-Path $reuseDir 'stage'
+$reuseTarget = Join-Path $reuseDir 'published'
+[IO.File]::WriteAllText($reuseStage, 'new contents', $utf8)
+[IO.File]::WriteAllText($reuseTarget, 'prior contents', $utf8)
+[IO.File]::SetCreationTimeUtc($reuseStage, [DateTime]::FromFileTimeUtc(133713240001234567L))
+[IO.File]::SetCreationTimeUtc($reuseTarget, [DateTime]::FromFileTimeUtc(132713240008765432L))
+$expectedReuse = Independent-State $reuseStage
+$priorReuse = Independent-State $reuseTarget
+[IO.File]::Delete($reuseTarget)
+try {
+    $null = Run-Rename 'rename-reused-name' @('publish',$reuseStage,$reuseTarget)
+}
+finally {
+    $installedReuse = if ([IO.File]::Exists($reuseTarget)) { Independent-State $reuseTarget }
+    Save-Json (Join-Path $root 'rename-reused-name.json') ([ordered]@{
+        expected=$expectedReuse; prior=$priorReuse; installed=$installedReuse; stageExists=[IO.File]::Exists($reuseStage)})
+}
+Same-State $expectedReuse $reuseTarget
+Require (-not [IO.File]::Exists($reuseStage)) 'Reused-name publication retained its stage'
+
 $renameLifetime = Run-Rename 'rename-handle-lifetime' @('lifetime',$renameStage,$renameTarget) $true $true
 Require ($renameLifetime.stdout.Contains('windows-rename-controlled-replies=PASS cases=5')) 'Rename reply controls did not complete'
 Same-State $beforeStage $renameStage
@@ -509,15 +548,29 @@ function Run-Directory([string]$Label, [string[]]$Arguments, [bool]$Success=$tru
     return Run-Captured $Label $JavaExe ($options + @('--enable-native-access=ALL-UNNAMED','-cp',($classes + ';' + $dependencies),
         'ghidradwarfforge.output.WindowsDirectorySyncProbe','--request-file',$request)) $Success
 }
+function Assert-DirectoryFacts($actual, $native) {
+    $fileSystemUtf16 = [Convert]::ToHexString([Text.Encoding]::BigEndianUnicode.GetBytes($actual.fileSystem))
+    Require ($actual.identity -ceq (([Convert]::ToUInt64($native.volume128,16).ToString('x')) + ':' + $native.fileId128) -and
+        $actual.volumeSerial -eq $native.volumeSerial -and $actual.maximumNameUnits -eq $native.maximumNameUnits -and
+        $actual.fileSystemFlags -eq $native.fileSystemFlags -and $fileSystemUtf16 -ieq $native.fileSystemUtf16) 'Java directory facts differ from C/C#'
+}
 $directorySyncResults = [Collections.Generic.List[object]]::new()
 foreach ($mode in @('inspect','sync')) {
     $result = Run-Directory "directory-java-$mode" @($mode,$directoryPath)
     $actual = ConvertFrom-Json $result.stdout
-    Require ($actual.identity -ceq (([Convert]::ToUInt64($directoryFacts.volume128,16).ToString('x')) + ':' + $directoryFacts.fileId128) -and
-        $actual.volumeSerial -eq $directoryFacts.volumeSerial -and $actual.maximumNameUnits -eq $directoryFacts.maximumNameUnits -and
-        $actual.fileSystemFlags -eq $directoryFacts.fileSystemFlags -and $actual.fileSystem -ceq 'NTFS') 'Java directory facts differ from C/C#'
+    Assert-DirectoryFacts $actual $directoryFacts
     Same-State $directoryBefore $directoryChild
     $directorySyncResults.Add([ordered]@{mode=$mode; actual=$actual; independent=$directoryFacts})
+}
+# Compare the same readers on the checkout volume when it differs from the
+# NTFS fixture volume. The metadata readers can inspect volumes outside the attachment profile.
+if ($PSBoundParameters.ContainsKey('CrossVolumeParent') -and $crossResult.tested) {
+    $otherDirectory = Join-Path $CrossVolumeParent ('forge-directory-' + [Guid]::NewGuid().ToString('N'))
+    $otherNative = Run-Captured 'directory-cross-volume-native' $directoryProbe @($otherDirectory)
+    $otherJava = Run-Directory 'directory-cross-volume-java' @('inspect',$otherDirectory)
+    Assert-DirectoryFacts (ConvertFrom-Json $otherJava.stdout) (ConvertFrom-Json $otherNative.stdout)
+    [IO.File]::Delete((Join-Path $otherDirectory 'after'))
+    [IO.Directory]::Delete($otherDirectory)
 }
 foreach ($mode in @('cancel-before','cancel-open')) {
     $refused = Run-Directory "directory-java-$mode" @($mode,$directoryPath) $false

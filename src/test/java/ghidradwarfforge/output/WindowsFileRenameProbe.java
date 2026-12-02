@@ -100,7 +100,8 @@ public final class WindowsFileRenameProbe {
                         require(handles.put(Pointer.nativeValue(handle), handle) == null, "duplicate native handle");
                         opened[0]++;
                     }
-                    if (name.equals("SetFileInformationByHandle") && fault.equals("cancel-after-rename")) {
+                    if (name.equals("SetFileInformationByHandle") && arguments[1].equals(3) &&
+                            fault.equals("cancel-after-rename")) {
                         require(((Number) result).intValue() != 0, "forwarded rename failed");
                         injected[0]++;
                         cancelled.set(true);

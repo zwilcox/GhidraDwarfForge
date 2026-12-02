@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)] [string] $GhidraDirectory,
     [Parameter(Mandatory = $true)] [string] $ModuleDirectory,
     [Parameter(Mandatory = $true)] [string] $Fixture,
-    [Parameter(Mandatory = $true)] [string] $Reference
+    [Parameter(Mandatory = $true)] [string] $Reference,
+    [string] $Results = (Join-Path $PSScriptRoot '..\..\..\build\test-results\windows-host')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,9 +41,9 @@ foreach ($entry in $manifest) {
         throw "installed release checksum mismatch: $file"
     }
 }
-$root = Join-Path $repository 'build\test-results\windows-host\gui-script-manager'
+$root = Join-Path $Results 'gui-script-manager'
 if ($env:GHIDRA_GUI_UNWIND -eq '1') {
-    $root = Join-Path $repository 'build\test-results\windows-host\gui-unwind'
+    $root = Join-Path $Results 'gui-unwind'
 }
 $work = Join-Path $root ('run.' + [Guid]::NewGuid().ToString('N') + ' GUI paths')
 foreach ($directory in @('', 'classes', 'settings', 'cache', 'tmp', 'user')) {
