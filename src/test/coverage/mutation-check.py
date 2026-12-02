@@ -2059,7 +2059,7 @@ UNWIND_CONDITION_BOUNDARY_MUTANTS = [
     ('condition-allows-unapproved-fixed-pointers', "ghidradwarfforge/unwind/UnwindOptions.java", "ghidradwarfforge.unwind.UnwindOptionsSmoke",
      'if (!fixedRelocatedPointers) throw', 'if (false) throw'),
     ('condition-allows-too-many-regions', "ghidradwarfforge/unwind/UnwindStackSeparation.java", "ghidradwarfforge.unwind.UnwindStackSeparationSmoke",
-     'regions.size() > 128', 'false'),
+     'regions.size() > (splitAtZero ? 129 : 128)', 'false'),
     ('condition-allows-too-many-pointers', "ghidradwarfforge/unwind/UnwindStackSeparation.java", "ghidradwarfforge.unwind.UnwindStackSeparationSmoke",
      'fixedPointers.size() > 64', 'false'),
 ]
