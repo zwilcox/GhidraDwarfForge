@@ -290,31 +290,33 @@ public final class CompanionArtifactPublisher {
             throw problem;
         }
         finally {
-            if (cleanupSafe) {
-                try {
-                    // No public names are changed after this point. Keep the inventory and
-                    // backups reachable until every cooperating-writer claim is released.
-                    journal.release();
-                    for (Path stage : stages) {
-                        if (stage != null) {
-                            Files.deleteIfExists(stage);
+            try (journal) {
+                if (cleanupSafe) {
+                    try {
+                        // No public names are changed after this point. Keep the inventory and
+                        // backups reachable until every cooperating-writer claim is released.
+                        journal.release();
+                        for (Path stage : stages) {
+                            if (stage != null) {
+                                Files.deleteIfExists(stage);
+                            }
                         }
-                    }
-                    for (Path backup : backups) {
-                        if (backup != null) {
-                            Files.deleteIfExists(backup);
+                        for (Path backup : backups) {
+                            if (backup != null) {
+                                Files.deleteIfExists(backup);
+                            }
                         }
+                        journal.removeInventories();
+                        Files.delete(directory);
                     }
-                    journal.removeInventories();
-                    Files.delete(directory);
-                }
-                catch (IOException | SecurityException cleanupFailure) {
-                    if (failure != null) {
-                        failure.addSuppressed(cleanupFailure);
-                    }
-                    else {
-                        cleanupWarning = new IOException("Export committed. Staging cleanup failed at " +
-                            directory + ": " + cleanupFailure, cleanupFailure);
+                    catch (IOException | SecurityException cleanupFailure) {
+                        if (failure != null) {
+                            failure.addSuppressed(cleanupFailure);
+                        }
+                        else {
+                            cleanupWarning = new IOException("Export committed. Staging cleanup failed at " +
+                                directory + ": " + cleanupFailure, cleanupFailure);
+                        }
                     }
                 }
             }

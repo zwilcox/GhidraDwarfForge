@@ -30,6 +30,8 @@ support/ghidra-dwarf-forge-build-id
 support/ghidra-dwarf-forge-build-id.ps1
 support/ghidra-dwarf-forge-headless
 support/ghidra-dwarf-forge-headless.ps1
+support/ghidra-dwarf-forge-recover-export
+support/ghidra-dwarf-forge-recover-export.ps1
 support/ghidra-dwarf-forge-report
 support/ghidra-dwarf-forge-report.ps1
 support/mmio/forge_mmio.py

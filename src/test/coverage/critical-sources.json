@@ -230,6 +230,7 @@
             "ghidradwarfforge/output/PosixPublicationAccess.java",
             "ghidradwarfforge/output/PublicationExchange.java",
             "ghidradwarfforge/output/PublicationJournal.java",
+            "ghidradwarfforge/output/PublicationRecovery.java",
             "ghidradwarfforge/output/ReportFileSave.java",
             "ghidradwarfforge/output/ReportJsonReader.java",
             "ghidradwarfforge/output/ReportValueReader.java",

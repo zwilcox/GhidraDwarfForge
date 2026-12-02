@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    cat <<'HELP'
+Usage: ghidra-dwarf-forge-recover-export --inventory=<generation.properties>
+       --output=<sidecar> --output=<source> [--output=<companion> ...] [--apply]
+       [--ghidra-dir=<installation>] [--extension-dir=<installed-extension>] [--java=<executable>]
+Select every recorded public output in order. The default previews recovery.
+--apply restores an interrupted export or retains a committed generation and releases its claims.
+For a version 1 inventory, confirm the original writer has exited on its host with --legacy-writer-stopped.
+HELP
+}
+ghidra_dir=${GHIDRA_INSTALL_DIR:-}
+extension_dir=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+java_path=
+args=()
+for arg in "$@"; do
+    case "$arg" in
+        -h|--help) usage; exit 0 ;;
+        --ghidra-dir=*) ghidra_dir=${arg#*=} ;;
+        --extension-dir=*) extension_dir=${arg#*=} ;;
+        --java=*) java_path=${arg#*=} ;;
+        --inventory=*|--output=*) args+=("${arg%%=*}" "${arg#*=}") ;;
+        --apply|--legacy-writer-stopped) args+=("$arg") ;;
+        *) usage >&2; exit 64 ;;
+    esac
+done
+[[ -n $ghidra_dir ]] || { usage >&2; exit 64; }
+source "$(dirname -- "${BASH_SOURCE[0]}")/forge-java-runtime.sh"
+java_path=$(forge_java "$ghidra_dir" "$java_path")
+classpath=$(forge_classpath "$ghidra_dir" "$extension_dir")
+exec "$java_path" -cp "$classpath" ghidradwarfforge.output.PublicationRecovery "${args[@]}"

@@ -20,10 +20,12 @@ import java.util.Map;
 import java.util.Properties;
 
 /** Per-output writer claims and a recovery inventory for an interrupted multi-name commit. */
-final class PublicationJournal {
+final class PublicationJournal implements AutoCloseable {
     private static final String CLAIM_PREFIX = ".ghidra-dwarf-forge-publishing-";
     static final String INVENTORY = "generation.properties";
-    private static final String OWNER = "owner.properties";
+    static final String OWNER = "owner.properties";
+    static final String LEASE = "publication.lock";
+    private FileChannel lease;
     private final Path directory;
     private final Map<Path, Path> backupDirectories = new HashMap<>();
     private final List<Path> claims = new ArrayList<>();
@@ -61,10 +63,12 @@ final class PublicationJournal {
     }
 
     void prepare(Properties inventory, List<Path> targets) throws IOException {
-        inventory.setProperty("version", "1");
-        inventory.setProperty("recovery", "Confirm the owner process has stopped. Preserve listed backups and stages. " +
-            "Match every file to its old or new SHA-256 or symlink target before restoring a complete generation. " +
-            "Preserve divergent files. Release the claims only after verifying all outputs.");
+        lease = FileChannel.open(directory.resolve(LEASE), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        if (lease.tryLock() == null) throw new IOException("Cannot lock the new publication journal");
+        inventory.setProperty("version", "2");
+        inventory.setProperty("recovery", "Preview with ghidra-dwarf-forge-recover-export. Select this inventory and every public output in order. " +
+            "Add --apply to restore the previous generation or retain a recorded commit. " +
+            "Divergent files require inspection.");
         inventory.setProperty("pid", Long.toString(ProcessHandle.current().pid()));
         inventory.setProperty("count", Integer.toString(targets.size()));
         List<Path> required = new ArrayList<>();
@@ -94,7 +98,7 @@ final class PublicationJournal {
     }
 
     private String recoveryLocation(Path claim) throws IOException {
-        if (Files.isRegularFile(claim, LinkOption.NOFOLLOW_LINKS)) return "Inspect " + claim + " before retrying";
+        if (Files.isRegularFile(claim, LinkOption.NOFOLLOW_LINKS)) return "Inspect " + claim + " for the inventory to pass to ghidra-dwarf-forge-recover-export";
         Path legacyOwner = claim.resolve(OWNER);
         if (Files.isDirectory(claim, LinkOption.NOFOLLOW_LINKS) &&
                 Files.isRegularFile(legacyOwner, LinkOption.NOFOLLOW_LINKS)) {
@@ -135,7 +139,14 @@ final class PublicationJournal {
         Files.createFile(directory.resolve("committed"));
     }
 
+    @Override
+    public void close() throws IOException {
+        if (lease != null) lease.close();
+    }
+
     void removeInventories() throws IOException {
+        close();
+        Files.deleteIfExists(directory.resolve(LEASE));
         Files.deleteIfExists(directory.resolve("committed"));
         Files.deleteIfExists(directory.resolve(INVENTORY));
         for (Path backups : backupDirectories.values()) {

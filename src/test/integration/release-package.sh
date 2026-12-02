@@ -27,7 +27,7 @@ if (( $# == 1 )); then
     installed="$work/development/GhidraDwarfForge/support"
     test "$(java -cp "$installed/../lib/GhidraDwarfForge.jar" ghidradwarfforge.validation.StrictDwarfChecker --version)" = 'forge-dwarf-check 1.0.0'
     test "$(stat -c %a "$installed/forge-authorized-attach")" = 755
-    for command in attach build-id headless report; do
+    for command in attach build-id headless recover-export report; do
         test "$(stat -c %a "$installed/ghidra-dwarf-forge-$command")" = 755
     done
     "$installed/ghidra-dwarf-forge-report" --help > "$work/development-report-help"

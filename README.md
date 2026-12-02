@@ -376,6 +376,30 @@ not install automatically.
 Inputs without build IDs make no identity claim and remain supported through
 explicit `symbol-file` loading.
 
+### Recover an interrupted export
+
+If an export stops while publishing its files, the next export identifies a
+claim beside an output. Its `inventory` field points to `generation.properties`.
+Preview the repair using that inventory and **all public outputs in recorded order**.
+
+```bash
+support/ghidra-dwarf-forge-recover-export --inventory="$inventory" \
+    --output="$sidecar" --output="$source"
+```
+
+Include an additional `--output` for each recorded companion. Add `--apply` to
+restore the previous generation, including the absence of files that were new.
+If the writer recorded a commit, recovery verifies the completed generation
+and releases its claims. PowerShell accepts `-Inventory`, `-OutputPath`
+(an ordered array), and `-Apply`. Both launchers use `GHIDRA_INSTALL_DIR`.
+
+Recovery checks the recorded file content and metadata and refuses to repair a
+divergent output. A live writer holds the publication lock. For older version 1
+inventories, confirm the original writer has exited on its host before adding
+`--legacy-writer-stopped` or `-LegacyWriterStopped`. A legacy claim with no owner record requires manual inspection. Recovery retains the
+inventory, stages and private backup paths for inspection. A successful repair
+allows subsequent exports to use the public names again.
+
 ## Required integration matrix
 
 The first supported release requires end-to-end pipeline lanes for x86-64 and

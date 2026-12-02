@@ -60,7 +60,7 @@ if [[ $(sed -n 's/^version=//p' "$module/extension.properties" | tr -d '\r') != 
     exit 1
 fi
 chmod 755 "$module/support/forge-authorized-attach"
-for command in attach build-id headless report; do
+for command in attach build-id headless recover-export report; do
     chmod 755 "$module/support/ghidra-dwarf-forge-$command"
 done
 
