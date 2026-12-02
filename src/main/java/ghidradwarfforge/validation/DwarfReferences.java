@@ -11,6 +11,7 @@ import java.util.Set;
 /** Check references after every unit is decoded, including forward references and DWARF 4 type units. */
 final class DwarfReferences {
     private static final int SIBLING = 0x01, ABSTRACT_ORIGIN = 0x31;
+    private static final int INLINED_SUBROUTINE = 0x1d, GNU_CALL_SITE = 0x4109, GNU_CALL_SITE_PARAMETER = 0x410a;
     private static final Set<Integer> TYPE_TAGS = Set.of(
         0x01, 0x02, 0x04, 0x0f, 0x10, 0x12, 0x13, 0x15, 0x16, 0x17, 0x1f, 0x20, 0x21, 0x24, 0x26,
         0x29, 0x2d, 0x31, 0x35, 0x37, 0x38, 0x3b, 0x40, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x4b);
@@ -22,7 +23,7 @@ final class DwarfReferences {
     }
 
     private record Entry(Section section, long offset) {}
-    private record Reference(int attribute, Entry target, long signature) {}
+    private record Reference(int attribute, int sourceTag, Entry target, long signature) {}
     private final Map<Entry, Integer> tags = new HashMap<>();
     private final Map<Long, Entry> signatures = new HashMap<>();
     private final ArrayList<Reference> pending = new ArrayList<>();
@@ -32,7 +33,7 @@ final class DwarfReferences {
         if (unit.typeDie() >= 0) {
             var target = new Entry(section, unit.typeDie());
             signatures.putIfAbsent(unit.signature(), target);
-            pending.add(new Reference(DW_AT_TYPE, target, 0));
+            pending.add(new Reference(DW_AT_TYPE, 0, target, 0));
         }
     }
 
@@ -59,7 +60,7 @@ final class DwarfReferences {
                 if (requiresTarget(name)) throw new IOException(attributeName(name) + " lacks a resolvable reference");
                 continue;
             }
-            pending.add(new Reference(name, target, value.value()));
+            pending.add(new Reference(name, tag, target, value.value()));
             count++;
         }
     }
@@ -81,11 +82,25 @@ final class DwarfReferences {
                 case DW_AT_TYPE, DW_AT_CONTAINING_TYPE -> TYPE_TAGS.contains(tag);
                 case DW_AT_CALL_PARAMETER -> tag == DW_TAG_FORMAL_PARAMETER;
                 case DW_AT_CALL_ORIGIN -> tag == DW_TAG_SUBPROGRAM;
+                // GCC DWARF 4 and Clang (also with -gdwarf-5) describe a static data
+                // member declaration with DW_TAG_member and its definition with DW_TAG_variable.
+                case DW_AT_SPECIFICATION -> reference.sourceTag() == tag ||
+                    (reference.sourceTag() == DW_TAG_VARIABLE && tag == DW_TAG_MEMBER);
+                case ABSTRACT_ORIGIN -> switch (reference.sourceTag()) {
+                    case INLINED_SUBROUTINE, GNU_CALL_SITE -> tag == DW_TAG_SUBPROGRAM;
+                    // Before DWARF 5 GCC used abstract_origin for call_parameter.
+                    case GNU_CALL_SITE_PARAMETER -> tag == DW_TAG_FORMAL_PARAMETER;
+                    default -> reference.sourceTag() == tag;
+                };
                 case SIBLING -> true;
                 default -> tag != 0;
             };
             if (!valid) {
                 String tagName = tag == 0x41 ? "DW_TAG_type_unit" : "DW_TAG 0x" + Integer.toHexString(tag);
+                if (reference.attribute() == ABSTRACT_ORIGIN || reference.attribute() == DW_AT_SPECIFICATION) {
+                    throw new IOException(attributeName(reference.attribute()) + " on DW_TAG 0x" +
+                        Integer.toHexString(reference.sourceTag()) + " refers to incompatible " + tagName + " at " + location);
+                }
                 throw new IOException(attributeName(reference.attribute()) + " refers to " + tagName + " at " + location);
             }
         }

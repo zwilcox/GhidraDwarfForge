@@ -14,6 +14,38 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
+def declaration_reference(order, width, version, attribute, owner, target, cross_unit, uleb):
+    pack = lambda fmt, *values: struct.pack(order + fmt, *values)
+    # Local references look backward. DW_FORM_ref_addr points forward into a different CU.
+    declaration = b"\x3c\x19" if attribute == 0x47 else b""  # DW_AT_declaration / DW_FORM_flag_present
+    abbrev = (b"\x01\x11\x01\x10\x17\0\0\x02" + uleb(owner) +
+        bytes([0, attribute, 0x10 if cross_unit else 0x13, 0, 0, 3]) + uleb(target) + b"\0" + declaration + bytes(2) +
+        b"\x04\x2e\x01\0\0\x05\x13\x01\0\0\x06" + uleb(0x4109) + b"\x01\0\0\x07\x11\x01\0\0\0")
+    header = pack("HIB", 4, 0, width) if version == 4 else pack("HBBI", 5, 1, width, 0)
+    root = header + b"\x01" + pack("I", 0)
+
+    def unit(unit_root, children):
+        body = unit_root + children + bytes(1)
+        return pack("I", len(body)) + body
+
+    # Members belong to an aggregate. Inline instances and GNU call sites
+    # belong to a function, and GNU call-site parameters belong to a call site.
+    parents = {0x0d: b"\x05", 0x05: b"\x04", 0x1d: b"\x04", 0x4109: b"\x04", 0x410a: b"\x04\x06"}
+    owner_scope = parents.get(owner, b"")
+    target_scope = parents.get(target, b"")
+    destination = target_scope + b"\x03" + bytes(len(target_scope))
+    declaration_root = header + b"\x07" if cross_unit else root
+    target_offset = 4 + len(declaration_root) + len(target_scope)
+    if cross_unit:
+        target_offset += len(unit(root, owner_scope + bytes(5 + len(owner_scope))))
+    origin = owner_scope + b"\x02" + pack("I", target_offset) + bytes(len(owner_scope))
+    if cross_unit:
+        info = unit(root, origin) + unit(declaration_root, destination)
+    else:
+        info = unit(root, destination + origin)
+    return {".debug_info": info, ".debug_abbrev": abbrev}
+
+
 def type_units(order, width, version, fault=None):
     pack = lambda fmt, *values: struct.pack(order + fmt, *values)
     signature = 0x8fc14a669f33ab28
@@ -141,6 +173,7 @@ def main():
     conventions = runpy.run_path(str(HERE / "dwarfdump-subroutine-conventions.py"))["fixture"]
     bounds = runpy.run_path(str(HERE / "dwarfdump-elf-bounds.py"))["fixture"]
     scopes = runpy.run_path(str(HERE / "dwarfdump-scope-files.py"))["sections"]
+    uleb = runpy.run_path(str(HERE / "dwarfdump-line-sequences.py"))["uleb"]
     frames = runpy.run_path(str(HERE / "dwarfdump-eh-terminators.py"))
     print(f"strict-checker-controls={evidence}", flush=True)
     with tempfile.TemporaryDirectory(dir=evidence) as work:
@@ -216,6 +249,20 @@ def main():
                 width = 8 if wide else 4
                 if args.emit_corpus:
                     # These checks extend the Java verifier beyond the gimli oracle.
+                    for label, attribute, owner, target, valid in (
+                            ("spec-variable", 0x47, 0x34, 0x34, True), ("spec-method", 0x47, 0x2e, 0x2e, True),
+                            ("spec-static-member", 0x47, 0x34, 0x0d, True), ("spec-base-type", 0x47, 0x34, 0x24, False),
+                            ("spec-reversed-member", 0x47, 0x0d, 0x34, False), ("spec-inline", 0x47, 0x1d, 0x2e, False),
+                            ("origin-variable", 0x31, 0x34, 0x34, True), ("origin-inline", 0x31, 0x1d, 0x2e, True),
+                            ("origin-out-of-line", 0x31, 0x2e, 0x2e, True), ("origin-base-type", 0x31, 0x34, 0x24, False),
+                            ("origin-member", 0x31, 0x34, 0x0d, False), ("origin-inline-root", 0x31, 0x1d, 0x1d, False),
+                            ("gnu-origin-call", 0x31, 0x4109, 0x2e, True), ("gnu-origin-parameter", 0x31, 0x410a, 0x05, True),
+                            ("gnu-origin-wrong-parameter", 0x31, 0x410a, 0x34, False)):
+                        version = 4 if owner in (0x4109, 0x410a) else 5
+                        sample = declaration_reference(order, width, version, attribute, owner, target, order == ">", uleb)
+                        sample[".debug_line"] = scopes(order, width, version)[".debug_line"]
+                        check(prefix + "declaration-" + label, frames["with_sections"](wide, order, sample),
+                            None if valid else "incompatible")
                     for version in (4, 5):
                         for label, options, diagnostic in (
                                 ("lexical", {}, None), ("second-range", {"discontiguous": True, "child": 3}, None),
