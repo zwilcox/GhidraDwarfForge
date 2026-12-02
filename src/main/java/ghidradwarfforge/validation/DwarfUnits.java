@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /** Decode both unit sections before resolving references between them. */
 final class DwarfUnits {
@@ -67,6 +68,7 @@ final class DwarfUnits {
         int root = unit.entries().position();
         class UnitVisitor implements DwarfDieReader.Visitor {
             final ArrayDeque<Scope> scopes = new ArrayDeque<>();
+            final Map<Integer, TreeMap<BigInteger, BigInteger>> siblingRanges = new HashMap<>();
             DwarfLineProgram.Table fileTable;
             BigInteger discardedFunctionEnd = BigInteger.ZERO, requiredDiscardedEnd = BigInteger.ZERO;
             long stringBase;
@@ -75,6 +77,8 @@ final class DwarfUnits {
             @Override
             public void entry(int offset, int depth, int tag, Map<Integer, DwarfValue> values) throws IOException {
                 while (!scopes.isEmpty() && scopes.peek().depth() >= depth) scopes.pop();
+                // A null DIE ends this parent's child list, even if the parent has no address ranges.
+                if (tag == 0) siblingRanges.remove(depth + 1);
                 if (offset == root) {
                     stringBase = base(values, 0x72);
                     addressBase = values.containsKey(0x73) ? base(values, 0x73) : base(values, 0x2133);
@@ -119,7 +123,21 @@ final class DwarfUnits {
                     if (tag == DW_TAG_SUBPROGRAM) {
                         cleared = allowClearedZero && merged.getFirst().begin().signum() == 0 ? merged.getFirst().end() : BigInteger.ZERO;
                     }
-                    scopes.push(new Scope(depth, tag, merged, cleared));
+                    var scope = new Scope(depth, tag, merged, cleared);
+                    var siblings = siblingRanges.computeIfAbsent(depth, ignored -> new TreeMap<>());
+                    for (var span : merged) {
+                        // Discarded sibling functions can all have the same cleared address.
+                        if (scope.containsCleared(span.begin(), span.end()) &&
+                                !addresses.containsCode(span.begin(), span.end(), false)) continue;
+                        // Prior intervals are disjoint. Only the last start below this end could overlap.
+                        var prior = siblings.lowerEntry(span.end());
+                        if (prior != null && prior.getValue().compareTo(span.begin()) > 0) {
+                            throw new IOException("overlapping sibling DIE ranges at 0x" +
+                                span.begin().max(prior.getKey()).toString(16));
+                        }
+                        siblings.put(span.begin(), span.end());
+                    }
+                    scopes.push(scope);
                 }
                 for (var attribute : values.entrySet()) {
                     var value = attribute.getValue();

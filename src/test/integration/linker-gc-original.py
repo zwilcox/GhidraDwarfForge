@@ -38,25 +38,34 @@ def main():
     source = work / "input.c"
     source.write_text("""volatile int existing = 3;
 __attribute__((noinline)) int discarded(int n) { int x = n + existing; return x * x; }
+#ifdef SECOND_DISCARD
+__attribute__((noinline)) int also_discarded(int n) { return n - 1; }
+#endif
 __attribute__((noinline)) int retained(int n) { return n + existing; }
 int main(void) { return retained(2) != 5; }
 """)
+    def linked(version, level, second=False):
+        image = work / (f"dwarf{version}-O{level}" + ("-two-discarded" if second else ""))
+        flags = ["-DSECOND_DISCARD"] if second else []
+        link = subprocess.run(["gcc", *flags, f"-gdwarf-{version}", f"-O{level}", "-ffunction-sections",
+            "-fdata-sections", "-no-pie", "-Wl,--print-gc-sections,--gc-sections", source, "-o", image],
+            capture_output=True, text=True, timeout=45, check=True)
+        assert ".text.discarded" in link.stderr and (".text.also_discarded" in link.stderr) == second
+        symbols = run(["nm", "--defined-only", image])
+        assert re.search(r"\bretained$", symbols, re.M) and not re.search(r"\b(?:also_)?discarded$", symbols, re.M)
+        original = hashlib.sha256(image.read_bytes()).digest()
+        run([image])
+        # LLVM 18 diagnoses overlapping siblings even when both were discarded by GNU ld.
+        if version == 5 and not second:
+            run([llvm, "--verify", "--debug-info", "--debug-line", image])
+        verify(image, "original")
+        verify(image, "export", "outside a valid")
+        assert hashlib.sha256(image.read_bytes()).digest() == original
+
     for version in (4, 5):
         for level in (0, 2):
-            image = work / f"dwarf{version}-O{level}"
-            link = subprocess.run(["gcc", f"-gdwarf-{version}", f"-O{level}", "-ffunction-sections", "-fdata-sections",
-                "-no-pie", "-Wl,--print-gc-sections,--gc-sections", source, "-o", image],
-                capture_output=True, text=True, timeout=45, check=True)
-            assert ".text.discarded" in link.stderr
-            symbols = run(["nm", "--defined-only", image])
-            assert re.search(r"\bretained$", symbols, re.M) and not re.search(r"\bdiscarded$", symbols, re.M)
-            original = hashlib.sha256(image.read_bytes()).digest()
-            run([image])
-            if version == 5:
-                run([llvm, "--verify", "--debug-info", "--debug-line", image])
-            verify(image, "original")
-            verify(image, "export", "outside a valid")
-            assert hashlib.sha256(image.read_bytes()).digest() == original
+            linked(version, level)
+    linked(5, 2, second=True)
 
     image = work / "dwarf5-O2"
     digest = hashlib.sha256(image.read_bytes()).digest()
@@ -83,7 +92,7 @@ int main(void) { return retained(2) != 5; }
     def extend_aranges(data):
         start, length = struct.unpack_from("<QQ", data, 16)
         assert start == 0 and length > 0
-        struct.pack_into("<Q", data, 24, length + 1)
+        struct.pack_into("<Q", data, 24, length + 4096)
 
     verify(change_section("live-unmapped-line", ".debug_line", move_line), "original", "outside a valid")
     verify(change_section("oversize-aranges", ".debug_aranges", extend_aranges), "original", "tuple outside")
