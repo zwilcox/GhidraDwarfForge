@@ -1553,6 +1553,7 @@ buildExtension {
     inputs.file(manifest)
     def installed = manifest.readLines("UTF-8") as Set
     def launchers = ["headless", "report", "attach", "build-id"].collect { "support/ghidra-dwarf-forge-${it}".toString() } as Set
+    launchers.add("support/forge-authorized-attach")
     eachFile { details ->
         def path = details.path.substring("GhidraDwarfForge/".length())
         if (path in launchers) {

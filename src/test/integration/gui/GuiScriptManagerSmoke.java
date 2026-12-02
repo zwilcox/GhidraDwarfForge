@@ -998,7 +998,8 @@ public final class GuiScriptManagerSmoke {
         Path validator = Files.copy(Path.of(System.getenv("FORGE_GUI_CANCEL_VALIDATOR")),
             directory.resolve(WINDOWS ? "pending-validator.exe" : "pending-validator"),
             java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
-        Path marker = Path.of(validator + ".started");
+        Path marker = Path.of(System.getenv().getOrDefault("FORGE_GUI_CANCEL_MARKER", validator + ".started"));
+        GuiTestSupport.require(!Files.exists(marker), "stale cancellation marker");
         var tools = new java.util.LinkedHashMap<>(initial.validatorTools());
         // The scripted cancellation fixture uses explicit external tools so it can hold one child open.
         tools.put("readelf", validator);

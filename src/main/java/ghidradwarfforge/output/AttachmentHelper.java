@@ -109,26 +109,26 @@ public final class AttachmentHelper {
             response.addProperty("requestSha256", command.sha256());
             response.add("selection", JsonParser.parseString(invocation.toJson()));
             admitted.plan().recheck();
+            Path authorizedArchive = authorizedArchive(admitted.plan());
+            // Request and tool selections remain immutable throughout the transaction.
+            var inputSelections = admitted.plan().selections().stream().filter(selection ->
+                selection.role().equals("invocation") || selection.role().startsWith("tool")).toList();
+            var inputPlan = AttachmentPaths.preflight(inputSelections);
+            var tools = new HashMap<String, ValidatorInput.Snapshot>();
+            for (String name : invocation.validatorTools().keySet()) {
+                String role = "tool" + name;
+                tools.put(role, ValidatorInput.observe(inputPlan.paths().get(role), cancelled));
+            }
+            var validator = authorizedArchive == null ? invocation.validator() :
+                AttachmentValidator.authorized(authorizedArchive, tools, cancelled);
             try (var session = open(invocation.operation(), cancelled, command.securityPrivilege())) {
                 admitted.plan().recheck();
                 var host = session.host();
-                // Hold just the immutable helper inputs after preparation starts;
-                // NEW_FILE roles and the target intentionally change in the transaction.
-                var inputSelections = admitted.plan().selections().stream().filter(selection ->
-                    selection.role().equals("invocation") || selection.role().startsWith("tool")).toList();
-                var inputPlan = AttachmentPaths.preflight(inputSelections);
                 var inputs = new HashMap<String, AttachmentFileStore.Snapshot>();
-                var tools = new HashMap<String, ValidatorInput.Snapshot>();
-                for (var entry : inputPlan.paths().entrySet()) {
-                    if (entry.getKey().startsWith("tool")) {
-                        tools.put(entry.getKey(), ValidatorInput.observe(entry.getValue(), cancelled));
-                    }
-                    else inputs.put(entry.getKey(), AttachmentFileStore.observe(entry.getValue(), host, cancelled));
-                }
+                inputs.put("invocation", AttachmentFileStore.observe(inputPlan.paths().get("invocation"), host, cancelled));
                 if (!inputs.get("invocation").digest().sha256().equals(command.sha256())) {
                     throw new IOException("attachment request changed after explicit selection");
                 }
-                var validator = invocation.validator();
                 AttachmentOperation.Validator guarded = (binding, evidence, selectedHost, stop) -> {
                     recheck(inputPlan, inputs, tools, selectedHost, stop);
                     validator.validate(binding, evidence, selectedHost, stop);
@@ -189,6 +189,21 @@ public final class AttachmentHelper {
         byte[] bytes = readPinned(command.request(), command.sha256(), REQUEST_LIMIT, cancelled);
         var invocation = AttachmentInvocation.read(new ByteArrayInputStream(bytes), cancelled);
         return new Admitted(invocation, withCancellation(invocation.preflight(command.request()), command));
+    }
+
+    private static Path authorizedArchive(AttachmentPaths.Plan plan) throws IOException {
+        if (!Boolean.getBoolean("ghidradwarfforge.authorizedAttachment")) return null;
+        Path archive = AttachmentValidator.installedArchive();
+        protectRuntime(plan, archive.getParent());
+        return archive;
+    }
+
+    static void protectRuntime(AttachmentPaths.Plan plan, Path runtime) throws IOException {
+        for (var selection : plan.selections()) {
+            if (!selection.role().startsWith("tool") && selection.path().startsWith(runtime)) {
+                throw new IOException("attachment selection inside the authorized runtime: " + selection.role());
+            }
+        }
     }
 
     private static AttachmentPaths.Plan withCancellation(AttachmentPaths.Plan plan, Command command) throws IOException {
@@ -300,6 +315,7 @@ public final class AttachmentHelper {
             var invocation = AttachmentRecoveryInvocation.read(new ByteArrayInputStream(bytes), cancelled);
             var transaction = invocation.transaction(cancelled);
             var plan = withCancellation(invocation.preflight(transaction, command.request()), command);
+            authorizedArchive(plan);
             response.addProperty("requestSha256", command.sha256());
             response.add("selection", JsonParser.parseString(invocation.toJson()));
             plan.recheck();

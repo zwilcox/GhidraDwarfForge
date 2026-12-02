@@ -31,6 +31,7 @@ public final class AttachmentHelperSmoke {
             for (String role : new String[] {"target", "sidecar", "source", "report", "helper", "readelf", "llvm", "strict"}) {
                 Files.writeString(root.resolve(role), "owned input " + role);
             }
+            authorizedValidators(root);
             var request = new AttachmentOperation.Request(root.resolve("target"), root.resolve("sidecar"), root.resolve("source"),
                 root.resolve("report"), root.resolve("original.backup"), root.resolve("validation.json"),
                 root.resolve("receipt.json"), root.resolve("recovery.json"), root.resolve("restore"), null);
@@ -129,6 +130,56 @@ public final class AttachmentHelperSmoke {
             try (var paths = Files.walk(root)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
+        }
+    }
+
+    private static void authorizedValidators(Path root) throws Exception {
+        var runtime = Files.createDirectory(root.resolve("admin-runtime"));
+        var validators = Files.createDirectory(runtime.resolve("validators"));
+        Path archive = Files.copy(root.resolve("helper"), runtime.resolve("GhidraDwarfForge.jar"));
+        var runtimeTool = new AttachmentPaths.Selection("toolhelper", archive, AttachmentPaths.Kind.INPUT);
+        AttachmentHelper.protectRuntime(AttachmentPaths.preflight(java.util.List.of(runtimeTool)), runtime);
+        var backup = new AttachmentPaths.Selection("originalBackup", validators.resolve("new"), AttachmentPaths.Kind.NEW_FILE);
+        try {
+            AttachmentHelper.protectRuntime(AttachmentPaths.preflight(java.util.List.of(runtimeTool, backup)), runtime);
+            throw new AssertionError("admitted transaction output in authorized runtime");
+        }
+        catch (IOException expected) { equal(true, expected.getMessage().contains("originalBackup")); }
+        var observed = new HashMap<String, ValidatorInput.Snapshot>();
+        observed.put("toolhelper", ValidatorInput.observe(root.resolve("helper"), () -> false));
+        equal(Map.of("helper", archive), AttachmentValidator.authorizedTools(archive, observed, () -> false));
+        String suffix = System.getProperty("os.name").startsWith("Windows") ? ".exe" : "";
+        for (String role : new String[] {"readelf", "llvm", "strict"}) {
+            Files.copy(root.resolve(role), validators.resolve(role + suffix));
+            observed.put("tool" + role, ValidatorInput.observe(root.resolve(role), () -> false));
+        }
+        var bound = AttachmentValidator.authorizedTools(archive, observed, () -> false);
+        for (String role : new String[] {"readelf", "llvm", "strict"}) {
+            equal(validators.resolve(role + suffix), bound.get(role));
+            var swapped = new HashMap<>(observed);
+            swapped.put("tool" + role, observed.get("toolhelper"));
+            try {
+                AttachmentValidator.authorizedTools(archive, swapped, () -> false);
+                throw new AssertionError("selected wrong bytes for authorized " + role);
+            }
+            catch (IOException expected) {
+                equal(true, expected.getMessage().contains("administrator-installed " + role));
+            }
+        }
+        Files.delete(validators.resolve("strict" + suffix));
+        try {
+            AttachmentValidator.authorizedTools(archive, observed, () -> false);
+            throw new AssertionError("accepted missing administrator-installed validator");
+        }
+        catch (IOException expected) { equal(true, expected.getMessage().contains("administrator-installed strict")); }
+        Files.writeString(archive, "another version");
+        try {
+            AttachmentValidator.authorizedTools(archive, observed, () -> false);
+            throw new AssertionError("accepted supervisor of a different version");
+        }
+        catch (IOException expected) { equal(true, expected.getMessage().contains("administrator-installed helper")); }
+        try (var files = Files.walk(runtime)) {
+            for (Path path : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
         }
     }
 

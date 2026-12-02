@@ -133,9 +133,8 @@ if [[ ${GHIDRA_GUI_NATIVE_ATTACHMENT:-0} == 1 ]]; then
     FORGE_GUI_LLVM=$(realpath "$(command -v llvm-dwarfdump)")
     FORGE_GUI_STRICT=$(realpath "${DWARFDUMP:?independent checker selection required}")
     test -x "$FORGE_GUI_STRICT"
-    export FORGE_GUI_CANCEL_VALIDATOR="$work/cancel-validator"
-    cc -std=c11 -O2 -Wall -Wextra -Werror \
-        "$repository/src/test/native/attachment-cancel-validator.c" -o "$FORGE_GUI_CANCEL_VALIDATOR"
+    : "${FORGE_GUI_CANCEL_VALIDATOR:?select the cancellation fixture provisioned with the authorization broker}"
+    : "${FORGE_GUI_CANCEL_MARKER:?select its administrator-owned execution marker}"
     gui_timeout=900
 fi
 coverage_options=()

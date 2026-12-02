@@ -59,6 +59,13 @@ public final class ValidatorSupervisorSmoke {
         var runner = new ValidatorSupervisor(Path.of(args[0]));
         Path python = Path.of(args[1]);
         ValidatorLaunchBoundarySmoke.run(runner, python, script, root);
+        Path authorizedDirectory = Files.createDirectory(root.resolve("authorized-runtime-cwd"));
+        var protectedOwner = new ValidatorSupervisor(Path.of(args[0]), authorizedDirectory);
+        var protectedRun = protectedOwner.run(python, List.of(script.toString(), "cwd", root.resolve("unused").toString()),
+            root, Duration.ofSeconds(5), 65536, () -> false);
+        require(Files.isSameFile(authorizedDirectory, Path.of(JsonParser.parseString(Files.readString(protectedRun.stdout())).getAsString())),
+            "authorized validator did not run from its installation");
+        require(protectedRun.directory().getParent().equals(root), "authorized evidence moved into the installation");
         var values = List.of("", "é", "λ 雪 🐉", "a b", "quote\"slash\\");
         var arguments = new ArrayList<>(List.of(script.toString(), "ok", root.resolve("unused").toString()));
         arguments.addAll(values);

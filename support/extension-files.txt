@@ -19,6 +19,7 @@ ghidra_scripts/RecoverGhidraDwarfForgeAttachment.java
 lib/GhidraDwarfForge-src.zip
 lib/GhidraDwarfForge.jar
 lib/SHA256SUMS
+support/forge-authorized-attach
 support/forge-java-runtime.ps1
 support/forge-java-runtime.sh
 support/ghidra-dwarf-forge-attach

@@ -26,6 +26,7 @@ if (( $# == 1 )); then
     python3 -B "$repository_dir/src/test/validation/check-release-contents.py" "$1"
     installed="$work/development/GhidraDwarfForge/support"
     test "$(java -cp "$installed/../lib/GhidraDwarfForge.jar" ghidradwarfforge.validation.StrictDwarfChecker --version)" = 'forge-dwarf-check 1.0.0'
+    test "$(stat -c %a "$installed/forge-authorized-attach")" = 755
     for command in attach build-id headless report; do
         test "$(stat -c %a "$installed/ghidra-dwarf-forge-$command")" = 755
     done
@@ -45,7 +46,7 @@ while IFS= read -r member; do
 done < "$repository_dir/support/extension-files.txt"
 printf 'name=GhidraDwarfForge\nversion=12.2\n' > "$module/extension.properties"
 (cd "$module/lib" && sha256sum GhidraDwarfForge-src.zip GhidraDwarfForge.jar > SHA256SUMS)
-chmod 644 "$module"/support/ghidra-dwarf-forge-*
+chmod 644 "$module"/support/ghidra-dwarf-forge-* "$module/support/forge-authorized-attach"
 (
     cd "$work/base"
     find GhidraDwarfForge -print | LC_ALL=C sort | zip -X -q "$work/base.zip" -@
@@ -130,6 +131,8 @@ grep -Fq 'Usage: ghidra-dwarf-forge-report' "$work/release-report-help"
 for report_launcher in ghidra-dwarf-forge-report ghidra-dwarf-forge-report.ps1; do
     cmp "$repository_dir/support/$report_launcher" "$module/support/$report_launcher"
 done
+test -x "$module/support/forge-authorized-attach"
+cmp "$repository_dir/support/forge-authorized-attach" "$module/support/forge-authorized-attach"
 test -x "$module/support/ghidra-dwarf-forge-attach"
 cmp "$repository_dir/support/ghidra-dwarf-forge-attach" "$module/support/ghidra-dwarf-forge-attach"
 test -x "$module/support/ghidra-dwarf-forge-build-id"

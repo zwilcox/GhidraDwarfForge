@@ -59,6 +59,7 @@ if [[ $(sed -n 's/^version=//p' "$module/extension.properties" | tr -d '\r') != 
     echo "base extension must target Ghidra $ghidra_version" >&2
     exit 1
 fi
+chmod 755 "$module/support/forge-authorized-attach"
 for command in attach build-id headless report; do
     chmod 755 "$module/support/ghidra-dwarf-forge-$command"
 done

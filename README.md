@@ -195,6 +195,17 @@ validators and a sidecar beside the target or in its `.debug` directory. It
 retains verified backups and previous generations for recovery. Ordinary export
 continues to leave the executable unchanged.
 
+For Linux OS authorization, an administrator provisions `/usr/libexec/ghidra-dwarf-forge/`
+from verified distributions. Install `support/forge-authorized-attach` as executable
+`attach`, a self-contained Java 25 runtime under `jdk/`, the matching Forge
+`GhidraDwarfForge.jar`, and the Ghidra JNA and Gson libraries as `jna.jar` and
+`gson.jar`. The tree must be root-owned, with regular files and directories and
+write access restricted to root. Prepared requests use the packaged Java checker.
+For requests selecting external validators, the administrator also installs the
+matching executables as `validators/readelf`, `validators/llvm` and `validators/strict`
+with trusted dependencies. Grant authorization per target change. Ordinary
+export, preview and current-permission attachment use the user's installation.
+
 The extension packages Bash and PowerShell headless wrappers under `support/`.
 For a fresh temporary import on Linux:
 

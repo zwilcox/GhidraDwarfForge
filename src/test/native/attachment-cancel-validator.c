@@ -22,6 +22,7 @@ int wmain(int argc, wchar_t **argv) {
     for (;;) Sleep(100);
 }
 #else
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 int main(int argc, char **argv) {
@@ -33,6 +34,7 @@ int main(int argc, char **argv) {
     FILE *marker = fopen(path, "w");
     free(path);
     if (!marker) return 70;
+    if (fchmod(fileno(marker), 0644) != 0) return 70;
     if (fprintf(marker, "%ld\n", (long)getpid()) < 0 || fclose(marker) != 0) return 70;
     const struct timespec interval = { .tv_sec = 0, .tv_nsec = 100000000 };
     for (;;) nanosleep(&interval, NULL);

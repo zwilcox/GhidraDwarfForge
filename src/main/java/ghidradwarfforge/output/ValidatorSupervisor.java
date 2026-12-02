@@ -37,6 +37,7 @@ public final class ValidatorSupervisor {
     private static final long MAX_STREAM_BYTES = 256L * 1024 * 1024;
     private final Path helper;
     private final boolean javaHelper;
+    private final Path processDirectory;
 
     public record Status(String reason, long exitCode, long exitSignal, boolean cleanupComplete,
             long stdoutObserved, long stdoutRetained, long stderrObserved, long stderrRetained) { }
@@ -70,6 +71,11 @@ public final class ValidatorSupervisor {
 
     /** The caller selects a verified packaged helper or an explicit development path. */
     public ValidatorSupervisor(Path helper) throws IOException {
+        this(helper, null);
+    }
+
+    ValidatorSupervisor(Path helper, Path processDirectory) throws IOException {
+        this.processDirectory = processDirectory;
         String host = System.getProperty("os.name");
         if (!host.equals("Linux") && !host.startsWith("Windows")) {
             throw new IOException("validator supervision requires a supported Linux or Windows host");
@@ -124,7 +130,8 @@ public final class ValidatorSupervisor {
         Process process;
         try {
             check(cancelled);
-            var builder = new ProcessBuilder(command).directory(workingDirectory(directory).toFile())
+            Path cwd = processDirectory == null ? workingDirectory(directory) : processDirectory;
+            var builder = new ProcessBuilder(command).directory(cwd.toFile())
                 .redirectOutput(helperOut.toFile()).redirectError(helperErr.toFile());
             // Keep diagnostic grammar stable independently of the user's UI
             // locale. This does not change the JVM's native argument encoding.

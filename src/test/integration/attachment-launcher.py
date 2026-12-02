@@ -36,21 +36,28 @@ print(json.dumps({'outcome': 'PREVIEW' if preview else 'TEST_ONLY_EXECUTION'}))
 sys.exit(int(os.environ.get('FORGE_TEST_PREVIEW_STATUS' if preview else 'FORGE_TEST_EXEC_STATUS', '0')))
 ''')
         java.chmod(0o755)
+        # The test shell intercepts exec before the kernel sees an authorizer.
+        # A PATH lookup still resolves to the separate, deliberately failing decoys.
+        capture = root / 'capture-route'
+        capture.write_text('''#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ['FORGE_TEST_CALLS'], 'a', encoding='utf-8') as out:
+    out.write(json.dumps({'kind':sys.argv[1], 'argv':sys.argv[2:]}) + '\\n')
+''')
+        capture.chmod(0o755)
         for name in ['sudo', 'pkexec']:
             file = root / name
-            file.write_text('''#!/usr/bin/env python3
-import json, os, subprocess, sys
-with open(os.environ['FORGE_TEST_CALLS'], 'a', encoding='utf-8') as out:
-    out.write(json.dumps({'kind':os.path.basename(sys.argv[0]),'argv':sys.argv[1:]}) + '\\n')
-args = sys.argv[1:]
-if args[0] == '--': args = args[1:]
-sys.exit(subprocess.run(args).returncode)
-''')
+            file.write_text('#!/bin/sh\nexit 73\n')
             file.chmod(0o755)
         request = root / 'literal $(touch PWNED) ; [x] " λ.json'
         base = [str(LAUNCHER), '--ghidra-dir=' + str(ghidra), '--extension-dir=' + str(module),
                 '--java=' + str(java), '--request=' + str(request), '--request-sha256=' + 'a' * 64]
         env = {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'], 'FORGE_TEST_CALLS': str(log)}
+        env['FORGE_TEST_CAPTURE'] = str(capture)
+        env['BASH_FUNC_exec%%'] = ('() { case "$1" in /usr/bin/sudo|/usr/bin/pkexec) '
+                                   '"$FORGE_TEST_CAPTURE" "$@"; exit $? ;; esac; builtin exec "$@"; }')
+        broker = Path('/usr/libexec/ghidra-dwarf-forge/attach')
+        provisioned = broker.is_file() and os.access(broker, os.X_OK)
         cases = 0
 
         def run(extra, status, kinds, overrides=None):
@@ -75,20 +82,26 @@ sys.exit(subprocess.run(args).returncode)
         run(['--authorize=sudo'], 64, ['java'])
         run(['--preview', '--authorize=sudo'], 0, ['java'])
         run(['--confirm-target-change'], 17, ['java', 'java'], {'FORGE_TEST_EXEC_STATUS': '17'})
-        calls = run(['--confirm-target-change', '--authorize=sudo'], 0, ['java', 'sudo', 'java'])
-        require(calls[1]['argv'][0] == '--' and calls[1]['argv'][1] == str(java), 'sudo command boundary differs')
-        calls = run(['--recover', '--confirm-target-change', '--authorize=pkexec'], 0, ['java', 'pkexec', 'java'])
-        require(calls[1]['argv'][0] == str(java) and '--recover' in calls[-1]['argv'], 'pkexec recovery command differs')
+        def authorized(name, extra, selection):
+            program = '/usr/bin/' + name
+            calls = run(['--confirm-target-change', '--authorize=' + name] + extra,
+                        0 if provisioned else 64, ['java', program] if provisioned else ['java'])
+            if provisioned:
+                expected = (['--'] if name == 'sudo' else []) + [str(broker), '--request', str(request),
+                            '--request-sha256', 'a' * 64] + selection + ['--confirm-target-change']
+                require(calls[1]['argv'] == expected, 'authorization boundary differs: ' + repr(calls[1]))
+            return calls
+
+        authorized('sudo', [], [])
+        authorized('pkexec', ['--recover'], ['--recover'])
         run(['--confirm-target-change', '--authorize=sudo'], 23, ['java'], {'FORGE_TEST_PREVIEW_STATUS': '23'})
         run(['--confirm-target-change', '--confirm-target-change'], 64, [])
         run(['--authorize=automatic'], 64, [])
         run(['--unknown'], 64, [])
         control = str(root / 'cancel λ $(literal)')
-        calls = run(['--confirm-target-change', '--authorize=pkexec', '--cancel-file=' + control],
-                    0, ['java', 'pkexec', 'java'])
-        for call in calls:
-            index = call['argv'].index('--cancel-file')
-            require(call['argv'][index + 1] == control, 'cancellation selection was split or lost')
+        calls = authorized('pkexec', ['--cancel-file=' + control], ['--cancel-file', control])
+        index = calls[0]['argv'].index('--cancel-file')
+        require(calls[0]['argv'][index + 1] == control, 'preview cancellation selection was split or lost')
         run(['--cancel-file=relative'], 64, [])
         print(f'attachment-launcher=PASS cases={cases} actual-elevation=false native-execution=false')
 

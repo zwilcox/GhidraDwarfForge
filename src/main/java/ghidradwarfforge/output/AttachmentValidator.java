@@ -28,19 +28,21 @@ public final class AttachmentValidator implements AttachmentOperation.Validator 
     private static final int OUTPUT_LIMIT = 32 * 1024 * 1024;
     private static final Duration DEADLINE = Duration.ofMinutes(2);
     private final Map<String, Path> tools;
+    private final Path processDirectory;
 
     private final List<String> checkerPrefix;
 
     /** Bind the helper and every validator executable before opening the evidence workspace. */
     public AttachmentValidator(Path helper, Path readelf, Path llvm, Path strict) throws IOException {
+        this(helper, readelf, llvm, strict, null);
+    }
+
+    private AttachmentValidator(Path helper, Path readelf, Path llvm, Path strict, Path processDirectory) throws IOException {
+        this.processDirectory = processDirectory;
         var selected = new LinkedHashMap<String, Path>();
         selected.put("validatorHelper", helper);
         if (strict == null && readelf == null && llvm == null) {
-            Path archive;
-            try {
-                archive = Path.of(AttachmentValidator.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
-            }
-            catch (java.net.URISyntaxException ex) { throw new IOException("invalid installed checker location", ex); }
+            Path archive = installedArchive();
             require(Files.isRegularFile(archive) && Files.isSameFile(archive, helper),
                 "bundled validation requires the running extension JAR as its supervisor");
             require(!archive.toString().contains(java.io.File.pathSeparator), "checker JAR path contains the classpath separator");
@@ -59,6 +61,41 @@ public final class AttachmentValidator implements AttachmentOperation.Validator 
         var resolved = new LinkedHashMap<String, Path>();
         for (var entry : selected.entrySet()) resolved.put(entry.getKey(), Objects.requireNonNull(entry.getValue()).toRealPath());
         tools = Map.copyOf(resolved);
+    }
+
+    static Path installedArchive() throws IOException {
+        try {
+            return Path.of(AttachmentValidator.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+        }
+        catch (java.net.URISyntaxException ex) { throw new IOException("invalid installed checker location", ex); }
+    }
+
+    /** The authorization broker starts this class from its administrator-owned installation. */
+    static AttachmentValidator authorized(Path archive, Map<String, ValidatorInput.Snapshot> selections,
+            BooleanSupplier cancelled) throws IOException {
+        var trusted = authorizedTools(archive, selections, cancelled);
+        return new AttachmentValidator(archive, trusted.get("readelf"), trusted.get("llvm"), trusted.get("strict"),
+            archive.getParent());
+    }
+
+    static Map<String, Path> authorizedTools(Path archive, Map<String, ValidatorInput.Snapshot> selections,
+            BooleanSupplier cancelled) throws IOException {
+        var trusted = new LinkedHashMap<String, Path>();
+        String suffix = System.getProperty("os.name").startsWith("Windows") ? ".exe" : "";
+        for (String role : List.of("helper", "readelf", "llvm", "strict")) {
+            var selected = selections.get("tool" + role);
+            if (selected == null) continue;
+            Path installed = role.equals("helper") ? archive : archive.getParent().resolve("validators").resolve(role + suffix);
+            if (!Files.isRegularFile(installed, LinkOption.NOFOLLOW_LINKS) ||
+                    !ValidatorInput.observe(installed, cancelled).digest().equals(selected.digest())) {
+                throw new IOException("authorized attachment requires the administrator-installed " + role +
+                    " to match the selected version: " + installed);
+            }
+            trusted.put(role, installed);
+        }
+        require(AttachmentInvocation.validToolRoles(trusted.keySet()) && trusted.size() == selections.size(),
+            "incomplete authorized attachment validator selection");
+        return Map.copyOf(trusted);
     }
 
     @Override
@@ -90,7 +127,7 @@ public final class AttachmentValidator implements AttachmentOperation.Validator 
         Path workspace = Files.createTempDirectory(evidence.getParent(), ".forge-attachment-validation-");
         try {
             String workspaceIdentity = host.directoryIdentity(workspace);
-            var supervisor = new ValidatorSupervisor(tools.get("validatorHelper"));
+            var supervisor = new ValidatorSupervisor(tools.get("validatorHelper"), processDirectory);
             var runs = new LinkedHashMap<String, ValidatorSupervisor.Evidence>();
             var versions = Map.of("gnuReadelf", "(?m)^GNU readelf ", "llvmDwarfdump", "(?m)^.*LLVM version [0-9]+\\.",
                 "strictDwarfdump", "\\Aforge-dwarf-check 1\\.0\\.0\\R?\\z");
