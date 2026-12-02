@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,8 @@ final class DwarfUnits {
             return index == 0 && clearedEnd.signum() > 0 && end.compareTo(clearedEnd) <= 0 && DwarfAddressSpace.contains(spans.getOrDefault(0, List.of()), begin, end);
         }
     }
+
+    private record Sibling(int tag, BigInteger end) {}
 
     private final DwarfIndexedTables tables;
     private final DwarfAbbreviations abbreviations;
@@ -68,7 +71,10 @@ final class DwarfUnits {
         int root = unit.entries().position();
         class UnitVisitor implements DwarfDieReader.Visitor {
             final ArrayDeque<Scope> scopes = new ArrayDeque<>();
-            final Map<Integer, Map<Integer, TreeMap<BigInteger, BigInteger>>> siblingRanges = new HashMap<>();
+            final Map<Integer, Map<Integer, TreeMap<BigInteger, Sibling>>> siblingRanges = new HashMap<>();
+            // Linker folding can leave a CU tuple for each original function. Require
+            // one distinct subprogram DIE per occurrence of such a repeated linked range.
+            final Map<DwarfAddressSpace.Span, Integer> foldedCuRanges = new HashMap<>();
             DwarfLineProgram.Table fileTable;
             BigInteger discardedFunctionEnd = BigInteger.ZERO, requiredDiscardedEnd = BigInteger.ZERO;
             long stringBase;
@@ -120,7 +126,9 @@ final class DwarfUnits {
                 }
                 if (spans != null && !spans.isEmpty()) {
                     var merged = new HashMap<Integer, List<DwarfAddressSpace.Span>>();
-                    spans.forEach((index, intervals) -> merged.put(index, DwarfAddressSpace.merge(intervals)));
+                    for (var entry : spans.entrySet()) {
+                        merged.put(entry.getKey(), scopeIntervals(tag, entry.getKey(), entry.getValue(), foldedCuRanges));
+                    }
                     BigInteger cleared = scopes.isEmpty() ? BigInteger.ZERO : scopes.peek().clearedEnd();
                     if (tag == DW_TAG_SUBPROGRAM) {
                         var unqualified = merged.getOrDefault(0, List.of());
@@ -135,7 +143,7 @@ final class DwarfUnits {
                         for (var span : entry.getValue()) {
                             if (scope.containsCleared(index, span.begin(), span.end()) &&
                                     !addresses.containsCode(index, span.begin(), span.end(), false)) continue;
-                            checkSibling(inSection, span);
+                            checkSibling(inSection, tag, span);
                         }
                     }
                     scopes.push(scope);
@@ -201,15 +209,42 @@ final class DwarfUnits {
         if (visitor.discardedFunctionEnd.signum() > 0 && section == DwarfReferences.Section.INFO) {
             discardedFunctions.put((long)unit.offset(), visitor.discardedFunctionEnd);
         }
+        if (!visitor.foldedCuRanges.isEmpty()) {
+            throw new IOException("repeated CU range lacks matching subprograms");
+        }
         units++;
     }
 
-    private static void checkSibling(TreeMap<BigInteger, BigInteger> siblings, DwarfAddressSpace.Span span) throws IOException {
+    private List<DwarfAddressSpace.Span> scopeIntervals(int tag, int section,
+            ArrayList<DwarfAddressSpace.Span> ranges, Map<DwarfAddressSpace.Span, Integer> foldedCuRanges) throws IOException {
+        ranges.sort(Comparator.comparing(DwarfAddressSpace.Span::begin).thenComparing(DwarfAddressSpace.Span::end));
+        DwarfAddressSpace.Span previous = null;
+        for (var span : ranges) {
+            // GNU ld can clear several CU tuples to zero. Their lengths are checked
+            // against discarded function evidence at the end of this unit.
+            boolean clearedCu = allowClearedZero && tag == DW_TAG_COMPILE_UNIT && section == 0 && span.begin().signum() == 0;
+            if (!clearedCu && previous != null && span.begin().compareTo(previous.end()) < 0) {
+                if (tag != DW_TAG_COMPILE_UNIT || section != 0 || !span.equals(previous)) {
+                    throw new IOException("overlapping ranges within a DIE at 0x" + span.begin().toString(16));
+                }
+                foldedCuRanges.compute(span, (key, count) -> count == null ? 2 : count + 1);
+            }
+            if (tag == DW_TAG_SUBPROGRAM && section == 0) {
+                foldedCuRanges.computeIfPresent(span, (key, count) -> count == 1 ? null : count - 1);
+            }
+            previous = span;
+        }
+        return DwarfAddressSpace.mergeSorted(ranges);
+    }
+
+    private static void checkSibling(TreeMap<BigInteger, Sibling> siblings, int tag, DwarfAddressSpace.Span span) throws IOException {
         var prior = siblings.lowerEntry(span.end());
-        if (prior != null && prior.getValue().compareTo(span.begin()) > 0) {
+        if (prior != null && prior.getValue().end().compareTo(span.begin()) > 0) {
+            if (tag == DW_TAG_SUBPROGRAM && prior.getValue().tag() == DW_TAG_SUBPROGRAM &&
+                    prior.getKey().equals(span.begin()) && prior.getValue().end().equals(span.end())) return;
             throw new IOException("overlapping sibling DIE ranges at 0x" + span.begin().max(prior.getKey()).toString(16));
         }
-        siblings.put(span.begin(), span.end());
+        siblings.put(span.begin(), new Sibling(tag, span.end()));
     }
 
     private void checkRange(int tag, int index, BigInteger begin, BigInteger end) throws IOException {

@@ -81,6 +81,10 @@ final class DwarfAddressSpace {
 
     static List<Span> merge(ArrayList<Span> ranges) {
         ranges.sort(Comparator.comparing(Span::begin));
+        return mergeSorted(ranges);
+    }
+
+    static List<Span> mergeSorted(List<Span> ranges) {
         var result = new ArrayList<Span>();
         for (Span span : ranges) {
             if (result.isEmpty() || result.getLast().end().compareTo(span.begin()) < 0) result.add(span);
