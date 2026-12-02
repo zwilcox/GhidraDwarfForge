@@ -2,6 +2,8 @@ package ghidradwarfforge.supervisor;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.module.FindException;
+import java.lang.module.ModuleFinder;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -48,12 +50,21 @@ public final class SupervisorArchiveLauncher {
         }
         List<String> original = builder.command();
         var launch = new ArrayList<>(original.subList(0, 2)); // java, native access
-        // HotSpot opens its boot search entry relative to the OS cwd. The application
-        // classpath canonicalizes even a relative entry through the lossy native launcher.
-        if (relativeBootstrap) launch.add("-Xbootclasspath/a:" + classPath);
-        launch.add("-cp");
-        launch.add(classPath);
-        launch.add(SupervisorArchiveLauncher.class.getName());
+        if (relativeBootstrap && Files.isRegularFile(source) && System.getProperty("os.name").startsWith("Windows")) {
+            // Module discovery opens a relative JAR through Java's Unicode filesystem API.
+            // Windows HotSpot loses the Unicode cwd even for a relative boot classpath JAR.
+            try {
+                var module = ModuleFinder.of(source).findAll().stream().findFirst()
+                    .orElseThrow(() -> new IOException("no supervisor bootstrap module in " + source));
+                launch.addAll(List.of("--module-path", classPath, "--module",
+                    module.descriptor().name() + "/" + SupervisorArchiveLauncher.class.getName()));
+            }
+            catch (FindException invalid) { throw new IOException("invalid supervisor bootstrap module: " + source, invalid); }
+        }
+        else {
+            if (relativeBootstrap) launch.add("-Xbootclasspath/a:" + classPath);
+            launch.addAll(List.of("-cp", classPath, SupervisorArchiveLauncher.class.getName()));
+        }
         launch.add(helper.toUri().toASCIIString());
         launch.add(jna.toUri().toASCIIString());
         launch.add(toolDirectory.toUri().toASCIIString());
