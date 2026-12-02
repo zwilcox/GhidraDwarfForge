@@ -7,6 +7,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
+import shutil
 import signal
 import subprocess
 import sys
@@ -136,15 +138,16 @@ def main():
     cases = []
     arguments = ['', 'a b', 'é', 'line\nsecond', '\\', 'trailing\\', 'a"b', '\\"', '\\\\"', '$(ignored)', '`literal`']
 
-    def run(mode, expected, timeout=5000, extra=None, collision=None, label=None, parent=None):
+    def run(mode, expected, timeout=5000, extra=None, collision=None, label=None, parent=None, tool=None):
         directory = (parent or root) / (label or mode)
         directory.mkdir()
         status = directory / 'status.json'
         out, err = directory / 'stdout.bin', directory / 'stderr.bin'
         if collision:
             collision(directory)
-        command = [*launch, str(timeout), '65536', str(status), str(out), str(err), '--',
-                   sys.executable, str(child), mode, str(directory), *(extra or [])]
+        if tool is None:
+            tool = [sys.executable, str(child), mode, str(directory), *(extra or [])]
+        command = [*launch, str(timeout), '65536', str(status), str(out), str(err), '--', *tool]
         started = time.monotonic()
         session = coverage.session(command, f'{len(cases)}-{mode}') if coverage else nullcontext(command)
         with session as measured, (directory / 'helper.stdout').open('wb') as helper_out, (directory / 'helper.stderr').open('wb') as helper_err:
@@ -189,6 +192,28 @@ def main():
     run('arguments', 'completed', extra=arguments)
     require(json.loads((root / 'arguments/stdout.bin').read_bytes()) == arguments, 'argument codec changed bytes')
     require((root / 'arguments/stderr.bin').read_bytes() == b'expected-stderr\x00bytes', 'stderr bytes changed')
+    if args.java:
+        frames = runpy.run_path(str(Path(__file__).with_name('dwarfdump-eh-terminators.py')))
+        copied_jar = root / 'extension λ é.jar'
+        shutil.copyfile(helper, copied_jar)
+        artifact = root / 'input λ é.dbg'
+        checker = [str(args.java.resolve()), '--sun-misc-unsafe-memory-access=allow', '-cp', str(copied_jar),
+                   'ghidradwarfforge.validation.StrictDwarfChecker', '--verify-original', str(artifact)]
+        for segment_size, label, reason in [(0, 'java-checker', 'completed'), (1, 'segmented-cie', 'tool_error')]:
+            # advance_loc 4 reaches the end of this four-byte function when code alignment is one.
+            payload = frames['entries'](True, '<', bytes([0x44]) + bytes(7), version=4, segment_size=segment_size)
+            data = frames['framed'](True, '<', '.eh_frame', payload)
+            artifact.write_bytes(data)
+            run(label, reason, tool=checker)
+            if segment_size == 0:
+                require(b' frames=2 frame_alignment=0' in (root / label / 'stdout.bin').read_bytes(),
+                        'checker missed the version-4 CIE or its FDE')
+                require(not (root / label / 'stderr.bin').read_bytes(), 'unexpected checker diagnostic')
+            else:
+                require(b'segmented CFI unsupported' in (root / label / 'stderr.bin').read_bytes(),
+                        'checker failed for a different reason')
+            require(artifact.read_bytes() == data, 'checker changed input')
+        require(hashlib.sha256(copied_jar.read_bytes()).hexdigest() == helper_hash, 'checker JAR changed')
     if os.name == 'nt':
         # A retained handle to the exited root formerly kept job accounting
         # nonzero and misclassified this ordinary exit as a descendant leak.

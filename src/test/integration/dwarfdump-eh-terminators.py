@@ -46,10 +46,14 @@ def with_sections(wide, order, sections):
     return data
 
 
-def entries(wide, order, instructions=b''):
+def entries(wide, order, instructions=b'', *, version=1, segment_size=0):
     pack = lambda fmt, *values: struct.pack(order + fmt, *values)
     # GNU CIE followed by an FDE covering the fixture's four text bytes.
-    cie = pack('I', 0) + bytes([1, 0, 1, 0x7c, 31, 0x0d, 29, 0])
+    if version == 4:
+        cie = pack('I', 0) + bytes([4, 0, 8 if wide else 4, segment_size, 1, 0x7c, 31, 0])
+    else:
+        assert version == 1 and segment_size == 0
+        cie = pack('I', 0) + bytes([1, 0, 1, 0x7c, 31, 0x0d, 29, 0])
     cie = pack('I', len(cie)) + cie
     fde = pack('I' + ('QQ' if wide else 'II'), len(cie) + 4, 0x1000, 4) + instructions
     return cie + pack('I', len(fde)) + fde

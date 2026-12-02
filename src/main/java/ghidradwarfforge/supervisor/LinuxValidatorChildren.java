@@ -50,9 +50,7 @@ final class LinuxValidatorChildren {
                 !System.getProperty("os.arch").equals("amd64") || Native.LONG_SIZE != 8) {
             throw new IOException("validator supervision requires x86-64 Linux");
         }
-        // Decode the Java launch arguments in UTF-8, then preserve the external
-        // validator's C diagnostic grammar independently of the caller's locale.
-        for (String name : List.of("LC_ALL", "LANG", "LANGUAGE")) {
+        for (String name : List.of("LANG", "LANGUAGE")) {
             if (LibC.C.setenv(name, "C", 1) != 0) throw lastError("setenv");
         }
         // Set the default SIGCHLD disposition so exited children retain their PID until waitpid.
@@ -68,6 +66,11 @@ final class LinuxValidatorChildren {
     }
 
     static LinuxValidatorChildren spawn(List<String> command, int stdout, int stderr) throws IOException {
+        // The packaged checker JVM decodes argv using the native locale, including
+        // its own classpath. External validators retain their C diagnostic grammar.
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
+        String locale = Files.isSameFile(java, Path.of(command.getFirst())) ? "C.UTF-8" : "C";
+        if (LibC.C.setenv("LC_ALL", locale, 1) != 0) throw lastError("setenv");
         // glibc x86-64 spawn.h: two ints, one pointer, then sixteen reserved ints.
         try (var actions = new Memory(2L * 4 + Native.POINTER_SIZE + 16L * 4);
                 var argv = new StringArray(command.toArray(String[]::new), StandardCharsets.UTF_8.name())) {
