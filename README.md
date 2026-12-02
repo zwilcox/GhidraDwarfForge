@@ -281,8 +281,9 @@ interaction and Windows acceptance remain under validation. See
 
 Development builds can additionally generate an explicitly invoked GDB loader
 with `--gdb-loader` (PowerShell `-GdbLoader`). It produces `<sidecar>.gdb.py`
-alongside the sidecar/source pair. See [GDB companion usage and current
-validation limits](docs/GDB-LOADER.md).
+alongside the sidecar/source pair. Select the option again to regenerate the
+loader when replacing the sidecar. An export that finds an existing loader
+without this option prints its path in the completion summary and preserves any analyst edits.
 
 Formatter development adds `--formatters=<selection.json>` (PowerShell
 `-Formatters`) for explicitly selected flag enums and aggregate summaries in GDB

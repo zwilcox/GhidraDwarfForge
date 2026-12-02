@@ -30,6 +30,7 @@ import ghidra.util.exception.CancelledException;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -519,6 +520,10 @@ public class GhidraDwarfForge extends GhidraScript {
                 println("  GDB companion: " + companionOutput);
                 println("  GDB companion SHA-256: " + writer.prepared.companionHash());
                 println("  Load explicitly in GDB with: source " + companionOutput);
+            }
+            else if (Files.exists(companionOutput, LinkOption.NOFOLLOW_LINKS)) {
+                String action = rawTarget == null ? " Select --gdb-loader to regenerate it for this sidecar." : "";
+                println("  This export preserved the existing GDB companion at " + companionOutput + "." + action);
             }
             if (synthesizeUnwind) println("  unwind evidence: " + unwindOutput + " (recovered rules, independent validation NOT_RUN)");
             var counts = prepared.report().counts();
