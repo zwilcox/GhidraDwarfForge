@@ -22,6 +22,7 @@ public final class CompanionPublicationFailureSmoke {
         try {
             WindowsPublicationExchangeSmoke.exercise(root);
             exchangeAdmission(root);
+            filesystemWithoutHardLinks(root);
             preflight(root);
             invalidStages(root);
             changedStagesBeforeInventory(root);
@@ -36,6 +37,32 @@ public final class CompanionPublicationFailureSmoke {
         finally {
             try (var paths = Files.walk(root)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+            }
+        }
+    }
+
+    private static void filesystemWithoutHardLinks(Path root) throws Exception {
+        try (var zip = java.nio.file.FileSystems.newFileSystem(root.resolve("outputs.zip"), java.util.Map.of("create", "true"))) {
+            Path directory = Files.createDirectory(zip.getPath("/outputs"));
+            Path input = Files.writeString(directory.resolve("image"), "original");
+            var targets = outputs(directory);
+            for (boolean existing : List.of(false, true)) {
+                if (existing) seed(targets);
+                try {
+                    CompanionArtifactPublisher.stageAndPublish(input, targets, CompanionPublicationFailureSmoke::write, () -> { });
+                    throw new AssertionError("published without hard links");
+                }
+                catch (IOException failure) {
+                    require(failure.getMessage().contains("hard links") && failure.getMessage().contains(directory.toString()),
+                        "missing filesystem diagnostic: " + failure);
+                }
+                for (int index = 0; index < targets.size(); index++) {
+                    if (existing) require(Files.readString(targets.get(index)).equals("old-" + index), "changed previous output");
+                    else require(Files.notExists(targets.get(index)), "installed a partial output");
+                }
+                require(Files.readString(input).equals("original"), "changed original");
+                noStages(directory);
+                cases++;
             }
         }
     }

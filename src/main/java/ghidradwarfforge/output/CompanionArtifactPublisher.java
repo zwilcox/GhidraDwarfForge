@@ -218,7 +218,7 @@ public final class CompanionArtifactPublisher {
                 if (previous.get(index) != null) {
                     if (exchange == null) exchange = PublicationExchange.open();
                     Path backup = backupCandidates[index];
-                    Files.createLink(backup, stages[index]);
+                    FileSystemPaths.linkForPublication(backup, stages[index]);
                     backups[index] = backup;
                     pollCancellation.check();
                     // The backup name receives the actual occupant, even if an editor has
@@ -234,7 +234,7 @@ public final class CompanionArtifactPublisher {
                 }
                 else {
                     // The same no-replace rule applies to ordinary first exports.
-                    Files.createLink(target, stages[index]);
+                    FileSystemPaths.linkForPublication(target, stages[index]);
                     replaced[index] = true;
                 }
                 hook.afterInstall(index);
@@ -272,7 +272,7 @@ public final class CompanionArtifactPublisher {
                         if (!Objects.equals(observe(retired), installed[index])) {
                             // An independent replacement won the race to the public name.
                             // Exclusive restoration also preserves any newer arrival there.
-                            Files.createLink(target, retired);
+                            FileSystemPaths.linkForPublication(target, retired);
                             throw new IOException("preserved an independent save during rollback: " + target);
                         }
                     }

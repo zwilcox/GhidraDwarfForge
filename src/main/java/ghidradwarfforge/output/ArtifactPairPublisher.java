@@ -135,7 +135,7 @@ public final class ArtifactPairPublisher {
         void transferTo(Path destination) throws IOException {
             if (exclusive) {
                 Files.delete(destination);
-                Files.createLink(destination, path);
+                FileSystemPaths.linkForPublication(destination, path);
             }
             else {
                 moveAtomically(path, destination);

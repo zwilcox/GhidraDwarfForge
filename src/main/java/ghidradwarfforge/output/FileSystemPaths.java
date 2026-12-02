@@ -1,12 +1,27 @@
 package ghidradwarfforge.output;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 
 /** Resolves existing directory traversal while preserving the chosen file leaf. */
 public final class FileSystemPaths {
     private FileSystemPaths() {
+    }
+
+    static void linkForPublication(Path link, Path existing) throws IOException {
+        try {
+            Files.createLink(link, existing);
+        }
+        catch (FileAlreadyExistsException | NoSuchFileException changed) {
+            throw changed;
+        }
+        catch (IOException | UnsupportedOperationException failure) {
+            throw new IOException("Export publication requires permission to create hard links on the output filesystem. " +
+                "Could not link " + link + " to " + existing + ": " + failure, failure);
+        }
     }
 
     /**

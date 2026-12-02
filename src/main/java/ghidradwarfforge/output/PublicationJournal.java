@@ -82,7 +82,7 @@ final class PublicationJournal {
         }
         for (Path claim : required.stream().distinct().sorted().toList()) {
             try {
-                Files.createLink(claim, backupDirectories.get(claim.getParent()).resolve(OWNER));
+                FileSystemPaths.linkForPublication(claim, backupDirectories.get(claim.getParent()).resolve(OWNER));
             }
             catch (IOException busy) {
                 if (!Files.exists(claim, LinkOption.NOFOLLOW_LINKS)) throw busy;
