@@ -26,20 +26,29 @@ public final class CheckerArchiveLauncher {
         if (!Files.isSameFile(Path.of(selected.getFirst()), Path.of(System.getProperty("java.home"), "bin", executable))) {
             return new Launch(selected, directory);
         }
-        String classPath = System.getProperty("java.class.path");
         var command = new ArrayList<>(List.of(selected.getFirst(), selected.get(1)));
-        // The outer bootstrap uses a single relative classpath when its installation
-        // has a Unicode parent. Its child must open that same entry from the same cwd.
-        boolean relativeBootstrap = directory != null && !Path.of(classPath).isAbsolute();
-        if (relativeBootstrap) command.add("-Xbootclasspath/a:" + classPath);
-        command.addAll(List.of("-cp", classPath, CheckerArchiveLauncher.class.getName(),
-            Path.of(selected.get(3)).toUri().toASCIIString(), selected.get(5)));
+        String bootstrapModule = System.getProperty("jdk.module.main");
+        boolean inheritDirectory;
+        if (directory != null && bootstrapModule != null) {
+            // Reopen the outer Windows bootstrap JAR through the same relative module path.
+            command.addAll(List.of("--add-modules", "jdk.unsupported", "--module-path", System.getProperty("jdk.module.path"),
+                "--module", bootstrapModule + "/" + CheckerArchiveLauncher.class.getName()));
+            inheritDirectory = true;
+        }
+        else {
+            String classPath = System.getProperty("java.class.path");
+            inheritDirectory = directory != null && !Path.of(classPath).isAbsolute();
+            if (inheritDirectory) command.add("-Xbootclasspath/a:" + classPath);
+            command.addAll(List.of("-cp", classPath, CheckerArchiveLauncher.class.getName()));
+        }
+        command.add(Path.of(selected.get(3)).toUri().toASCIIString());
+        command.add(selected.get(5));
         if (selected.size() == 7) {
             Path artifact = Path.of(selected.get(6));
             if (directory != null) artifact = Path.of(directory).resolve(artifact);
             command.add(artifact.toUri().toASCIIString());
         }
-        return new Launch(command, relativeBootstrap ? null : directory);
+        return new Launch(command, inheritDirectory ? null : directory);
     }
 
     private static boolean checkerCommand(List<String> selected) {
