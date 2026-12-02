@@ -31,15 +31,18 @@ function Encode-PathArgument([string]$Value) {
     # the active ANSI code page to Java without losing characters.
     return [Convert]::ToBase64String([Text.UTF8Encoding]::new($false, $true).GetBytes($Value))
 }
+$encodedRequest = Encode-PathArgument $RequestFile
+$encodedCancellation = '-'
 foreach ($argument in @('--enable-native-access=ALL-UNNAMED','-cp',$classpath,
-        'ghidradwarfforge.output.AttachmentHelper','--request-utf8-base64',(Encode-PathArgument $RequestFile),'--request-sha256',$RequestSha256)) {
+        'ghidradwarfforge.output.AttachmentHelper','--request-utf8-base64',$encodedRequest,'--request-sha256',$RequestSha256)) {
     $arguments.Add($argument)
 }
 if ($Recover) { $arguments.Add('--recover') }
 if (-not [string]::IsNullOrWhiteSpace($CancellationFile)) {
     if (-not [IO.Path]::IsPathFullyQualified($CancellationFile)) { throw 'CancellationFile must be absolute' }
     $arguments.Add('--cancel-file-utf8-base64')
-    $arguments.Add((Encode-PathArgument $CancellationFile))
+    $encodedCancellation = Encode-PathArgument $CancellationFile
+    $arguments.Add($encodedCancellation)
 }
 
 # ArgumentList performs Windows argument quoting. No cmd.exe, -Command,
@@ -48,7 +51,19 @@ function New-StartInfo([bool]$Elevated, [bool]$ReadOnly) {
     $info = [Diagnostics.ProcessStartInfo]::new()
     $info.FileName = $java
     $info.UseShellExecute = $Elevated
-    if ($Elevated) { $info.Verb = 'runas' }
+    if ($Elevated) {
+        . (Join-Path $PSScriptRoot 'forge-authorized-runtime.ps1')
+        $base = Get-ForgeAuthorizedRuntime
+        $info.FileName = [IO.Path]::Combine([Environment]::SystemDirectory, 'cscript.exe')
+        $info.WorkingDirectory = $base
+        $info.Verb = 'runas'
+        $operation = if ($Recover) { 'recover' } else { 'attach' }
+        foreach ($argument in @('//Nologo', '//E:JScript', [IO.Path]::Combine($base, 'attach.js'),
+                $encodedRequest, $RequestSha256, $operation, $encodedCancellation)) {
+            $info.ArgumentList.Add($argument)
+        }
+        return $info
+    }
     foreach ($argument in $arguments) { $info.ArgumentList.Add($argument) }
     if ($ReadOnly) {
         $info.ArgumentList.Add('--preview')

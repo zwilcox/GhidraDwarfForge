@@ -206,6 +206,17 @@ matching executables as `validators/readelf`, `validators/llvm` and `validators/
 with trusted dependencies. Grant authorization per target change. Ordinary
 export, preview and current-permission attachment use the user's installation.
 
+On 64-bit Windows, UAC uses the system Windows Script Host and a dedicated
+`GhidraDwarfForge` directory under the machine's Program Files folder on NTFS.
+Install `support/forge-authorized-attach.js` as `attach.js` with the same three
+JARs and Java 25 layout. Optional validators use the names `readelf.exe`,
+`llvm.exe` and `strict.exe` under `validators`. Grant write access and ownership
+only to Administrators, SYSTEM or TrustedInstaller and use regular directories
+and files throughout. Create a `temp` directory for private per-invocation JVM
+files. Administrators and SYSTEM need full access. Ordinary users need permission
+to read the directory's attributes and ACL. The broker passes the approved
+request, digest, operation and cancellation path to the helper.
+
 The extension packages Bash and PowerShell headless wrappers under `support/`.
 For a fresh temporary import on Linux:
 

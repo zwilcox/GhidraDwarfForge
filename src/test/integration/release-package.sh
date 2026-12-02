@@ -133,6 +133,8 @@ for report_launcher in ghidra-dwarf-forge-report ghidra-dwarf-forge-report.ps1; 
 done
 test -x "$module/support/forge-authorized-attach"
 cmp "$repository_dir/support/forge-authorized-attach" "$module/support/forge-authorized-attach"
+cmp "$repository_dir/support/forge-authorized-attach.js" "$module/support/forge-authorized-attach.js"
+cmp "$repository_dir/support/forge-authorized-runtime.ps1" "$module/support/forge-authorized-runtime.ps1"
 test -x "$module/support/ghidra-dwarf-forge-attach"
 cmp "$repository_dir/support/ghidra-dwarf-forge-attach" "$module/support/ghidra-dwarf-forge-attach"
 test -x "$module/support/ghidra-dwarf-forge-build-id"

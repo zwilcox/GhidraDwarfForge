@@ -20,6 +20,8 @@ lib/GhidraDwarfForge-src.zip
 lib/GhidraDwarfForge.jar
 lib/SHA256SUMS
 support/forge-authorized-attach
+support/forge-authorized-attach.js
+support/forge-authorized-runtime.ps1
 support/forge-java-runtime.ps1
 support/forge-java-runtime.sh
 support/ghidra-dwarf-forge-attach

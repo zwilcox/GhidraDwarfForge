@@ -168,6 +168,10 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      - name: Check the Windows authorization broker and its child environment
+        shell: pwsh
+        run: ./src/test/integration/windows-authorization-bootstrap.ps1
+
       - name: Fetch the pinned Java test dependencies
         shell: pwsh
         run: |

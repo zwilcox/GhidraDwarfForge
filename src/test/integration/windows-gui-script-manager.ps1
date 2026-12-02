@@ -130,8 +130,15 @@ Write-JavaArguments $runArgs @('--enable-native-access=ALL-UNNAMED',
     "-Djava.io.tmpdir=$(Join-Path $work 'tmp')",
     '-cp', "$classes$([System.IO.Path]::PathSeparator)$classpath",
     'GuiScriptManagerSmoke', $ghidra, $module, $fixturePath, $work, $functionAddress)
-& java "@$runArgs" 2>&1 | Tee-Object -LiteralPath (Join-Path $work 'gui.log')
-if ($LASTEXITCODE -ne 0) { throw "Windows Script Manager journey failed: $LASTEXITCODE; see $work" }
+$journey = {
+    & java "@$runArgs" 2>&1 | Tee-Object -LiteralPath (Join-Path $work 'gui.log')
+    if ($LASTEXITCODE -ne 0) { throw "Windows Script Manager journey failed: $LASTEXITCODE; see $work" }
+}
+if ($env:GHIDRA_GUI_NATIVE_ATTACHMENT -eq '1') {
+    . (Join-Path $PSScriptRoot 'windows-authorized-attachment.ps1')
+    Invoke-ForgeAuthorizedGui $module $ghidra $journey
+}
+else { & $journey }
 if ((Get-FileHash -LiteralPath $fixturePath -Algorithm SHA256).Hash -ne $before) {
     throw 'Windows GUI journey modified the source fixture'
 }
