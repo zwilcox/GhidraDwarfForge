@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Linux development storage guard. Monitoring is not a filesystem quota."""
 import argparse
+import errno
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -60,11 +62,22 @@ class Guard:
         self.reserve = reserve
         self.interval = interval
         self.config = self.workspace / "config.json"
+        self.project_parent = self.repo / "build" / "ghidra-projects"
+        hidden = next((path for path in reversed((self.repo, *self.repo.parents))
+                       if path.name.startswith(".")), None)
+        self.external_projects = hidden is not None
+        if hidden:
+            # Ghidra checks every path component even when TMPDIR itself is valid.
+            # A stable root lets a later status account for an interrupted run.
+            identity = hashlib.sha256(os.fsencode(self.repo)).hexdigest()[:24]
+            self.project_parent = hidden.parent / f"forge-ghidra-projects-{os.getuid()}-{identity}"
 
     def roots(self):
         groups = {name: [self.workspace / name] for name in self.limits}
         groups["scratch"] += [self.repo / name for name in (
             "build", "dist", ".gradle", ".ghidra-test", "jna-wrapper/target", "src/temp")]
+        if self.external_projects:
+            groups["scratch"].append(self.project_parent)
         config = json.loads(self.config.read_text()) if self.config.exists() else {}
         if not isinstance(config, dict) or set(config) - {"legacy_roots", "deferred_evidence"}:
             raise ValueError("Unknown storage configuration field; limits are not configurable here")
@@ -210,14 +223,27 @@ class Guard:
                         "FORGE_EVIDENCE_DIR": str(self.workspace / "evidence")})
             env["GRADLE_OPTS"] = env.get("GRADLE_OPTS", "") + " -Dorg.gradle.daemon=false"
             process = None
-            project_parent = self.repo / "build" / "ghidra-projects"
+            project_parent = self.project_parent
             if project_parent.resolve() != project_parent:
-                raise ValueError("Ghidra project scratch must stay in the accounted build directory")
-            project_parent.mkdir(parents=True, exist_ok=True)
-            temporary = tempfile.TemporaryDirectory(prefix="run-", dir=scratch)
+                raise ValueError("Ghidra project scratch must have a canonical, non-symlink path")
+            created_parent = False
+            if self.external_projects:
+                if existing_parent(project_parent).stat().st_dev != self.repo.stat().st_dev:
+                    raise ValueError("visible Ghidra project scratch must share the checkout filesystem")
+                try:
+                    project_parent.mkdir(mode=0o700)
+                    created_parent = True
+                except FileExistsError:
+                    info = project_parent.lstat()
+                    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+                        raise ValueError("visible Ghidra project scratch must be a private, owned directory")
+            else:
+                project_parent.mkdir(parents=True, exist_ok=True)
+            temporary = None
             projects = None
             previous = signal.signal(signal.SIGTERM, interrupt)
             try:
+                temporary = tempfile.TemporaryDirectory(prefix="run-", dir=scratch)
                 projects = tempfile.TemporaryDirectory(prefix="run-", dir=project_parent)
                 env["FORGE_GHIDRA_PROJECT_TMPDIR"] = projects.name
                 env.update({key: temporary.name for key in ("TMPDIR", "TMP", "TEMP")})
@@ -244,8 +270,15 @@ class Guard:
                     stop_group(process)
                 if projects is not None:
                     projects.cleanup()
-                temporary.cleanup()
+                if temporary is not None:
+                    temporary.cleanup()
                 signal.signal(signal.SIGTERM, previous)
+                if created_parent:
+                    try:
+                        project_parent.rmdir()
+                    except OSError as failure:
+                        if failure.errno != errno.ENOTEMPTY:
+                            raise
 
 
 def interrupt(signum, frame):

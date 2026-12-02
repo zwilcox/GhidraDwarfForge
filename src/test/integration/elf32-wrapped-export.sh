@@ -45,6 +45,35 @@ ld -m elf_i386 -T layout.ld fixture.o -o example
 sha256sum example > original.sha256
 readelf -lW example > load-segments.txt
 
+# Run the development guard from a primary checkout below a dot-directory.
+mkdir -p "$work/.private-checkout/project"
+git -C "$work/.private-checkout/project" init -q
+python3 - "$repo/support/storage-guard.py" "$work/.private-checkout/project" "$wrapper" "$ghidra" "$work" <<'PY' > guarded-export.log
+import importlib.util
+from pathlib import Path
+import sys
+
+source, checkout, wrapper, ghidra, work = map(Path, sys.argv[1:])
+spec = importlib.util.spec_from_file_location('storage_guard', source)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+# Hosted runner free space varies. Exercise root selection, live accounting and
+# cleanup with fixture-sized limits, inside the surrounding validation workspace.
+guard = module.Guard(checkout, limits=dict.fromkeys(('scratch', 'cache', 'evidence'), 256 * 1024**2),
+                     reserve=0, interval=1)
+assert str(guard.project_parent) in guard.snapshot()['roots']['scratch']
+assert not any(part.startswith('.') for part in guard.project_parent.parts)
+assert not guard.project_parent.exists()
+status = guard.run([str(wrapper), '--ghidra-dir=' + str(ghidra), '--import=' + str(work / 'example'),
+                    '--output=' + str(work / 'guarded.dbg')])
+assert status == 0, status
+assert not guard.project_parent.exists(), guard.project_parent
+PY
+test -s guarded.dbg.c
+llvm-dwarfdump --verify guarded.dbg > guarded.verify
+python3 "$repo/src/test/integration/check-dwarfdump.py" guarded.dbg guarded.strict --original example
+sha256sum -c original.sha256
+
 # Exercise both public wrapper modes with a hidden scratch path. Ordinary
 # scratch remains there while the disposable Ghidra project has a valid path.
 TMPDIR="$work/.private-tmp" "$wrapper" --ghidra-dir="$ghidra" --import="$work/example" \
