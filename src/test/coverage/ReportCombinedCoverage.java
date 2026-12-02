@@ -7,8 +7,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.zip.ZipFile;
-import org.jacoco.core.analysis.Analyzer;
-import org.jacoco.core.analysis.CoverageBuilder;
 import org.jacoco.core.analysis.IClassCoverage;
 import org.jacoco.core.data.ExecutionData;
 import org.jacoco.core.data.ExecutionDataStore;
@@ -105,8 +103,7 @@ public final class ReportCombinedCoverage {
     }
 
     private static Map<String, Identity> identities(File jar, boolean production) throws Exception {
-        var population = new CoverageBuilder();
-        new Analyzer(new ExecutionDataStore(), population).analyzeAll(jar);
+        var population = ForgeCoverageClasses.analyze(jar, new ExecutionDataStore(), production);
         Map<String, IClassCoverage> classes = new HashMap<>();
         for (var item : population.getClasses()) {
             if ((production && !item.getName().startsWith("ghidradwarfforge/"))
@@ -129,6 +126,7 @@ public final class ReportCombinedCoverage {
             return 1;
         });
         long bytes = 0;
+        int codecClasses = 0;
         var names = new HashSet<String>();
         try (var archive = new ZipFile(jar)) {
             for (var entry : archive.stream().filter(item -> item.getName().endsWith(".class")).toList()) {
@@ -141,11 +139,12 @@ public final class ReportCombinedCoverage {
                     if (!(new ClassReader(content).getClassName() + ".class").equals(entry.getName())) {
                         throw new IllegalArgumentException("class name differs from JAR member");
                     }
-                    instrumenter.instrument(content, entry.getName());
+                    if (production && ForgeCoverageClasses.bundledCodec(entry.getName())) codecClasses++;
+                    else instrumenter.instrument(content, entry.getName());
                 }
             }
         }
-        if (names.size() != classes.size()) {
+        if (names.size() - codecClasses != classes.size()) {
             throw new IllegalArgumentException("analyzed class population differs from JAR population");
         }
         var identities = new HashMap<String, Identity>();
@@ -155,8 +154,7 @@ public final class ReportCombinedCoverage {
 
     private static void write(String jar, String source, Path output, String layer, ExecFileLoader data)
             throws Exception {
-        var coverage = new CoverageBuilder();
-        new Analyzer(data.getExecutionDataStore(), coverage).analyzeAll(new File(jar));
+        var coverage = ForgeCoverageClasses.analyze(new File(jar), data.getExecutionDataStore(), true);
         for (var item : coverage.getClasses()) {
             if (item.isNoMatch()) throw new IllegalArgumentException("mismatched production bytecode");
         }

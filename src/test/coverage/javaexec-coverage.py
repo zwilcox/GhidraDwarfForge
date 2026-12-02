@@ -39,7 +39,7 @@ def read(path):
     return json.loads(regular(path, 1024 * 1024).read_text(encoding='utf-8'))
 
 
-def jar_classes(path):
+def jar_classes(path, *, production=False):
     regular(path, MAX_CLASSES)
     with ZipFile(path) as archive:
         names = archive.namelist()
@@ -51,7 +51,8 @@ def jar_classes(path):
         if any(not CLASS.fullmatch(item.filename) or (item.external_attr >> 16) & 0o170000 == 0o120000
                 for item in entries):
             raise ValueError('invalid or linked class member')
-        return {item.filename: archive.read(item) for item in entries}
+        return {item.filename: archive.read(item) for item in entries
+            if not (production and item.filename.startswith('io/airlift/compress/'))}
 
 
 def directory_classes(directories):
@@ -140,7 +141,7 @@ def validate_records(tasks, receipts, executions, expected, production, tests, c
 def validate_collection(root, jar, expected, commit, run):
     exact_files(root, {'manifest.json', 'test-classes.jar', 'tasks', 'sessions', 'execution'})
     manifest = read(root / 'manifest.json')
-    production, tests = jar_classes(jar), jar_classes(root / 'test-classes.jar')
+    production, tests = jar_classes(jar, production=True), jar_classes(root / 'test-classes.jar')
     rows = validate_records(root / 'tasks', root / 'sessions', root / 'execution',
         expected, production, tests, commit, run)
     wanted = {'schema': 1, 'status': 'COLLECTED', 'layer': 'javaexec', 'commit': commit,
@@ -155,7 +156,7 @@ def validate_collection(root, jar, expected, commit, run):
 
 def collect(args):
     expected = read(args.expected_tasks)
-    production = jar_classes(args.jar)
+    production = jar_classes(args.jar, production=True)
     compiled = directory_classes(args.main_classes)
     tests = directory_classes(args.test_classes)
     if compiled != production:

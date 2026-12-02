@@ -4,8 +4,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 
-import org.jacoco.core.analysis.Analyzer;
-import org.jacoco.core.analysis.CoverageBuilder;
 import org.jacoco.core.analysis.IClassCoverage;
 import org.jacoco.core.data.ExecutionData;
 import org.jacoco.core.data.SessionInfo;
@@ -67,8 +65,7 @@ public final class VerifyHeadlessCoverage {
         if (sessions.size() != 1 || !sessions.get(0).getId().equals(session)) {
             throw new IllegalArgumentException("unexpected or combined coverage sessions");
         }
-        var coverage = new CoverageBuilder();
-        new Analyzer(loader.getExecutionDataStore(), coverage).analyzeAll(new File(jar));
+        var coverage = ForgeCoverageClasses.analyze(new File(jar), loader.getExecutionDataStore(), true);
         Map<String, IClassCoverage> classes = new HashMap<>();
         for (var item : coverage.getClasses()) {
             if (!item.getName().startsWith("ghidradwarfforge/") ||
