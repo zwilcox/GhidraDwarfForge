@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
+import ghidradwarfforge.coverage.TypeGraphEvidence.Kind;
+import ghidradwarfforge.coverage.TypeGraphEvidence.State;
 import ghidradwarfforge.types.TypeGraph;
 import ghidradwarfforge.types.TypeGraph.OpaqueType;
 import ghidradwarfforge.types.TypeGraph.TypeNode;
@@ -19,9 +21,17 @@ import ghidradwarfforge.types.TypeGraph.VoidType;
 
 /** Reusable canonical graph index; no recursive walks or per-root graph rescans. */
 public final class TypeCoverageIndex {
-    private final Map<String, TypeNode> nodes;
-    private final Map<String, Set<String>> recoveredEdges;
-    private final Map<String, Set<String>> emittedEdges;
+    interface References {
+        Kind kind();
+        boolean emitted();
+        Map<String, Integer> recoveredReferences();
+        Map<String, Integer> emittedReferences();
+    }
+
+    private record ModelReferences(Kind kind, boolean emitted, Map<String, Integer> recoveredReferences,
+            Map<String, Integer> emittedReferences) implements References { }
+
+    private final Map<String, ? extends References> nodes;
     private final Set<String> incompleteRoots;
 
     /**
@@ -37,55 +47,59 @@ public final class TypeCoverageIndex {
      */
     public TypeCoverageIndex(TypeGraph recovered,
             Map<String, List<TypeRef>> emittedReferences, BooleanSupplier cancelled) {
+        this(modelReferences(recovered, emittedReferences, cancelled), cancelled);
+    }
+
+    private static Map<String, ModelReferences> modelReferences(TypeGraph recovered,
+            Map<String, List<TypeRef>> emittedReferences, BooleanSupplier cancelled) {
         Objects.requireNonNull(recovered);
         Objects.requireNonNull(emittedReferences);
-        Objects.requireNonNull(cancelled);
         checkCancelled(cancelled);
-        Map<String, TypeNode> nodeIndex = new HashMap<>();
-        Map<String, Set<String>> expected = new HashMap<>();
-        Map<String, Map<String, Integer>> expectedCounts = new HashMap<>();
-        Map<String, List<String>> parents = new HashMap<>();
+        var nodes = new HashMap<String, ModelReferences>();
         for (TypeNode node : recovered.nodes()) {
             checkCancelled(cancelled);
-            nodeIndex.put(node.key(), node);
-            Map<String, Integer> counts = referenceCounts(node.references(), cancelled);
-            expectedCounts.put(node.key(), counts);
-            Set<String> references = counts.keySet();
-            expected.put(node.key(), references);
-            for (String child : references) {
-                checkCancelled(cancelled);
-                parents.computeIfAbsent(child, unused -> new ArrayList<>()).add(node.key());
-            }
+            boolean emitted = emittedReferences.containsKey(node.key());
+            nodes.put(node.key(), new ModelReferences(kindOf(node), emitted, referenceCounts(node.references(), cancelled),
+                emitted ? referenceCounts(emittedReferences.get(node.key()), cancelled) : Map.of()));
         }
-        Map<String, Set<String>> actual = new HashMap<>();
-        Set<String> incomplete = new HashSet<>();
-        for (var entry : emittedReferences.entrySet()) {
+        for (String key : emittedReferences.keySet()) {
             checkCancelled(cancelled);
-            if (!nodeIndex.containsKey(entry.getKey())) {
-                throw new IllegalArgumentException("unknown emitted type " + entry.getKey());
-            }
-            Map<String, Integer> counts = referenceCounts(entry.getValue(), cancelled);
-            Set<String> references = counts.keySet();
-            for (String child : references) {
+            if (!nodes.containsKey(key)) throw new IllegalArgumentException("unknown emitted type " + key);
+        }
+        return nodes;
+    }
+
+    static Kind kindOf(TypeNode node) {
+        if (node instanceof VoidType) return Kind.IMPLICIT_VOID;
+        if (node instanceof OpaqueType) return Kind.OPAQUE;
+        return Kind.RESOLVED;
+    }
+
+    /** Both callers supply privately owned, immutable-after-construction reference maps. */
+    TypeCoverageIndex(Map<String, ? extends References> nodes, BooleanSupplier cancelled) {
+        this.nodes = nodes;
+        var parents = new HashMap<String, List<String>>();
+        var incomplete = new HashSet<String>();
+        var pending = new ArrayDeque<String>();
+        for (var entry : nodes.entrySet()) {
+            checkCancelled(cancelled);
+            var node = entry.getValue();
+            for (String child : node.recoveredReferences().keySet()) {
                 checkCancelled(cancelled);
-                if (!expected.get(entry.getKey()).contains(child) ||
-                        !emittedReferences.containsKey(child) ||
-                        counts.get(child) > expectedCounts.get(entry.getKey()).get(child)) {
-                    throw new IllegalArgumentException("unexpected or dangling emitted type reference");
+                if (!nodes.containsKey(child)) throw new IllegalArgumentException("unknown recovered type reference " + child);
+                parents.computeIfAbsent(child, ignored -> new ArrayList<>()).add(entry.getKey());
+            }
+            for (var edge : node.emittedReferences().entrySet()) {
+                checkCancelled(cancelled);
+                var child = nodes.get(edge.getKey());
+                if (child == null || !child.emitted() ||
+                        edge.getValue() > node.recoveredReferences().getOrDefault(edge.getKey(), 0)) {
+                    throw new IllegalArgumentException("unexpected or dangling emitted type reference " + edge.getKey());
                 }
             }
-            actual.put(entry.getKey(), references);
-            if (!counts.equals(expectedCounts.get(entry.getKey()))) {
+            if (!node.emitted() || node.kind() == Kind.OPAQUE || !node.recoveredReferences().equals(node.emittedReferences())) {
                 incomplete.add(entry.getKey());
-            }
-        }
-        ArrayDeque<String> pending = new ArrayDeque<>();
-        for (TypeNode node : recovered.nodes()) {
-            checkCancelled(cancelled);
-            if (node instanceof OpaqueType || !actual.containsKey(node.key()) ||
-                    incomplete.contains(node.key())) {
-                incomplete.add(node.key());
-                pending.addLast(node.key());
+                pending.addLast(entry.getKey());
             }
         }
         // Propagate once over reverse edges, including strongly connected cycles.
@@ -98,10 +112,7 @@ public final class TypeCoverageIndex {
                 }
             }
         }
-        // All maps/sets are private, owned snapshots and never mutated after construction.
-        nodes = nodeIndex;
-        recoveredEdges = expected;
-        emittedEdges = actual;
+        checkCancelled(cancelled);
         incompleteRoots = incomplete;
     }
 
@@ -112,7 +123,11 @@ public final class TypeCoverageIndex {
      */
     public TypeCoverage measure(List<TypeRef> recoveredRoots, List<TypeRef> emittedRoots,
             BooleanSupplier cancelled) {
-        Objects.requireNonNull(cancelled);
+        return measure(recoveredRoots, emittedRoots, null, cancelled);
+    }
+
+    TypeCoverage measure(List<TypeRef> recoveredRoots, List<TypeRef> emittedRoots,
+            Map<String, State> states, BooleanSupplier cancelled) {
         checkCancelled(cancelled);
         Set<String> recovered = keys(recoveredRoots, cancelled);
         Set<String> emitted = keys(emittedRoots, cancelled);
@@ -125,15 +140,15 @@ public final class TypeCoverageIndex {
         long complete = 0;
         for (String root : emitted) {
             checkCancelled(cancelled);
-            if (!recovered.contains(root) || !emittedEdges.containsKey(root)) {
+            if (!recovered.contains(root) || !nodes.get(root).emitted()) {
                 throw new IllegalArgumentException("unrecovered or unrepresented emitted type root " + root);
             }
             if (!incompleteRoots.contains(root)) {
                 complete++;
             }
         }
-        Set<String> recoveredReachable = reachable(recovered, recoveredEdges, cancelled);
-        Set<String> emittedReachable = reachable(emitted, emittedEdges, cancelled);
+        Set<String> recoveredReachable = reachable(recovered, false, cancelled);
+        Set<String> emittedReachable = reachable(emitted, true, cancelled);
         long resolved = 0;
         long opaque = 0;
         long missing = 0;
@@ -141,22 +156,29 @@ public final class TypeCoverageIndex {
         long emittedVoids = 0;
         for (String key : recoveredReachable) {
             checkCancelled(cancelled);
-            TypeNode node = nodes.get(key);
+            Kind kind = nodes.get(key).kind();
             boolean present = emittedReachable.contains(key);
-            if (node instanceof VoidType) {
+            State state;
+            if (kind == Kind.IMPLICIT_VOID) {
                 voids++;
                 if (present) emittedVoids++;
+                state = present ? State.IMPLICIT_VOID : State.VOID_NOT_EMITTED;
             }
             else if (!present) {
                 missing++;
+                state = State.NOT_EMITTED;
             }
-            else if (node instanceof OpaqueType) {
+            else if (kind == Kind.OPAQUE) {
                 opaque++;
+                state = State.OPAQUE;
             }
             else {
                 resolved++;
+                state = State.RESOLVED;
             }
+            if (states != null) states.put(key, state);
         }
+        checkCancelled(cancelled);
         return new TypeCoverage(recovered.size(), emitted.size(), complete,
             recoveredReachable.size() - voids, resolved, opaque, missing, voids, emittedVoids);
     }
@@ -171,7 +193,7 @@ public final class TypeCoverageIndex {
         return result;
     }
 
-    private static Map<String, Integer> referenceCounts(List<TypeRef> references,
+    static Map<String, Integer> referenceCounts(List<TypeRef> references,
             BooleanSupplier cancelled) {
         Objects.requireNonNull(references);
         Map<String, Integer> result = new HashMap<>();
@@ -182,7 +204,7 @@ public final class TypeCoverageIndex {
         return result;
     }
 
-    private static Set<String> reachable(Set<String> roots, Map<String, Set<String>> edges,
+    private Set<String> reachable(Set<String> roots, boolean emitted,
             BooleanSupplier cancelled) {
         Set<String> result = new HashSet<>();
         ArrayDeque<String> pending = new ArrayDeque<>();
@@ -192,7 +214,9 @@ public final class TypeCoverageIndex {
         }
         while (!pending.isEmpty()) {
             checkCancelled(cancelled);
-            for (String child : edges.get(pending.removeFirst())) {
+            var node = nodes.get(pending.removeFirst());
+            var references = emitted ? node.emittedReferences() : node.recoveredReferences();
+            for (String child : references.keySet()) {
                 checkCancelled(cancelled);
                 if (result.add(child)) pending.addLast(child);
             }

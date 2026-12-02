@@ -75,7 +75,7 @@ public record CoverageTypeEvidence(TypeGraphEvidence graph, Map<Long, Roots> fun
                 }
                 continue;
             }
-            if (!graph.inspect(roots.recovered(), roots.emitted(), cancelled).totals().equals(function.types())) {
+            if (!graph.measure(roots.recovered(), roots.emitted(), cancelled).equals(function.types())) {
                 throw new IllegalArgumentException("function type counts differ from graph");
             }
             var recovered = new java.util.HashSet<>(roots.recovered());
@@ -90,7 +90,7 @@ public record CoverageTypeEvidence(TypeGraphEvidence graph, Map<Long, Roots> fun
             allRecovered.addAll(roots.recovered());
             allEmitted.addAll(roots.emitted());
         }
-        if (!graph.inspect(allRecovered, allEmitted, cancelled).totals().equals(coverage.functionTypeUnion())) {
+        if (!graph.measure(allRecovered, allEmitted, cancelled).equals(coverage.functionTypeUnion())) {
             throw new IllegalArgumentException("type union differs from graph");
         }
         for (var global : coverage.recoveredGlobals()) {
