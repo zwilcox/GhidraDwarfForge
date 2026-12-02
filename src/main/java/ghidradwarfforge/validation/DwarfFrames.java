@@ -68,7 +68,7 @@ final class DwarfFrames {
             boolean common = eh ? id == 0 : id == (offsetWidth == 8 ? -1L : 0xffff_ffffL);
             Cie cie;
             if (common) {
-                cie = cie(body, eh, bases, offsetWidth);
+                cie = cie(body, bases, offsetWidth);
                 cies.put((long)start, cie);
             }
             else {
@@ -88,14 +88,14 @@ final class DwarfFrames {
         }
     }
 
-    private Cie cie(DwarfInput body, boolean eh, Bases bases, int offsetWidth) throws IOException {
+    private Cie cie(DwarfInput body, Bases bases, int offsetWidth) throws IOException {
         int version = body.u8();
         body.require(version == 1 || version == 3 || version == 4, "unsupported CIE version");
         int augmentationAt = body.position();
         body.string();
         var augmentation = body.at(augmentationAt);
         int width = elfWidth;
-        if (!eh && version == 4) {
+        if (version == 4) {
             width = body.u8();
             body.require(width == 1 || width == 2 || width == 4 || width == 8, "invalid CIE address size");
             body.require(body.u8() == 0, "segmented CFI unsupported");

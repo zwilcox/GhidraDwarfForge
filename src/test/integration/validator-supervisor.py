@@ -7,10 +7,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
+import shutil
 import signal
 import subprocess
 import sys
 import time
+import zipfile
 
 
 def require(condition, message):
@@ -107,6 +110,7 @@ def main():
     parser.add_argument('--java', type=Path, help='JDK launcher for a Java supervisor JAR')
     parser.add_argument('--jna', type=Path, help='Ghidra JNA JAR for the Java supervisor')
     parser.add_argument('--measure', action='store_true', help='collect coverage for the installed supervisor JAR')
+    parser.add_argument('--supervisor-only', action='store_true', help='test the standalone supervisor build without a DWARF checker')
     parser.add_argument('--results', type=Path, required=True)
     args = parser.parse_args()
     root = args.results.resolve()
@@ -136,20 +140,31 @@ def main():
     cases = []
     arguments = ['', 'a b', 'é', 'line\nsecond', '\\', 'trailing\\', 'a"b', '\\"', '\\\\"', '$(ignored)', '`literal`']
 
-    def run(mode, expected, timeout=5000, extra=None, collision=None, label=None, parent=None):
+    def run(mode, expected, timeout=5000, extra=None, collision=None, label=None, parent=None, tool=None,
+            environment_arguments=False):
         directory = (parent or root) / (label or mode)
         directory.mkdir()
         status = directory / 'status.json'
         out, err = directory / 'stdout.bin', directory / 'stderr.bin'
         if collision:
             collision(directory)
-        command = [*launch, str(timeout), '65536', str(status), str(out), str(err), '--',
-                   sys.executable, str(child), mode, str(directory), *(extra or [])]
+        if tool is None:
+            tool = [sys.executable, str(child), mode, str(directory), *(extra or [])]
+        helper_args = [str(timeout), '65536', str(status), str(out), str(err), '--', *tool]
+        environment = None
+        if args.java and (os.name == 'nt' or environment_arguments):
+            environment = os.environ.copy()
+            for index, value in enumerate(helper_args):
+                environment['FORGE_VALIDATOR_ARGUMENT_' + str(index)] = '.' + value
+            command = [*launch, '--windows-environment-arguments', str(len(helper_args))]
+        else:
+            command = [*launch, *helper_args]
         started = time.monotonic()
         session = coverage.session(command, f'{len(cases)}-{mode}') if coverage else nullcontext(command)
         with session as measured, (directory / 'helper.stdout').open('wb') as helper_out, (directory / 'helper.stderr').open('wb') as helper_err:
             (directory / 'argv.json').write_text(json.dumps(measured, indent=4) + '\n')
-            process = subprocess.Popen(measured, stdin=subprocess.PIPE, stdout=helper_out, stderr=helper_err)
+            process = subprocess.Popen(measured, stdin=subprocess.PIPE, stdout=helper_out, stderr=helper_err,
+                                       env=environment)
             try:
                 if mode in ('cancel', 'term'):
                     deadline = time.monotonic() + 5
@@ -189,6 +204,50 @@ def main():
     run('arguments', 'completed', extra=arguments)
     require(json.loads((root / 'arguments/stdout.bin').read_bytes()) == arguments, 'argument codec changed bytes')
     require((root / 'arguments/stderr.bin').read_bytes() == b'expected-stderr\x00bytes', 'stderr bytes changed')
+    if args.java and not args.supervisor_only:
+        frames = runpy.run_path(str(Path(__file__).with_name('dwarfdump-eh-terminators.py')))
+        copied_jar = root / 'extension λ 雪 🐉.jar'
+        shutil.copyfile(helper, copied_jar)
+        artifact = root / 'input λ 雪 🐉.dbg'
+        checker = [str(args.java.resolve()), '--sun-misc-unsafe-memory-access=allow', '-cp', str(copied_jar),
+                   'ghidradwarfforge.validation.StrictDwarfChecker', '--verify-original', str(artifact)]
+        for segment_size, label, reason in [(0, 'java-checker', 'completed'), (1, 'segmented-cie', 'tool_error')]:
+            # advance_loc 4 reaches the end of this four-byte function when code alignment is one.
+            payload = frames['entries'](True, '<', bytes([0x44]) + bytes(7), version=4, segment_size=segment_size)
+            data = frames['framed'](True, '<', '.eh_frame', payload)
+            artifact.write_bytes(data)
+            run(label, reason, tool=checker)
+            if segment_size == 0:
+                require(b' frames=2 frame_alignment=0' in (root / label / 'stdout.bin').read_bytes(),
+                        'checker missed the version-4 CIE or its FDE')
+                require(not (root / label / 'stderr.bin').read_bytes(), 'unexpected checker diagnostic')
+            else:
+                require(b'segmented CFI unsupported' in (root / label / 'stderr.bin').read_bytes(),
+                        'checker failed for a different reason')
+            require(artifact.read_bytes() == data, 'checker changed input')
+        require(hashlib.sha256(copied_jar.read_bytes()).hexdigest() == helper_hash, 'checker JAR changed')
+        version = [*checker[:-2], '--version']
+        run('transported-version', 'completed', tool=version, environment_arguments=True)
+        require((root / 'transported-version/stdout.bin').read_bytes().strip() == b'forge-dwarf-check 1.0.0',
+                'transported checker version changed')
+        artifact.write_bytes(frames['framed'](True, '<', '.eh_frame',
+            frames['entries'](True, '<', bytes([0x44]) + bytes(7), version=4)))
+        run('transported-checker', 'completed', tool=checker, environment_arguments=True)
+        require(b' frames=2 frame_alignment=0' in (root / 'transported-checker/stdout.bin').read_bytes(),
+                'transported checker missed the selected ELF')
+        empty_jar = root / 'empty λ 雪.jar'
+        with zipfile.ZipFile(empty_jar, 'w') as jar:
+            jar.writestr('fixture.txt', b'no checker')
+        run('wrong-archive', 'tool_error', tool=[*version[:3], str(empty_jar), *version[4:]], environment_arguments=True)
+        require(b'ClassNotFoundException: ghidradwarfforge.validation.StrictDwarfChecker'
+                in (root / 'wrong-archive/stderr.bin').read_bytes(), 'checker escaped the selected archive')
+    if args.java:
+        unicode_root = root / '雪 λ 🐉'
+        unicode_root.mkdir()
+        values = [*arguments, '雪 λ 🐉']
+        run('arguments', 'completed', extra=values, parent=unicode_root, label='unicode-environment', environment_arguments=True)
+        require(json.loads((unicode_root / 'unicode-environment/stdout.bin').read_bytes()) == values,
+                'Unicode environment changed validator arguments')
     if os.name == 'nt':
         # A retained handle to the exited root formerly kept job accounting
         # nonzero and misclassified this ordinary exit as a descendant leak.

@@ -3,6 +3,7 @@ package ghidradwarfforge.output;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
+import ghidradwarfforge.supervisor.WindowsJavaArguments;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -109,6 +110,7 @@ public final class ValidatorSupervisor {
         var command = new ArrayList<String>();
         if (javaHelper) command.addAll(javaLaunchCommand());
         else command.add(helper.toString());
+        int firstArgument = command.size();
         command.add(Long.toString(timeoutMillis));
         command.add(Long.toString(streamByteCap));
         command.add(statusPath.toString());
@@ -126,6 +128,9 @@ public final class ValidatorSupervisor {
             // locale. This does not change the JVM's native argument encoding.
             builder.environment().put("LC_ALL", javaHelper && System.getProperty("os.name").equals("Linux") ? "C.UTF-8" : "C");
             if (javaHelper) {
+                if (System.getProperty("os.name").startsWith("Windows")) {
+                    WindowsJavaArguments.configure(builder, firstArgument);
+                }
                 // A fresh helper JVM must execute only its selected main class and dependencies.
                 for (String option : List.of("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")) {
                     builder.environment().remove(option);
