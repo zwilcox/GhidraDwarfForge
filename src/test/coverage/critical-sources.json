@@ -165,9 +165,15 @@
             "ghidradwarfforge/validation/DwarfAbbreviations.java",
             "ghidradwarfforge/validation/DwarfAddressSpace.java",
             "ghidradwarfforge/validation/DwarfAranges.java",
+            "ghidradwarfforge/validation/DwarfAttributeChecks.java",
             "ghidradwarfforge/validation/DwarfDieReader.java",
+            "ghidradwarfforge/validation/DwarfExpressions.java",
+            "ghidradwarfforge/validation/DwarfIndexedTables.java",
             "ghidradwarfforge/validation/DwarfInput.java",
+            "ghidradwarfforge/validation/DwarfLists.java",
+            "ghidradwarfforge/validation/DwarfReferences.java",
             "ghidradwarfforge/validation/DwarfUnitHeader.java",
+            "ghidradwarfforge/validation/DwarfUnits.java",
             "ghidradwarfforge/validation/DwarfValue.java"
         ],
         "fileTransactionsAndValidation": [

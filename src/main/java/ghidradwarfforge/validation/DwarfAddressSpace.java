@@ -23,7 +23,7 @@ final class DwarfAddressSpace {
             if (section.size() == 0) continue;
             BigInteger begin = unsigned(section.address());
             BigInteger end = begin.add(unsigned(section.size()));
-            if (end.compareTo(limit) > 0) throw new IOException("allocated section overflows ELF address space");
+            if (end.compareTo(limit) > 0) throw new IOException("allocated section address overflow");
             var span = new Span(begin, end);
             all.add(span);
             if (section.executable()) code.add(span);
@@ -35,7 +35,16 @@ final class DwarfAddressSpace {
     boolean containsSized(long address, long length, boolean includeData) {
         BigInteger start = unsigned(address);
         BigInteger end = start.add(unsigned(length));
-        List<Span> spans = includeData ? allocations : executable;
+        return contains(includeData ? allocations : executable, start, end);
+    }
+
+    boolean containsCode(BigInteger start, BigInteger end, boolean envelope) {
+        if (!envelope) return contains(executable, start, end);
+        return !executable.isEmpty() && executable.getFirst().begin().compareTo(start) <= 0 &&
+            start.compareTo(executable.getLast().end()) < 0 && end.compareTo(executable.getLast().end()) <= 0;
+    }
+
+    private static boolean contains(List<Span> spans, BigInteger start, BigInteger end) {
         int low = 0, high = spans.size();
         while (low < high) {
             int mid = (low + high) >>> 1;
@@ -59,7 +68,7 @@ final class DwarfAddressSpace {
         return result;
     }
 
-    private static BigInteger unsigned(long bits) {
+    static BigInteger unsigned(long bits) {
         return bits < 0 ? BigInteger.valueOf(bits & Long.MAX_VALUE).setBit(63) : BigInteger.valueOf(bits);
     }
 }

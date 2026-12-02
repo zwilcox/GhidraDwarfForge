@@ -31,7 +31,7 @@ record DwarfUnitHeader(int offset, int version, int type, int addressWidth, int 
         if (typed) {
             long relative = body.integer(offsetWidth);
             body.require(relative >= body.position() - contribution.start() &&
-                relative < input.position() - contribution.start(), "type signature DIE offset outside unit");
+                relative < input.position() - contribution.start(), "type signature DIE offset outside its unit");
             typeDie = contribution.start() + (int)relative;
         }
         return new DwarfUnitHeader(contribution.start(), version, type, width, offsetWidth, abbrev, signature, typeDie, body);

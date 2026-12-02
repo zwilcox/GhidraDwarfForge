@@ -54,7 +54,7 @@ final class DwarfInput {
 
     /** Advance the parent past the record and constrain a separate reader to the record itself. */
     DwarfInput take(long length) throws IOException {
-        require(length >= 0 && length <= remaining(), "record exceeds available bytes");
+        require(length >= 0 && length <= remaining(), "record exceeds available bytes (unexpected end of record)");
         int start = at;
         at += (int)length;
         return new DwarfInput(section, data, order, start, at);
@@ -71,7 +71,7 @@ final class DwarfInput {
     }
 
     long integer(int width) throws IOException {
-        require(width >= 1 && width <= 8 && width <= remaining(), "invalid or truncated integer");
+        require(width >= 1 && width <= 8 && width <= remaining(), "invalid integer width or unexpected end of record");
         long result = 0;
         for (int i = 0; i < width; i++) {
             int offset = order == ByteOrder.LITTLE_ENDIAN ? width - i - 1 : i;

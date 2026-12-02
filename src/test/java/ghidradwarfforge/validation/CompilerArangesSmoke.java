@@ -2,43 +2,39 @@ package ghidradwarfforge.validation;
 
 import ghidradwarfforge.elf.ElfImage;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-/** Reads the real CU headers and aranges from a linked, source-built compiler fixture. */
+/** Reads the real units and aranges from a linked, source-built compiler fixture. */
 public final class CompilerArangesSmoke {
     public static void main(String[] args) throws Exception {
         for (String arg : args) {
             ElfImage image = ElfImage.read(Path.of(arg));
-            var units = new HashMap<Long, Integer>();
-            var info = section(image, ".debug_info");
-            var abbreviations = new DwarfAbbreviations(section(image, ".debug_abbrev"));
-            int[] entriesAndAttributes = new int[2];
-            while (info.remaining() > 0) {
-                var header = DwarfUnitHeader.read(info, false);
-                DwarfDieReader.read(header, abbreviations, (offset, tag, attributes) -> {
-                    if (tag != 0) entriesAndAttributes[0]++;
-                    entriesAndAttributes[1] += attributes.size();
-                });
-                if (header.typeDie() < 0) units.put((long)header.offset(), header.addressWidth());
-            }
-            if (units.isEmpty()) throw new AssertionError("compiler fixture contains no compilation units");
+            var sections = sections(image);
             List<DwarfAddressSpace.Section> code = image.sections().stream().filter(ElfImage.Section::isExecutableAllocation)
                 .map(sec -> new DwarfAddressSpace.Section(sec.virtualAddress(), sec.size(), true)).toList();
-            var table = section(image, ".debug_aranges");
-            if (table.remaining() == 0) throw new AssertionError("compiler fixture contains no aranges");
-            DwarfAranges.verify(table, units, new DwarfAddressSpace(image.is64Bit() ? 8 : 4, code), false);
-            if (entriesAndAttributes[0] <= units.size() || entriesAndAttributes[1] == 0) {
-                throw new AssertionError("expected child DIEs and attributes in compiler fixture");
+            var table = sections.get(".debug_aranges");
+            if (table == null || table.remaining() == 0) throw new AssertionError("compiler fixture contains no aranges");
+            var units = DwarfUnits.read(sections, new DwarfAddressSpace(image.is64Bit() ? 8 : 4, code), false);
+            if (units.entries() <= units.units() || units.attributes() == 0 || units.references() == 0) {
+                throw new AssertionError("expected child DIEs, attributes and references in compiler fixture");
             }
-            System.out.println("compiler-aranges=PASS file=" + Path.of(arg).getFileName() + " units=" + units.size() +
-                " entries=" + entriesAndAttributes[0] + " attributes=" + entriesAndAttributes[1]);
+            System.out.println("compiler-aranges=PASS file=" + Path.of(arg).getFileName() + " units=" + units.units() +
+                " entries=" + units.entries() + " attributes=" + units.attributes() + " references=" + units.references() +
+                " expressions=" + units.expressions() + " locations=" + units.locations() + " ranges=" + units.ranges());
         }
     }
 
-    private static DwarfInput section(ElfImage image, String name) throws Exception {
-        var section = image.sections().stream().filter(s -> s.name().equals(name)).findFirst().orElseThrow();
-        return new DwarfInput(name, image.sectionData(section), image.byteOrder());
+    static Map<String, DwarfInput> sections(ElfImage image) throws IOException {
+        var sections = new HashMap<String, DwarfInput>();
+        for (var section : image.sections()) {
+            if (section.name().startsWith(".debug_")) {
+                sections.put(section.name(), new DwarfInput(section.name(), image.sectionData(section), image.byteOrder()));
+            }
+        }
+        return sections;
     }
 }
