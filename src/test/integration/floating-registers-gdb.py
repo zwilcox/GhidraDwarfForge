@@ -19,6 +19,8 @@ assert storage_form in ("register-alias", "explicit-pieces")
 assert storage_form == "register-alias" or abi_profile == "mips-fp32"
 baseline = os.environ.get("FORGE_FP_BASELINE", "0") == "1"
 functions = ["fp_float", "fp_double"]
+if "fp_joined" in labels:
+    functions.append("fp_joined")
 if "fp_clobbered" in labels:
     functions.append("fp_clobbered")
 for name in functions:
@@ -64,6 +66,14 @@ for function in functions:
     assert gdb.selected_frame().name() == function
     if not compiler:
         assert gdb.selected_frame().find_sal().symtab.filename.endswith("floating.dbg.c")
+    if function == "fp_joined":
+        if not compiler:
+            assert gdb.parse_and_eval("joined").type.sizeof == 16
+        for field, value in (("first", "0x1.123456789abcdp+3"), ("second", "-0x1.987654321abcdp-2")):
+            expression = field if compiler else "joined." + field
+            assert float(gdb.parse_and_eval(expression)) == float.fromhex(value), expression
+        print("joined-fp32-values=PASS " + mode)
+        continue
     bias = entry - labels[function]
     omitted = not compiler and (baseline or
         (target.startswith("mips") and function == "fp_double" and abi_profile == "default"))

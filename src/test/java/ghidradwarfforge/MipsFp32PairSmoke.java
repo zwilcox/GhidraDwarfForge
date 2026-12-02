@@ -13,11 +13,14 @@ import ghidra.framework.Application;
 import ghidra.framework.HeadlessGhidraApplicationConfiguration;
 import ghidra.program.database.ProgramDB;
 import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.data.ArrayDataType;
 import ghidra.program.model.data.DoubleDataType;
 import ghidra.program.model.data.VoidDataType;
 import ghidra.program.model.lang.LanguageID;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.ParameterImpl;
+import ghidra.program.model.listing.VariableStorage;
+import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.model.symbol.RefType;
 import ghidra.program.util.DefaultLanguageService;
@@ -98,6 +101,28 @@ public final class MipsFp32PairSmoke {
                             require(write == 0 ? stable instanceof CompositeStorage :
                                 stable instanceof UnavailableStorage u && u.reason() == OmissionReason.REGISTER_MODIFIED,
                                 "pair write was missed: " + stable);
+                            var joined = new VariableStorage(program,
+                                new Varnode(program.getRegister("f14_15").getAddress(), 8),
+                                new Varnode(program.getRegister("f12_13").getAddress(), 8));
+                            var both = new ParameterImpl("both", new ArrayDataType(DoubleDataType.dataType, 2, 8),
+                                joined, program, SourceType.USER_DEFINED);
+                            var joinedLocation = GhidraVariableStorage.stableParameter(program, function, both,
+                                mapped, TaskMonitor.DUMMY);
+                            if (write != 0) {
+                                require(joinedLocation instanceof UnavailableStorage u && u.reason() == OmissionReason.REGISTER_MODIFIED,
+                                    "write to second register group was lost: " + joinedLocation);
+                                var prefix = GhidraVariableStorage.parameterPrefix(program, function, both,
+                                    mapped, joinedLocation, TaskMonitor.DUMMY);
+                                require(prefix.size() == 2 && prefix.getFirst().end() == 0x1004 &&
+                                    !prefix.getLast().storage().available(), "joined pair clobber boundary: " + prefix);
+                                joinedLocation = prefix.getFirst().storage();
+                            }
+                            require(joinedLocation instanceof CompositeStorage composite && composite.totalBitSize() == 128,
+                                "incomplete joined FP32 value: " + joinedLocation);
+                            var numbers = ((CompositeStorage) joinedLocation).pieces().stream()
+                                .map(piece -> ((RegisterStorage) piece.storage()).register().dwarfNumber()).toList();
+                            require(numbers.equals(big ? List.of(47, 46, 45, 44) : List.of(44, 45, 46, 47)),
+                                "joined register order differs from object memory order: " + numbers);
                             if (write != 0) {
                                 var prefix = GhidraVariableStorage.parameterPrefix(program, function, parameter,
                                     mapped, stable, TaskMonitor.DUMMY);

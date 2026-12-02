@@ -187,7 +187,8 @@ public final class GhidraVariableStorage {
                 }
                 Storage piece = mappedRegister(pieceRegister, node.getSize(), registers,
                     "parameter piece");
-                if (!(piece instanceof RegisterStorage mappedPiece)) {
+                if (!appendRegisterPieces(pieces, piece, Math.multiplyExact(node.getSize(), 8),
+                        program.getLanguage().isBigEndian())) {
                     return List.of();
                 }
                 ghidra.program.model.address.Address nodeEnd;
@@ -210,7 +211,6 @@ public final class GhidraVariableStorage {
                 if (total > bytes) {
                     return List.of();
                 }
-                pieces.add(new Piece(mappedPiece, mappedPiece.bitSize()));
                 pieceEnds.add(nodeEnd);
                 bases.add(pieceRegister.getBaseRegister());
             }
@@ -1319,14 +1319,32 @@ public final class GhidraVariableStorage {
             }
             Storage piece = stableRegister(program, function, program.getRegister(varnode),
                 varnode.getSize(), registers, monitor, description + " piece");
-            if (!(piece instanceof RegisterStorage register)) {
+            if (!piece.available()) {
                 return piece;
             }
-            pieces.add(new Piece(register, Math.multiplyExact(varnode.getSize(), 8)));
+            if (!appendRegisterPieces(pieces, piece, Math.multiplyExact(varnode.getSize(), 8),
+                    program.getLanguage().isBigEndian())) {
+                return unavailable(OmissionReason.UNSUPPORTED_STORAGE,
+                    description + " register pieces do not cover the complete varnode");
+            }
         }
         // DWARF concatenates pieces in object memory order. Normalize only
         // the completed list; each register's LSB-relative slice is unchanged.
         return new CompositeStorage(program.getLanguage().isBigEndian() ? pieces : pieces.reversed());
+    }
+
+    private static boolean appendRegisterPieces(List<Piece> pieces, Storage storage, int bits, boolean bigEndian) {
+        if (storage instanceof RegisterStorage register && register.bitSize() == bits) {
+            pieces.add(new Piece(register, bits));
+            return true;
+        }
+        if (storage instanceof CompositeStorage group && group.totalBitSize() == bits) {
+            // A register pair is already in memory order. Accumulate the Ghidra
+            // join most-significant first until every varnode has been checked.
+            pieces.addAll(bigEndian ? group.pieces() : group.pieces().reversed());
+            return true;
+        }
+        return false;
     }
 
     private static Storage stackStorage(VariableStorage storage, int expectedSize,
