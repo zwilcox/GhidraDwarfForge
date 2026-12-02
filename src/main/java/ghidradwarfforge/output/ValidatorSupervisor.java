@@ -3,6 +3,7 @@ package ghidradwarfforge.output;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
+import ghidradwarfforge.supervisor.SupervisorArchiveLauncher;
 import ghidradwarfforge.supervisor.WindowsJavaArguments;
 
 import java.io.IOException;
@@ -108,7 +109,8 @@ public final class ValidatorSupervisor {
         Path helperOut = Files.createFile(directory.resolve("supervisor.stdout"));
         Path helperErr = Files.createFile(directory.resolve("supervisor.stderr"));
         var command = new ArrayList<String>();
-        if (javaHelper) command.addAll(javaLaunchCommand());
+        Path jna = javaHelper ? jnaLocation() : null;
+        if (javaHelper) command.addAll(javaLaunchCommand(jna));
         else command.add(helper.toString());
         int firstArgument = command.size();
         command.add(Long.toString(timeoutMillis));
@@ -131,6 +133,7 @@ public final class ValidatorSupervisor {
                 if (System.getProperty("os.name").startsWith("Windows")) {
                     WindowsJavaArguments.configure(builder, firstArgument);
                 }
+                SupervisorArchiveLauncher.configure(builder, helper, jna);
                 // A fresh helper JVM must execute only its selected main class and dependencies.
                 for (String option : List.of("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")) {
                     builder.environment().remove(option);
@@ -232,14 +235,16 @@ public final class ValidatorSupervisor {
         return directory;
     }
 
-    private List<String> javaLaunchCommand() throws IOException {
-        boolean windows = System.getProperty("os.name").startsWith("Windows");
-        Path launcher = Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java").toRealPath();
-        Path jna;
+    private static Path jnaLocation() throws IOException {
         try {
-            jna = Path.of(com.sun.jna.Native.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+            return Path.of(com.sun.jna.Native.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
         }
         catch (java.net.URISyntaxException invalid) { throw new IOException("invalid Ghidra JNA location", invalid); }
+    }
+
+    private List<String> javaLaunchCommand(Path jna) throws IOException {
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        Path launcher = Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java").toRealPath();
         if (helper.toString().contains(java.io.File.pathSeparator) || jna.toString().contains(java.io.File.pathSeparator)) {
             throw new IOException("supervisor JAR locations cannot contain the classpath separator");
         }

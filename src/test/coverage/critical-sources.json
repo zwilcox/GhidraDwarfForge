@@ -250,6 +250,7 @@
             "ghidradwarfforge/supervisor/CheckerArchiveLauncher.java",
             "ghidradwarfforge/supervisor/LinuxValidatorChildren.java",
             "ghidradwarfforge/supervisor/LinuxValidatorProcess.java",
+            "ghidradwarfforge/supervisor/SupervisorArchiveLauncher.java",
             "ghidradwarfforge/supervisor/ValidatorProcess.java",
             "ghidradwarfforge/supervisor/ValidatorSupervisorMain.java",
             "ghidradwarfforge/supervisor/WindowsJavaArguments.java",
