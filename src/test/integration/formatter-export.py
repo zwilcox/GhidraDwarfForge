@@ -136,6 +136,51 @@ def gdb(original, sidecar, companion, root, emulator, sysroot, reference=None, m
             qlog.close()
 
 
+def gdb_reload_controls(original, sidecar, companion, root):
+    work = root / "reload"
+    work.mkdir()
+    incomplete = work / companion.name
+    shutil.copyfile(companion, incomplete)
+    nested = work / "startup.py"
+    nested.write_text("import gdb\ngdb.execute(" + repr("source " + str(companion)) + ")\n")
+    prefix = ["gdb-multiarch", "-nx", "-q", "-batch", "-ex", "set debuginfod enabled off", "-ex", "set auto-solib-add off",
+        "-ex", "file " + json.dumps(str(original), ensure_ascii=False),
+        "-ex", "symbol-file " + json.dumps(str(sidecar), ensure_ascii=False)]
+    missing_path = str(work / original.name)
+    invalid_reload = f"""python
+try:
+    gdb.execute({("source " + str(incomplete))!r})
+except gdb.error as error:
+    assert {missing_path!r} in str(error) and 'No such file' in str(error), error
+else:
+    raise AssertionError('registered the incomplete bundle')
+end"""
+    visualizer = "gdb.default_visualizer(gdb.parse_and_eval('forge_flags')).to_string()"
+    cases = {
+        "startup": ["source " + str(nested)],
+        "incomplete": ["source " + str(companion),
+            "python previous = next(iter(gdb._forge_formatters.values()))",
+            "python before = " + visualizer, invalid_reload,
+            "python assert next(iter(gdb._forge_formatters.values())) is previous",
+            "python assert " + visualizer + " == before"],
+    }
+    errors = []
+    for name, commands in cases.items():
+        commands.append("python assert len(gdb._forge_formatters) == 1; assert 'unknown=0x4' in " +
+            visualizer + "; print('FORMATTER_RELOAD_CHECK_PASSED')")
+        control = work / (name + ".gdb")
+        control.write_text("\n".join(commands) + "\n")
+        result = subprocess.run(prefix + ["-x", str(control)],
+            capture_output=True, text=True, timeout=45)
+        log = result.stdout + result.stderr
+        (work / (name + ".log")).write_text(log)
+        if (result.returncode or "FORMATTER_RELOAD_CHECK_PASSED" not in result.stdout or
+                "AssertionError" in log or "AttributeError" in log):
+            errors.append(name + ": " + log[-950:])
+    assert not errors, "\n".join(errors)
+    print("formatter-reload=PASS nested-source=true previous-printer-preserved=true", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('ghidra', type=Path)
@@ -300,6 +345,8 @@ def main():
         text = run(command, root / ('validator-%d.log' % index))
         if command[0] == 'readelf':
             assert 'Warning:' not in text and 'Error:' not in text, text[-5000:]
+    if args.target == 'x86_64' and args.role == 'exec':
+        gdb_reload_controls(original, sidecar, companion, root)
     compiler_text = gdb(reference, None, None, root / 'compiler-gdb.log', emulator, sysroot)
     forge_text = gdb(original, sidecar, companion, root / 'forge-gdb.log', emulator, sysroot, reference,
         source_directory=root if args.source_lines else None, loader=args.companions)

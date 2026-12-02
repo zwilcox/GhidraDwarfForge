@@ -48,8 +48,16 @@ def gdb_checks(reference):
     registry = gdb._forge_formatters
     assert len(registry) == 1
     fmt = next(iter(registry.values()))
+    previous_lookup = fmt._gdb_lookup
     fmt.register_gdb()
     assert len(registry) == 1 and fmt._gdb_owner.pretty_printers.count(fmt._gdb_lookup) == 1
+    assert previous_lookup not in fmt._gdb_owner.pretty_printers
+    try:
+        gdb.execute('forge-formatters invalid')
+    except gdb.error as error:
+        assert str(error) == 'usage: forge-formatters list|unload', error
+    else:
+        raise AssertionError('unrecognized formatter command succeeded')
     for name, expected in EXPECTED.items():
         value = gdb.parse_and_eval(name)
         printer = gdb.default_visualizer(value)
@@ -127,6 +135,14 @@ def lldb_checks(debugger, reference):
     stale_bytes(fmt, lambda: fmt.register_lldb(debugger), displayed)
     # A separate target's compiler type must not match this module's callback.
     other = debugger.CreateTarget(reference)
+    active_category = fmt._lldb_category
+    try:
+        fmt.register_lldb(debugger)
+    except ValueError as error:
+        assert 'exact Forge sidecar' in str(error), error
+    else:
+        raise AssertionError('registered formatters on an unrelated target')
+    assert list(registry.values()) == [fmt] and debugger.GetCategory(active_category).GetEnabled()
     typed = other.FindFirstType('forge_flags_witness').GetCanonicalType().GetUnqualifiedType()
     assert typed.IsValid()
     assert not fmt.lldb_matches(typed, {})

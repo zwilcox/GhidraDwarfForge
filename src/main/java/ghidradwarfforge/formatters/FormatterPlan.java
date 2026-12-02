@@ -123,25 +123,33 @@ public record FormatterPlan(Map<String, String> aliases, List<Rule> rules) {
             import types as _types
             _manifest = _json.loads(_base64.b64decode('%s'))
             _name = '_forge_formatters_' + _manifest['sidecar']['sha256']
-            _previous = _sys.modules.get(_name)
-            if _previous is not None:
-                _previous.unload()
             _runtime = _types.ModuleType(_name)
-            _sys.modules[_name] = _runtime
             exec(compile(_base64.b64decode('%s'), '<Forge formatter runtime>', 'exec'), _runtime.__dict__)
             _runtime.MANIFEST = _manifest
-            _runtime.bind_files(__file__)
+            def _register(callback, namespaces, *args):
+                # GDB may retain an outer startup script's __file__.
+                _runtime.bind_files(_register.__code__.co_filename)
+                previous = [scope.get(_name) for scope in namespaces]
+                for scope in namespaces:
+                    scope[_name] = _runtime
+                try:
+                    callback(*args)
+                except BaseException:
+                    for scope, old in zip(namespaces, previous):
+                        if old is None:
+                            scope.pop(_name, None)
+                        else:
+                            scope[_name] = old
+                    raise
             def __lldb_init_module(debugger, internal_dict):
-                internal_dict[_name] = _runtime
-                _runtime.register_lldb(debugger)
-            def unload():
-                _runtime.unload()
+                _register(_runtime.register_lldb, (_sys.modules, internal_dict), debugger)
+            unload = _runtime.unload
             try:
                 import gdb as _gdb
             except ImportError:
                 pass
             else:
-                _runtime.register_gdb()
+                _register(_runtime.register_gdb, (_sys.modules,))
             """.formatted(data, Base64.getEncoder().encodeToString(runtime));
     }
 

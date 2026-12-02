@@ -5,6 +5,8 @@ import com.google.gson.stream.JsonToken;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.DigestInputStream;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -24,9 +26,20 @@ public record FormatterSelection(Map<String, String> modes) {
     }
 
     public static FormatterSelection read(Path path, BooleanSupplier cancelled) throws IOException {
-        try (var input = new ReportJsonReader(Files.newInputStream(path), cancelled, LIMITS);
+        return readWithDigest(path, cancelled).selection();
+    }
+
+    public record Snapshot(FormatterSelection selection, String sha256) { }
+
+    /** Bind the parsed choices to the exact bytes consumed, including trailing whitespace. */
+    public static Snapshot readWithDigest(Path path, BooleanSupplier cancelled) throws IOException {
+        ReportJsonReader.checkCancelled(cancelled);
+        var hash = FileDigests.newSha256();
+        try (var stream = new DigestInputStream(Files.newInputStream(path), hash);
+                var input = new ReportJsonReader(stream, cancelled, LIMITS);
                 var json = new JsonReader(input)) {
-            return new Reader(json, cancelled).read();
+            var selection = new Reader(json, cancelled).read();
+            return new Snapshot(selection, HexFormat.of().formatHex(hash.digest()));
         }
     }
 

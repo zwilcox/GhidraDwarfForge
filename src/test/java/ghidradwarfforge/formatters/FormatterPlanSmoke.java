@@ -1,6 +1,7 @@
 package ghidradwarfforge.formatters;
 
 import ghidradwarfforge.output.FormatterSelection;
+import ghidradwarfforge.output.FileDigests;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
 import java.nio.file.Files;
@@ -18,8 +19,13 @@ public final class FormatterPlanSmoke {
             Path selection = root.resolve("selection.json");
             selectionBoundaries(selection);
             String good = "{\"schema\":1,\"types\":[{\"key\":\"flags\",\"mode\":\"flags\"}]}";
+            Files.writeString(selection, good + " ".repeat(12000));
+            var snapshot = FormatterSelection.readWithDigest(selection, () -> false);
+            require(snapshot.sha256().equals(FileDigests.read(selection).sha256()), "selection digest missed trailing bytes");
             Files.writeString(selection, good);
-            var choices = FormatterSelection.read(selection, () -> false);
+            var choices = snapshot.selection();
+            require(choices.equals(FormatterSelection.read(selection, () -> false)) &&
+                !snapshot.sha256().equals(FileDigests.read(selection).sha256()), "selection lost its original byte identity");
             var enumeration = new TypeGraph.EnumType("flags", "Flags", 8, true,
                 List.of(new TypeGraph.Enumerator("NONE", 0), new TypeGraph.Enumerator("HIGH", Long.MIN_VALUE),
                     new TypeGraph.Enumerator("quote\"\\\nλ", 1)));

@@ -153,9 +153,8 @@ public class GhidraDwarfForge extends GhidraScript {
         var compression = ghidradwarfforge.elf.DebugSectionCompression.parse(
             options.getOrDefault("compress-debug-sections", "none"));
         Path formatterSelectionPath = options.containsKey("formatters") ? hostPath(options.get("formatters")) : null;
-        var formatterSelectionHash = formatterSelectionPath == null ? null : FileDigests.read(formatterSelectionPath, monitor::isCancelled);
         var formatterSelection = formatterSelectionPath == null ? null :
-            ghidradwarfforge.output.FormatterSelection.read(formatterSelectionPath, monitor::isCancelled);
+            ghidradwarfforge.output.FormatterSelection.readWithDigest(formatterSelectionPath, monitor::isCancelled);
         var mmioProfile = options.containsKey("mmio") ?
             ghidradwarfforge.GhidraMmioProfile.read(currentProgram, monitor) : null;
         boolean attachmentPreparation = options.containsKey("attachment-preparation");
@@ -395,7 +394,7 @@ public class GhidraDwarfForge extends GhidraScript {
             sourceProtectedPaths.add(input);
             sourceProtectedPaths.addAll(protectedInputs);
             var formatterPlan = formatterSelection == null ? null :
-                ghidradwarfforge.formatters.FormatterPlan.prepare(typeModel, formatterSelection, monitor::isCancelled);
+                ghidradwarfforge.formatters.FormatterPlan.prepare(typeModel, formatterSelection.selection(), monitor::isCancelled);
             var request = new MinimalDwarfSidecarExporter.ExportRequest(functions,
                 source, typeModel, sourceOutput.getFileName().toString(), monitor::isCancelled,
                 modeCues, aliases, aliasModeCues, sectionModes, annotated.constants(), diagnostic,
@@ -412,8 +411,8 @@ public class GhidraDwarfForge extends GhidraScript {
                     if (firmware != null) firmware.requireUnchanged(monitor);
                     // The first consistency check runs before the writer installs source parts.
                     if (sourceDependencies != null) sourceDependencies.verify(monitor::isCancelled);
-                    if (formatterSelectionPath != null && !formatterSelectionHash.equals(
-                            FileDigests.read(formatterSelectionPath, monitor::isCancelled))) {
+                    if (formatterSelection != null && !formatterSelection.sha256().equals(
+                            FileDigests.read(formatterSelectionPath, monitor::isCancelled).sha256())) {
                         throw new IOException("formatter selection changed during export");
                     }
                 }
