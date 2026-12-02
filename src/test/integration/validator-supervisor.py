@@ -13,6 +13,7 @@ import signal
 import subprocess
 import sys
 import time
+import zipfile
 
 
 def require(condition, message):
@@ -139,7 +140,8 @@ def main():
     cases = []
     arguments = ['', 'a b', 'é', 'line\nsecond', '\\', 'trailing\\', 'a"b', '\\"', '\\\\"', '$(ignored)', '`literal`']
 
-    def run(mode, expected, timeout=5000, extra=None, collision=None, label=None, parent=None, tool=None):
+    def run(mode, expected, timeout=5000, extra=None, collision=None, label=None, parent=None, tool=None,
+            environment_arguments=False):
         directory = (parent or root) / (label or mode)
         directory.mkdir()
         status = directory / 'status.json'
@@ -150,7 +152,7 @@ def main():
             tool = [sys.executable, str(child), mode, str(directory), *(extra or [])]
         helper_args = [str(timeout), '65536', str(status), str(out), str(err), '--', *tool]
         environment = None
-        if args.java and (os.name == 'nt' or label == 'unicode-environment'):
+        if args.java and (os.name == 'nt' or environment_arguments):
             environment = os.environ.copy()
             for index, value in enumerate(helper_args):
                 environment['FORGE_VALIDATOR_ARGUMENT_' + str(index)] = '.' + value
@@ -204,9 +206,9 @@ def main():
     require((root / 'arguments/stderr.bin').read_bytes() == b'expected-stderr\x00bytes', 'stderr bytes changed')
     if args.java and not args.supervisor_only:
         frames = runpy.run_path(str(Path(__file__).with_name('dwarfdump-eh-terminators.py')))
-        copied_jar = root / 'extension λ é.jar'
+        copied_jar = root / 'extension λ 雪 🐉.jar'
         shutil.copyfile(helper, copied_jar)
-        artifact = root / 'input λ é.dbg'
+        artifact = root / 'input λ 雪 🐉.dbg'
         checker = [str(args.java.resolve()), '--sun-misc-unsafe-memory-access=allow', '-cp', str(copied_jar),
                    'ghidradwarfforge.validation.StrictDwarfChecker', '--verify-original', str(artifact)]
         for segment_size, label, reason in [(0, 'java-checker', 'completed'), (1, 'segmented-cie', 'tool_error')]:
@@ -224,11 +226,26 @@ def main():
                         'checker failed for a different reason')
             require(artifact.read_bytes() == data, 'checker changed input')
         require(hashlib.sha256(copied_jar.read_bytes()).hexdigest() == helper_hash, 'checker JAR changed')
+        version = [*checker[:-2], '--version']
+        run('transported-version', 'completed', tool=version, environment_arguments=True)
+        require((root / 'transported-version/stdout.bin').read_bytes().strip() == b'forge-dwarf-check 1.0.0',
+                'transported checker version changed')
+        artifact.write_bytes(frames['framed'](True, '<', '.eh_frame',
+            frames['entries'](True, '<', bytes([0x44]) + bytes(7), version=4)))
+        run('transported-checker', 'completed', tool=checker, environment_arguments=True)
+        require(b' frames=2 frame_alignment=0' in (root / 'transported-checker/stdout.bin').read_bytes(),
+                'transported checker missed the selected ELF')
+        empty_jar = root / 'empty λ 雪.jar'
+        with zipfile.ZipFile(empty_jar, 'w') as jar:
+            jar.writestr('fixture.txt', b'no checker')
+        run('wrong-archive', 'tool_error', tool=[*version[:3], str(empty_jar), *version[4:]], environment_arguments=True)
+        require(b'ClassNotFoundException: ghidradwarfforge.validation.StrictDwarfChecker'
+                in (root / 'wrong-archive/stderr.bin').read_bytes(), 'checker escaped the selected archive')
     if args.java:
         unicode_root = root / '雪 λ 🐉'
         unicode_root.mkdir()
         values = [*arguments, '雪 λ 🐉']
-        run('arguments', 'completed', extra=values, parent=unicode_root, label='unicode-environment')
+        run('arguments', 'completed', extra=values, parent=unicode_root, label='unicode-environment', environment_arguments=True)
         require(json.loads((unicode_root / 'unicode-environment/stdout.bin').read_bytes()) == values,
                 'Unicode environment changed validator arguments')
     if os.name == 'nt':

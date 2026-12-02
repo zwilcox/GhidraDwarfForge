@@ -26,6 +26,10 @@ public final class WindowsJavaArguments {
         builder.command(launch);
     }
 
+    static boolean transported(String[] args) {
+        return args.length == 2 && FLAG.equals(args[0]);
+    }
+
     static String[] restore(String[] args, Map<String, String> environment) {
         if (args.length == 0 || !FLAG.equals(args[0])) return args;
         if (args.length != 2) throw new IllegalArgumentException("expected validator argument count");

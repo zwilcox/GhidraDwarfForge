@@ -23,7 +23,7 @@ public final class ValidatorSupervisorMain {
     public static void main(String[] args) {
         int code;
         try {
-            code = run(WindowsJavaArguments.restore(args, System.getenv()));
+            code = run(args);
         }
         catch (IllegalArgumentException invalid) {
             System.err.println("invalid validator supervisor arguments: " + invalid.getMessage());
@@ -36,7 +36,8 @@ public final class ValidatorSupervisorMain {
         System.exit(code);
     }
 
-    private static int run(String[] args) throws IOException {
+    private static int run(String[] launchArguments) throws IOException {
+        String[] args = WindowsJavaArguments.restore(launchArguments, System.getenv());
         boolean windows = System.getProperty("os.name").startsWith("Windows");
         if (!windows && !System.getProperty("os.name").equals("Linux")) throw new IOException("unsupported supervisor host");
         if (Arrays.equals(args, new String[]{"--version"})) {
@@ -62,7 +63,7 @@ public final class ValidatorSupervisorMain {
         Runtime.getRuntime().addShutdownHook(hook);
         try (var status = newFile(args[2], windows); var out = newFile(args[3], windows); var err = newFile(args[4], windows)) {
             if (stopping.get()) return 20;
-            List<String> command = List.of(args).subList(6, args.length);
+            List<String> command = CheckerArchiveLauncher.childCommand(List.of(args).subList(6, args.length), launchArguments);
             try (ValidatorProcess process = windows ? WindowsValidatorProcess.start(command) : LinuxValidatorProcess.start(command)) {
                 return supervise(process, status, new Capture(out, cap), new Capture(err, cap), timeout, stopping, windows);
             }
