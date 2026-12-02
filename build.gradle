@@ -74,7 +74,7 @@ tasks.register("portableSmoke") {
     description = "Checks address, DWARF, type, and location behavior using in-memory fixtures"
     dependsOn "addressNormalizerSmoke", "dwarfCompilationUnitSmoke", "dwarfAddressRangesSmoke",
         "dwarfLineTableSmoke", "dwarfRangeListsSmoke", "dwarfLocationListsSmoke",
-        "locationEmissionPlanSmoke", "typeGraphSmoke"
+        "locationEmissionPlanSmoke", "typeGraphSmoke", "strictDwarfReaderSmoke"
 }
 tasks.named("check") { dependsOn "portableSmoke" }
 tasks.named("test") {
@@ -438,6 +438,12 @@ tasks.register("validatorSupervisorSmoke", JavaExec) {
         }
         args project.property("supervisorPath"), project.property("supervisorPython"), project.property("supervisorResults")
     }
+}
+
+tasks.register("strictDwarfReaderSmoke", JavaExec) {
+    group = "verification"
+    description = "Checks the independent Java reader against DWARF byte and boundary fixtures"
+    mainClass = "ghidradwarfforge.validation.StrictDwarfReaderSmoke"
 }
 
 tasks.register("strictDwarfReportSmoke", JavaExec) {

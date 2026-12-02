@@ -24,7 +24,8 @@ public final class CompilerArangesSmoke {
             }
             System.out.println("compiler-aranges=PASS file=" + Path.of(arg).getFileName() + " units=" + units.units() +
                 " entries=" + units.entries() + " attributes=" + units.attributes() + " references=" + units.references() +
-                " expressions=" + units.expressions() + " locations=" + units.locations() + " ranges=" + units.ranges());
+                " expressions=" + units.expressions() + " locations=" + units.locations() + " ranges=" + units.ranges() +
+                " line_rows=" + units.lineRows());
         }
     }
 

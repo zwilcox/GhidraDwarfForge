@@ -170,6 +170,7 @@
             "ghidradwarfforge/validation/DwarfExpressions.java",
             "ghidradwarfforge/validation/DwarfIndexedTables.java",
             "ghidradwarfforge/validation/DwarfInput.java",
+            "ghidradwarfforge/validation/DwarfLineProgram.java",
             "ghidradwarfforge/validation/DwarfLists.java",
             "ghidradwarfforge/validation/DwarfReferences.java",
             "ghidradwarfforge/validation/DwarfUnitHeader.java",

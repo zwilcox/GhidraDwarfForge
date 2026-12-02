@@ -9,7 +9,7 @@ import java.util.Map;
 
 /** Decode both unit sections before resolving references between them. */
 final class DwarfUnits {
-    record Result(long units, long entries, long attributes, long references, long expressions, long ranges, long locations,
+    record Result(long units, long entries, long attributes, long references, long expressions, long ranges, long locations, long lineRows,
             Map<Long, Integer> compilationUnits) {}
 
     private final DwarfIndexedTables tables;
@@ -18,13 +18,15 @@ final class DwarfUnits {
     private final Map<Long, Integer> compilationUnits = new HashMap<>();
     private final DwarfLists rangeLists, locationLists;
     private final DwarfAddressSpace addresses;
-    private long units, entries, attributes, expressions, ranges, locations;
+    private final DwarfLineProgram lines;
+    private long units, entries, attributes, expressions, ranges, locations, lineRows;
 
     private DwarfUnits(Map<String, DwarfInput> sections, DwarfAddressSpace addresses) throws IOException {
         this.addresses = addresses;
         rangeLists = new DwarfLists(sections, false);
         locationLists = new DwarfLists(sections, true);
         tables = new DwarfIndexedTables(sections);
+        lines = new DwarfLineProgram(addresses, tables);
         var abbrev = sections.get(".debug_abbrev");
         abbreviations = abbrev == null ? null : new DwarfAbbreviations(abbrev);
     }
@@ -44,7 +46,7 @@ final class DwarfUnits {
         var aranges = sections.get(".debug_aranges");
         if (aranges != null) DwarfAranges.verify(aranges.at(0), reader.compilationUnits, addresses, original);
         return new Result(reader.units, reader.entries, reader.attributes, reader.references.verify(),
-            reader.expressions, reader.ranges, reader.locations, Map.copyOf(reader.compilationUnits));
+            reader.expressions, reader.ranges, reader.locations, reader.lineRows, Map.copyOf(reader.compilationUnits));
     }
 
     private void readUnit(DwarfReferences.Section section, DwarfUnitHeader unit) throws IOException {
@@ -62,6 +64,11 @@ final class DwarfUnits {
                     addressBase = values.containsKey(0x73) ? base(values, 0x73) : base(values, 0x2133);
                     locationBase = base(values, 0x8c);
                     rangeBase = base(values, 0x74);
+                    var statementList = values.get((int)DW_AT_STMT_LIST);
+                    if (statementList != null) {
+                        if (!DwarfLists.isOffset(unit, statementList)) throw new IOException("invalid DW_AT_stmt_list form");
+                        lineRows += lines.verify(statementList.value(), unit, values.containsKey((int)DW_AT_NAME), stringBase);
+                    }
                     if (values.containsKey((int)DW_AT_LOW_PC)) {
                         initialAddress = tables.address(unit, values.get((int)DW_AT_LOW_PC), addressBase);
                     }

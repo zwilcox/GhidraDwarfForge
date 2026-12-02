@@ -36,10 +36,12 @@ final class DwarfInput {
         return new DwarfInput(section, data, order, (int)offset, end);
     }
 
-    void string() throws IOException {
+    boolean string() throws IOException {
+        int begin = at;
         while (u8() != 0) {
             // DWARF permits arbitrary non-NUL bytes in a string.
         }
+        return at - begin > 1;
     }
 
     int code() throws IOException {
