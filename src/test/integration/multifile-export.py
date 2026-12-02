@@ -83,7 +83,8 @@ def main():
     run('original-elf', ['readelf', '-hSWn', original])
     run('compiler-llvm', ['llvm-dwarfdump', '--verify', reference])
     run('compiler-gdb', ['bash', harness / 'multifile-target-gdb.sh', case, args.target, 'compiler', reference])
-    project = case / 'project'
+    project_parent = os.environ.get('FORGE_GHIDRA_PROJECT_TMPDIR')
+    project = Path(project_parent) / case.name if project_parent else case / 'project'
     project.mkdir()
     rebase = ['-postScript', 'RebaseFixtureProgram.java', '0x2000000'] if args.role == 'pie-rebased' else []
     run('import', [*headless, project, 'MultiFile', '-import', original, '-loader', 'ElfLoader',
@@ -93,8 +94,11 @@ def main():
     baseline = case / 'single' / sidecar.name
     baseline.parent.mkdir()
     inventory = None
-    for label, destination, options in [('single', baseline, []), ('multi', sidecar, ['--source-lines=8']),
-            ('repeat', sidecar, ['--source-lines=8'])]:
+    multi_options = ['--source-lines=8']
+    if args.target == 'x86_64' and args.role == 'exec':
+        multi_options.append('--gdb-loader')
+    for label, destination, options in [('single', baseline, []), ('multi', sidecar, multi_options),
+            ('repeat', sidecar, multi_options)]:
         run('export-' + label, [*headless, project, 'MultiFile', '-process', 'original', '-readOnly',
             '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export',
             '--output=' + str(destination), *options])

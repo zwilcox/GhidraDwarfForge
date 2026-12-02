@@ -24,6 +24,8 @@ def main():
     names = ('BuildIdInstallationProbe', 'AttachmentElfTransactionProbe',
         'AttachmentReceiptStoreSmoke', 'AttachmentProtocolSmoke', 'AttachmentPathBoundarySmoke')
     sources = [repo / 'src/test/java/ghidradwarfforge/output' / (name + '.java') for name in names]
+    bundle_probes = ('GdbBundleCompanionSmoke', 'SourceBundleRelocationSmoke')
+    sources.extend(repo / 'src/test/java/ghidradwarfforge/elf' / (name + '.java') for name in bundle_probes)
     runtime = [args.jar.resolve(strict=True), args.ghidra / 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar',
         args.ghidra / 'Ghidra/Framework/Pty/lib/jna-5.14.0.jar']
     tools = dict(zip(('helper', 'readelf', 'llvm', 'strict'), map(str, (
@@ -41,7 +43,7 @@ def main():
     assert len(dependencies) >= 3 and len(dependencies) == len(set(dependencies))
     assert manifest['inputSha256'] == digest(export / 'original')
     input_paths = [export / name for name in ('original', 'forge.dbg', 'forge.dbg.c',
-        'multi-report.json', 'single/forge.dbg', 'single/forge.dbg.c', 'single-report.json', *dependencies)]
+        'forge.dbg.gdb.py', 'multi-report.json', 'single/forge.dbg', 'single/forge.dbg.c', 'single-report.json', *dependencies)]
     protected = {str(path): digest(path) for path in [*input_paths, *runtime, *sources,
         *map(Path, tools.values()), Path(__file__), harness / 'integration_coverage.py',
         harness / 'multifile-target-gdb.py']}
@@ -80,7 +82,8 @@ def main():
     java = args.java.resolve(strict=True)
     commands, checks, consumers, generations, refusals = [], [], [], [], []
     coverage = Collection('build-id-source-bundle', args.jar, 'native-java',
-        test_classes=tuple('ghidradwarfforge.output.' + name for name in names))
+        test_classes=tuple('ghidradwarfforge.output.' + name for name in names) +
+            tuple('ghidradwarfforge.elf.' + name for name in bundle_probes))
 
     def run(label, command, *, measured=False, success=True, environment=None):
         command = list(map(str, command))
@@ -102,6 +105,16 @@ def main():
         return result
 
     run('compile', [java.with_name('javac'), '--release', '25', '-proc:none', '-cp', classpath, '-d', classes, *sources])
+    sidecar = export / 'forge.dbg'
+    relocated = work / 'relocated'
+    for name, arguments in zip(bundle_probes, ((export / 'original', sidecar, index), (sidecar, index, relocated)), strict=True):
+        result = run(name, [java, '-cp', classpath, 'ghidradwarfforge.elf.' + name, *arguments], measured=True)
+        assert '=PASS' in result.stdout, (name, result.stdout)
+    moved_sidecar = relocated / sidecar.name
+    run('relocated-llvm', ['llvm-dwarfdump', '--verify', moved_sidecar])
+    run('relocated-strict', [args.strict_validator, '--verify', moved_sidecar])
+    result = run('relocated-gdb', ['bash', harness / 'multifile-target-gdb.sh', export, 'x86_64', 'multi', moved_sidecar])
+    assert 'multifile-target-gdb=multi PASS' in result.stdout, result.stdout
     debug = work / 'debug'
     debug.mkdir()
 
