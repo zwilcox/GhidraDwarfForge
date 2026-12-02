@@ -47,7 +47,7 @@ public final class DwarfArangesSmoke {
 
     private static void verify(byte[] bytes, ByteOrder order, int width, DwarfAddressSpace addresses,
             boolean original) throws IOException {
-        DwarfAranges.verify(new DwarfInput(".debug_aranges", bytes, order), Map.of(0L, width), addresses, original);
+        DwarfAranges.verify(new DwarfInput(".debug_aranges", bytes, order), Map.of(0L, width), addresses, original, Map.of());
     }
 
     private static void rejected(byte[] bytes, ByteOrder order, int width, DwarfAddressSpace addresses,

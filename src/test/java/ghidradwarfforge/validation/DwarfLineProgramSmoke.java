@@ -64,7 +64,7 @@ public final class DwarfLineProgramSmoke {
         var section = new DwarfInput(".debug_line", data.array(), order);
         var tables = new DwarfIndexedTables(Map.of(".debug_line", section));
         var space = new DwarfAddressSpace(width, List.of(new DwarfAddressSpace.Section(address, size, true)));
-        var line = new DwarfLineProgram(space, tables);
+        var line = new DwarfLineProgram(space, tables, false);
         var unit = new DwarfUnitHeader(0, 4, 1, width, 4, 0, 0, -1, section);
         try {
             var table = line.verify(0, unit, true, 0);

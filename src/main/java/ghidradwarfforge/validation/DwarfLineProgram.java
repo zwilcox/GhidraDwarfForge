@@ -11,7 +11,7 @@ import java.util.Set;
 final class DwarfLineProgram {
     private record Key(long offset, int width) {}
     private record Context(Key table, int unitVersion, int offsetWidth, long stringBase, boolean hasUnitFile) {}
-    record Table(int version, long files) {
+    record Table(int version, long files, BigInteger clearedEnd) {
         boolean contains(long file) {
             return version < 5 ? file >= 1 && file <= files : file >= 0 && file < files;
         }
@@ -22,10 +22,12 @@ final class DwarfLineProgram {
     private long rows;
     private final DwarfAddressSpace code;
     private final DwarfIndexedTables tables;
+    private final boolean allowClearedZero;
 
-    DwarfLineProgram(DwarfAddressSpace code, DwarfIndexedTables tables) {
+    DwarfLineProgram(DwarfAddressSpace code, DwarfIndexedTables tables, boolean allowClearedZero) {
         this.code = code;
         this.tables = tables;
+        this.allowClearedZero = allowClearedZero;
     }
 
     long rows() { return rows; }
@@ -67,7 +69,7 @@ final class DwarfLineProgram {
             directories = names(header, unit, contribution.offsetWidth(), stringBase, -1);
             files = names(header, unit, contribution.offsetWidth(), stringBase, directories);
         }
-        var state = new State(code, width, minimum, maxOps, files, version, hasUnitFile);
+        var state = new State(width, minimum, maxOps, files, version, hasUnitFile);
         while (body.remaining() > 0) {
             int op = body.u8();
             if (op >= opcodeBase) {
@@ -105,7 +107,7 @@ final class DwarfLineProgram {
             }
         }
         body.require(state.previous == null, "final row is missing DW_LNE_end_sequence");
-        var table = new Table(version, state.files);
+        var table = new Table(version, state.files, state.clearedEnd);
         verified.put(context, table);
         if (counted.add(key)) rows += state.rows;
         return table;
@@ -148,8 +150,7 @@ final class DwarfLineProgram {
         input.leb(false); // file size
     }
 
-    private static final class State {
-        final DwarfAddressSpace code;
+    private final class State {
         final BigInteger limit, minimum, maxOps;
         final int version;
         final boolean hasUnitFile;
@@ -157,9 +158,10 @@ final class DwarfLineProgram {
         BigInteger address = BigInteger.ZERO, opIndex = BigInteger.ZERO;
         BigInteger first, previous;
         boolean discarded;
+        boolean clearedSequence;
+        BigInteger clearedEnd = BigInteger.ZERO;
 
-        State(DwarfAddressSpace code, int width, int minimum, int maxOps, long files, int version, boolean hasUnitFile) {
-            this.code = code;
+        State(int width, int minimum, int maxOps, long files, int version, boolean hasUnitFile) {
             this.limit = BigInteger.ONE.shiftLeft(width * 8);
             this.minimum = BigInteger.valueOf(minimum);
             this.maxOps = BigInteger.valueOf(maxOps);
@@ -170,10 +172,11 @@ final class DwarfLineProgram {
 
         void setAddress(BigInteger value) throws IOException {
             boolean live = code.containsCode(value, value, false);
+            clearedSequence = allowClearedZero && value.signum() == 0 && previous == null;
             if (previous != null && value.compareTo(previous) < 0 && live) {
                 throw new IOException("line address decreases within a sequence");
             }
-            discarded = !live && (value.compareTo(address) < 0 || value.compareTo(limit.subtract(BigInteger.TWO)) >= 0);
+            discarded = !clearedSequence && !live && (value.compareTo(address) < 0 || value.compareTo(limit.subtract(BigInteger.TWO)) >= 0);
             if (!discarded) {
                 address = value;
                 opIndex = BigInteger.ZERO;
@@ -209,10 +212,14 @@ final class DwarfLineProgram {
                     if (first == null) first = address;
                     previous = address;
                 }
-                if (first != null && !code.containsCode(first, address, false)) {
+                if (clearedSequence && first != null) {
+                    // The CU must supply a discarded function covering this whole sequence.
+                    clearedEnd = clearedEnd.max(address.max(BigInteger.ONE));
+                }
+                else if (first != null && !code.containsCode(first, address, false)) {
                     throw new IOException("line sequence outside a valid .text range");
                 }
-                rows++;
+                if (!clearedSequence) rows++;
             }
             if (end) {
                 first = null;
@@ -221,6 +228,7 @@ final class DwarfLineProgram {
                 opIndex = BigInteger.ZERO;
                 file = 1;
                 discarded = false;
+                clearedSequence = false;
             }
         }
     }

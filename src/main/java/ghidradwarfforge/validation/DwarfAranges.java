@@ -1,6 +1,7 @@
 package ghidradwarfforge.validation;
 
 import java.io.IOException;
+import java.math.BigInteger;
 import java.util.Map;
 
 /** Validates all .debug_aranges contributions and their references to compilation units. */
@@ -8,7 +9,7 @@ final class DwarfAranges {
     private DwarfAranges() { }
 
     static void verify(DwarfInput section, Map<Long, Integer> units, DwarfAddressSpace addresses,
-            boolean original) throws IOException {
+            boolean original, Map<Long, BigInteger> discardedFunctions) throws IOException {
         while (section.remaining() > 0) {
             var contribution = section.contribution();
             DwarfInput body = contribution.body();
@@ -27,7 +28,9 @@ final class DwarfAranges {
                 // GNU linkers can leave cleared tuples before the final terminator.
                 if (start == 0 && length == 0) continue;
                 body.require(body.remaining() > 0, "missing final terminator");
-                body.require(addresses.containsSized(start, length, original), "tuple outside a valid address range (exceeds allocation)");
+                boolean cleared = original && start == 0 &&
+                    DwarfAddressSpace.unsigned(length).compareTo(discardedFunctions.getOrDefault(unit, BigInteger.ZERO)) <= 0;
+                body.require(cleared || addresses.containsSized(start, length, original), "tuple outside a valid address range (exceeds allocation)");
             }
         }
     }
