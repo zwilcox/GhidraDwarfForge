@@ -4,6 +4,13 @@ GhidraDwarfForge is licensed under the MIT License in `LICENSE`. That license
 applies to project-authored work. The dependencies listed below retain their
 upstream licenses.
 
+## Bundled Java decoder
+
+ELF Zstandard debug sections are decoded with Airlift aircompressor 2.0.3.
+Its Java classes are included in the extension JAR. Its Apache License 2.0
+and upstream notices are included at `META-INF/aircompressor/` in that JAR.
+[Upstream source](https://github.com/airlift/aircompressor/tree/2.0.3)
+
 ## Host-provided dependencies
 
 The extension JAR contains the Java DWARF writer and the Java validator process

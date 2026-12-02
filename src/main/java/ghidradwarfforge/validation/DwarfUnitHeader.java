@@ -17,11 +17,11 @@ record DwarfUnitHeader(int offset, int version, int type, int addressWidth, int 
             type = body.u8();
             body.require(type >= 1 && type <= 6, "invalid DWARF 5 unit type");
             width = body.u8();
-            abbrev = body.integer(offsetWidth);
+            abbrev = body.relocated(offsetWidth);
         }
         else {
             type = debugTypes ? 2 : 1;
-            abbrev = body.integer(offsetWidth);
+            abbrev = body.relocated(offsetWidth);
             width = body.u8();
         }
         body.require(width == 1 || width == 2 || width == 4 || width == 8, "invalid unit address width");

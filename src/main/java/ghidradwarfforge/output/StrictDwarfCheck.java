@@ -37,6 +37,12 @@ public final class StrictDwarfCheck {
     public static Evidence run(ArtifactValidationBinding binding, AttachmentReceiptStore.Host host,
             ValidatorSupervisor supervisor, Path tool, Path evidenceParent,
             BooleanSupplier cancelled) throws IOException {
+        return run(binding, host, supervisor, tool, evidenceParent, cancelled, List.of());
+    }
+
+    static Evidence run(ArtifactValidationBinding binding, AttachmentReceiptStore.Host host,
+            ValidatorSupervisor supervisor, Path tool, Path evidenceParent, BooleanSupplier cancelled,
+            List<String> prefix) throws IOException {
         binding.recheck(host, cancelled);
         var selections = new ArrayList<AttachmentPaths.Selection>();
         for (var entry : binding.files().entrySet()) {
@@ -47,7 +53,7 @@ public final class StrictDwarfCheck {
         Path original = binding.files().get("exportOriginal").path();
         Path sidecar = binding.files().get("sidecar").path();
         Path selectedTool = plan.paths().get("strictTool");
-        var checked = execute(supervisor, selectedTool, "--verify", sidecar, evidenceParent, cancelled);
+        var checked = execute(supervisor, selectedTool, prefix, prefix.isEmpty() ? "--verify" : "--verify-export", sidecar, evidenceParent, cancelled);
         var sidecarReport = inspect(checked, false);
         ValidatorSupervisor.Evidence originalCheck = null;
         InheritedFrameBytes.Evidence frame = null;
@@ -61,7 +67,7 @@ public final class StrictDwarfCheck {
                 host.syncDirectory(checkOriginal.getParent());
                 host.syncDirectory(evidenceParent);
             }
-            originalCheck = execute(supervisor, selectedTool, "--verify-original", checkOriginal, evidenceParent, cancelled);
+            originalCheck = execute(supervisor, selectedTool, prefix, "--verify-original", checkOriginal, evidenceParent, cancelled);
             var originalReport = inspect(originalCheck, true);
             if (!multiplicities(sidecarReport.frameDiagnostics()).equals(multiplicities(originalReport.frameDiagnostics()))) {
                 throw new IOException("strict checker frame diagnostic identities/multiplicities differ from original; " +
@@ -80,9 +86,12 @@ public final class StrictDwarfCheck {
         return new Evidence(checked, originalCheck, frame, sidecarReport.frameDiagnostics(), originalView);
     }
 
-    private static ValidatorSupervisor.Evidence execute(ValidatorSupervisor supervisor, Path tool, String mode,
+    private static ValidatorSupervisor.Evidence execute(ValidatorSupervisor supervisor, Path tool, List<String> prefix, String mode,
             Path artifact, Path parent, BooleanSupplier cancelled) throws IOException {
-        var result = supervisor.run(tool, List.of(mode, artifact.toString()), parent, Duration.ofMinutes(2), OUTPUT_LIMIT, cancelled);
+        var args = new ArrayList<>(prefix);
+        args.add(mode);
+        args.add(artifact.toString());
+        var result = supervisor.run(tool, args, parent, Duration.ofMinutes(2), OUTPUT_LIMIT, cancelled);
         if (result.stderrDigest().byteCount() != 0) {
             throw new IOException("strict checker wrote unexplained stderr; retained evidence: " + result.directory());
         }

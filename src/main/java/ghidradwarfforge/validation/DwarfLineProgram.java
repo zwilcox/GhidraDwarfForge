@@ -63,7 +63,7 @@ final class DwarfLineProgram {
                     var extended = body.take(body.leb(false));
                     switch (extended.u8()) {
                         case 1 -> state.row(true);
-                        case 2 -> state.setAddress(DwarfAddressSpace.unsigned(extended.integer(width)));
+                        case 2 -> state.setAddress(DwarfAddressSpace.unsigned(extended.relocated(width)));
                         case 3 -> {
                             if (version < 5) {
                                 extended.string();

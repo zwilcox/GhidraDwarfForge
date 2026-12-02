@@ -21,6 +21,7 @@ audited = {
     "ghidradwarfforge/targets/ArmHfaParameterAllocation.java",
     "ghidradwarfforge/targets/ArmCompositeParameterAllocation.java",
     "ghidradwarfforge/targets/MipsWideParameterAllocation.java",
+    "ghidradwarfforge/targets/DwarfValidationProfile.java",
     "ghidradwarfforge/nativeapi/DwarfTarget.java",
     "ghidradwarfforge/firmware/FirmwareTarget.java",
     "ghidradwarfforge/nativeapi/Arm32EndianProfile.java",

@@ -86,9 +86,6 @@ public final class AttachmentGui {
         var tools = new java.util.LinkedHashMap<String, Path>();
         tools.put("helper", ghidradwarfforge.supervisor.PackagedSupervisor.resolveSupervisor(module,
             ghidra.framework.Platform.CURRENT_PLATFORM.getDirectoryName()));
-        tools.put("readelf", selectFile(script, "Select GNU readelf executable"));
-        tools.put("llvm", selectFile(script, "Select llvm-dwarfdump executable"));
-        tools.put("strict", selectFile(script, "Select forge-dwarf-check executable"));
         monitor.checkCancelled();
         int choice = docking.widgets.OptionDialog.showYesNoDialogWithNoAsDefaultButton(null, "Export and prepare attachment",
             "Export the current program to " + sidecar + " and prepare records in " + records +

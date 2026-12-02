@@ -2,7 +2,7 @@
 
 ## Independent ELF and DWARF checker
 
-Build the checker with `python3 support/build-validation-checker.py DIRECTORY` from the repository root.
+CI uses a Rust checker as an independent test oracle for the shipped Java checker. Build the test oracle with `python3 src/test/validation/build-checker.py DIRECTORY` from the repository root.
 The build uses the checked-in Cargo lockfile and records the compiler, dependency versions, sources,
 licenses and SHA-256 manifest. Run `bin/forge-dwarf-check --verify FILE.dbg` from the bundle.
 On Windows the executable is `bin/forge-dwarf-check.exe`. It accepts native paths, including Unicode.

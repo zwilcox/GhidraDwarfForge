@@ -1,6 +1,8 @@
 package ghidradwarfforge.validation;
 
+import ghidradwarfforge.elf.ElfValidationSections.Relocation;
 import java.io.IOException;
+import java.util.Map;
 import java.nio.ByteOrder;
 
 /** A bounded cursor into one DWARF section. Offsets remain section-relative in nested records. */
@@ -13,12 +15,18 @@ final class DwarfInput {
     private final int start;
     private final int end;
     private int at;
+    private final Map<Integer, Relocation> relocations;
 
     DwarfInput(String section, byte[] data, ByteOrder order) {
-        this(section, data, order, 0, data.length);
+        this(section, data, order, Map.of());
     }
 
-    private DwarfInput(String section, byte[] data, ByteOrder order, int at, int end) {
+    DwarfInput(String section, byte[] data, ByteOrder order, Map<Integer, Relocation> relocations) {
+        this(section, data, order, 0, data.length, relocations);
+    }
+
+    private DwarfInput(String section, byte[] data, ByteOrder order, int at, int end, Map<Integer, Relocation> relocations) {
+        this.relocations = relocations;
         this.section = section;
         this.data = data;
         this.order = order;
@@ -33,7 +41,7 @@ final class DwarfInput {
 
     DwarfInput at(long offset) throws IOException {
         require(offset >= start && offset <= end, "offset outside section or contribution");
-        return new DwarfInput(section, data, order, (int)offset, end);
+        return new DwarfInput(section, data, order, (int)offset, end, relocations);
     }
 
     boolean string() throws IOException {
@@ -59,7 +67,7 @@ final class DwarfInput {
         require(length >= 0 && length <= remaining(), "record exceeds available bytes (unexpected end of record)");
         int start = at;
         at += (int)length;
-        return new DwarfInput(section, data, order, start, at);
+        return new DwarfInput(section, data, order, start, at, relocations);
     }
 
     void skip(long length) throws IOException {
@@ -81,6 +89,14 @@ final class DwarfInput {
         }
         at += width;
         return result;
+    }
+
+    long relocated(int width) throws IOException {
+        int offset = at;
+        long raw = integer(width);
+        var relocation = relocations.isEmpty() ? null : relocations.get(offset);
+        if (relocation == null) return raw;
+        return relocation.implicit() ? raw + relocation.addend() : relocation.addend();
     }
 
     Contribution contribution() throws IOException {

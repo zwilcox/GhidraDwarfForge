@@ -24,6 +24,33 @@ task distributeExtension {
     dependsOn ":buildExtension"
 }
 
+// Both the standalone checker and the installed plugin read ELF Zstandard sections.
+repositories { mavenCentral() }
+configurations { checkerCodec }
+dependencies {
+    checkerCodec("io.airlift:aircompressor:2.0.3") { transitive = false }
+    compileOnly files(configurations.checkerCodec)
+    testRuntimeOnly files(configurations.checkerCodec)
+}
+def verifyCheckerCodec = tasks.register("verifyCheckerCodec") {
+    inputs.files(configurations.checkerCodec)
+    doLast {
+        def actual = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(configurations.checkerCodec.singleFile.bytes).encodeHex().toString()
+        if (actual != "b86bb66f610079e0bf790d62e2ff68853eb0dc4748a6d68ae28bce92b68094aa") {
+            throw new GradleException("Unexpected aircompressor 2.0.3 artifact digest")
+        }
+    }
+}
+tasks.named("compileJava") { dependsOn verifyCheckerCodec }
+tasks.named("jar") {
+    dependsOn verifyCheckerCodec
+    from({ zipTree(configurations.checkerCodec.singleFile) }) {
+        include "io/airlift/compress/*.class", "io/airlift/compress/zstd/*.class"
+        exclude "**/*Hadoop*.class"
+    }
+}
+
 // The GDB companion is shipped as source. Local Python/GDB imports must not
 // leak host-version bytecode into either the resource JAR or source archive.
 tasks.named("processResources") {

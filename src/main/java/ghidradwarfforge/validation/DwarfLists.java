@@ -76,7 +76,7 @@ final class DwarfLists {
             int width = part.offsetWidth();
             body.require(base == part.table() && width == unit.offsetWidth() && index >= 0 &&
                 index < (part.entries() - part.table()) / width, "invalid DWARF list offset table index or base");
-            long relative = body.at(base + index * width).integer(width);
+            long relative = body.at(base + index * width).relocated(width);
             body.require(relative >= 0 && relative < part.end() - base, "list offset outside contribution entries");
             offset = base + relative;
         }
@@ -147,7 +147,7 @@ final class DwarfLists {
     }
 
     private static BigInteger word(DwarfInput input, int width) throws IOException {
-        return DwarfAddressSpace.unsigned(input.integer(width));
+        return DwarfAddressSpace.unsigned(input.relocated(width));
     }
 
     private static BigInteger uleb(DwarfInput input) throws IOException {

@@ -209,7 +209,7 @@ public final class BuildIdHelper {
             var selectedFiles = object(json, "files");
             var selectedTools = object(json, "tools");
             keys(selectedFiles, "original", "sidecar", "source", "report");
-            keys(selectedTools, "helper", "readelf", "llvm", "strict");
+            require(AttachmentInvocation.validToolRoles(selectedTools.keySet()), "invalid build-ID validator selection");
             files = selectedPaths(selectedFiles, false, selections);
             tools = selectedPaths(selectedTools, true, selections);
         }

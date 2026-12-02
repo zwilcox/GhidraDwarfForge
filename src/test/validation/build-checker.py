@@ -10,8 +10,8 @@ import shutil
 import subprocess
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
-CRATE = ROOT / "support/validation/forge-dwarf-check"
+ROOT = Path(__file__).resolve().parents[3]
+CRATE = Path(__file__).resolve().with_name("forge-dwarf-check")
 
 
 def digest(path):

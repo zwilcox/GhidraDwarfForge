@@ -21,7 +21,7 @@ public final class DwarfArangesSmoke {
                     System.arraycopy(valid, 0, joined, valid.length, valid.length);
                     verify(joined, order, width, map, false);
                     rejected(table(order, width, offsetWidth, last, 2), order, width, map, false, "exceeds");
-                    rejected(valid, order, width == 4 ? 8 : 4, map, false, "unit");
+                    rejected(valid, order, width == 4 ? 8 : 4, map, false, "incompatible CU");
                     byte[] data = table(order, width, offsetWidth, 0x120, 4);
                     verify(data, order, width, map, true);
                     rejected(data, order, width, map, false, "exceeds");

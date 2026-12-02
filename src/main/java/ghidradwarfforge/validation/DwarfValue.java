@@ -20,14 +20,16 @@ record DwarfValue(int form, long value, DwarfInput block) {
         long value = 0;
         DwarfInput block = null;
         switch (form) {
-            case ADDR -> value = input.integer(addressWidth);
+            case ADDR -> value = input.relocated(addressWidth);
             case DATA1, FLAG, REF1, STRX1, ADDRX1 -> value = input.integer(1);
             case DATA2, REF2, STRX2, ADDRX2 -> value = input.integer(2);
             case STRX3, ADDRX3 -> value = input.integer(3);
-            case DATA4, REF4, REF_SUP4, STRX4, ADDRX4 -> value = input.integer(4);
-            case DATA8, REF8, REF_SIG8, REF_SUP8 -> value = input.integer(8);
-            case STRP, STRP_SUP, SEC_OFFSET, LINE_STRP, GNU_REF_ALT, GNU_STRP_ALT -> value = input.integer(offsetWidth);
-            case REF_ADDR -> value = input.integer(version == 2 ? addressWidth : offsetWidth);
+            case DATA4 -> value = offsetWidth == 4 && sectionOffset(spec.name(), version) ? input.relocated(4) : input.integer(4);
+            case REF4, REF_SUP4, STRX4, ADDRX4 -> value = input.integer(4);
+            case DATA8 -> value = offsetWidth == 8 && sectionOffset(spec.name(), version) ? input.relocated(8) : input.integer(8);
+            case REF8, REF_SIG8, REF_SUP8 -> value = input.integer(8);
+            case STRP, STRP_SUP, SEC_OFFSET, LINE_STRP, GNU_REF_ALT, GNU_STRP_ALT -> value = input.relocated(offsetWidth);
+            case REF_ADDR -> value = input.relocated(version == 2 ? addressWidth : offsetWidth);
             case UDATA, REF_UDATA, STRX, ADDRX, LOCLISTX, RNGLISTX, GNU_ADDR_INDEX, GNU_STR_INDEX -> value = input.leb(false);
             case SDATA -> value = input.leb(true);
             case IMPLICIT_CONST -> value = spec.form() == INDIRECT ? input.leb(true) : spec.implicitConstant();
@@ -41,6 +43,14 @@ record DwarfValue(int form, long value, DwarfInput block) {
             default -> input.require(false, "unknown DW_FORM 0x" + Integer.toHexString(form));
         }
         return new DwarfValue(form, value, block);
+    }
+
+    private static boolean sectionOffset(int attribute, int version) {
+        return switch (attribute) {
+            case 0x02, 0x10, 0x19, 0x2a, 0x2c, 0x40, 0x43, 0x46, 0x48, 0x4a, 0x4d, 0x55, 0x79, 0x2137 -> true;
+            case 0x38 -> version <= 3;
+            default -> false;
+        };
     }
 
     boolean unitReference() { return form >= REF1 && form <= REF_UDATA; }

@@ -94,7 +94,7 @@ jobs:
           RUSTUP_TOOLCHAIN: '1.98.0'
         run: |
           rustup toolchain install 1.98.0 --profile minimal
-          python3 support/build-validation-checker.py strict-checker
+          python3 src/test/validation/build-checker.py strict-checker
           python3 -B src/test/integration/validation-evidence.py verify-bundle strict-checker
           python3 -B src/test/integration/strict-checker-controls.py strict-checker/bin/forge-dwarf-check --gcc-tests --results build/test-results/strict-checker
 
@@ -259,7 +259,7 @@ jobs:
         run: |
           rustup toolchain install 1.98.0 --profile minimal
           if ($LASTEXITCODE -ne 0) { throw 'Independent checker build or controls failed' }
-          python support/build-validation-checker.py strict-checker
+          python src/test/validation/build-checker.py strict-checker
           if ($LASTEXITCODE -ne 0) { throw 'Independent checker build or controls failed' }
           python -B src/test/integration/strict-checker-controls.py strict-checker/bin/forge-dwarf-check.exe --results build/test-results/strict-checker
           if ($LASTEXITCODE -ne 0) { throw 'Independent checker build or controls failed' }

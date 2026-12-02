@@ -14,7 +14,7 @@ The original executable is never modified. A read-only preview precedes executio
 No elevation is requested. Retain installation state and source generations.
 Use request schema "forge-build-id-request-v1" with action and an absolute debug
 root in "root". For install/update, "files" selects original, sidecar, source
-and report. "tools" selects helper, readelf, llvm and strict.
+and report. Set "tools.helper" to the installed lib/GhidraDwarfForge.jar.
 For remove/recover, supply "buildId" instead of files and tools.
 In GDB, use "set debug-file-directory <root>" before loading the executable.
 EOF

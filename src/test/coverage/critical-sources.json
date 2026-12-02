@@ -81,6 +81,7 @@
             "ghidradwarfforge/elf/DynamicSymbolMirror.java",
             "ghidradwarfforge/elf/ElfBuildId.java",
             "ghidradwarfforge/elf/ElfCodeBytes.java",
+            "ghidradwarfforge/elf/ElfDebugRelocations.java",
             "ghidradwarfforge/elf/ElfFunctionAlias.java",
             "ghidradwarfforge/elf/ElfFunctionModeCue.java",
             "ghidradwarfforge/elf/ElfImage.java",
@@ -93,6 +94,7 @@
             "ghidradwarfforge/elf/ElfRelocatedPointers.java",
             "ghidradwarfforge/elf/ElfRelocationEffects.java",
             "ghidradwarfforge/elf/ElfRuntimeRelocations.java",
+            "ghidradwarfforge/elf/ElfValidationSections.java",
             "ghidradwarfforge/elf/EquateNameReservations.java",
             "ghidradwarfforge/elf/ExecutableProgramBytes.java",
             "ghidradwarfforge/elf/FunctionAliasSymbols.java",
@@ -136,6 +138,7 @@
             "ghidradwarfforge/targets/ArmCompositeParameterAllocation.java",
             "ghidradwarfforge/targets/ArmHfaParameterAllocation.java",
             "ghidradwarfforge/targets/CxxAbiProfile.java",
+            "ghidradwarfforge/targets/DwarfValidationProfile.java",
             "ghidradwarfforge/targets/I386ParameterAllocation.java",
             "ghidradwarfforge/targets/MipsReturnMode.java",
             "ghidradwarfforge/targets/MipsWideParameterAllocation.java",
@@ -168,6 +171,8 @@
             "ghidradwarfforge/validation/DwarfAttributeChecks.java",
             "ghidradwarfforge/validation/DwarfDieReader.java",
             "ghidradwarfforge/validation/DwarfExpressions.java",
+            "ghidradwarfforge/validation/DwarfFrameInstructions.java",
+            "ghidradwarfforge/validation/DwarfFrames.java",
             "ghidradwarfforge/validation/DwarfIndexedTables.java",
             "ghidradwarfforge/validation/DwarfInput.java",
             "ghidradwarfforge/validation/DwarfLineProgram.java",
@@ -175,7 +180,8 @@
             "ghidradwarfforge/validation/DwarfReferences.java",
             "ghidradwarfforge/validation/DwarfUnitHeader.java",
             "ghidradwarfforge/validation/DwarfUnits.java",
-            "ghidradwarfforge/validation/DwarfValue.java"
+            "ghidradwarfforge/validation/DwarfValue.java",
+            "ghidradwarfforge/validation/StrictDwarfChecker.java"
         ],
         "fileTransactionsAndValidation": [
             "ghidradwarfforge/GhidraProjectOutputProtection.java",

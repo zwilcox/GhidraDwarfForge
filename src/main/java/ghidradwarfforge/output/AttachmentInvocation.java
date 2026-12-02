@@ -40,9 +40,13 @@ public record AttachmentInvocation(AttachmentOperation.Request operation, Map<St
         Objects.requireNonNull(operation, "operation");
         absolute(recoveryInvocation);
         validatorTools = Map.copyOf(validatorTools);
-        if (!validatorTools.keySet().equals(TOOLS)) throw new IllegalArgumentException("select every validator tool explicitly");
+        if (!validToolRoles(validatorTools.keySet())) throw new IllegalArgumentException("select every validator tool explicitly");
         for (var path : paths(operation).values()) absolute(path);
         for (var path : validatorTools.values()) absolute(path);
+    }
+
+    static boolean validToolRoles(Set<String> roles) {
+        return roles.equals(Set.of("helper")) || roles.equals(TOOLS);
     }
 
     /** Include the transport and tools in preflight before any helper workspace. */
@@ -118,7 +122,7 @@ public record AttachmentInvocation(AttachmentOperation.Request operation, Map<St
             require("ATTACH".equals(action) || "REFRESH".equals(action), "unsupported attachment operation");
             var expected = new HashSet<>(COMMON);
             if ("REFRESH".equals(action)) expected.addAll(REFRESH);
-            require(paths != null && paths.keySet().equals(expected) && tools != null && tools.keySet().equals(TOOLS),
+            require(paths != null && paths.keySet().equals(expected) && tools != null && validToolRoles(tools.keySet()),
                 "attachment invocation requires the exact selected path/tool roles");
             var refresh = "REFRESH".equals(action) ? new AttachmentOperation.Refresh(paths.get("previousReceipt"),
                 paths.get("previousSidecar"), paths.get("previousSource"), paths.get("priorTargetBackup")) : null;

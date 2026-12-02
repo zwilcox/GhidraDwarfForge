@@ -23,12 +23,11 @@ Download the installable extension from a successful
 The run's `ghidra-dwarf-forge-extension` artifact contains the extension ZIP
 for Linux x86-64 and Windows x86-64. Its filename identifies the Ghidra version it supports.
 
-For optional debug-link attachment, download the same run’s
-`forge-dwarf-check-linux` or `forge-dwarf-check-windows` artifact. Extract it
-and select `bin/forge-dwarf-check` (or `bin/forge-dwarf-check.exe`) when the
-attachment dialog requests the strict checker. On Linux, grant the extracted
-binary execute permission with `chmod +x bin/forge-dwarf-check`. The dialog
-also requests GNU `readelf` and LLVM `llvm-dwarfdump`.
+The extension includes its Java DWARF checker. Debug-link attachment and
+build-ID installation use it to validate the selected files. For scripted
+requests, set `validatorTools.helper` (attachment) or `tools.helper`
+(build-ID installation) to the absolute path of the installed
+`lib/GhidraDwarfForge.jar`.
 
 The installable extension now exports deterministic synthetic C and DWARF 5
 functions, source rows, canonical recursive types, signatures, globals,
@@ -171,7 +170,7 @@ unpack the downloaded archive. Inside is `GhidraDwarfForge-<version>-ghidra-12.2
 With Ghidra closed, extract this inner ZIP into the `Ghidra/Extensions` directory
 of a fresh, matching Ghidra installation. On either host, the installed module
 contains `Ghidra/Extensions/GhidraDwarfForge/extension.properties`, the scripts,
-and the Java JAR containing the exporter and validator supervisor. Open an analyzed program in Ghidra's CodeBrowser,
+and the Java JAR containing the exporter, DWARF checker, and validator supervisor. Open an analyzed program in Ghidra's CodeBrowser,
 then run `ExportGhidraDwarfForge.java` from **Script Manager**.
 
 ## Headless entry point
@@ -391,8 +390,8 @@ GhidraDwarfForge is licensed under the [MIT License](LICENSE). Bundled and
 host-provided dependencies retain their respective upstream licenses. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the dependency inventory
 and [the Java supervisor sources](src/main/java/ghidradwarfforge/supervisor/)
-for the process owner included in the extension JAR. The separate strict-checker download includes its source,
-dependency license notices, and build metadata.
+for the process owner included in the extension JAR. CI builds the independent Rust checker
+from [its test sources](src/test/validation/forge-dwarf-check/).
 
 The accepted bounded [i386 shared-library
 follow-up](docs/I386-SHARED-PROFILE.md) adds ordinary/rebased library exports from non-PIE and

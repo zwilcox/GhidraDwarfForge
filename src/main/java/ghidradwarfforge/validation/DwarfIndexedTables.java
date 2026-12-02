@@ -51,7 +51,7 @@ final class DwarfIndexedTables {
             entries = table.values();
         }
         entries.require(index >= 0 && index < entries.remaining() / width, "index outside " + name + " contribution");
-        return entries.at(entries.position() + index * width).integer(width);
+        return entries.at(entries.position() + index * width).relocated(width);
     }
 
     private Map<Long, Table> readContributions(String name) throws IOException {

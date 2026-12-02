@@ -863,10 +863,6 @@ public final class GuiScriptManagerSmoke {
         Path work = Files.createDirectory(caseDirectory.resolve("attachment-prepare"));
         Path target = Files.copy(input, work.resolve("fixture"));
         Path records = Files.createDirectory(work.resolve("records"));
-        var selectedTools = new java.util.HashMap<String, Path>();
-        for (String role : java.util.List.of("readelf", "llvm", "strict")) {
-            selectedTools.put(role, Files.writeString(work.resolve(role), "not executed until attachment consent"));
-        }
         String before = GuiTestSupport.sha256(target);
         ConsoleService console = tool.getService(ConsoleService.class);
         clearConsole(console);
@@ -876,9 +872,6 @@ public final class GuiScriptManagerSmoke {
                 GuiTestSupport.selectFile("Select executable to attach", target);
                 GuiTestSupport.enterText("Fresh sidecar filename", "prepared.dbg");
                 GuiTestSupport.operateChooser(records, work, false, "Select directory for attachment records and backups");
-                GuiTestSupport.selectFile("Select GNU readelf executable", selectedTools.get("readelf"));
-                GuiTestSupport.selectFile("Select llvm-dwarfdump executable", selectedTools.get("llvm"));
-                GuiTestSupport.selectFile("Select forge-dwarf-check executable", selectedTools.get("strict"));
                 var export = GuiTestSupport.dialog("Export and prepare attachment");
                 GuiTestSupport.clickButton(new Robot(), export, "Yes");
                 var review = (javax.swing.JDialog) GuiTestSupport.dialog("Review GhidraDwarfForge target change");
@@ -1074,9 +1067,6 @@ public final class GuiScriptManagerSmoke {
                 }
                 GuiTestSupport.enterText("Fresh sidecar filename", basename);
                 GuiTestSupport.operateChooser(records, work, false, "Select directory for attachment records and backups");
-                GuiTestSupport.selectFile("Select GNU readelf executable", Path.of(System.getenv("FORGE_GUI_READELF")));
-                GuiTestSupport.selectFile("Select llvm-dwarfdump executable", Path.of(System.getenv("FORGE_GUI_LLVM")));
-                GuiTestSupport.selectFile("Select forge-dwarf-check executable", Path.of(System.getenv("FORGE_GUI_STRICT")));
                 GuiTestSupport.clickButton(new Robot(), GuiTestSupport.dialog("Export and prepare attachment"), "Yes");
                 confirmNativeChange(work.resolve(basename + "-review.png"), false, target,
                     "Sidecar", target.toRealPath().resolveSibling(basename));

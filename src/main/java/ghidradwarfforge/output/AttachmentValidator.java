@@ -22,22 +22,40 @@ import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
- * Mandatory fresh GNU/LLVM/forge-dwarf-check policy for explicit attachment.
- * All tools are selected by the caller; no report-supplied path is executed.
- * This does not supply a host metadata adapter or enable a public attach action.
+ * Run the installed Java checker for new requests and honor the complete validator selections in existing requests.
  */
 public final class AttachmentValidator implements AttachmentOperation.Validator {
     private static final int OUTPUT_LIMIT = 32 * 1024 * 1024;
     private static final Duration DEADLINE = Duration.ofMinutes(2);
     private final Map<String, Path> tools;
 
-    /** Select and bind the raw validator executables. */
+    private final List<String> checkerPrefix;
+
+    /** Bind the helper and every validator executable before opening the evidence workspace. */
     public AttachmentValidator(Path helper, Path readelf, Path llvm, Path strict) throws IOException {
         var selected = new LinkedHashMap<String, Path>();
         selected.put("validatorHelper", helper);
-        selected.put("gnuReadelf", readelf);
-        selected.put("llvmDwarfdump", llvm);
-        selected.put("strictDwarfdump", strict);
+        if (strict == null && readelf == null && llvm == null) {
+            Path archive;
+            try {
+                archive = Path.of(AttachmentValidator.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+            }
+            catch (java.net.URISyntaxException ex) { throw new IOException("invalid installed checker location", ex); }
+            require(Files.isRegularFile(archive) && Files.isSameFile(archive, helper),
+                "bundled validation requires the running extension JAR as its supervisor");
+            require(!archive.toString().contains(java.io.File.pathSeparator), "checker JAR path contains the classpath separator");
+            boolean windows = System.getProperty("os.name").startsWith("Windows");
+            selected.put("strictDwarfdump", Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java"));
+            checkerPrefix = List.of("--sun-misc-unsafe-memory-access=allow", "-cp", archive.toString(),
+                "ghidradwarfforge.validation.StrictDwarfChecker");
+        }
+        else {
+            require(strict != null && readelf != null && llvm != null, "incomplete validator tool selection");
+            selected.put("gnuReadelf", readelf);
+            selected.put("llvmDwarfdump", llvm);
+            selected.put("strictDwarfdump", strict);
+            checkerPrefix = List.of();
+        }
         var resolved = new LinkedHashMap<String, Path>();
         for (var entry : selected.entrySet()) resolved.put(entry.getKey(), Objects.requireNonNull(entry.getValue()).toRealPath());
         tools = Map.copyOf(resolved);
@@ -77,31 +95,21 @@ public final class AttachmentValidator implements AttachmentOperation.Validator 
             var versions = Map.of("gnuReadelf", "(?m)^GNU readelf ", "llvmDwarfdump", "(?m)^.*LLVM version [0-9]+\\.",
                 "strictDwarfdump", "\\Aforge-dwarf-check 1\\.0\\.0\\R?\\z");
             for (String role : List.of("gnuReadelf", "llvmDwarfdump", "strictDwarfdump")) {
-                var run = execute(supervisor, tools.get(role), List.of("--version"), workspace, cancelled);
+                if (!tools.containsKey(role)) continue;
+                var arguments = new ArrayList<String>();
+                if (role.equals("strictDwarfdump")) arguments.addAll(checkerPrefix);
+                arguments.add("--version");
+                var run = execute(supervisor, tools.get(role), arguments, workspace, cancelled);
                 require(Pattern.compile(versions.get(role)).matcher(read(run)).find(), "unrecognized validator version: " + role);
                 runs.put(role + "Version", run);
             }
             Path sidecar = binding.files().get("sidecar").path();
-            var gnu = execute(supervisor, tools.get("gnuReadelf"), List.of("--wide", "-h", "-S", "-n",
-                "--debug-dump=no-follow-links", "--debug-dump=info,abbrev,aranges,decodedline,loc,Ranges",
-                "--", sidecar.toString()), workspace, cancelled);
-            String gnuText = read(gnu);
-            for (String header : List.of("ELF Header:", "Section Headers:", "Contents of the .debug_info section:",
-                    "Contents of the .debug_abbrev section:", "Contents of the .debug_line section:")) {
-                require(gnuText.contains(header), "GNU readelf report is missing " + header);
-            }
-            runs.put("gnuReadelf", gnu);
-            var llvm = execute(supervisor, tools.get("llvmDwarfdump"), List.of("--verify", sidecar.toString()), workspace, cancelled);
-            String llvmText = read(llvm);
-            require(llvmText.contains("Verifying .debug_info Unit Header Chain...") &&
-                llvmText.contains("Verifying unit:") && llvmSuccess(llvmText),
-                "LLVM report lacks complete successful unit verification");
-            runs.put("llvmDwarfdump", llvm);
+            if (checkerPrefix.isEmpty()) checkExternalReaders(supervisor, sidecar, workspace, runs, cancelled);
             var strict = StrictDwarfCheck.run(binding, host, supervisor, tools.get("strictDwarfdump"),
-                workspace, cancelled);
+                workspace, cancelled, checkerPrefix);
             runs.put("strictSidecar", strict.sidecar());
             if (strict.original() != null) runs.put("strictOriginal", strict.original());
-            if (strict.originalView() != null) {
+            if (strict.originalView() != null && checkerPrefix.isEmpty()) {
                 Path view = strict.originalView().path();
                 var frameGnu = execute(supervisor, tools.get("gnuReadelf"), List.of("--wide", "-h", "-S", "-l",
                     "--debug-dump=no-follow-links", "--debug-dump=frames", "--", view.toString()), workspace, cancelled);
@@ -120,7 +128,7 @@ public final class AttachmentValidator implements AttachmentOperation.Validator 
 
             var record = new JsonObject();
             record.addProperty("schemaVersion", binding.derived() ? 3 : 2);
-            record.addProperty("policy", "gnu-llvm-forge-dwarf-check-v1");
+            record.addProperty("policy", checkerPrefix.isEmpty() ? "gnu-llvm-forge-dwarf-check-v1" : "java-forge-dwarf-check-v1");
             record.addProperty("status", "PASS");
             record.addProperty("hostContract", host.contract());
             record.addProperty("exportStatus", binding.claims().status().name());
@@ -194,6 +202,25 @@ public final class AttachmentValidator implements AttachmentOperation.Validator 
         return report.stripTrailing().endsWith("\nNo errors.") &&
             Pattern.compile("(?m)^No errors\\.$").matcher(report).results().count() == 1 &&
             !Pattern.compile("(?im)^\\s*(?:warning|error|fatal(?: error)?):").matcher(report).find();
+    }
+
+    private void checkExternalReaders(ValidatorSupervisor supervisor, Path sidecar, Path workspace,
+            Map<String, ValidatorSupervisor.Evidence> runs, BooleanSupplier cancelled) throws IOException {
+        var gnu = execute(supervisor, tools.get("gnuReadelf"), List.of("--wide", "-h", "-S", "-n",
+            "--debug-dump=no-follow-links", "--debug-dump=info,abbrev,aranges,decodedline,loc,Ranges",
+            "--", sidecar.toString()), workspace, cancelled);
+        String gnuText = read(gnu);
+        for (String header : List.of("ELF Header:", "Section Headers:", "Contents of the .debug_info section:",
+                "Contents of the .debug_abbrev section:", "Contents of the .debug_line section:")) {
+            require(gnuText.contains(header), "GNU readelf report is missing " + header);
+        }
+        runs.put("gnuReadelf", gnu);
+        var llvm = execute(supervisor, tools.get("llvmDwarfdump"), List.of("--verify", sidecar.toString()), workspace, cancelled);
+        String llvmText = read(llvm);
+        require(llvmText.contains("Verifying .debug_info Unit Header Chain...") &&
+            llvmText.contains("Verifying unit:") && llvmSuccess(llvmText),
+            "LLVM report lacks complete successful unit verification");
+        runs.put("llvmDwarfdump", llvm);
     }
 
     private static ValidatorSupervisor.Evidence execute(ValidatorSupervisor supervisor, Path tool, List<String> arguments,
