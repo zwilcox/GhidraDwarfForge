@@ -48,7 +48,7 @@ REQUIRED = {
         'annotation-export', 'failed-source-export', 'class-scopes', 'inheritance-producer',
         'inheritance-names', 'build-id-command', 'cfi-encoder', 'cfi-composition-explicit',
         'cfi-composition-plain', 'cfi-composition-gabi', 'cfi-composition-gnu',
-        'linux-attachment-exec', 'linux-attachment-pie', 'linux-attachment-exec-no-build-id',
+        'linux-validator-supervisor', 'linux-attachment-exec', 'linux-attachment-pie', 'linux-attachment-exec-no-build-id',
         'sectionless-validation', 'source-bundle-binding', 'function-entry-export', 'function-entry-alias-export',
         'gui-script-manager', 'gui-script-manager-loader', 'gui-script-manager-compressed',
         'gui-script-manager-unwind', 'lexical-shadow', 'object-parameter', 'object-return', 'formatter-export',
@@ -65,7 +65,7 @@ REQUIRED = {
         'linux-file-metadata', 'linux-directory-sync', 'linux-metadata-visibility'}),
     'firmware': ('cortex-m-profile', {'headless'}, {'raw-firmware'}),
     'windows': ('windows-host', {'windows'}, {
-        'windows-attachment', 'windows-build-id-installation', 'windows-host-primitives'}),
+        'windows-validator-supervisor', 'windows-attachment', 'windows-build-id-installation', 'windows-host-primitives'}),
 }
 
 

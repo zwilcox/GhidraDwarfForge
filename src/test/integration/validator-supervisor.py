@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validator supervisor behavior, process cleanup and exact argument controls."""
 import argparse
+from contextlib import nullcontext
 import ctypes
 import hashlib
 import json
@@ -105,6 +106,7 @@ def main():
     parser.add_argument('--helper', type=Path, required=True)
     parser.add_argument('--java', type=Path, help='JDK launcher for a Java supervisor JAR')
     parser.add_argument('--jna', type=Path, help='Ghidra JNA JAR for the Java supervisor')
+    parser.add_argument('--measure', action='store_true', help='collect coverage for the installed supervisor JAR')
     parser.add_argument('--results', type=Path, required=True)
     args = parser.parse_args()
     root = args.results.resolve()
@@ -117,6 +119,14 @@ def main():
         launch = [str(args.java.resolve(strict=True)), '--enable-native-access=ALL-UNNAMED',
                   '-cp', os.pathsep.join(map(str, [helper, args.jna.resolve(strict=True)])),
                   'ghidradwarfforge.supervisor.ValidatorSupervisorMain']
+    coverage = None
+    if args.measure:
+        if not args.java:
+            parser.error('--measure requires the Java supervisor')
+        from integration_coverage import Collection
+        windows = os.name == 'nt'
+        coverage = Collection('windows-validator-supervisor' if windows else 'linux-validator-supervisor',
+                              helper, 'windows' if windows else 'native-java')
     helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
     child = root / 'child with spaces é.py'
     child.write_text(CHILD)
@@ -135,10 +145,11 @@ def main():
             collision(directory)
         command = [*launch, str(timeout), '65536', str(status), str(out), str(err), '--',
                    sys.executable, str(child), mode, str(directory), *(extra or [])]
-        (directory / 'argv.json').write_text(json.dumps(command, indent=4) + '\n')
         started = time.monotonic()
-        with (directory / 'helper.stdout').open('wb') as helper_out, (directory / 'helper.stderr').open('wb') as helper_err:
-            process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=helper_out, stderr=helper_err)
+        session = coverage.session(command, f'{len(cases)}-{mode}') if coverage else nullcontext(command)
+        with session as measured, (directory / 'helper.stdout').open('wb') as helper_out, (directory / 'helper.stderr').open('wb') as helper_err:
+            (directory / 'argv.json').write_text(json.dumps(measured, indent=4) + '\n')
+            process = subprocess.Popen(measured, stdin=subprocess.PIPE, stdout=helper_out, stderr=helper_err)
             try:
                 if mode in ('cancel', 'term'):
                     deadline = time.monotonic() + 5
@@ -224,6 +235,8 @@ def main():
     require(hashlib.sha256(helper.read_bytes()).hexdigest() == helper_hash, 'helper changed')
     (root / 'result.json').write_text(json.dumps({'status': 'PASS', 'host': sys.platform,
         'helperSha256': helper_hash, 'cases': cases}, indent=4) + '\n')
+    if coverage:
+        coverage.finish(root / 'result.json')
     print('validator-supervisor=PASS cases=' + str(len(cases)))
 
 

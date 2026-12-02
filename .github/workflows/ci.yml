@@ -3205,7 +3205,7 @@ jobs:
               --require-suite build-id-command --require-suite cfi-encoder \
               --require-suite cfi-composition-explicit --require-suite cfi-composition-plain \
               --require-suite cfi-composition-gabi --require-suite cfi-composition-gnu \
-              --require-suite linux-attachment-exec --require-suite linux-attachment-pie \
+              --require-suite linux-validator-supervisor --require-suite linux-attachment-exec --require-suite linux-attachment-pie \
               --require-suite linux-attachment-exec-no-build-id \
               --require-suite gui-script-manager --require-suite gui-script-manager-loader \
               --require-suite gui-script-manager-compressed --require-suite gui-script-manager-unwind \
@@ -3928,7 +3928,7 @@ jobs:
             --jar "$env:GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" `
             --collections "$env:FORGE_INTEGRATION_COVERAGE_OUTPUT" --output build/integration-coverage/report `
             --java "$env:JAVA_HOME/bin/java.exe" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt `
-            --sources src/main/java --commit "${{ github.sha }}" --require-suite windows-build-id-installation --require-suite windows-attachment --require-suite windows-host-primitives
+            --sources src/main/java --commit "${{ github.sha }}" --require-suite windows-validator-supervisor --require-suite windows-build-id-installation --require-suite windows-attachment --require-suite windows-host-primitives
           if ($LASTEXITCODE -ne 0) { throw 'Windows integration coverage verification failed' }
 
       - name: Retain separate Windows integration Java coverage
