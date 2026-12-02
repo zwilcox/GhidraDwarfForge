@@ -639,7 +639,15 @@ def targets_met(summary):
 def report(args):
     if not re.fullmatch(r'[0-9a-f]{40}', args.commit) or not re.fullmatch(r'[1-9][0-9]*', args.run_id):
         raise ValueError('invalid CI coverage cohort')
-    files.exact_files(args.bundle, {'production.jar', 'collection', 'tools', 'tools.json'})
+    contents = {'production.jar', 'collection', 'tools', 'tools.json'}
+    codec = args.bundle / 'checker-codec.jar'
+    if codec.exists():
+        contents.add(codec.name)
+        files.regular(codec, 1024 * 1024)
+        pin = (HERE.parents[2] / 'support/ci/checker-codec.sha256').read_text().split()[0]
+        if files.digest(codec) != pin:
+            raise ValueError('unexpected checker codec digest')
+    files.exact_files(args.bundle, contents)
     jar = files.regular(args.bundle / 'production.jar', 64 * 1024 * 1024).resolve()
     args.javaexec = args.bundle / 'collection'
     manifest = files.validate_collection(args.javaexec, jar, files.read(args.expected_tasks), args.commit, args.run_id)

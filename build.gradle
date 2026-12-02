@@ -27,17 +27,24 @@ task distributeExtension {
 // Both the standalone checker and the installed plugin read ELF Zstandard sections.
 repositories { mavenCentral() }
 configurations { checkerCodec }
+def codecFile = providers.environmentVariable("FORGE_CHECKER_CODEC_JAR")
+def codecPin = file("support/ci/checker-codec.sha256")
 dependencies {
-    checkerCodec("io.airlift:aircompressor:2.0.3") { transitive = false }
+    if (codecFile.isPresent()) {
+        checkerCodec files(codecFile.get())
+    } else {
+        checkerCodec("io.airlift:aircompressor:2.0.3") { transitive = false }
+    }
     compileOnly files(configurations.checkerCodec)
     testRuntimeOnly files(configurations.checkerCodec)
 }
 def verifyCheckerCodec = tasks.register("verifyCheckerCodec") {
+    inputs.file(codecPin)
     inputs.files(configurations.checkerCodec)
     doLast {
         def actual = java.security.MessageDigest.getInstance("SHA-256")
             .digest(configurations.checkerCodec.singleFile.bytes).encodeHex().toString()
-        if (actual != "b86bb66f610079e0bf790d62e2ff68853eb0dc4748a6d68ae28bce92b68094aa") {
+        if (actual != codecPin.text.tokenize().first()) {
             throw new GradleException("Unexpected aircompressor 2.0.3 artifact digest")
         }
     }
