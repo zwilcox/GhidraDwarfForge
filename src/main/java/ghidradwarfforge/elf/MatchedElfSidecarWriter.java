@@ -28,6 +28,7 @@ import java.util.function.BooleanSupplier;
 import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.elf.ElfImage.Section;
 import ghidradwarfforge.elf.ElfImage.Segment;
+import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 
 /**
  * Creates a matched, non-loadable sidecar while leaving the original ELF unchanged.
@@ -52,13 +53,19 @@ public final class MatchedElfSidecarWriter {
     private static final int SHN_XINDEX = 0xffff;
 
     private final DebugSectionCompression compression;
+    private final List<FunctionSymbol> functions;
 
     public MatchedElfSidecarWriter() {
         this(DebugSectionCompression.NONE);
     }
 
     public MatchedElfSidecarWriter(DebugSectionCompression compression) {
+        this(compression, List.of());
+    }
+
+    public MatchedElfSidecarWriter(DebugSectionCompression compression, List<FunctionSymbol> functions) {
         this.compression = Objects.requireNonNull(compression, "compression");
+        this.functions = List.copyOf(functions);
     }
 
     private record Layout(List<Section> sections, List<byte[]> debugPayloads, List<byte[]> symbolPayloads,
@@ -217,6 +224,7 @@ public final class MatchedElfSidecarWriter {
             java.util.function.Consumer<String> diagnostic, boolean composedFrames) throws IOException {
         long offset = image.fileSize();
         List<Section> sections = new ArrayList<>();
+        boolean reuseNameTable = false;
         if (image.sections().isEmpty()) {
             Section nullSection = new Section();
             nullSection.type = SHT_NULL;
@@ -265,6 +273,13 @@ public final class MatchedElfSidecarWriter {
                 }
                 sections.add(copy);
             }
+            var gaps = ElfLoadAllocations.neededGaps(image, functions, cancelled);
+            sections.addAll(gaps);
+            int names = image.sectionNameIndex();
+            // A metadata-only table can precede every mapped section. Keep its index as the
+            // active name table rather than exposing a redundant historical STRTAB there.
+            reuseNameTable = !gaps.isEmpty() && names > 0 && !sections.get(names).isAllocated()
+                && image.sections().stream().noneMatch(s -> s.originalIndex != 0 && s.link == names);
         }
         addIdentityNoteSections(image, sections);
 
@@ -303,13 +318,14 @@ public final class MatchedElfSidecarWriter {
         newNameTable.name = ".shstrtab";
         newNameTable.type = SHT_STRTAB;
         newNameTable.alignment = 1;
-        sections.add(newNameTable);
+        int nameTableIndex = reuseNameTable ? image.sectionNameIndex() : sections.size();
+        if (reuseNameTable) sections.set(nameTableIndex, newNameTable);
+        else sections.add(newNameTable);
         int sectionCount = sections.size();
         if (sectionCount > ElfImage.MAX_HEADER_COUNT) {
             throw new IllegalArgumentException("sidecar section count exceeds supported limit " +
                 ElfImage.MAX_HEADER_COUNT);
         }
-        int nameTableIndex = sectionCount - 1;
         int encodedSectionCount = sectionCount >= SHN_LORESERVE ? 0 : sectionCount;
         int encodedNameTableIndex = nameTableIndex >= SHN_LORESERVE
                 ? SHN_XINDEX : nameTableIndex;

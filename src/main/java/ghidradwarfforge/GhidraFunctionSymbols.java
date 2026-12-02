@@ -79,17 +79,6 @@ public final class GhidraFunctionSymbols {
                 long last = UnsignedAddress.lastByte(first, segment.memorySize());
                 mapped.addRange(space.getAddress(first), space.getAddress(last));
             }
-            if (!original.sections().isEmpty()) {
-                AddressSet executableSections = new AddressSet();
-                for (var section : original.sections()) {
-                    monitor.checkCancelled();
-                    if (!section.isExecutableAllocation()) continue;
-                    long first = section.virtualAddress();
-                    long last = UnsignedAddress.lastByte(first, section.size());
-                    executableSections.addRange(space.getAddress(first), space.getAddress(last));
-                }
-                mapped = mapped.intersect(executableSections);
-            }
         }
         List<FunctionSymbol> result = new ArrayList<>();
         List<SkippedFunction> skipped = new ArrayList<>();

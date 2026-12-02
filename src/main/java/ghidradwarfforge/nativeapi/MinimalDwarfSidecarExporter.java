@@ -669,7 +669,7 @@ public final class MinimalDwarfSidecarExporter {
             throw new IllegalStateException("producer supplied an unexpected address lookup");
         }
         try (var phase = ExportPhase.start("elf-packaging")) {
-            var writer = new MatchedElfSidecarWriter(compression);
+            var writer = new MatchedElfSidecarWriter(compression, ordered);
             // Synthetic allocations have the same section indices as the checked byte
             // witness, but no code/data payload or original executable identity.
             ElfImage packaging = firmware == null ? elf : firmware.allocations();

@@ -8,6 +8,8 @@ import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -16,6 +18,7 @@ import ghidradwarfforge.elf.MatchedElfAllocations.Result;
 import ghidradwarfforge.elf.MatchedElfAllocations.Status;
 import ghidradwarfforge.elf.MatchedElfAllocationsFixtures.Pair;
 import ghidradwarfforge.elf.MatchedElfPrefixFixtures.Shape;
+import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 
 /** Native-free controls for the conservative relationship, not a DWARF test. */
 public final class MatchedElfAllocationsSmoke {
@@ -40,6 +43,7 @@ public final class MatchedElfAllocationsSmoke {
                     names(group.resolve("names"), wide, order);
                     empty(group.resolve("empty"), wide, order);
                     loadPermissions(group.resolve("load-permissions"), wide, order);
+                    partialExecutableTable(group.resolve("partial-code"), wide, order);
                     inheritedNames(group.resolve("inherited-names"), wide, order);
                     noteBoundaries(group.resolve("note-boundaries"), wide, order);
                     changedFiles(group.resolve("changed-files"), wide, order);
@@ -89,6 +93,39 @@ public final class MatchedElfAllocationsSmoke {
                     result.issue().orElseThrow().originalIndex() == 0 && result.issue().orElseThrow().candidateIndex() == 1,
                     "permission mismatch lost its LOAD origin");
             }
+        }
+    }
+
+    private static void partialExecutableTable(Path root, boolean wide, ByteOrder order) throws Exception {
+        Pair pair = MatchedElfAllocationsFixtures.create(root, wide, order, Shape.NAMED);
+        var original = ElfImage.read(pair.original());
+        var payloads = Map.of(".debug_info", new byte[]{1, 2, 3});
+        var represented = new MatchedElfSidecarWriter(DebugSectionCompression.NONE,
+            List.of(new FunctionSymbol("known", 0x400240, 32)));
+        represented.write(original, pair.candidate(), payloads, List.of(), () -> false);
+        require(ElfImage.read(pair.candidate()).sections().stream().noneMatch(s -> s.name.startsWith(".forge.load.")),
+            "already represented code caused supplemental sections");
+        unchangedMatch(pair);
+        var crossing = new MatchedElfSidecarWriter(DebugSectionCompression.NONE,
+            List.of(new FunctionSymbol("crossing", 0x40025d, 8)));
+        crossing.write(original, pair.candidate(), payloads, List.of(), () -> false);
+        var candidate = ElfImage.read(pair.candidate());
+        var gaps = candidate.sections().stream().filter(s -> s.name.startsWith(".forge.load.")).toList();
+        require(gaps.size() == 2, "expected two holes around the retained executable section");
+        require(gaps.get(0).address == 0x400000 && gaps.get(0).offset == 0 && gaps.get(0).size == 0x240,
+            "first mapped extent differs");
+        var tail = gaps.get(1);
+        require(tail.address == 0x400260 && tail.offset == 0x260 &&
+            tail.size == original.segments().getFirst().memorySize() - 0x260 && tail.flags == 6 && tail.type == 8,
+            "trailing mapped extent differs");
+        unchangedMatch(pair);
+        MatchedElfAllocationsFixtures.field(pair.candidate(), tail.originalIndex, "size", tail.size - 1);
+        issue(observe(pair), Status.DIFFERENT_METADATA, "sh_size");
+        if (!wide) {
+            MatchedElfAllocationsFixtures.program(pair.original(), 0, "memorySize", 0xffff_ffffL);
+            issue(observe(pair), Status.UNSUPPORTED_CASE, "p_vaddr/p_memsz");
+            var invalid = ElfImage.read(pair.original());
+            expect(IllegalArgumentException.class, () -> ElfLoadAllocations.sectionTableGaps(invalid, () -> false));
         }
     }
 

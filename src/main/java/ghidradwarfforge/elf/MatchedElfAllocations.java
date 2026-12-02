@@ -197,12 +197,8 @@ public final class MatchedElfAllocations {
                     if (segment.type != 1 || segment.memorySize == 0) {
                         continue;
                     }
-                    if (!UnsignedAddress.fitsObject(segment.virtualAddress, segment.memorySize, before.is64Bit() ? 8 : 4)) {
-                        return unsupported(Origin.ORIGINAL_SEGMENT, index, appendedIndex, "p_vaddr/p_memsz",
-                            "load extent exceeds the current writer address model",
-                            "representable last byte", "address=" + number(segment.virtualAddress) +
-                                " size=" + number(segment.memorySize));
-                    }
+                    result = loadExtent(segment, index, appendedIndex);
+                    if (result != null) return result;
                     Section expected = new Section();
                     expected.name = ".forge.load." + index;
                     expected.type = NOBITS;
@@ -254,6 +250,24 @@ public final class MatchedElfAllocations {
                     }
                 }
             }
+            // When a function needs a missing mapping the writer adds the complete
+            // derived group. Previously emitted sidecars may omit the group.
+            if (!before.sections().isEmpty() && appendedIndex < after.sections().size() &&
+                    after.sections().get(appendedIndex).name.startsWith(".forge.load.")) {
+                for (int index = 0; index < before.segments().size(); index++) {
+                    checkCancelled(cancelled);
+                    Segment segment = before.segments().get(index);
+                    if (segment.mapsMemory()) {
+                        result = loadExtent(segment, index, -1);
+                        if (result != null) return result;
+                    }
+                }
+                for (var gap : ElfLoadAllocations.sectionTableGaps(before, cancelled)) {
+                    checkCancelled(cancelled);
+                    result = section(Origin.ORIGINAL_SEGMENT, gap.segmentIndex(), appendedIndex++, gap.section(), null);
+                    if (result != null) return result;
+                }
+            }
             result = reconstructedNotes(appendedIndex);
             if (result != null) {
                 return result;
@@ -270,6 +284,15 @@ public final class MatchedElfAllocations {
             return new Result(empty ? Status.NO_ALLOCATION_EVIDENCE : Status.MATCHING_ALLOCATED_METADATA,
                 Optional.empty(), empty ? "no active allocated metadata supplies correspondence evidence"
                     : "indexed allocation metadata corresponds under the conservative current-writer rules");
+        }
+
+        private Result loadExtent(Segment segment, int index, int candidateIndex) {
+            if (UnsignedAddress.fitsObject(segment.virtualAddress, segment.memorySize, before.is64Bit() ? 8 : 4)) {
+                return null;
+            }
+            return unsupported(Origin.ORIGINAL_SEGMENT, index, candidateIndex, "p_vaddr/p_memsz",
+                "load extent exceeds the current writer address model", "representable last byte",
+                "address=" + number(segment.virtualAddress) + " size=" + number(segment.memorySize));
         }
 
         private Result targetAndLayout() {
