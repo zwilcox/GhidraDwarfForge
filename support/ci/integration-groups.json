@@ -25,7 +25,8 @@
                 "mips32le"
             ],
             "groups": {},
-            "stepSha256": "7c91c0696d61363891a044563514c3457ae4b6bf87dfd169c3bebda7c002b644"
+            "stepSha256": "7c91c0696d61363891a044563514c3457ae4b6bf87dfd169c3bebda7c002b644",
+            "groupedStepSha256": "fc4b69863dc4687931ac619cbdda0e37b2cb002e1f4040d34e0adbe0290d4b69"
         },
         {
             "id": "target-002",
@@ -40,7 +41,8 @@
                 "mips32le"
             ],
             "groups": {},
-            "stepSha256": "bb2bc1b097028860002554fbac6ca55c551f67689f96ae52242869d7dddd1d70"
+            "stepSha256": "bb2bc1b097028860002554fbac6ca55c551f67689f96ae52242869d7dddd1d70",
+            "groupedStepSha256": "1ed7d3d1e6fc7a3dd851e1e43f4eac26bcd9ce95c548bdaeb192085564ad6c56"
         },
         {
             "id": "target-003",
@@ -56,7 +58,7 @@
             ],
             "groups": {},
             "stepSha256": "100d41bc116fb7b7f2e626c47ea90b65048e6cd539de67d74eabd04605fabb74",
-            "groupedStepSha256": "30e9e84c4aa298584756cb9c3766df78b4c32e354ccf01b6554b568c7cb3beca"
+            "groupedStepSha256": "38366b7796ffa503b0b966306527a7f7524b2f2ee6e19f9f8c736c8757609fa6"
         },
         {
             "id": "target-004",
@@ -163,7 +165,7 @@
             ],
             "groups": {},
             "stepSha256": "d3a71fe6438f6ab4af2b9e2b5867e9bde74aef39ab1823794872b365b0fc185f",
-            "groupedStepSha256": "a96c4175b23769dc68980eb80910b943c807d690dc86ca6ee8aaee1efc628434"
+            "groupedStepSha256": "973a455267f2a543b4c7a47fbbb55934a9e9c0c5bf929d095c726bc11bbccd1e"
         },
         {
             "id": "target-012",
@@ -194,7 +196,8 @@
                 "mips32le"
             ],
             "groups": {},
-            "stepSha256": "e032e6848914df96116c1131b07f006587748163264e7722011a20776d4135aa"
+            "stepSha256": "e032e6848914df96116c1131b07f006587748163264e7722011a20776d4135aa",
+            "groupedStepSha256": "ae41674a2c5141c13b8b8663692de754cdac0a3b8be6eae2d1e7125597a7f4ad"
         },
         {
             "id": "target-014",
@@ -226,7 +229,7 @@
             ],
             "groups": {},
             "stepSha256": "cc269e5dfdc4a679925f79bcc0e299d7ecaac57e93198c71e64e74ad003082f4",
-            "groupedStepSha256": "6812bc683f11081fc49ae6d49a0fbfe943ff0f260c2666da8535b82bbec38d34"
+            "groupedStepSha256": "ad547f281d2f22976e3e0ebc137878929280343350d3ef487fdf3b001ffab617"
         },
         {
             "id": "target-016",
@@ -629,7 +632,8 @@
             "groups": {
                 "x86_64": "primary"
             },
-            "stepSha256": "820b9c745b4278fc3f5cd9490921f0eed5cadb799fb22b9627123682bf9506d2"
+            "stepSha256": "820b9c745b4278fc3f5cd9490921f0eed5cadb799fb22b9627123682bf9506d2",
+            "groupedStepSha256": "185a44785c620882ad6cd6a00d9e185d6356db97b38018320ffc7c1e5f57ec99"
         },
         {
             "id": "target-042",
@@ -737,7 +741,8 @@
                 "mips32be": "primary",
                 "mips32le": "primary"
             },
-            "stepSha256": "fab1f46fff93a8ed706e92ff866b9b1a5e2dddc9a8091449b8a8abd4b6e90bac"
+            "stepSha256": "fab1f46fff93a8ed706e92ff866b9b1a5e2dddc9a8091449b8a8abd4b6e90bac",
+            "groupedStepSha256": "88dbea53d528ee55e23a52aabdd2a468f4ee0a3335a960228ec8bfa6ea2839cc"
         },
         {
             "id": "target-048",
@@ -1191,7 +1196,8 @@
                 "mips32be": "primary",
                 "mips32le": "primary"
             },
-            "stepSha256": "f10efccb8d41ca7121679692e62d88a22d097a213aaa015b432939b15c4d03c1"
+            "stepSha256": "f10efccb8d41ca7121679692e62d88a22d097a213aaa015b432939b15c4d03c1",
+            "groupedStepSha256": "ab7e0d15421a0b4c39d937b0e348eb0ab74055d25b039aaa4542194e928fde41"
         },
         {
             "id": "target-075",
@@ -1405,7 +1411,8 @@
             "groups": {
                 "x86_64": "primary"
             },
-            "stepSha256": "8500b48b8892adcfd8d00c0a524e0fe7ff3c037a56eeee281472a8c218faaf63"
+            "stepSha256": "8500b48b8892adcfd8d00c0a524e0fe7ff3c037a56eeee281472a8c218faaf63",
+            "groupedStepSha256": "5f648e5225441f84db626891fdec3ef3ba3834140020aa2cba54669fae6899ed"
         },
         {
             "id": "target-087",
@@ -3101,7 +3108,8 @@
                 "aarch64"
             ],
             "groups": {},
-            "stepSha256": "d7f5b11e9f60e6c52add4e81f12859644fa9efb03387f6c1a92d7dd1ed7effa9"
+            "stepSha256": "d7f5b11e9f60e6c52add4e81f12859644fa9efb03387f6c1a92d7dd1ed7effa9",
+            "groupedStepSha256": "9313a398b2ae302fc0761750d76d13fc3bfc512b908152c210f3902ac8f0fe8a"
         },
         {
             "id": "target-199",
@@ -3135,7 +3143,8 @@
                 "arm32"
             ],
             "groups": {},
-            "stepSha256": "ee51166b97ab566bc8f47da43f7699b923e66b06eae08b01102b579783155376"
+            "stepSha256": "ee51166b97ab566bc8f47da43f7699b923e66b06eae08b01102b579783155376",
+            "groupedStepSha256": "e189590eac31ffa299a6d57f5e381063314eb7b9baa6f5714a4618a0f156be46"
         },
         {
             "id": "target-202",
@@ -3147,7 +3156,8 @@
                 "mips32le"
             ],
             "groups": {},
-            "stepSha256": "782ab31bdb18a7c37fabdc06292ff25110bf3eea22dcf59ef24f13dbe7207b1f"
+            "stepSha256": "782ab31bdb18a7c37fabdc06292ff25110bf3eea22dcf59ef24f13dbe7207b1f",
+            "groupedStepSha256": "91203cc61c647b31cd89d73b8ad33ea154ef2800898b535a70cfc8329d5fbb0f"
         },
         {
             "id": "target-203",
@@ -3158,7 +3168,8 @@
                 "x86_64"
             ],
             "groups": {},
-            "stepSha256": "b22292e654d3d091d807c81a12dc54e230c1606bd78df81f3ea2731fc9d328a0"
+            "stepSha256": "b22292e654d3d091d807c81a12dc54e230c1606bd78df81f3ea2731fc9d328a0",
+            "groupedStepSha256": "fec550a04ef37755d1d49c51b0e278a37e5a5190fa556873b5e1e5f3901059fb"
         },
         {
             "id": "target-204",
@@ -3222,7 +3233,8 @@
                 "mips32le"
             ],
             "groups": {},
-            "stepSha256": "cc80bdd25d2f5f940ab781ab568ae1d60a9d6166e3eef18a2fab9ea9d1886280"
+            "stepSha256": "cc80bdd25d2f5f940ab781ab568ae1d60a9d6166e3eef18a2fab9ea9d1886280",
+            "groupedStepSha256": "34236c885513523db7eaf3c8be7df74f2f670106404379ee53628b540bf2fe1f"
         }
     ],
     "dependencies": [
