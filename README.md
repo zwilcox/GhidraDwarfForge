@@ -72,8 +72,9 @@ the tested UBI 8.10 userspace, the helper uses an unprivileged `unshare` call
 to isolate its launch thread's file descriptors and working directory.
 The host must permit `CLONE_FILES | CLONE_FS` for this fallback. If the
 kernel omits per-thread child lists, the supervisor uses the JDK to find
-its adopted children. Windows
-CI exercises ELF export, file publication, locking and structural validation.
+its adopted children. On older Linux kernels, attachment and build-ID installation
+read the mount ID from the open directory’s procfs entry when `statx` omits it.
+Windows CI exercises ELF export, file publication, locking and structural validation.
 Linux CI runs debugger tests on native targets and under QEMU. Curated
 external prototypes emit as addressless declarations. Uncurated thunks remain
 omitted. Original ELF spellings and validated supplemental analyst aliases
