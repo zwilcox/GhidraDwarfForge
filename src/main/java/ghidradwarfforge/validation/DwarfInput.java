@@ -2,8 +2,9 @@ package ghidradwarfforge.validation;
 
 import ghidradwarfforge.elf.ElfValidationSections.Relocation;
 import java.io.IOException;
-import java.util.Map;
 import java.nio.ByteOrder;
+import java.util.Collections;
+import java.util.NavigableMap;
 
 /** A bounded cursor into one DWARF section. Offsets remain section-relative in nested records. */
 final class DwarfInput {
@@ -15,17 +16,17 @@ final class DwarfInput {
     private final int start;
     private final int end;
     private int at;
-    private final Map<Integer, Relocation> relocations;
+    private final NavigableMap<Integer, Relocation> relocations;
 
     DwarfInput(String section, byte[] data, ByteOrder order) {
-        this(section, data, order, Map.of());
+        this(section, data, order, Collections.emptyNavigableMap());
     }
 
-    DwarfInput(String section, byte[] data, ByteOrder order, Map<Integer, Relocation> relocations) {
+    DwarfInput(String section, byte[] data, ByteOrder order, NavigableMap<Integer, Relocation> relocations) {
         this(section, data, order, 0, data.length, relocations);
     }
 
-    private DwarfInput(String section, byte[] data, ByteOrder order, int at, int end, Map<Integer, Relocation> relocations) {
+    private DwarfInput(String section, byte[] data, ByteOrder order, int at, int end, NavigableMap<Integer, Relocation> relocations) {
         this.relocations = relocations;
         this.section = section;
         this.data = data;
@@ -94,9 +95,14 @@ final class DwarfInput {
     long relocated(int width) throws IOException {
         int offset = at;
         long raw = integer(width);
-        var relocation = relocations.isEmpty() ? null : relocations.get(offset);
-        if (relocation == null) return raw;
-        return relocation.implicit() ? raw + relocation.addend() : relocation.addend();
+        if (relocations.isEmpty()) return raw;
+        // The ELF reader has already established that relocation fields are disjoint.
+        var match = relocations.floorEntry(at - 1);
+        if (match == null || match.getKey() + match.getValue().width() <= offset) return raw;
+        var relocation = match.getValue();
+        require(match.getKey() == offset && relocation.width() == width,
+            "ELF relocation does not cover exactly the DWARF operand");
+        return relocation.value();
     }
 
     DwarfCodeAddress codeAddress(int width) throws IOException {

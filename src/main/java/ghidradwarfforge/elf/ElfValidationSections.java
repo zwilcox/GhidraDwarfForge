@@ -11,6 +11,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Set;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
@@ -23,8 +24,8 @@ public final class ElfValidationSections {
 
     private ElfValidationSections() {}
 
-    public record Relocation(long addend, boolean implicit, int symbolSection) {}
-    public record Contents(Map<String, byte[]> sections, Map<String, Map<Integer, Relocation>> relocations) {}
+    public record Relocation(long value, int symbolSection, int width) {}
+    public record Contents(Map<String, byte[]> sections, Map<String, NavigableMap<Integer, Relocation>> relocations) {}
 
     public static Contents read(ElfImage image) throws IOException {
         checkHeader(image);
@@ -46,7 +47,7 @@ public final class ElfValidationSections {
                 bytes.put(name, plain);
                 if (name.startsWith(".debug_") && !name.equals(".debug_frame")) indices.put(section.originalIndex, name);
             }
-            Map<String, Map<Integer, Relocation>> relocations = image.type() == 1 ?
+            Map<String, NavigableMap<Integer, Relocation>> relocations = image.type() == 1 ?
                 ElfDebugRelocations.read(image, file, indices, bytes) : Map.of();
             image.requireUnchanged(file);
             return new Contents(bytes, relocations);

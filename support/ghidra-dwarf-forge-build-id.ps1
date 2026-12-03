@@ -20,10 +20,6 @@ $extension = (Resolve-Path -LiteralPath $ExtensionDirectory).Path
 . (Join-Path $PSScriptRoot 'forge-java-runtime.ps1')
 $java = Get-ForgeJava $ghidra $JavaExecutable
 $classpath = Get-ForgeClasspath $ghidra $extension
-function Encode-PathArgument([string]$Value) {
-    if ($Value.Length -eq 0 -or $Value.Length -gt 16384 -or $Value.Contains([char]0)) { throw 'Invalid path argument' }
-    return [Convert]::ToBase64String([Text.UTF8Encoding]::new($false, $true).GetBytes($Value))
-}
 $arguments = [Collections.Generic.List[string]]::new()
 foreach ($argument in @('--enable-native-access=ALL-UNNAMED', '-cp', $classpath,
         'ghidradwarfforge.output.BuildIdHelper', '--request-utf8-base64', (Encode-PathArgument $RequestFile),

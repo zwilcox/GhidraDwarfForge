@@ -2,17 +2,7 @@
 # Exercise the production encoder without starting Java or requesting authorization.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$launcher = Join-Path $PSScriptRoot '../../../support/ghidra-dwarf-forge-attach.ps1'
-$tokens = $null
-$errors = $null
-$ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path $launcher).Path, [ref]$tokens, [ref]$errors)
-if ($errors.Count -ne 0) { throw "Launcher parse failed: $errors" }
-$functions = @($ast.FindAll({ param($node)
-    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Encode-PathArgument'
-}, $true))
-if ($functions.Count -ne 1) { throw 'Expected one production path encoder' }
-# Only load the repository-owned function; do not execute the launcher's entry point.
-. ([scriptblock]::Create($functions[0].Extent.Text))
+. (Join-Path $PSScriptRoot '../../../support/forge-java-runtime.ps1')
 $checks = 0
 foreach ($literal in @('/tmp/λ 空 😀.json', 'C:\path with spaces\λ [literal] $() ` ;.json', ('空' * 16384))) {
     $encoded = Encode-PathArgument $literal

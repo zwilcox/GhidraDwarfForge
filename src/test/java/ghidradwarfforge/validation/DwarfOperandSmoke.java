@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 public final class DwarfOperandSmoke {
     @FunctionalInterface
@@ -110,7 +111,7 @@ public final class DwarfOperandSmoke {
         else encoded.putLong(17);
         encoded.put((byte)99);
         int form = width == 4 ? DwarfValue.DATA4 : DwarfValue.DATA8;
-        var input = new DwarfInput(".debug_info", encoded.array(), order, Map.of(0, new Relocation(80, true, 0)));
+        var input = new DwarfInput(".debug_info", encoded.array(), order, new TreeMap<>(Map.of(0, new Relocation(97, 0, width))));
         for (int version : List.of(2, 3, 4)) {
             for (int format : List.of(4, 8)) {
                 // DW_AT_stmt_list can be a relocated section offset. DW_AT_byte_size is a
