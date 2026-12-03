@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 import subprocess
@@ -28,6 +29,7 @@ def main():
     parser.add_argument('--coverage-controls', action='store_true', help='also test production coverage staging cancellation and failure preservation')
     parser.add_argument('--source-lines', type=int, help='also compare a single-file baseline with partitioned source')
     parser.add_argument('--java', type=Path, help='explicit Java runtime; launch the production headless entry point directly')
+    parser.add_argument('--results', type=Path, help='parent directory for the project and its debugger evidence')
     args = parser.parse_args()
     if args.source_lines is not None and not 1 <= args.source_lines <= 2147483647:
         parser.error('--source-lines must be in 1..2147483647')
@@ -42,6 +44,11 @@ def main():
             'ghidra.Ghidra', 'ghidra.app.util.headless.AnalyzeHeadless']
     repository = Path(__file__).resolve().parents[3]
     results = repository / 'build/test-results/lexical-shadow'
+    project_tmp = os.environ.get('FORGE_GHIDRA_PROJECT_TMPDIR')
+    if args.results is not None:
+        results = args.results.resolve()
+    elif project_tmp and any(part.startswith('.') for part in results.parts):
+        results = Path(project_tmp) / 'lexical-shadow'
     results.mkdir(parents=True, exist_ok=True)
     case = Path(tempfile.mkdtemp(prefix=args.target + '-' + args.role + '-', dir=results))
     if args.java:
