@@ -18,16 +18,16 @@ also checks sidecars with GNU readelf, LLVM and target-specific debugger oracles
 
 ## Pinned target debugger profiles
 
-`build-mips-gdb.py` also builds an isolated, unmodified GDB 17.1 executable from
-a checksum-pinned GNU archive. Its default MIPS profile remains unchanged.
-`--target-profile arm32` selects `arm-linux-gnueabihf` for the BE8 floating
-register-piece tests; ordinary ARM tests continue using the system debugger.
-`--target-profile i386` selects a native Linux x86-64 build capable of running
-32-bit Linux inferiors; see `../../docs/I386-EXTENDED-RETURN.md` for retained
-compiler-reference limitations. Each build records source/executable hashes, command logs, a Python smoke check
-and its private data-directory path. It never installs over the system debugger.
-See `../../docs/ARM-BE8-PROFILE.md` for the GDB 15.1 failure and the paired 17.1
-reference. These debugger builds are validation tools, not shipped libraries.
+`build-mips-gdb.py` builds a private GDB 17.1 from a checksum-pinned GNU archive.
+The default profile selects MIPS. Each build records its source and executable
+hashes, command logs, Python smoke check and data-directory path.
+
+- `--target-profile arm32` selects `arm-linux-gnueabihf` for the BE8 floating
+  register-piece tests. The scalar fixture compares GDB observations from compiler
+  DWARF and Forge output. [BE8 reference harness](../../src/test/integration/arm-be8-reference.py)
+- `--target-profile i386` selects a native Linux x86-64 build that can run 32-bit
+  Linux inferiors. The return-value fixture checks float, double and extended
+  precision at the same breakpoints in both variants. [i386 GDB checks](../../src/test/integration/i386-extended-return-gdb.py)
 
 Source downloads use GNU's server first, GDB's Sourceware release server after
 a transport failure, then GNU for the final attempt. Every attempt must match
@@ -38,14 +38,13 @@ supplied a local archive.
 
 ## Private ARM emulator reference
 
-`build-arm-qemu.py` is a separate, optional compiler-reference tool builder. It
-pins QEMU 8.2.2 and can apply only
-`qemu-8.2.2-arm-d-register-byte-order.patch` (SHA-256
-`e1b8d5a11ec610961c10bc2b6d2af9c65be86340bf1ecbadb837d98c26b07f2f`).
-The one-line correction makes ARM D-register remote writes use the same target
-byte order as reads. It does not change Q-register writes, shipped libraries or
-the system QEMU installation. See `../../docs/research/ARM-PCS-CALL-REFERENCE.md`
-for paired unmodified/corrected evidence and remaining per-function PCS limits.
-Build prerequisites are a C/C++ toolchain, Python 3.12, Ninja, pkg-config, GLib
-and zlib development files; an optional `--dependency-root` points to privately
-extracted Ubuntu development packages. A fresh private directory is required.
+`build-arm-qemu.py` builds a private QEMU 8.2.2 for the ARM compiler-reference
+tests. With `--correct-d-register-writes`, remote writes to ARM D registers
+use the target byte order. Adding `--correct-q-register-aliases` enables the
+Q-register patch as well. The builder verifies the SHA-256 of each selected
+patch and records it in the build receipt. [QEMU builder](build-arm-qemu.py) ·
+[ARM calling-convention comparison](../../src/test/integration/arm-pcs-call-reference.py)
+
+Build in a fresh private directory with a C/C++ toolchain, Python 3.12, Ninja,
+pkg-config, GLib and zlib development files. Use `--dependency-root` to select
+privately extracted Ubuntu development packages.
