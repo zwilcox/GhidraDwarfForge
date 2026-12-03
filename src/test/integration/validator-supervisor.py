@@ -160,13 +160,16 @@ def main():
     arguments = ['', 'a b', 'é', 'line\nsecond', '\\', 'trailing\\', 'a"b', '\\"', '\\\\"', '$(ignored)', '`literal`']
 
     def run(mode, expected, timeout=5000, extra=None, collision=None, label=None, parent=None, tool=None,
-            environment_arguments=False):
+            environment_arguments=False, output_names=('status.json', 'stdout.bin', 'stderr.bin')):
         directory = (parent or root) / (label or mode)
         directory.mkdir()
-        status = directory / 'status.json'
-        out, err = directory / 'stdout.bin', directory / 'stderr.bin'
+        status, out, err = (directory / name for name in output_names)
         if collision:
             collision(directory)
+        existing = {p for p in (status, out, err) if os.path.lexists(p)}
+        if expected == 'rejected' and tool is None:
+            tool = [sys.executable, '-c', 'import pathlib,sys; pathlib.Path(sys.argv[1]).touch()',
+                    str(directory / 'launched')]
         if tool is None:
             tool = [sys.executable, str(child), mode, str(directory), *(extra or [])]
         helper_args = [str(timeout), '65536', str(status), str(out), str(err), '--', *tool]
@@ -203,8 +206,20 @@ def main():
         require(time.monotonic() - started < 12, 'supervisor exceeded outer bound')
         if expected == 'rejected':
             require(code != 0, 'unsafe/invalid invocation succeeded')
-            require(not (directory / 'pids.json').exists(), 'rejected invocation launched child')
+            require(not (directory / 'launched').exists(), 'rejected invocation launched child')
+            require({p for p in (status, out, err) if os.path.lexists(p)} == existing,
+                    'rejected setup left new output entries')
             cases.append({'mode': mode, 'exit': code, 'reason': 'rejected'})
+            return
+        if expected == 'internal_error':
+            require(code != 0 and b'validator supervision failed:' in (directory / 'helper.stderr').read_bytes(),
+                    'setup failure lost the OS diagnostic')
+            record = json.loads(status.read_bytes())
+            require(record == {'schemaVersion': 1, 'reason': 'internal_error', 'exitCode': -1,
+                    'exitSignal': 0, 'cleanupComplete': False, 'stdoutObserved': 0, 'stdoutRetained': 0,
+                    'stderrObserved': 0, 'stderrRetained': 0}, 'invalid setup failure record')
+            require(out.read_bytes() == err.read_bytes() == b'', 'validator streams contain setup diagnostics')
+            cases.append({'mode': mode, 'exit': code, 'record': record})
             return
         require(not (directory / 'helper.stdout').read_bytes() and not (directory / 'helper.stderr').read_bytes(),
                 'unexpected supervisor diagnostics')
@@ -302,6 +317,15 @@ def main():
     require((root / 'existing-status/status.json').read_bytes() == sentinel, 'status collision truncated input')
     run('existing-output', 'rejected', collision=lambda directory: (directory / 'stdout.bin').write_bytes(sentinel))
     require((root / 'existing-output/stdout.bin').read_bytes() == sentinel, 'output collision truncated input')
+    run('existing-stderr', 'rejected', collision=lambda directory: (directory / 'stderr.bin').write_bytes(sentinel))
+    require((root / 'existing-stderr/stderr.bin').read_bytes() == sentinel, 'stderr collision truncated input')
+    run('duplicate-output', 'rejected', collision=lambda directory: (directory / 'sub').mkdir(),
+        output_names=('status.json', 'stdout.bin', 'sub/../stdout.bin'))
+    run('missing-tool', 'rejected', tool=[str(root / 'missing-tool.exe')])
+    invalid_tool = root / 'invalid-image.exe'
+    invalid_tool.write_bytes(b'not an executable image')
+    invalid_tool.chmod(0o700)
+    run('invalid-image', 'internal_error', tool=[str(invalid_tool)])
     deep = root
     while len(str(deep)) < 310:
         deep = deep / ('long evidence é ' + 'x' * 40)
@@ -319,6 +343,8 @@ def main():
         selected.write_bytes(sentinel)
         run('linked-output', 'rejected', collision=lambda directory: (directory / 'stdout.bin').symlink_to(selected))
         require(selected.read_bytes() == sentinel, 'symlink collision truncated input')
+        run('dangling-output', 'rejected', collision=lambda directory: (directory / 'stderr.bin').symlink_to(root / 'missing'))
+        require((root / 'dangling-output/stderr.bin').is_symlink(), 'dangling link removed')
     require(hashlib.sha256(helper.read_bytes()).hexdigest() == helper_hash, 'helper changed')
     (root / 'result.json').write_text(json.dumps({'status': 'PASS', 'host': sys.platform,
         'helperSha256': helper_hash, 'cases': cases}, indent=4) + '\n')

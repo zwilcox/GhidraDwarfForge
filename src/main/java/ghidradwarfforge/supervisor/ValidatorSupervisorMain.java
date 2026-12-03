@@ -1,11 +1,17 @@
 package ghidradwarfforge.supervisor;
 
+import ghidradwarfforge.output.FileSystemPaths;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 import java.util.List;
@@ -52,6 +58,17 @@ public final class ValidatorSupervisorMain {
         long cap = bound(args[1], 256 * 1024 * 1024);
         if (windows) WindowsValidatorProcess.requireControlPipe();
         else LinuxValidatorProcess.prepare();
+        var launch = CheckerArchiveLauncher.childCommand(List.of(args).subList(6, args.length));
+        Path executable = Path.of(launch.command().getFirst());
+        if (!Files.isRegularFile(executable) || !Files.isExecutable(executable)) {
+            throw new IOException("validator is missing or not executable: " + executable);
+        }
+        Path statusPath = availablePath(args[2]);
+        Path stdoutPath = availablePath(args[3]);
+        Path stderrPath = availablePath(args[4]);
+        if (statusPath.equals(stdoutPath) || statusPath.equals(stderrPath) || stdoutPath.equals(stderrPath)) {
+            throw new IOException("validator status, stdout and stderr must have distinct paths");
+        }
         var stopping = new AtomicBoolean();
         var finished = new CountDownLatch(1);
         // On TERM/INT the JVM waits for this hook. Let the owner signal and
@@ -62,12 +79,27 @@ public final class ValidatorSupervisorMain {
             catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
         }, "validator-supervisor-shutdown");
         Runtime.getRuntime().addShutdownHook(hook);
-        try (var status = newFile(args[2], windows); var out = newFile(args[3], windows); var err = newFile(args[4], windows)) {
-            if (stopping.get()) return 20;
-            var launch = CheckerArchiveLauncher.childCommand(List.of(args).subList(6, args.length));
-            try (ValidatorProcess process = windows ? WindowsValidatorProcess.start(launch.command(), launch.directory()) :
-                    LinuxValidatorProcess.start(launch.command(), launch.directory())) {
-                return supervise(process, status, new Capture(out, cap), new Capture(err, cap), timeout, stopping);
+        try (var status = newFile(statusPath, windows)) {
+            boolean started = false;
+            try (var out = newFile(stdoutPath, windows); var err = newFile(stderrPath, windows)) {
+                if (stopping.get()) {
+                    writeStatus(status, "cancelled", -1, 0, true, 0, 0, 0, 0);
+                    return 20;
+                }
+                try (ValidatorProcess process = windows ? WindowsValidatorProcess.start(launch.command(), launch.directory()) :
+                        LinuxValidatorProcess.start(launch.command(), launch.directory())) {
+                    started = true;
+                    return supervise(process, status, new Capture(out, cap), new Capture(err, cap), timeout, stopping);
+                }
+            }
+            catch (IOException | RuntimeException | LinkageError failure) {
+                if (!started) {
+                    // Keep the actual OS diagnostic on supervisor stderr. The retained streams
+                    // belong to the validator and received no bytes during setup.
+                    try { writeStatus(status, "internal_error", -1, 0, false, 0, 0, 0, 0); }
+                    catch (IOException statusFailure) { failure.addSuppressed(statusFailure); }
+                }
+                throw failure;
             }
         }
         finally {
@@ -108,13 +140,19 @@ public final class ValidatorSupervisorMain {
         out.file.force(true);
         err.file.force(true);
         if (reason == null) reason = process.exitCode() == 0 && complete ? "completed" : "tool_error";
-        String record = "{\"schemaVersion\":1,\"reason\":\"" + reason + "\",\"exitCode\":" + process.exitCode()
-            + ",\"exitSignal\":" + process.exitSignal() + ",\"cleanupComplete\":" + complete
-            + ",\"stdoutObserved\":" + out.observed + ",\"stdoutRetained\":" + out.retained
-            + ",\"stderrObserved\":" + err.observed + ",\"stderrRetained\":" + err.retained + "}\n";
+        writeStatus(status, reason, process.exitCode(), process.exitSignal(), complete,
+            out.observed, out.retained, err.observed, err.retained);
+        return complete && reason.equals("completed") ? 0 : 20;
+    }
+
+    private static void writeStatus(FileChannel status, String reason, long exitCode, int signal, boolean complete,
+            long stdoutObserved, long stdoutRetained, long stderrObserved, long stderrRetained) throws IOException {
+        String record = "{\"schemaVersion\":1,\"reason\":\"" + reason + "\",\"exitCode\":" + exitCode
+            + ",\"exitSignal\":" + signal + ",\"cleanupComplete\":" + complete
+            + ",\"stdoutObserved\":" + stdoutObserved + ",\"stdoutRetained\":" + stdoutRetained
+            + ",\"stderrObserved\":" + stderrObserved + ",\"stderrRetained\":" + stderrRetained + "}\n";
         write(status, ByteBuffer.wrap(record.getBytes(StandardCharsets.US_ASCII)));
         status.force(true);
-        return complete && reason.equals("completed") ? 0 : 20;
     }
 
     static final class Capture {
@@ -152,13 +190,20 @@ public final class ValidatorSupervisorMain {
         return number;
     }
 
-    private static FileChannel newFile(String path, boolean windows) throws IOException {
+    private static Path availablePath(String value) throws IOException {
+        Path path = FileSystemPaths.resolveLeaf(Path.of(value), "validator output");
+        try { Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS); }
+        catch (NoSuchFileException available) { return path; }
+        throw new FileAlreadyExistsException(path.toString());
+    }
+
+    private static FileChannel newFile(Path path, boolean windows) throws IOException {
         if (windows) {
-            return FileChannel.open(Path.of(path), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE,
+            return FileChannel.open(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE,
                 com.sun.nio.file.ExtendedOpenOption.NOSHARE_READ, com.sun.nio.file.ExtendedOpenOption.NOSHARE_WRITE,
                 com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE);
         }
-        return FileChannel.open(Path.of(path), NEW_FILE,
+        return FileChannel.open(path, NEW_FILE,
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
     }
 

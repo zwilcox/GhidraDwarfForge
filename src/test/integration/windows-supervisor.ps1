@@ -13,7 +13,7 @@ if ((Get-FileHash $Jna -Algorithm SHA256).Hash.ToLowerInvariant() -ne '34ed1e1f2
 }
 $jar = Join-Path $Results 'supervisor.jar'
 $sources = (Get-ChildItem src/main/java/ghidradwarfforge/supervisor/*.java).FullName
-& javac --release 25 -cp $Jna -d $classes.FullName @sources src/main/java/ghidradwarfforge/output/FileDigests.java
+& javac --release 25 -cp $Jna -d $classes.FullName @sources src/main/java/ghidradwarfforge/output/FileDigests.java src/main/java/ghidradwarfforge/output/FileSystemPaths.java
 if ($LASTEXITCODE -ne 0) { throw 'Java supervisor compilation failed' }
 & jar --create --file $jar -C $classes.FullName .
 if ($LASTEXITCODE -ne 0) { throw 'Java supervisor packaging failed' }
