@@ -3,11 +3,9 @@ package ghidradwarfforge.output;
 import com.sun.jna.Library;
 import com.sun.jna.Memory;
 import com.sun.jna.Native;
-import com.sun.jna.Platform;
 import com.sun.jna.Pointer;
 
 import java.io.IOException;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -17,7 +15,7 @@ import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
 /**
- * Opened-directory identity and fsync for the audited Linux Intel LP64 host.
+ * Opened-directory identity and fsync on Linux LP64.
  * This is a mechanism, not filesystem admission or a power-loss guarantee.
  * A complete host must select/document its supported filesystem/storage contract.
  * Never follows a directory leaf link, substitutes a global sync, or ignores errors.
@@ -39,13 +37,10 @@ public final class LinuxDirectorySync {
     private static final Hook NO_HOOK = () -> { };
     private static final int FIELDS = 0x1101; // TYPE, INO, MNT_ID
     private final LibC libc;
+    private final LinuxFileAbi abi;
 
     public LinuxDirectorySync() throws IOException {
-        if (!System.getProperty("os.name").equals("Linux") || !Platform.isIntel() ||
-                Native.LONG_SIZE != 8 || Native.POINTER_SIZE != 8 ||
-                !Charset.forName(System.getProperty("sun.jnu.encoding")).equals(StandardCharsets.UTF_8)) {
-            throw new IOException("Linux directory sync requires audited Intel LP64 libc and UTF-8 paths");
-        }
+        abi = LinuxFileAbi.current();
         try { libc = Native.load("c", LibC.class); }
         catch (RuntimeException | LinkageError unavailable) {
             throw new IOException("Linux directory calls are unavailable", unavailable);
@@ -70,7 +65,7 @@ public final class LinuxDirectorySync {
         check(cancelled);
         byte[] path = pathBytes(directory);
         // O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK; no creation/write flags.
-        int fd = libc.open(path, 0x10000 | 0x20000 | 0x80000 | 0x800);
+        int fd = libc.open(path, abi.directory | abi.noFollow | 0x80000 | 0x800);
         if (fd < 0) throw error("open directory");
         try (var opened = new Descriptor(fd)) {
             check(cancelled);

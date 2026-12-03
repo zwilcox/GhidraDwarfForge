@@ -10,7 +10,7 @@ import java.util.HexFormat;
 import java.util.Set;
 
 /**
- * Linux Intel LP64 installation host for a selected local filesystem. Preserves ordinary mode, uid/gid,
+ * Linux LP64 installation host for a selected local filesystem. Preserves ordinary mode, uid/gid,
  * mtime, visible user xattrs and access ACLs through the audited metadata primitive.
  * Unlike executable attachment, installation only publishes new debug artifacts;
  * it never modifies the selected executable or enables privileges. Hidden metadata,
@@ -18,11 +18,14 @@ import java.util.Set;
  * Unsupported visible namespaces, inode policies, aliases and failed copies refuse.
  */
 public final class LinuxBuildIdHost implements AttachmentOperation.Host {
+    private final LinuxFileAbi abi = LinuxFileAbi.current();
     private final LinuxFileMetadata metadata = new LinuxFileMetadata();
     private final LinuxDirectorySync directories = new LinuxDirectorySync();
     private final LinuxAttachmentMount.FileSystem fs;
     private final LinuxAttachmentMount mounts;
-    private final LinuxAttachmentMount inputs = new LinuxAttachmentMount(directories, EnumSet.allOf(LinuxAttachmentMount.FileSystem.class));
+    private final Set<LinuxAttachmentMount.FileSystem> supported = abi == LinuxFileAbi.AARCH64 ?
+        Set.of(LinuxAttachmentMount.FileSystem.EXT4) : EnumSet.allOf(LinuxAttachmentMount.FileSystem.class);
+    private final LinuxAttachmentMount inputs = new LinuxAttachmentMount(directories, supported);
     private final LinuxAtomicRename names = new LinuxAtomicRename();
 
     /** Existing API selects the original ext4 contract. */
@@ -33,10 +36,11 @@ public final class LinuxBuildIdHost implements AttachmentOperation.Host {
 
     public LinuxBuildIdHost(Path root) throws IOException {
         fs = LinuxAttachmentMount.FileSystem.forBuildId(directories.inspect(root.toRealPath(), () -> false).fileSystemType());
+        require(supported.contains(fs), "unsupported " + abi.contractName + " build-ID filesystem " + fs.name);
         mounts = new LinuxAttachmentMount(directories, Set.of(fs));
     }
 
-    @Override public String contract() { return "linux-x64-" + fs.name + "-build-id-visible-metadata-v1"; }
+    @Override public String contract() { return "linux-" + abi.contractName + "-" + fs.name + "-build-id-visible-metadata-v1"; }
     @Override public String durability() { return "linux-file-force-directory-fsync-v1"; }
 
     @Override public AttachmentReceiptStore.Fingerprint inspect(Path path) throws IOException {

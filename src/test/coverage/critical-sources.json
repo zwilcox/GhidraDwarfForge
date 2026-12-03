@@ -225,6 +225,7 @@
             "ghidradwarfforge/output/LinuxAttachmentMount.java",
             "ghidradwarfforge/output/LinuxBuildIdHost.java",
             "ghidradwarfforge/output/LinuxDirectorySync.java",
+            "ghidradwarfforge/output/LinuxFileAbi.java",
             "ghidradwarfforge/output/LinuxFileMetadata.java",
             "ghidradwarfforge/output/LinuxMetadataVisibility.java",
             "ghidradwarfforge/output/MmioSelection.java",

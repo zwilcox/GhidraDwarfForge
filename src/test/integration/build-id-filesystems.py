@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import stat
 import subprocess
@@ -20,6 +21,12 @@ def metadata(path):
     facts = path.stat()
     return (stat.S_IMODE(facts.st_mode), facts.st_uid, facts.st_gid, facts.st_mtime_ns,
         {name: os.getxattr(path, name) for name in os.listxattr(path)})
+
+
+def read_config(path):
+    config = json.loads(path.read_text())
+    config['files'] = {role: path.parent / filename for role, filename in config['files'].items()}
+    return config
 
 
 def stage(config, directory):
@@ -57,13 +64,16 @@ def main():
     parser.add_argument('--filesystem', required=True, choices=('ext4', 'xfs', 'btrfs'))
     parser.add_argument('--input-root', type=Path)
     parser.add_argument('--classpath', required=True)
+    parser.add_argument('--helper', type=Path, help='installed Forge JAR on the current host')
     parser.add_argument('--java', default='java')
     parser.add_argument('--symbol', required=True)
     args = parser.parse_args()
     assert os.geteuid() != 0, 'run the installation and debugger as an ordinary user'
     actual = subprocess.check_output(['findmnt', '-no', 'FSTYPE', '-T', args.mount], text=True).strip()
     assert actual == args.filesystem, (args.mount, actual, args.filesystem)
-    config, updated = (json.loads(p.read_text()) for p in (args.config, args.updated))
+    config, updated = map(read_config, (args.config, args.updated))
+    helper = str(args.helper.resolve(strict=True)) if args.helper else config['tools']['helper']
+    machine = {'x86_64': 'x64', 'aarch64': 'aarch64'}[platform.machine()]
     with (tempfile.TemporaryDirectory(dir=args.mount) as temporary,
             tempfile.TemporaryDirectory(dir=args.input_root or args.mount) as inputs):
         work = Path(temporary)
@@ -82,7 +92,7 @@ def main():
             if group is None:
                 body['buildId'] = config['buildId']
             else:
-                body.update(files=group, tools={'helper': config['tools']['helper']})
+                body.update(files=group, tools={'helper': helper})
             request.write_text(json.dumps(body))
             proc = subprocess.run([args.java, '--enable-native-access=ALL-UNNAMED', '-cp', args.classpath,
                 'ghidradwarfforge.output.BuildIdHelper', '--request', request, '--request-sha256', digest(request)],
@@ -91,7 +101,7 @@ def main():
             result = json.loads(proc.stdout.strip().splitlines()[-1])
             assert result['outcome'] == expected and result['exitCode'] == proc.returncode, result
             if expected != 'FAILED':
-                assert result['host'] == 'linux-x64-' + args.filesystem + '-build-id-visible-metadata-v1', result
+                assert result['host'] == f'linux-{machine}-{args.filesystem}-build-id-visible-metadata-v1', result
                 assert result['buildId'] == config['buildId'] and not result['modifiesOriginal']
             return result
 

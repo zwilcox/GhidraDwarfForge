@@ -4,11 +4,13 @@ import com.sun.jna.Library;
 import com.sun.jna.Memory;
 import com.sun.jna.Native;
 import com.sun.jna.NativeLibrary;
+import com.sun.jna.Platform;
 import com.sun.jna.Pointer;
 import com.sun.jna.StringArray;
 import com.sun.jna.ptr.IntByReference;
 
 import java.io.IOException;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -47,9 +49,10 @@ final class LinuxValidatorChildren {
     }
 
     static void prepare() throws IOException {
-        if (!System.getProperty("os.name").equals("Linux") ||
-                !System.getProperty("os.arch").equals("amd64") || Native.LONG_SIZE != 8) {
-            throw new IOException("validator supervision requires x86-64 Linux");
+        if (!Platform.isLinux() || !(Platform.isIntel() || Platform.ARCH.equals("aarch64")) ||
+                Native.LONG_SIZE != 8 || Native.POINTER_SIZE != 8 ||
+                ByteOrder.nativeOrder() != ByteOrder.LITTLE_ENDIAN) {
+            throw new IOException("Linux validator supervision requires x86-64 or little-endian AArch64 LP64");
         }
         configureProcess(LibC.C);
         if (!Files.isReadable(Path.of("/proc/thread-self/children")) &&
@@ -77,7 +80,7 @@ final class LinuxValidatorChildren {
         Path java = Path.of(System.getProperty("java.home"), "bin", "java");
         String locale = Files.isSameFile(java, Path.of(command.getFirst())) ? "C.UTF-8" : "C";
         if (LibC.C.setenv("LC_ALL", locale, 1) != 0) throw lastError("setenv");
-        // glibc x86-64 spawn.h: two ints, one pointer, then sixteen reserved ints.
+        // glibc posix_spawn_file_actions_t on both supported LP64 hosts.
         try (var actions = new Memory(2L * 4 + Native.POINTER_SIZE + 16L * 4);
                 var argv = new StringArray(command.toArray(String[]::new), StandardCharsets.UTF_8.name())) {
             check(LibC.C.posix_spawn_file_actions_init(actions), "file_actions_init");

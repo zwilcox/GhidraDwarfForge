@@ -11,9 +11,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#if !defined(__x86_64__)
-#error This native host contract is currently validated only for Linux Intel LP64.
-#endif
+#include "linux-open-flags-contract.h"
 
 /* Audited Linux LP64 libc calls, unrelated to the libdwarf producer ABI. */
 _Static_assert(sizeof(int) == 4 && sizeof(unsigned int) == 4, "32-bit scalar ABI");
@@ -40,7 +38,7 @@ _Static_assert(sizeof(struct timespec) == 16 && sizeof(time_t) == 8, "LP64 times
 _Static_assert(offsetof(struct timespec, tv_nsec) == 8, "timespec nanoseconds");
 _Static_assert(AT_FDCWD == -100 && AT_EMPTY_PATH == 0x1000 && AT_SYMLINK_NOFOLLOW == 0x100, "statx flags");
 _Static_assert(O_RDONLY == 0 && O_RDWR == 2 && O_NONBLOCK == 0x800 &&
-    O_CLOEXEC == 0x80000 && O_NOFOLLOW == 0x20000, "open flags");
+    O_CLOEXEC == 0x80000, "open flags");
 _Static_assert(STATX_BASIC_STATS == 0x7ff && UTIME_OMIT == 0x3ffffffe, "metadata constants");
 _Static_assert(XATTR_CREATE == 1, "exclusive visibility canary attribute creation");
 

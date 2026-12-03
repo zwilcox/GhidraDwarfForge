@@ -75,6 +75,11 @@ def main():
                     os.setxattr(copy, 'user.forge-build-id-test', b'CI-visible-metadata-preservation')
                     subprocess.run(['setfacl', '-m', 'u:65534:r--', str(copy)], check=True)
                 value['files'][key] = str(copy)
+            if args.target == 'aarch64' and role == 'exec':
+                # The ARM host runner receives these files without this runner's checkout paths.
+                manifest = {'buildId': value['buildId'],
+                    'files': {key: Path(path).name for key, path in value['files'].items()}}
+                (owned / 'host.json').write_text(json.dumps(manifest, indent=4) + '\n')
             path = output / (compression + '-' + role + '.json')
             path.write_text(json.dumps(value, indent=4) + '\n')
             configs.append(path)

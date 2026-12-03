@@ -3,13 +3,11 @@ package ghidradwarfforge.output;
 import com.sun.jna.Library;
 import com.sun.jna.Memory;
 import com.sun.jna.Native;
-import com.sun.jna.Platform;
 import com.sun.jna.Pointer;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -22,7 +20,7 @@ import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
 /**
- * Linux Intel LP64 opened-file metadata primitive, not an attachment Host or admission
+ * Linux LP64 opened-file metadata primitive, not an attachment Host or admission
  * policy. listxattr can hide inaccessible namespaces: these observations MUST
  * NOT be interpreted as complete metadata or proof that hidden attributes do
  * not exist. Host admission/privileged verification remains a separate gate.
@@ -56,6 +54,7 @@ public final class LinuxFileMetadata {
     private static final int TOTAL_LIMIT = 8 * 1024 * 1024;
     private static final HexFormat HEX = HexFormat.of();
     private final LibC libc;
+    private final LinuxFileAbi abi;
 
     public record Facts(String identity, long links, int mode, long uid, long gid, long bytes,
             long modifiedSeconds, int modifiedNanos, long changedSeconds, int changedNanos,
@@ -106,11 +105,7 @@ public final class LinuxFileMetadata {
     }
 
     public LinuxFileMetadata() throws IOException {
-        if (!System.getProperty("os.name").equals("Linux") || !Platform.isIntel() ||
-                Native.LONG_SIZE != 8 || Native.POINTER_SIZE != 8 ||
-                !Charset.forName(System.getProperty("sun.jnu.encoding")).equals(StandardCharsets.UTF_8)) {
-            throw new IOException("Linux metadata requires audited LP64 libc and UTF-8 native paths");
-        }
+        abi = LinuxFileAbi.current();
         try { libc = Native.load("c", LibC.class); }
         catch (RuntimeException | LinkageError unavailable) {
             throw new IOException("Linux libc metadata calls are unavailable", unavailable);
@@ -320,7 +315,7 @@ public final class LinuxFileMetadata {
         check(cancelled);
         byte[] bytes = pathBytes(path);
         Facts before = stat(-100, bytes, 0x100);
-        int fd = libc.open(bytes, 0x800 | 0x80000 | 0x20000); // RDONLY, NONBLOCK, CLOEXEC, NOFOLLOW
+        int fd = libc.open(bytes, 0x800 | 0x80000 | abi.noFollow); // RDONLY, NONBLOCK, CLOEXEC, NOFOLLOW
         checked(fd, "open");
         var opened = new Opened(fd);
         try {

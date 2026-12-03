@@ -9,7 +9,6 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -72,16 +71,14 @@ final class BuildIdFileLock implements AutoCloseable {
         // the metadata host's independent inspection handles. OFD locks retain
         // exclusion until this specific descriptor is closed and also conflict
         // with traditional POSIX locks held by older cooperating processes.
-        require(Platform.isIntel() && Native.LONG_SIZE == 8 && Native.POINTER_SIZE == 8 &&
-            Charset.forName(System.getProperty("sun.jnu.encoding")).equals(StandardCharsets.UTF_8),
-            "Linux build-ID locking requires audited Intel LP64 and UTF-8 paths");
+        var abi = LinuxFileAbi.current();
         try { libc = Native.load("c", LibC.class); }
         catch (RuntimeException | LinkageError unavailable) {
             throw new IOException("Linux build-ID locking libc is unavailable", unavailable);
         }
         byte[] encoded = path.toString().getBytes(StandardCharsets.UTF_8);
         byte[] terminated = Arrays.copyOf(encoded, encoded.length + 1);
-        linuxDescriptor = libc.open(terminated, 2 | 0x20000 | 0x80000);
+        linuxDescriptor = libc.open(terminated, 2 | abi.noFollow | 0x80000);
         if (linuxDescriptor < 0) throw new IOException("open build-ID lock failed errno=" + Native.getLastError());
         try (var record = new Memory(32)) {
             record.clear();

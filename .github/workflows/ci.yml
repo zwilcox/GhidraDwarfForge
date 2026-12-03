@@ -3180,6 +3180,31 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Collect the installed JAR and SDK libraries for the AArch64 host test
+        if: matrix.target == 'aarch64' && contains(fromJSON(matrix.steps), 'target-176')
+        run: |
+          libs=build/test-results/build-id/installation/host-libs
+          mkdir -p "$libs"
+          cp "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
+              "$GHIDRA_INSTALL_DIR"/Ghidra/Framework/Pty/lib/jna-*.jar \
+              "$GHIDRA_INSTALL_DIR"/Ghidra/Framework/Generic/lib/gson-*.jar "$libs/"
+          for mode in none zlib; do
+              test -s "build/test-results/build-id/installation/$mode-exec-inputs/host.json"
+          done
+
+      - name: Upload the two exports for the AArch64 host test
+        if: matrix.target == 'aarch64' && contains(fromJSON(matrix.steps), 'target-176')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: aarch64-build-id-inputs
+          path: |
+            build/test-results/build-id/installation/none-exec-inputs/
+            build/test-results/build-id/installation/zlib-exec-inputs/
+            build/test-results/build-id/installation/host-libs/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
       - name: Seal this group's integration coverage
         env:
           TARGET: ${{ matrix.target }}
@@ -3194,6 +3219,48 @@ jobs:
           path: build/integration-coverage/
           if-no-files-found: error
           retention-days: 14
+
+  linux-aarch64-build-id:
+    needs: [ target-integration ]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: aarch64-build-id-inputs
+          path: build/arm-host
+      - name: Exercise the packaged supervisor and build-ID installation on AArch64
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          bash support/ci/install-target-packages.sh acl binutils e2fsprogs gdb
+          inputs="$PWD/build/arm-host"
+          libs="$inputs/host-libs"
+          helper="$libs/GhidraDwarfForge.jar"
+          jna=("$libs"/jna-*.jar)
+          for name in validator metadata directory build-id-lock rename; do
+              cc -std=c11 -Wall -Wextra -Werror "src/test/native/linux-$name-contract.c" -o "$inputs/check-$name"
+              "$inputs/check-$name"
+          done
+          python3 src/test/integration/validator-supervisor.py --java "$JAVA_HOME/bin/java" \
+              --jna "${jna[0]}" --helper "$helper" --results "$inputs/supervisor"
+          fixture=$(mktemp -d "$RUNNER_TEMP/forge-arm-host.XXXXXXXX")
+          mkdir "$fixture/ext4" "$fixture/classes"
+          truncate -s 128M "$fixture/image"
+          mkfs.ext4 -q "$fixture/image"
+          sudo mount -o loop,nodev,nosuid "$fixture/image" "$fixture/ext4"
+          trap 'sudo umount "$fixture/ext4"' EXIT
+          sudo chown "$(id -u):$(id -g)" "$fixture/ext4"
+          javac -cp "$libs/*" -d "$fixture/classes" src/test/java/ghidradwarfforge/output/BuildIdFileLockSmoke.java
+          java --enable-native-access=ALL-UNNAMED -cp "$fixture/classes:$libs/*" \
+              ghidradwarfforge.output.BuildIdFileLockSmoke exercise "$fixture/ext4/lease"
+          python3 src/test/integration/build-id-filesystems.py "$inputs"/{none,zlib}-exec-inputs/host.json \
+              "$fixture/ext4" --filesystem ext4 --classpath "$libs/*" --helper "$helper" --symbol fp_float
 
   target-group-validation:
     if: always()
@@ -4303,6 +4370,7 @@ jobs:
       - target-integration
       - target-coverage
       - target-group-validation
+      - linux-aarch64-build-id
       - linux-x86-export-reference
       - cortex-m-profile
       - perf-build-id
@@ -4323,6 +4391,7 @@ jobs:
           TARGET_INTEGRATION_RESULT: ${{ needs.target-integration.result }}
           TARGET_COVERAGE_RESULT: ${{ needs.target-coverage.result }}
           TARGET_GROUP_VALIDATION_RESULT: ${{ needs.target-group-validation.result }}
+          ARM_BUILD_ID_RESULT: ${{ needs.linux-aarch64-build-id.result }}
           CORTEX_M_RESULT: ${{ needs.cortex-m-profile.result }}
           LINUX_REFERENCE_RESULT: ${{ needs.linux-x86-export-reference.result }}
           PERF_BUILD_ID_RESULT: ${{ needs.perf-build-id.result }}
@@ -4338,7 +4407,7 @@ jobs:
               "$RELEASE_PACKAGE_RESULT" "$TARGET_INTEGRATION_RESULT" "$TARGET_COVERAGE_RESULT" "$TARGET_GROUP_VALIDATION_RESULT" \
               "$LINUX_REFERENCE_RESULT" "$WINDOWS_HOST_RESULT" "$ATTACHMENT_WINDOWS_RESULT" \
               "$WINDOWS_ATTACHMENT_GDB_RESULT" "$PERF_BUILD_ID_RESULT" "$CORTEX_M_RESULT" \
-              "$COMBINED_COVERAGE_RESULT"; do
+              "$ARM_BUILD_ID_RESULT" "$COMBINED_COVERAGE_RESULT"; do
             if [[ "$result" != success ]]; then
               failed=1
             fi
