@@ -272,8 +272,7 @@ def manifest_id(manifest):
 
 
 def _identity(attributes):
-    return (attributes.st_dev, attributes.st_ino, attributes.st_size,
-        attributes.st_mtime_ns, attributes.st_ctime_ns)
+    return attributes.st_dev, attributes.st_ino, attributes.st_size, attributes.st_mtime_ns
 
 
 def verify_files(manifest):
@@ -286,7 +285,9 @@ def verify_files(manifest):
     for role, artifact, dependency in artifacts:
         path = artifact["path"]
         try:
-            if not stat.S_ISREG((os.lstat(path) if dependency else os.stat(path)).st_mode):
+            stat_path = os.lstat if dependency else os.stat
+            named_before = stat_path(path)
+            if not stat.S_ISREG(named_before.st_mode):
                 raise LoaderError(role + " is not a regular file")
             descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0) |
                 (getattr(os, "O_NOFOLLOW", 0) if dependency else 0))
@@ -303,8 +304,12 @@ def verify_files(manifest):
                     if dependency and observed_bytes > artifact["bytes"]:
                         raise LoaderError(role + " grew during identity verification")
                     digest.update(chunk)
-                if (_identity(before) != _identity(os.fstat(stream.fileno())) or
-                        _identity(before) != _identity(os.lstat(path) if dependency else os.stat(path))):
+                after = os.fstat(stream.fileno())
+                named_after = stat_path(path)
+                # On Windows stat(path) can expose creation time as ctime
+                # while fstat(fd) exposes metadata change time for the same file.
+                if (before.st_ctime_ns != after.st_ctime_ns or named_before.st_ctime_ns != named_after.st_ctime_ns or
+                        not (_identity(named_before) == _identity(before) == _identity(after) == _identity(named_after))):
                     raise LoaderError(role + " changed during identity verification")
             if digest.hexdigest() != artifact["sha256"]:
                 raise LoaderError(role + " SHA-256 mismatch; regenerate the companion for the selected artifacts")
