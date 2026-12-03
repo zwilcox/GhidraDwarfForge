@@ -36,7 +36,8 @@ public final class WindowsValidatorPipeSmoke {
         }
 
         try {
-            WindowsValidatorProcess.readPipe(Pointer.createConstant(-1), buffer, 1, new IntByReference());
+            WindowsValidatorProcess.readPipe(WindowsValidatorProcess.Kernel.K, Pointer.createConstant(-1), buffer, 1,
+                new IntByReference());
             throw new AssertionError("invalid reader accepted");
         }
         catch (IOException error) { require(error.getMessage().contains("Windows error 6"), "wrong invalid reader error"); }

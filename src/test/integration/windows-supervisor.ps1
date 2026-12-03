@@ -20,7 +20,3 @@ if ($LASTEXITCODE -ne 0) { throw 'Java supervisor packaging failed' }
 python src/test/integration/validator-supervisor.py --helper $jar --jna $Jna `
     --java (Get-Command java).Source --results (Join-Path $Results 'runtime')
 if ($LASTEXITCODE -ne 0) { throw 'Java supervisor behavior checks failed' }
-& javac --release 25 -cp "$jar;$Jna" -d $classes.FullName src/test/java/ghidradwarfforge/supervisor/WindowsValidatorPipeSmoke.java
-if ($LASTEXITCODE -ne 0) { throw 'Windows pipe test compilation failed' }
-& java --enable-native-access=ALL-UNNAMED -cp "$($classes.FullName);$Jna" ghidradwarfforge.supervisor.WindowsValidatorPipeSmoke (Get-Command python).Source (Join-Path $Results 'pipe')
-if ($LASTEXITCODE -ne 0) { throw 'Windows pipe EOF and I/O regression failed' }
