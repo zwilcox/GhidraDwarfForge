@@ -357,9 +357,11 @@ jobs:
             done
             echo "$digest  $destination" | sha256sum -c -
           done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256 support/ci/junit.sha256)
-          echo "FORGE_PINNED_COVERAGE_TOOLS=$directory" >> "$GITHUB_ENV"
-          echo "FORGE_CHECKER_CODEC_JAR=$directory/$(awk '{print $2}' support/ci/checker-codec.sha256)" >> "$GITHUB_ENV"
-          echo "FORGE_JUNIT_JAR=$directory/$(awk '{print $2}' support/ci/junit.sha256)" >> "$GITHUB_ENV"
+          {
+            echo "FORGE_PINNED_COVERAGE_TOOLS=$directory"
+            echo "FORGE_CHECKER_CODEC_JAR=$directory/$(awk '{print $2}' support/ci/checker-codec.sha256)"
+            echo "FORGE_JUNIT_JAR=$directory/$(awk '{print $2}' support/ci/junit.sha256)"
+          } >> "$GITHUB_ENV"
 
       - name: Build extension
         env:
