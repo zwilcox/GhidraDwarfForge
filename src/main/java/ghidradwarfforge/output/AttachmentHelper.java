@@ -199,8 +199,9 @@ public final class AttachmentHelper {
     }
 
     static void protectRuntime(AttachmentPaths.Plan plan, Path runtime) throws IOException {
+        Path runtimeDirectory = runtime.toRealPath();
         for (var selection : plan.selections()) {
-            if (!selection.role().startsWith("tool") && selection.path().startsWith(runtime)) {
+            if (!selection.role().startsWith("tool") && selection.path().startsWith(runtimeDirectory)) {
                 throw new IOException("attachment selection inside the authorized runtime: " + selection.role());
             }
         }
