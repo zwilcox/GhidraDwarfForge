@@ -4,6 +4,7 @@ package ghidradwarfforge.validation;
 public final class StrictDwarfReaderSmoke {
     public static void main(String[] args) throws Exception {
         DwarfArangesSmoke.main(args);
+        DwarfFrameValidationSmoke.check();
         ghidradwarfforge.elf.ElfCompactRelocationsSmoke.main(args);
         DwarfDieReaderSmoke.main(args);
         DwarfOperandSmoke.main(args);

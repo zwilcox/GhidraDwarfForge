@@ -59,6 +59,51 @@ def entries(wide, order, instructions=b'', *, version=1, segment_size=0):
     return cie + pack('I', len(fde)) + fde
 
 
+def debug_frame_pairs(wide, order, offset64, second_target_delta=0):
+    """Two CIE/FDE pairs at distinct PCs. Each FDE uses its own CIE's rule."""
+    width = 8 if wide else 4
+    addr = 'Q' if wide else 'I'
+    offset = 'Q' if offset64 else 'I'
+    id_size = struct.calcsize(offset)
+    prefix_size = 12 if offset64 else 4
+
+    def entry(body):
+        body += bytes(-(prefix_size + len(body)) % width)  # DW_CFA_nop padding
+        length = struct.pack(order + offset, len(body))
+        return (b'\xff' * 4 if offset64 else b'') + length + body
+
+    data = b''
+    for i in range(2):
+        cie_at = len(data)
+        # DWARF4, absolute addresses, CFA register 7 with offset 8 or 16.
+        cie = b'\xff' * id_size + bytes([4, 0, width, 0, 1, 0x78, 16, 0x0c, 7, 8 * (i + 1)])
+        data += entry(cie)
+        target = cie_at if i == 0 else cie_at + second_target_delta
+        fde = struct.pack(order + offset + addr * 2, target, 0x1000 + 2 * i, 2)
+        data += entry(fde + bytes([0x41, 0x0e, 24]))
+    return data
+
+
+def augmented_entries(wide, order, lsda=True):
+    """A personality routine, an optional LSDA and a PC-relative signed FDE."""
+    width = 8 if wide else 4
+
+    def entry(body):
+        body += bytes(-(4 + len(body)) % width)
+        return struct.pack(order + 'I', len(body)) + body
+
+    # P is an absolute unsigned 32-bit personality, L is function-relative
+    # unsigned 16-bit, R is PC-relative signed 32-bit, S is a signal frame.
+    augmentation = b'zPLRS\0' if lsda else b'zPRS\0'
+    extra = bytes([3]) + struct.pack(order + 'I', 0x1000) + (bytes([0x42]) if lsda else b'') + bytes([0x1b])
+    cie = entry(bytes(4) + bytes([3]) + augmentation + bytes([1, 0x78, 16, len(extra)]) + extra +
+        bytes([0x0c, 7, 8]))
+    field_at = len(cie) + 8  # The fixture maps .eh_frame at zero.
+    aug = struct.pack(order + 'H', 2) if lsda else b''
+    return cie + entry(struct.pack(order + 'Iii', len(cie) + 4, 0x1000 - field_at, 4) +
+        bytes([len(aug)]) + aug + bytes([0x41, 0x0e, 16]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tool', type=Path)

@@ -154,6 +154,16 @@ int main(int argc, char **) {
             assert int(re.search(r" units=(\d+) ", report).group(1)) >= 3, report
 
 
+def check_frame_rows(path, name, expected_frames):
+    dump = subprocess.run(["readelf", "--debug-dump=frames", path], check=True,
+        capture_output=True, text=True)
+    fields = re.findall(r" FDE .*pc=([a-fA-F0-9]+)\.\.([a-fA-F0-9]+)", dump.stdout)
+    ranges = [(int(begin, 16), int(end, 16)) for begin, end in fields]
+    expected = [(0x1000, 0x1002), (0x1002, 0x1004)] if expected_frames == 4 else [(0x1000, 0x1004)]
+    assert not dump.stderr and ranges == expected, (name, ranges, dump.stderr)
+    assert dump.stdout.count("DW_CFA_def_cfa_offset:") == len(expected), (name, dump.stdout)
+
+
 def terminal_allocation(wide, order, data, size):
     # The appended section is NOBITS data at the last address of the target.
     word = "Q" if wide else "I"
@@ -194,12 +204,15 @@ def main():
         if args.gcc_tests:
             gcc_controls(Path(work), checker)
 
-        def check(name, data, diagnostic=None):
+        def check(name, data, diagnostic=None, expected_frames=None):
             before = hashlib.sha256(data).hexdigest()
             if args.emit_corpus:
                 filename = f"{len(cases)}.elf"
                 (evidence / filename).write_bytes(data)
-                cases.append({"case": name, "file": filename, "sha256": before, "diagnostic": diagnostic})
+                case = {"case": name, "file": filename, "sha256": before, "diagnostic": diagnostic}
+                if expected_frames is not None:
+                    case["expected_frames"] = expected_frames
+                cases.append(case)
                 return
             path.write_bytes(data)
             result = subprocess.run([str(checker), "--verify", str(path)], capture_output=True,
@@ -208,6 +221,10 @@ def main():
                 assert result.returncode == 0 and not result.stderr, (name, result)
                 assert re.search(r"^forge-dwarf-check 1 units=[1-9][0-9]* .* frame_alignment=[0-9]+$",
                     result.stdout, re.MULTILINE), (name, result.stdout)
+                if expected_frames is not None:
+                    assert result.stdout.rstrip().endswith(f" frames={expected_frames} frame_alignment=0"), (name, result.stdout)
+                    if args.gcc_tests:
+                        check_frame_rows(path, name, expected_frames)
             else:
                 assert result.returncode == 1 and not result.stdout, (name, result)
                 assert re.search(diagnostic, result.stderr, re.IGNORECASE), (name, result.stderr, diagnostic)
@@ -345,6 +362,18 @@ def main():
                         ("restore-empty", bytes([11, 0, 0, 0]), "empty stack")):
                     check(prefix + "cfi-" + label, frames["framed"](wide, order, ".eh_frame",
                         frames["entries"](wide, order, ops)), error)
+                for offset64 in (False, True):
+                    label = prefix + ("dwarf64" if offset64 else "dwarf32") + "-debug-frame-pairs"
+                    pairs = frames["debug_frame_pairs"](wide, order, offset64)
+                    check(label, frames["framed"](wide, order, ".debug_frame", pairs), expected_frames=4)
+                    for delta in (1, -1):
+                        invalid = frames["debug_frame_pairs"](wide, order, offset64, delta)
+                        check(label + f"-reference-{delta}", frames["framed"](wide, order, ".debug_frame", invalid),
+                            "CIE boundary|no entry")
+                for lsda in (False, True):
+                    payload = frames["augmented_entries"](wide, order, lsda)
+                    check(prefix + f"eh-personality-lsda-{lsda}", frames["framed"](wide, order, ".eh_frame", payload),
+                        expected_frames=2)
                 entry = frames["entries"](wide, order)
                 for mode, payload in (("empty", bytes(4)), ("padded", bytes(8)),
                         ("entries", entry + bytes(4)), ("unused-tail", bytes(4) + b"unused")):
