@@ -242,6 +242,14 @@ jobs:
             libtool
             pkgconf
 
+      - name: Verify companion file identity and moved source bundles inside Windows GDB
+        run: |
+          /mingw64/bin/gdb.exe -nx -q -batch \
+              -ex 'python import os, sys, unittest; assert os.name == "nt"; sys.path.insert(0, "src/test/python")' \
+              -ex 'python import test_gdb_loader as checks; suite = unittest.defaultTestLoader.loadTestsFromTestCase(checks.IdentityTests)' \
+              -ex 'python suite.addTests(checks.SourceBundleTests(name) for name in ("test_moved_posix_bundle_uses_only_colocated_files", "test_foreign_windows_paths_use_explicit_portable_names", "test_bundle_requires_fully_qualified_export_paths"))' \
+              -ex 'python assert unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()'
+
       - name: Check isolated helper token ABI against Windows headers
         run: |
           mkdir -p "$FORGE_WINDOWS_TEST_RESULTS/token-abi"
