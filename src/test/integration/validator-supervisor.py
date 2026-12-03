@@ -101,6 +101,37 @@ else:
 '''
 
 
+def check_java_protocol(launch, coverage, root):
+    # Each rejection must precede evidence creation and validator startup.
+    directory = root / 'protocol'
+    directory.mkdir()
+    marker = directory / 'validator-started'
+    command = [sys.executable, '-c', 'import pathlib,sys; pathlib.Path(sys.argv[1]).touch()', str(marker)]
+    output = [str(directory / name) for name in ('status', 'stdout', 'stderr')]
+    options = ['1', '1', *output]
+    cases = [('short', options, 'expected timeout-ms'),
+             ('separator', [*options, '-', *command], 'expected timeout-ms'),
+             ('relative-tool', [*options, '--', 'tool'], 'expected timeout-ms')]
+    for label, value, diagnostic in [
+            ('empty', '', 'invalid positive decimal'), ('sign', '+1', 'invalid positive decimal'),
+            ('above-digit', ':', 'invalid positive decimal'), ('zero', '0', 'number outside bounds'),
+            ('timeout-limit', '3600001', 'number outside bounds')]:
+        cases.append((label, [value, '1', *output, '--', *command], diagnostic))
+    cases.append(('capture-limit', ['1', str(256 * 1024 * 1024 + 1), *output, '--', *command],
+                  'number outside bounds'))
+    observations = []
+    for label, args, diagnostic in cases:
+        invocation = [*launch, *args]
+        session = coverage.session(invocation, 'protocol-' + label) if coverage else nullcontext(invocation)
+        with session as measured:
+            result = subprocess.run(measured, capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+        require(result.returncode == 64 and not result.stdout and diagnostic.encode() in result.stderr,
+                'wrong argument refusal for ' + label + ': ' + repr(result.stderr))
+        require(not list(directory.iterdir()), 'malformed invocation created files: ' + label)
+        observations.append(label)
+    return observations
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--helper', type=Path, required=True)
@@ -130,9 +161,13 @@ def main():
     helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
     child = root / 'child with spaces é.py'
     child.write_text(CHILD)
-    version = subprocess.run([*launch, '--version'], capture_output=True, timeout=5, check=True)
+    version_command = [*launch, '--version']
+    session = coverage.session(version_command, 'version') if coverage else nullcontext(version_command)
+    with session as measured:
+        version = subprocess.run(measured, capture_output=True, timeout=10, check=True)
     (root / 'version.txt').write_bytes(version.stdout + version.stderr)
     require(version.stdout.startswith(b'forge-validator-supervisor 1 '), 'wrong helper version')
+    protocol = check_java_protocol(launch, coverage, root) if args.java else []
     cases = []
     arguments = ['', 'a b', 'é', 'line\nsecond', '\\', 'trailing\\', 'a"b', '\\"', '\\\\"', '$(ignored)', '`literal`']
 
@@ -250,7 +285,7 @@ def main():
         require(selected.read_bytes() == sentinel, 'symlink collision truncated input')
     require(hashlib.sha256(helper.read_bytes()).hexdigest() == helper_hash, 'helper changed')
     (root / 'result.json').write_text(json.dumps({'status': 'PASS', 'host': sys.platform,
-        'helperSha256': helper_hash, 'cases': cases}, indent=4) + '\n')
+        'helperSha256': helper_hash, 'protocolRefusals': protocol, 'cases': cases}, indent=4) + '\n')
     if coverage:
         coverage.finish(root / 'result.json')
     print('validator-supervisor=PASS cases=' + str(len(cases)))
