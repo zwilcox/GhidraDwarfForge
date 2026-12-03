@@ -23,14 +23,6 @@ $extension = (Resolve-Path -LiteralPath $ExtensionDirectory).Path
 $java = Get-ForgeJava $ghidra $JavaExecutable
 $classpath = Get-ForgeClasspath $ghidra $extension
 $arguments = [Collections.Generic.List[string]]::new()
-function Encode-PathArgument([string]$Value) {
-    if ($Value.Length -eq 0 -or $Value.Length -gt 16384 -or $Value.Contains([char]0)) {
-        throw 'Path argument must be nonempty, bounded and contain no NUL'
-    }
-    # Use ASCII transport so the Windows launcher can pass paths outside
-    # the active ANSI code page to Java without losing characters.
-    return [Convert]::ToBase64String([Text.UTF8Encoding]::new($false, $true).GetBytes($Value))
-}
 $encodedRequest = Encode-PathArgument $RequestFile
 $encodedCancellation = '-'
 foreach ($argument in @('--enable-native-access=ALL-UNNAMED','-cp',$classpath,

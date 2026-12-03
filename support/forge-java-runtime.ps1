@@ -40,3 +40,12 @@ function Get-ForgeClasspath([string]$Ghidra, [string]$Extension) {
     }
     return ($dependencies -join [IO.Path]::PathSeparator)
 }
+
+function Encode-PathArgument([string]$Value, [int]$MaximumCharacters = 16384) {
+    if ($Value.Length -eq 0 -or $Value.Length -gt $MaximumCharacters -or $Value.Contains([char]0)) {
+        throw 'Path argument must be nonempty, bounded and contain no NUL'
+    }
+    # Use ASCII transport so the Windows launcher can pass paths outside
+    # the active ANSI code page to Java without losing characters.
+    return [Convert]::ToBase64String([Text.UTF8Encoding]::new($false, $true).GetBytes($Value))
+}

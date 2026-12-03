@@ -35,6 +35,12 @@ class ReleaseContentsTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'native code'):
                 self.inspect(name, b'fixture')
 
+    def test_inline_platform_imports_in_shipped_launchers(self):
+        for declaration in (b'[DllImport("kernel32.dll")]', b'[System.Runtime.InteropServices.LibraryImportAttribute("libc")]'):
+            with self.subTest(declaration=declaration), self.assertRaisesRegex(ValueError, 'inline native interop'):
+                self.inspect('support/launcher.ps1', declaration)
+        self.inspect('support/launcher.ps1', b'Get-Item -LiteralPath $Path')
+
     def test_class_requires_bytecode(self):
         with self.assertRaisesRegex(ValueError, 'invalid packaged JVM class'):
             self.inspect('Runtime.class', b'uncompiled')
