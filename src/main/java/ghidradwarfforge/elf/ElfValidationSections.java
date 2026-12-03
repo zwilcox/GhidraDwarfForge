@@ -24,7 +24,7 @@ public final class ElfValidationSections {
 
     private ElfValidationSections() {}
 
-    public record Relocation(long addend, boolean implicit, int symbolSection, int width) {}
+    public record Relocation(long value, int symbolSection, int width) {}
     public record Contents(Map<String, byte[]> sections, Map<String, NavigableMap<Integer, Relocation>> relocations) {}
 
     public static Contents read(ElfImage image) throws IOException {

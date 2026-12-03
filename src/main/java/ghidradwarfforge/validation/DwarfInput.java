@@ -102,13 +102,7 @@ final class DwarfInput {
         var relocation = match.getValue();
         require(match.getKey() == offset && relocation.width() == width,
             "ELF relocation does not cover exactly the DWARF operand");
-        long value = relocation.implicit() ? raw + relocation.addend() : relocation.addend();
-        if (width < 8 && relocation.implicit()) {
-            // An in-place two's-complement addend may carry out of its stored field.
-            return value & (-1L >>> (64 - width * 8));
-        }
-        require(width == 8 || (value >>> (width * 8)) == 0, "absolute ELF relocation exceeds operand width");
-        return value;
+        return relocation.value();
     }
 
     DwarfCodeAddress codeAddress(int width) throws IOException {
