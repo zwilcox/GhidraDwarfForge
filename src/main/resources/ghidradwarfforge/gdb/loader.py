@@ -9,6 +9,7 @@ import functools
 import hashlib
 import json
 import os
+from pathlib import PurePath, PurePosixPath, PureWindowsPath
 import re
 import stat
 from typing import NamedTuple
@@ -181,6 +182,10 @@ def _digest(value):
         raise LoaderError("invalid SHA-256 in loader manifest")
 
 
+def _export_absolute(path):
+    return PurePosixPath(path).is_absolute() or PureWindowsPath(path).is_absolute()
+
+
 def validate_manifest(manifest):
     """Validate and detach the generated schema before registering commands."""
     if not isinstance(manifest, dict):
@@ -193,18 +198,20 @@ def validate_manifest(manifest):
         raise LoaderError("unsupported loader manifest fields")
     if type(version) is not int or version not in (1, 2):
         raise LoaderError("unsupported loader manifest version")
+    is_absolute = _export_absolute if version == 2 else os.path.isabs
     for role in ("target", "sidecar", "source"):
         artifact = manifest[role]
         if not isinstance(artifact, dict) or set(artifact) != ({"path", "sha256", "name"} if version == 2 else {"path", "sha256"}):
             raise LoaderError("invalid loader artifact binding")
-        if not os.path.isabs(_path(artifact["path"])) and not (version == 2 and re.match(r"^[A-Za-z]:[\\/]", artifact["path"])):
+        path = _path(artifact["path"])
+        if not is_absolute(path):
             raise LoaderError("loader artifact paths must be absolute")
         _digest(artifact["sha256"])
         if version == 2:
             _leaf(artifact["name"])
     if version == 2:
         directory = _path(manifest["source_directory"])
-        if not os.path.isabs(directory) and not re.match(r"^[A-Za-z]:[\\/]", directory):
+        if not _export_absolute(directory):
             raise LoaderError("source directory must be absolute")
         dependencies = manifest["source_files"]
         if not isinstance(dependencies, list) or not 2 <= len(dependencies) <= 65537:
@@ -259,7 +266,11 @@ def bind_files(manifest, companion_path):
         return bound
     directory = os.path.dirname(os.path.realpath(companion_path))
     sidecar = os.path.join(directory, bound["sidecar"]["name"])
-    moved = os.path.normcase(os.path.realpath(sidecar)) != os.path.normcase(os.path.realpath(bound["sidecar"]["path"]))
+    saved = bound["sidecar"]["path"]
+    # A POSIX root has no drive on Windows, even when it happens to resolve
+    # to the companion directory on the current drive.
+    moved = (not PurePath(saved).is_absolute() or
+        os.path.normcase(os.path.realpath(sidecar)) != os.path.normcase(os.path.realpath(saved)))
     for role in ("sidecar", "source", "target"):
         if role != "target" or moved:
             bound[role]["path"] = os.path.join(directory, bound[role]["name"])
@@ -272,8 +283,7 @@ def manifest_id(manifest):
 
 
 def _identity(attributes):
-    return (attributes.st_dev, attributes.st_ino, attributes.st_size,
-        attributes.st_mtime_ns, attributes.st_ctime_ns)
+    return attributes.st_dev, attributes.st_ino, attributes.st_size, attributes.st_mtime_ns
 
 
 def verify_files(manifest):
@@ -286,7 +296,9 @@ def verify_files(manifest):
     for role, artifact, dependency in artifacts:
         path = artifact["path"]
         try:
-            if not stat.S_ISREG((os.lstat(path) if dependency else os.stat(path)).st_mode):
+            stat_path = os.lstat if dependency else os.stat
+            named_before = stat_path(path)
+            if not stat.S_ISREG(named_before.st_mode):
                 raise LoaderError(role + " is not a regular file")
             descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0) |
                 (getattr(os, "O_NOFOLLOW", 0) if dependency else 0))
@@ -303,8 +315,12 @@ def verify_files(manifest):
                     if dependency and observed_bytes > artifact["bytes"]:
                         raise LoaderError(role + " grew during identity verification")
                     digest.update(chunk)
-                if (_identity(before) != _identity(os.fstat(stream.fileno())) or
-                        _identity(before) != _identity(os.lstat(path) if dependency else os.stat(path))):
+                after = os.fstat(stream.fileno())
+                named_after = stat_path(path)
+                # On Windows stat(path) can expose creation time as ctime
+                # while fstat(fd) exposes metadata change time for the same file.
+                if (before.st_ctime_ns != after.st_ctime_ns or named_before.st_ctime_ns != named_after.st_ctime_ns or
+                        not (_identity(named_before) == _identity(before) == _identity(after) == _identity(named_after))):
                     raise LoaderError(role + " changed during identity verification")
             if digest.hexdigest() != artifact["sha256"]:
                 raise LoaderError(role + " SHA-256 mismatch; regenerate the companion for the selected artifacts")
