@@ -9,14 +9,19 @@ def fixture(machine, wide, order, width, kind, *, rela=True, inplace=False, symb
     pack = lambda fmt, *values: struct.pack(order + fmt, *values)
     word = "Q" if wide else "I"
     byteorder = "little" if order == "<" else "big"
-    # DW_AT_low_pc is the only relocation. The full range fits only at 0x60.
-    abbrev = bytes([1, 0x11, 0, 0x11, 1, 0x12, 0x0b, 0, 0, 0])
+    # DW_AT_low_pc is the only relocation. Keep a complete storage word around
+    # a MIPS halfword, including two observable adjacent attribute bytes.
+    halfword = machine == 8 and kind == 1
+    language = bytes([0x13, 0x0b]) if halfword else b""
+    abbrev = bytes([1, 0x11, 0, 0x11, 1, 0x12, 0x0b]) + language + bytes(3)
     raw = 5 if not rela else (2 if inplace else 0x44)
     if stored is not None:
         raw = stored
     unit = pack("HBBI", 5, 1, width, 0) + bytes([1]) + raw.to_bytes(width, byteorder) + bytes([4])
+    if halfword:
+        unit += bytes([2])  # DW_LANG_C
     info = pack("I", len(unit)) + unit
-    field = 13 + field_delta
+    field = 13 + field_delta - (2 if halfword and order == ">" else 0)
     sym = pack("IBBHQQ", 1, 0x10, 0, 0xfff1, symbol_value, 0) if wide else pack(
         "IIIBBH", 1, symbol_value, 0, 0x10, 0, 0xfff1)
     # MIPS64 r_info puts r_sym first in target order and r_type last.
@@ -70,7 +75,7 @@ def checks(check, strict_headers):
         ("arm", 40, False, "<", [(2, 4)], 3),
         ("aarch64", 183, True, "<", [(257, 8), (258, 4), (259, 2)], 260),
         ("aarch64-ilp32", 183, False, "<", [(1, 4)], 2),
-        ("mips", 8, False, ">", [(1, 2), (2, 4)], 3),
+        ("mips", 8, False, ">", [(2, 4)], 3),  # R_MIPS_16 is checked against linked bytes below.
         ("mips64", 8, True, ">", [(2, 4), (18, 8)], 3),
         ("mips64el", 8, True, "<", [(2, 4), (18, 8)], 3),
         ("m68k", 4, False, ">", [(1, 4), (2, 2), (3, 1)], 4),
@@ -165,8 +170,11 @@ def overflow_checks(check, gnu_object):
         ("i386-word-wrap", 3, 1, 4, False, 0xfffffffe, 0x62, 0, 0x60, 0x60),
         ("i386-narrow-signed-addend", 3, 22, 1, False, 0x64, 0xfc, 0, 0x60, 0x60),
         ("i386-narrow-negative-result", 3, 22, 1, False, 0, 0xfc, 0, 0xfc, 0xfc),
+        ("i386-halfword-negative-result", 3, 20, 2, False, 0, 0xfff8, 0, 0xfff8, 0xfff8),
         ("i386-narrow-overflow", 3, 22, 1, False, 0x15b, 5, 0, 0x60, None),
         ("amd64-explicit-subtraction", 62, 10, 4, True, 0x64, 0, -4, 0x60, 0x60),
+        ("amd64-halfword-negative-result", 62, 12, 2, True, 0, 0, -8, 0xfff8, 0xfff8),
+        ("amd64-byte-negative-result", 62, 14, 1, True, 0, 0, -8, 0xf8, 0xf8),
         ("amd64-explicit-overflow", 62, 10, 4, True, 0x10000005b, 0, 5, 0x60, None),
         ("amd64-narrow-underflow", 62, 10, 4, True, 0, 0, -1, 0x60, None),
         ("amd64-implicit-overflow", 62, 10, 4, False, 0x10000005b, 5, 0, 0x60, None),
@@ -197,6 +205,15 @@ def overflow_checks(check, gnu_object):
         # Disallow a wide sum wrapping around before the narrower field is checked.
         check("relocation/overflow/unsigned-symbol-plus-addend", fixture(62, True, "<", 4, 10,
             symbol_value=0xfffffffffffffffe, addend=0x62), "exceeds operand width")
+        # AAELF64 permits a signed or unsigned result for ABS16 and ABS32.
+        for kind, width in ((259, 2), (258, 4)):
+            bits = width * 8
+            for addend in (-8, -(1 << (bits - 1)), -(1 << (bits - 1)) - 1):
+                fits = addend >= -(1 << (bits - 1))
+                address = addend % (1 << bits)
+                check(f"relocation/aarch64/abs{bits}/addend-{addend}",
+                    fixture(183, True, "<", width, kind, symbol_value=0, addend=addend, text_address=address),
+                    None if fits else "exceeds operand width")
         for rela in (False, True):
             for label, machine, wide, order in (("arm", 40, False, "<"), ("mips", 8, False, ">"),
                     ("mips64", 8, True, ">")):
@@ -204,6 +221,51 @@ def overflow_checks(check, gnu_object):
                     fixture(machine, wide, order, 4, 2, rela=rela, symbol_value=0xfffffffe, stored=0x62, addend=0x62))
             check(f"relocation/overflow/mips64-word-{'rela' if rela else 'rel'}", fixture(8, True, ">", 4, 2,
                 symbol_value=0x10000005b, rela=rela))
+
+
+def mips_halfwords(corpus_check, gnu_object):
+    # Check the ELF field layout and the signed overflow rule against GNU ld.
+    # The Rust test reader's object crate models R_MIPS_16 as a plain halfword.
+    for wide in (False, True):
+        bits = 64 if wide else 32
+        for order, endian in ((">", "bt"), ("<", "lt")):
+            emulation = f"elf{bits}{endian}smip"
+            if corpus_check is not None:
+                # This still leaves room for a halfword, but the ABI storage word crosses the section end.
+                displacement = 3 if order == ">" else 1
+                corpus_check(f"relocation/{emulation}/halfword/incomplete-word",
+                    fixture(8, wide, order, 2, 1, field_delta=displacement, rela=wide),
+                    "debug relocation offset or symbol outside section")
+            sign_bit = 1 << (bits - 1)
+            for label, symbol, addend, expected, rela in (
+                    ("positive", 0x108, -8, 0x100, wide), ("negative", 0, -8, 0xfff8, wide),
+                    ("signed-symbol", -8, 16, 8, wide), ("minimum", 0, -32768, 0x8000, wide),
+                    ("maximum", 32767, 0, 32767, wide), ("below-minimum", -1, -32768, None, wide),
+                    ("above-maximum", 32768, 0, None, wide),
+                    ("sign-bit-cancellation", sign_bit, -sign_bit + 0x60, 0x60 if wide else None, True),
+                    ("full-word-sum", sign_bit - 1, sign_bit - 0x5f, 0xffa0 if wide else None, True)):
+                text = 0x60 if expected is None else expected
+                data = fixture(8, wide, order, 2, 1, rela=rela, symbol_value=symbol % (1 << bits),
+                    stored=0 if rela else addend & 0xffff, addend=addend, text_address=text)
+                name = f"relocation/{emulation}/halfword/{label}"
+                if corpus_check is not None:
+                    corpus_check(name, data, "exceeds operand width" if expected is None else None)
+                if gnu_object is None:
+                    continue
+                gnu_object.write_bytes(data)
+                linked = gnu_object.with_suffix(".linked")
+                result = subprocess.run(["mips-linux-gnu-ld", "-m", emulation, f"-Ttext={text:#x}",
+                    f"--entry={text:#x}", "-o", linked, gnu_object], capture_output=True, text=True)
+                if expected is None:
+                    assert result.returncode != 0 and "relocation truncated to fit" in result.stderr, (name, result)
+                else:
+                    assert result.returncode == 0, (name, result.stderr)
+                    section = gnu_object.with_suffix(".info")
+                    subprocess.run(["mips-linux-gnu-objcopy", "--dump-section", ".debug_info=" + str(section), linked], check=True)
+                    order_name = "big" if order == ">" else "little"
+                    assert section.read_bytes()[12:] == bytes([1]) + expected.to_bytes(2, order_name) + bytes([4, 2]), name
+                    section.unlink()
+                linked.unlink(missing_ok=True)
 
 
 def mips64el_rel(corpus_check, gnu_object):

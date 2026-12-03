@@ -321,6 +321,7 @@ def main():
         relocated["checks"](check_relocation, strict_headers=args.emit_corpus)
         relocated["overflow_checks"](check_relocation if args.emit_corpus else None, path if args.gcc_tests else None)
         relocated["operand_width_checks"](check_relocation if args.emit_corpus else None, path if args.gcc_tests else None)
+        relocated["mips_halfwords"](check_relocation if args.emit_corpus else None, path if args.gcc_tests else None)
         relocated["mips64el_rel"](check_relocation if args.emit_corpus else None, path if args.gcc_tests else None)
         relocated["symbol_table_checks"](check_relocation, strict_headers=args.emit_corpus,
             gnu_object=path if args.gcc_tests else None)

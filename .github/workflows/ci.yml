@@ -76,7 +76,7 @@ jobs:
       - name: Install native build dependencies
         run: |
           bash support/ci/install-target-packages.sh \
-            build-essential clang llvm gdb-multiarch
+            build-essential clang llvm gdb-multiarch binutils-mips-linux-gnu
 
       - name: Prove protected Linux xattr visibility on an owned canary
         run: |
@@ -3970,18 +3970,26 @@ jobs:
         run: |
           $mingwBin = Join-Path $env:MSYS2_LOCATION 'mingw64\bin'
           $env:PATH = "$mingwBin;$env:PATH"
-          python src/test/integration/windows-attachment-operation.py `
-            --ghidra $env:GHIDRA_INSTALL_DIR `
-            --original "$env:FORGE_WINDOWS_TEST_RESULTS/work/semantic.exec.stripped" `
-            --reference linux-reference/semantic.exec.reference `
-            --sidecar "$env:FORGE_WINDOWS_TEST_RESULTS/work/semantic.exec.ghidra-forge.dbg" `
-            --report-log "$env:FORGE_WINDOWS_TEST_RESULTS/headless.log" `
-            --helper (Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar') `
-            --readelf (Join-Path $env:MSYS2_LOCATION 'usr\bin\readelf.exe') `
-            --llvm (Join-Path $mingwBin 'llvm-dwarfdump.exe') `
-            --checker-bundle validation-tool-windows `
-            --results "$env:FORGE_WINDOWS_TEST_RESULTS/attachment-operation"
-          if ($LASTEXITCODE -ne 0) { throw 'Native Windows real-ELF attachment failed' }
+          $module = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge'
+          $readelf = Join-Path $mingwBin 'readelf.exe'
+          $llvm = Join-Path $mingwBin 'llvm-dwarfdump.exe'
+          $checker = (Resolve-Path 'validation-tool-windows/bin/forge-dwarf-check.exe').Path
+          . ./src/test/integration/windows-authorized-attachment.ps1
+          Invoke-ForgeAuthorizedAttachment $module $env:GHIDRA_INSTALL_DIR $readelf $llvm $checker {
+              param($authorizedRuntime)
+              python src/test/integration/windows-attachment-operation.py `
+                --ghidra $env:GHIDRA_INSTALL_DIR `
+                --original "$env:FORGE_WINDOWS_TEST_RESULTS/work/semantic.exec.stripped" `
+                --reference linux-reference/semantic.exec.reference `
+                --sidecar "$env:FORGE_WINDOWS_TEST_RESULTS/work/semantic.exec.ghidra-forge.dbg" `
+                --report-log "$env:FORGE_WINDOWS_TEST_RESULTS/headless.log" `
+                --helper (Join-Path $module 'lib/GhidraDwarfForge.jar') `
+                --readelf $readelf `
+                --llvm $llvm `
+                --authorized-runtime $authorizedRuntime --checker-bundle validation-tool-windows `
+                --results "$env:FORGE_WINDOWS_TEST_RESULTS/attachment-operation"
+              if ($LASTEXITCODE -ne 0) { throw 'Native Windows real-ELF attachment failed' }
+          }
 
       - name: Native Windows build-ID installation and interrupted recovery
         shell: pwsh

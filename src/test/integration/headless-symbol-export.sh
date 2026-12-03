@@ -23,7 +23,7 @@ artifact_suffix=${FORGE_SYMBOL_SUFFIX:-ghidra-forge.dbg}
     exit 64
 }
 mkdir -p "$result_dir"
-temporary_projects=$(mktemp -d "$result_dir/projects.XXXXXXXX")
+temporary_projects=$(mktemp -d -- "${FORGE_GHIDRA_PROJECT_TMPDIR:-${TMPDIR:-/tmp}}/projects.XXXXXXXX")
 readonly temporary_projects
 trap 'rm -rf -- "$temporary_projects"' EXIT
 fixture_role=${FIXTURE_ROLE:-exec}
