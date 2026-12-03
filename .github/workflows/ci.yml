@@ -455,6 +455,27 @@ jobs:
             FORGE_TEST_RELEASE_SCRATCH="$release_scratch" src/test/integration/release-package.sh dist/*.zip
           } 2>&1 | tee build/test-results/extension-build/build.log
 
+      - name: Run the Java supervisor on glibc 2.28
+        run: |
+          set -euo pipefail
+          # Use the UBI 8.10 x86-64 userspace with the same JDK and extension JAR.
+          image=registry.access.redhat.com/ubi8/ubi-minimal@sha256:80190e1b8bbe7c4945f89d0a6ad2b2f63acec87a04bb02fb2460df564ee2abb1
+          root=$(mktemp -d "$RUNNER_TEMP/forge-glibc.XXXXXXXX")
+          container=$(docker create "$image" /bin/bash)
+          trap 'docker rm "$container" >/dev/null; chmod -R u+rwX "$root"; rm -rf -- "$root"' EXIT
+          docker export "$container" | tar -x -C "$root" --exclude='dev/*' --no-same-owner
+          mkdir -p "$root/opt/forge" "$root/opt/jre"
+          unzip -p dist/*.zip GhidraDwarfForge/lib/GhidraDwarfForge.jar > "$root/opt/forge/forge.jar"
+          cp "$GHIDRA_INSTALL_DIR/Ghidra/Framework/Pty/lib/jna-5.14.0.jar" "$root/opt/forge/jna.jar"
+          cp src/test/integration/linux-glibc-supervisor.sh "$root/opt/forge/test.sh"
+          sudo unshare --mount --propagation private bash -euc '
+              mount --bind "$2" "$1/opt/jre"
+              mount --bind /dev "$1/dev"
+              mount -t proc proc "$1/proc"
+              mount -t tmpfs -o mode=1777 tmpfs "$1/tmp"
+              exec chroot --userspec="$3:$4" "$1" /bin/bash /opt/forge/test.sh
+          ' bash "$root" "$JAVA_HOME" "$(id -u)" "$(id -g)"
+
       - name: Measure Java test code coverage
         env:
           SOURCE_COMMIT: ${{ github.sha }}

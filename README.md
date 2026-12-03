@@ -67,8 +67,12 @@ representable end address.
 
 The extension generates DWARF in Java. Its JAR also supervises external
 validators on Linux x86-64 and Windows x86-64. On Linux the supervisor needs
-a readable process filesystem (`/proc`). If the kernel omits per-thread child
-lists, the supervisor uses the JDK to find its adopted children. Windows
+a readable process filesystem (`/proc`). On older glibc systems, including
+the tested UBI 8.10 userspace, the helper uses an unprivileged `unshare` call
+to isolate its launch thread's file descriptors and working directory.
+The host must permit `CLONE_FILES | CLONE_FS` for this fallback. If the
+kernel omits per-thread child lists, the supervisor uses the JDK to find
+its adopted children. Windows
 CI exercises ELF export, file publication, locking and structural validation.
 Linux CI runs debugger tests on native targets and under QEMU. Curated
 external prototypes emit as addressless declarations. Uncurated thunks remain
