@@ -20,7 +20,7 @@ def framed(wide, order, name, payload):
     return with_sections(wide, order, {name: payload})
 
 
-def with_sections(wide, order, sections):
+def with_sections(wide, order, sections, *, rename=None, flags=None):
     data = fixtures.fixture(wide, order)
     word = 'Q' if wide else 'I'
     fmt = order + ('II4QII2Q' if wide else '10I')
@@ -36,6 +36,11 @@ def with_sections(wide, order, sections):
             rows.append([len(names), 1, 0, 0, len(data), len(payload), 0, 0, 1, 0])
             names += name.encode() + b'\0'
         data.extend(payload)
+    for name, new_name in (rename or {}).items():
+        existing[name][0] = len(names)
+        names += new_name.encode() + b'\0'
+    for name, value in (flags or {}).items():
+        existing[name][2] = value
     rows[4][4:6] = [len(data), len(names)]
     data.extend(names)
     data.extend(b'\0' * (-len(data) % 8))
@@ -57,6 +62,51 @@ def entries(wide, order, instructions=b'', *, version=1, segment_size=0):
     cie = pack('I', len(cie)) + cie
     fde = pack('I' + ('QQ' if wide else 'II'), len(cie) + 4, 0x1000, 4) + instructions
     return cie + pack('I', len(fde)) + fde
+
+
+def debug_frame_pairs(wide, order, offset64, second_target_delta=0):
+    """Two CIE/FDE pairs at distinct PCs. Each FDE uses its own CIE's rule."""
+    width = 8 if wide else 4
+    addr = 'Q' if wide else 'I'
+    offset = 'Q' if offset64 else 'I'
+    id_size = struct.calcsize(offset)
+    prefix_size = 12 if offset64 else 4
+
+    def entry(body):
+        body += bytes(-(prefix_size + len(body)) % width)  # DW_CFA_nop padding
+        length = struct.pack(order + offset, len(body))
+        return (b'\xff' * 4 if offset64 else b'') + length + body
+
+    data = b''
+    for i in range(2):
+        cie_at = len(data)
+        # DWARF4, absolute addresses, CFA register 7 with offset 8 or 16.
+        cie = b'\xff' * id_size + bytes([4, 0, width, 0, 1, 0x78, 16, 0x0c, 7, 8 * (i + 1)])
+        data += entry(cie)
+        target = cie_at if i == 0 else cie_at + second_target_delta
+        fde = struct.pack(order + offset + addr * 2, target, 0x1000 + 2 * i, 2)
+        data += entry(fde + bytes([0x41, 0x0e, 24]))
+    return data
+
+
+def augmented_entries(wide, order, lsda=True):
+    """A personality routine, an optional LSDA and a PC-relative signed FDE."""
+    width = 8 if wide else 4
+
+    def entry(body):
+        body += bytes(-(4 + len(body)) % width)
+        return struct.pack(order + 'I', len(body)) + body
+
+    # P is an absolute unsigned 32-bit personality, L is function-relative
+    # unsigned 16-bit, R is PC-relative signed 32-bit, S is a signal frame.
+    augmentation = b'zPLRS\0' if lsda else b'zPRS\0'
+    extra = bytes([3]) + struct.pack(order + 'I', 0x1000) + (bytes([0x42]) if lsda else b'') + bytes([0x1b])
+    cie = entry(bytes(4) + bytes([3]) + augmentation + bytes([1, 0x78, 16, len(extra)]) + extra +
+        bytes([0x0c, 7, 8]))
+    field_at = len(cie) + 8  # The fixture maps .eh_frame at zero.
+    aug = struct.pack(order + 'H', 2) if lsda else b''
+    return cie + entry(struct.pack(order + 'Iii', len(cie) + 4, 0x1000 - field_at, 4) +
+        bytes([len(aug)]) + aug + bytes([0x41, 0x0e, 16]))
 
 
 def main():

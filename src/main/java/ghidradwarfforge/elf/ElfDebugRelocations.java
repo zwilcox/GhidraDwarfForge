@@ -84,8 +84,9 @@ final class ElfDebugRelocations {
     private record Target(int machine, boolean wide, int size, ByteBuffer symbols, ByteBuffer extendedIndices, int sectionCount,
             Map<Integer, ElfValidationSections.Relocation> values) {
         void add(long offset, long symbol, int type, long addend, boolean explicitAddend) throws IOException {
-            if (DwarfValidationProfile.none(machine, type)) return;
-            if (!DwarfValidationProfile.absolute(machine, wide, type)) {
+            var kind = DwarfValidationProfile.relocation(machine, wide, symbols.order(), type);
+            if (kind == DwarfValidationProfile.RelocationKind.NONE) return;
+            if (kind == DwarfValidationProfile.RelocationKind.UNSUPPORTED) {
                 throw new IOException("unsupported ELF debug relocation type " + Integer.toUnsignedString(type) + " on machine " + machine);
             }
             int symbolSize = wide ? 24 : 16;
