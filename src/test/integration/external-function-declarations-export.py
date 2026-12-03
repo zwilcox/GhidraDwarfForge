@@ -25,7 +25,8 @@ def main():
     results = repository / 'build/test-results/external-function-declarations'
     results.mkdir(parents=True, exist_ok=True)
     case = Path(tempfile.mkdtemp(prefix='x86_64.', dir=results))
-    project = case / 'project'
+    project_parent = os.environ.get('FORGE_GHIDRA_PROJECT_TMPDIR')
+    project = Path(project_parent) / case.name if project_parent else case / 'project'
     project.mkdir()
     (case / 'empty-debug').mkdir()
     environment = dict(os.environ, LC_ALL='C')
