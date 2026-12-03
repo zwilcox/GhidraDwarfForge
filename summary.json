@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "4abc0e61194e884a6454684fc2099f23db4d3ae0",
-    "runId": 46821033966,
+    "commit": "dd935e79413288a4dc9c5bf0edc6890953a5d010",
+    "runId": 47055688443,
     "metric": "LINE",
-    "covered": 24765,
-    "missed": 4950,
-    "percent": "83.3",
+    "covered": 24962,
+    "missed": 5225,
+    "percent": "82.7",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "fea590c132ff5d820c2f746c766b881d4c99c189d0df01d21237a55ab9e952cb",
+    "xmlSha256": "c0dffab69197fcb1896d59d396b619bae1d299575027700737207c04456dae72",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -143,6 +143,7 @@
         "laterRegisterLocalSmoke",
         "lexicalScopeEvidenceSmoke",
         "lexicalScopeModelSmoke",
+        "linuxValidatorChildrenSmoke",
         "localCallLifetimeSmoke",
         "localDefinitionFlowSmoke",
         "localMappingsSmoke",
@@ -168,7 +169,7 @@
         "outputPathPolicySmoke",
         "outsideBodyFlowSmoke",
         "ownedDebuglinkCandidateSmoke",
-        "packagedNativeLibrariesSmoke",
+        "packagedSupervisorSmoke",
         "pathTraversalSmoke",
         "projectOutputProtectionSmoke",
         "qualifiedFunctionNameSmoke",
@@ -1089,12 +1090,6 @@
             "percent": "18.4"
         },
         {
-            "source": "ghidradwarfforge/nativeapi/PackagedNativeLibraries.java",
-            "covered": 42,
-            "missed": 0,
-            "percent": "100.0"
-        },
-        {
             "source": "ghidradwarfforge/output/ArtifactPairPublisher.java",
             "covered": 88,
             "missed": 6,
@@ -1474,9 +1469,9 @@
         },
         {
             "source": "ghidradwarfforge/output/ValidatorSupervisor.java",
-            "covered": 160,
-            "missed": 7,
-            "percent": "95.8"
+            "covered": 175,
+            "missed": 10,
+            "percent": "94.6"
         },
         {
             "source": "ghidradwarfforge/output/WindowsAttachmentHost.java",
@@ -1573,6 +1568,54 @@
             "covered": 138,
             "missed": 4,
             "percent": "97.2"
+        },
+        {
+            "source": "ghidradwarfforge/supervisor/LinuxValidatorChildren.java",
+            "covered": 60,
+            "missed": 6,
+            "percent": "90.9"
+        },
+        {
+            "source": "ghidradwarfforge/supervisor/LinuxValidatorProcess.java",
+            "covered": 60,
+            "missed": 11,
+            "percent": "84.5"
+        },
+        {
+            "source": "ghidradwarfforge/supervisor/PackagedSupervisor.java",
+            "covered": 42,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/supervisor/SupervisorArchiveLauncher.java",
+            "covered": 42,
+            "missed": 10,
+            "percent": "80.8"
+        },
+        {
+            "source": "ghidradwarfforge/supervisor/ValidatorProcess.java",
+            "covered": 0,
+            "missed": 0,
+            "percent": null
+        },
+        {
+            "source": "ghidradwarfforge/supervisor/ValidatorSupervisorMain.java",
+            "covered": 0,
+            "missed": 87,
+            "percent": "0.0"
+        },
+        {
+            "source": "ghidradwarfforge/supervisor/WindowsJavaArguments.java",
+            "covered": 20,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/supervisor/WindowsValidatorProcess.java",
+            "covered": 0,
+            "missed": 158,
+            "percent": "0.0"
         },
         {
             "source": "ghidradwarfforge/targets/Aarch64ParameterAllocation.java",
