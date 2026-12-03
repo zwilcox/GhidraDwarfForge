@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 import subprocess
@@ -29,6 +30,9 @@ def main():
     ghidra = args.ghidra.resolve(strict=True)
     repository = Path(__file__).resolve().parents[3]
     results = repository / 'build/test-results/lexical-statics'
+    project_tmp = os.environ.get('FORGE_GHIDRA_PROJECT_TMPDIR')
+    if project_tmp and any(part.startswith('.') for part in results.parts):
+        results = Path(project_tmp) / 'lexical-statics'
     results.mkdir(parents=True, exist_ok=True)
     case = Path(tempfile.mkdtemp(prefix=args.target + '-' + args.role + '-', dir=results))
     print('lexical-statics-results=' + str(case), flush=True)

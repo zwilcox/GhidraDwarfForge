@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -36,6 +37,9 @@ def main():
     harness = Path(__file__).resolve().parent
     repository = harness.parents[2]
     results = repository / 'build/test-results/recovered-statics'
+    project_tmp = os.environ.get('FORGE_GHIDRA_PROJECT_TMPDIR')
+    if project_tmp and any(part.startswith('.') for part in results.parts):
+        results = Path(project_tmp) / 'recovered-statics'
     results.mkdir(parents=True, exist_ok=True)
     case = Path(tempfile.mkdtemp(prefix=accepted['target'] + '-' + accepted['role'] + '-', dir=results))
     print('recovered-statics-results=' + str(case), flush=True)
