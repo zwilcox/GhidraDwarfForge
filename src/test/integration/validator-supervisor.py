@@ -104,6 +104,77 @@ else:
 '''
 
 
+def check_java_protocol(launch, coverage, root):
+    # Each rejection must precede evidence creation and validator startup.
+    directory = root / 'protocol'
+    directory.mkdir()
+    marker = directory / 'validator-started'
+    command = [sys.executable, '-c', 'import pathlib,sys; pathlib.Path(sys.argv[1]).touch()', str(marker)]
+    output = [str(directory / name) for name in ('status', 'stdout', 'stderr')]
+    options = ['1', '1', *output]
+    cases = [('short', options, 'expected timeout-ms'),
+             ('separator', [*options, '-', *command], 'expected timeout-ms'),
+             ('relative-tool', [*options, '--', 'tool'], 'expected timeout-ms')]
+    for label, value, diagnostic in [
+            ('empty', '', 'invalid positive decimal'), ('sign', '+1', 'invalid positive decimal'),
+            ('above-digit', ':', 'invalid positive decimal'), ('zero', '0', 'number outside bounds'),
+            ('timeout-limit', '3600001', 'number outside bounds')]:
+        cases.append((label, [value, '1', *output, '--', *command], diagnostic))
+    cases.append(('capture-limit', ['1', str(256 * 1024 * 1024 + 1), *output, '--', *command],
+                  'number outside bounds'))
+    observations = []
+    for label, args, diagnostic in cases:
+        invocation = [*launch, *args]
+        session = coverage.session(invocation, 'protocol-' + label) if coverage else nullcontext(invocation)
+        with session as measured:
+            result = subprocess.run(measured, capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+        require(result.returncode == 64 and not result.stdout and diagnostic.encode() in result.stderr,
+                'wrong argument refusal for ' + label + ': ' + repr(result.stderr))
+        require(not list(directory.iterdir()), 'malformed invocation created files: ' + label)
+        observations.append(label)
+    host_cases = [('control-device', [], 'supervisor requires a cancellation pipe'),
+                  ('unsupported-cpu', ['-Dos.arch=unsupported'], 'validator supervision requires x86-64')]
+    if os.name != 'nt':
+        host_cases.append(('unsupported-os', ['-Dos.name=Other'], 'unsupported supervisor host'))
+    for label, vm_flags, diagnostic in host_cases:
+        invocation = [launch[0], *vm_flags, *launch[1:], *options, '--', *command]
+        session = coverage.session(invocation, 'protocol-' + label) if coverage else nullcontext(invocation)
+        with session as measured:
+            result = subprocess.run(measured, capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+        require(result.returncode == 70 and not result.stdout and diagnostic.encode() in result.stderr,
+                'wrong host refusal for ' + label + ': ' + repr(result.stderr))
+        require(not list(directory.iterdir()), 'host refusal created files: ' + label)
+        observations.append(label)
+    return observations
+
+
+WINDOWS_PROBES = ('WindowsValidatorPipeSmoke', 'WindowsValidatorJobSmoke')
+
+
+def windows_probes(java, jar, jna, root, coverage):
+    classes = root / 'probe-classes'
+    classes.mkdir()
+    sources = Path(__file__).resolve().parents[1] / 'java/ghidradwarfforge/supervisor'
+    classpath = os.pathsep.join(map(str, [jar, jna, classes]))
+    subprocess.run([java.with_name('javac.exe'), '--release', '25', '-cp', classpath, '-d', classes,
+        *(sources / (name + '.java') for name in WINDOWS_PROBES)], check=True, timeout=60)
+    evidence = {}
+    for name, arguments, marker in (
+            ('WindowsValidatorPipeSmoke', [sys.executable, root / 'pipe'], 'windows-supervisor-pipe=PASS cases=5'),
+            ('WindowsValidatorJobSmoke', [], 'windows-validator-job-failures=PASS')):
+        command = [str(java), '--enable-native-access=ALL-UNNAMED', '-cp', classpath,
+            'ghidradwarfforge.supervisor.' + name, *map(str, arguments)]
+        session = coverage.session(command, name) if coverage else nullcontext(command)
+        with session as measured:
+            run = subprocess.run(measured, capture_output=True, timeout=60)
+            (root / (name + '.stdout')).write_bytes(run.stdout)
+            (root / (name + '.stderr')).write_bytes(run.stderr)
+            require(run.returncode == 0 and marker.encode() in run.stdout.splitlines(),
+                    name + ' failed: ' + run.stderr.decode(errors='replace'))
+        evidence[name] = marker
+    return evidence
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--helper', type=Path, required=True)
@@ -130,13 +201,19 @@ def main():
         from integration_coverage import Collection
         windows = os.name == 'nt'
         coverage = Collection('windows-validator-supervisor' if windows else 'linux-validator-supervisor',
-                              helper, 'windows' if windows else 'native-java')
+                              helper, 'windows' if windows else 'native-java',
+                              test_classes=tuple('ghidradwarfforge.supervisor.' + name for name in WINDOWS_PROBES)
+                              if windows else ())
     helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
     child = root / 'child with spaces é.py'
     child.write_text(CHILD)
-    version = subprocess.run([*launch, '--version'], capture_output=True, timeout=5, check=True)
+    version_command = [*launch, '--version']
+    session = coverage.session(version_command, 'version') if coverage else nullcontext(version_command)
+    with session as measured:
+        version = subprocess.run(measured, capture_output=True, timeout=10, check=True)
     (root / 'version.txt').write_bytes(version.stdout + version.stderr)
     require(version.stdout.startswith(b'forge-validator-supervisor 1 '), 'wrong helper version')
+    protocol = check_java_protocol(launch, coverage, root) if args.java else []
     cases = []
     arguments = ['', 'a b', 'é', 'line\nsecond', '\\', 'trailing\\', 'a"b', '\\"', '\\\\"', '$(ignored)', '`literal`']
 
@@ -291,9 +368,11 @@ def main():
         selected.write_bytes(sentinel)
         run('linked-output', 'rejected', collision=lambda directory: (directory / 'stdout.bin').symlink_to(selected))
         require(selected.read_bytes() == sentinel, 'symlink collision truncated input')
+    probes = windows_probes(args.java.resolve(), helper, args.jna.resolve(), root, coverage) if (
+        args.java and os.name == 'nt') else {}
     require(hashlib.sha256(helper.read_bytes()).hexdigest() == helper_hash, 'helper changed')
     (root / 'result.json').write_text(json.dumps({'status': 'PASS', 'host': sys.platform,
-        'helperSha256': helper_hash, 'cases': cases}, indent=4) + '\n')
+        'helperSha256': helper_hash, 'protocolRefusals': protocol, 'windowsProbes': probes, 'cases': cases}, indent=4) + '\n')
     if coverage:
         coverage.finish(root / 'result.json')
     print('validator-supervisor=PASS cases=' + str(len(cases)))
