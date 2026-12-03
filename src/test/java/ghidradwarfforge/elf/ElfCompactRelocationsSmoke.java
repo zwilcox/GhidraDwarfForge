@@ -16,11 +16,11 @@ public final class ElfCompactRelocationsSmoke {
             for (boolean wide : new boolean[] {false, true}) {
                 for (var order : new ByteOrder[] {ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN}) {
                     var explicit = read(file, wide, order, 30, 15, 2, 2, 0x7d, 0xc5, 2, 0x7f, 8, 10, 0x7f);
-                    var expected = Map.of(4, new ElfValidationSections.Relocation(197, false, 2),
-                        164, new ElfValidationSections.Relocation(105, false, 1), 168, new ElfValidationSections.Relocation(105, false, 1));
+                    var expected = Map.of(4, new ElfValidationSections.Relocation(197, false, 2, 4),
+                        164, new ElfValidationSections.Relocation(105, false, 1, 4), 168, new ElfValidationSections.Relocation(105, false, 1, 2));
                     if (!expected.equals(explicit)) throw new AssertionError("incorrect CREL explicit addends: " + explicit);
                     var implicit = read(file, wide, order, 17, 7, 1, 2, 12);
-                    var relocated = new ElfValidationSections.Relocation(100, true, 1);
+                    var relocated = new ElfValidationSections.Relocation(100, true, 1, 4);
                     if (!Map.of(2, relocated, 8, relocated).equals(implicit)) throw new AssertionError("incorrect CREL implicit addends");
                     if (!read(file, wide, order, 0).isEmpty()) throw new AssertionError("nonempty table");
                 }
@@ -33,8 +33,9 @@ public final class ElfCompactRelocationsSmoke {
             reject(file, "oversized CREL offset delta", 8, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 1);
             reject(file, "symbol outside section", 8, 2, 2);
             reject(file, "multiple ELF debug relocations", 16, 3, 1, 2, 0);
+            reject(file, "multiple ELF debug relocations", 16, 3, 1, 2, 8); // Second field starts within the first.
             reject(file, "trailing CREL relocation bytes", 0, 0);
-            System.out.println("java-compact-elf-relocations=PASS explicit=true implicit=true malformed=9");
+            System.out.println("java-compact-elf-relocations=PASS explicit=true implicit=true malformed=10");
         }
         finally {
             Files.delete(file);

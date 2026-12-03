@@ -6,14 +6,16 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 
 /** Absolute debug-field relocations in unlinked objects, including LLVM compact relocations. */
 final class ElfDebugRelocations {
     private static final long SHT_CREL = 0x40000014;
 
-    static Map<String, Map<Integer, ElfValidationSections.Relocation>> read(ElfImage image, FileChannel file,
+    static Map<String, NavigableMap<Integer, ElfValidationSections.Relocation>> read(ElfImage image, FileChannel file,
             Map<Integer, String> targets, Map<String, byte[]> sections) throws IOException {
-        var result = new HashMap<String, Map<Integer, ElfValidationSections.Relocation>>();
+        var result = new HashMap<String, NavigableMap<Integer, ElfValidationSections.Relocation>>();
         var symbolTables = new HashMap<Long, ByteBuffer>();
         var extendedSections = new HashMap<Long, ElfImage.Section>();
         for (var section : image.sections()) {
@@ -45,7 +47,7 @@ final class ElfDebugRelocations {
                 }
             }
             var entries = ByteBuffer.wrap(ElfValidationSections.sectionData(file, rel)).order(image.byteOrder());
-            var map = result.computeIfAbsent(name, unused -> new HashMap<>());
+            var map = result.computeIfAbsent(name, unused -> new TreeMap<>());
             var target = new Target(image.machine(), wide, sections.get(name).length, sym, extendedIndices.get(rel.link),
                 image.sections().size(), map);
             if (rel.type == SHT_CREL) {
@@ -82,15 +84,15 @@ final class ElfDebugRelocations {
     }
 
     private record Target(int machine, boolean wide, int size, ByteBuffer symbols, ByteBuffer extendedIndices, int sectionCount,
-            Map<Integer, ElfValidationSections.Relocation> values) {
+            NavigableMap<Integer, ElfValidationSections.Relocation> values) {
         void add(long offset, long symbol, int type, long addend, boolean explicitAddend) throws IOException {
-            var kind = DwarfValidationProfile.relocation(machine, wide, symbols.order(), type);
-            if (kind == DwarfValidationProfile.RelocationKind.NONE) return;
-            if (kind == DwarfValidationProfile.RelocationKind.UNSUPPORTED) {
+            int width = DwarfValidationProfile.relocationWidth(machine, wide, symbols.order(), type);
+            if (width == 0) return;
+            if (width < 0) {
                 throw new IOException("unsupported ELF debug relocation type " + Integer.toUnsignedString(type) + " on machine " + machine);
             }
             int symbolSize = wide ? 24 : 16;
-            if (offset < 0 || offset >= size || symbol == 0 || symbol >= symbols.limit() / symbolSize) {
+            if (offset < 0 || offset > size - width || symbol == 0 || symbol >= symbols.limit() / symbolSize) {
                 throw new IOException("debug relocation offset or symbol outside section");
             }
             int at = (int)symbol * symbolSize;
@@ -104,9 +106,11 @@ final class ElfDebugRelocations {
             if (section >= sectionCount) throw new IOException("relocation symbol section index outside table");
             long value = wide ? symbols.getLong(at + 8) : Integer.toUnsignedLong(symbols.getInt(at + 4));
             boolean implicit = !explicitAddend || DwarfValidationProfile.inPlaceAddend(machine, type);
-            if (values.put((int)offset, new ElfValidationSections.Relocation(value + addend, implicit, section)) != null) {
-                throw new IOException("multiple ELF debug relocations at one offset");
+            var previous = values.floorEntry((int)offset + width - 1);
+            if (previous != null && previous.getKey() + previous.getValue().width() > offset) {
+                throw new IOException("multiple ELF debug relocations overlap one field");
             }
+            values.put((int)offset, new ElfValidationSections.Relocation(value + addend, implicit, section, width));
         }
     }
 
