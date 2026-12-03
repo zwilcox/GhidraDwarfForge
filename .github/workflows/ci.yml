@@ -76,7 +76,7 @@ jobs:
       - name: Install native build dependencies
         run: |
           bash support/ci/install-target-packages.sh \
-            build-essential clang llvm gdb-multiarch
+            build-essential clang llvm gdb-multiarch binutils-mips-linux-gnu
 
       - name: Prove protected Linux xattr visibility on an owned canary
         run: |

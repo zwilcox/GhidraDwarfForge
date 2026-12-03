@@ -95,6 +95,12 @@ final class DwarfFrameValidationSmoke {
             read(order, AARCH64, clear, 0, join(bytes(8, 34), restore, bytes(0x2d)));
             rejected("return-address signing rule", () -> read(order, AARCH64, assigned, 0, join(restore, bytes(0x2d))));
         }
+        // Saving or restoring x30 affects the link register. Register 34 owns the signing state.
+        for (byte[] linkRegister : List.of(bytes(0x9e, 1), bytes(0xde), bytes(5, 30, 1), bytes(6, 30))) {
+            read(order, AARCH64, clear, 0, join(linkRegister, bytes(0x2d)));
+            rejected("return-address signing rule", () -> read(order, AARCH64, assigned, 0,
+                join(linkRegister, bytes(0x2d))));
+        }
         for (int sparc : List.of(2, 18, 43)) read(order, sparc, assigned, 0, bytes(0x2d));
         rejected("return-address signing rule", () -> read(order, X86_64, clear, 0, bytes(0x2d)));
         byte[] expression = bytes(0x0f, 1, 0x50);

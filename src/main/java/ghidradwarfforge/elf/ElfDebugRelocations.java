@@ -4,6 +4,7 @@ import ghidradwarfforge.targets.DwarfValidationProfile;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.util.HashMap;
 import java.util.Map;
@@ -97,9 +98,12 @@ final class ElfDebugRelocations {
                 throw new IOException("unsupported ELF debug relocation type " + Integer.toUnsignedString(type) + " on machine " + machine);
             }
             int symbolSize = wide ? 24 : 16;
-            if (offset < 0 || offset > body.limit() - width || symbol == 0 || symbol >= symbols.limit() / symbolSize) {
+            boolean halfword = DwarfValidationProfile.usesSignedLowHalfword(machine, type);
+            int storageWidth = halfword ? 4 : width;
+            if (offset < 0 || offset > body.limit() - storageWidth || symbol == 0 || symbol >= symbols.limit() / symbolSize) {
                 throw new IOException("debug relocation offset or symbol outside section");
             }
+            if (halfword && body.order() == ByteOrder.BIG_ENDIAN) offset += 2;
             int at = (int)symbol * symbolSize;
             int section = Short.toUnsignedInt(symbols.getShort(at + (wide ? 6 : 14)));
             if (section == 0xffff) {
@@ -116,7 +120,8 @@ final class ElfDebugRelocations {
                 throw new IOException("multiple ELF debug relocations overlap one field");
             }
             long stored = implicit ? signedField((int)offset, width) : 0;
-            long relocated = absoluteValue(value, addend, stored, width, type);
+            long relocated = halfword ? DwarfValidationProfile.relocateSignedLowHalfword(wide, value, addend, stored) :
+                absoluteValue(value, addend, stored, width, type);
             values.put((int)offset, new ElfValidationSections.Relocation(relocated, section, width));
         }
 
