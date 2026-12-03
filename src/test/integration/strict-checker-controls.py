@@ -71,6 +71,19 @@ def type_units(order, width, version, fault=None):
     return sections
 
 
+def root_sections(order, width, unit_type, root_tag):
+    # Type headers reference a real base-type child, independent of the root tag under test.
+    typed = unit_type in (2, 6)
+    abbrev = bytes([1, root_tag, int(typed), 0, 0, 2, 0x24, 0, 3, 8, 0x0b, 0x0b, 0x3e, 0x0b, 0, 0, 0])
+    header = struct.pack(order + "HBBI", 5, unit_type, width, 0)
+    if unit_type in (2, 4, 5, 6):
+        header += struct.pack(order + "Q", 1234)
+    if typed:
+        header += struct.pack(order + "I", 4 + len(header) + 4 + 1)
+    body = header + b"\x01" + (b"\x02int\0\x04\x05\0" if typed else b"")
+    return {".debug_abbrev": abbrev, ".debug_info": struct.pack(order + "I", len(body)) + body}
+
+
 def list_sections(order, width, locations, fault=None, indexed=False):
     pack = lambda fmt, *args: struct.pack(order + fmt, *args)
     attr = 0x02 if locations else 0x55
@@ -372,6 +385,15 @@ def main():
                             sections = list_sections(order, width, locations, fault, indexed)
                             check(prefix + f"{name}-indexed{int(indexed)}-{fault or 'valid'}",
                                 frames["with_sections"](wide, order, sections), diagnostic)
+                for unit_type, root_tag in ((1, 0x11), (2, 0x41), (3, 0x3c), (4, 0x4a), (5, 0x11), (6, 0x41)):
+                    for tag in (0x11, 0x3c, 0x41, 0x4a):
+                        sections = root_sections(order, width, unit_type, tag)
+                        check(prefix + f"unit-{unit_type}-root-{tag:x}", frames["with_sections"](wide, order, sections),
+                            None if tag == root_tag else "invalid root DIE")
+                partial = scopes(order, width, 4)
+                assert partial[".debug_abbrev"][:2] == bytes([1, 0x11])
+                partial[".debug_abbrev"] = bytes([1, 0x3c]) + partial[".debug_abbrev"][2:]
+                check(prefix + "v4-partial-root", frames["with_sections"](wide, order, partial))
                 for version in (4, 5):
                     for fault, error in ((None, None), ("missing", "unknown type signature"),
                             ("wrong-tag", "refers to DW_TAG_type_unit"),

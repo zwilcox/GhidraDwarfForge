@@ -530,15 +530,20 @@ pub fn verify(
             };
             refs.entries.insert(offset, entry.tag());
             if parents.is_empty() {
-                if root
-                    || !matches!(
-                        entry.tag(),
-                        g::DW_TAG_compile_unit
-                            | g::DW_TAG_partial_unit
-                            | g::DW_TAG_type_unit
-                            | g::DW_TAG_skeleton_unit
-                    )
-                {
+                let matches_unit = match unit.header.type_() {
+                    g::UnitType::Compilation => {
+                        entry.tag() == g::DW_TAG_compile_unit
+                            || (unit.encoding().version < 5
+                                && entry.tag() == g::DW_TAG_partial_unit)
+                    }
+                    g::UnitType::Partial => entry.tag() == g::DW_TAG_partial_unit,
+                    g::UnitType::Skeleton(_) => entry.tag() == g::DW_TAG_skeleton_unit,
+                    g::UnitType::SplitCompilation(_) => entry.tag() == g::DW_TAG_compile_unit,
+                    g::UnitType::Type { .. } | g::UnitType::SplitType { .. } => {
+                        entry.tag() == g::DW_TAG_type_unit
+                    }
+                };
+                if root || !matches_unit {
                     return Err("invalid root DIE".into());
                 }
                 root = true;

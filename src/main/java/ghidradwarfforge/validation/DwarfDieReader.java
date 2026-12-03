@@ -33,8 +33,8 @@ final class DwarfDieReader {
             entries.require(declaration != null, "unknown abbreviation code " + Long.toUnsignedString(code));
             int tag = declaration.tag();
             if (parents.isEmpty()) {
-                entries.require(!root && (tag == COMPILE_UNIT || tag == PARTIAL_UNIT || tag == TYPE_UNIT ||
-                    tag == SKELETON_UNIT), "invalid root DIE");
+                entries.require(!root && matchesUnit(unit, tag),
+                    "invalid root DIE 0x" + Integer.toHexString(tag) + " for unit type 0x" + Integer.toHexString(unit.type()));
                 root = true;
             }
             if (tag == CALL_SITE_PARAMETER) {
@@ -48,5 +48,17 @@ final class DwarfDieReader {
             if (declaration.children()) parents.push(tag);
         }
         entries.require(root && parents.isEmpty(), "missing root or unterminated DIE children");
+    }
+
+    private static boolean matchesUnit(DwarfUnitHeader unit, int tag) {
+        // Pre-v5 .debug_info uses the same header for full and partial units.
+        return switch (unit.type()) {
+            case 1 -> tag == COMPILE_UNIT || (unit.version() < 5 && tag == PARTIAL_UNIT);
+            case 2, 6 -> tag == TYPE_UNIT;
+            case 3 -> tag == PARTIAL_UNIT;
+            case 4 -> tag == SKELETON_UNIT;
+            case 5 -> tag == COMPILE_UNIT;
+            default -> false;
+        };
     }
 }
