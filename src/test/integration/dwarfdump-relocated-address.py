@@ -5,7 +5,7 @@ import subprocess
 
 
 def fixture(machine, wide, order, width, kind, *, rela=True, inplace=False, symbol_value=0x5b, noop=None,
-        field_delta=0, stored=None):
+        field_delta=0, stored=None, addend=None, text_address=0x60):
     pack = lambda fmt, *values: struct.pack(order + fmt, *values)
     word = "Q" if wide else "I"
     byteorder = "little" if order == "<" else "big"
@@ -27,7 +27,7 @@ def fixture(machine, wide, order, width, kind, *, rela=True, inplace=False, symb
             identity = pack(word, (symbol << (32 if wide else 8)) | reltype)
         return pack(word, field) + identity + (pack("q" if wide else "i", addend) if rela else b"")
 
-    relocs = record(kind, 1, 3 if inplace else 5)
+    relocs = record(kind, 1, (3 if inplace else 5) if addend is None else addend)
     stride = len(relocs)
     if noop is not None:
         relocs += record(noop, 0, 0)
@@ -43,7 +43,7 @@ def fixture(machine, wide, order, width, kind, *, rela=True, inplace=False, symb
         rows.append((name_at, typ, flags, addr, len(data), len(payload), link, target, align, entsize))
         data.extend(payload)
 
-    section(".text", 1, 6, 0x60, bytes(4))
+    section(".text", 1, 6, text_address, bytes(4))
     section(".debug_abbrev", 1, 0, 0, abbrev)
     section(".debug_info", 1, 0, 0, info)
     section(".symtab", 2, 0, 0, bytes(len(sym)) + sym, 5, 1, 8 if wide else 4, len(sym))
@@ -61,7 +61,7 @@ def fixture(machine, wide, order, width, kind, *, rela=True, inplace=False, symb
     return data
 
 
-def checks(check):
+def checks(check, strict_headers):
     # ABI relocation numbers paired with the byte width of the relocated DWARF operand.
     # The shared corpus is consumed by both Java and the separately implemented object/gimli reader.
     profiles = [
@@ -104,6 +104,9 @@ def checks(check):
             for rela in (False, True):
                 if name == "mips64el" and not rela:
                     continue  # Checked separately with GNU readelf; object 0.41 misreads this symbol index.
+                if strict_headers and machine == 62 and not rela:
+                    check(label + "/implicit-amd64", fixture(machine, wide, order, width, kind, rela=False), "require SHT_RELA")
+                    continue
                 check(label + ("/rela" if rela else "/rel"), fixture(machine, wide, order, width, kind,
                     rela=rela, inplace=machine == 94 and kind == 1))
             check(label + "/outside-text", fixture(machine, wide, order, width, kind, symbol_value=0x5c,
@@ -141,6 +144,8 @@ def operand_width_checks(check, gnu_object):
     check("relocation/i386/width/in-place-negative-addend", signed_rel)
     for label, machine, order, narrow, word in (("x86_64", 62, "<", 14, 10), ("mips64", 8, ">", 1, 2)):
         for rela in (True, False):
+            if machine == 62 and not rela:
+                continue  # SHT_REL is rejected before its operands are read on AMD64.
             case = f"relocation/{label}/width/{'rela' if rela else 'rel'}"
             for delta in (0, 1, 4):
                 data = fixture(machine, True, order, 8, narrow, rela=rela, field_delta=delta,
@@ -150,8 +155,55 @@ def operand_width_checks(check, gnu_object):
                 field_delta=-1), "does not cover exactly")
             check(case + "/crosses-section-end", fixture(machine, True, order, 2, word, rela=rela),
                 "relocation offset or symbol outside section")
-        check(f"relocation/{label}/width/value-too-large", fixture(machine, True, order, 4, word,
-            symbol_value=0x10000005b), "exceeds operand width")
+        check(f"relocation/{label}/width/wide-symbol", fixture(machine, True, order, 4, word,
+            symbol_value=0x10000005b), "exceeds operand width" if machine == 62 else None)
+
+
+def overflow_checks(check, gnu_object):
+    # Compare final .debug_info bytes; readelf versions differ when displaying one-byte addresses.
+    cases = [
+        ("i386-word-wrap", 3, 1, 4, False, 0xfffffffe, 0x62, 0, 0x60, 0x60),
+        ("i386-narrow-signed-addend", 3, 22, 1, False, 0x64, 0xfc, 0, 0x60, 0x60),
+        ("i386-narrow-negative-result", 3, 22, 1, False, 0, 0xfc, 0, 0xfc, 0xfc),
+        ("i386-narrow-overflow", 3, 22, 1, False, 0x15b, 5, 0, 0x60, None),
+        ("amd64-explicit-subtraction", 62, 10, 4, True, 0x64, 0, -4, 0x60, 0x60),
+        ("amd64-explicit-overflow", 62, 10, 4, True, 0x10000005b, 0, 5, 0x60, None),
+        ("amd64-narrow-underflow", 62, 10, 4, True, 0, 0, -1, 0x60, None),
+        ("amd64-implicit-overflow", 62, 10, 4, False, 0x10000005b, 5, 0, 0x60, None),
+    ]
+    for name, machine, kind, width, rela, symbol, stored, addend, text, value in cases:
+        data = fixture(machine, machine == 62, "<", width, kind, rela=rela, symbol_value=symbol,
+            stored=stored, addend=addend, text_address=text)
+        if check is not None:
+            diagnostic = "require SHT_RELA" if machine == 62 and not rela else "exceeds operand width"
+            check("relocation/overflow/" + name, data, None if value is not None else diagnostic)
+        if gnu_object is None:
+            continue
+        linked = gnu_object.with_suffix(".linked")
+        gnu_object.write_bytes(data)
+        emulation = "elf_x86_64" if machine == 62 else "elf_i386"
+        result = subprocess.run(["ld", "-m", emulation, f"-Ttext={text:#x}", f"--entry={text:#x}",
+            "-o", linked, gnu_object], capture_output=True, text=True)
+        if value is None:
+            assert result.returncode != 0 and "relocation truncated to fit" in result.stderr, (name, result)
+        else:
+            assert result.returncode == 0, (name, result.stderr)
+            plain = gnu_object.with_suffix(".info")
+            subprocess.run(["objcopy", "--dump-section", ".debug_info=" + str(plain), linked], check=True)
+            assert int.from_bytes(plain.read_bytes()[13:13 + width], "little") == value, name
+            plain.unlink()
+        linked.unlink(missing_ok=True)
+    if check is not None:
+        # Disallow a wide sum wrapping around before the narrower field is checked.
+        check("relocation/overflow/unsigned-symbol-plus-addend", fixture(62, True, "<", 4, 10,
+            symbol_value=0xfffffffffffffffe, addend=0x62), "exceeds operand width")
+        for rela in (False, True):
+            for label, machine, wide, order in (("arm", 40, False, "<"), ("mips", 8, False, ">"),
+                    ("mips64", 8, True, ">")):
+                check(f"relocation/overflow/{label}/word-wrap-{'rela' if rela else 'rel'}",
+                    fixture(machine, wide, order, 4, 2, rela=rela, symbol_value=0xfffffffe, stored=0x62, addend=0x62))
+            check(f"relocation/overflow/mips64-word-{'rela' if rela else 'rel'}", fixture(8, True, ">", 4, 2,
+                symbol_value=0x10000005b, rela=rela))
 
 
 def mips64el_rel(corpus_check, gnu_object):

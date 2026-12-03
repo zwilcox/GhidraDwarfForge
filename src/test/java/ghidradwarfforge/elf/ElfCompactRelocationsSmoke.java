@@ -16,11 +16,11 @@ public final class ElfCompactRelocationsSmoke {
             for (boolean wide : new boolean[] {false, true}) {
                 for (var order : new ByteOrder[] {ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN}) {
                     var explicit = read(file, wide, order, 30, 15, 2, 2, 0x7d, 0xc5, 2, 0x7f, 8, 10, 0x7f);
-                    var expected = Map.of(4, new ElfValidationSections.Relocation(197, false, 2, 4),
-                        164, new ElfValidationSections.Relocation(105, false, 1, 4), 168, new ElfValidationSections.Relocation(105, false, 1, 2));
+                    var expected = Map.of(4, new ElfValidationSections.Relocation(197, 2, 4),
+                        164, new ElfValidationSections.Relocation(105, 1, 4), 168, new ElfValidationSections.Relocation(105, 1, 2));
                     if (!expected.equals(explicit)) throw new AssertionError("incorrect CREL explicit addends: " + explicit);
                     var implicit = read(file, wide, order, 17, 7, 1, 2, 12);
-                    var relocated = new ElfValidationSections.Relocation(100, true, 1, 4);
+                    var relocated = new ElfValidationSections.Relocation(100, 1, 4);
                     if (!Map.of(2, relocated, 8, relocated).equals(implicit)) throw new AssertionError("incorrect CREL implicit addends");
                     if (!read(file, wide, order, 0).isEmpty()) throw new AssertionError("nonempty table");
                 }

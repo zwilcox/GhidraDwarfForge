@@ -58,5 +58,20 @@ public final class DwarfValidationProfile {
         return fields == null ? -1 : fields.getOrDefault(type, -1);
     }
 
+    /** The AMD64 LP64 and ILP32 psABIs both mandate explicit addends for ordinary ELF relocation tables. */
+    public static boolean requiresRela(int machine) { return machine == 62; }
+
+    /** Full 64-bit writes and the tested modulo-word relocations in the i386, ARM and MIPS ABIs. */
+    public static boolean wrapsAbsoluteWord(int machine, int type, int width) {
+        return width == 8 || (machine == 3 && type == 1) || ((machine == 40 || machine == 8) && type == 2);
+    }
+
+    /** These checked fields admit results representable as either signed or unsigned integers. */
+    public static boolean admitsSignedAbsolute(int machine, int type) {
+        return (machine == 3 && (type == 20 || type == 22)) ||
+            (machine == 62 && (type == 12 || type == 14)) ||
+            (machine == 183 && (type == 258 || type == 259));
+    }
+
     public static boolean inPlaceAddend(int machine, int type) { return machine == 94 && type == 1; }
 }
