@@ -26,16 +26,19 @@ def main(command):
                                            validatorTools={'helper': str(helper)})), encoding='utf-8')
         before = {p.name: p.read_bytes() for p in root.iterdir()}
         digest = hashlib.sha256(request.read_bytes()).hexdigest()
+        encoded_request = base64.b64encode(str(request).encode('utf-8')).decode('ascii')
         if command[0] == '--windows-broker':
             host, broker = command[1:]
             # RunAs has no stdout contract. Confirm the protected JVM starts with the caller's
             # poisoned Java options, then check its transaction refusal and preserved files.
             prefix = [host, '//Nologo', '//E:JScript', broker]
             subprocess.run([*prefix, '--help'], check=True, capture_output=True, timeout=30)
-            argv = [host, '//Nologo', '//E:JScript', broker, base64.b64encode(str(request).encode()).decode(),
-                    digest, 'attach', '-']
+            argv = [*prefix, encoded_request, digest, 'attach', '-']
         else:
-            argv = [*command, '--request', str(request), '--request-sha256', digest, '--confirm-target-change']
+            # Match the public Windows launcher across java.exe's native code page.
+            selection = (['--request-utf8-base64', encoded_request] if sys.platform == 'win32'
+                         else ['--request', str(request)])
+            argv = [*command, *selection, '--request-sha256', digest, '--confirm-target-change']
         result = subprocess.run(argv, capture_output=True, timeout=30)
         if result.returncode != 1:
             raise AssertionError(f'unexpected exit {result.returncode}: {result.stderr!r} {result.stdout!r}')
