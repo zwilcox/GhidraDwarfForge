@@ -216,33 +216,41 @@ def main():
         if args.gcc_tests:
             gcc_controls(Path(work), checker)
 
-        def check(name, data, diagnostic=None, *, debugger_value=None, **counts):
+        def check(name, data, diagnostic=None, *, mode="--verify", debugger_value=None, llvm_unit=None, **counts):
             before = hashlib.sha256(data).hexdigest()
             if args.emit_corpus:
                 filename = f"{len(cases)}.elf"
                 (evidence / filename).write_bytes(data)
                 case = {"case": name, "file": filename, "sha256": before, "diagnostic": diagnostic}
+                if mode != "--verify":
+                    case["mode"] = mode
                 if counts:
                     case["expected_counts"] = counts
                 cases.append(case)
                 return
             path.write_bytes(data)
-            result = subprocess.run([str(checker), "--verify", str(path)], capture_output=True,
+            result = subprocess.run([str(checker), mode, str(path)], capture_output=True,
                 text=True, timeout=30)
             debugger = {}
             if diagnostic is None:
                 assert result.returncode == 0 and not result.stderr, (name, result)
-                assert re.search(r"^forge-dwarf-check 1 units=[1-9][0-9]* .* frame_alignment=[0-9]+$",
+                unit_count = "0" if counts.get("units") == 0 else "[1-9][0-9]*"
+                assert re.search(rf"^forge-dwarf-check 1 units={unit_count} .* frame_alignment=[0-9]+$",
                     result.stdout, re.MULTILINE), (name, result.stdout)
                 for key, value in counts.items():
                     assert f"{key}={value}" in result.stdout.split(), (name, result.stdout)
                 if debugger_value is not None and args.gdb_values:
                     gdb = subprocess.run(["gdb-multiarch", "-nx", "-batch", path, "-ex", "ptype answer", "-ex", "print answer"],
-                        capture_output=True, text=True, timeout=30, check=True)
-                    assert gdb.stdout.splitlines()[-2:] == ["type = int", f"$1 = {debugger_value}"], (name, gdb.stdout, gdb.stderr)
+                        capture_output=True, text=True, timeout=30)
+                    assert gdb.returncode == 0 and gdb.stdout.splitlines()[-2:] == [
+                        "type = int", f"$1 = {debugger_value}"], (name, gdb.stdout, gdb.stderr)
+                    debugger["gdb"] = gdb.stdout.strip()
+                if (debugger_value is not None or llvm_unit is not None) and args.gdb_values:
                     llvm = subprocess.run(["llvm-dwarfdump", "--verify", path], capture_output=True, text=True, timeout=30, check=True)
                     assert "No errors." in llvm.stdout, (name, llvm.stdout, llvm.stderr)
-                    debugger = {"gdb": gdb.stdout.strip(), "llvm": llvm.stdout.strip()}
+                    if llvm_unit is not None:
+                        assert f'"{llvm_unit}"' in llvm.stdout, (name, llvm.stdout)
+                    debugger["llvm"] = llvm.stdout.strip()
                 if "frames" in counts and args.gcc_tests:
                     check_frame_rows(path, name, counts["frames"])
                 if args.gcc_tests and name.startswith("line/") and name.endswith("/opcodes"):
@@ -271,6 +279,25 @@ def main():
             gnu_object=path if args.gcc_tests else None)
         type_references = runpy.run_path(str(HERE / "dwarfdump-type-references.py"))
         type_references["checks"](frames["with_sections"], check)
+        indexed_tables = runpy.run_path(str(HERE / "dwarfdump-indexed-tables.py"))
+        indexed_tables["checks"](frames["with_sections"], check, strict_headers=args.emit_corpus)
+        source_sections = scopes("<", 8, 5)
+        original = frames["with_sections"](True, "<", {}, rename={".debug_info": ".unused_info", ".debug_abbrev": ".unused_abbrev"})
+        check("cli/stripped-original", original, mode="--verify-original", units=0, entries=0)
+        check("cli/stripped-as-sidecar", original, "compilation unit|missing .debug_info")
+        check("cli/original-with-source", frames["with_sections"](True, "<", source_sections),
+            mode="--verify-original", units=1)
+        if args.emit_corpus:
+            # The production Java CLI also has a stricter mode for newly exported sidecars.
+            check("cli/export-with-source", frames["with_sections"](True, "<", source_sections),
+                mode="--verify-export", units=1)
+            for section in (".debug_info", ".debug_abbrev", ".debug_line"):
+                empty = frames["with_sections"](True, "<", {**source_sections, section: b""})
+                missing = {name: data for name, data in source_sections.items() if name != section}
+                renamed = {} if section == ".debug_line" else {section: ".unused"}
+                absent = frames["with_sections"](True, "<", missing, rename=renamed)
+                for label, elf in (("empty", empty), ("absent", absent)):
+                    check(f"cli/export-{label}-{section}", elf, re.escape("missing " + section), mode="--verify-export")
         compression = runpy.run_path(str(HERE / "dwarfdump-compression.py"))
         compression["checks"](frames["with_sections"], check, strict_headers=args.emit_corpus)
         line_tables = runpy.run_path(str(HERE / "dwarfdump-line-tables.py"))
