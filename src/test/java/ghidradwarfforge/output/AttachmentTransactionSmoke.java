@@ -25,6 +25,7 @@ public final class AttachmentTransactionSmoke {
             Map<String, AttachmentFileStore.Snapshot> snapshots) { }
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         if (!System.getProperty("os.name").equals("Linux")) throw new IllegalStateException("requires Linux");
         if (args.length != 0) {
             crashChild(args);

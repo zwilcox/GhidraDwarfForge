@@ -21,6 +21,7 @@ public final class CoverageComparisonSmoke {
     private record Run(int status, String out, String err) { }
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         Path directory = Files.createTempDirectory("forge-coverage-cli-");
         try {
             crossingAddresses(directory);

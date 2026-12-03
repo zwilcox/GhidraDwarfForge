@@ -21,6 +21,7 @@ public final class AttachmentReceiptStoreSmoke {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         if (!System.getProperty("os.name").equals("Linux")) {
             throw new IllegalStateException("receipt store smoke requires Linux; no Windows claim");
         }

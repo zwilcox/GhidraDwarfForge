@@ -17,6 +17,7 @@ public final class AttachmentInvocationSmoke {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         Path root = Files.createTempDirectory("forge-invocation-λ ");
         try {
             transportBoundaries(root);

@@ -22,6 +22,7 @@ public final class BuildIdHelperSmoke {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         Path root = Files.createTempDirectory("forge-build-id-helper-").toRealPath();
         try {
             options(root);

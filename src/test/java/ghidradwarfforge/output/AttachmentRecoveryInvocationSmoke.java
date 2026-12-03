@@ -14,6 +14,7 @@ public final class AttachmentRecoveryInvocationSmoke {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         Path selectedRoot = Files.createTempDirectory("forge-recovery-invocation-λ ");
         // Production receipts record resolved host paths. Windows temp paths
         // may arrive via RUNNER~1; preserve that selection spelling below, but

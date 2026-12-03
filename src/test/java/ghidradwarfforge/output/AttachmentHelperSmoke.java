@@ -21,6 +21,7 @@ public final class AttachmentHelperSmoke {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         pathArguments();
         Path root = Files.createTempDirectory("forge-helper-λ ");
         try {

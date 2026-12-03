@@ -370,6 +370,11 @@ jobs:
           {
             ./gradlew --no-daemon --offline prepareIntegrationCoverage
             ./gradlew --no-daemon jar compileGhidraScripts
+            LC_ALL=C ./gradlew --offline --no-daemon attachmentInvocationSmoke |
+              tee build/test-results/extension-build/posix-locale.log
+            grep -F 'attachment-invocation-smoke=PASS' build/test-results/extension-build/posix-locale.log
+            LC_ALL=C "$JAVA_HOME/bin/java" -cp build/classes/java/test:build/classes/java/main \
+              ghidradwarfforge.output.AttachmentInvocationSmoke | grep -F 'SKIP: Unicode filesystem fixture'
             python3 -B src/test/integration/linker-gc-original.py --jar build/libs/GhidraDwarfForge.jar \
               --results build/test-results/extension-build/linker-gc-original
             python3 -B src/test/integration/relocatable-function-scopes.py --jar build/libs/GhidraDwarfForge.jar \

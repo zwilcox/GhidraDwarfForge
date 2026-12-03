@@ -40,6 +40,7 @@ public final class ExportReportSmoke {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         TypeRef signedInt = new TypeRef("builtin:int32");
         List<TypeNode> nodes = new ArrayList<>(List.of(
             new OpaqueType("opaque", "odd\"type", 0, "unsupported\nshape"),

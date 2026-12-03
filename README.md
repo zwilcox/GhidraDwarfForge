@@ -166,6 +166,11 @@ export GHIDRA_INSTALL_DIR=/path/to/ghidra_12.2_PUBLIC
 
 The extension ZIP is written to `dist/`.
 
+Linux Gradle smoke tests use `C.UTF-8` when the invoking JVM has a non-UTF-8
+path encoding. Use `LC_ALL=C.UTF-8 java ...` when running a Unicode filesystem
+fixture directly. The debug-link encoding test also exercises a POSIX locale
+to verify rejection of unrepresentable names.
+
 ## Install the CI package
 
 Download `ghidra-dwarf-forge-extension` from the run's **Artifacts** section and

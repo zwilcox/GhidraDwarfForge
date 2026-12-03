@@ -100,6 +100,10 @@ def probes = ["unwindFrameRecoveryProbe", "callSiteEvidenceProbe", "coverageRepo
 tasks.withType(JavaExec).matching { it.name.endsWith("Smoke") || it.name in probes }.configureEach {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
+    if (System.getProperty("os.name") == "Linux" && !System.getProperty("sun.jnu.encoding").equalsIgnoreCase("UTF-8")) {
+        // Path encoding is fixed at JVM startup. Run the Unicode fixtures even from a POSIX shell.
+        environment "LC_ALL", "C.UTF-8"
+    }
     if (System.env.TMPDIR) systemProperty "java.io.tmpdir", System.env.TMPDIR
 }
 

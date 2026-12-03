@@ -36,6 +36,7 @@ public final class AttachmentOperationSmoke {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         Path root = Files.createTempDirectory("forge-operation-");
         try {
             Path c = root.resolve("fixture.c");

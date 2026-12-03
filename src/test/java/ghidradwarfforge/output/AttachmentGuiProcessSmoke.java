@@ -10,6 +10,7 @@ import java.util.List;
 /** Real child processes prove cooperative stop/draining; no OS authorization or attachment claim. */
 public final class AttachmentGuiProcessSmoke {
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         if (args.length != 0) {
             Path control = Path.of(AttachmentPathArgument.decode(args[1]));
             Path receipt = Path.of(AttachmentPathArgument.decode(args[2]));

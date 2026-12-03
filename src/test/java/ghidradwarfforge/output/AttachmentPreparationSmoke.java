@@ -13,6 +13,7 @@ public final class AttachmentPreparationSmoke {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         Path root = Files.createTempDirectory("forge-preparation-λ ").toRealPath();
         try {
             Path target = Files.writeString(root.resolve("target"), "original input");

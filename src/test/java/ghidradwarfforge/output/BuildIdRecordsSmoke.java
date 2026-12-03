@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Large source inventories must not weaken the small command/state record budgets. */
 public final class BuildIdRecordsSmoke {
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         documentBoundaries();
         fieldBoundaries();
         snapshotBoundaries();
