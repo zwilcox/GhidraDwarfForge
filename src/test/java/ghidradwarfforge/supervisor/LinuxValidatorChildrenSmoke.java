@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit;
 public final class LinuxValidatorChildrenSmoke {
     public static void main(String[] args) throws Exception {
         LinuxValidatorChildren.prepare();
+        LinuxValidatorPipeSmoke.check();
         var success = LinuxValidatorChildren.spawn(List.of("/bin/true"), 1, 2);
         awaitExit(success);
         require(success.exitCode() == 0 && success.exitSignal() == 0, "normal exit");
