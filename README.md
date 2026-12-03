@@ -66,7 +66,9 @@ and reports `UNSUPPORTED_RANGE` because the DWARF line table needs a
 representable end address.
 
 The extension generates DWARF in Java. Its JAR also supervises external
-validators on Linux x86-64 and Windows x86-64. Windows
+validators on Linux x86-64 and Windows x86-64. On Linux the supervisor needs
+a readable process filesystem (`/proc`). If the kernel omits per-thread child
+lists, the supervisor uses the JDK to find its adopted children. Windows
 CI exercises ELF export, file publication, locking and structural validation.
 Linux CI runs debugger tests on native targets and under QEMU. Curated
 external prototypes emit as addressless declarations. Uncurated thunks remain

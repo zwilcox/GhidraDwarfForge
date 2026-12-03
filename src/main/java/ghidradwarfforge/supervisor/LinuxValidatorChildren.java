@@ -61,8 +61,9 @@ final class LinuxValidatorChildren {
             limits.clear();
             if (LibC.C.setrlimit(4 /* RLIMIT_CORE */, limits) != 0) throw lastError("setrlimit");
         }
-        if (!Files.isReadable(Path.of("/proc/thread-self/children"))) {
-            throw new IOException("validator supervision requires readable Linux child accounting");
+        if (!Files.isReadable(Path.of("/proc/thread-self/children")) &&
+                !(Files.isReadable(Path.of("/proc")) && Files.isReadable(Path.of("/proc/self/stat")))) {
+            throw new IOException("validator supervision requires readable Linux process accounting in /proc");
         }
     }
 
@@ -126,9 +127,22 @@ final class LinuxValidatorChildren {
 
     /** Only this thread signals and reaps. Each PID remains owned until the next reap. */
     void killChildren() throws IOException {
+        killChildren(TASKS);
+    }
+
+    void killChildren(Path taskDirectory) throws IOException {
         // Linux attributes direct children to individual threads. The Java main
         // thread can own the validator while another thread adopts its orphans.
-        try (var tasks = Files.newDirectoryStream(TASKS)) {
+        ProcessHandle self = ProcessHandle.current();
+        if (!Files.isReadable(taskDirectory.resolve(Long.toString(self.pid())).resolve("children"))) {
+            // Some kernels omit the per-task children files. The JDK enumerates processes
+            // by parent PID on Linux. Adopted orphans are now direct children of this JVM.
+            try (var children = self.children()) {
+                for (ProcessHandle child : children.toList()) signalChild(Math.toIntExact(child.pid()));
+            }
+            return;
+        }
+        try (var tasks = Files.newDirectoryStream(taskDirectory)) {
             for (Path task : tasks) {
                 String children;
                 try {
@@ -139,12 +153,15 @@ final class LinuxValidatorChildren {
                 }
                 if (children.isEmpty()) continue;
                 for (String child : children.split("\\s+")) {
-                    int pid = Integer.parseInt(child);
-                    if (pid <= 0) throw new IOException("invalid child PID from procfs");
-                    if (LibC.C.kill(pid, SIGKILL) < 0 && Native.getLastError() != ESRCH) throw lastError("kill");
+                    signalChild(Integer.parseInt(child));
                 }
             }
         }
+    }
+
+    private static void signalChild(int pid) throws IOException {
+        if (pid <= 0) throw new IOException("invalid child PID");
+        if (LibC.C.kill(pid, SIGKILL) < 0 && Native.getLastError() != ESRCH) throw lastError("kill");
     }
 
     private static void check(int error, String operation) throws IOException {

@@ -17,6 +17,12 @@ public final class LinuxValidatorChildrenSmoke {
         awaitExit(signalled);
         require(signalled.exitCode() == -1 && signalled.exitSignal() == 15, "signal status");
 
+        detachedChild(false);
+        detachedChild(true);
+        System.out.println("linux-validator-child-ownership=PASS");
+    }
+
+    private static void detachedChild(boolean missingTaskFiles) throws Exception {
         Path pidFile = Files.createTempFile("forge-validator-orphan-", ".pid");
         try {
             var orphan = LinuxValidatorChildren.spawn(List.of("/bin/sh", "-c",
@@ -30,7 +36,8 @@ public final class LinuxValidatorChildrenSmoke {
                 }
                 long pid = Long.parseLong(Files.readString(pidFile).strip());
                 require(orphan.exitCode() == 7 && ProcessHandle.of(pid).isPresent(), "orphan identity");
-                orphan.killChildren();
+                if (missingTaskFiles) orphan.killChildren(pidFile); // An ordinary file has no per-task entries.
+                else orphan.killChildren();
                 awaitExit(orphan);
                 require(ProcessHandle.of(pid).isEmpty(), "orphan survived cleanup");
             }
@@ -42,7 +49,6 @@ public final class LinuxValidatorChildrenSmoke {
         finally {
             Files.deleteIfExists(pidFile);
         }
-        System.out.println("linux-validator-child-ownership=PASS");
     }
 
     private static void awaitExit(LinuxValidatorChildren children) throws Exception {
