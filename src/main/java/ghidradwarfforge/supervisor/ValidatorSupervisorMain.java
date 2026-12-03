@@ -66,7 +66,7 @@ public final class ValidatorSupervisorMain {
             var launch = CheckerArchiveLauncher.childCommand(List.of(args).subList(6, args.length));
             try (ValidatorProcess process = windows ? WindowsValidatorProcess.start(launch.command(), launch.directory()) :
                     LinuxValidatorProcess.start(launch.command(), launch.directory())) {
-                return supervise(process, status, new Capture(out, cap), new Capture(err, cap), timeout, stopping, windows);
+                return supervise(process, status, new Capture(out, cap), new Capture(err, cap), timeout, stopping);
             }
         }
         finally {
@@ -75,7 +75,7 @@ public final class ValidatorSupervisorMain {
     }
 
     private static int supervise(ValidatorProcess process, FileChannel status, Capture out, Capture err,
-            long timeoutMillis, AtomicBoolean stopping, boolean windows) throws IOException {
+            long timeoutMillis, AtomicBoolean stopping) throws IOException {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
         String reason = null;
         boolean complete;
@@ -88,8 +88,7 @@ public final class ValidatorSupervisorMain {
             if (reason == null) {
                 if (out.exceeded() || err.exceeded()) reason = "output_limit";
                 else if (stopping.get()) reason = "cancelled";
-                // Windows job accounting can lag the root handle notification.
-                else if (process.rootExited() && !gone && (!windows || now - deadline >= 0)) reason = "descendants";
+                else if (process.rootExited() && !gone && process.hasRemainingDescendants()) reason = "descendants";
                 else if (now - deadline >= 0) reason = "timeout";
                 if (reason != null) deadline = now + TimeUnit.SECONDS.toNanos(5);
             }

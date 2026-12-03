@@ -100,6 +100,8 @@ final class LinuxValidatorProcess implements ValidatorProcess {
     }
 
     @Override public boolean rootExited() { return children.rootExited(); }
+    // waitpid(-1, WNOHANG) already reported at least one unwaited child after the root was reaped.
+    @Override public boolean hasRemainingDescendants() { return children.rootExited() && !reaped; }
     @Override public long exitCode() { return children.exitCode(); }
     @Override public int exitSignal() { return children.exitSignal(); }
     @Override public void terminate() throws IOException { children.killChildren(); }

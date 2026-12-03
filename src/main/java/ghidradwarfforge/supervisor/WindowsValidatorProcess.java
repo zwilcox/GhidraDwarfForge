@@ -53,6 +53,7 @@ final class WindowsValidatorProcess implements ValidatorProcess {
     private Pointer input, job, root, thread;
     private boolean assigned, done, allGone, drainedBytes;
     private long code = -1;
+    private long rootPid;
 
     static void requireControlPipe() throws IOException {
         if (!"amd64".equals(System.getProperty("os.arch")) || Native.POINTER_SIZE != 8 || Native.WCHAR_SIZE != 2) {
@@ -136,6 +137,7 @@ final class WindowsValidatorProcess implements ValidatorProcess {
                     CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
                     null, directory == null ? null : new WString(directory), startup, process), "CreateProcessW");
                 root = process.getPointer(0);
+                rootPid = Integer.toUnsignedLong(process.getInt(16));
                 thread = process.getPointer(8);
             }
             finally {
@@ -182,6 +184,19 @@ final class WindowsValidatorProcess implements ValidatorProcess {
             "query job membership");
         allGone = done && accounting.getInt(40) == 0;
         return allGone;
+    }
+
+    @Override public boolean hasRemainingDescendants() throws IOException {
+        // A signaled root can remain in job accounting briefly. A different job member
+        // establishes a surviving descendant even when it closed both output pipes.
+        try (var members = new Memory(16)) { // two DWORD counts and one Win64 ULONG_PTR
+            if (Kernel.K.QueryInformationJobObject(job, 3 /* JobObjectBasicProcessIdList */,
+                    members, (int)members.size(), null) == 0) {
+                if (Native.getLastError() == 234 /* ERROR_MORE_DATA */) return true;
+                throw error("query remaining job processes");
+            }
+            return members.getInt(0) > 1 || (members.getInt(4) == 1 && members.getLong(8) != rootPid);
+        }
     }
 
     @Override public boolean rootExited() { return done; }

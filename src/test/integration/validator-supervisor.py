@@ -53,6 +53,14 @@ root = Path(sys.argv[2])
 if mode == 'arguments':
     sys.stdout.buffer.write(json.dumps(sys.argv[3:], ensure_ascii=True).encode('ascii'))
     sys.stderr.buffer.write(b'expected-stderr\x00bytes')
+elif mode == 'multiple-children':
+    children = [subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+                for _ in range(3)]
+    (root / 'pids.json').write_text(json.dumps([child.pid for child in children]))
+elif mode == 'exit-259':
+    sys.exit(259)
+elif mode == 'joined-child':
+    subprocess.run([sys.executable, '-c', 'pass'], check=True)
 elif mode == 'error':
     print('intentional tool failure', flush=True)
     sys.exit(7)
@@ -253,6 +261,9 @@ def main():
         # nonzero and misclassified this ordinary exit as a descendant leak.
         for index in range(20):
             run('arguments', 'completed', extra=arguments, label='arguments-repeat-' + str(index))
+        run('exit-259', 'tool_error')
+        require(cases[-1]['record']['exitCode'] == 259, 'valid Windows exit code 259 was lost')
+    run('joined-child', 'completed')
     run('error', 'tool_error')
     require(cases[-1]['record']['exitCode'] == 7, 'child exit status lost')
     if os.name != 'nt':
@@ -260,8 +271,11 @@ def main():
         require(cases[-1]['record']['exitSignal'] == signal.SIGTERM, 'child signal lost')
     run('flood-out', 'output_limit')
     run('flood-err', 'output_limit')
-    run('orphan', 'descendants')
-    run('orphan-closed', 'descendants')
+    # The 12-second harness wait distinguishes prompt cleanup from waiting for the
+    # configured one-minute validator deadline. Include descendants with closed pipes.
+    for mode in ('orphan', 'orphan-closed', 'multiple-children'):
+        run(mode, 'descendants', timeout=60_000)
+        require(cases[-1]['record']['exitCode'] == 0, 'lost exited root status')
     run('hang', 'timeout', timeout=1000)
     run('cancel', 'cancelled')
     if os.name != 'nt':

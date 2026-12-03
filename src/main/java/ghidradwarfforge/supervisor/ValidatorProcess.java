@@ -6,6 +6,8 @@ import java.io.IOException;
 interface ValidatorProcess extends AutoCloseable {
     boolean reap() throws IOException;
     boolean rootExited();
+    /** Called after the root exits while the most recent reap still reports an occupied tree. */
+    boolean hasRemainingDescendants() throws IOException;
     long exitCode();
     int exitSignal();
     void terminate() throws IOException;
