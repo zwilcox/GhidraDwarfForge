@@ -76,6 +76,11 @@ omitted. Original ELF spellings and validated supplemental analyst aliases
 preserve lookup beside curated DWARF names. See the development
 [P1.7 acceptance record](docs/P17-ACCEPTANCE.md) for exact evidence and limits.
 
+For exports with at least 1,000 selected functions, Forge uses up to four of
+Ghidra’s decompiler processes. Smaller exports use one. When running
+`analyzeHeadless`, use `-max-cpu 1` to keep decompilation single-threaded.
+Forge collects source, annotations and diagnostics in function order.
+
 Analyst-named memory thunks
 retain their names, ranges and formal types. Their source is deliberately
 omitted because Ghidra can substitute the destination body. GDB can resolve

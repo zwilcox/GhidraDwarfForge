@@ -339,15 +339,13 @@ public final class GhidraExportCommand {
             var sourceContext = new ghidradwarfforge.GhidraSourceContext(currentProgram, sourceContextMode,
                 ghidradwarfforge.GhidraSourceContext.Limits.DEFAULT);
             var decompilation = ExportPhase.measure("decompilation-and-source", () ->
-                GhidraSyntheticSource.decompileDetailed(currentProgram, functions,
-                    rebaseDelta, monitor, (decompiler, function, timeout, taskMonitor) -> {
-                        var result = decompiler.decompileFunction(function, timeout, taskMonitor);
+                GhidraSyntheticSource.decompileObserved(currentProgram, functions,
+                    rebaseDelta, monitor, allocation, diagnostic, (function, result, taskMonitor) -> {
                         sourceContext.accept(function, result, taskMonitor);
                         if (result != null && result.decompileCompleted() && result.getHighFunction() != null) {
                             dynamicEquates.accept(result.getHighFunction(), taskMonitor);
                         }
-                        return result;
-                    }, allocation, diagnostic));
+                    }));
             monitor.checkCancelled();
             var registers = ghidradwarfforge.locations.TargetRegisterMap.forElf(
                 target.name(), originalElf, monitor::isCancelled);

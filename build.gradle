@@ -194,6 +194,8 @@ def smokePrograms = [
         "Checks versioned individual type evidence and comparison"],
     ["coverageVariableComparisonSmoke", "output.CoverageVariableComparisonSmoke",
         "Checks reported variable binding/range differences and identity ambiguity"],
+    ["parallelDecompilationSmoke", "ParallelDecompilationSmoke",
+        "Checks ordered source, isolated failures and cancellation across concurrent Ghidra decompilers", "parallel-decompilation"],
     ["curatedThunkSmoke", "CuratedThunkSmoke",
         "Checks curated thunk identity and deliberate source omission across five targets", "curated-thunk"],
     ["customCallStorageSmoke", "CustomCallStorageSmoke",
