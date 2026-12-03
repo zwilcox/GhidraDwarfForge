@@ -343,7 +343,7 @@ jobs:
           unzip -q "$archive" -d "$RUNNER_TEMP/ghidra"
           echo "GHIDRA_INSTALL_DIR=$RUNNER_TEMP/ghidra/ghidra_12.2_PUBLIC" >> "$GITHUB_ENV"
 
-      - name: Fetch pinned Java coverage tools and checker codec
+      - name: Fetch pinned Java coverage tools, JUnit and checker codec
         run: |
           set -euo pipefail
           directory="$RUNNER_TEMP/coverage-tools"
@@ -356,9 +356,10 @@ jobs:
               fi
             done
             echo "$digest  $destination" | sha256sum -c -
-          done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256)
+          done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256 support/ci/junit.sha256)
           echo "FORGE_PINNED_COVERAGE_TOOLS=$directory" >> "$GITHUB_ENV"
           echo "FORGE_CHECKER_CODEC_JAR=$directory/$(awk '{print $2}' support/ci/checker-codec.sha256)" >> "$GITHUB_ENV"
+          echo "FORGE_JUNIT_JAR=$directory/$(awk '{print $2}' support/ci/junit.sha256)" >> "$GITHUB_ENV"
 
       - name: Build extension
         env:
@@ -369,7 +370,7 @@ jobs:
           mkdir -p build/test-results/extension-build
           {
             ./gradlew --no-daemon --offline prepareIntegrationCoverage
-            ./gradlew --no-daemon jar compileGhidraScripts
+            ./gradlew --no-daemon --offline jar compileGhidraScripts test
             LC_ALL=C ./gradlew --offline --no-daemon attachmentInvocationSmoke |
               tee build/test-results/extension-build/posix-locale.log
             grep -F 'attachment-invocation-smoke=PASS' build/test-results/extension-build/posix-locale.log
@@ -527,6 +528,12 @@ jobs:
           name: ghidra-dwarf-forge-extension-base
           path: dist/*.zip
           if-no-files-found: error
+
+      - name: Retain portable JUnit results
+        if: ${{ always() && hashFiles('build/test-results/test/TEST-*.xml') != '' }}
+        run: |
+          mkdir -p build/test-results/extension-build/junit
+          cp build/test-results/test/TEST-*.xml build/test-results/extension-build/junit/
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()

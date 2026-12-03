@@ -168,6 +168,11 @@ export GHIDRA_INSTALL_DIR=/path/to/ghidra_12.2_PUBLIC
 
 The extension ZIP is written to `dist/`.
 
+Run `./gradlew test` for the portable exporter and DWARF reader tests. Select
+one check with `./gradlew test --tests 'ghidradwarfforge.PortableExportTest.addressNormalization'`.
+Open `build/reports/tests/test/index.html` for the results. The CI artifact
+`extension-build-diagnostics` includes the JUnit XML under `junit/`.
+
 Linux Gradle smoke tests use `C.UTF-8` when the invoking JVM has a non-UTF-8
 path encoding. Use `LC_ALL=C.UTF-8 java ...` when running a Unicode filesystem
 fixture directly. The debug-link encoding test also exercises a POSIX locale

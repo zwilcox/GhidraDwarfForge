@@ -38,17 +38,18 @@ dependencies {
     compileOnly files(configurations.checkerCodec)
     testRuntimeOnly files(configurations.checkerCodec)
 }
-def verifyCheckerCodec = tasks.register("verifyCheckerCodec") {
-    inputs.file(codecPin)
-    inputs.files(configurations.checkerCodec)
-    doLast {
-        def actual = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(configurations.checkerCodec.singleFile.bytes).encodeHex().toString()
-        if (actual != codecPin.text.tokenize().first()) {
-            throw new GradleException("Unexpected aircompressor 2.0.3 artifact digest")
+def verifyPinnedJar = { String taskName, configuration, File pin, String label ->
+    tasks.register(taskName) {
+        inputs.file(pin)
+        inputs.files(configuration)
+        doLast {
+            def actual = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(configuration.singleFile.bytes).encodeHex().toString()
+            if (actual != pin.text.tokenize().first()) throw new GradleException("Unexpected ${label} artifact digest")
         }
     }
 }
+def verifyCheckerCodec = verifyPinnedJar("verifyCheckerCodec", configurations.checkerCodec, codecPin, "aircompressor 2.0.3")
 tasks.named("compileJava") { dependsOn verifyCheckerCodec }
 tasks.named("jar") {
     dependsOn verifyCheckerCodec
@@ -449,11 +450,6 @@ tasks.register("portableSmoke") {
         "dwarfLineTableSmoke", "dwarfRangeListsSmoke", "dwarfLocationListsSmoke",
         "locationEmissionPlanSmoke", "typeGraphSmoke", "strictDwarfReaderSmoke"
 }
-tasks.named("test") {
-    // The portable suite runs from both "test" and the standard "check" lifecycle.
-    dependsOn "portableSmoke"
-    failOnNoDiscoveredTests = false
-}
 
 tasks.register("prepareCallSiteSerializationHarness") {
     group = "verification"
@@ -675,6 +671,39 @@ tasks.register("strictDwarfReaderSmoke", JavaExec) {
     group = "verification"
     description = "Checks the independent Java reader against DWARF byte and boundary fixtures"
     mainClass = "ghidradwarfforge.validation.StrictDwarfReaderSmoke"
+}
+
+// The standalone smoke programs also run in offline target jobs. Only the
+// Gradle test runner and its IDE-discoverable tests need the JUnit dependency.
+def portableTests = sourceSets.create("portableTest") {
+    compileClasspath += sourceSets.test.output + sourceSets.test.compileClasspath
+    runtimeClasspath += sourceSets.test.runtimeClasspath
+}
+configurations { junitPlatformBundle }
+def junitFile = providers.environmentVariable("FORGE_JUNIT_JAR")
+dependencies {
+    if (junitFile.isPresent()) junitPlatformBundle files(junitFile.get())
+    else junitPlatformBundle("org.junit.platform:junit-platform-console-standalone:1.14.5@jar") { transitive = false }
+    portableTestImplementation files(configurations.junitPlatformBundle)
+}
+def verifyJUnitPlatform = verifyPinnedJar("verifyJUnitPlatform", configurations.junitPlatformBundle,
+    file("support/ci/junit.sha256"), "JUnit Platform")
+tasks.named("compilePortableTestJava") { dependsOn verifyJUnitPlatform }
+tasks.named("test", Test) {
+    dependsOn "portableTestClasses", "generateStrictCheckerCorpus"
+    testClassesDirs = portableTests.output.classesDirs
+    classpath = portableTests.runtimeClasspath
+    useJUnitPlatform { includeEngines "junit-jupiter" }
+    inputs.dir(strictCheckerCorpus)
+    systemProperty "forge.strictCheckerCorpus", strictCheckerCorpus.get().asFile.absolutePath
+    if (project.hasProperty("targetProfile")) {
+        systemProperty "forge.targetProfile", project.property("targetProfile")
+        if (project.hasProperty("callSiteOutput")) {
+            systemProperty "forge.callSiteOutput", file(project.property("callSiteOutput")).absolutePath
+            outputs.upToDateWhen { false }
+        }
+    }
+    if (System.env.TMPDIR) systemProperty "java.io.tmpdir", System.env.TMPDIR
 }
 
 tasks.register("attachmentReceiptStoreSmoke", JavaExec) {
