@@ -826,27 +826,13 @@ public final class MinimalDwarfSidecarExporter {
                 for (int ordinal = 0; ordinal < signature.parameters().size(); ordinal++) {
                     checkCancelled(cancelled);
                     TypeGraph.Parameter parameter = signature.parameters().get(ordinal);
-                    // GDB derives return-buffer transport from the formal return
-                    // type. Listing it as another argument shifts injected calls.
-                    // Preserve the known carrier as an artificial scoped variable.
-                    Die parameterDie = die.child(parameter.returnStorage() ? DW_TAG_VARIABLE : DW_TAG_FORMAL_PARAMETER);
+                    Die parameterDie = emitCallableParameter(die, parameter, typeModel.types(), allocatedTypes);
                     if (!parameter.returnStorage()) {
                         formalDies.computeIfAbsent(function.address(), ignored -> new HashMap<>()).put(ordinal, parameterDie);
-                    }
-                    if (!parameter.name().isBlank()) {
-                        parameterDie.string(DW_AT_NAME, parameter.name());
-                    }
-                    addTypeReference(parameterDie,
-                        parameter.type(), typeModel.types(), allocatedTypes);
-                    if (parameter.artificial()) {
-                        parameterDie.flag(DW_AT_ARTIFICIAL, true);
                     }
                     Location location = addVariableLocation(parameterDie,
                         variableLocations.get(new VariableKey(function.address(),
                             VariableKind.PARAMETER, parameter.name())), locationLists, target.addressBytes(), byteOrder, cancelled);
-                    if (parameter.objectPointer()) {
-                        die.reference(DW_AT_OBJECT_POINTER, parameterDie);
-                    }
                     declarations.add(new VariableEmission(Kind.PARAMETER, ordinal,
                         parameter.name(), parameter.name(), "", parameter.type(),
                         parameter.artificial(), parameter.returnStorage(), location));
@@ -893,48 +879,7 @@ public final class MinimalDwarfSidecarExporter {
             }
         }
         if (typeModel != null) {
-            for (ProgramTypeModel.FunctionDeclaration declaration : typeModel.functionDeclarations()) {
-                Die die = unit.child(DW_TAG_SUBPROGRAM);
-                relatedFunctions.put(ClassScopeModel.FunctionReference.declaration(declaration.name(), declaration.key()), die);
-                die.string(DW_AT_NAME, declaration.name());
-                Die methodDeclaration = methodDeclarations.get(ClassScopeModel.FunctionReference.declaration(
-                    declaration.name(), declaration.key()));
-                if (methodDeclaration != null) {
-                    die.reference(DW_AT_SPECIFICATION, methodDeclaration);
-                }
-                die.flag(DW_AT_DECLARATION, true);
-                die.flag(DW_AT_EXTERNAL, true);
-                die.flag(DW_AT_PROTOTYPED, true);
-                addTypeReference(die,
-                    declaration.returnType(), typeModel.types(), allocatedTypes);
-                if (knownCallingConvention(declaration.callingConvention()) || declaration.debuggerCallsDisabled()) {
-                    die.constant(DW_AT_CALLING_CONVENTION, declaration.debuggerCallsDisabled()
-                            ? DW_CC_NOCALL : DW_CC_NORMAL);
-                }
-                if (declaration.noReturn()) {
-                    die.flag(DW_AT_NORETURN, true);
-                }
-                for (TypeGraph.Parameter parameter : declaration.parameters()) {
-                    // GDB derives return-buffer transport from the formal return
-                    // type. Listing it as another argument shifts injected calls.
-                    // Preserve the known carrier as an artificial scoped variable.
-                    Die parameterDie = die.child(parameter.returnStorage() ? DW_TAG_VARIABLE : DW_TAG_FORMAL_PARAMETER);
-                    if (!parameter.name().isBlank()) {
-                        parameterDie.string(DW_AT_NAME, parameter.name());
-                    }
-                    addTypeReference(parameterDie,
-                        parameter.type(), typeModel.types(), allocatedTypes);
-                    if (parameter.artificial()) {
-                        parameterDie.flag(DW_AT_ARTIFICIAL, true);
-                    }
-                    if (parameter.objectPointer()) {
-                        die.reference(DW_AT_OBJECT_POINTER, parameterDie);
-                    }
-                }
-                if (declaration.variadic()) {
-                    die.child(DW_TAG_UNSPECIFIED_PARAMETERS);
-                }
-            }
+            emitFunctionDeclarations(unit, typeModel, allocatedTypes, methodDeclarations, relatedFunctions);
             for (ProgramTypeModel.FunctionStaticVariable variable :
                     functionStatics) {
                 checkCancelled(cancelled);
@@ -961,27 +906,8 @@ public final class MinimalDwarfSidecarExporter {
                     origin.reference(DW_AT_TRAMPOLINE, destination);
                 }
             }
-            for (ProgramTypeModel.GlobalVariable global : typeModel.globals()) {
-                boolean qualified = globalNames.qualified().contains(global);
-                Die die = (qualified ? unit : namespaceParent(global.namespace(), namespaceDies, unit)).child(DW_TAG_VARIABLE);
-                die.string(DW_AT_NAME, qualified ? GlobalScopeNames.qualifiedName(global) : global.name());
-                if (qualified) {
-                    // A synthetic lookup import records the actual namespace
-                    // association without duplicating the variable's location.
-                    Die association = namespaceParent(global.namespace(), namespaceDies, unit).child(DW_TAG_IMPORTED_DECLARATION);
-                    if (globalNames.shortAliases().contains(global)) association.string(DW_AT_NAME, global.name());
-                    association.reference(DW_AT_IMPORT, die);
-                }
-                addTypeReference(die, global.type(),
-                    typeModel.types(), allocatedTypes);
-                if (global.declaration()) {
-                    die.flag(DW_AT_DECLARATION, true);
-                    die.flag(DW_AT_EXTERNAL, true);
-                }
-                else {
-                    addAddressLocation(die, global.address(), target.addressBytes(), byteOrder, cancelled);
-                }
-            }
+            emitGlobals(unit, typeModel, allocatedTypes, namespaceDies, globalNames,
+                target.addressBytes(), byteOrder, cancelled);
         }
         for (var alias : aliases) {
             Die owner = functionDies.get(alias.address());
@@ -1012,6 +938,77 @@ public final class MinimalDwarfSidecarExporter {
         return new ProductionResult(result, new ExportEmission(
             typeModel == null ? new TypeGraph(List.of()) : typeModel.types(), typeReferences,
             linePlan, emittedFunctions));
+    }
+
+    private static Die emitCallableParameter(Die owner, TypeGraph.Parameter parameter,
+            TypeGraph graph, Map<String, AllocatedType> allocatedTypes) {
+        // GDB derives return-buffer transport from the return type. An artificial scoped
+        // variable preserves the carrier without shifting the arguments of an injected call.
+        Die child = owner.child(parameter.returnStorage() ? DW_TAG_VARIABLE : DW_TAG_FORMAL_PARAMETER);
+        if (!parameter.name().isBlank()) child.string(DW_AT_NAME, parameter.name());
+        addTypeReference(child, parameter.type(), graph, allocatedTypes);
+        if (parameter.artificial()) child.flag(DW_AT_ARTIFICIAL, true);
+        if (parameter.objectPointer()) owner.reference(DW_AT_OBJECT_POINTER, child);
+        return child;
+    }
+
+    private static void emitFunctionDeclarations(Die unit, ProgramTypeModel typeModel,
+            Map<String, AllocatedType> allocatedTypes, Map<ClassScopeModel.FunctionReference, Die> methodDeclarations,
+            Map<ClassScopeModel.FunctionReference, Die> relatedFunctions) {
+        for (ProgramTypeModel.FunctionDeclaration declaration : typeModel.functionDeclarations()) {
+            var reference = ClassScopeModel.FunctionReference.declaration(declaration.name(), declaration.key());
+            Die die = unit.child(DW_TAG_SUBPROGRAM);
+            relatedFunctions.put(reference, die);
+            die.string(DW_AT_NAME, declaration.name());
+            Die methodDeclaration = methodDeclarations.get(reference);
+            if (methodDeclaration != null) {
+                die.reference(DW_AT_SPECIFICATION, methodDeclaration);
+            }
+            die.flag(DW_AT_DECLARATION, true);
+            die.flag(DW_AT_EXTERNAL, true);
+            die.flag(DW_AT_PROTOTYPED, true);
+            addTypeReference(die,
+                declaration.returnType(), typeModel.types(), allocatedTypes);
+            if (knownCallingConvention(declaration.callingConvention()) || declaration.debuggerCallsDisabled()) {
+                die.constant(DW_AT_CALLING_CONVENTION, declaration.debuggerCallsDisabled()
+                        ? DW_CC_NOCALL : DW_CC_NORMAL);
+            }
+            if (declaration.noReturn()) {
+                die.flag(DW_AT_NORETURN, true);
+            }
+            for (TypeGraph.Parameter parameter : declaration.parameters()) {
+                emitCallableParameter(die, parameter, typeModel.types(), allocatedTypes);
+            }
+            if (declaration.variadic()) {
+                die.child(DW_TAG_UNSPECIFIED_PARAMETERS);
+            }
+        }
+    }
+
+    private static void emitGlobals(Die unit, ProgramTypeModel typeModel, Map<String, AllocatedType> allocatedTypes,
+            Map<List<String>, Die> namespaceDies, GlobalScopeNames.Plan globalNames, int addressBytes,
+            ByteOrder byteOrder, BooleanSupplier cancelled) {
+        for (ProgramTypeModel.GlobalVariable global : typeModel.globals()) {
+            boolean qualified = globalNames.qualified().contains(global);
+            Die die = (qualified ? unit : namespaceParent(global.namespace(), namespaceDies, unit)).child(DW_TAG_VARIABLE);
+            die.string(DW_AT_NAME, qualified ? GlobalScopeNames.qualifiedName(global) : global.name());
+            if (qualified) {
+                // A synthetic lookup import records the actual namespace
+                // association without duplicating the variable's location.
+                Die association = namespaceParent(global.namespace(), namespaceDies, unit).child(DW_TAG_IMPORTED_DECLARATION);
+                if (globalNames.shortAliases().contains(global)) association.string(DW_AT_NAME, global.name());
+                association.reference(DW_AT_IMPORT, die);
+            }
+            addTypeReference(die, global.type(),
+                typeModel.types(), allocatedTypes);
+            if (global.declaration()) {
+                die.flag(DW_AT_DECLARATION, true);
+                die.flag(DW_AT_EXTERNAL, true);
+            }
+            else {
+                addAddressLocation(die, global.address(), addressBytes, byteOrder, cancelled);
+            }
+        }
     }
 
     private static void emitCallSites(ghidradwarfforge.calls.CallSitePlan plan, Map<Long, Die> functions, Map<Long, Die> origins,
@@ -1160,11 +1157,7 @@ public final class MinimalDwarfSidecarExporter {
             }
             if (noReturn) die.flag(DW_AT_NORETURN, true);
             for (var parameter : parameters) {
-                Die child = die.child(parameter.returnStorage() ? DW_TAG_VARIABLE : DW_TAG_FORMAL_PARAMETER);
-                if (!parameter.name().isBlank()) child.string(DW_AT_NAME, parameter.name());
-                addTypeReference(child, parameter.type(), model.types(), types);
-                if (parameter.artificial()) child.flag(DW_AT_ARTIFICIAL, true);
-                if (parameter.objectPointer()) die.reference(DW_AT_OBJECT_POINTER, child);
+                emitCallableParameter(die, parameter, model.types(), types);
             }
             if (variadic) die.child(DW_TAG_UNSPECIFIED_PARAMETERS);
             result.put(target, die);

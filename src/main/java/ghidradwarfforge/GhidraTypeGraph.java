@@ -189,7 +189,6 @@ public final class GhidraTypeGraph {
         var functionOwners = new HashMap<Address, Long>();
         List<ProgramTypeModel.FunctionStaticVariable> functionStatics = new ArrayList<>();
         var lexicalScopes = new ArrayList<ghidradwarfforge.types.LexicalScopeModel>();
-        List<ProgramTypeModel.FunctionDeclaration> declarations = new ArrayList<>();
         List<VariableLocation> variableLocations = new ArrayList<>();
         FunctionIterator functions = program.getFunctionManager().getFunctions(true);
         while (functions.hasNext()) {
@@ -604,6 +603,21 @@ public final class GhidraTypeGraph {
                 ": conflicting declaration in the same function/lexical scope");
         }
         functionStatics.removeAll(conflictingStatics);
+        collectExternalGlobals(program, extractor, globals, monitor);
+        var declarations = extractExternalFunctions(program, extractor, classScopes, allocation, monitor, diagnostic);
+        classScopes.prepare(extractor::reserve);
+        if (mmio != null) mmio.contribute(extractor::qualify, extractor.nodes, monitor);
+        extractor.drain(monitor);
+        var graph = new TypeGraph(new ArrayList<>(extractor.nodes.values()));
+        if (mmio != null) mmio.validateAliases(graph, monitor);
+        return new ProgramTypeModel(graph,
+            signatures, globals, new VariableStorageModel(variableLocations), functionStatics,
+            declarations, lexicalScopes, classScopes.finish(graph, signatures, declarations),
+            GhidraFunctionRelations.extract(program, signatures, declarations, rebaseDelta, monitor, diagnostic));
+    }
+
+    private static void collectExternalGlobals(Program program, Extractor extractor,
+            List<ProgramTypeModel.GlobalVariable> globals, TaskMonitor monitor) throws CancelledException {
         List<String> externalLibraries = new ArrayList<>(List.of(
             program.getExternalManager().getExternalLibraryNames()));
         externalLibraries.sort(String::compareTo);
@@ -623,6 +637,12 @@ public final class GhidraTypeGraph {
                     extractor.reserve(type), true, location.getSource().name()));
             }
         }
+    }
+
+    private static List<ProgramTypeModel.FunctionDeclaration> extractExternalFunctions(Program program,
+            Extractor extractor, GhidraClassScopes classScopes, GhidraParameterAllocation allocation,
+            TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException {
+        List<ProgramTypeModel.FunctionDeclaration> declarations = new ArrayList<>();
         FunctionIterator externals = program.getFunctionManager().getExternalFunctions();
         while (externals.hasNext()) {
             monitor.checkCancelled();
@@ -665,15 +685,7 @@ public final class GhidraTypeGraph {
                 external.getCallingConventionName(), external.getSignatureSource().name(),
                 nonDefaultConvention, callRestriction, effectiveCallingConvention(external)));
         }
-        classScopes.prepare(extractor::reserve);
-        if (mmio != null) mmio.contribute(extractor::qualify, extractor.nodes, monitor);
-        extractor.drain(monitor);
-        var graph = new TypeGraph(new ArrayList<>(extractor.nodes.values()));
-        if (mmio != null) mmio.validateAliases(graph, monitor);
-        return new ProgramTypeModel(graph,
-            signatures, globals, new VariableStorageModel(variableLocations), functionStatics,
-            declarations, lexicalScopes, classScopes.finish(graph, signatures, declarations),
-            GhidraFunctionRelations.extract(program, signatures, declarations, rebaseDelta, monitor, diagnostic));
+        return declarations;
     }
 
     private static GhidraStaticRecovery.Candidate recoveredStatic(GhidraStaticRecovery.Result result, long id) {
