@@ -266,9 +266,12 @@ def main():
                                        env=environment)
             try:
                 if mode in ('cancel', 'term'):
-                    deadline = time.monotonic() + 5
+                    # Start the cancellation check after the validator publishes its descendants.
+                    # JVM startup and fixture creation can take several seconds under QEMU.
+                    deadline = time.monotonic() + 30
                     while not (directory / 'pids.json').exists():
-                        require(process.poll() is None and time.monotonic() < deadline, 'child never became ready')
+                        require(process.poll() is None and time.monotonic() < deadline,
+                                f'{mode} fixture did not publish its descendants before cancellation')
                         time.sleep(.01)
                     if mode == 'cancel':
                         process.stdin.close()
@@ -383,9 +386,9 @@ def main():
         run(mode, 'descendants', timeout=60_000)
         require(cases[-1]['record']['exitCode'] == 0, 'lost exited root status')
     run('hang', 'timeout', timeout=1000)
-    run('cancel', 'cancelled')
+    run('cancel', 'cancelled', timeout=60_000)
     if os.name != 'nt':
-        run('term', 'cancelled')
+        run('term', 'cancelled', timeout=60_000)
     else:
         run('breakaway', 'completed')
         require((root / 'breakaway/stdout.bin').read_bytes().strip() == b'breakaway=refused', 'breakaway was not refused')
