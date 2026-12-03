@@ -204,11 +204,13 @@ def main():
         if args.gcc_tests:
             gcc_controls(Path(work), checker)
 
-        def check(name, data, diagnostic=None, expected_frames=None, expected_ranges=None):
+        def check(name, data, diagnostic=None, expected_frames=None, expected_ranges=None, expected_rows=None):
             before = hashlib.sha256(data).hexdigest()
             counts = {}
             if expected_ranges is not None:
                 counts["ranges"] = expected_ranges
+            if expected_rows is not None:
+                counts["line_rows"] = expected_rows
             if expected_frames is not None:
                 counts.update(frames=expected_frames, frame_alignment=0)
             if args.emit_corpus:
@@ -230,6 +232,12 @@ def main():
                     assert f"{key}={value}" in result.stdout.split(), (name, result.stdout)
                 if expected_frames is not None and args.gcc_tests:
                     check_frame_rows(path, name, expected_frames)
+                if args.gcc_tests and name.startswith("line/") and name.endswith("/opcodes"):
+                    decoded = subprocess.run(["readelf", "--debug-dump=decodedline", path],
+                        capture_output=True, text=True, check=True)
+                    positions = re.findall(r"^\S+\s+(\d+|-)\s+(0x[0-9a-f]+)", decoded.stdout, re.MULTILINE)
+                    assert not decoded.stderr and positions == [("1", "0x1000"), ("6", "0x1002"), ("-", "0x1004")], (
+                        name, positions, decoded.stderr)
             else:
                 assert result.returncode == 1 and not result.stdout, (name, result)
                 assert re.search(diagnostic, result.stderr, re.IGNORECASE), (name, result.stderr, diagnostic)
@@ -245,6 +253,8 @@ def main():
         relocated["mips64el_rel"](check_relocation if args.emit_corpus else None, path if args.gcc_tests else None)
         compression = runpy.run_path(str(HERE / "dwarfdump-compression.py"))
         compression["checks"](frames["with_sections"], check, strict_headers=args.emit_corpus)
+        line_tables = runpy.run_path(str(HERE / "dwarfdump-line-tables.py"))
+        line_tables["checks"](frames["with_sections"], check, strict_headers=args.emit_corpus)
         for wide in (False, True):
             for order in ("<", ">"):
                 prefix = ("elf64" if wide else "elf32") + ("le/" if order == "<" else "be/")
