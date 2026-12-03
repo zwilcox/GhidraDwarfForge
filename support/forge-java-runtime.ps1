@@ -19,11 +19,20 @@ function Get-ForgeJava([string]$Ghidra, [string]$Executable) {
     return $path
 }
 
+function Get-ForgeRuntimeJar([string]$Directory, [string]$Name) {
+    $pattern = '^' + [regex]::Escape($Name) + '-[0-9]+(?:\.[0-9]+)*\.jar$'
+    $jars = @(Get-ChildItem -LiteralPath $Directory -File -ErrorAction Stop |
+        Where-Object { $_.Name -cmatch $pattern })
+    if ($jars.Count -eq 0) { throw "Missing installed $Name runtime JAR in $Directory" }
+    if ($jars.Count -gt 1) { throw "Multiple installed $Name runtime JARs in $Directory" }
+    return $jars[0].FullName
+}
+
 function Get-ForgeClasspath([string]$Ghidra, [string]$Extension) {
     $dependencies = @(
         (Join-Path $Extension 'lib/GhidraDwarfForge.jar'),
-        (Join-Path $Ghidra 'Ghidra/Framework/Pty/lib/jna-5.14.0.jar'),
-        (Join-Path $Ghidra 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar')
+        (Get-ForgeRuntimeJar (Join-Path $Ghidra 'Ghidra/Framework/Pty/lib') 'jna'),
+        (Get-ForgeRuntimeJar (Join-Path $Ghidra 'Ghidra/Framework/Generic/lib') 'gson')
     )
     foreach ($dependency in $dependencies) {
         if (-not (Test-Path -LiteralPath $dependency -PathType Leaf)) { throw "Missing installed dependency: $dependency" }

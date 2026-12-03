@@ -14,11 +14,25 @@ forge_java() {
     printf '%s\n' "$selected"
 }
 
+forge_runtime_jar() {
+    local directory=$1 name=$2 file version selected=
+    for file in "$directory/$name-"[0-9]*.jar; do
+        [[ -f $file ]] || continue
+        version=${file##*/}
+        version=${version#"$name-"}
+        [[ ${version%.jar} =~ ^[0-9]+(\.[0-9]+)*$ ]] || continue
+        [[ -z $selected ]] || fail "multiple installed $name runtime JARs in $directory"
+        selected=$file
+    done
+    [[ -n $selected ]] || fail "missing installed $name runtime JAR in $directory"
+    printf '%s\n' "$selected"
+}
+
 forge_classpath() {
-    local ghidra=$1 extension=$2 dependency classpath=
-    for dependency in "$extension/lib/GhidraDwarfForge.jar" \
-            "$ghidra/Ghidra/Framework/Pty/lib/jna-5.14.0.jar" \
-            "$ghidra/Ghidra/Framework/Generic/lib/gson-2.13.2.jar"; do
+    local ghidra=$1 extension=$2 dependency classpath= jna gson
+    jna=$(forge_runtime_jar "$ghidra/Ghidra/Framework/Pty/lib" jna) || return
+    gson=$(forge_runtime_jar "$ghidra/Ghidra/Framework/Generic/lib" gson) || return
+    for dependency in "$extension/lib/GhidraDwarfForge.jar" "$jna" "$gson"; do
         [[ -f $dependency ]] || fail "required installed dependency is missing: $dependency"
         [[ $dependency != *:* ]] || fail 'Java classpath installation paths cannot contain a colon'
         classpath+="${classpath:+:}$dependency"

@@ -376,6 +376,7 @@ jobs:
               --results build/test-results/extension-build/relocatable-function-scopes
             src/test/integration/headless-wrapper.sh
             python3 src/test/integration/attachment-launcher.py
+            python3 -B src/test/integration/launcher-classpath.py bash
             src/test/integration/architecture-neutrality.sh
             python3 src/test/integration/architecture-neutrality-smoke.py
             python3 -B -m unittest discover -s src/test/python -p test_gdb_loader.py -v
@@ -3777,6 +3778,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Headless observation controls failed' }
           python -B src/test/python/test_gdb_loader.py IdentityTests -v
           if ($LASTEXITCODE -ne 0) { throw 'GDB companion file identity checks failed' }
+          python -B src/test/integration/launcher-classpath.py pwsh
+          if ($LASTEXITCODE -ne 0) { throw 'PowerShell launcher classpath checks failed' }
           [scriptblock]::Create((Get-Content -Raw .\support\ghidra-dwarf-forge-headless.ps1)) | Out-Null
           & .\src\test\integration\attachment-path-argument.ps1 |
             Tee-Object -FilePath "$resultDirectory\path-argument.log"
