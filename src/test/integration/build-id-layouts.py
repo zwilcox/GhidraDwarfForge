@@ -44,7 +44,7 @@ def main():
     report_log = args.exports.resolve() / (args.target + '.' + args.role + '.log')
     module = args.ghidra.resolve() / 'Ghidra/Extensions/GhidraDwarfForge'
     tools = json.loads(args.configuration.read_text())['tools']
-    tools['helper'] = str(module / 'os/linux_x86_64/forge-validator-supervisor')
+    tools['helper'] = str(module / 'lib/GhidraDwarfForge.jar')
     protected = {str(p): digest(p) for p in [original, sidecar, source, report_log, module / 'lib/GhidraDwarfForge.jar']}
     reports = [json.JSONDecoder().raw_decode(line.split('GhidraDwarfForge report: ', 1)[1])[0]
         for line in report_log.read_text().splitlines() if 'GhidraDwarfForge report: ' in line]

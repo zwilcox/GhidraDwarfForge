@@ -53,7 +53,7 @@ def main():
         'ghidradwarfforge.output.ArtifactValidationBindingSmoke',
         'ghidradwarfforge.output.AttachmentElfTransactionProbe',
         'ghidradwarfforge.output.AttachmentReceiptStoreSmoke'))
-    tools = [ghidra / 'Ghidra/Extensions/GhidraDwarfForge/os/linux_x86_64/forge-validator-supervisor',
+    tools = [ghidra / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar',
         Path(shutil.which('readelf')), Path(shutil.which('llvm-dwarfdump')),
         bundle / 'bin/forge-dwarf-check']
 

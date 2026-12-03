@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import zlib
 from integration_coverage import Collection
 
@@ -57,6 +58,9 @@ def main():
     dependencies = [module / "lib/GhidraDwarfForge.jar",
         args.ghidra / "Ghidra/Framework/Pty/lib/jna-5.14.0.jar",
         args.ghidra / "Ghidra/Framework/Generic/lib/gson-2.13.2.jar"]
+    subprocess.run([sys.executable, str(Path(__file__).with_name('validator-supervisor.py')),
+        '--helper', str(dependencies[0]), '--java', shutil.which('java'), '--jna', str(dependencies[1]),
+        '--measure', '--results', str(root / 'java-supervisor')], check=True, timeout=240)
     coverage = Collection('windows-attachment', dependencies[0], 'windows', test_classes=(
         'ghidradwarfforge.output.WindowsFileSecurityProbe',
         'ghidradwarfforge.output.WindowsAttachmentOperationProbe',

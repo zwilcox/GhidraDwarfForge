@@ -141,19 +141,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Build and exercise Linux validator process owner
-        run: |
-            support/build-validator-supervisor.sh linux native-out build/test-results/native-linux/supervisor
-            python3 src/test/integration/validator-supervisor.py \
-                --helper native-out/forge-validator-supervisor \
-                --results build/test-results/native-linux/supervisor/runtime
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: forge-validator-supervisor-linux
-          path: native-out/
-          if-no-files-found: error
-
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -194,6 +181,12 @@ jobs:
               (Get-FileHash $gson -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'dd0ce1b55a3ed2080cb70f9c655850cda86c206862310009dcb5e5c95265a5e0') {
               throw 'Test dependency differs from the selected Ghidra JNA/Gson bytes'
           }
+
+      - name: Exercise Java validator process ownership on Windows
+        shell: pwsh
+        run: |
+          ./src/test/integration/windows-supervisor.ps1 -Jna (Resolve-Path build/test-dependencies/jna-5.14.0.jar).Path `
+              -Results (Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'java-supervisor')
 
       - name: Check Windows companion publication
         shell: pwsh
@@ -242,20 +235,12 @@ jobs:
       - name: Check isolated helper token ABI against Windows headers
         run: |
           mkdir -p "$FORGE_WINDOWS_TEST_RESULTS/token-abi"
-          gcc -std=c11 -Wall -Wextra -Werror -c support/validation/windows-token-layout.c \
+          gcc -std=c11 -Wall -Wextra -Werror -c src/test/native/windows-helper-layout.c \
               -o "$FORGE_WINDOWS_TEST_RESULTS/token-abi/layout.o"
-          cp support/validation/windows-token-layout.c "$FORGE_WINDOWS_TEST_RESULTS/token-abi/"
+          cp src/test/native/windows-helper-layout.c "$FORGE_WINDOWS_TEST_RESULTS/token-abi/"
 
       - name: Locate audited Windows metadata compiler
         run: printf 'FORGE_METADATA_CC=%s\n' "$(cygpath -w "$(command -v gcc)")" >> "$GITHUB_ENV"
-
-      - name: Windows pipe EOF after writer termination and real I/O failures
-        shell: pwsh
-        run: |
-            python src/test/integration/windows-supervisor-pipe.py `
-                --compiler $env:FORGE_METADATA_CC `
-                --results "$env:FORGE_WINDOWS_TEST_RESULTS/supervisor-pipe"
-            if ($LASTEXITCODE -ne 0) { throw 'Windows supervisor pipe regression failed' }
 
       - name: Isolated Windows identity and metadata application
         shell: pwsh
@@ -309,23 +294,6 @@ jobs:
         with:
           name: forge-dwarf-check-windows
           path: strict-checker/
-          if-no-files-found: error
-
-      - name: Build Windows validator process owner
-        run: support/build-validator-supervisor.sh windows native-windows-out "$FORGE_WINDOWS_TEST_RESULTS/supervisor"
-
-      - name: Exercise native Windows validator process ownership
-        shell: pwsh
-        run: |
-            python src/test/integration/validator-supervisor.py `
-                --helper native-windows-out/forge-validator-supervisor.exe `
-                --results "$env:FORGE_WINDOWS_TEST_RESULTS/supervisor/runtime"
-            if ($LASTEXITCODE -ne 0) { throw 'Windows validator supervisor controls failed' }
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: forge-validator-supervisor-windows
-          path: native-windows-out/
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
@@ -408,9 +376,12 @@ jobs:
             cc -std=c11 -Wall -Wextra -Werror src/test/native/linux-build-id-lock-contract.c -o build/linux-build-id-lock-contract
             build/linux-build-id-lock-contract
             ./gradlew buildIdFileLockSmoke -PbuildIdLockFile="$PWD/build/test-results/extension-build/owned-build-id-lock"
-            cc -std=c11 -O2 -Wall -Wextra -Werror native/supervisor/forge-supervisor-linux.c -o build/forge-validator-supervisor
-            ./gradlew validatorSupervisorSmoke \
-                -PsupervisorPath="$PWD/build/forge-validator-supervisor" \
+            python3 src/test/integration/validator-supervisor.py \
+                --helper "$PWD/build/libs/GhidraDwarfForge.jar" --java "$JAVA_HOME/bin/java" \
+                --jna "$GHIDRA_INSTALL_DIR/Ghidra/Framework/Pty/lib/jna-5.14.0.jar" \
+                --results build/test-results/extension-build/java-supervisor
+            ./gradlew linuxValidatorChildrenSmoke validatorSupervisorSmoke \
+                -PsupervisorPath="$PWD/build/libs/GhidraDwarfForge.jar" \
                 -PsupervisorPython="$(command -v python3)" \
                 -PsupervisorResults="$PWD/build/test-results/extension-build/supervisor"
             ./gradlew formatterPlanSmoke exportPhaseSmoke addressNormalizerSmoke elfImageBaseSmoke dwarfTargetSmoke \
@@ -428,7 +399,7 @@ jobs:
               dwarfCompilationUnitSmoke sourceRelocationBoundarySmoke companionPublicationFailureSmoke dwarfLineTableSmoke dwarfRangeListsSmoke functionEntrySmoke \
               dwarfAddressRangesSmoke \
               dwarfLocationListsSmoke artifactPairPublisherSmoke \
-              packagedNativeLibrariesSmoke existingDebugSidecarSmoke callFrameEncoderSmoke unwindFlowSmoke ghidraUnwindInstructionsSmoke unwindAbiProfileSmoke \
+              packagedSupervisorSmoke existingDebugSidecarSmoke callFrameEncoderSmoke unwindFlowSmoke ghidraUnwindInstructionsSmoke unwindAbiProfileSmoke \
               unwindCallsSmoke unwindStackSeparationSmoke unwindOptionsSmoke elfRelocatedPointersSmoke ghidraUnwindCallsSmoke callSiteEvidenceSmoke callSitePlanSmoke tailStateProofSmoke callEntryContractSmoke callValueSmoke callArgumentFlowSmoke boundedSwitchProofSmoke unwindFrameRowsSmoke unwindEvidenceJsonSmoke elfCodeBytesSmoke originalFrameRangesSmoke originalFrameSourcesSmoke elfRuntimeRelocationsSmoke elfRelocationEffectsSmoke \
               extendedSectionNumberingSmoke elfImageReaderSmoke \
               elfCopyCancellationSmoke ghidraImageBaseSmoke exportConsistencySmoke projectOutputProtectionSmoke firmwareImageLifecycleSmoke buildExtension
@@ -554,15 +525,7 @@ jobs:
           name: ghidra-dwarf-forge-extension-base
           path: base-extension
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: forge-validator-supervisor-linux
-          path: native-linux
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: forge-validator-supervisor-windows
-          path: native-windows
 
       - name: Assemble and verify reproducible release bundle
         run: |
@@ -570,16 +533,16 @@ jobs:
           mkdir -p release build/test-results/release-package
           version=$(tr -d '\r\n' < VERSION)
           output="release/GhidraDwarfForge-$version-ghidra-12.2.zip"
-          support/assemble-release.sh base-extension/*.zip native-linux native-windows "$output"
-          support/assemble-release.sh base-extension/*.zip native-linux native-windows \
+          support/assemble-release.sh base-extension/*.zip "$output"
+          support/assemble-release.sh base-extension/*.zip \
             release/rebuilt.zip
           cmp "$output" release/rebuilt.zip
           rm release/rebuilt.zip
           unzip -q "$output" -d build/test-results/release-package/unpacked
           module=build/test-results/release-package/unpacked/GhidraDwarfForge
           (cd "$module" && sha256sum -c RELEASE-SHA256SUMS)
-          (cd "$module/os/linux_x86_64" && sha256sum -c SHA256SUMS)
-          (cd "$module/os/win_x86_64" && sha256sum -c SHA256SUMS)
+          (cd "$module/lib" && sha256sum -c SHA256SUMS)
+          test ! -e "$module/os" && test ! -e "$module/native"
           test -s "$module/THIRD_PARTY_NOTICES.md"
           test -s "$module/ghidra_scripts/GhidraDwarfForge.java"
           test -s "$module/ghidra_scripts/ExportGhidraDwarfForge.java"
@@ -797,12 +760,14 @@ jobs:
           name: ghidra-dwarf-forge-extension
           path: dist
 
-      - name: "[target-014] actions/download-artifact@v8"
+      - name: "[target-014] Verify the packaged Java supervisor"
         if: contains(fromJSON(matrix.steps), 'target-014')
-        uses: actions/download-artifact@v8
-        with:
-          name: forge-validator-supervisor-linux
-          path: native-integration
+        run: |
+          set -euo pipefail
+          jar=GhidraDwarfForge/lib/GhidraDwarfForge.jar
+          expected=$(unzip -p dist/*.zip GhidraDwarfForge/lib/SHA256SUMS | awk '$2 == "GhidraDwarfForge.jar" {print $1}')
+          observed=$(unzip -p dist/*.zip "$jar" | sha256sum)
+          test "${observed%% *}" = "$expected"
 
       - name: "[target-015] actions/download-artifact@v8"
         if: contains(fromJSON(matrix.steps), 'target-015')
@@ -1587,7 +1552,7 @@ jobs:
                       --target "$TARGET" --role "$role" "${basename_args[@]}" \
                       --report-log "$PWD/build/test-results/headless-symbol-export/$TARGET.$role.log" \
                       --strict-validator "$DWARFDUMP" \
-                      --supervised-validator-helper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/os/linux_x86_64/forge-validator-supervisor" \
+                      --supervised-validator-helper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
                       --result-dir "$attachment_results" || attachment_status=$?
                   mkdir -p "$PWD/build/test-results/attachment-elf-controller"
                   if sudo -n test -d "$attachment_results"; then
@@ -1608,7 +1573,7 @@ jobs:
                       --ghidra "$GHIDRA_INSTALL_DIR" \
                       --report-log "$PWD/build/test-results/headless-symbol-export/$TARGET.$role.log" \
                       --strict-validator "$DWARFDUMP" \
-                      --supervised-validator-helper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/os/linux_x86_64/forge-validator-supervisor" \
+                      --supervised-validator-helper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
                       --result-dir "$PWD/build/test-results/attachment-sectionless-validator/$TARGET"
                   python3 src/test/integration/sectionless-load-ranges.py \
                       "$PWD/build/fixtures/$TARGET/semantic.exec.no-sections.stripped" \
@@ -1838,7 +1803,7 @@ jobs:
                     --jar "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
                     --fixture-dir "$PWD/build/fixtures" --role "$role" \
                     --strict-validator "$DWARFDUMP" \
-                    --supervised-validator-helper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/os/linux_x86_64/forge-validator-supervisor" \
+                    --supervised-validator-helper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
                     --result-dir "$attachment_results" --source-lines "$source_lines" || attachment_status=$?
                 mkdir -p "$PWD/build/test-results/attachment-curated-refresh"
                 if sudo -n test -d "$attachment_results"; then
@@ -3240,7 +3205,7 @@ jobs:
               --require-suite build-id-command --require-suite cfi-encoder \
               --require-suite cfi-composition-explicit --require-suite cfi-composition-plain \
               --require-suite cfi-composition-gabi --require-suite cfi-composition-gnu \
-              --require-suite linux-attachment-exec --require-suite linux-attachment-pie \
+              --require-suite linux-validator-supervisor --require-suite linux-attachment-exec --require-suite linux-attachment-pie \
               --require-suite linux-attachment-exec-no-build-id \
               --require-suite gui-script-manager --require-suite gui-script-manager-loader \
               --require-suite gui-script-manager-compressed --require-suite gui-script-manager-unwind \
@@ -3473,10 +3438,6 @@ jobs:
           path: dist
       - uses: actions/download-artifact@v8
         with:
-          name: forge-validator-supervisor-linux
-          path: native-integration
-      - uses: actions/download-artifact@v8
-        with:
           name: forge-dwarf-check-linux
           path: validation-tool
 
@@ -3694,10 +3655,6 @@ jobs:
           name: ghidra-dwarf-forge-extension
           path: dist
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: forge-validator-supervisor-windows
-          path: native-windows
 
       - uses: actions/download-artifact@v8
         with:
@@ -3735,8 +3692,7 @@ jobs:
             Get-Content $properties | Where-Object {
               $_ -match '^application\.(version|release\.name|build\.date)='
             }
-            Get-Content 'native-windows\SUPERVISOR-BUILD-METADATA.txt'
-            Get-FileHash -Algorithm SHA256 native-windows\forge-validator-supervisor.exe | Format-Table -AutoSize
+            Get-FileHash -Algorithm SHA256 (Get-ChildItem dist/*.zip).FullName | Format-Table -AutoSize
             '[java]'
             & java -version 2>&1
             '[gradle]'
@@ -3839,7 +3795,7 @@ jobs:
       - name: Actual JVM cancellation through Windows validator process owner
         shell: pwsh
         run: |
-            $helper = (Resolve-Path native-windows/forge-validator-supervisor.exe).Path
+            $helper = (Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar')
             $python = (Get-Command python).Source
             $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'supervisor'
             & .\gradlew.bat validatorSupervisorSmoke "-PsupervisorPath=$helper" `
@@ -3944,7 +3900,7 @@ jobs:
             --reference linux-reference/semantic.exec.reference `
             --sidecar "$env:FORGE_WINDOWS_TEST_RESULTS/work/semantic.exec.ghidra-forge.dbg" `
             --report-log "$env:FORGE_WINDOWS_TEST_RESULTS/headless.log" `
-            --helper native-windows/forge-validator-supervisor.exe `
+            --helper (Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar') `
             --readelf (Join-Path $env:MSYS2_LOCATION 'usr\bin\readelf.exe') `
             --llvm (Join-Path $mingwBin 'llvm-dwarfdump.exe') `
             --checker-bundle validation-tool-windows `
@@ -3972,7 +3928,7 @@ jobs:
             --jar "$env:GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" `
             --collections "$env:FORGE_INTEGRATION_COVERAGE_OUTPUT" --output build/integration-coverage/report `
             --java "$env:JAVA_HOME/bin/java.exe" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt `
-            --sources src/main/java --commit "${{ github.sha }}" --require-suite windows-build-id-installation --require-suite windows-attachment --require-suite windows-host-primitives
+            --sources src/main/java --commit "${{ github.sha }}" --require-suite windows-validator-supervisor --require-suite windows-build-id-installation --require-suite windows-attachment --require-suite windows-host-primitives
           if ($LASTEXITCODE -ne 0) { throw 'Windows integration coverage verification failed' }
 
       - name: Retain separate Windows integration Java coverage

@@ -21,3 +21,14 @@ _Static_assert(__builtin_types_compatible_p(__typeof__(&OpenProcessToken),
     BOOL (WINAPI *)(HANDLE, DWORD, PHANDLE)), "open signature");
 _Static_assert(__builtin_types_compatible_p(__typeof__(&LookupPrivilegeValueW),
     BOOL (WINAPI *)(LPCWSTR, LPCWSTR, PLUID)), "lookup signature");
+
+/* Structures addressed by WindowsValidatorProcess on the supported Windows x64 host. */
+_Static_assert(sizeof(SECURITY_ATTRIBUTES) == 24 && offsetof(SECURITY_ATTRIBUTES, bInheritHandle) == 16, "handle inheritance");
+_Static_assert(sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION) == 144 &&
+    offsetof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION, BasicLimitInformation.LimitFlags) == 16, "job kill-on-close");
+_Static_assert(sizeof(JOBOBJECT_BASIC_ACCOUNTING_INFORMATION) == 48 &&
+    offsetof(JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, ActiveProcesses) == 40, "job process count");
+_Static_assert(sizeof(STARTUPINFOEXW) == 112 && offsetof(STARTUPINFOW, dwFlags) == 60 &&
+    offsetof(STARTUPINFOW, hStdInput) == 80 && offsetof(STARTUPINFOW, hStdOutput) == 88 &&
+    offsetof(STARTUPINFOW, hStdError) == 96 && offsetof(STARTUPINFOEXW, lpAttributeList) == 104, "startup layout");
+_Static_assert(sizeof(PROCESS_INFORMATION) == 24 && offsetof(PROCESS_INFORMATION, hThread) == 8, "process handles");

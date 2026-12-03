@@ -84,7 +84,10 @@ final class ValidatorLaunchBoundarySmoke {
         var arguments = new ArrayList<>(quiet);
         var maximumBounds = runner.run(python, arguments, evidence, Duration.ofHours(1), 256L * 1024 * 1024, () -> false);
         arguments.clear();
-        require(maximumBounds.status().cleanupComplete() && maximumBounds.command().subList(8, maximumBounds.command().size()).equals(quiet),
+        var command = maximumBounds.command();
+        int toolIndex = command.indexOf("--") + 1;
+        require(maximumBounds.status().cleanupComplete() && toolIndex > 0 && command.get(toolIndex).equals(python.toRealPath().toString()) &&
+            command.subList(toolIndex + 1, command.size()).equals(quiet),
             "exact maximum bounds admitted and command evidence owns its argument snapshot");
         try { maximumBounds.command().clear(); throw new AssertionError("command evidence mutable"); }
         catch (UnsupportedOperationException expected) { checks++; }

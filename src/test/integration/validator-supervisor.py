@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Native supervisor behavior, process cleanup and exact argument controls."""
+"""Validator supervisor behavior, process cleanup and exact argument controls."""
 import argparse
+from contextlib import nullcontext
 import ctypes
 import hashlib
 import json
@@ -100,20 +101,115 @@ else:
 '''
 
 
+def check_java_protocol(launch, coverage, root):
+    # Each rejection must precede evidence creation and validator startup.
+    directory = root / 'protocol'
+    directory.mkdir()
+    marker = directory / 'validator-started'
+    command = [sys.executable, '-c', 'import pathlib,sys; pathlib.Path(sys.argv[1]).touch()', str(marker)]
+    output = [str(directory / name) for name in ('status', 'stdout', 'stderr')]
+    options = ['1', '1', *output]
+    cases = [('short', options, 'expected timeout-ms'),
+             ('separator', [*options, '-', *command], 'expected timeout-ms'),
+             ('relative-tool', [*options, '--', 'tool'], 'expected timeout-ms')]
+    for label, value, diagnostic in [
+            ('empty', '', 'invalid positive decimal'), ('sign', '+1', 'invalid positive decimal'),
+            ('above-digit', ':', 'invalid positive decimal'), ('zero', '0', 'number outside bounds'),
+            ('timeout-limit', '3600001', 'number outside bounds')]:
+        cases.append((label, [value, '1', *output, '--', *command], diagnostic))
+    cases.append(('capture-limit', ['1', str(256 * 1024 * 1024 + 1), *output, '--', *command],
+                  'number outside bounds'))
+    observations = []
+    for label, args, diagnostic in cases:
+        invocation = [*launch, *args]
+        session = coverage.session(invocation, 'protocol-' + label) if coverage else nullcontext(invocation)
+        with session as measured:
+            result = subprocess.run(measured, capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+        require(result.returncode == 64 and not result.stdout and diagnostic.encode() in result.stderr,
+                'wrong argument refusal for ' + label + ': ' + repr(result.stderr))
+        require(not list(directory.iterdir()), 'malformed invocation created files: ' + label)
+        observations.append(label)
+    host_cases = [('control-device', [], 'supervisor requires a cancellation pipe'),
+                  ('unsupported-cpu', ['-Dos.arch=unsupported'], 'validator supervision requires x86-64')]
+    if os.name != 'nt':
+        host_cases.append(('unsupported-os', ['-Dos.name=Other'], 'unsupported supervisor host'))
+    for label, vm_flags, diagnostic in host_cases:
+        invocation = [launch[0], *vm_flags, *launch[1:], *options, '--', *command]
+        session = coverage.session(invocation, 'protocol-' + label) if coverage else nullcontext(invocation)
+        with session as measured:
+            result = subprocess.run(measured, capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+        require(result.returncode == 70 and not result.stdout and diagnostic.encode() in result.stderr,
+                'wrong host refusal for ' + label + ': ' + repr(result.stderr))
+        require(not list(directory.iterdir()), 'host refusal created files: ' + label)
+        observations.append(label)
+    return observations
+
+
+WINDOWS_PROBES = ('WindowsValidatorPipeSmoke', 'WindowsValidatorJobSmoke')
+
+
+def windows_probes(java, jar, jna, root, coverage):
+    classes = root / 'probe-classes'
+    classes.mkdir()
+    sources = Path(__file__).resolve().parents[1] / 'java/ghidradwarfforge/supervisor'
+    classpath = os.pathsep.join(map(str, [jar, jna, classes]))
+    subprocess.run([java.with_name('javac.exe'), '--release', '25', '-cp', classpath, '-d', classes,
+        *(sources / (name + '.java') for name in WINDOWS_PROBES)], check=True, timeout=60)
+    evidence = {}
+    for name, arguments, marker in (
+            ('WindowsValidatorPipeSmoke', [sys.executable, root / 'pipe'], 'windows-supervisor-pipe=PASS cases=5'),
+            ('WindowsValidatorJobSmoke', [], 'windows-validator-job-failures=PASS')):
+        command = [str(java), '--enable-native-access=ALL-UNNAMED', '-cp', classpath,
+            'ghidradwarfforge.supervisor.' + name, *map(str, arguments)]
+        session = coverage.session(command, name) if coverage else nullcontext(command)
+        with session as measured:
+            run = subprocess.run(measured, capture_output=True, timeout=60)
+            (root / (name + '.stdout')).write_bytes(run.stdout)
+            (root / (name + '.stderr')).write_bytes(run.stderr)
+            require(run.returncode == 0 and marker.encode() in run.stdout.splitlines(),
+                    name + ' failed: ' + run.stderr.decode(errors='replace'))
+        evidence[name] = marker
+    return evidence
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--helper', type=Path, required=True)
+    parser.add_argument('--java', type=Path, help='JDK launcher for a Java supervisor JAR')
+    parser.add_argument('--jna', type=Path, help='Ghidra JNA JAR for the Java supervisor')
+    parser.add_argument('--measure', action='store_true', help='collect coverage for the installed supervisor JAR')
     parser.add_argument('--results', type=Path, required=True)
     args = parser.parse_args()
     root = args.results.resolve()
     root.mkdir(parents=True, exist_ok=False)
     helper = args.helper.resolve(strict=True)
+    if bool(args.java) != bool(args.jna):
+        parser.error('--java and --jna must be supplied together')
+    launch = [str(helper)]
+    if args.java:
+        launch = [str(args.java.resolve(strict=True)), '--enable-native-access=ALL-UNNAMED',
+                  '-cp', os.pathsep.join(map(str, [helper, args.jna.resolve(strict=True)])),
+                  'ghidradwarfforge.supervisor.ValidatorSupervisorMain']
+    coverage = None
+    if args.measure:
+        if not args.java:
+            parser.error('--measure requires the Java supervisor')
+        from integration_coverage import Collection
+        windows = os.name == 'nt'
+        coverage = Collection('windows-validator-supervisor' if windows else 'linux-validator-supervisor',
+                              helper, 'windows' if windows else 'native-java',
+                              test_classes=tuple('ghidradwarfforge.supervisor.' + name for name in WINDOWS_PROBES)
+                              if windows else ())
     helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
     child = root / 'child with spaces é.py'
     child.write_text(CHILD)
-    version = subprocess.run([str(helper), '--version'], capture_output=True, timeout=5, check=True)
+    version_command = [*launch, '--version']
+    session = coverage.session(version_command, 'version') if coverage else nullcontext(version_command)
+    with session as measured:
+        version = subprocess.run(measured, capture_output=True, timeout=10, check=True)
     (root / 'version.txt').write_bytes(version.stdout + version.stderr)
     require(version.stdout.startswith(b'forge-validator-supervisor 1 '), 'wrong helper version')
+    protocol = check_java_protocol(launch, coverage, root) if args.java else []
     cases = []
     arguments = ['', 'a b', 'é', 'line\nsecond', '\\', 'trailing\\', 'a"b', '\\"', '\\\\"', '$(ignored)', '`literal`']
 
@@ -124,12 +220,22 @@ def main():
         out, err = directory / 'stdout.bin', directory / 'stderr.bin'
         if collision:
             collision(directory)
-        command = [str(helper), str(timeout), '65536', str(status), str(out), str(err), '--',
-                   sys.executable, str(child), mode, str(directory), *(extra or [])]
-        (directory / 'argv.json').write_text(json.dumps(command, indent=4) + '\n')
+        helper_args = [str(timeout), '65536', str(status), str(out), str(err), '--',
+                       sys.executable, str(child), mode, str(directory), *(extra or [])]
+        environment = None
+        if args.java and (os.name == 'nt' or label == 'unicode-environment'):
+            environment = os.environ.copy()
+            for index, value in enumerate(helper_args):
+                environment['FORGE_VALIDATOR_ARGUMENT_' + str(index)] = '.' + value
+            command = [*launch, '--windows-environment-arguments', str(len(helper_args))]
+        else:
+            command = [*launch, *helper_args]
         started = time.monotonic()
-        with (directory / 'helper.stdout').open('wb') as helper_out, (directory / 'helper.stderr').open('wb') as helper_err:
-            process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=helper_out, stderr=helper_err)
+        session = coverage.session(command, f'{len(cases)}-{mode}') if coverage else nullcontext(command)
+        with session as measured, (directory / 'helper.stdout').open('wb') as helper_out, (directory / 'helper.stderr').open('wb') as helper_err:
+            (directory / 'argv.json').write_text(json.dumps(measured, indent=4) + '\n')
+            process = subprocess.Popen(measured, stdin=subprocess.PIPE, stdout=helper_out, stderr=helper_err,
+                                       env=environment)
             try:
                 if mode in ('cancel', 'term'):
                     deadline = time.monotonic() + 5
@@ -169,6 +275,13 @@ def main():
     run('arguments', 'completed', extra=arguments)
     require(json.loads((root / 'arguments/stdout.bin').read_bytes()) == arguments, 'argument codec changed bytes')
     require((root / 'arguments/stderr.bin').read_bytes() == b'expected-stderr\x00bytes', 'stderr bytes changed')
+    if args.java:
+        unicode_root = root / '雪 λ 🐉'
+        unicode_root.mkdir()
+        values = [*arguments, '雪 λ 🐉']
+        run('arguments', 'completed', extra=values, parent=unicode_root, label='unicode-environment')
+        require(json.loads((unicode_root / 'unicode-environment/stdout.bin').read_bytes()) == values,
+                'Unicode environment changed validator arguments')
     if os.name == 'nt':
         # A retained handle to the exited root formerly kept job accounting
         # nonzero and misclassified this ordinary exit as a descendant leak.
@@ -212,9 +325,13 @@ def main():
         selected.write_bytes(sentinel)
         run('linked-output', 'rejected', collision=lambda directory: (directory / 'stdout.bin').symlink_to(selected))
         require(selected.read_bytes() == sentinel, 'symlink collision truncated input')
+    probes = windows_probes(args.java.resolve(), helper, args.jna.resolve(), root, coverage) if (
+        args.java and os.name == 'nt') else {}
     require(hashlib.sha256(helper.read_bytes()).hexdigest() == helper_hash, 'helper changed')
     (root / 'result.json').write_text(json.dumps({'status': 'PASS', 'host': sys.platform,
-        'helperSha256': helper_hash, 'cases': cases}, indent=4) + '\n')
+        'helperSha256': helper_hash, 'protocolRefusals': protocol, 'windowsProbes': probes, 'cases': cases}, indent=4) + '\n')
+    if coverage:
+        coverage.finish(root / 'result.json')
     print('validator-supervisor=PASS cases=' + str(len(cases)))
 
 

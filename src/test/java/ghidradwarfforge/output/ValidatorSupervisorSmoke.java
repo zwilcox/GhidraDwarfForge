@@ -1,11 +1,18 @@
 package ghidradwarfforge.output;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonParser;
+
 import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.jar.JarOutputStream;
 
 /** Real native owner + actual JVM cancellation; no fake supervisor success. */
 public final class ValidatorSupervisorSmoke {
@@ -16,7 +23,7 @@ public final class ValidatorSupervisorSmoke {
         Path root = Path.of(args[2]).toAbsolutePath();
         Files.createDirectory(root);
         ValidatorStatusBoundarySmoke.run(root);
-        Path script = root.resolve("validator with spaces é.py");
+        Path script = root.resolve("validator with spaces λ 雪.py");
         Files.writeString(script, """
             import json, os, signal, subprocess, sys, time
             from pathlib import Path
@@ -51,20 +58,48 @@ public final class ValidatorSupervisorSmoke {
         var runner = new ValidatorSupervisor(Path.of(args[0]));
         Path python = Path.of(args[1]);
         ValidatorLaunchBoundarySmoke.run(runner, python, script, root);
-        var success = runner.run(python, List.of(script.toString(), "ok", root.resolve("unused").toString(), "", "é", "a b", "quote\"slash\\"),
+        var values = List.of("", "é", "λ 雪 🐉", "a b", "quote\"slash\\");
+        var arguments = new ArrayList<>(List.of(script.toString(), "ok", root.resolve("unused").toString()));
+        arguments.addAll(values);
+        var success = runner.run(python, arguments,
             root, Duration.ofSeconds(5), 65536, () -> false);
         require(success.status().cleanupComplete(), "successful cleanup not established");
-        require(Files.readString(success.stdout()).contains("a b"), "argument with space lost");
+        require(JsonParser.parseString(Files.readString(success.stdout()))
+            .equals(new Gson().toJsonTree(values)), "validator arguments changed");
         require(success.stderrDigest().byteCount() == 0, "unexpected stderr");
+        if (Path.of(args[0]).getFileName().toString().endsWith(".jar")) {
+            Path helperDir = Files.createDirectory(root.resolve("helper 雪"));
+            Path helper = Files.copy(Path.of(args[0]), helperDir.resolve("selected-🐉.jar"));
+            var unicode = new ValidatorSupervisor(helper).run(python, arguments, root,
+                Duration.ofSeconds(5), 65536, () -> false);
+            require(Files.isSameFile(unicode.helper(), helper) &&
+                unicode.helperSha256().equals(FileDigests.read(helper).sha256()),
+                "evidence does not identify the selected Unicode supervisor archive");
+            require(JsonParser.parseString(Files.readString(unicode.stdout())).equals(new Gson().toJsonTree(values)),
+                "Unicode supervisor archive changed validator arguments");
+            Path install = Files.createDirectory(root.resolve("installed 雪 🐉"));
+            Path runtime = Files.copy(helper, install.resolve("GhidraDwarfForge.jar"));
+            Path jna = Files.copy(Path.of(com.sun.jna.Native.class.getProtectionDomain().getCodeSource().getLocation().toURI()),
+                install.resolve("jna-🐉.jar"));
+            // Load a real caller from this installation so javaLaunchCommand also discovers this exact JNA.
+            URL[] installation = {runtime.toUri().toURL(), jna.toUri().toURL(),
+                Gson.class.getProtectionDomain().getCodeSource().getLocation(),
+                ValidatorSupervisorSmoke.class.getProtectionDomain().getCodeSource().getLocation()};
+            try (var loader = new URLClassLoader(installation, ClassLoader.getPlatformClassLoader())) {
+                var probe = loader.loadClass(ValidatorSupervisorSmoke.class.getName());
+                probe.getMethod("installedUnicodePaths", Path.class, Path.class, Path.class, Path.class)
+                    .invoke(null, helper, python, script, root);
+            }
+        }
         require(success.stdoutDigest().equals(FileDigests.read(success.stdout())), "retained evidence digest differs");
         Path deep = root;
         while (deep.toString().length() < 310) {
-            deep = Files.createDirectory(deep.resolve("long evidence é " + "x".repeat(40)));
+            deep = Files.createDirectory(deep.resolve("long evidence 雪 " + "x".repeat(40)));
         }
         var longPaths = runner.run(python, List.of(script.toString(), "cwd", root.resolve("unused").toString()),
             deep, Duration.ofSeconds(5), 65536, () -> false);
         require(longPaths.directory().getParent().equals(deep), "long evidence was relocated");
-        String observedCwd = com.google.gson.JsonParser.parseString(Files.readString(longPaths.stdout())).getAsString();
+        String observedCwd = JsonParser.parseString(Files.readString(longPaths.stdout())).getAsString();
         require(Files.isSameFile(Path.of(observedCwd),
             ValidatorSupervisor.workingDirectory(longPaths.directory())), "validator working directory differs");
         require(longPaths.status().cleanupComplete() && longPaths.stderrDigest().byteCount() == 0,
@@ -160,6 +195,25 @@ public final class ValidatorSupervisorSmoke {
         }
         ValidatorEvidenceBoundarySmoke.run(python, root);
         System.out.println("validator-supervisor-java=PASS checks=" + checks + " java=" + Runtime.version().feature());
+    }
+
+    public static void installedUnicodePaths(Path helper, Path python, Path script, Path root) throws Exception {
+        var arguments = List.of(script.toString(), "cwd", root.resolve("unused").toString());
+        var evidence = new ValidatorSupervisor(helper).run(python, arguments, root, Duration.ofSeconds(5), 4096, () -> false);
+        Path observed = Path.of(JsonParser.parseString(Files.readString(evidence.stdout())).getAsString());
+        require(Files.isSameFile(observed, ValidatorSupervisor.workingDirectory(evidence.directory())),
+            "validator did not retain its working directory with an installed Unicode classpath");
+        Path empty = helper.resolveSibling("empty-🐉.jar");
+        try (var jar = new JarOutputStream(Files.newOutputStream(empty))) { jar.finish(); }
+        try {
+            new ValidatorSupervisor(empty).run(python, arguments, root, Duration.ofSeconds(5), 4096, () -> false);
+            throw new AssertionError("supervisor loaded from bootstrap despite the empty selected archive");
+        }
+        catch (ValidatorSupervisor.Failure expected) {
+            require(Files.readString(expected.directory().resolve("supervisor.stderr"))
+                .contains("ClassNotFoundException: ghidradwarfforge.supervisor.ValidatorSupervisorMain") &&
+                Files.notExists(expected.directory().resolve("status.json")), "empty selected archive did not fail in isolation");
+        }
     }
 
     private static void absent(Path marker) throws Exception {

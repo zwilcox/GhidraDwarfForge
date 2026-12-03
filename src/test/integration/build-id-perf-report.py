@@ -37,7 +37,7 @@ def main():
     fixture = scripts.parent / 'fixtures/perf-build-id.c'
     module = ghidra / 'Ghidra/Extensions/GhidraDwarfForge'
     tools = json.loads(args.tools_configuration.read_text())['tools']
-    tools['helper'] = str(module / 'os/linux_x86_64/forge-validator-supervisor')
+    tools['helper'] = str(module / 'lib/GhidraDwarfForge.jar')
     protected = {str(p): digest(p) for p in [fixture, Path(__file__),
         scripts / 'ghidra_scripts/PreparePerfBuildId.java', module / 'lib/GhidraDwarfForge.jar']}
     environment = dict(os.environ, LC_ALL='C.UTF-8', DEBUGINFOD_URLS='', PERF_CONFIG='/dev/null',

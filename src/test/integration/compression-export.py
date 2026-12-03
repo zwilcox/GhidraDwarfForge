@@ -148,7 +148,6 @@ def main():
         choices=['exec', 'pie', 'shared', 'exec.no-sections', 'rebased-pie'])
     args = parser.parse_args()
     ghidra = args.ghidra.resolve()
-    native = ghidra / 'Ghidra/Extensions/GhidraDwarfForge/os/linux_x86_64'
     results = ROOT / 'build/test-results/compression-export'
     results.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=args.target + '.', dir=results))

@@ -13,7 +13,7 @@ import java.util.List;
 
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
-import ghidradwarfforge.nativeapi.PackagedNativeLibraries;
+import ghidradwarfforge.supervisor.PackagedSupervisor;
 import ghidradwarfforge.source.SyntheticSourceFile;
 
 /** Real filesystem traversal, leaf naming and non-destructive publication guards. */
@@ -224,12 +224,12 @@ public final class PathTraversalSmoke {
     }
 
     private static void packagedLookup(Path traversal, Path expected) throws Exception {
-        Path directory = Files.createDirectories(expected.resolve("os/linux_x86_64"));
-        Path helper = directory.resolve("forge-validator-supervisor");
+        Path directory = Files.createDirectories(expected.resolve("lib"));
+        Path helper = directory.resolve("GhidraDwarfForge.jar");
         Files.writeString(helper, "helper");
         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(helper)));
-        Files.writeString(directory.resolve("SHA256SUMS"), hash + "  forge-validator-supervisor\n");
-        require(PackagedNativeLibraries.resolveSupervisor(traversal, "linux_x86_64").equals(helper),
+        Files.writeString(directory.resolve("SHA256SUMS"), hash + "  GhidraDwarfForge.jar\n");
+        require(PackagedSupervisor.resolveSupervisor(traversal, "linux_x86_64").equals(helper),
             "packaged helper lookup changed traversal");
     }
 

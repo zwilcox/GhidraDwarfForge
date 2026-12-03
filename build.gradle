@@ -421,9 +421,16 @@ tasks.register("windowsAttachmentHostSmoke", JavaExec) {
     }
 }
 
+tasks.register("linuxValidatorChildrenSmoke", JavaExec) {
+    group = "verification"
+    mainClass = "ghidradwarfforge.supervisor.LinuxValidatorChildrenSmoke"
+    jvmArgs "--enable-native-access=ALL-UNNAMED"
+}
+
 tasks.register("validatorSupervisorSmoke", JavaExec) {
     group = "verification"
-    description = "Checks native validator ownership, bounded output and actual JVM cancellation"
+    dependsOn jar
+    description = "Checks validator process ownership, bounded output and actual JVM cancellation"
     mainClass = "ghidradwarfforge.output.ValidatorSupervisorSmoke"
     doFirst {
         ["supervisorPath", "supervisorPython", "supervisorResults"].each { name ->
@@ -1462,14 +1469,31 @@ tasks.register("exportReportSmoke", JavaExec) {
     mainClass = "ghidradwarfforge.output.ExportReportSmoke"
 }
 
-tasks.register("packagedNativeLibrariesSmoke", JavaExec) {
+tasks.register("packagedSupervisorSmoke", JavaExec) {
     group = "verification"
-    description = "Checks packaged-native resolution and checksum enforcement"
-    mainClass = "ghidradwarfforge.nativeapi.PackagedNativeLibrariesSmoke"
+    description = "Checks the installed supervisor JAR and its checksums"
+    mainClass = "ghidradwarfforge.supervisor.PackagedSupervisorSmoke"
+}
+
+// Bind the installed supervisor and corresponding source archive to the same build.
+def extensionLibraryFiles = files(tasks.named("jar"), tasks.named("zipSource"))
+def extensionLibrarySums = layout.buildDirectory.file("extension-library/SHA256SUMS")
+tasks.register("extensionLibraryChecksums") {
+    inputs.files(extensionLibraryFiles)
+    outputs.file(extensionLibrarySums)
+    doLast {
+        def sums = extensionLibrarySums.get().asFile
+        sums.parentFile.mkdirs()
+        sums.setText(extensionLibraryFiles.files.sort { it.name }.collect { library ->
+            def digest = java.security.MessageDigest.getInstance("SHA-256").digest(library.bytes)
+            "${digest.encodeHex()}  ${library.name}\n"
+        }.join(""), "UTF-8")
+    }
 }
 
 // Select runtime files and corresponding sources for the installable extension.
 buildExtension {
+    from(tasks.named("extensionLibraryChecksums")) { into "${project.name}/lib" }
     includeEmptyDirs = false
     def manifest = file("support/extension-files.txt")
     inputs.file(manifest)

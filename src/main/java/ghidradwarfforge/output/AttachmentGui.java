@@ -84,7 +84,7 @@ public final class AttachmentGui {
         Path records = script.askDirectory("Select directory for attachment records and backups", "Select").toPath().toAbsolutePath();
         Path module = Application.getModuleRootDir("GhidraDwarfForge").getFile(false).toPath();
         var tools = new java.util.LinkedHashMap<String, Path>();
-        tools.put("helper", ghidradwarfforge.nativeapi.PackagedNativeLibraries.resolveSupervisor(module,
+        tools.put("helper", ghidradwarfforge.supervisor.PackagedSupervisor.resolveSupervisor(module,
             ghidra.framework.Platform.CURRENT_PLATFORM.getDirectoryName()));
         tools.put("readelf", selectFile(script, "Select GNU readelf executable"));
         tools.put("llvm", selectFile(script, "Select llvm-dwarfdump executable"));

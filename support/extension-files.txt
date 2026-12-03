@@ -18,8 +18,7 @@ ghidra_scripts/GhidraDwarfForgeReadOnly.java
 ghidra_scripts/RecoverGhidraDwarfForgeAttachment.java
 lib/GhidraDwarfForge-src.zip
 lib/GhidraDwarfForge.jar
-native/supervisor/forge-supervisor-linux.c
-native/supervisor/forge-supervisor-windows.c
+lib/SHA256SUMS
 support/ghidra-dwarf-forge-attach
 support/ghidra-dwarf-forge-attach.ps1
 support/ghidra-dwarf-forge-build-id

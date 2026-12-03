@@ -16,6 +16,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import zlib
@@ -400,6 +401,9 @@ def main():
 
     nested_children = []
     if args.production_linux_host and args.target == 'x86_64' and args.role == 'exec':
+        subprocess.run([sys.executable, str(Path(__file__).with_name('validator-supervisor.py')),
+            '--helper', str(jar), '--java', str(Path(selected_java).resolve(strict=True)), '--jna', str(jna),
+            '--measure', '--results', str(work / 'java-supervisor')], check=True, timeout=180)
         cases = [mode + '-' + boundary for mode in ('initial', 'refresh')
             for boundary in ('PREPARED', 'TARGET_REPLACED', 'BEFORE_COMMIT', 'COMMITTED')]
         # A distinct adapter per case ties each nested JVM to its recovery oracle.

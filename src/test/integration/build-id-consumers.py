@@ -52,7 +52,7 @@ def main():
             copy = inputs / Path(value).name
             shutil.copy2(value, copy)
             config['files'][key] = str(copy)
-        config['tools']['helper'] = str(module / 'os/linux_x86_64/forge-validator-supervisor')
+        config['tools']['helper'] = str(module / 'lib/GhidraDwarfForge.jar')
     owned = {p: digest(p) for config in configs for p in config['files'].values()}
     binary = root / 'original'
     shutil.copy2(configs[0]['files']['original'], binary)

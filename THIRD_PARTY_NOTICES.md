@@ -6,9 +6,8 @@ upstream licenses.
 
 ## Host-provided dependencies
 
-The extension includes its Java DWARF writer and the project’s Linux and Windows
-validator supervisors. The supervisor sources are included under
-`native/supervisor/` in the release bundle.
+The extension JAR contains the Java DWARF writer and the Java validator process
+supervisor for Linux and Windows. Its corresponding Java source archive is in `lib/`.
 
 ### Ghidra
 

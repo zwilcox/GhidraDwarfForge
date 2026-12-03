@@ -58,20 +58,9 @@ jobs:
               with:
                   distribution: temurin
                   java-version: 25
-            - name: Install supervisor regression compiler
-              id: supervisor-msys2
-              uses: msys2/setup-msys2@v2
-              with:
-                  msystem: MINGW64
-                  install: mingw-w64-x86_64-gcc
-            - name: Verify native supervisor pipe EOF and failure regressions
+            - name: Verify Java supervisor pipe EOF and process cleanup
               shell: pwsh
-              run: |
-                  $compiler = Join-Path '${{ steps.supervisor-msys2.outputs.msys2-location }}' 'mingw64/bin/gcc.exe'
-                  python src/test/integration/windows-supervisor-pipe.py `
-                      --compiler $compiler `
-                      --results build/test-results/attachment-host-observations/supervisor-race/evidence
-                  if ($LASTEXITCODE -ne 0) { throw 'supervisor pipe regression failed' }
+              run: ./src/test/integration/windows-supervisor.ps1 -Results build/test-results/attachment-host-observations/supervisor
             - name: Observe Java25 validator working directories on owned Windows paths
               shell: pwsh
               run: |

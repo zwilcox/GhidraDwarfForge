@@ -104,16 +104,17 @@ exit /b %FAKE_HEADLESS_EXIT%
     $project = Join-Path $work 'projects'
     $databaseDirectory = Join-Path $project 'Existing.rep'
     $database = Join-Path $databaseDirectory 'db.1'
-    $packagedDirectory = Join-Path $fakeGhidra 'Ghidra\Extensions\GhidraDwarfForge\os\win_x86_64'
-    $packagedLibrary = Join-Path $packagedDirectory 'forge-validator-supervisor.exe'
+    $packagedDirectory = Join-Path $fakeGhidra 'Ghidra\Extensions\GhidraDwarfForge\lib'
+    $packagedLibrary = Join-Path $packagedDirectory 'GhidraDwarfForge.jar'
     New-Item -ItemType Directory -Path $databaseDirectory, $packagedDirectory -Force | Out-Null
     foreach ($path in @($inputElf, $override, $output, $selection, $formatterOutput, "$output.c", "$output.gdb.py", "$output.unwind.json",
             "$inputElf.dbg", "$inputElf.dbg.c", "$inputElf.dbg.gdb.py", "$inputElf.dbg.unwind.json",
             "$override.dbg", "$override.dbg.c", "$override.dbg.gdb.py", "$override.dbg.unwind.json",
             (Join-Path $project 'Existing.gpr'), (Join-Path $project 'Existing.lock'),
-            $database, $packagedLibrary)) {
+            $database)) {
         Preserve-File $path
     }
+    $protectedHashes[$packagedLibrary] = (Get-FileHash -LiteralPath $packagedLibrary -Algorithm SHA256).Hash
     $protectedHashes[$launcher] = (Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash
     $importOptions = @('-Import', $inputElf)
     $projectOptions = @('-ProjectDirectory', $project, '-ProjectName', 'Existing',

@@ -50,7 +50,6 @@ def main():
     jar = module / 'lib/GhidraDwarfForge.jar'
     coverage = Collection('class-scopes', jar, 'native-java',
         test_classes=('ghidradwarfforge.nativeapi.ClassScopeSmoke',))
-    native = module / 'os/linux_x86_64'
     classes = case / 'classes'
     classes.mkdir()
     classpath = os.pathsep.join(map(str, [jar, classes,

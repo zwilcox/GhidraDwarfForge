@@ -149,7 +149,7 @@ def main():
             run('build-id-source-bundle', ['python3', harness / 'build-id-source-bundle.py',
                 '--export', case, '--ghidra', ghidra, '--jar', module / 'lib/GhidraDwarfForge.jar',
                 '--java', args.java or shutil.which('java'), '--strict-validator', strict,
-                '--helper', module / 'os/linux_x86_64/forge-validator-supervisor',
+                '--helper', module / 'lib/GhidraDwarfForge.jar',
                 '--work', case / 'build-id-source-bundle'])
     assert protected == {path: digest(Path(path)) for path in protected}
     (case / 'acceptance.json').write_text(json.dumps({'status': 'MULTIFILE_TARGET_PASS',
