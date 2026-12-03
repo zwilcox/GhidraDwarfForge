@@ -61,6 +61,9 @@ public final class DwarfValidationProfile {
     /** The AMD64 LP64 and ILP32 psABIs both mandate explicit addends for ordinary ELF relocation tables. */
     public static boolean requiresRela(int machine) { return machine == 62; }
 
+    /** R_MIPS_16 relocates the low signed halfword of a four-byte storage unit. */
+    public static boolean isMipsHalfword(int machine, int type) { return machine == 8 && type == 1; }
+
     /** Full 64-bit writes and the tested modulo-word relocations in the i386, ARM and MIPS ABIs. */
     public static boolean wrapsAbsoluteWord(int machine, int type, int width) {
         return width == 8 || (machine == 3 && type == 1) || ((machine == 40 || machine == 8) && type == 2);

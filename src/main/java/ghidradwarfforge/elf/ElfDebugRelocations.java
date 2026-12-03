@@ -4,6 +4,7 @@ import ghidradwarfforge.targets.DwarfValidationProfile;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.util.HashMap;
 import java.util.Map;
@@ -97,9 +98,12 @@ final class ElfDebugRelocations {
                 throw new IOException("unsupported ELF debug relocation type " + Integer.toUnsignedString(type) + " on machine " + machine);
             }
             int symbolSize = wide ? 24 : 16;
-            if (offset < 0 || offset > body.limit() - width || symbol == 0 || symbol >= symbols.limit() / symbolSize) {
+            boolean halfword = DwarfValidationProfile.isMipsHalfword(machine, type);
+            int storageWidth = halfword ? 4 : width;
+            if (offset < 0 || offset > body.limit() - storageWidth || symbol == 0 || symbol >= symbols.limit() / symbolSize) {
                 throw new IOException("debug relocation offset or symbol outside section");
             }
+            if (halfword && body.order() == ByteOrder.BIG_ENDIAN) offset += 2;
             int at = (int)symbol * symbolSize;
             int section = Short.toUnsignedInt(symbols.getShort(at + (wide ? 6 : 14)));
             if (section == 0xffff) {
@@ -116,8 +120,15 @@ final class ElfDebugRelocations {
                 throw new IOException("multiple ELF debug relocations overlap one field");
             }
             long stored = implicit ? signedField((int)offset, width) : 0;
-            long relocated = absoluteValue(value, addend, stored, width, type);
+            long relocated = halfword ? mipsHalfword(value, addend, stored) : absoluteValue(value, addend, stored, width, type);
             values.put((int)offset, new ElfValidationSections.Relocation(relocated, section, width));
+        }
+
+        private long mipsHalfword(long symbol, long addend, long stored) throws IOException {
+            // MIPS64 computes in a 64-bit word. MIPS32 sign-extends st_value before adding.
+            long result = (wide ? symbol : (int)symbol) + addend + stored;
+            if (result != (short)result) throw new IOException("absolute ELF relocation exceeds operand width");
+            return Short.toUnsignedLong((short)result);
         }
 
         private long signedField(int offset, int width) {
