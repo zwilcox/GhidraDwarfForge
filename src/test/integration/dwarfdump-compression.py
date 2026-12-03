@@ -40,7 +40,7 @@ def checks(with_sections, check, *, strict_headers):
             for name, stored in (("plain", image(plain)), ("gnu-zlib", image(gnu_header + zipped, gnu=True)),
                     ("gabi-zlib", image(gabi(1, len(plain)) + zipped, compressed=True)),
                     ("gabi-zstd", image(gabi(2, len(plain)) + zstd, compressed=True))):
-                check(prefix + name, stored, expected_ranges=1)
+                check(prefix + name, stored, ranges=1)
             check(prefix + "duplicate", image(plain, duplicate=True), "duplicate DWARF section")
             check(prefix + "invalid-zlib", image(gabi(1, len(plain)) + b"not a zlib stream", compressed=True),
                 "zlib|decompress")

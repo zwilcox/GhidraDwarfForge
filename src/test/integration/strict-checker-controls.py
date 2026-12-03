@@ -84,7 +84,7 @@ def root_sections(order, width, unit_type, root_tag):
     return {".debug_abbrev": abbrev, ".debug_info": struct.pack(order + "I", len(body)) + body}
 
 
-def list_sections(order, width, locations, fault=None, indexed=False):
+def list_sections(order, width, locations, fault=None, indexed=False, *, entries=None, addresses=None):
     pack = lambda fmt, *args: struct.pack(order + fmt, *args)
     attr = 0x02 if locations else 0x55
     base_attr = 0x8c if locations else 0x74
@@ -93,15 +93,22 @@ def list_sections(order, width, locations, fault=None, indexed=False):
     abbrev = bytes([1, 0x11, 1])
     if indexed:
         abbrev += (bytes([0x8c, 1]) if locations else bytes([base_attr])) + bytes([0x17])
+    if addresses is not None:
+        abbrev += bytes([0x73, 0x17])  # DW_AT_addr_base / DW_FORM_sec_offset
     abbrev += bytes([0, 0, 2, 0x34 if locations else 0x2e, 0, attr, form, 0, 0, 0])
     cu = pack("HBBI", 5, 1, width, 0) + bytes([1]) + (pack("I", 12) if indexed else b"")
+    if addresses is not None:
+        cu += pack("I", 8)
     cu += bytes([2]) + (bytes([int(fault == "index")]) if indexed else pack("I", 12)) + bytes(1)
     table = pack("I", 0 if fault == "table" else 4) if indexed else b""
     body = pack("HBBI", 4 if fault == "version" else 5,
         3 if fault == "width" else width, 0, int(indexed)) + table
-    body += bytes([8 if locations else 7]) + pack("Q" if width == 8 else "I", 0x1000) + bytes([4])
-    if locations:
-        body += bytes([2, 0x08, 0])  # DW_OP_const1u with a zero operand
+    word = "Q" if width == 8 else "I"
+    if entries is None:
+        entries = bytes([8 if locations else 7]) + pack(word, 0x1000) + bytes([4])
+        if locations:
+            entries += bytes([2, 0x08, 0])  # DW_OP_const1u with a zero operand
+    body += entries
     if fault not in ("end", "next"):
         body += bytes(1)
     length = {"empty": 0, "long": len(body) + 1}.get(fault, len(body))
@@ -109,8 +116,12 @@ def list_sections(order, width, locations, fault=None, indexed=False):
     if fault == "next":
         # A second, valid contribution cannot terminate the first one.
         lists += pack("IHBBIB", 9, 5, width, 0, 0, 0)
-    return {".debug_info": pack("I", len(cu)) + cu, ".debug_abbrev": abbrev,
+    result = {".debug_info": pack("I", len(cu)) + cu, ".debug_abbrev": abbrev,
         ".debug_loclists" if locations else ".debug_rnglists": lists}
+    if addresses is not None:
+        addr = pack("HBB", 5, width, 0) + b"".join(pack(word, value) for value in addresses)
+        result[".debug_addr"] = pack("I", len(addr)) + addr
+    return result
 
 
 def address_table(order, width, cu=0, begin=0x1000, length=4, terminated=True):
@@ -183,9 +194,10 @@ def main():
         help="write the same fixture bytes and diagnostic expectations for the Java test JVM")
     parser.add_argument("--results", type=Path, required=True)
     parser.add_argument("--gcc-tests", action="store_true")
+    parser.add_argument("--gdb-values", action="store_true", help="verify typed values with gdb-multiarch and LLVM")
     args = parser.parse_args()
-    if args.emit_corpus == bool(args.checker) or (args.emit_corpus and args.gcc_tests):
-        parser.error("select a checker or --emit-corpus; --gcc-tests requires a checker")
+    if args.emit_corpus == bool(args.checker) or (args.emit_corpus and (args.gcc_tests or args.gdb_values)):
+        parser.error("select a checker or --emit-corpus; external tool comparisons require a checker")
     checker = args.checker.resolve(strict=True) if args.checker else None
     args.results.mkdir(parents=True, exist_ok=True)
     evidence = args.results if args.emit_corpus else Path(tempfile.mkdtemp(dir=args.results, prefix="run."))
@@ -204,15 +216,8 @@ def main():
         if args.gcc_tests:
             gcc_controls(Path(work), checker)
 
-        def check(name, data, diagnostic=None, expected_frames=None, expected_ranges=None, expected_rows=None):
+        def check(name, data, diagnostic=None, *, debugger_value=None, **counts):
             before = hashlib.sha256(data).hexdigest()
-            counts = {}
-            if expected_ranges is not None:
-                counts["ranges"] = expected_ranges
-            if expected_rows is not None:
-                counts["line_rows"] = expected_rows
-            if expected_frames is not None:
-                counts.update(frames=expected_frames, frame_alignment=0)
             if args.emit_corpus:
                 filename = f"{len(cases)}.elf"
                 (evidence / filename).write_bytes(data)
@@ -224,14 +229,22 @@ def main():
             path.write_bytes(data)
             result = subprocess.run([str(checker), "--verify", str(path)], capture_output=True,
                 text=True, timeout=30)
+            debugger = {}
             if diagnostic is None:
                 assert result.returncode == 0 and not result.stderr, (name, result)
                 assert re.search(r"^forge-dwarf-check 1 units=[1-9][0-9]* .* frame_alignment=[0-9]+$",
                     result.stdout, re.MULTILINE), (name, result.stdout)
                 for key, value in counts.items():
                     assert f"{key}={value}" in result.stdout.split(), (name, result.stdout)
-                if expected_frames is not None and args.gcc_tests:
-                    check_frame_rows(path, name, expected_frames)
+                if debugger_value is not None and args.gdb_values:
+                    gdb = subprocess.run(["gdb-multiarch", "-nx", "-batch", path, "-ex", "ptype answer", "-ex", "print answer"],
+                        capture_output=True, text=True, timeout=30, check=True)
+                    assert gdb.stdout.splitlines()[-2:] == ["type = int", f"$1 = {debugger_value}"], (name, gdb.stdout, gdb.stderr)
+                    llvm = subprocess.run(["llvm-dwarfdump", "--verify", path], capture_output=True, text=True, timeout=30, check=True)
+                    assert "No errors." in llvm.stdout, (name, llvm.stdout, llvm.stderr)
+                    debugger = {"gdb": gdb.stdout.strip(), "llvm": llvm.stdout.strip()}
+                if "frames" in counts and args.gcc_tests:
+                    check_frame_rows(path, name, counts["frames"])
                 if args.gcc_tests and name.startswith("line/") and name.endswith("/opcodes"):
                     decoded = subprocess.run(["readelf", "--debug-dump=decodedline", path],
                         capture_output=True, text=True, check=True)
@@ -243,11 +256,14 @@ def main():
                 assert re.search(diagnostic, result.stderr, re.IGNORECASE), (name, result.stderr, diagnostic)
             assert hashlib.sha256(path.read_bytes()).hexdigest() == before, name
             cases.append({"case": name, "sha256": before, "exit": result.returncode,
-                "report": result.stdout.strip(), "diagnostic": result.stderr.strip()})
+                "report": result.stdout.strip(), "diagnostic": result.stderr.strip(), **debugger})
 
         relocated = runpy.run_path(str(HERE / "dwarfdump-relocated-address.py"))
         def check_relocation(name, data, diagnostic=None):
-            check(name, data, diagnostic, expected_ranges=1 if diagnostic is None else None)
+            if diagnostic is None:
+                check(name, data, ranges=1)
+            else:
+                check(name, data, diagnostic)
 
         relocated["checks"](check_relocation)
         relocated["mips64el_rel"](check_relocation if args.emit_corpus else None, path if args.gcc_tests else None)
@@ -255,6 +271,8 @@ def main():
         compression["checks"](frames["with_sections"], check, strict_headers=args.emit_corpus)
         line_tables = runpy.run_path(str(HERE / "dwarfdump-line-tables.py"))
         line_tables["checks"](frames["with_sections"], check, strict_headers=args.emit_corpus)
+        variable_values = runpy.run_path(str(HERE / "dwarfdump-variable-values.py"))
+        variable_values["checks"](frames["with_sections"], check)
         for wide in (False, True):
             for order in ("<", ">"):
                 prefix = ("elf64" if wide else "elf32") + ("le/" if order == "<" else "be/")
@@ -363,6 +381,32 @@ def main():
                     check(prefix + "scope-4-defined-file", frames["with_sections"](wide, order, sample))
                 for locations in (False, True):
                     name = "loclists" if locations else "rnglists"
+                    word = lambda address: struct.pack(order + ("Q" if wide else "I"), address)
+                    expression = bytes([1, 0x50]) if locations else b""  # DW_OP_reg0
+                    base_op, start_end = (6, 7) if locations else (5, 6)
+                    # Every description must resolve to precisely the four bytes of .text.
+                    ranges = [
+                        ("base-index", bytes([1, 0, 4, 0, 4])),
+                        ("base-address", bytes([base_op]) + word(0x1000) + bytes([4, 0, 4])),
+                        ("indexed-pair", bytes([2, 0, 1])),
+                        ("indexed-length", bytes([3, 0, 4])),
+                        ("address-pair", bytes([start_end]) + word(0x1000) + word(0x1004)),
+                    ]
+                    totals = {"locations": 1, "expressions": 1} if locations else {"ranges": 1}
+                    for label, description in ranges:
+                        sections = list_sections(order, width, locations, indexed=True, entries=description + expression,
+                            addresses=[0x1000, 0x1004])
+                        check(prefix + name + "/" + label, frames["with_sections"](wide, order, sections), **totals)
+                    for label, description, error in (
+                            ("bad-index", bytes([3, 2, 4]), "index|offset|end of input"),
+                            ("past-end", bytes([3, 0, 5]), "outside a valid"),
+                            ("bad-opcode", bytes([0x67]), "unknown|invalid")):
+                        sections = list_sections(order, width, locations, entries=description + expression,
+                            addresses=[0x1000, 0x1004])
+                        check(prefix + name + "/" + label, frames["with_sections"](wide, order, sections), error)
+                    if locations:
+                        sections = list_sections(order, width, True, entries=bytes([5]) + expression)
+                        check(prefix + "default-location", frames["with_sections"](wide, order, sections), **totals)
                     for indexed in (False, True):
                         faults = [(None, None), ("end", "terminator"), ("next", "terminator"),
                             ("version", "version"), ("width", "address size"), ("empty", "end of|EOF"),
@@ -401,7 +445,7 @@ def main():
                 for offset64 in (False, True):
                     label = prefix + ("dwarf64" if offset64 else "dwarf32") + "-debug-frame-pairs"
                     pairs = frames["debug_frame_pairs"](wide, order, offset64)
-                    check(label, frames["framed"](wide, order, ".debug_frame", pairs), expected_frames=4)
+                    check(label, frames["framed"](wide, order, ".debug_frame", pairs), frames=4, frame_alignment=0)
                     for delta in (1, -1):
                         invalid = frames["debug_frame_pairs"](wide, order, offset64, delta)
                         check(label + f"-reference-{delta}", frames["framed"](wide, order, ".debug_frame", invalid),
@@ -409,7 +453,7 @@ def main():
                 for lsda in (False, True):
                     payload = frames["augmented_entries"](wide, order, lsda)
                     check(prefix + f"eh-personality-lsda-{lsda}", frames["framed"](wide, order, ".eh_frame", payload),
-                        expected_frames=2)
+                        frames=2, frame_alignment=0)
                 entry = frames["entries"](wide, order)
                 for mode, payload in (("empty", bytes(4)), ("padded", bytes(8)),
                         ("entries", entry + bytes(4)), ("unused-tail", bytes(4) + b"unused")):

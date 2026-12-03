@@ -57,17 +57,17 @@ def checks(with_sections, check, *, strict_headers):
                     flags += bytes([0, 2, 4, 3])
                 sequence = start + bytes([1]) + flags + bytes([13, 0x80, 1, 3, 8, 142, 9]) + pack("H", 2) + end
                 label = base + f"v{version}/"
-                check(label + "opcodes", sample(version, sequence), expected_rows=3)
+                check(label + "opcodes", sample(version, sequence), line_rows=3)
                 # set_address may jump back between separately terminated sequences.
-                check(label + "sequence-reset", sample(version, sequence + sequence), expected_rows=6)
+                check(label + "sequence-reset", sample(version, sequence + sequence), line_rows=6)
                 check(label + "backward-live", sample(version, start + bytes([2, 2, 1]) + address(0x1000) + end),
                     "decreases within a sequence")
                 dead = address((1 << (width * 8)) - 1) + bytes([1, 8, 9]) + pack("H", 2) + end
-                check(label + "discarded-then-live", sample(version, dead + sequence), expected_rows=3)
+                check(label + "discarded-then-live", sample(version, dead + sequence), line_rows=3)
                 check(label + "invalid-file", sample(version, start + bytes([4, 8, 1]) + end), "absent file")
                 if version < 5:
                     implicit_file = address(0x1000) + bytes([4, 0, 1, 2, 4]) + end
-                    check(label + "cu-file", sample(version, implicit_file), expected_rows=2)
+                    check(label + "cu-file", sample(version, implicit_file), line_rows=2)
                     check(label + "missing-cu-file", sample(version, implicit_file, has_cu_file=False), "absent file")
 
             row = address(0x1000) + bytes([4, 0, 1, 2, 4]) + end
@@ -77,7 +77,7 @@ def checks(with_sections, check, *, strict_headers):
             for form, index in ((0x0b, bytes(1)), (5, pack("H", 0)), (0x0f, bytes(1))):
                 files = bytes([5, 1, 8, 2, form, 3, 6, 4, 0x0f, 5, 0x1e, 1]) + b"unit.c\0" + index
                 files += pack("I", 1200) + bytes([25]) + bytes(range(16))
-                check(base + f"v5/directory-form-{form}", sample(5, row, names=directories + files), expected_rows=2)
+                check(base + f"v5/directory-form-{form}", sample(5, row, names=directories + files), line_rows=2)
             bad = [
                 ("segment", {"segment": 1}, "segment"),
                 ("empty-length", {"prologue": bytes([0, 1, 1, 0, 1, 1])}, "instruction length"),

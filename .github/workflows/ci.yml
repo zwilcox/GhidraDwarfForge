@@ -74,7 +74,7 @@ jobs:
       - name: Install native build dependencies
         run: |
           bash support/ci/install-target-packages.sh \
-            build-essential clang llvm
+            build-essential clang llvm gdb-multiarch
 
       - name: Prove protected Linux xattr visibility on an owned canary
         run: |
@@ -96,7 +96,7 @@ jobs:
           rustup toolchain install 1.98.0 --profile minimal
           python3 src/test/validation/build-checker.py strict-checker
           python3 -B src/test/integration/validation-evidence.py verify-bundle strict-checker
-          python3 -B src/test/integration/strict-checker-controls.py strict-checker/bin/forge-dwarf-check --gcc-tests --results build/test-results/strict-checker
+          python3 -B src/test/integration/strict-checker-controls.py strict-checker/bin/forge-dwarf-check --gcc-tests --gdb-values --results build/test-results/strict-checker
 
       - uses: actions/upload-artifact@v7
         with:
