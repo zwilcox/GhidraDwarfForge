@@ -139,10 +139,13 @@ public final class AttachmentHelperSmoke {
         var validators = Files.createDirectory(runtime.resolve("validators"));
         Path archive = Files.copy(root.resolve("helper"), runtime.resolve("GhidraDwarfForge.jar"));
         var runtimeTool = new AttachmentPaths.Selection("toolhelper", archive, AttachmentPaths.Kind.INPUT);
-        AttachmentHelper.protectRuntime(AttachmentPaths.preflight(java.util.List.of(runtimeTool)), runtime);
+        Path runtimeAlias = runtime.resolve(".");
+        var outside = new AttachmentPaths.Selection("originalBackup", root.resolve("admin-runtime-backup"),
+            AttachmentPaths.Kind.NEW_FILE);
+        AttachmentHelper.protectRuntime(AttachmentPaths.preflight(java.util.List.of(runtimeTool, outside)), runtimeAlias);
         var backup = new AttachmentPaths.Selection("originalBackup", validators.resolve("new"), AttachmentPaths.Kind.NEW_FILE);
         try {
-            AttachmentHelper.protectRuntime(AttachmentPaths.preflight(java.util.List.of(runtimeTool, backup)), runtime);
+            AttachmentHelper.protectRuntime(AttachmentPaths.preflight(java.util.List.of(runtimeTool, backup)), runtimeAlias);
             throw new AssertionError("admitted transaction output in authorized runtime");
         }
         catch (IOException expected) { equal(true, expected.getMessage().contains("originalBackup")); }
