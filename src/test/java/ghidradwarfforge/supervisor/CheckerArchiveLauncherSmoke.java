@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import javax.tools.ToolProvider;
@@ -24,7 +25,6 @@ final class CheckerArchiveLauncherSmoke {
         Path artifact = Files.writeString(selected.resolve("my 雪.elf"), "untouched");
         String previousDirectory = System.getProperty(DIRECTORY);
         String previousClasspath = System.getProperty("java.class.path");
-        var previousLoader = Thread.currentThread().getContextClassLoader();
         try {
             // The outer supervisor starts with one bootstrap archive or classes directory.
             var bootstrap = CheckerArchiveLauncher.class.getProtectionDomain().getCodeSource().getLocation();
@@ -60,16 +60,19 @@ final class CheckerArchiveLauncherSmoke {
                 require(selected.toString().equals(launch.directory()), "checker lost its working directory");
                 require(tail.equals(List.of(archive.toUri().toASCIIString(), mode, artifact.toUri().toASCIIString())),
                     "checker archive or relative artifact lost during transport");
-                CheckerArchiveLauncher.main(tail.toArray(String[]::new));
+                runSelectedChecker(launch);
                 require(Files.readAllLines(selected.resolve("observed")).equals(List.of(mode, artifact.toString())),
                     "selected checker received incorrect arguments");
+                require(Files.isSameFile(Path.of(Files.readString(selected.resolve("working-directory"))), selected),
+                    "selected checker did not run in the selected directory");
             }
             System.clearProperty(DIRECTORY);
             var launch = CheckerArchiveLauncher.childCommand(version);
             require(launch.directory() == null, "unexpected working directory for a direct invocation");
-            var command = launch.command();
-            CheckerArchiveLauncher.main(command.subList(command.size() - 2, command.size()).toArray(String[]::new));
+            runSelectedChecker(launch);
             require(Files.readAllLines(selected.resolve("observed")).equals(List.of("--version")), "wrong version command");
+            require(Files.isSameFile(Path.of(Files.readString(selected.resolve("working-directory"))), Path.of(".")),
+                "direct checker did not inherit the working directory");
             var absoluteInput = changed(version, 5, "--verify-original");
             absoluteInput.add(artifact.toString());
             var direct = CheckerArchiveLauncher.childCommand(absoluteInput);
@@ -87,7 +90,6 @@ final class CheckerArchiveLauncherSmoke {
             require(Files.readString(artifact).equals("untouched"), "checker launch changed the selected artifact");
         }
         finally {
-            Thread.currentThread().setContextClassLoader(previousLoader);
             System.setProperty("java.class.path", previousClasspath);
             if (previousDirectory == null) System.clearProperty(DIRECTORY);
             else System.setProperty(DIRECTORY, previousDirectory);
@@ -99,6 +101,21 @@ final class CheckerArchiveLauncherSmoke {
         var changed = new ArrayList<>(command);
         changed.set(index, value);
         return changed;
+    }
+
+    private static void runSelectedChecker(CheckerArchiveLauncher.Launch launch) throws Exception {
+        // The selected archive deliberately supplies its own StrictDwarfChecker.
+        // Run the production child command so that fixture class stays in the child JVM.
+        var builder = new ProcessBuilder(launch.command()).inheritIO();
+        if (launch.directory() != null) builder.directory(new File(launch.directory()));
+        var process = builder.start();
+        try {
+            require(process.waitFor(30, TimeUnit.SECONDS), "selected checker timed out");
+            require(process.exitValue() == 0, "selected checker exited with " + process.exitValue());
+        }
+        finally {
+            if (process.isAlive()) process.destroyForcibly().waitFor();
+        }
     }
 
     private static void passthrough(List<String> original, Path directory) throws Exception {
@@ -120,6 +137,7 @@ final class CheckerArchiveLauncherSmoke {
                         throw new AssertionError("incorrect checker context loader");
                     var jar = Path.of(own.getProtectionDomain().getCodeSource().getLocation().toURI());
                     Files.write(jar.resolveSibling("observed"), List.of(args));
+                    Files.writeString(jar.resolveSibling("working-directory"), Path.of("").toAbsolutePath().toString());
                 }
             }
             """);
