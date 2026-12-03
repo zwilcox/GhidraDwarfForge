@@ -98,7 +98,7 @@ final class ElfDebugRelocations {
                 throw new IOException("unsupported ELF debug relocation type " + Integer.toUnsignedString(type) + " on machine " + machine);
             }
             int symbolSize = wide ? 24 : 16;
-            boolean halfword = DwarfValidationProfile.isMipsHalfword(machine, type);
+            boolean halfword = DwarfValidationProfile.usesSignedLowHalfword(machine, type);
             int storageWidth = halfword ? 4 : width;
             if (offset < 0 || offset > body.limit() - storageWidth || symbol == 0 || symbol >= symbols.limit() / symbolSize) {
                 throw new IOException("debug relocation offset or symbol outside section");
@@ -120,15 +120,9 @@ final class ElfDebugRelocations {
                 throw new IOException("multiple ELF debug relocations overlap one field");
             }
             long stored = implicit ? signedField((int)offset, width) : 0;
-            long relocated = halfword ? mipsHalfword(value, addend, stored) : absoluteValue(value, addend, stored, width, type);
+            long relocated = halfword ? DwarfValidationProfile.relocateSignedLowHalfword(wide, value, addend, stored) :
+                absoluteValue(value, addend, stored, width, type);
             values.put((int)offset, new ElfValidationSections.Relocation(relocated, section, width));
-        }
-
-        private long mipsHalfword(long symbol, long addend, long stored) throws IOException {
-            // MIPS64 computes in a 64-bit word. MIPS32 sign-extends st_value before adding.
-            long result = (wide ? symbol : (int)symbol) + addend + stored;
-            if (result != (short)result) throw new IOException("absolute ELF relocation exceeds operand width");
-            return Short.toUnsignedLong((short)result);
         }
 
         private long signedField(int offset, int width) {

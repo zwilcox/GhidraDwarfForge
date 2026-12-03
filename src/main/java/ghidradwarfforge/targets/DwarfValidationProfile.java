@@ -1,5 +1,6 @@
 package ghidradwarfforge.targets;
 
+import java.io.IOException;
 import java.nio.ByteOrder;
 import java.util.Map;
 
@@ -62,7 +63,14 @@ public final class DwarfValidationProfile {
     public static boolean requiresRela(int machine) { return machine == 62; }
 
     /** R_MIPS_16 relocates the low signed halfword of a four-byte storage unit. */
-    public static boolean isMipsHalfword(int machine, int type) { return machine == 8 && type == 1; }
+    public static boolean usesSignedLowHalfword(int machine, int type) { return machine == 8 && type == 1; }
+
+    public static long relocateSignedLowHalfword(boolean wide, long symbol, long addend, long stored) throws IOException {
+        // MIPS64 computes in a 64-bit word. MIPS32 sign-extends st_value before adding.
+        long result = (wide ? symbol : (int)symbol) + addend + stored;
+        if (result != (short)result) throw new IOException("absolute ELF relocation exceeds operand width");
+        return Short.toUnsignedLong((short)result);
+    }
 
     /** Full 64-bit writes and the tested modulo-word relocations in the i386, ARM and MIPS ABIs. */
     public static boolean wrapsAbsoluteWord(int machine, int type, int width) {
