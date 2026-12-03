@@ -7,8 +7,9 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -125,6 +126,17 @@ class IdentityTests(unittest.TestCase):
             self.manifest[role] = {"path": str(path),
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
+    def test_stable_handle_and_path_can_report_different_change_times(self):
+        real_fstat = os.fstat
+
+        def handle_stat(fd):
+            info = real_fstat(fd)
+            return SimpleNamespace(st_mode=info.st_mode, st_dev=info.st_dev, st_ino=info.st_ino,
+                st_size=info.st_size, st_mtime_ns=info.st_mtime_ns, st_ctime_ns=123456789)
+
+        with patch.object(os, 'fstat', side_effect=handle_stat):
+            loader.verify_files(self.manifest)
+
     def test_bound_files_and_detached_manifest(self):
         detached = loader.validate_manifest(self.manifest)
         self.assertEqual(detached, self.manifest)
@@ -140,6 +152,16 @@ class IdentityTests(unittest.TestCase):
             with self.assertRaisesRegex(loader.LoaderError, role + " SHA-256 mismatch"):
                 loader.verify_files(self.manifest)
             path.write_bytes(old)
+
+    def test_change_time_must_be_stable_for_both_path_and_handle(self):
+        target = Path(self.manifest['target']['path'])
+        with target.open('rb') as stream:
+            for method, before in (('stat', os.stat(target)), ('fstat', os.fstat(stream.fileno()))):
+                after = SimpleNamespace(st_dev=before.st_dev, st_ino=before.st_ino, st_size=before.st_size,
+                    st_mtime_ns=before.st_mtime_ns, st_ctime_ns=before.st_ctime_ns + 1)
+                with self.subTest(method=method), patch.object(os, method, side_effect=(before, after)):
+                    with self.assertRaisesRegex(loader.LoaderError, 'changed during identity verification'):
+                        loader.verify_files(self.manifest)
 
     def test_missing_nonregular_and_aliased_files(self):
         target = Path(self.manifest["target"]["path"])
