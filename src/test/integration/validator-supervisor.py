@@ -61,6 +61,17 @@ elif mode == 'exit-259':
     sys.exit(259)
 elif mode == 'joined-child':
     subprocess.run([sys.executable, '-c', 'pass'], check=True)
+elif mode == 'finishing-child':
+    child = subprocess.Popen([sys.executable, __file__, 'finish', str(root)], close_fds=False)
+    while not (root / 'ready').exists():
+        time.sleep(.01)
+    (root / 'pids.json').write_text(json.dumps([child.pid]))
+elif mode == 'finish':
+    (root / 'ready').touch()
+    while not (root / 'pids.json').exists():
+        time.sleep(.01)
+    time.sleep(.1)
+    print('last child output', flush=True)
 elif mode == 'error':
     print('intentional tool failure', flush=True)
     sys.exit(7)
@@ -264,6 +275,9 @@ def main():
         run('exit-259', 'tool_error')
         require(cases[-1]['record']['exitCode'] == 259, 'valid Windows exit code 259 was lost')
     run('joined-child', 'completed')
+    run('finishing-child', 'completed')
+    require((root / 'finishing-child/stdout.bin').read_bytes().splitlines() == [b'last child output'],
+            'lost output from a finishing child')
     run('error', 'tool_error')
     require(cases[-1]['record']['exitCode'] == 7, 'child exit status lost')
     if os.name != 'nt':

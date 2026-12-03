@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Entry point for the standalone validator process owner. */
 public final class ValidatorSupervisorMain {
     private static final Set<StandardOpenOption> NEW_FILE = Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+    private static final long CHILD_EXIT_GRACE_NANOS = TimeUnit.SECONDS.toNanos(1);
 
     private ValidatorSupervisorMain() { }
 
@@ -77,6 +78,8 @@ public final class ValidatorSupervisorMain {
     private static int supervise(ValidatorProcess process, FileChannel status, Capture out, Capture err,
             long timeoutMillis, AtomicBoolean stopping) throws IOException {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+        long childExitDeadline = deadline;
+        boolean observedRootExit = false;
         String reason = null;
         boolean complete;
         byte[] buffer = new byte[65536];
@@ -86,9 +89,14 @@ public final class ValidatorSupervisorMain {
             err.accept(buffer, process.read(false, buffer));
             long now = System.nanoTime();
             if (reason == null) {
+                if (process.rootExited() && !observedRootExit) {
+                    observedRootExit = true;
+                    // Finishing children and Windows job accounting may briefly outlive the root.
+                    if (deadline - now > CHILD_EXIT_GRACE_NANOS) childExitDeadline = now + CHILD_EXIT_GRACE_NANOS;
+                }
                 if (out.exceeded() || err.exceeded()) reason = "output_limit";
                 else if (stopping.get()) reason = "cancelled";
-                else if (process.rootExited() && !gone && process.hasRemainingDescendants()) reason = "descendants";
+                else if (observedRootExit && !gone && now - childExitDeadline >= 0) reason = "descendants";
                 else if (now - deadline >= 0) reason = "timeout";
                 if (reason != null) deadline = now + TimeUnit.SECONDS.toNanos(5);
             }
