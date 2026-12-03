@@ -20,7 +20,7 @@ def framed(wide, order, name, payload):
     return with_sections(wide, order, {name: payload})
 
 
-def with_sections(wide, order, sections):
+def with_sections(wide, order, sections, *, rename=None, flags=None):
     data = fixtures.fixture(wide, order)
     word = 'Q' if wide else 'I'
     fmt = order + ('II4QII2Q' if wide else '10I')
@@ -36,6 +36,11 @@ def with_sections(wide, order, sections):
             rows.append([len(names), 1, 0, 0, len(data), len(payload), 0, 0, 1, 0])
             names += name.encode() + b'\0'
         data.extend(payload)
+    for name, new_name in (rename or {}).items():
+        existing[name][0] = len(names)
+        names += new_name.encode() + b'\0'
+    for name, value in (flags or {}).items():
+        existing[name][2] = value
     rows[4][4:6] = [len(data), len(names)]
     data.extend(names)
     data.extend(b'\0' * (-len(data) % 8))

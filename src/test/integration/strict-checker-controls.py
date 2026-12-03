@@ -243,11 +243,26 @@ def main():
 
         relocated["checks"](check_relocation)
         relocated["mips64el_rel"](check_relocation if args.emit_corpus else None, path if args.gcc_tests else None)
+        compression = runpy.run_path(str(HERE / "dwarfdump-compression.py"))
+        compression["checks"](frames["with_sections"], check, strict_headers=args.emit_corpus)
         for wide in (False, True):
             for order in ("<", ">"):
                 prefix = ("elf64" if wide else "elf32") + ("le/" if order == "<" else "be/")
                 ordinary = extended["fixture"](wide, order)
                 check(prefix + "ordinary", ordinary)
+                base = extended["Header"](ordinary)
+                # With ordinary counts, all reserved fields in section zero must be zero.
+                fields = (("flags", 8, base.word), ("address", 16 if wide else 12, base.word),
+                    ("offset", 24 if wide else 16, base.word), ("size", 32 if wide else 20, base.word),
+                    ("link", 40 if wide else 24, "I"), ("info", base.shinfo_field, "I"),
+                    ("alignment", 48 if wide else 32, base.word), ("stride", 56 if wide else 36, base.word))
+                for label, at, fmt in fields:
+                    copy = bytearray(ordinary)
+                    base.put(copy, fmt, base.shoff + at, 1)
+                    check(prefix + "nonzero-section-zero-" + label, copy, "section.zero")
+                copy = bytearray(ordinary)
+                base.put(copy, "H", 52 if wide else 40, 65 if wide else 53)
+                check(prefix + "oversized-elf-header", copy, "ELF header")
                 for size, diagnostic in ((1, None), (2, "allocated section address overflow")):
                     data = frames["with_sections"](wide, order, {".bss": b""})
                     check(prefix + f"last-allocated-byte-{size}", terminal_allocation(wide, order, data, size),
