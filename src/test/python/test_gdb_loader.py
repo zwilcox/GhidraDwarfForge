@@ -126,6 +126,17 @@ class IdentityTests(unittest.TestCase):
             self.manifest[role] = {"path": str(path),
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
+    def test_stable_handle_and_path_can_report_different_change_times(self):
+        real_fstat = os.fstat
+
+        def handle_stat(fd):
+            info = real_fstat(fd)
+            return SimpleNamespace(st_mode=info.st_mode, st_dev=info.st_dev, st_ino=info.st_ino,
+                st_size=info.st_size, st_mtime_ns=info.st_mtime_ns, st_ctime_ns=123456789)
+
+        with patch.object(os, 'fstat', side_effect=handle_stat):
+            loader.verify_files(self.manifest)
+
     def test_bound_files_and_detached_manifest(self):
         detached = loader.validate_manifest(self.manifest)
         self.assertEqual(detached, self.manifest)
