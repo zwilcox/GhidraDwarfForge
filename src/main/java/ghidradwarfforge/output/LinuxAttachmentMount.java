@@ -14,7 +14,7 @@ final class LinuxAttachmentMount {
     static final int LIMIT = 2 * 1024 * 1024;
     record Snapshot(LinuxDirectorySync.Snapshot directory, String mountRecord) { }
     enum FileSystem {
-        EXT4(0xef53L, "ext4"), XFS(0x58465342L, "xfs"), BTRFS(0x9123683eL, "btrfs");
+        EXT4(0xef53L, "ext4"), XFS(0x58465342L, "xfs"), BTRFS(0x9123683eL, "btrfs"), ZFS(0x2fc12fc1L, "zfs");
 
         final long magic;
         final String name;
@@ -26,7 +26,7 @@ final class LinuxAttachmentMount {
 
         static FileSystem forBuildId(long magic) throws IOException {
             for (FileSystem fs : values()) if (fs.magic == magic) return fs;
-            throw new IOException("Build-ID installation requires a local ext4, XFS or Btrfs mount");
+            throw new IOException("Build-ID installation requires a local ext4, XFS, Btrfs or supported ZFS mount");
         }
     }
 
@@ -92,6 +92,11 @@ final class LinuxAttachmentMount {
             require(fields[2].equals(device) || anonymousSubvolume, "native mount device differs from mount record");
             require(fields[separator + 1].equals(fs.name), "mount record does not match the selected " + fs.name + " filesystem");
             require(writable(fields[5]) && writable(fields[separator + 3]), "attachment mount is not writable");
+            if (fs == FileSystem.ZFS) {
+                var options = Arrays.asList(fields[separator + 3].split(","));
+                require(options.contains("casesensitive") && options.contains("posixacl") && options.contains("xattr"),
+                    "ZFS build-ID installation requires a case-sensitive dataset with POSIX ACLs and extended attributes");
+            }
             for (int i = 6; i < separator; i++) {
                 String field = fields[i];
                 require(field.equals("unbindable") ||

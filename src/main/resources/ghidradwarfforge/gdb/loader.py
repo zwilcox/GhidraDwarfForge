@@ -9,6 +9,7 @@ import functools
 import hashlib
 import json
 import os
+from pathlib import PurePath, PurePosixPath, PureWindowsPath
 import re
 import stat
 from typing import NamedTuple
@@ -181,6 +182,10 @@ def _digest(value):
         raise LoaderError("invalid SHA-256 in loader manifest")
 
 
+def _export_absolute(path):
+    return PurePosixPath(path).is_absolute() or PureWindowsPath(path).is_absolute()
+
+
 def validate_manifest(manifest):
     """Validate and detach the generated schema before registering commands."""
     if not isinstance(manifest, dict):
@@ -193,18 +198,20 @@ def validate_manifest(manifest):
         raise LoaderError("unsupported loader manifest fields")
     if type(version) is not int or version not in (1, 2):
         raise LoaderError("unsupported loader manifest version")
+    is_absolute = _export_absolute if version == 2 else os.path.isabs
     for role in ("target", "sidecar", "source"):
         artifact = manifest[role]
         if not isinstance(artifact, dict) or set(artifact) != ({"path", "sha256", "name"} if version == 2 else {"path", "sha256"}):
             raise LoaderError("invalid loader artifact binding")
-        if not os.path.isabs(_path(artifact["path"])) and not (version == 2 and re.match(r"^[A-Za-z]:[\\/]", artifact["path"])):
+        path = _path(artifact["path"])
+        if not is_absolute(path):
             raise LoaderError("loader artifact paths must be absolute")
         _digest(artifact["sha256"])
         if version == 2:
             _leaf(artifact["name"])
     if version == 2:
         directory = _path(manifest["source_directory"])
-        if not os.path.isabs(directory) and not re.match(r"^[A-Za-z]:[\\/]", directory):
+        if not _export_absolute(directory):
             raise LoaderError("source directory must be absolute")
         dependencies = manifest["source_files"]
         if not isinstance(dependencies, list) or not 2 <= len(dependencies) <= 65537:
@@ -259,7 +266,11 @@ def bind_files(manifest, companion_path):
         return bound
     directory = os.path.dirname(os.path.realpath(companion_path))
     sidecar = os.path.join(directory, bound["sidecar"]["name"])
-    moved = os.path.normcase(os.path.realpath(sidecar)) != os.path.normcase(os.path.realpath(bound["sidecar"]["path"]))
+    saved = bound["sidecar"]["path"]
+    # A POSIX root has no drive on Windows, even when it happens to resolve
+    # to the companion directory on the current drive.
+    moved = (not PurePath(saved).is_absolute() or
+        os.path.normcase(os.path.realpath(sidecar)) != os.path.normcase(os.path.realpath(saved)))
     for role in ("sidecar", "source", "target"):
         if role != "target" or moved:
             bound[role]["path"] = os.path.join(directory, bound[role]["name"])

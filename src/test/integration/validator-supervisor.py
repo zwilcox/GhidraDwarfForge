@@ -259,6 +259,7 @@ def main():
         else:
             command = [*launch, *helper_args]
         started = time.monotonic()
+        bound_started = started
         session = coverage.session(command, f'{len(cases)}-{mode}') if coverage else nullcontext(command)
         with session as measured, (directory / 'helper.stdout').open('wb') as helper_out, (directory / 'helper.stderr').open('wb') as helper_err:
             (directory / 'argv.json').write_text(json.dumps(measured, indent=4) + '\n')
@@ -266,21 +267,26 @@ def main():
                                        env=environment)
             try:
                 if mode in ('cancel', 'term'):
-                    deadline = time.monotonic() + 5
+                    # Start the cancellation check after the validator publishes its descendants.
+                    # JVM startup and fixture creation can take several seconds under QEMU.
+                    deadline = time.monotonic() + 30
                     while not (directory / 'pids.json').exists():
-                        require(process.poll() is None and time.monotonic() < deadline, 'child never became ready')
+                        require(process.poll() is None and time.monotonic() < deadline,
+                                f'{mode} fixture did not publish its descendants before cancellation')
                         time.sleep(.01)
+                    bound_started = time.monotonic()
                     if mode == 'cancel':
                         process.stdin.close()
                     else:
                         process.send_signal(signal.SIGTERM)
                 code = process.wait(timeout=12)
+                exited = time.monotonic()
             finally:
                 if not process.stdin.closed:
                     process.stdin.close()
                 if process.poll() is None:
                     process.wait(timeout=7)
-        require(time.monotonic() - started < 12, 'supervisor exceeded outer bound')
+        require(exited - bound_started < 12, 'supervisor exceeded outer bound')
         if expected == 'rejected':
             require(code != 0, 'unsafe/invalid invocation succeeded')
             require(not (directory / 'launched').exists(), 'rejected invocation launched child')
@@ -383,9 +389,9 @@ def main():
         run(mode, 'descendants', timeout=60_000)
         require(cases[-1]['record']['exitCode'] == 0, 'lost exited root status')
     run('hang', 'timeout', timeout=1000)
-    run('cancel', 'cancelled')
+    run('cancel', 'cancelled', timeout=60_000)
     if os.name != 'nt':
-        run('term', 'cancelled')
+        run('term', 'cancelled', timeout=60_000)
     else:
         run('breakaway', 'completed')
         require((root / 'breakaway/stdout.bin').read_bytes().strip() == b'breakaway=refused', 'breakaway was not refused')

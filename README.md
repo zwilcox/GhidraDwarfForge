@@ -67,9 +67,14 @@ representable end address.
 
 The extension generates DWARF in Java. Its JAR also supervises external
 validators on Linux x86-64 and Windows x86-64. On Linux the supervisor needs
-a readable process filesystem (`/proc`). If the kernel omits per-thread child
-lists, the supervisor uses the JDK to find its adopted children. Windows
-CI exercises ELF export, file publication, locking and structural validation.
+a readable process filesystem (`/proc`). On older glibc systems, including
+the tested UBI 8.10 userspace, the helper uses an unprivileged `unshare` call
+to isolate its launch thread's file descriptors and working directory.
+The host must permit `CLONE_FILES | CLONE_FS` for this fallback. If the
+kernel omits per-thread child lists, the supervisor uses the JDK to find
+its adopted children. On older Linux kernels, attachment and build-ID installation
+read the mount ID from the open directory’s procfs entry when `statx` omits it.
+Windows CI exercises ELF export, file publication, locking and structural validation.
 Linux CI runs debugger tests on native targets and under QEMU. Curated
 external prototypes emit as addressless declarations. Uncurated thunks remain
 omitted. Original ELF spellings and validated supplemental analyst aliases
@@ -393,14 +398,22 @@ build ID. Local integration proves discovery and rejects a sidecar carrying a
 different image's build ID. The development
 [`ghidra-dwarf-forge-build-id` command](docs/BUILD-ID-INSTALLATION.md) explicitly
 installs, updates or removes a verified export while retaining its source.
-On x86-64 Linux, the build-ID command accepts local ext4, XFS, and Btrfs
-filesystems for the export and debug directory. Files can be copied between
-these filesystems. The publisher preserves ordinary permissions, ownership,
+On x86-64 Linux, the build-ID command accepts local ext4, XFS, Btrfs and
+ZFS filesystems for the export and debug directory. ZFS datasets must be
+case-sensitive with POSIX ACLs and extended attributes enabled. Forge
+accepts ZFS files carrying only the ordinary archive flag and reports any
+other DOS flag combination before installing the file. Files can be copied
+between these filesystems. The publisher preserves ordinary permissions, ownership,
 modification times, visible user attributes and access ACLs. It checks inode
 policy before publishing. Executable attachment on Linux requires ext4.
 On Windows, both operations use local NTFS.
 Inputs without build IDs make no identity claim and remain supported through
 explicit `symbol-file` loading.
+
+On a little-endian AArch64 Linux host, the standalone build-ID command accepts
+local ext4 for both the export and the debug directory. Its host test exercises
+installation, update, removal, and GDB source discovery on Ubuntu 24.04.
+Linux executable attachment requires an x86-64 host.
 
 ### Recover an interrupted export
 

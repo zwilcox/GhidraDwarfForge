@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -31,6 +32,10 @@ public final class LinuxDirectorySyncSmoke {
         equal(0L, Files.size(root.resolve("independent.stderr")));
         equal(JsonParser.parseString(Files.readString(root.resolve("independent.json"))), JSON.toJsonTree(before));
         Files.writeString(root.resolve("java.json"), JSON.toJson(before) + "\n");
+        var legacy = new LinuxDirectorySync(false);
+        equal(before, legacy.inspect(directory, () -> false));
+        legacy.sync(directory, before, () -> false);
+        checkFdInfo(root.resolve("fdinfo"));
         Files.writeString(directory.resolve("entry"), "owned data");
         sync.sync(directory, before, () -> false);
         equal(before, sync.inspect(directory, () -> false));
@@ -41,12 +46,14 @@ public final class LinuxDirectorySyncSmoke {
         refuse(() -> sync.inspect(directory.resolve("entry"), () -> false), "open directory");
         refuse(() -> sync.inspect(root.resolve("missing"), () -> false), "open directory");
         Path moved = root.resolve("temporarily moved");
-        refuse(() -> sync.sync(directory, before, () -> false, () -> {
-            Files.move(directory, moved, StandardCopyOption.ATOMIC_MOVE);
-            Files.createDirectory(directory);
-        }), "path changed before sync");
-        Files.delete(directory);
-        Files.move(moved, directory, StandardCopyOption.ATOMIC_MOVE);
+        for (var observer : List.of(sync, legacy)) {
+            refuse(() -> observer.sync(directory, before, () -> false, () -> {
+                Files.move(directory, moved, StandardCopyOption.ATOMIC_MOVE);
+                Files.createDirectory(directory);
+            }), "path changed before sync");
+            Files.delete(directory);
+            Files.move(moved, directory, StandardCopyOption.ATOMIC_MOVE);
+        }
         equal(before, sync.inspect(directory, () -> false));
         Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
         sync.sync(directory, before, () -> false);
@@ -64,6 +71,19 @@ public final class LinuxDirectorySyncSmoke {
         Files.writeString(root.resolve("result.txt"), "linux-directory-sync=PASS checks=" + checks +
             " cycles=128 filesystem=" + Long.toHexString(before.fileSystemType()) + "\n");
         System.out.print(Files.readString(root.resolve("result.txt")));
+    }
+
+    private static void checkFdInfo(Path file) throws Exception {
+        Files.writeString(file, "pos:\t0\nflags:\t0300000\nmnt_id:\t37\nino:\t1001\n");
+        equal("37", LinuxDirectorySync.descriptorMountId(file));
+        for (String bad : List.of("0", "-3", "5x", "2147483648", "7\nmnt_id: 8")) {
+            Files.writeString(file, "mnt_id: " + bad + "\n");
+            refuse(() -> LinuxDirectorySync.descriptorMountId(file), "invalid directory fdinfo mount ID");
+        }
+        Files.writeString(file, "ino: 1001\n");
+        refuse(() -> LinuxDirectorySync.descriptorMountId(file), "no mount ID");
+        Files.writeString(file, "mnt_id: 37\n" + " ".repeat(4096));
+        refuse(() -> LinuxDirectorySync.descriptorMountId(file), "exceeds 4096 bytes");
     }
 
     private static void cycle(LinuxDirectorySync sync, Path directory, LinuxDirectorySync.Snapshot expected)

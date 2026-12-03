@@ -22,6 +22,7 @@ public final class LinuxAttachmentHost implements AttachmentOperation.Host, Auto
     private final LinuxMetadataVisibility visibility;
 
     private LinuxAttachmentHost(Path parent, BooleanSupplier cancelled) throws IOException {
+        LinuxFileAbi.current().requireExecutableAttachment();
         metadata = new LinuxFileMetadata();
         directories = new LinuxDirectorySync();
         mounts = new LinuxAttachmentMount(directories);

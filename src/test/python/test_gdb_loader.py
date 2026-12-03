@@ -343,6 +343,36 @@ class SourceBundleTests(IdentityTests):
         self.assertEqual(bound['source_directory'], 'C:/exports')
         self.assertEqual(bound['source']['path'], str(self.root / 'source.artifact'))
 
+    def test_moved_posix_bundle_uses_only_colocated_files(self):
+        # On Windows the saved sidecar looks like the actual path with its
+        # drive removed. Resolving it on the current drive hides the move.
+        saved = self.root.as_posix()[len(self.root.drive):] if os.name == 'nt' else '/export'
+        for role in ('target', 'sidecar', 'source'):
+            artifact = self.manifest[role]
+            directory = '/original-input' if role == 'target' else saved
+            artifact['path'] = directory + '/' + artifact['name']
+        self.manifest['source_directory'] = saved
+        bound = loader.bind_files(self.manifest, str(self.root / 'companion.py'))
+        self.assertEqual(bound['source_directory'], saved)
+        for role in ('target', 'sidecar', 'source'):
+            self.assertEqual(bound[role]['path'], str(self.root / bound[role]['name']))
+        loader.verify_files(bound)
+        (self.root / bound['target']['name']).unlink()
+        with self.assertRaisesRegex(loader.LoaderError, 'cannot verify target'):
+            loader.verify_files(bound)
+
+    def test_bundle_requires_fully_qualified_export_paths(self):
+        for invalid in ('relative', 'C:file.dbg', r'\exports\file.dbg'):
+            for field in ('source_directory', 'sidecar'):
+                with self.subTest(path=invalid, field=field):
+                    changed = json.loads(json.dumps(self.manifest))
+                    if field == 'sidecar':
+                        changed[field]['path'] = invalid
+                    else:
+                        changed[field] = invalid
+                    with self.assertRaisesRegex(loader.LoaderError, 'must be absolute'):
+                        loader.validate_manifest(changed)
+
 
 if __name__ == "__main__":
     unittest.main()

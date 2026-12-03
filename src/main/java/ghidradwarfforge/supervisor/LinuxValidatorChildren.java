@@ -4,16 +4,20 @@ import com.sun.jna.Library;
 import com.sun.jna.Memory;
 import com.sun.jna.Native;
 import com.sun.jna.NativeLibrary;
+import com.sun.jna.Platform;
 import com.sun.jna.Pointer;
 import com.sun.jna.StringArray;
 import com.sun.jna.ptr.IntByReference;
 
 import java.io.IOException;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 /** Owns the children of a dedicated, single-validator Linux helper JVM.
  * No ProcessBuilder or other waitpid caller may reap its children. */
@@ -24,6 +28,9 @@ final class LinuxValidatorChildren {
         int prctl(int option, long arg, long arg3, long arg4, long arg5);
         Pointer signal(int number, Pointer handler);
         int setrlimit(int resource, Pointer limits);
+        int unshare(int flags);
+        int chdir(String path);
+        int fcntl(int fd, int operation, int value);
         int posix_spawn_file_actions_init(Pointer actions);
         int posix_spawn_file_actions_addchdir_np(Pointer actions, String path);
         int posix_spawn_file_actions_addopen(Pointer actions, int fd, String path, int flags, int mode);
@@ -47,9 +54,10 @@ final class LinuxValidatorChildren {
     }
 
     static void prepare() throws IOException {
-        if (!System.getProperty("os.name").equals("Linux") ||
-                !System.getProperty("os.arch").equals("amd64") || Native.LONG_SIZE != 8) {
-            throw new IOException("validator supervision requires x86-64 Linux");
+        if (!Platform.isLinux() || !(Platform.isIntel() || Platform.ARCH.equals("aarch64")) ||
+                Native.LONG_SIZE != 8 || Native.POINTER_SIZE != 8 ||
+                ByteOrder.nativeOrder() != ByteOrder.LITTLE_ENDIAN) {
+            throw new IOException("Linux validator supervision requires x86-64 or little-endian AArch64 LP64");
         }
         configureProcess(LibC.C);
         if (!Files.isReadable(Path.of("/proc/thread-self/children")) &&
@@ -77,25 +85,73 @@ final class LinuxValidatorChildren {
         Path java = Path.of(System.getProperty("java.home"), "bin", "java");
         String locale = Files.isSameFile(java, Path.of(command.getFirst())) ? "C.UTF-8" : "C";
         if (LibC.C.setenv("LC_ALL", locale, 1) != 0) throw lastError("setenv");
-        // glibc x86-64 spawn.h: two ints, one pointer, then sixteen reserved ints.
+        // glibc posix_spawn_file_actions_t on both supported LP64 hosts.
         try (var actions = new Memory(2L * 4 + Native.POINTER_SIZE + 16L * 4);
                 var argv = new StringArray(command.toArray(String[]::new), StandardCharsets.UTF_8.name())) {
             check(LibC.C.posix_spawn_file_actions_init(actions), "file_actions_init");
             try {
-                if (directory != null) check(LibC.C.posix_spawn_file_actions_addchdir_np(actions, directory), "validator cwd");
                 check(LibC.C.posix_spawn_file_actions_addopen(actions, 0, "/dev/null", 0, 0), "redirect stdin");
                 check(LibC.C.posix_spawn_file_actions_adddup2(actions, stdout, 1), "redirect stdout");
                 check(LibC.C.posix_spawn_file_actions_adddup2(actions, stderr, 2), "redirect stderr");
-                check(LibC.C.posix_spawn_file_actions_addclosefrom_np(actions, 3), "close inherited descriptors");
-                var pid = new IntByReference();
                 var env = NativeLibrary.getInstance("c").getGlobalVariableAddress("environ").getPointer(0);
-                check(LibC.C.posix_spawn(pid, command.getFirst(), actions, null, argv, env), "posix_spawn");
-                return new LinuxValidatorChildren(pid.getValue());
+                try {
+                    check(LibC.C.posix_spawn_file_actions_addclosefrom_np(actions, 3), "close inherited descriptors");
+                    if (directory != null) {
+                        check(LibC.C.posix_spawn_file_actions_addchdir_np(actions, directory), "validator cwd");
+                    }
+                }
+                catch (UnsatisfiedLinkError olderLibc) {
+                    return spawnOnPrivateThread(command.getFirst(), directory, actions, argv, env);
+                }
+                return spawnPrepared(command.getFirst(), actions, argv, env);
             }
             finally {
                 LibC.C.posix_spawn_file_actions_destroy(actions);
             }
         }
+    }
+
+    /** Older glibc lacks the close-from and working-directory spawn actions. */
+    private static LinuxValidatorChildren spawnOnPrivateThread(String executable, String directory,
+            Pointer actions, Pointer argv, Pointer env) throws IOException {
+        var result = new CompletableFuture<LinuxValidatorChildren>();
+        Thread.ofPlatform().name("validator-spawn").start(() -> {
+            try {
+                // This thread exits immediately after spawn. New descriptors on other JVM
+                // threads cannot race the scan, and the supervisor keeps its working directory.
+                if (LibC.C.unshare(0x400 /* CLONE_FILES */ | 0x200 /* CLONE_FS */) != 0) {
+                    throw lastError("isolate validator descriptor table and working directory");
+                }
+                if (directory != null && LibC.C.chdir(directory) != 0) throw lastError("validator cwd");
+                try (var descriptors = Files.newDirectoryStream(Path.of("/proc/thread-self/fd"))) {
+                    for (Path entry : descriptors) {
+                        int fd = Integer.parseInt(entry.getFileName().toString());
+                        if (fd >= 3 && LibC.C.fcntl(fd, 2 /* F_SETFD */, 1 /* FD_CLOEXEC */) == -1) {
+                            throw lastError("set close-on-exec on validator descriptor");
+                        }
+                    }
+                }
+                result.complete(spawnPrepared(executable, actions, argv, env));
+            }
+            catch (Throwable failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        // The native argument buffers belong to the caller until spawn has returned.
+        try { return result.join(); }
+        catch (CompletionException failed) {
+            if (failed.getCause() instanceof IOException io) throw io;
+            if (failed.getCause() instanceof RuntimeException runtime) throw runtime;
+            if (failed.getCause() instanceof Error error) throw error;
+            throw new IOException("could not start validator", failed.getCause());
+        }
+    }
+
+    private static LinuxValidatorChildren spawnPrepared(String executable, Pointer actions, Pointer argv,
+            Pointer env) throws IOException {
+        var pid = new IntByReference();
+        check(LibC.C.posix_spawn(pid, executable, actions, null, argv, env), "posix_spawn");
+        return new LinuxValidatorChildren(pid.getValue());
     }
 
     /** Reap every available child. True means the kernel confirmed ECHILD. */
