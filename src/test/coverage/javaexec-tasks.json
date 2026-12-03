@@ -158,6 +158,7 @@
     "outsideBodyFlowSmoke",
     "ownedDebuglinkCandidateSmoke",
     "packagedSupervisorSmoke",
+    "parallelDecompilationSmoke",
     "pathTraversalSmoke",
     "projectOutputProtectionSmoke",
     "qualifiedFunctionNameSmoke",
