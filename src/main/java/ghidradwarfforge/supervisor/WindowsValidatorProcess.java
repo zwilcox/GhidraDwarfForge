@@ -16,7 +16,7 @@ import java.util.concurrent.locks.LockSupport;
 
 /** Owns the validator in a Windows x64 kill-on-close job for the lifetime of this helper. */
 final class WindowsValidatorProcess implements ValidatorProcess {
-    private interface Kernel extends StdCallLibrary {
+    interface Kernel extends StdCallLibrary {
         Kernel K = Native.load("kernel32", Kernel.class);
         Pointer GetStdHandle(int which);
         int GetFileType(Pointer handle);
@@ -46,13 +46,19 @@ final class WindowsValidatorProcess implements ValidatorProcess {
     private static final int ERROR_INSUFFICIENT_BUFFER = 122;
     private static final int WAIT_TIMEOUT = 258;
     private static final int CREATE_SUSPENDED = 4, EXTENDED_STARTUPINFO_PRESENT = 0x80000, CREATE_NO_WINDOW = 0x8000000;
-    private final Pointer control = Kernel.K.GetStdHandle(-10);
+    private final Kernel kernel;
+    private final Pointer control;
     private final Pointer[] reads = new Pointer[2], writes = new Pointer[2];
     private final Memory accounting = new Memory(48);
     private final IntByReference count = new IntByReference();
     private Pointer input, job, root, thread;
     private boolean assigned, done, allGone, drainedBytes;
     private long code = -1;
+
+    private WindowsValidatorProcess(Kernel kernel) {
+        this.kernel = kernel;
+        this.control = kernel.GetStdHandle(-10);
+    }
 
     static void requireControlPipe() throws IOException {
         if (!"amd64".equals(System.getProperty("os.arch")) || Native.POINTER_SIZE != 8 || Native.WCHAR_SIZE != 2) {
@@ -62,8 +68,12 @@ final class WindowsValidatorProcess implements ValidatorProcess {
     }
 
     static WindowsValidatorProcess start(List<String> argv, String directory) throws IOException {
+        return start(argv, directory, Kernel.K);
+    }
+
+    static WindowsValidatorProcess start(List<String> argv, String directory, Kernel kernel) throws IOException {
         String commandLine = quoteCommand(argv);
-        var owner = new WindowsValidatorProcess();
+        var owner = new WindowsValidatorProcess(kernel);
         try {
             owner.create(commandLine, argv.getFirst(), directory);
             return owner;
@@ -83,22 +93,22 @@ final class WindowsValidatorProcess implements ValidatorProcess {
             for (int i = 0; i < reads.length; i++) {
                 var read = new PointerByReference();
                 var write = new PointerByReference();
-                success(Kernel.K.CreatePipe(read, write, inherited, 0), "CreatePipe");
+                success(kernel.CreatePipe(read, write, inherited, 0), "CreatePipe");
                 reads[i] = read.getValue();
                 writes[i] = write.getValue();
-                success(Kernel.K.SetHandleInformation(reads[i], 1, 0), "clear read-handle inheritance");
+                success(kernel.SetHandleInformation(reads[i], 1, 0), "clear read-handle inheritance");
             }
-            input = Kernel.K.CreateFileW(new WString("NUL"), 0x80000000, 3, inherited, 3, 0x80, null);
+            input = kernel.CreateFileW(new WString("NUL"), 0x80000000, 3, inherited, 3, 0x80, null);
             if (input == null || Pointer.nativeValue(input) == -1) throw error("open NUL");
-            job = Kernel.K.CreateJobObjectW(null, null);
+            job = kernel.CreateJobObjectW(null, null);
             if (job == null) throw error("CreateJobObjectW");
             limits.setInt(16, 0x2000); // BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-            success(Kernel.K.SetInformationJobObject(job, 9, limits, 144), "set job limits");
+            success(kernel.SetInformationJobObject(job, 9, limits, 144), "set job limits");
         }
         startSuspended(commandLine, executable, directory);
-        success(Kernel.K.AssignProcessToJobObject(job, root), "AssignProcessToJobObject");
+        success(kernel.AssignProcessToJobObject(job, root), "AssignProcessToJobObject");
         assigned = true;
-        if (Kernel.K.ResumeThread(thread) == -1) throw error("ResumeThread");
+        if (kernel.ResumeThread(thread) == -1) throw error("ResumeThread");
         closeHandle(thread);
         thread = null;
         closeHandle(input);
@@ -111,18 +121,18 @@ final class WindowsValidatorProcess implements ValidatorProcess {
 
     private void startSuspended(String commandLine, String executable, String directory) throws IOException {
         var size = new LongByReference();
-        if (Kernel.K.InitializeProcThreadAttributeList(null, 1, 0, size) != 0 ||
+        if (kernel.InitializeProcThreadAttributeList(null, 1, 0, size) != 0 ||
                 Native.getLastError() != ERROR_INSUFFICIENT_BUFFER || size.getValue() <= 0 || size.getValue() > 65536) {
             throw error("size process attribute list");
         }
         try (var attributes = new Memory(size.getValue()); var handles = new Memory(24); var startup = zeroed(112);
                 var process = zeroed(24); var command = new Memory(2L * (commandLine.length() + 1))) {
-            success(Kernel.K.InitializeProcThreadAttributeList(attributes, 1, 0, size), "initialize process attributes");
+            success(kernel.InitializeProcThreadAttributeList(attributes, 1, 0, size), "initialize process attributes");
             try {
                 handles.setPointer(0, input);
                 handles.setPointer(8, writes[0]);
                 handles.setPointer(16, writes[1]);
-                success(Kernel.K.UpdateProcThreadAttribute(attributes, 0, 0x20002 /* HANDLE_LIST */,
+                success(kernel.UpdateProcThreadAttribute(attributes, 0, 0x20002 /* HANDLE_LIST */,
                     handles, 24, null, null), "restrict inherited handles");
                 // STARTUPINFOEXW includes STARTUPINFOW and the attribute-list pointer.
                 startup.setInt(0, 112);
@@ -132,14 +142,14 @@ final class WindowsValidatorProcess implements ValidatorProcess {
                 startup.setPointer(96, writes[1]);
                 startup.setPointer(104, attributes);
                 command.setWideString(0, commandLine);
-                success(Kernel.K.CreateProcessW(new WString(executable), command, null, null, 1,
+                success(kernel.CreateProcessW(new WString(executable), command, null, null, 1,
                     CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
                     null, directory == null ? null : new WString(directory), startup, process), "CreateProcessW");
                 root = process.getPointer(0);
                 thread = process.getPointer(8);
             }
             finally {
-                Kernel.K.DeleteProcThreadAttributeList(attributes);
+                kernel.DeleteProcThreadAttributeList(attributes);
             }
         }
     }
@@ -168,9 +178,9 @@ final class WindowsValidatorProcess implements ValidatorProcess {
 
     @Override public boolean reap() throws IOException {
         if (!done) {
-            int waited = Kernel.K.WaitForSingleObject(root, 0);
+            int waited = kernel.WaitForSingleObject(root, 0);
             if (waited == 0) {
-                success(Kernel.K.GetExitCodeProcess(root, count), "GetExitCodeProcess");
+                success(kernel.GetExitCodeProcess(root, count), "GetExitCodeProcess");
                 code = Integer.toUnsignedLong(count.getValue());
                 closeHandle(root);
                 root = null;
@@ -178,7 +188,7 @@ final class WindowsValidatorProcess implements ValidatorProcess {
             }
             else if (waited != WAIT_TIMEOUT) throw error("wait for validator");
         }
-        success(Kernel.K.QueryInformationJobObject(job, 1 /* BasicAccountingInformation */, accounting, 48, null),
+        success(kernel.QueryInformationJobObject(job, 1 /* BasicAccountingInformation */, accounting, 48, null),
             "query job membership");
         allGone = done && accounting.getInt(40) == 0;
         return allGone;
@@ -187,10 +197,10 @@ final class WindowsValidatorProcess implements ValidatorProcess {
     @Override public boolean rootExited() { return done; }
     @Override public long exitCode() { return code; }
     @Override public int exitSignal() { return 0; }
-    @Override public void terminate() throws IOException { success(Kernel.K.TerminateJobObject(job, 125), "terminate job"); }
+    @Override public void terminate() throws IOException { success(kernel.TerminateJobObject(job, 125), "terminate job"); }
 
     private int available(Pointer pipe) throws IOException {
-        if (Kernel.K.PeekNamedPipe(pipe, null, 0, null, count, null) != 0) return count.getValue();
+        if (kernel.PeekNamedPipe(pipe, null, 0, null, count, null) != 0) return count.getValue();
         if (Native.getLastError() == ERROR_BROKEN_PIPE) return -1;
         throw error("PeekNamedPipe");
     }
@@ -207,7 +217,7 @@ final class WindowsValidatorProcess implements ValidatorProcess {
     int readAfterPeek(boolean stdout, byte[] buffer, int pending) throws IOException {
         int index = stdout ? 0 : 1;
         if (pending > 0) {
-            int n = readPipe(reads[index], buffer, pending, count);
+            int n = readPipe(kernel, reads[index], buffer, pending, count);
             if (n >= 0) {
                 drainedBytes |= n > 0;
                 return n;
@@ -219,8 +229,8 @@ final class WindowsValidatorProcess implements ValidatorProcess {
         return -1;
     }
 
-    static int readPipe(Pointer handle, byte[] buffer, int pending, IntByReference count) throws IOException {
-        if (Kernel.K.ReadFile(handle, buffer, Math.min(pending, buffer.length), count, null) != 0) return count.getValue();
+    static int readPipe(Kernel kernel, Pointer handle, byte[] buffer, int pending, IntByReference count) throws IOException {
+        if (kernel.ReadFile(handle, buffer, Math.min(pending, buffer.length), count, null) != 0) return count.getValue();
         // A pending write can disappear after PeekNamedPipe when the writer is killed.
         if (Native.getLastError() == ERROR_BROKEN_PIPE) return -1;
         throw error("ReadFile");
@@ -245,8 +255,8 @@ final class WindowsValidatorProcess implements ValidatorProcess {
             }
             else if (!assigned && root != null) {
                 // The root is still suspended if assignment failed.
-                success(Kernel.K.TerminateProcess(root, 125), "terminate unassigned validator");
-                if (Kernel.K.WaitForSingleObject(root, 5000) != 0) throw error("wait for unassigned validator");
+                success(kernel.TerminateProcess(root, 125), "terminate unassigned validator");
+                if (kernel.WaitForSingleObject(root, 5000) != 0) throw error("wait for unassigned validator");
             }
         }
         finally {
@@ -272,8 +282,8 @@ final class WindowsValidatorProcess implements ValidatorProcess {
         return memory;
     }
 
-    private static void closeHandle(Pointer handle) throws IOException {
-        if (handle != null && Pointer.nativeValue(handle) != -1) success(Kernel.K.CloseHandle(handle), "CloseHandle");
+    private void closeHandle(Pointer handle) throws IOException {
+        if (handle != null && Pointer.nativeValue(handle) != -1) success(kernel.CloseHandle(handle), "CloseHandle");
     }
 
     private static void success(int result, String operation) throws IOException {

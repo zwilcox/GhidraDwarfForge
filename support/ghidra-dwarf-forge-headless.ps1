@@ -90,30 +90,16 @@ function Get-CanonicalPath([string] $Path, [int] $LinkDepth = 0) {
     return $candidate
 }
 
-function Get-FileIdentity([string] $Path) {
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-        return $null
-    }
-    if ($env:OS -ne 'Windows_NT') {
-        # Enables the same collision regression on PowerShell's Unix runtime.
-        $stat = (Get-Item -LiteralPath $Path -Force).UnixStat
-        if ($null -eq $stat) {
-            throw "file identity is unavailable for $Path"
-        }
-        return "$($stat.DeviceId):$($stat.Inode)"
-    }
-    return [GhidraDwarfForge.LogFileIdentity]::Get($Path)
-}
-
 function Assert-LogNotAlias([string] $ProtectedPath) {
     if ([string]::IsNullOrWhiteSpace($ProtectedPath)) {
         return
     }
     $canonical = Get-CanonicalPath $ProtectedPath
-    $identity = Get-FileIdentity $canonical
-    if ([string]::Equals($script:canonicalLog, $canonical, $script:pathComparison) -or
-            ($null -ne $script:logIdentity -and $script:logIdentity -eq $identity)) {
-        Exit-Usage "log path aliases a protected input/output file: $ProtectedPath"
+    if ([string]::Equals($canonicalLog, $canonical, $pathComparison)) {
+        throw "log path aliases a protected input/output file: $ProtectedPath"
+    }
+    if ($existingLog -and (Test-Path -LiteralPath $canonical -PathType Leaf)) {
+        Encode-PathArgument $canonical 32767
     }
 }
 
@@ -121,11 +107,11 @@ function Assert-LogNotInTree([string] $ProtectedDirectory) {
     $canonical = Get-CanonicalPath $ProtectedDirectory
     $prefix = $canonical.TrimEnd([IO.Path]::DirectorySeparatorChar) +
         [IO.Path]::DirectorySeparatorChar
-    if ([string]::Equals($script:canonicalLog, $canonical, $script:pathComparison) -or
-            $script:canonicalLog.StartsWith($prefix, $script:pathComparison)) {
-        Exit-Usage "log path is inside a protected library/project directory: $ProtectedDirectory"
+    if ([string]::Equals($canonicalLog, $canonical, $pathComparison) -or
+            $canonicalLog.StartsWith($prefix, $pathComparison)) {
+        throw "log path is inside a protected library/project directory: $ProtectedDirectory"
     }
-    if ($null -ne $script:logIdentity -and
+    if ($existingLog -and
             (Test-Path -LiteralPath $canonical -PathType Container)) {
         foreach ($file in Get-ChildItem -LiteralPath $canonical -File -Recurse -Force) {
             Assert-LogNotAlias $file.FullName
@@ -141,9 +127,9 @@ function Test-SourceBundleName([string] $Name) {
 
 function Assert-LogNotSourceBundle([string] $Directory) {
     $canonical = Get-CanonicalPath $Directory
-    if ([string]::Equals([IO.Path]::GetDirectoryName($script:canonicalLog), $canonical,
-            $script:pathComparison) -and (Test-SourceBundleName ([IO.Path]::GetFileName($script:canonicalLog)))) {
-        Exit-Usage "log path aliases the reserved source bundle namespace: $Log"
+    if ([string]::Equals([IO.Path]::GetDirectoryName($canonicalLog), $canonical,
+            $pathComparison) -and (Test-SourceBundleName ([IO.Path]::GetFileName($canonicalLog)))) {
+        throw "log path aliases the reserved source bundle namespace: $Log"
     }
     if (Test-Path -LiteralPath $canonical -PathType Container) {
         foreach ($file in Get-ChildItem -LiteralPath $canonical -Force) {
@@ -163,53 +149,37 @@ function Assert-SafeLogPath {
             Exit-Usage 'log path must not name an alternate data stream'
         }
     }
-    if ($env:OS -eq 'Windows_NT' -and
-            $null -eq ('GhidraDwarfForge.LogFileIdentity' -as [type])) {
-        Add-Type -TypeDefinition @'
-using System;
-using System.ComponentModel;
-using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
-namespace GhidraDwarfForge {
-    public static class LogFileIdentity {
-        [StructLayout(LayoutKind.Sequential)]
-        private struct FileInformation {
-            public uint Attributes;
-            public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime;
-            public System.Runtime.InteropServices.ComTypes.FILETIME AccessTime;
-            public System.Runtime.InteropServices.ComTypes.FILETIME WriteTime;
-            public uint VolumeSerial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
-        }
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern SafeFileHandle CreateFile(string path, uint access,
-            uint share, IntPtr security, uint creation, uint flags, IntPtr template);
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool GetFileInformationByHandle(SafeFileHandle handle,
-            out FileInformation information);
-        public static string Get(string path) {
-            using (var handle = CreateFile(path, 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero)) {
-                if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
-                FileInformation info;
-                if (!GetFileInformationByHandle(handle, out info))
-                    throw new Win32Exception(Marshal.GetLastWin32Error());
-                return info.VolumeSerial + ":" + info.IndexHigh + ":" + info.IndexLow;
-            }
-        }
-    }
-}
-'@
-    }
-    $script:pathComparison = if ($env:OS -eq 'Windows_NT') {
+    $pathComparison = if ($env:OS -eq 'Windows_NT') {
         [StringComparison]::OrdinalIgnoreCase
     } else {
         [StringComparison]::Ordinal
     }
-    $script:canonicalLog = Get-CanonicalPath $Log
-    $script:logIdentity = Get-FileIdentity $script:canonicalLog
+    $canonicalLog = Get-CanonicalPath $Log
+    $existingLog = Test-Path -LiteralPath $canonicalLog -PathType Leaf
     if ((Test-Path -LiteralPath $Log) -and
             -not (Test-Path -LiteralPath $Log -PathType Leaf)) {
         Exit-Usage "log path is not a regular file: $Log"
     }
+    if (-not $existingLog) {
+        Get-ProtectedLogFiles
+        return
+    }
+    . (Join-Path $PSScriptRoot 'forge-java-runtime.ps1')
+    $java = Get-ForgeJava $GhidraDirectory $null
+    $classpath = Get-ForgeClasspath $GhidraDirectory $extension
+    # Existing paths travel over stdin, so they can use the full Windows path length.
+    $OutputEncoding = [Text.Encoding]::ASCII
+    $PSNativeCommandUseErrorActionPreference = $false
+    & {
+        Encode-PathArgument $canonicalLog 32767
+        Get-ProtectedLogFiles
+        'END.'
+    } | & $java -cp $classpath ghidradwarfforge.output.HeadlessLogIdentity
+    if ($LASTEXITCODE -eq 64) { throw "log path aliases a protected input/output file: $Log" }
+    if ($LASTEXITCODE -ne 0) { throw 'Java could not verify log file identity' }
+}
+
+function Get-ProtectedLogFiles {
     $selectedInput = if ([string]::IsNullOrWhiteSpace($OriginalElf)) { $Import } else { $OriginalElf }
     $selectedOutput = $Output
     if ([string]::IsNullOrWhiteSpace($selectedOutput) -and
@@ -290,6 +260,11 @@ foreach ($required in $requiredFiles) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         Exit-Usage "required file does not exist: $required"
     }
+}
+
+$extension = Split-Path -Parent $PSScriptRoot
+if (-not (Test-Path -LiteralPath (Join-Path $extension 'lib/GhidraDwarfForge.jar') -PathType Leaf)) {
+    $extension = Join-Path $GhidraDirectory 'Ghidra/Extensions/GhidraDwarfForge'
 }
 
 $temporaryRoot = $null
@@ -444,10 +419,6 @@ try {
     }
     $reportFile = Join-Path $temporaryRoot 'export-report.json'
     [IO.File]::WriteAllText($reportFile, $payload, [Text.UTF8Encoding]::new($false))
-    $extension = Split-Path -Parent $PSScriptRoot
-    if (-not (Test-Path -LiteralPath (Join-Path $extension 'lib/GhidraDwarfForge.jar') -PathType Leaf)) {
-        $extension = Join-Path $GhidraDirectory 'Ghidra/Extensions/GhidraDwarfForge'
-    }
     & (Join-Path $PSScriptRoot 'ghidra-dwarf-forge-report.ps1') -ReportFile $reportFile -TerminalStatus `
         -GhidraDirectory $GhidraDirectory -ExtensionDirectory $extension
     switch ($LASTEXITCODE) {

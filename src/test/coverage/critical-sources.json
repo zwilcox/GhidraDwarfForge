@@ -220,6 +220,7 @@
             "ghidradwarfforge/output/FileSystemPaths.java",
             "ghidradwarfforge/output/FirmwareInputs.java",
             "ghidradwarfforge/output/FormatterSelection.java",
+            "ghidradwarfforge/output/HeadlessLogIdentity.java",
             "ghidradwarfforge/output/LinuxAtomicRename.java",
             "ghidradwarfforge/output/LinuxAttachmentHost.java",
             "ghidradwarfforge/output/LinuxAttachmentMount.java",
