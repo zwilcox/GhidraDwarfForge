@@ -184,6 +184,7 @@
             "ghidradwarfforge/validation/StrictDwarfChecker.java"
         ],
         "fileTransactionsAndValidation": [
+            "ghidradwarfforge/GhidraExportCommand.java",
             "ghidradwarfforge/GhidraProjectOutputProtection.java",
             "ghidradwarfforge/output/ArtifactPairPublisher.java",
             "ghidradwarfforge/output/ArtifactValidationBinding.java",
@@ -319,6 +320,7 @@
         }
     },
     "reviewedBoundaryCases": {
+        "ghidradwarfforge/GhidraExportCommand.java": "Selects and protects export paths, verifies the original and saved program before publication, and coordinates the complete output generation.",
         "ghidradwarfforge/GhidraInheritanceBindings.java": "Validates fixed-base occupied extent, virtual-base offsets and class layout fingerprints before emitting inheritance.",
         "ghidradwarfforge/GhidraVtableBindings.java": "Validates pointer alignment, subobject geometry, original file offsets and rebased ELF addresses.",
         "ghidradwarfforge/GhidraLexicalScopes.java": "Validates discontiguous range containment, sibling overlap and reversible entry-relative address arithmetic.",
