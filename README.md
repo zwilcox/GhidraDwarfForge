@@ -397,9 +397,12 @@ build ID. Local integration proves discovery and rejects a sidecar carrying a
 different image's build ID. The development
 [`ghidra-dwarf-forge-build-id` command](docs/BUILD-ID-INSTALLATION.md) explicitly
 installs, updates or removes a verified export while retaining its source.
-On x86-64 Linux, the build-ID command accepts local ext4, XFS, and Btrfs
-filesystems for the export and debug directory. Files can be copied between
-these filesystems. The publisher preserves ordinary permissions, ownership,
+On x86-64 Linux, the build-ID command accepts local ext4, XFS, Btrfs and
+ZFS filesystems for the export and debug directory. ZFS datasets must be
+case-sensitive with POSIX ACLs and extended attributes enabled. Forge
+accepts ZFS files carrying only the ordinary archive flag and reports any
+other DOS flag combination before installing the file. Files can be copied
+between these filesystems. The publisher preserves ordinary permissions, ownership,
 modification times, visible user attributes and access ACLs. It checks inode
 policy before publishing. Executable attachment on Linux requires ext4.
 On Windows, both operations use local NTFS.

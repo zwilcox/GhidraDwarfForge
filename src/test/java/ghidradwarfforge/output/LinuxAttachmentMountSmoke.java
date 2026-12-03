@@ -89,13 +89,20 @@ public final class LinuxAttachmentMountSmoke {
      * Synthetic parser cases do not establish real host attachment eligibility. */
     private static void parserBoundaries() throws Exception {
         for (var fs : LinuxAttachmentMount.FileSystem.values()) {
-            var record = RECORD.replace("ext4", fs.name) + "\n";
+            var record = RECORD.replace("ext4", fs.name) +
+                (fs == LinuxAttachmentMount.FileSystem.ZFS ? ",xattr,posixacl,casesensitive" : "") + "\n";
             require(LinuxAttachmentMount.FileSystem.forBuildId(fs.magic) == fs, "build-ID filesystem magic");
             var bytes = record.getBytes(StandardCharsets.US_ASCII);
             for (var expected : LinuxAttachmentMount.FileSystem.values()) {
                 if (fs == expected) require(LinuxAttachmentMount.select(bytes, IDENTITY, expected).equals(record.trim()), "mount type");
                 else refused(() -> LinuxAttachmentMount.select(bytes, IDENTITY, expected), IOException.class);
             }
+        }
+        for (String options : new String[] {"xattr,posixacl,caseinsensitive", "xattr,posixacl,casemixed",
+                "xattr,noacl,casesensitive", "noxattr,posixacl,casesensitive"}) {
+            byte[] record = (RECORD.replace("ext4", "zfs") + "," + options + "\n").getBytes(StandardCharsets.US_ASCII);
+            refused(() -> LinuxAttachmentMount.select(record, IDENTITY, LinuxAttachmentMount.FileSystem.ZFS),
+                IOException.class);
         }
         byte[] subvolume = RECORD.replace("259:2", "0:30").replace("ext4", "btrfs").concat("\n")
             .getBytes(StandardCharsets.US_ASCII);

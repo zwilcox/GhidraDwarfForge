@@ -2896,27 +2896,47 @@ jobs:
               --ghidra "$GHIDRA_INSTALL_DIR" --jar "$FORGE_SOURCE_RELOCATION_JAR" \
               --test-classes "$FORGE_DERIVED_TEST_CLASSES"
           if [[ "$TARGET" == x86_64 ]]; then
-              bash support/ci/install-target-packages.sh xfsprogs btrfs-progs
+              packages=(xfsprogs btrfs-progs zfsutils-linux)
+              if ! modinfo zfs >/dev/null 2>&1; then packages+=("linux-modules-extra-$(uname -r)"); fi
+              bash support/ci/install-target-packages.sh "${packages[@]}"
               profile_work=$(mktemp -d "$RUNNER_TEMP/forge-build-id-fs.XXXXXXXX")
               mkdir "$profile_work/mount"
+              owned_pool=
               cleanup_profiles() {
                   if mountpoint -q "$profile_work/mount"; then sudo umount "$profile_work/mount" || return 1; fi
+                  if [[ -n $owned_pool ]]; then sudo zpool export "$owned_pool" || return 1; owned_pool=; fi
                   rm -f -- "$profile_work/image"
                   rmdir "$profile_work/mount" "$profile_work"
               }
               trap cleanup_profiles EXIT
               classpath="$FORGE_SOURCE_RELOCATION_JAR:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Pty/lib/*:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Generic/lib/*"
-              for fs in xfs btrfs; do
+              for fs in xfs btrfs zfs; do
                   truncate -s 512M "$profile_work/image"
-                  "mkfs.$fs" -q "$profile_work/image"
-                  sudo mount -t "$fs" -o loop,nodev,nosuid "$profile_work/image" "$profile_work/mount"
+                  if [[ $fs == zfs ]]; then
+                      pool="forge-${profile_work##*.}"
+                      sudo modprobe zfs
+                      sudo zpool create -o cachefile=none -O mountpoint=legacy -O acltype=posixacl -O xattr=sa \
+                          "$pool" "$profile_work/image"
+                      owned_pool=$pool
+                      sudo mount -t zfs -o nodev,nosuid "$pool" "$profile_work/mount"
+                  else
+                      "mkfs.$fs" -q "$profile_work/image"
+                      sudo mount -t "$fs" -o loop,nodev,nosuid "$profile_work/image" "$profile_work/mount"
+                  fi
                   sudo chown "$(id -u):$(id -g)" "$profile_work/mount"
                   for inputs in "$profile_work/mount" "$profile_work"; do
                       python3 src/test/integration/build-id-filesystems.py \
                           build/test-results/build-id/installation/{none,zlib}-exec.json "$profile_work/mount" \
                           --filesystem "$fs" --input-root "$inputs" --classpath "$classpath" --symbol fp_float
                   done
+                  if [[ $fs == zfs ]]; then
+                      python3 src/test/integration/build-id-filesystems.py \
+                          build/test-results/build-id/installation/{none,zlib}-exec.json "$profile_work" \
+                          --filesystem "$(findmnt -no FSTYPE -T "$profile_work")" --input-root "$profile_work/mount" \
+                          --classpath "$classpath" --symbol fp_float
+                  fi
                   sudo umount "$profile_work/mount"
+                  if [[ -n $owned_pool ]]; then sudo zpool export "$owned_pool"; owned_pool=; fi
                   rm -- "$profile_work/image"
               done
           fi

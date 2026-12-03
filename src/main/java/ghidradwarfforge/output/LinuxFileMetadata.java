@@ -47,6 +47,7 @@ public final class LinuxFileMetadata {
         int fchmod(int fd, int mode);
         int futimens(int fd, Pointer times);
         int ioctl(int fd, long request, Pointer result);
+        int fstatfs(int fd, Pointer result);
     }
 
     private static final long FS_EXTENT_FL = 0x80000L;
@@ -284,6 +285,7 @@ public final class LinuxFileMetadata {
     }
 
     private InodePolicy inodePolicy(int fd) throws IOException {
+        requireSupportedZfsFlags(fd);
         try (var flags = new Memory(4); var extended = new Memory(28)) {
             flags.clear();
             extended.clear();
@@ -296,6 +298,23 @@ public final class LinuxFileMetadata {
             return new InodePolicy(Integer.toUnsignedLong(flags.getInt(0)),
                 Integer.toUnsignedLong(extended.getInt(0)), Integer.toUnsignedLong(extended.getInt(4)),
                 Integer.toUnsignedLong(extended.getInt(12)), Integer.toUnsignedLong(extended.getInt(16)));
+        }
+    }
+
+    private void requireSupportedZfsFlags(int fd) throws IOException {
+        // Inspect the open inode, including files selected through a bind mount.
+        // Linux statfs layout is checked by linux-directory-contract.c.
+        try (var fs = new Memory(120)) {
+            checked(libc.fstatfs(fd, fs), "fstatfs metadata file");
+            if (fs.getLong(0) != LinuxAttachmentMount.FileSystem.ZFS.magic) return;
+        }
+        // OpenZFS GETDOSFLAGS exposes policy such as HIDDEN that the generic Linux
+        // flag ioctls and listxattr omit. A newly written ordinary file has ARCHIVE.
+        try (var flags = new Memory(8)) {
+            checked(libc.ioctl(fd, 0x80088301L, flags), "ZFS_IOC_GETDOSFLAGS");
+            long value = flags.getLong(0);
+            require(value == 0x0000000800000000L,
+                "unsupported ZFS inode DOS flags 0x" + Long.toHexString(value) + " (expected ARCHIVE only)");
         }
     }
 

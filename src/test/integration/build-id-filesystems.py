@@ -1,14 +1,36 @@
 #!/usr/bin/env python3
 """Exercise build-ID publication as an ordinary user on a real, pre-mounted Linux filesystem."""
 import argparse
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import stat
+import struct
 import subprocess
 import tempfile
+
+
+ZFS_ARCHIVE = 0x800000000
+ZFS_HIDDEN = 0x200000000
+
+
+@contextmanager
+def zfs_dos_flags(path, flags):
+    # OpenZFS GETDOSFLAGS/SETDOSFLAGS expose attributes outside the generic Linux ioctls.
+    with path.open('rb') as stream:
+        saved = fcntl.ioctl(stream, 0x80088301, bytes(8))
+        assert struct.unpack('=Q', saved) == (ZFS_ARCHIVE,)
+        policy = struct.pack('=Q', flags)
+        fcntl.ioctl(stream, 0x40088302, policy)
+        try:
+            yield
+            assert fcntl.ioctl(stream, 0x80088301, bytes(8)) == policy
+        finally:
+            fcntl.ioctl(stream, 0x40088302, saved)
 
 
 def digest(path):
@@ -54,7 +76,7 @@ def main():
     parser.add_argument('config', type=Path)
     parser.add_argument('updated', type=Path)
     parser.add_argument('mount', type=Path)
-    parser.add_argument('--filesystem', required=True, choices=('ext4', 'xfs', 'btrfs'))
+    parser.add_argument('--filesystem', required=True, choices=('ext4', 'xfs', 'btrfs', 'zfs'))
     parser.add_argument('--input-root', type=Path)
     parser.add_argument('--classpath', required=True)
     parser.add_argument('--java', default='java')
@@ -103,11 +125,21 @@ def main():
             assert 'inode' in result['error'] and not list(root.iterdir()), result
         finally:
             subprocess.run(['chattr', '-d', source], check=True)
+        if subprocess.check_output(['findmnt', '-no', 'FSTYPE', '-T', source], text=True).strip() == 'zfs':
+            for flags in (ZFS_ARCHIVE | ZFS_HIDDEN, 0):
+                with zfs_dos_flags(source, flags):
+                    result = run('install', 'FAILED', files)
+                    assert 'ZFS inode DOS flags' in result['error'] and not list(root.iterdir()), result
         first = run('install', 'INSTALLED', files)
         assert run('install', 'ALREADY_INSTALLED', files)['source'] == first['source']
         registration = Path(first['registration'])
         assert metadata(registration) == metadata(Path(files['sidecar']))
         original_registration = digest(registration)
+        if args.filesystem == 'zfs':
+            with zfs_dos_flags(registration, ZFS_ARCHIVE | ZFS_HIDDEN):
+                refused = run('update', 'FAILED', replacement)
+                assert 'ZFS inode DOS flags' in refused['error'], refused
+                assert digest(registration) == original_registration and Path(first['source']).is_file()
         # GDB prefers embedded compiler DWARF to any separate debug file.
         # Discover by build ID using an isolated copy with only that DWARF removed.
         consumer = work / 'consumer'
