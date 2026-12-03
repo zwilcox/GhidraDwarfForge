@@ -267,6 +267,10 @@ def main():
 
         relocated["checks"](check_relocation)
         relocated["mips64el_rel"](check_relocation if args.emit_corpus else None, path if args.gcc_tests else None)
+        relocated["symbol_table_checks"](check_relocation, strict_headers=args.emit_corpus,
+            gnu_object=path if args.gcc_tests else None)
+        type_references = runpy.run_path(str(HERE / "dwarfdump-type-references.py"))
+        type_references["checks"](frames["with_sections"], check)
         compression = runpy.run_path(str(HERE / "dwarfdump-compression.py"))
         compression["checks"](frames["with_sections"], check, strict_headers=args.emit_corpus)
         line_tables = runpy.run_path(str(HERE / "dwarfdump-line-tables.py"))

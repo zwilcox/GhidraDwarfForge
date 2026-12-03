@@ -129,3 +129,72 @@ def mips64el_rel(corpus_check, gnu_object):
                         ("--debug-dump=info", rf"DW_AT_low_pc\s*:\s*0x{value + 5:x}\s*$")):
                     run = subprocess.run(["readelf", flag, gnu_object], capture_output=True, text=True, check=True)
                     assert not run.stderr and re.search(expected, run.stdout, re.MULTILINE), (name, run)
+
+
+def symbol_table_checks(check, *, strict_headers, gnu_object):
+    # A defined text symbol uses SHN_XINDEX. Its index is resolved through
+    # SHT_SYMTAB_SHNDX, and the four-byte CU must fit exactly in that section.
+    for machine, wide, order in ((20, False, ">"), (62, True, "<")):
+        word = "Q" if wide else "I"
+        row = struct.Struct(order + ("II4QII2Q" if wide else "10I"))
+        base = fixture(machine, wide, order, 8 if wide else 4, 1, symbol_value=0)
+        shoff_field, shnum_field = (40, 60) if wide else (32, 48)
+        shoff = struct.unpack_from(order + word, base, shoff_field)[0]
+        headers = [list(fields) for fields in row.iter_unpack(base[shoff:])]
+        headers[1][3] = 0  # A relocatable .text section starts at section-relative offset zero.
+        symtab, rela, names = headers[4], headers[6], headers[7]
+        data = base[:shoff]
+        struct.pack_into(order + "H", data, symtab[4] + symtab[9] + (6 if wide else 14), 0xffff)
+        struct.pack_into(order + word, data, rela[4] + (16 if wide else 8), 0)
+        name_offset = names[5]
+        string_table = data[names[4]:names[4] + name_offset] + b".symtab_shndx\0"
+        names[4:6] = len(data), len(string_table)
+        data.extend(string_table)
+        data.extend(bytes(-len(data) % 4))
+        index_offset = len(data)
+        data.extend(struct.pack(order + "II", 0, 1))
+        headers.append([name_offset, 18, 0, 0, index_offset, 8, 4, 0, 4, 4])
+        data.extend(bytes(-len(data) % (8 if wide else 4)))
+        struct.pack_into(order + word, data, shoff_field, len(data))
+        struct.pack_into(order + "H", data, shnum_field, len(headers))
+        table = len(data)
+        data.extend(b"".join(row.pack(*entry) for entry in headers))
+        label = f"relocation/elf{64 if wide else 32}/extended-symbol-index/"
+        check(label + "defined-text", data)
+        if gnu_object is not None:
+            gnu_object.write_bytes(data)
+            symbols = subprocess.run(["readelf", "-Ws", gnu_object], capture_output=True, text=True, check=True)
+            assert not symbols.stderr and re.search(r"\s1\s+absolute_base$", symbols.stdout, re.MULTILINE), symbols
+            info = subprocess.run(["readelf", "--debug-dump=info", gnu_object], capture_output=True, text=True, check=True)
+            assert not info.stderr and re.search(r"DW_AT_low_pc\s*:\s*0\s*$", info.stdout, re.MULTILINE), info
+        if not strict_headers:
+            continue
+
+        def changed_header(section, field, value):
+            copy = data.copy()
+            fields = headers[section].copy()
+            fields[field] = value
+            row.pack_into(copy, table + section * row.size, *fields)
+            return copy
+
+        for name, section, field, value, diagnostic in (
+                ("missing-index-table", 8, 1, 1, "missing extended"),
+                ("short-index-table", 8, 5, 4, "invalid extended"),
+                ("wrong-index-stride", 8, 9, 1, "invalid extended"),
+                ("relocation-link-outside", 6, 6, len(headers), "symbol table index"),
+                ("relocation-link-to-text", 6, 6, 1, "symbol table"),
+                ("wrong-symbol-stride", 4, 9, symtab[9] - 1, "symbol table"),
+                ("partial-symbol", 4, 5, symtab[5] - 1, "symbol table"),
+                ("wrong-rela-stride", 6, 9, rela[9] - 1, "relocation entry size"),
+                ("partial-rela", 6, 5, rela[5] - 1, "relocation entry size")):
+            check(label + name, changed_header(section, field, value), diagnostic)
+        for index, diagnostic in ((0, "invalid extended"), (len(headers), "section index outside table")):
+            copy = data.copy()
+            struct.pack_into(order + "I", copy, index_offset + 4, index)
+            check(label + f"resolved-index-{index}", copy, diagnostic)
+        copy = data.copy()
+        struct.pack_into(order + "I", copy, index_offset + 4, 5)  # .strtab at the same offset as .text
+        check(label + "non-code-symbol-section", copy, "outside.*(text|executable)")
+        duplicate = data + row.pack(*headers[8])
+        struct.pack_into(order + "H", duplicate, shnum_field, len(headers) + 1)
+        check(label + "duplicate-index-tables", duplicate, "duplicate extended")
