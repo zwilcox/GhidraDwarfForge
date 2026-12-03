@@ -12,6 +12,9 @@ import ghidradwarfforge.elf.ElfImage;
 
 /** Checks an explicitly selected Cortex-M3 profile without changing program context. */
 public final class GhidraCortexM3Profile {
+    static final String DESCRIPTION = "Explicit target profile cortex-m3: ARMv7-M/base PCS attributes and " +
+        "decoded Thumb context checked; no FPU, TrustZone or general exception-unwind claim";
+
     private GhidraCortexM3Profile() { }
 
     public static void requireAgreement(Program program, ElfImage image, TaskMonitor monitor)

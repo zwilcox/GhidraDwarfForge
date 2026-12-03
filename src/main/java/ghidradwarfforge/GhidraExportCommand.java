@@ -299,8 +299,7 @@ public final class GhidraExportCommand {
                 script.printerr("GhidraDwarfForge: " + message);
             };
             if (targetProfile != null) {
-                diagnostic.accept("Explicit target profile cortex-m3: ARMv7-M/base PCS attributes and " +
-                    "decoded Thumb context checked; no FPU, TrustZone or general exception-unwind claim");
+                diagnostic.accept(GhidraCortexM3Profile.DESCRIPTION);
             }
             var recovered = !synthesizeUnwind ? null : ExportPhase.measure("unwind-recovery", () -> {
                 var condition = unwindOptions.condition(originalElf, rebaseDelta, monitor::isCancelled);
