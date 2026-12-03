@@ -71,6 +71,8 @@ def main():
         cases.append({'name': name, 'status': result.returncode, 'command': command})
         return result.stdout
 
+    terminal = '-TerminalStatus' if os.name == 'nt' else '--terminal-status'
+    require(run('terminal-status', selected, [terminal]) == '', 'terminal status emitted unexpected stdout')
     text = run('show', selected)
     require('Function\tELF entry\tSource' in text, 'per-function TSV absent')
     require('not execution coverage' in text and 'no referenced artifact' in text, 'meaning/authority limits missing')

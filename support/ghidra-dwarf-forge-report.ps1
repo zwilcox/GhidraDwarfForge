@@ -47,8 +47,8 @@ try {
     $stdout = $child.StandardOutput.BaseStream.CopyToAsync([Console]::OpenStandardOutput())
     $stderr = $child.StandardError.BaseStream.CopyToAsync([Console]::OpenStandardError())
     $child.WaitForExit()
-    $stdout.GetAwaiter().GetResult()
-    $stderr.GetAwaiter().GetResult()
+    [void]$stdout.GetAwaiter().GetResult()
+    [void]$stderr.GetAwaiter().GetResult()
     exit $child.ExitCode
 }
 finally {
