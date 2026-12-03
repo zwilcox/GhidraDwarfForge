@@ -31,9 +31,10 @@ def main():
     mount_source = ROOT / 'src/test/java/ghidradwarfforge/output/LinuxAttachmentMountSmoke.java'
     host_source = ROOT / 'src/test/java/ghidradwarfforge/output/LinuxAttachmentHostSmoke.java'
     contract = ROOT / 'src/test/native/linux-metadata-contract.c'
+    flags_header = contract.with_name('linux-open-flags-contract.h')
     inputs = [args.jar.resolve(), args.ghidra / 'Ghidra/Framework/Pty/lib/jna-5.14.0.jar',
               args.ghidra / 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar',
-              source, contract, Path(__file__), mount_source, host_source,
+              source, contract, flags_header, Path(__file__), mount_source, host_source,
               *[ROOT / f'src/main/java/ghidradwarfforge/output/{name}.java' for name in
                 ['LinuxMetadataVisibility', 'LinuxFileMetadata', 'LinuxDirectorySync', 'LinuxAttachmentMount',
                  'LinuxAttachmentHost', 'LinuxAtomicRename', 'AttachmentOperation', 'AttachmentPaths']]]

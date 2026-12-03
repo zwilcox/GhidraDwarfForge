@@ -26,8 +26,9 @@ def main():
     provenance.mkdir()
     source = ROOT / 'src/test/java/ghidradwarfforge/output/LinuxDirectorySyncSmoke.java'
     contract = ROOT / 'src/test/native/linux-directory-contract.c'
+    flags_header = contract.with_name('linux-open-flags-contract.h')
     files = [args.jar.resolve(), args.ghidra / 'Ghidra/Framework/Pty/lib/jna-5.14.0.jar',
-             args.ghidra / 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar', source, contract,
+             args.ghidra / 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar', source, contract, flags_header,
              Path(__file__), ROOT / 'src/main/java/ghidradwarfforge/output/LinuxDirectorySync.java']
     digests = {}
     for path in files:

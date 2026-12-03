@@ -70,8 +70,9 @@ def main():
     failure_controls = source.with_name('LinuxMetadataFailureControls.java')
     application_controls = source.with_name('LinuxMetadataApplicationFailureControls.java')
     contract = ROOT / 'src/test/native/linux-metadata-contract.c'
+    flags_header = contract.with_name('linux-open-flags-contract.h')
     files = [args.jar.resolve(), args.ghidra / 'Ghidra/Framework/Pty/lib/jna-5.14.0.jar',
-             args.ghidra / 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar', source, contract, Path(__file__),
+             args.ghidra / 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar', source, contract, flags_header, Path(__file__),
              ROOT / 'src/main/java/ghidradwarfforge/output/LinuxFileMetadata.java', failure_controls, application_controls]
     original_hashes = {str(path): sha(path) for path in files}
     for path in files:
