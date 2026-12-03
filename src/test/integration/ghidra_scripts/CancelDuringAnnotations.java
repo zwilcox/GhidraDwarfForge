@@ -34,7 +34,7 @@ public class CancelDuringAnnotations extends GhidraScript {
             new Stage("ghidradwarfforge.GhidraEquateSource", "append", 5),
             new Stage("ghidradwarfforge.source.AnnotatedSourceFile", "compose", 5,
                 "ghidradwarfforge.GhidraEquateSource"),
-            new Stage("ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter", "emitSyntheticConstants", 5)));
+            new Stage("ghidradwarfforge.dwarf.DwarfSidecarExporter", "emitSyntheticConstants", 5)));
         if (args.length == 3 && !args[2].equals("off")) {
             var extended = new java.util.ArrayList<>(List.of(options));
             extended.add("--source-context=" + args[2]);

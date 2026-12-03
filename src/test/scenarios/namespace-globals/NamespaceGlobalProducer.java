@@ -1,5 +1,6 @@
 package ghidradwarfforge.nativeapi;
 
+import ghidradwarfforge.dwarf.DwarfSidecarExporter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -22,7 +23,7 @@ public final class NamespaceGlobalProducer {
         var function = new MinimalDwarfSidecarExporter.FunctionSymbol("marker", symbols.get("marker").getAsLong(), symbols.get("marker.size").getAsLong());
         var model = new ProgramTypeModel(types, List.of(), globals);
         new MinimalDwarfSidecarExporter().export(Path.of(args[0]), Path.of(args[1]), List.of(function), null, model);
-        System.out.println("producer-origin=" + MinimalDwarfSidecarExporter.class.getProtectionDomain().getCodeSource().getLocation());
+        System.out.println("producer-origin=" + DwarfSidecarExporter.class.getProtectionDomain().getCodeSource().getLocation());
         System.out.println("namespace-global-producer=PASS java=" + System.getProperty("java.version"));
     }
 }

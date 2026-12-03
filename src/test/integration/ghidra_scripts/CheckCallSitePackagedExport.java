@@ -16,6 +16,7 @@ import ghidra.program.model.symbol.SourceType;
 import ghidradwarfforge.AddressNormalizer;
 import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.dwarf.DwarfSidecarExporter;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.output.FileDigests;
 import java.nio.file.Files;
@@ -55,7 +56,7 @@ public class CheckCallSitePackagedExport extends GhidraScript {
         Path input = Path.of(args[0]).toRealPath(), output = Path.of(args[1]).toAbsolutePath();
         Path expectedModule = Path.of(args[3]).toRealPath();
         Path module = Application.getModuleRootDir("GhidraDwarfForge").getFile(false).toPath().toRealPath();
-        Path origin = Path.of(MinimalDwarfSidecarExporter.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+        Path origin = Path.of(DwarfSidecarExporter.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
         if (!module.equals(expectedModule) || !origin.equals(module.resolve("lib/GhidraDwarfForge.jar").toRealPath())) {
             throw new AssertionError("exporter did not load from the expected installed JAR");
         }

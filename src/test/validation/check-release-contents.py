@@ -14,6 +14,7 @@ MACH_O = (b'\xcf\xfa\xed\xfe', b'\xce\xfa\xed\xfe', b'\xfe\xed\xfa\xcf', b'\xfe\
 REQUIRED = (
     'ghidradwarfforge/GhidraExportCommand.class',
     'ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.class',
+    'ghidradwarfforge/dwarf/DwarfSidecarExporter.class',
     'ghidradwarfforge/supervisor/SupervisorArchiveLauncher.class',
     'ghidradwarfforge/supervisor/ValidatorSupervisorMain.class',
     'ghidradwarfforge/supervisor/CheckerArchiveLauncher.class',

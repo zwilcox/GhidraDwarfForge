@@ -797,7 +797,7 @@ tasks.register("minimalDwarfSidecarSmoke", JavaExec) {
 tasks.register("functionEntrySmoke", JavaExec) {
     group = "verification"
     description = "Checks function entries independent of their lowest body address"
-    mainClass = "ghidradwarfforge.nativeapi.FunctionEntrySmoke"
+    mainClass = "ghidradwarfforge.dwarf.FunctionEntrySmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
     doFirst {
         def properties = ["sidecarInput", "sidecarOutput"]

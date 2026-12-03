@@ -21,7 +21,7 @@ import ghidra.program.model.listing.ParameterImpl;
 import ghidra.program.model.listing.ReturnParameterImpl;
 import ghidra.program.model.symbol.SourceType;
 import ghidradwarfforge.GhidraImageBase;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
+import ghidradwarfforge.dwarf.DwarfSidecarExporter;
 
 public class PrepareAbiProfile extends GhidraScript {
     @Override
@@ -113,7 +113,7 @@ public class PrepareAbiProfile extends GhidraScript {
         }
         Files.writeString(Path.of(args[2]), new GsonBuilder().setPrettyPrinting().create().toJson(Map.of(
             "language", currentProgram.getLanguageID().toString(), "functions", records, "rebaseDelta", delta, "compiler", currentProgram.getCompilerSpec().getCompilerSpecID().toString(),
-            "origin", MinimalDwarfSidecarExporter.class.getProtectionDomain().getCodeSource().getLocation().toString())) + "\n");
+            "origin", DwarfSidecarExporter.class.getProtectionDomain().getCodeSource().getLocation().toString())) + "\n");
         println("abi-profile-preparation=PASS");
     }
 }

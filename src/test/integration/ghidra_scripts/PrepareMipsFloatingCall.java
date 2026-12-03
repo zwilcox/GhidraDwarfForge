@@ -16,7 +16,7 @@ import ghidra.program.model.listing.ParameterImpl;
 import ghidra.program.model.listing.ReturnParameterImpl;
 import ghidra.program.model.symbol.SourceType;
 import ghidradwarfforge.GhidraImageBase;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
+import ghidradwarfforge.dwarf.DwarfSidecarExporter;
 
 public class PrepareMipsFloatingCall extends GhidraScript {
     @Override
@@ -93,7 +93,7 @@ public class PrepareMipsFloatingCall extends GhidraScript {
         }
         Files.writeString(Path.of(args[2]), new GsonBuilder().setPrettyPrinting().create().toJson(Map.of(
             "functions", records, "rebaseDelta", delta, "compiler", currentProgram.getCompilerSpec().getCompilerSpecID().toString(),
-            "origin", MinimalDwarfSidecarExporter.class.getProtectionDomain().getCodeSource().getLocation().toString())) + "\n");
+            "origin", DwarfSidecarExporter.class.getProtectionDomain().getCodeSource().getLocation().toString())) + "\n");
         println("mips-floating-call-preparation=PASS");
     }
 }

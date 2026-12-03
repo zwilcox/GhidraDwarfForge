@@ -5,7 +5,9 @@ import ghidra.app.script.GhidraState;
 import ghidra.program.model.listing.Program;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
+import ghidradwarfforge.dwarf.DwarfSidecarExporter;
+import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.ExportRequest;
+import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.ExportResult;
 import ghidradwarfforge.nativeapi.DwarfTarget;
 import ghidradwarfforge.output.CompanionArtifactPublisher;
 import ghidradwarfforge.output.SourceBundleStore;
@@ -188,7 +190,7 @@ public final class GhidraExportCommand {
                 throw new IllegalArgumentException("attachment preparation requires GUI-selected input/output and a fresh pair");
             }
         }
-        script.println("DWARF producer: " + MinimalDwarfSidecarExporter.PRODUCER_VERSION);
+        script.println("DWARF producer: " + DwarfSidecarExporter.PRODUCER_VERSION);
         String executablePath = options.getOrDefault("input",
             currentProgram.getExecutablePath());
         if (executablePath == null || executablePath.isBlank()) {
@@ -403,7 +405,7 @@ public final class GhidraExportCommand {
             sourceProtectedPaths.addAll(protectedInputs);
             var formatterPlan = formatterSelection == null ? null :
                 ghidradwarfforge.formatters.FormatterPlan.prepare(typeModel, formatterSelection.selection(), monitor::isCancelled);
-            var request = new MinimalDwarfSidecarExporter.ExportRequest(functions,
+            var request = new ExportRequest(functions,
                 source, typeModel, sourceOutput.getFileName().toString(), monitor::isCancelled,
                 modeCues, aliases, aliasModeCues, sectionModes, annotated.constants(), diagnostic,
                 firmware == null && recovered != null ? recovered.plan().orElse(null) : null);
@@ -432,7 +434,7 @@ public final class GhidraExportCommand {
                         sourceDependencies = SourceBundleStore.install(
                             sourceOutput, sourceBundle, sourceProtectedPaths, monitor::isCancelled);
                     }
-                    var exporter = new MinimalDwarfSidecarExporter(compression,
+                    var exporter = new DwarfSidecarExporter(compression,
                         formatterPlan == null ? Map.of() : formatterPlan.aliases(),
                         sourceBundle == null ? null : sourceBundle.fileLayout(), callSites.plan());
                     var result = firmware == null ? exporter.export(input, stagedOutput, request)
@@ -548,7 +550,7 @@ public final class GhidraExportCommand {
     private record PreparedSource(ghidradwarfforge.source.SyntheticSourceFile source,
             ghidradwarfforge.annotations.SyntheticConstants constants) { }
 
-    private record PreparedGeneration(PreparedReport report, MinimalDwarfSidecarExporter.ExportResult result,
+    private record PreparedGeneration(PreparedReport report, ExportResult result,
             String companionHash) { }
 
     private record PreparedReport(String json, String outputHash, String sourceHash,

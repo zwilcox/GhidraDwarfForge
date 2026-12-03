@@ -1,4 +1,4 @@
-package ghidradwarfforge.nativeapi;
+package ghidradwarfforge.dwarf;
 
 import java.nio.ByteOrder;
 import java.nio.ByteBuffer;
@@ -8,10 +8,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-import ghidradwarfforge.dwarf.Dwarf5LineTable;
-import ghidradwarfforge.dwarf.Dwarf5RangeLists;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.elf.FixtureTextRange;
+import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 import ghidradwarfforge.source.SyntheticSourceFile.SourceLine;
@@ -87,7 +86,7 @@ public final class FunctionEntrySmoke {
             }
             var source = new ghidradwarfforge.source.SyntheticSourceFile(new byte[0], functions, rows);
             var polls = new java.util.concurrent.atomic.AtomicInteger();
-            var declarations = MinimalDwarfSidecarExporter.declarationLines(source, () -> {
+            var declarations = DwarfSidecarExporter.declarationLines(source, () -> {
                 polls.incrementAndGet();
                 return false;
             });

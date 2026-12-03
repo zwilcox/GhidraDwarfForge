@@ -83,7 +83,7 @@ public final class VerifyHeadlessCoverage {
                 executed++;
             }
         }
-        var exporter = classes.get("ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter");
+        var exporter = classes.get("ghidradwarfforge/dwarf/DwarfSidecarExporter");
         if (executed == 0 || exporter == null || exporter.getLineCounter().getCoveredCount() == 0) {
             throw new IllegalArgumentException("no production exporter execution measured");
         }

@@ -128,6 +128,7 @@
             "ghidradwarfforge/nativeapi/DwarfConstants.java",
             "ghidradwarfforge/nativeapi/DwarfTarget.java",
             "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java",
+            "ghidradwarfforge/dwarf/DwarfSidecarExporter.java",
             "ghidradwarfforge/supervisor/PackagedSupervisor.java",
             "ghidradwarfforge/source/AnnotatedSourceFile.java",
             "ghidradwarfforge/source/FunctionStaticPolicy.java",

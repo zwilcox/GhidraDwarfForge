@@ -46,7 +46,7 @@ public class PrepareArmThumbMode extends GhidraScript {
         global(codeAddress(args[4]), "thumb_pointer", new PointerDataType(signature,
             currentProgram.getDataTypeManager()));
         var result = new LinkedHashMap<String, Object>();
-        result.put("exporterClassOrigin", ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.class
+        result.put("exporterClassOrigin", ghidradwarfforge.dwarf.DwarfSidecarExporter.class
             .getProtectionDomain().getCodeSource().getLocation().toExternalForm());
         result.put("language", currentProgram.getLanguageID().toString());
         result.put("compilerSpec", currentProgram.getCompilerSpec().getCompilerSpecID().toString());
