@@ -415,5 +415,23 @@ for name in "$source_part" "$source_manifest"; do
     done
 done
 
+# The symbol-export harness must use the selected Ghidra project root even when
+# its diagnostic files live under a hidden directory. Inspect an actual launcher
+# invocation and ensure a failed import removes only its private project.
+mkdir -p "$work/project-root" "$work/harness-fixtures/x86_64"
+cp -- "$input" "$work/harness-fixtures/x86_64/semantic.exec.no-sections.stripped"
+touch "$work/project-root/keep"
+status=0
+FORGE_GHIDRA_PROJECT_TMPDIR="$work/project-root" FORGE_SYMBOL_RESULTS="$work/.harness-results" \
+    FORGE_SYMBOL_FIXTURES="$work/harness-fixtures" FIXTURE_ROLE=exec.no-sections \
+    FAKE_ARGUMENT_LOG="$argument_log" FAKE_HEADLESS_EXIT=19 \
+    "$repository_dir/src/test/integration/headless-symbol-export.sh" "$fake_ghidra" x86_64 \
+    > "$work/harness.log" 2>&1 || status=$?
+test "$status" -eq 19
+read -r project < "$argument_log"
+[[ "$(dirname -- "$project")" == "$work/project-root" && ! -e "$project" ]]
+test -f "$work/project-root/keep"
+test -s "$work/.harness-results/x86_64.exec.no-sections.log"
+
 python3 "$repository_dir/src/test/integration/headless-wrapper-fixture.py" --split-java "$fake_ghidra"
 echo headless-wrapper=PASS
