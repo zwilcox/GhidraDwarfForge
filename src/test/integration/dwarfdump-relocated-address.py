@@ -4,16 +4,19 @@ import re
 import subprocess
 
 
-def fixture(machine, wide, order, width, kind, *, rela=True, inplace=False, symbol_value=0x5b, noop=None):
+def fixture(machine, wide, order, width, kind, *, rela=True, inplace=False, symbol_value=0x5b, noop=None,
+        field_delta=0, stored=None):
     pack = lambda fmt, *values: struct.pack(order + fmt, *values)
     word = "Q" if wide else "I"
     byteorder = "little" if order == "<" else "big"
     # DW_AT_low_pc is the only relocation. The full range fits only at 0x60.
     abbrev = bytes([1, 0x11, 0, 0x11, 1, 0x12, 0x0b, 0, 0, 0])
     raw = 5 if not rela else (2 if inplace else 0x44)
+    if stored is not None:
+        raw = stored
     unit = pack("HBBI", 5, 1, width, 0) + bytes([1]) + raw.to_bytes(width, byteorder) + bytes([4])
     info = pack("I", len(unit)) + unit
-    field = 13
+    field = 13 + field_delta
     sym = pack("IBBHQQ", 1, 0x10, 0, 0xfff1, symbol_value, 0) if wide else pack(
         "IIIBBH", 1, symbol_value, 0, 0x10, 0, 0xfff1)
     # MIPS64 r_info puts r_sym first in target order and r_type last.
@@ -114,6 +117,41 @@ def checks(check):
         check(f"relocation/xtensa/relaxation-{noop}", fixture(94, False, "<", 4, 64, noop=noop))
     for machine, wide, kind in ((62, True, 11), (133, False, 0x10), (133, False, 0), (0x7fff, False, 0)):
         check(f"relocation/{machine}/unimplemented-{kind}", fixture(machine, wide, "<", 4, kind), unsupported)
+
+
+def operand_width_checks(check, gnu_object):
+    # A partial absolute relocation leaves other address bytes intact at link time.
+    # The strict reader requires the relocation to cover the entire address it validates.
+    signed_rel = fixture(3, False, "<", 4, 1, rela=False, stored=0xfffffffc, symbol_value=0x64)
+    if gnu_object is not None:
+        linked = gnu_object.with_suffix(".linked")
+        for emulation, data, expected in (
+                ("elf_i386", signed_rel, 0x60),
+                ("elf_x86_64", fixture(62, True, "<", 8, 1, stored=0x100000005), 0x60),
+                ("elf_x86_64", fixture(62, True, "<", 8, 14, stored=0x100000005), 0x100000060)):
+            gnu_object.write_bytes(data)
+            subprocess.run(["ld", "-m", emulation, "-Ttext=0x60", "--entry=0x60", "-o", linked, gnu_object],
+                capture_output=True, check=True)
+            info = subprocess.check_output(["readelf", "--debug-dump=info", linked], text=True)
+            value = re.search(r"DW_AT_low_pc\s*:\s*(0x[0-9a-f]+)", info)
+            assert value and int(value.group(1), 16) == expected, (emulation, expected, info)
+        linked.unlink()
+    if check is None:
+        return
+    check("relocation/i386/width/in-place-negative-addend", signed_rel)
+    for label, machine, order, narrow, word in (("x86_64", 62, "<", 14, 10), ("mips64", 8, ">", 1, 2)):
+        for rela in (True, False):
+            case = f"relocation/{label}/width/{'rela' if rela else 'rel'}"
+            for delta in (0, 1, 4):
+                data = fixture(machine, True, order, 8, narrow, rela=rela, field_delta=delta,
+                    stored=0x100000005)
+                check(f"{case}/partial-at-{delta}", data, "does not cover exactly")
+            check(case + "/crosses-start", fixture(machine, True, order, 8, word, rela=rela,
+                field_delta=-1), "does not cover exactly")
+            check(case + "/crosses-section-end", fixture(machine, True, order, 2, word, rela=rela),
+                "relocation offset or symbol outside section")
+        check(f"relocation/{label}/width/value-too-large", fixture(machine, True, order, 4, word,
+            symbol_value=0x10000005b), "exceeds operand width")
 
 
 def mips64el_rel(corpus_check, gnu_object):
