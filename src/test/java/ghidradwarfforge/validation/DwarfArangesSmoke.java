@@ -10,6 +10,7 @@ import java.util.Map;
 public final class DwarfArangesSmoke {
     public static void main(String[] args) throws Exception {
         for (var order : List.of(ByteOrder.BIG_ENDIAN, ByteOrder.LITTLE_ENDIAN)) {
+            checkContributionHeaders(order);
             for (int width : List.of(4, 8)) {
                 long last = width == 8 ? -1L : 0xffff_ffffL;
                 var map = new DwarfAddressSpace(width, List.of(new DwarfAddressSpace.Section(last - 1, 2, true),
@@ -45,6 +46,30 @@ public final class DwarfArangesSmoke {
         System.out.println("java-dwarf-aranges=PASS elf32=both-endian elf64=both-endian dwarf32=true dwarf64=true");
     }
 
+    private static void checkContributionHeaders(ByteOrder order) throws Exception {
+        var allocation = new DwarfAddressSpace(4, List.of(new DwarfAddressSpace.Section(64, 4, true)));
+        // The CU address width sets the tuple size independently of the ELF class.
+        for (int width : List.of(1, 2, 4, 8)) {
+            byte[] complete = table(order, width, 4, 64, 4);
+            verify(complete, order, width, allocation, false);
+            byte[] segmented = complete.clone();
+            segmented[11] = 1;
+            rejected(segmented, order, width, allocation, false, "segmented addresses");
+            byte[] version = complete.clone();
+            ByteBuffer.wrap(version).order(order).putShort(4, (short)3);
+            rejected(version, order, width, allocation, false, "version 2");
+            byte[] shortTuple = Arrays.copyOf(complete, complete.length - 1);
+            ByteBuffer.wrap(shortTuple).order(order).putInt(0, shortTuple.length - 4);
+            rejected(shortTuple, order, width, allocation, false, "truncated tuple");
+        }
+        byte[] noTerminator = Arrays.copyOf(table(order, 4, 4, 64, 4), 16);
+        ByteBuffer.wrap(noTerminator).order(order).putInt(0, 12);
+        rejected(noTerminator, order, 4, allocation, false, "truncated tuple");
+        byte[] badWidth = table(order, 4, 4, 64, 4);
+        badWidth[10] = 3;
+        rejected(badWidth, order, 3, allocation, false, "incompatible CU");
+    }
+
     private static void verify(byte[] bytes, ByteOrder order, int width, DwarfAddressSpace addresses,
             boolean original) throws IOException {
         DwarfAranges.verify(new DwarfInput(".debug_aranges", bytes, order), Map.of(0L, width), addresses, original);
@@ -74,8 +99,13 @@ public final class DwarfArangesSmoke {
     }
 
     private static void word(ByteBuffer buffer, int width, long value) {
-        if (width == 4) buffer.putInt((int)value);
-        else buffer.putLong(value);
+        switch (width) {
+            case 1 -> buffer.put((byte)value);
+            case 2 -> buffer.putShort((short)value);
+            case 4 -> buffer.putInt((int)value);
+            case 8 -> buffer.putLong(value);
+            default -> throw new IllegalArgumentException("invalid test integer width " + width);
+        }
     }
 
     private static DwarfInput input(byte[] bytes) {

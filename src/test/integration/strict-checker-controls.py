@@ -281,6 +281,8 @@ def main():
         type_references["checks"](frames["with_sections"], check)
         indexed_tables = runpy.run_path(str(HERE / "dwarfdump-indexed-tables.py"))
         indexed_tables["checks"](frames["with_sections"], check, strict_headers=args.emit_corpus)
+        unit_bounds = runpy.run_path(str(HERE / "dwarfdump-unit-bounds.py"))
+        unit_bounds["checks"](frames["with_sections"], check, strict_headers=args.emit_corpus)
         source_sections = scopes("<", 8, 5)
         original = frames["with_sections"](True, "<", {}, rename={".debug_info": ".unused_info", ".debug_abbrev": ".unused_abbrev"})
         check("cli/stripped-original", original, mode="--verify-original", units=0, entries=0)
