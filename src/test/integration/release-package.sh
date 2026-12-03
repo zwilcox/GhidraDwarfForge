@@ -18,6 +18,7 @@ if (( $# > 1 )); then
     echo "usage: $0 [base-extension.zip]" >&2
     exit 64
 fi
+python3 -B "$repository_dir/src/test/validation/test_release_contents.py"
 if (( $# == 1 )); then
     sed 's|^|GhidraDwarfForge/|' "$repository_dir/support/extension-files.txt" | LC_ALL=C sort > "$work/expected-files"
     zipinfo -1 "$1" | sed '/\/$/d' | LC_ALL=C sort > "$work/actual-files"
