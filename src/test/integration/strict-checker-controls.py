@@ -204,14 +204,19 @@ def main():
         if args.gcc_tests:
             gcc_controls(Path(work), checker)
 
-        def check(name, data, diagnostic=None, expected_frames=None):
+        def check(name, data, diagnostic=None, expected_frames=None, expected_ranges=None):
             before = hashlib.sha256(data).hexdigest()
+            counts = {}
+            if expected_ranges is not None:
+                counts["ranges"] = expected_ranges
+            if expected_frames is not None:
+                counts.update(frames=expected_frames, frame_alignment=0)
             if args.emit_corpus:
                 filename = f"{len(cases)}.elf"
                 (evidence / filename).write_bytes(data)
                 case = {"case": name, "file": filename, "sha256": before, "diagnostic": diagnostic}
-                if expected_frames is not None:
-                    case["expected_frames"] = expected_frames
+                if counts:
+                    case["expected_counts"] = counts
                 cases.append(case)
                 return
             path.write_bytes(data)
@@ -221,10 +226,10 @@ def main():
                 assert result.returncode == 0 and not result.stderr, (name, result)
                 assert re.search(r"^forge-dwarf-check 1 units=[1-9][0-9]* .* frame_alignment=[0-9]+$",
                     result.stdout, re.MULTILINE), (name, result.stdout)
-                if expected_frames is not None:
-                    assert result.stdout.rstrip().endswith(f" frames={expected_frames} frame_alignment=0"), (name, result.stdout)
-                    if args.gcc_tests:
-                        check_frame_rows(path, name, expected_frames)
+                for key, value in counts.items():
+                    assert f"{key}={value}" in result.stdout.split(), (name, result.stdout)
+                if expected_frames is not None and args.gcc_tests:
+                    check_frame_rows(path, name, expected_frames)
             else:
                 assert result.returncode == 1 and not result.stdout, (name, result)
                 assert re.search(diagnostic, result.stderr, re.IGNORECASE), (name, result.stderr, diagnostic)
@@ -232,6 +237,12 @@ def main():
             cases.append({"case": name, "sha256": before, "exit": result.returncode,
                 "report": result.stdout.strip(), "diagnostic": result.stderr.strip()})
 
+        relocated = runpy.run_path(str(HERE / "dwarfdump-relocated-address.py"))
+        def check_relocation(name, data, diagnostic=None):
+            check(name, data, diagnostic, expected_ranges=1 if diagnostic is None else None)
+
+        relocated["checks"](check_relocation)
+        relocated["mips64el_rel"](check_relocation if args.emit_corpus else None, path if args.gcc_tests else None)
         for wide in (False, True):
             for order in ("<", ">"):
                 prefix = ("elf64" if wide else "elf32") + ("le/" if order == "<" else "be/")

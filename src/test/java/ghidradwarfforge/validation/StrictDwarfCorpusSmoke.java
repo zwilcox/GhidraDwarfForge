@@ -38,10 +38,11 @@ final class StrictDwarfCorpusSmoke {
                     if (status != 0 || !error.isEmpty() || !COMPLETE.matcher(output).find()) {
                         throw new AssertionError(name + " did not validate: " + error + output);
                     }
-                    if (fixture.has("expected_frames")) {
-                        int count = fixture.get("expected_frames").getAsInt();
-                        if (!output.stripTrailing().endsWith(" frames=" + count + " frame_alignment=0")) {
-                            throw new AssertionError(name + " expected " + count + " aligned frame records, got " + output);
+                    if (fixture.has("expected_counts")) {
+                        var fields = java.util.List.of(output.strip().split("\\s+"));
+                        for (var count : fixture.getAsJsonObject("expected_counts").entrySet()) {
+                            String expected = count.getKey() + "=" + count.getValue().getAsInt();
+                            if (!fields.contains(expected)) throw new AssertionError(name + " expected " + expected + ", got " + output);
                         }
                     }
                     accepted++;
