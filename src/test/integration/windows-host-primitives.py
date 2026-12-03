@@ -29,7 +29,8 @@ def main():
     names = ('WindowsFileSecurityProbe', 'WindowsAttachmentPrivilegeProbe',
         'WindowsAttachmentHostSmoke', 'WindowsAttachmentTransactionSmoke', 'BuildIdFileLockSmoke',
         'WindowsMetadataFailureControls', 'WindowsDirectoryFailureControls', 'WindowsSecurityFailureControls',
-        'WindowsBackupFailureControls', 'WindowsPrivilegeReadbackControls', 'CompanionObservationRecoverySmoke')
+        'WindowsBackupFailureControls', 'WindowsPrivilegeReadbackControls', 'CompanionObservationRecoverySmoke',
+        'PublicationInterruptionSmoke')
     sources = [Path(__file__).resolve().parents[1] / 'java/ghidradwarfforge/output' / (name + '.java')
         for name in names]
     protected = {str(path): digest(path) for path in [*dependencies, *sources]}
