@@ -409,7 +409,7 @@ exit /b %FAKE_HEADLESS_EXIT%
         New-Item -ItemType SymbolicLink -Path $independentSymlink -Target $independent | Out-Null
         $null = Invoke-Wrapper 0 ($importOptions + @('-Log', $independentSymlink))
     }
-    & python (Join-Path $PSScriptRoot 'headless-wrapper-fixture.py') --split-java $fakeGhidra
+    & python (Join-Path $PSScriptRoot 'headless-wrapper-fixture.py') --split-java-powershell $fakeGhidra
     Assert-Condition ($LASTEXITCODE -eq 0) 'mixed Java runtime selection failed'
     Assert-Preserved
     Write-Host 'headless-wrapper-powershell=PASS'

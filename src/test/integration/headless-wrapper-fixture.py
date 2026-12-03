@@ -81,7 +81,7 @@ def preview_commands(fake, work):
     return commands
 
 
-def split_java(fake):
+def split_java(fake, powershell):
     legacy = os.environ.get("JAVA_HOME_21_X64", "/usr/lib/jvm/java-21-openjdk-amd64")
     java = "java.exe" if os.name == "nt" else "java"
     legacy = Path(legacy) / "bin" / java
@@ -107,8 +107,13 @@ def split_java(fake):
         source = work / "fixture.elf"
         source.write_bytes(b"fixture")
         previews = preview_commands(fake, work)
-        command = ([str(launcher), f"--ghidra-dir={fake}", f"--import={source}"] if os.name != "nt" else
-            ["pwsh", "-NoProfile", "-File", str(launcher) + ".ps1", "-GhidraDirectory", fake, "-Import", source])
+        log = work / "existing transcript.log"
+        log.write_text("previous transcript", encoding="utf-8")
+        if powershell:
+            command = ["pwsh", "-NoProfile", "-File", str(launcher) + ".ps1",
+                "-GhidraDirectory", fake, "-Import", source, "-Log", log]
+        else:
+            command = [str(launcher), f"--ghidra-dir={fake}", f"--import={source}", f"--log={log}"]
         try:
             for selection in ("saved", "override"):
                 if selection == "saved":
@@ -132,7 +137,7 @@ def split_java(fake):
 
 
 if __name__ == '__main__':
-    if sys.argv[1] == "--split-java":
-        split_java(Path(sys.argv[2]))
+    if sys.argv[1] in ("--split-java", "--split-java-powershell"):
+        split_java(Path(sys.argv[2]), powershell=sys.argv[1] == "--split-java-powershell")
     else:
         prepare(*(Path(argument) for argument in sys.argv[1:]))
