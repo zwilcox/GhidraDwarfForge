@@ -68,6 +68,7 @@ import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 import ghidradwarfforge.locations.VariableStorageModel.VariableKind;
 import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.types.LexicalScopeModel;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
 import ghidradwarfforge.types.TypeGraph.AggregateKind;
@@ -188,7 +189,7 @@ public final class GhidraTypeGraph {
         List<ProgramTypeModel.FunctionSignature> signatures = new ArrayList<>();
         var functionOwners = new HashMap<Address, Long>();
         List<ProgramTypeModel.FunctionStaticVariable> functionStatics = new ArrayList<>();
-        var lexicalScopes = new ArrayList<ghidradwarfforge.types.LexicalScopeModel>();
+        var lexicalScopes = new ArrayList<LexicalScopeModel>();
         List<VariableLocation> variableLocations = new ArrayList<>();
         FunctionIterator functions = program.getFunctionManager().getFunctions(true);
         while (functions.hasNext()) {
@@ -406,40 +407,10 @@ public final class GhidraTypeGraph {
             boolean scopeRecorded = scopeProperties != null && scopeProperties.hasProperty(function.getEntryPoint());
             var savedScopes = GhidraLexicalScopes.read(function, monitor, diagnostic);
             if (savedScopes.isPresent()) {
-                var saved = savedScopes.get();
-                boolean valid = saved.locals().stream().allMatch(binding ->
-                    locals.stream().filter(local -> local.name().equals(binding.variable().getName()) &&
-                        local.firstUseOffset() == binding.variable().getFirstUseOffset()).count() == 1);
-                if (!valid) {
-                    diagnostic.accept("Omitted saved lexical scopes for " + symbol.name() +
-                        ": a bound local was skipped or coalesced during extraction");
-                }
-                else {
-                    try {
-                        var blocks = new ArrayList<ghidradwarfforge.types.LexicalScopeModel.Block>();
-                        for (var block : saved.blocks()) {
-                            monitor.checkCancelled();
-                            var ranges = new ArrayList<ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange>();
-                            for (var range : block.body().getAddressRanges()) {
-                                monitor.checkCancelled();
-                                long start = GhidraImageBase.toElfAddress(range.getMinAddress(), rebaseDelta);
-                                long end = UnsignedAddress.endExclusive(GhidraImageBase.toElfAddress(range.getMaxAddress(), rebaseDelta), 1);
-                                ranges.add(new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange(start, UnsignedAddress.distance(start, end)));
-                            }
-                            blocks.add(new ghidradwarfforge.types.LexicalScopeModel.Block(block.id(), block.parent(), ranges));
-                        }
-                        lexicalScopes.add(new ghidradwarfforge.types.LexicalScopeModel(address, symbol.ranges(), blocks,
-                            saved.locals().stream().filter(binding -> !memoryLocals.containsKey(binding.variable()))
-                                .map(binding -> new ghidradwarfforge.types.LexicalScopeModel.Local(
-                                binding.variable().getName(), binding.block(), binding.displayName())).toList(), saved.evidence()));
-                        scopeAccepted = true;
-                        diagnostic.accept("Using explicitly saved lexical ownership for " + symbol.name() +
-                            "; visibility does not establish variable storage; " + saved.evidence());
-                    }
-                    catch (ArithmeticException | IllegalArgumentException invalidScope) {
-                        diagnostic.accept("Omitted saved lexical scopes for " + symbol.name() + ": " + invalidScope.getMessage());
-                    }
-                }
+                var scope = GhidraLexicalScopes.exportScope(savedScopes.get(), symbol, locals,
+                    memoryLocals.keySet(), rebaseDelta, monitor, diagnostic);
+                scope.ifPresent(lexicalScopes::add);
+                scopeAccepted = scope.isPresent();
             }
             for (var item : memoryLocals.entrySet()) {
                 monitor.checkCancelled();
