@@ -251,8 +251,9 @@ public final class PublicationRecovery {
                     release(entry);
                 }
             }
-            return (committed ? "Committed generation retained" : "Previous generation restored") +
-                ". Recovery inventory and stages retained at " + inventory;
+            String result = committed ? "Committed generation retained" : "Previous generation restored";
+            if (completed) result = "Output recovery already recorded";
+            return result + ". Recovery inventory and stages retained at " + inventory;
         }
         catch (OverlappingFileLockException busy) { throw new IOException("Publication writer or recovery is active: " + inventory, busy); }
     }

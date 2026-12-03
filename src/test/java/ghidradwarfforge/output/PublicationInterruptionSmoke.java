@@ -83,14 +83,19 @@ public final class PublicationInterruptionSmoke {
                         Files.exists(owner), "preview changed interrupted generation");
                     recoveryRefuses(inventory, List.of(selected.get(0), selected.get(1)), "every recorded output");
                     recoveryRefuses(inventory, List.of(selected.get(0), selected.get(2), selected.get(1)), "disagree");
-                    PublicationRecovery.recover(inventory, selected, true, false);
+                    String applied = PublicationRecovery.recover(inventory, selected, true, false);
+                    require(applied.startsWith("Previous generation restored."), "wrong initial recovery result: " + applied);
                     for (Path target : selected) {
                         require(Files.readString(target).equals("old " + target.getFileName()), "mixed recovery result");
                         require(!Files.exists(PublicationJournal.claimPath(target)), "claim survived repair");
                     }
                     ArtifactPairPublisher.stageAndPublish(selected.get(0), selected.get(1),
                         p -> Files.writeString(p, "later symbols"), p -> Files.writeString(p, "later source"), () -> { });
-                    PublicationRecovery.recover(inventory, selected, true, false);
+                    for (boolean apply : List.of(false, true)) {
+                        String repeated = PublicationRecovery.recover(inventory, selected, apply, false);
+                        require(repeated.startsWith("Output recovery already recorded."),
+                            "retry reported a new restoration: " + repeated);
+                    }
                     require(Files.readString(selected.get(0)).equals("later symbols") &&
                         Files.readString(selected.get(1)).equals("later source"), "retry changed a later publication");
                 }
