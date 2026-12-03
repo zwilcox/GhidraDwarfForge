@@ -7,7 +7,6 @@ import re
 import runpy
 import shutil
 import sys
-import zlib
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / 'src/test/integration'
@@ -87,10 +86,9 @@ def main():
             check_description(Path(str(artifact) + '.unwind.json'), artifact, original, expected_generated)
             assert evidence['inputSha256'] == digest(original) and evidence['sidecarSha256'] == digest(artifact)
             assert evidence['sourceSha256'] == digest(Path(str(artifact) + '.c'))
-            sections = metadata(artifact)['sections']
-            frame, = [s for s in sections if s['name'] == '.debug_frame']
-            raw = artifact.read_bytes()[frame['offset']:frame['offset'] + frame['size']]
-            if compression == 'zlib': raw = zlib.decompress(raw[24:])
+            layout = metadata(artifact)
+            sections = layout['sections']
+            raw = helpers['read_exported_frame'](artifact, layout, compression)
             assert raw == expected_frame, 'normal saved export changed inherited or recovered frame records'
             for old in metadata(original)['sections']:
                 if old['name'] not in ('.debug_frame', '.zdebug_frame', '.eh_frame', '.eh_frame_hdr'): continue

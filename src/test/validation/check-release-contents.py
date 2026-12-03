@@ -13,6 +13,7 @@ MACH_O = (b'\xcf\xfa\xed\xfe', b'\xce\xfa\xed\xfe', b'\xfe\xed\xfa\xcf', b'\xfe\
     b'\xbe\xba\xfe\xca', b'\xca\xfe\xba\xbf', b'\xbf\xba\xfe\xca')
 REQUIRED = (
     'ghidradwarfforge/GhidraExportCommand.class',
+    'ghidradwarfforge/output/HeadlessLogIdentity.class',
     'ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.class',
     'ghidradwarfforge/dwarf/DwarfSidecarExporter.class',
     'ghidradwarfforge/supervisor/SupervisorArchiveLauncher.class',
@@ -39,6 +40,10 @@ def inspect(archive, label):
         if (NATIVE_NAME.search(name) or header.startswith((b'\x7fELF', b'MZ', b'!<arch>\n', *MACH_O))
                 or (shared_magic and not java_class)):
             raise ValueError(f'native code in release: {label}/{name}')
+        if name.lower().endswith(('.ps1', '.psm1')) and re.search(
+                rb'\[\s*(?:System\.Runtime\.InteropServices\.)?(?:DllImport|LibraryImport)(?:Attribute)?\s*\(',
+                archive.read(item), re.I):
+            raise ValueError(f'inline native interop in release launcher: {label}/{name}')
         if name.endswith('.class') and not java_class:
             raise ValueError(f'invalid packaged JVM class: {label}/{name}')
         if header.startswith(b'PK\x03\x04') or name.lower().endswith(('.jar', '.zip')):

@@ -7,8 +7,9 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -140,6 +141,16 @@ class IdentityTests(unittest.TestCase):
             with self.assertRaisesRegex(loader.LoaderError, role + " SHA-256 mismatch"):
                 loader.verify_files(self.manifest)
             path.write_bytes(old)
+
+    def test_change_time_must_be_stable_for_both_path_and_handle(self):
+        target = Path(self.manifest['target']['path'])
+        with target.open('rb') as stream:
+            for method, before in (('stat', os.stat(target)), ('fstat', os.fstat(stream.fileno()))):
+                after = SimpleNamespace(st_dev=before.st_dev, st_ino=before.st_ino, st_size=before.st_size,
+                    st_mtime_ns=before.st_mtime_ns, st_ctime_ns=before.st_ctime_ns + 1)
+                with self.subTest(method=method), patch.object(os, method, side_effect=(before, after)):
+                    with self.assertRaisesRegex(loader.LoaderError, 'changed during identity verification'):
+                        loader.verify_files(self.manifest)
 
     def test_missing_nonregular_and_aliased_files(self):
         target = Path(self.manifest["target"]["path"])
@@ -320,6 +331,36 @@ class SourceBundleTests(IdentityTests):
         loader.verify_files(bound)
         self.assertEqual(bound['source_directory'], 'C:/exports')
         self.assertEqual(bound['source']['path'], str(self.root / 'source.artifact'))
+
+    def test_moved_posix_bundle_uses_only_colocated_files(self):
+        # On Windows the saved sidecar looks like the actual path with its
+        # drive removed. Resolving it on the current drive hides the move.
+        saved = self.root.as_posix()[len(self.root.drive):] if os.name == 'nt' else '/export'
+        for role in ('target', 'sidecar', 'source'):
+            artifact = self.manifest[role]
+            directory = '/original-input' if role == 'target' else saved
+            artifact['path'] = directory + '/' + artifact['name']
+        self.manifest['source_directory'] = saved
+        bound = loader.bind_files(self.manifest, str(self.root / 'companion.py'))
+        self.assertEqual(bound['source_directory'], saved)
+        for role in ('target', 'sidecar', 'source'):
+            self.assertEqual(bound[role]['path'], str(self.root / bound[role]['name']))
+        loader.verify_files(bound)
+        (self.root / bound['target']['name']).unlink()
+        with self.assertRaisesRegex(loader.LoaderError, 'cannot verify target'):
+            loader.verify_files(bound)
+
+    def test_bundle_requires_fully_qualified_export_paths(self):
+        for invalid in ('relative', 'C:file.dbg', r'\exports\file.dbg'):
+            for field in ('source_directory', 'sidecar'):
+                with self.subTest(path=invalid, field=field):
+                    changed = json.loads(json.dumps(self.manifest))
+                    if field == 'sidecar':
+                        changed[field]['path'] = invalid
+                    else:
+                        changed[field] = invalid
+                    with self.assertRaisesRegex(loader.LoaderError, 'must be absolute'):
+                        loader.validate_manifest(changed)
 
 
 if __name__ == "__main__":

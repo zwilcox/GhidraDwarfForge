@@ -22,7 +22,7 @@ def main():
     harness = Path(__file__).resolve().parent
     repo = harness.parents[2]
     names = ('BuildIdInstallationProbe', 'AttachmentElfTransactionProbe',
-        'AttachmentReceiptStoreSmoke', 'AttachmentProtocolSmoke', 'AttachmentPathBoundarySmoke')
+        'AttachmentReceiptStoreSmoke', 'UnicodeFileSystemFixture', 'AttachmentProtocolSmoke', 'AttachmentPathBoundarySmoke')
     sources = [repo / 'src/test/java/ghidradwarfforge/output' / (name + '.java') for name in names]
     bundle_probes = ('GdbBundleCompanionSmoke', 'SourceBundleRelocationSmoke')
     sources.extend(repo / 'src/test/java/ghidradwarfforge/elf' / (name + '.java') for name in bundle_probes)

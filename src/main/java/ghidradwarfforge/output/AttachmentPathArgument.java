@@ -11,12 +11,11 @@ import java.util.Base64;
 /** ASCII transport for literal paths through Windows Java's native-code-page launcher. */
 final class AttachmentPathArgument {
     private static final int MAX_CHARACTERS = 16384;
-    private static final int MAX_ENCODED_CHARACTERS = MAX_CHARACTERS * 4;
 
     private AttachmentPathArgument() { }
 
     static String encode(String path) throws IOException {
-        check(path);
+        check(path, MAX_CHARACTERS);
         try {
             ByteBuffer bytes = StandardCharsets.UTF_8.newEncoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).encode(CharBuffer.wrap(path));
@@ -28,7 +27,11 @@ final class AttachmentPathArgument {
     }
 
     static String decode(String encoded) throws IOException {
-        if (encoded == null || encoded.length() > MAX_ENCODED_CHARACTERS) {
+        return decode(encoded, MAX_CHARACTERS);
+    }
+
+    static String decode(String encoded, int maxCharacters) throws IOException {
+        if (encoded == null || encoded.length() > maxCharacters * 4) {
             throw new IOException("encoded path exceeds the transport bound");
         }
         try {
@@ -38,7 +41,7 @@ final class AttachmentPathArgument {
             }
             String path = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
-            check(path);
+            check(path, maxCharacters);
             return path;
         }
         catch (IllegalArgumentException | CharacterCodingException invalid) {
@@ -46,8 +49,8 @@ final class AttachmentPathArgument {
         }
     }
 
-    private static void check(String path) throws IOException {
-        if (path == null || path.isEmpty() || path.length() > MAX_CHARACTERS || path.indexOf('\0') >= 0) {
+    private static void check(String path, int maxCharacters) throws IOException {
+        if (path == null || path.isEmpty() || path.length() > maxCharacters || path.indexOf('\0') >= 0) {
             throw new IOException("path must be nonempty, bounded and contain no NUL");
         }
     }

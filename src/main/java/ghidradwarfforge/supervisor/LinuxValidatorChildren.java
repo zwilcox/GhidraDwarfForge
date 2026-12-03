@@ -56,19 +56,23 @@ final class LinuxValidatorChildren {
                 !System.getProperty("os.arch").equals("amd64") || Native.LONG_SIZE != 8) {
             throw new IOException("validator supervision requires x86-64 Linux");
         }
-        for (String name : List.of("LANG", "LANGUAGE")) {
-            if (LibC.C.setenv(name, "C", 1) != 0) throw lastError("setenv");
-        }
-        // Set the default SIGCHLD disposition so exited children retain their PID until waitpid.
-        if (Pointer.nativeValue(LibC.C.signal(17, null)) == -1) throw lastError("signal(SIGCHLD)");
-        if (LibC.C.prctl(36 /* PR_SET_CHILD_SUBREAPER */, 1, 0, 0, 0) != 0) throw lastError("prctl");
-        try (var limits = new Memory(2L * Native.LONG_SIZE)) {
-            limits.clear();
-            if (LibC.C.setrlimit(4 /* RLIMIT_CORE */, limits) != 0) throw lastError("setrlimit");
-        }
+        configureProcess(LibC.C);
         if (!Files.isReadable(Path.of("/proc/thread-self/children")) &&
                 !(Files.isReadable(Path.of("/proc")) && Files.isReadable(Path.of("/proc/self/stat")))) {
             throw new IOException("validator supervision requires readable Linux process accounting in /proc");
+        }
+    }
+
+    static void configureProcess(LibC libc) throws IOException {
+        for (String name : List.of("LANG", "LANGUAGE")) {
+            if (libc.setenv(name, "C", 1) != 0) throw lastError("setenv");
+        }
+        // Set the default SIGCHLD disposition so exited children retain their PID until waitpid.
+        if (Pointer.nativeValue(libc.signal(17, null)) == -1) throw lastError("signal(SIGCHLD)");
+        if (libc.prctl(36 /* PR_SET_CHILD_SUBREAPER */, 1, 0, 0, 0) != 0) throw lastError("prctl");
+        try (var limits = new Memory(2L * Native.LONG_SIZE)) {
+            limits.clear();
+            if (libc.setrlimit(4 /* RLIMIT_CORE */, limits) != 0) throw lastError("setrlimit");
         }
     }
 

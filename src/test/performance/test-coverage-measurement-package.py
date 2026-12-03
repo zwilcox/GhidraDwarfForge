@@ -62,6 +62,43 @@ class PackageControls(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 package.inventory(module, 65)
 
+    def test_codec_inventory_matches_authenticated_upstream_subset(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            lib = root / 'lib'
+            lib.mkdir()
+            codec = 'io/airlift/compress/zstd/Decoder.class'
+            hadoop = 'io/airlift/compress/zstd/HadoopStream.class'
+            other = 'io/airlift/compress/lzo/Lzo.class'
+            upstream = root / 'upstream.jar'
+            with zipfile.ZipFile(upstream, 'w') as jar:
+                for name in (codec, hadoop, other):
+                    jar.writestr(name, b'upstream-' + name.encode())
+            checksum = package.digest(upstream.read_bytes())
+            pinned = upstream.rename(root / ('codec-' + checksum + '.jar'))
+            classes = package.codec_classes(root, checksum)
+            self.assertEqual(classes, {codec: b'upstream-' + codec.encode()})
+            with zipfile.ZipFile(lib / 'GhidraDwarfForge-src.zip', 'w') as archive:
+                archive.writestr('src/main/java/p/A.java', 'class A {}')
+            first_party = {'p/A.class': bytes.fromhex('cafebabe00000045')}
+            for additions in (classes, {}, {codec: b'different'}, {**classes, hadoop: b'added'},
+                    {**classes, other: b'added'}):
+                with zipfile.ZipFile(lib / 'GhidraDwarfForge.jar', 'w') as jar:
+                    for name, value in (first_party | additions).items():
+                        jar.writestr(name, value)
+                with self.subTest(additions=sorted(additions)):
+                    if additions == classes:
+                        self.assertEqual(package.inventory(root, 69, classes)[0], first_party)
+                    else:
+                        with self.assertRaisesRegex(AssertionError, 'pinned class set'):
+                            package.inventory(root, 69, classes)
+                    if not additions:
+                        self.assertEqual(package.inventory(root, 69, package.codec_classes(root, None))[0],
+                            first_party)
+            pinned.write_bytes(b'wrong artifact')
+            with self.assertRaisesRegex(AssertionError, 'digest mismatch'):
+                package.codec_classes(root, checksum)
+
     def test_production_pair(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

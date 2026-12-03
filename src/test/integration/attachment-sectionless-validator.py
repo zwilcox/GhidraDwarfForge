@@ -69,7 +69,8 @@ def main():
     runtime = [args.jar.resolve(strict=True), ghidra / 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar',
                ghidra / 'Ghidra/Framework/Pty/lib/jna-5.14.0.jar']
     sources = [ROOT / 'src/test/java/ghidradwarfforge/output' / (name + '.java') for name in
-        ('AttachmentProtocolSmoke', 'AttachmentPathBoundarySmoke', 'AttachmentReceiptStoreSmoke', 'AttachmentElfTransactionProbe', 'AttachmentValidatorProbe')]
+        ('AttachmentProtocolSmoke', 'AttachmentPathBoundarySmoke', 'AttachmentReceiptStoreSmoke',
+            'UnicodeFileSystemFixture', 'AttachmentElfTransactionProbe', 'AttachmentValidatorProbe')]
     coverage = Collection('sectionless-validation', args.jar, 'native-java', test_classes=tuple(
         'ghidradwarfforge.output.' + path.stem for path in sources))
     tools = [args.supervised_validator_helper.resolve(strict=True), Path(shutil.which('readelf')).resolve(),

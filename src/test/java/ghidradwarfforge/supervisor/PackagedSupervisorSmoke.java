@@ -31,6 +31,8 @@ public final class PackagedSupervisorSmoke {
 
             require(PackagedSupervisor.resolveSupervisor(root, "win_x86_64").equals(
                 directory.resolve("GhidraDwarfForge.jar")), "Windows supervisor resolution failed");
+            SupervisorLaunchProtocolSmoke.check(root);
+            CheckerArchiveLauncherSmoke.check(root);
             System.out.println("packaged-supervisor-smoke=PASS");
         }
         finally {

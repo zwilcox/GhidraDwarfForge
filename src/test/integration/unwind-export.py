@@ -2,6 +2,7 @@
 """Validate real imported-program/native exports against independent unwind fixtures."""
 import argparse
 import copy
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ from pathlib import Path
 import re
 import runpy
 import shutil
+import struct
 import subprocess
 import sys
 import zlib
@@ -21,6 +23,36 @@ metadata, decode = (helpers[name] for name in ('metadata', 'decode'))
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@lru_cache(maxsize=32)
+def deflated_frame_size(raw):
+    java = Path(os.environ['JAVA_HOME']) / 'bin/java' if 'JAVA_HOME' in os.environ else 'java'
+    result = subprocess.run([java, SCRIPTS / 'FrameDeflateSize.java'], input=raw,
+        stdout=subprocess.PIPE, check=True, timeout=30)
+    return int(result.stdout)
+
+
+def read_exported_frame(artifact, layout, compression):
+    frame, = [s for s in layout['sections'] if s['name'] in ('.debug_frame', '.zdebug_frame')]
+    assert frame['name'] == '.debug_frame'
+    stored = artifact.read_bytes()[frame['offset']:frame['offset'] + frame['size']]
+    width = 8 if layout['wide'] else 4
+    header = struct.Struct(layout['order'] + ('IIQQ' if layout['wide'] else 'III'))
+    if frame['flags'] & 0x800:
+        assert compression == 'zlib'
+        fields = header.unpack_from(stored)
+        assert fields[0] == 1 and (not layout['wide'] or fields[1] == 0)
+        stream = zlib.decompressobj()
+        plain = stream.decompress(stored[header.size:]) + stream.flush()
+        assert stream.eof and not stream.unused_data, 'incomplete or trailing compressed frame data'
+        assert fields[-2:] == (len(plain), width) and len(stored) < len(plain)
+        return plain
+    if compression == 'zlib':
+        # Forge retains plain bytes when the zlib stream plus the ELF header
+        # would be as large as the original. JDK and system zlib builds can differ.
+        assert header.size + deflated_frame_size(stored) >= len(stored), 'compressible frame was stored plain'
+    return stored
 
 
 def run(argv, log, env=None):
@@ -314,16 +346,11 @@ def main():
         for variant in ('none', 'zlib', 'before-rebase-none', 'before-rebase-zlib'):
             compression = variant.rsplit('-', 1)[-1]
             artifact = outputs / (variant + '.dbg')
-            sections = metadata(artifact)['sections']
-            section, = [s for s in sections if s['name'] in ('.debug_frame', '.zdebug_frame')]
-            assert section['name'] == '.debug_frame'
-            raw = artifact.read_bytes()[section['offset']:section['offset'] + section['size']]
+            layout = metadata(artifact)
+            sections = layout['sections']
+            raw = read_exported_frame(artifact, layout, compression)
             if compression == 'zlib':
-                assert section['flags'] & 0x800 and int.from_bytes(raw[:4], 'little') == 1
-                size = int.from_bytes(raw[8:16], 'little')
-                raw = zlib.decompress(raw[24:]); assert len(raw) == size
-            else:
-                assert not section['flags'] & 0x800
+                assert raw == (case / (variant.replace('zlib', 'none') + '.frame')).read_bytes()
             if args.original_encoding:
                 generated_suffix(raw, original_prefix, remaining)
                 inherited, = [s for s in metadata(original)['sections'] if s['name'] in ('.debug_frame', '.zdebug_frame')]
@@ -406,7 +433,7 @@ def main():
             assert comparable == warnings['reference'], (mode, messages)
         assert all(target == 'aarch64' and re.fullmatch(
             r'warning: BFD: warning: system-supplied DSO at 0x[0-9a-f]+ has a corrupt string table index', line)
-            for line in warnings['reference'])
+            for line in warnings['reference']), warnings['reference']
         source_results = {}
         for mode in ('none', 'zlib'):
             prefix = case / ('source-' + mode)

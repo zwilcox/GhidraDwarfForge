@@ -1,6 +1,8 @@
 package ghidradwarfforge.output;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,6 +21,7 @@ public final class OutputPathPolicySmoke {
             Path actualDirectory = directory.toRealPath();
             Path input = directory.resolve("program.elf");
             Files.writeString(input, "fixture", StandardCharsets.UTF_8);
+            checkLogFileIdentity(input);
             var defaults = OutputPathPolicy.resolve(input, null);
             assertEquals(actualDirectory.resolve("program.elf"), defaults.input());
             assertEquals(actualDirectory.resolve("program.elf.dbg"), defaults.artifact());
@@ -75,6 +78,24 @@ public final class OutputPathPolicySmoke {
             }
         }
         System.out.println("output-path-policy-smoke=PASS");
+    }
+
+    private static void checkLogFileIdentity(Path input) throws Exception {
+        Path link = Files.createLink(input.resolveSibling("input-link.log"), input);
+        Path other = Files.writeString(input.resolveSibling("independent.log"), "fixture");
+        String log = AttachmentPathArgument.encode(link.toString()) + "\n";
+        String candidate = AttachmentPathArgument.encode(input.toString()) + "\n";
+        String unrelated = AttachmentPathArgument.encode(other.toString()) + "\n";
+        if (!hasLogAlias(log + candidate + unrelated + "END.\n") || hasLogAlias(log + unrelated + "END.\n")) {
+            throw new AssertionError("log identity must distinguish hard links from equal contents");
+        }
+        assertFailure(() -> hasLogAlias(log + candidate), "incomplete");
+        assertFailure(() -> hasLogAlias(log + "END.\n" + candidate), "unexpected path");
+        assertFailure(() -> hasLogAlias(log + "!\n"), "Base64");
+    }
+
+    private static boolean hasLogAlias(String records) throws IOException {
+        return HeadlessLogIdentity.hasAlias(new BufferedReader(new StringReader(records)));
     }
 
     private static void assertEquals(Path expected, Path actual) {
