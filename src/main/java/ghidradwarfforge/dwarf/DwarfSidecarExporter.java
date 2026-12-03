@@ -120,6 +120,7 @@ import ghidradwarfforge.performance.ExportPhase;
 import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.source.FunctionStaticPolicy;
 import ghidradwarfforge.source.SyntheticSourceFile.FunctionLines;
+import ghidradwarfforge.types.LexicalScopeModel;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.ClassScopeModel;
 import ghidradwarfforge.types.GlobalScopeNames;
@@ -424,7 +425,7 @@ public final class DwarfSidecarExporter {
         }
         Map<FunctionKey, FunctionLines> sourceFunctions = sourceFunctions(syntheticSource);
         var declarationLines = declarationLines(syntheticSource, cancelled);
-        var scopesByAddress = new HashMap<Long, ghidradwarfforge.types.LexicalScopeModel>();
+        var scopesByAddress = new HashMap<Long, LexicalScopeModel>();
         if (typeModel != null) {
             for (var scope : typeModel.lexicalScopes()) {
                 checkCancelled(cancelled);
@@ -439,30 +440,13 @@ public final class DwarfSidecarExporter {
         Map<VariableKey, VariableLocation> variableLocations =
             variableLocations(typeModel);
         Map<Long, Die> functionDies = new HashMap<>();
-        Map<Long, Die> callOrigins = new HashMap<>();
-        Map<Long, String> originNames = new HashMap<>();
-        for (var symbol : originSymbols) originNames.put(symbol.value(), symbol.name());
-        for (var function : functions) {
-            checkCancelled(cancelled);
-            String aliasName = originNames.get(function.address());
-            if (aliasName == null) continue;
-            // A generated declaration for a sidecar-local ELF alias. It is
-            // not the analyst's declaration and claims no original linkage,
-            // body, signature or source coordinates. Its ELF symbol names
-            // exactly the canonical function entry; its definition remains
-            // the existing function DIE with all original body ranges.
-            Die declaration = unit.child(DW_TAG_SUBPROGRAM);
-            declaration.string(DW_AT_NAME, aliasName);
-            declaration.flag(DW_AT_DECLARATION, true);
-            declaration.flag(DW_AT_ARTIFICIAL, true);
-            callOrigins.put(function.address(), declaration);
-        }
+        Map<Long, Die> callOrigins = emitCallOrigins(unit, originSymbols, cancelled);
         Map<Long, Map<Integer, Die>> formalDies = new HashMap<>();
         Set<Long> sourceFailedFunctions = new java.util.HashSet<>();
         Map<FunctionKey, List<VariableEmission>> emittedVariables = new LinkedHashMap<>();
         Map<Long, FunctionKey> emittedOwners = new HashMap<>();
         Map<ClassScopeModel.FunctionReference, Die> relatedFunctions = new HashMap<>();
-        Map<ghidradwarfforge.types.LexicalScopeModel.Key, Die> lexicalOwners = new HashMap<>();
+        Map<LexicalScopeModel.Key, Die> lexicalOwners = new HashMap<>();
         var functionStatics = FunctionStaticPolicy.select(typeModel, syntheticSource)
             .exported();
         if (lineTable.length != 0) {
@@ -483,23 +467,7 @@ public final class DwarfSidecarExporter {
             // name on the CU-owned definition, not guessed language scopes.
             die.string(DW_AT_NAME, function.qualifiedDisplayName());
             callOrigins.putIfAbsent(function.address(), die);
-            if (!function.usesRangeList()) {
-                die.address(DW_AT_LOW_PC, function.ranges().get(0).address());
-                die.constant(DW_AT_HIGH_PC, function.size());
-            }
-            else {
-                Long offset = rangeLists.functionOffsets().get(function);
-                if (offset == null) {
-                    throw new IllegalStateException("missing range list for " + function.name());
-                }
-                die.sectionOffset(DW_AT_RANGES, ".debug_rnglists", offset);
-            }
-            // DWARF 5 section 2.18: coverage and the actual execution entry
-            // are independent. Retain the explicit entry even for readers
-            // that also derive it from our first serialized range.
-            if (function.address() != function.ranges().get(0).address()) {
-                die.address(DW_AT_ENTRY_PC, function.address());
-            }
+            emitFunctionRange(die, function, rangeLists);
             FunctionLines sourceFunction = sourceFunctions.get(FunctionKey.of(function));
             boolean sourceFailed = sourceFunction != null && sourceFunction.failureDiagnostic() != null;
             if (sourceFunction != null && sourceFunction.decompiled()) {
@@ -548,26 +516,7 @@ public final class DwarfSidecarExporter {
                     die.child(DW_TAG_UNSPECIFIED_PARAMETERS);
                 }
                 var scopes = scopesByAddress.get(function.address());
-                Map<String, Die> lexicalDies = new HashMap<>();
-                lexicalDies.put("", die);
-                if (scopes != null) {
-                    for (var block : scopes.blocks()) {
-                        Die parent = Objects.requireNonNull(lexicalDies.get(block.parent()), "lexical parent");
-                        Die blockDie = parent.child(DW_TAG_LEXICAL_BLOCK);
-                        lexicalDies.put(block.id(), blockDie);
-                        lexicalOwners.put(new ghidradwarfforge.types.LexicalScopeModel.Key(function.address(), block.id()), blockDie);
-                        if (block.ranges().size() == 1) {
-                            var range = block.ranges().getFirst();
-                            blockDie.address(DW_AT_LOW_PC, range.address());
-                            blockDie.constant(DW_AT_HIGH_PC, range.size());
-                        }
-                        else {
-                            Long offset = rangeLists.lexicalOffsets().get(
-                                new ghidradwarfforge.types.LexicalScopeModel.Key(function.address(), block.id()));
-                            blockDie.sectionOffset(DW_AT_RANGES, ".debug_rnglists", Objects.requireNonNull(offset, "lexical ranges"));
-                        }
-                    }
-                }
+                Map<String, Die> lexicalDies = emitLexicalBlocks(die, scopes, rangeLists, lexicalOwners, cancelled);
                 for (ProgramTypeModel.LocalVariable local : signature.locals()) {
                     checkCancelled(cancelled);
                     var binding = scopes == null ? null : scopes.local(local.name());
@@ -591,7 +540,7 @@ public final class DwarfSidecarExporter {
                     functionStatics) {
                 checkCancelled(cancelled);
                 Die owner = variable.block().isEmpty() ? functionDies.get(variable.ownerAddress()) :
-                    lexicalOwners.get(new ghidradwarfforge.types.LexicalScopeModel.Key(variable.ownerAddress(), variable.block()));
+                    lexicalOwners.get(new LexicalScopeModel.Key(variable.ownerAddress(), variable.block()));
                 if (owner == null) {
                     throw new IllegalArgumentException("missing exported owner for static " +
                         variable.name());
@@ -645,6 +594,68 @@ public final class DwarfSidecarExporter {
         return new ProductionResult(result, new ExportEmission(
             typeModel == null ? new TypeGraph(List.of()) : typeModel.types(), typeReferences,
             linePlan, emittedFunctions));
+    }
+
+    private static Map<Long, Die> emitCallOrigins(Die unit, List<ElfLocalFunctionSymbol> originSymbols,
+            BooleanSupplier cancelled) {
+        var origins = new HashMap<Long, Die>();
+        // The ELF planner admits unique canonical entries in unsigned address order.
+        // These artificial declarations supply a name for the call origin without claiming a signature or body.
+        for (var symbol : originSymbols) {
+            checkCancelled(cancelled);
+            Die declaration = unit.child(DW_TAG_SUBPROGRAM);
+            declaration.string(DW_AT_NAME, symbol.name());
+            declaration.flag(DW_AT_DECLARATION, true);
+            declaration.flag(DW_AT_ARTIFICIAL, true);
+            origins.put(symbol.value(), declaration);
+        }
+        return origins;
+    }
+
+    private static void emitFunctionRange(Die die, FunctionSymbol function, Dwarf5RangeLists.Result rangeLists) {
+        if (!function.usesRangeList()) {
+            die.address(DW_AT_LOW_PC, function.ranges().get(0).address());
+            die.constant(DW_AT_HIGH_PC, function.size());
+        }
+        else {
+            Long offset = rangeLists.functionOffsets().get(function);
+            if (offset == null) {
+                throw new IllegalStateException("missing range list for " + function.name());
+            }
+            die.sectionOffset(DW_AT_RANGES, ".debug_rnglists", offset);
+        }
+        // DWARF 5 section 2.18: coverage and the actual execution entry
+        // are independent. Retain the explicit entry even for readers
+        // that also derive it from our first serialized range.
+        if (function.address() != function.ranges().get(0).address()) {
+            die.address(DW_AT_ENTRY_PC, function.address());
+        }
+    }
+
+    private static Map<String, Die> emitLexicalBlocks(Die function, LexicalScopeModel scopes,
+            Dwarf5RangeLists.Result rangeLists, Map<LexicalScopeModel.Key, Die> lexicalOwners,
+            BooleanSupplier cancelled) {
+        if (scopes == null) return Map.of();
+        Map<String, Die> blocks = new HashMap<>();
+        blocks.put("", function);
+        for (var block : scopes.blocks()) {
+            checkCancelled(cancelled);
+            Die parent = Objects.requireNonNull(blocks.get(block.parent()), "lexical parent");
+            Die blockDie = parent.child(DW_TAG_LEXICAL_BLOCK);
+            blocks.put(block.id(), blockDie);
+            var key = new LexicalScopeModel.Key(scopes.functionAddress(), block.id());
+            lexicalOwners.put(key, blockDie);
+            if (block.ranges().size() == 1) {
+                var range = block.ranges().getFirst();
+                blockDie.address(DW_AT_LOW_PC, range.address());
+                blockDie.constant(DW_AT_HIGH_PC, range.size());
+            }
+            else {
+                Long offset = rangeLists.lexicalOffsets().get(key);
+                blockDie.sectionOffset(DW_AT_RANGES, ".debug_rnglists", Objects.requireNonNull(offset, "lexical ranges"));
+            }
+        }
+        return blocks;
     }
 
     private static Die emitCallableParameter(Die owner, TypeGraph.Parameter parameter,
