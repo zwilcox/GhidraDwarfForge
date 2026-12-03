@@ -22,9 +22,7 @@ public final class LinuxAttachmentHost implements AttachmentOperation.Host, Auto
     private final LinuxMetadataVisibility visibility;
 
     private LinuxAttachmentHost(Path parent, BooleanSupplier cancelled) throws IOException {
-        if (LinuxFileAbi.current() != LinuxFileAbi.X86_64) {
-            throw new IOException("Linux executable attachment requires an x86-64 host");
-        }
+        LinuxFileAbi.current().requireExecutableAttachment();
         metadata = new LinuxFileMetadata();
         directories = new LinuxDirectorySync();
         mounts = new LinuxAttachmentMount(directories);

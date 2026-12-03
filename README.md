@@ -395,13 +395,17 @@ different image's build ID. The development
 installs, updates or removes a verified export while retaining its source.
 On x86-64 Linux, the build-ID command accepts local ext4, XFS, and Btrfs
 filesystems for the export and debug directory. Files can be copied between
-these filesystems. On little-endian AArch64 Linux, the standalone build-ID
-command accepts local ext4 for both locations. The publisher preserves ordinary permissions, ownership,
+these filesystems. The publisher preserves ordinary permissions, ownership,
 modification times, visible user attributes and access ACLs. It checks inode
-policy before publishing. Executable attachment on Linux requires x86-64 and ext4.
+policy before publishing. Executable attachment on Linux requires ext4.
 On Windows, both operations use local NTFS.
 Inputs without build IDs make no identity claim and remain supported through
 explicit `symbol-file` loading.
+
+On a little-endian AArch64 Linux host, the standalone build-ID command accepts
+local ext4 for both the export and the debug directory. Its host test exercises
+installation, update, removal, and GDB source discovery on Ubuntu 24.04.
+Linux executable attachment requires an x86-64 host.
 
 ### Recover an interrupted export
 

@@ -3180,17 +3180,19 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Collect the installed JAR and SDK libraries for the AArch64 host test
+      - name: Collect installed launcher components for the AArch64 host test
         if: matrix.target == 'aarch64' && contains(fromJSON(matrix.steps), 'target-176')
         run: |
-          libs=build/test-results/build-id/installation/host-libs
-          mkdir -p "$libs"
-          cp "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
-              "$GHIDRA_INSTALL_DIR"/Ghidra/Framework/Pty/lib/jna-*.jar \
-              "$GHIDRA_INSTALL_DIR"/Ghidra/Framework/Generic/lib/gson-*.jar "$libs/"
           for mode in none zlib; do
               test -s "build/test-results/build-id/installation/$mode-exec-inputs/host.json"
           done
+          sdk="$PWD/build/test-results/build-id/installation/host-sdk"
+          mkdir -p "$sdk"
+          cd "$GHIDRA_INSTALL_DIR"
+          module=Ghidra/Extensions/GhidraDwarfForge
+          cp --parents support/{LaunchSupport.jar,launch.properties} Ghidra/application.properties \
+              Ghidra/Framework/Pty/lib/jna-*.jar Ghidra/Framework/Generic/lib/gson-*.jar \
+              "$module/lib/GhidraDwarfForge.jar" "$module"/support/{ghidra-dwarf-forge-build-id,forge-java-runtime.sh} "$sdk/"
 
       - name: Upload the two exports for the AArch64 host test
         if: matrix.target == 'aarch64' && contains(fromJSON(matrix.steps), 'target-176')
@@ -3200,7 +3202,7 @@ jobs:
           path: |
             build/test-results/build-id/installation/none-exec-inputs/
             build/test-results/build-id/installation/zlib-exec-inputs/
-            build/test-results/build-id/installation/host-libs/
+            build/test-results/build-id/installation/host-sdk/
           if-no-files-found: error
           overwrite: true
           retention-days: 2
@@ -3240,9 +3242,10 @@ jobs:
           test "$(uname -m)" = aarch64
           bash support/ci/install-target-packages.sh acl binutils e2fsprogs gdb
           inputs="$PWD/build/arm-host"
-          libs="$inputs/host-libs"
-          helper="$libs/GhidraDwarfForge.jar"
-          jna=("$libs"/jna-*.jar)
+          sdk="$inputs/host-sdk"
+          helper="$sdk/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar"
+          jna=("$sdk"/Ghidra/Framework/Pty/lib/jna-*.jar)
+          classpath="$helper:${jna[0]}:$sdk/Ghidra/Framework/Generic/lib/*"
           for name in validator metadata directory build-id-lock rename; do
               cc -std=c11 -Wall -Wextra -Werror "src/test/native/linux-$name-contract.c" -o "$inputs/check-$name"
               "$inputs/check-$name"
@@ -3256,11 +3259,20 @@ jobs:
           sudo mount -o loop,nodev,nosuid "$fixture/image" "$fixture/ext4"
           trap 'sudo umount "$fixture/ext4"' EXIT
           sudo chown "$(id -u):$(id -g)" "$fixture/ext4"
-          javac -cp "$libs/*" -d "$fixture/classes" src/test/java/ghidradwarfforge/output/BuildIdFileLockSmoke.java
-          java --enable-native-access=ALL-UNNAMED -cp "$fixture/classes:$libs/*" \
+          javac -cp "$classpath" -d "$fixture/classes" \
+              src/test/java/ghidradwarfforge/output/{BuildIdFileLockSmoke,LinuxAttachmentRecoveryProbe}.java
+          java --enable-native-access=ALL-UNNAMED -cp "$fixture/classes:$classpath" \
               ghidradwarfforge.output.BuildIdFileLockSmoke exercise "$fixture/ext4/lease"
+          if java --enable-native-access=ALL-UNNAMED -cp "$fixture/classes:$classpath" \
+              ghidradwarfforge.output.LinuxAttachmentRecoveryProbe "$fixture/ext4/refusal" >"$fixture/refusal.log" 2>&1; then
+              exit 1
+          fi
+          grep -F 'Linux executable attachment requires an x86-64 host' "$fixture/refusal.log"
+          scope="$fixture/ext4/refusal/scope"
+          test "$(find "$scope" -mindepth 1 -maxdepth 1 | wc -l)" -eq 4
+          for name in target sidecar source report; do printf %s "$name" | cmp - "$scope/$name"; done
           python3 src/test/integration/build-id-filesystems.py "$inputs"/{none,zlib}-exec-inputs/host.json \
-              "$fixture/ext4" --filesystem ext4 --classpath "$libs/*" --helper "$helper" --symbol fp_float
+              "$fixture/ext4" --filesystem ext4 --ghidra "$sdk" --symbol fp_float
 
   target-group-validation:
     if: always()

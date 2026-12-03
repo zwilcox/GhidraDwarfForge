@@ -38,6 +38,7 @@ audited = {
     "ghidradwarfforge/elf/Arm32CallPolicy.java",
     "ghidradwarfforge/elf/MipsAbiFlags.java",
     "ghidradwarfforge/elf/MipsFunctionAliasSymbols.java",
+    "ghidradwarfforge/output/LinuxFileAbi.java",
     "ghidradwarfforge/supervisor/PackagedSupervisor.java",
     "ghidradwarfforge/supervisor/LinuxValidatorChildren.java",
     "ghidradwarfforge/supervisor/WindowsValidatorProcess.java",

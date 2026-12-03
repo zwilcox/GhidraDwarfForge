@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.Set;
 
@@ -23,8 +22,7 @@ public final class LinuxBuildIdHost implements AttachmentOperation.Host {
     private final LinuxDirectorySync directories = new LinuxDirectorySync();
     private final LinuxAttachmentMount.FileSystem fs;
     private final LinuxAttachmentMount mounts;
-    private final Set<LinuxAttachmentMount.FileSystem> supported = abi == LinuxFileAbi.AARCH64 ?
-        Set.of(LinuxAttachmentMount.FileSystem.EXT4) : EnumSet.allOf(LinuxAttachmentMount.FileSystem.class);
+    private final Set<LinuxAttachmentMount.FileSystem> supported = abi.buildIdFileSystems();
     private final LinuxAttachmentMount inputs = new LinuxAttachmentMount(directories, supported);
     private final LinuxAtomicRename names = new LinuxAtomicRename();
 

@@ -6,8 +6,10 @@ import java.io.IOException;
 import java.nio.ByteOrder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.EnumSet;
+import java.util.Set;
 
-/** Linux filesystem flags used with libc open(2). */
+/** Linux open(2) flags and the file operations validated on each host. */
 enum LinuxFileAbi {
     X86_64("x64", 0x10000, 0x20000),
     AARCH64("aarch64", 0x4000, 0x8000);
@@ -20,6 +22,15 @@ enum LinuxFileAbi {
         this.contractName = contractName;
         this.directory = directory;
         this.noFollow = noFollow;
+    }
+
+    Set<LinuxAttachmentMount.FileSystem> buildIdFileSystems() {
+        return this == AARCH64 ? Set.of(LinuxAttachmentMount.FileSystem.EXT4) :
+            EnumSet.allOf(LinuxAttachmentMount.FileSystem.class);
+    }
+
+    void requireExecutableAttachment() throws IOException {
+        if (this != X86_64) throw new IOException("Linux executable attachment requires an x86-64 host");
     }
 
     static LinuxFileAbi current() throws IOException {

@@ -63,8 +63,9 @@ def main():
     parser.add_argument('mount', type=Path)
     parser.add_argument('--filesystem', required=True, choices=('ext4', 'xfs', 'btrfs'))
     parser.add_argument('--input-root', type=Path)
-    parser.add_argument('--classpath', required=True)
-    parser.add_argument('--helper', type=Path, help='installed Forge JAR on the current host')
+    launcher = parser.add_mutually_exclusive_group(required=True)
+    launcher.add_argument('--classpath')
+    launcher.add_argument('--ghidra', type=Path, help='run the installed build-ID launcher in this SDK')
     parser.add_argument('--java', default='java')
     parser.add_argument('--symbol', required=True)
     args = parser.parse_args()
@@ -72,7 +73,11 @@ def main():
     actual = subprocess.check_output(['findmnt', '-no', 'FSTYPE', '-T', args.mount], text=True).strip()
     assert actual == args.filesystem, (args.mount, actual, args.filesystem)
     config, updated = map(read_config, (args.config, args.updated))
-    helper = str(args.helper.resolve(strict=True)) if args.helper else config['tools']['helper']
+    if args.ghidra:
+        extension = args.ghidra.resolve(strict=True) / 'Ghidra/Extensions/GhidraDwarfForge'
+        helper = str((extension / 'lib/GhidraDwarfForge.jar').resolve(strict=True))
+    else:
+        helper = config['tools']['helper']
     machine = {'x86_64': 'x64', 'aarch64': 'aarch64'}[platform.machine()]
     with (tempfile.TemporaryDirectory(dir=args.mount) as temporary,
             tempfile.TemporaryDirectory(dir=args.input_root or args.mount) as inputs):
@@ -94,9 +99,13 @@ def main():
             else:
                 body.update(files=group, tools={'helper': helper})
             request.write_text(json.dumps(body))
-            proc = subprocess.run([args.java, '--enable-native-access=ALL-UNNAMED', '-cp', args.classpath,
-                'ghidradwarfforge.output.BuildIdHelper', '--request', request, '--request-sha256', digest(request)],
-                text=True, capture_output=True, timeout=240)
+            if args.ghidra:
+                command = ['bash', extension / 'support/ghidra-dwarf-forge-build-id',
+                    f'--ghidra-dir={args.ghidra}', f'--request={request}', f'--request-sha256={digest(request)}']
+            else:
+                command = [args.java, '--enable-native-access=ALL-UNNAMED', '-cp', args.classpath,
+                    'ghidradwarfforge.output.BuildIdHelper', '--request', request, '--request-sha256', digest(request)]
+            proc = subprocess.run(command, text=True, capture_output=True, timeout=240)
             assert proc.stdout, proc.stderr
             result = json.loads(proc.stdout.strip().splitlines()[-1])
             assert result['outcome'] == expected and result['exitCode'] == proc.returncode, result
