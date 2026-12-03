@@ -261,7 +261,7 @@ final class GuiTestSupport {
             field.setText(text);
             return null;
         });
-        clickButton(new Robot(), dialog, "OK");
+        activateDialogButton(new Robot(), dialog, "OK");
     }
 
     static void clickButton(Robot robot, Container parent, String text) throws Exception {
