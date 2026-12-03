@@ -2,6 +2,7 @@
 """Verify installed performance packages and audit their production class and source changes."""
 import hashlib
 import json
+import re
 from pathlib import Path
 import zipfile
 
@@ -31,12 +32,28 @@ def manifest(module):
     return result
 
 
-def inventory(module, class_major=65):
+def codec_classes(packages, checksum):
+    if checksum is None:
+        return {}
+    assert re.fullmatch(r'[0-9a-f]{64}', checksum), 'invalid checker codec digest'
+    jar = packages / ('codec-' + checksum + '.jar')
+    assert digest(jar.read_bytes()) == checksum, 'checker codec digest mismatch'
+    # The two package levels and Hadoop exclusion match the Gradle JAR task.
+    classes = {name: value for name, value in packed(jar).items()
+        if re.fullmatch(r'io/airlift/compress/(?:zstd/)?[^/]+\.class', name)
+        and 'Hadoop' not in Path(name).name}
+    assert classes, 'empty checker codec'
+    return classes
+
+
+def inventory(module, class_major=65, codec=None):
     classes = {name: value for name, value in packed(module / 'lib/GhidraDwarfForge.jar').items()
         if name.endswith('.class')}
     sources = {name.removeprefix('src/main/java/'): value
         for name, value in packed(module / 'lib/GhidraDwarfForge-src.zip').items()
         if name.startswith('src/main/java/') and name.endswith('.java')}
+    shaded = {name: classes.pop(name) for name in list(classes) if name.startswith('io/airlift/compress/')}
+    assert shaded == (codec or {}), 'shipped checker codec differs from the pinned class set'
     assert classes and sources
     for name, value in classes.items():
         assert value[:4] == b'\xca\xfe\xba\xbe' and int.from_bytes(value[6:8], 'big') == class_major, name
@@ -100,13 +117,13 @@ def audit_classes(baseline_classes, candidate_classes, baseline_sources, candida
             'baselineSha256': digest(baseline_sources[name]) if name in baseline_sources else None,
             'candidateSha256': digest(candidate_sources[name]) if name in candidate_sources else None}
             for name in sorted(changed_sources)},
-        'scope': 'Whole revision comparison. Every bytecode delta '
+        'scope': 'Whole revision comparison. Every first-party bytecode delta '
             'has a changed source root; all classes from unchanged source must be byte-identical.'}
 
 
-def audit(baseline, candidate, class_major=65):
-    old_classes, old_sources = inventory(baseline, class_major)
-    new_classes, new_sources = inventory(candidate, class_major)
+def audit(baseline, candidate, class_major=65, *, baseline_codec=None, candidate_codec=None):
+    old_classes, old_sources = inventory(baseline, class_major, baseline_codec)
+    new_classes, new_sources = inventory(candidate, class_major, candidate_codec)
     result = audit_classes(old_classes, new_classes, old_sources, new_sources, class_major)
     # Record native differences rather than incorrectly attributing independent
     # production rebuild effects solely to coverage Java code.

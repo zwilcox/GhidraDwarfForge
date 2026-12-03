@@ -13,7 +13,7 @@ import java.util.concurrent.locks.LockSupport;
 
 /** Pipe ownership and event handling for a single supervised Linux validator. */
 final class LinuxValidatorProcess implements ValidatorProcess {
-    private interface Pipes extends Library {
+    interface Pipes extends Library {
         Pipes C = Native.load("c", Pipes.class);
         int pipe2(int[] descriptors, int flags);
         int fcntl(int fd, int operation, int flags);
@@ -25,12 +25,17 @@ final class LinuxValidatorProcess implements ValidatorProcess {
     private static final int O_CLOEXEC = 0x80000, O_NONBLOCK = 0x800;
     private static final int EINTR = 4, EAGAIN = 11;
     private static final short POLLIN = 1;
+    private final Pipes pipes;
     private final int[] stdout = {-1, -1};
     private final int[] stderr = {-1, -1};
     // Linux struct pollfd contains an int fd, short events and short revents.
     private final Memory pollfds = new Memory(3 * 8);
     private LinuxValidatorChildren children;
     private boolean reaped;
+
+    private LinuxValidatorProcess(Pipes pipes) {
+        this.pipes = pipes;
+    }
 
     static void prepare() throws IOException {
         LinuxValidatorChildren.prepare();
@@ -39,13 +44,17 @@ final class LinuxValidatorProcess implements ValidatorProcess {
     }
 
     static LinuxValidatorProcess start(List<String> command, String directory) throws IOException {
-        var process = new LinuxValidatorProcess();
+        return start(command, directory, Pipes.C);
+    }
+
+    static LinuxValidatorProcess start(List<String> command, String directory, Pipes pipes) throws IOException {
+        var process = new LinuxValidatorProcess(pipes);
         try {
-            openPipe(process.stdout);
-            openPipe(process.stderr);
+            process.openPipe(process.stdout);
+            process.openPipe(process.stderr);
             process.children = LinuxValidatorChildren.spawn(command, directory, process.stdout[1], process.stderr[1]);
-            closeDescriptor(process.stdout, 1);
-            closeDescriptor(process.stderr, 1);
+            process.closeDescriptor(process.stdout, 1);
+            process.closeDescriptor(process.stderr, 1);
             return process;
         }
         catch (Throwable failure) {
@@ -55,18 +64,18 @@ final class LinuxValidatorProcess implements ValidatorProcess {
         }
     }
 
-    private static void openPipe(int[] pipe) throws IOException {
-        if (Pipes.C.pipe2(pipe, O_CLOEXEC) != 0) throw failure("pipe2");
+    private void openPipe(int[] pipe) throws IOException {
+        if (pipes.pipe2(pipe, O_CLOEXEC) != 0) throw failure("pipe2");
         // Set nonblocking on the read end only. The tool writes ordinary blocking streams.
-        int flags = Pipes.C.fcntl(pipe[0], 3 /* F_GETFL */, 0);
-        if (flags < 0 || Pipes.C.fcntl(pipe[0], 4 /* F_SETFL */, flags | O_NONBLOCK) < 0) throw failure("fcntl");
+        int flags = pipes.fcntl(pipe[0], 3 /* F_GETFL */, 0);
+        if (flags < 0 || pipes.fcntl(pipe[0], 4 /* F_SETFL */, flags | O_NONBLOCK) < 0) throw failure("fcntl");
     }
 
     /** Returns -1 on EOF, 0 while idle, or the number of captured bytes. */
     @Override public int read(boolean fromStdout, byte[] buffer) throws IOException {
         int[] pipe = fromStdout ? stdout : stderr;
         if (pipe[0] < 0) return -1;
-        long count = Pipes.C.read(pipe[0], buffer, buffer.length);
+        long count = pipes.read(pipe[0], buffer, buffer.length);
         if (count == 0) {
             closeDescriptor(pipe, 0);
             return -1;
@@ -83,7 +92,7 @@ final class LinuxValidatorProcess implements ValidatorProcess {
         pollEntry(0, monitorControl ? 0 : -1);
         pollEntry(8, stdout[0]);
         pollEntry(16, stderr[0]);
-        int result = Pipes.C.poll(pollfds, 3, 10);
+        int result = pipes.poll(pollfds, 3, 10);
         if (result < 0 && Native.getLastError() != EINTR) throw failure("poll");
         return result > 0 && pollfds.getShort(6) != 0;
     }
@@ -125,9 +134,9 @@ final class LinuxValidatorProcess implements ValidatorProcess {
         }
     }
 
-    private static void closeDescriptor(int[] pipe, int end) {
+    private void closeDescriptor(int[] pipe, int end) {
         if (pipe[end] >= 0) {
-            Pipes.C.close(pipe[end]);
+            pipes.close(pipe[end]);
             pipe[end] = -1;
         }
     }
