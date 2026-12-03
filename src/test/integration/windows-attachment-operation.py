@@ -26,7 +26,7 @@ def digest(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("ghidra", "original", "reference", "sidecar", "report-log", "helper", "readelf", "llvm", "checker-bundle", "results"):
+    for name in ("ghidra", "original", "reference", "sidecar", "report-log", "helper", "readelf", "llvm", "checker-bundle", "authorized-runtime", "results"):
         parser.add_argument("--" + name, type=Path, required=True)
     args = parser.parse_args()
     require(os.name == "nt", "requires native Windows")
@@ -135,7 +135,7 @@ def main():
     require({case["case"] for case in results["outcomes"]} == {"current-permissions", "commit", "rollback"}
         and len(results["outcomes"]) == 3, "missing independent permission-choice or rollback outcome")
 
-    def verify_live_evidence(path):
+    def verify_live_evidence(path, authorized=False):
         evidence = json.loads(path.read_text(encoding="utf-8"))
         require(evidence["schemaVersion"] == 2 and evidence["status"] == "PASS" and
             evidence["policy"] == "gnu-llvm-forge-dwarf-check-v1",
@@ -145,9 +145,22 @@ def main():
                 int(tool["links"]) >= 1 and tool["identity"] and "metadataSha256" not in tool and
                 digest(Path(tool["path"])) == tool["sha256"], "validator input provenance differs")
         live_helper = evidence["tools"]["validatorHelper"]
-        require(int(live_helper["links"]) >= 2 and Path(live_helper["path"]).samefile(helper)
-            and live_helper["sha256"] == origin[str(helper_input)],
-            "live validator did not use the deliberately hardlinked supervisor")
+        if authorized:
+            root = args.authorized_runtime.resolve(strict=True)
+            selections = {
+                "validatorHelper": (helper, root / "GhidraDwarfForge.jar"),
+                "gnuReadelf": (args.readelf, root / "validators/readelf.exe"),
+                "llvmDwarfdump": (args.llvm, root / "validators/llvm.exe"),
+                "strictDwarfdump": (checker / "bin/forge-dwarf-check.exe", root / "validators/strict.exe"),
+            }
+            for role, (selected, installed) in selections.items():
+                tool = evidence["tools"][role]
+                require(Path(tool["path"]).samefile(installed) and not selected.samefile(installed)
+                    and tool["sha256"] == digest(selected), "wrong administrator-installed " + role)
+        else:
+            require(int(live_helper["links"]) >= 2 and Path(live_helper["path"]).samefile(helper)
+                and live_helper["sha256"] == origin[str(helper_input)],
+                "live validator did not use the deliberately hardlinked supervisor")
         for label in ("gnuReadelf", "llvmDwarfdump", "strictSidecar"):
             require(label in evidence["checks"], "missing live validator " + label)
         for checked in evidence["checks"].values():
@@ -167,7 +180,7 @@ def main():
         require((backup.stat().st_dev, backup.stat().st_ino) !=
             (target.stat().st_dev, target.stat().st_ino), "backup aliases target")
         directory = target.parent
-        verify_live_evidence(directory / "validation.json")
+        verify_live_evidence(directory / "validation.json", authorized=case["case"] == "commit")
         if case["case"] in ("current-permissions", "commit"):
             payload, order = elf.debuglink_payload(target)
             name = originals["sidecar"].name.encode("ascii") + b"\0"

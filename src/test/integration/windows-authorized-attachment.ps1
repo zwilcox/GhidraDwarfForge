@@ -1,6 +1,36 @@
-# Disposable Windows Actions runner only. Provision the independently protected
-# runtime before the normal GUI uses its production UAC path.
-function Invoke-ForgeAuthorizedGui([string]$Module, [string]$Ghidra, [scriptblock]$Journey) {
+# Provision a temporary administrator-owned installation for the public RunAs tests.
+function Copy-ForgeTestValidator([string]$Source, [string]$Destination) {
+    $pending = [Collections.Generic.Queue[string]]::new()
+    $visited = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $pending.Enqueue([IO.Path]::GetFullPath($Source))
+    [IO.File]::Copy($pending.Peek(), $Destination)
+    $directory = [IO.Path]::GetDirectoryName($Destination)
+    while ($pending.Count -gt 0) {
+        $image = $pending.Dequeue()
+        if (-not $visited.Add($image)) { continue }
+        # The broker clears PATH. Install the toolchain DLLs beside the validator,
+        # leaving Windows to supply its own system DLLs.
+        $imports = & objdump -p $image | Select-String '^\s*DLL Name:\s*(\S+)\s*$'
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect PE imports for $image" }
+        foreach ($entry in $imports) {
+            $name = $entry.Matches[0].Groups[1].Value
+            if ([IO.Path]::GetFileName($name) -ne $name) { throw "Invalid DLL name in ${image}: $name" }
+            $dependency = Join-Path ([IO.Path]::GetDirectoryName($image)) $name
+            if (-not [IO.File]::Exists($dependency)) { continue }
+            $copy = Join-Path $directory $name
+            if ([IO.File]::Exists($copy)) {
+                if ((Get-FileHash -LiteralPath $copy).Hash -ne (Get-FileHash -LiteralPath $dependency).Hash) {
+                    throw "Conflicting validator DLL: $name"
+                }
+            }
+            else { [IO.File]::Copy($dependency, $copy) }
+            $pending.Enqueue($dependency)
+        }
+    }
+}
+
+function Invoke-ForgeAuthorizedAttachment([string]$Module, [string]$Ghidra,
+        [string]$Readelf, [string]$Llvm, [string]$StrictChecker, [scriptblock]$Journey) {
     $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     if ($env:GITHUB_ACTIONS -ne 'true' -or -not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         throw 'The Windows authorization fixture requires a disposable administrator runner'
@@ -52,9 +82,9 @@ function Invoke-ForgeAuthorizedGui([string]$Module, [string]$Ghidra, [scriptbloc
         $private.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($users, 'ReadPermissions,ReadAttributes', 'Allow'))
         [IO.FileSystemAclExtensions]::SetAccessControl($temp, $private)
         $validators = [IO.Directory]::CreateDirectory((Join-Path $base 'validators')).FullName
-        [IO.File]::Copy($env:FORGE_GUI_CANCEL_VALIDATOR, (Join-Path $validators 'readelf.exe'))
-        [IO.File]::Copy($env:FORGE_GUI_LLVM, (Join-Path $validators 'llvm.exe'))
-        [IO.File]::Copy($env:FORGE_GUI_STRICT, (Join-Path $validators 'strict.exe'))
+        Copy-ForgeTestValidator $Readelf (Join-Path $validators 'readelf.exe')
+        Copy-ForgeTestValidator $Llvm (Join-Path $validators 'llvm.exe')
+        Copy-ForgeTestValidator $StrictChecker (Join-Path $validators 'strict.exe')
         & ([IO.Path]::Combine([Environment]::SystemDirectory, 'icacls.exe')) $base /setowner '*S-1-5-32-544' /T /Q
         if ($LASTEXITCODE -ne 0) { throw 'Could not set the protected installation owner' }
 
@@ -82,11 +112,9 @@ function Invoke-ForgeAuthorizedGui([string]$Module, [string]$Ghidra, [scriptbloc
             if ($LASTEXITCODE -ne 0) { throw 'Protected Windows broker mismatch control failed' }
         }
         finally { $env:JAVA_TOOL_OPTIONS = $previous }
-        $env:FORGE_GUI_CANCEL_MARKER = Join-Path $validators 'readelf.exe.started'
-        & $Journey
+        & $Journey $base
     }
     finally {
-        Remove-Item Env:\FORGE_GUI_CANCEL_MARKER -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $directory.FullName -Recurse -Force -ErrorAction Stop
     }
 }
