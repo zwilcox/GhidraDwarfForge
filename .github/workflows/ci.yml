@@ -38,6 +38,7 @@ jobs:
           python3 -B support/ci/test-workflow-timing.py
           python3 -B support/ci/test-integration-coverage-groups.py
           python3 -B support/ci/test-hosted-groups.py
+          python3 -B support/ci/test-numbered-release.py
 
       - name: Lint GitHub Actions workflows
         env:
