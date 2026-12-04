@@ -182,6 +182,10 @@ public final class CompanionArtifactPublisher {
                 for (int index = 0; index < stages.length; index++) {
                     State old = previous.get(index);
                     var access = old == null || old.link() != null ? defaults : old.access();
+                    // The debugger executes optional Python companions with the analyst's privileges.
+                    if (index >= 2 && targets.get(index).getFileName().toString().endsWith(".py")) {
+                        access = defaults.ownerOnly();
+                    }
                     Path staged = directory.resolve("stage-" + index);
                     move(stages[index], staged);
                     stages[index] = staged;

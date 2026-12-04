@@ -57,6 +57,11 @@ record PosixPublicationAccess(Set<PosixFilePermission> mode, UserPrincipal owner
         return new PosixPublicationAccess(Set.copyOf(posix.permissions()), posix.owner(), posix.group(), acl);
     }
 
+    PosixPublicationAccess ownerOnly() {
+        return new PosixPublicationAccess(Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
+            owner, group, null);
+    }
+
     private static String readAcl(String name) throws IOException {
         long length = Linux.C.lgetxattr(name, ACCESS_ACL, null, new NativeLong(0)).longValue();
         if (length < 0) {

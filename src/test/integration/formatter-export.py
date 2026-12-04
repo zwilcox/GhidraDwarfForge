@@ -313,7 +313,15 @@ def main():
     baseline = export('default-before', False)
     assert not companion.exists()
     enabled = export('enabled', True)
+    scripts = [companion, Path(str(sidecar) + '.gdb.py')] if args.companions else [companion]
+    if os.name == 'posix':
+        for script in scripts:
+            assert script.stat().st_mode & 0o7777 == 0o600, script
+            script.chmod(0o664)
     assert export('repeat', True) == enabled, 'enabled artifacts are not deterministic'
+    if os.name == 'posix':
+        for script in scripts:
+            assert script.stat().st_mode & 0o7777 == 0o600, script
     assert enabled[1] == baseline[1], 'formatters changed synthetic source'
     assert export('default-after', False) == baseline, 'disabled export changed after formatter use'
     assert export('restored-enabled', True) == enabled

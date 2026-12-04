@@ -95,7 +95,51 @@ public final class CompanionArtifactPublisherSmoke {
             if (!expected.getMessage().contains("changed") ||
                     !independent.equals(Files.getPosixFilePermissions(targets.get(0)))) throw expected;
         }
+        debuggerScriptPermissions(directory, input, write);
         if (System.getProperty("os.name").equals("Linux")) changingNamedAcl(input, targets, write);
+    }
+
+    private static void debuggerScriptPermissions(Path parent, Path input,
+            CompanionArtifactPublisher.GenerationWriter write) throws Exception {
+        Path dir = Files.createDirectory(parent.resolve("debugger-scripts"));
+        Path setfacl = Path.of("/usr/bin/setfacl");
+        boolean namedAcl = System.getProperty("os.name").equals("Linux") && Files.isExecutable(setfacl);
+        if (namedAcl && new ProcessBuilder(setfacl.toString(), "-m", "d:u:65533:rw-,d:m:rwx", dir.toString())
+                .inheritIO().start().waitFor() != 0) throw new AssertionError("cannot set fixture default ACL");
+
+        Path sidecar = dir.resolve("custom.py"); // Even a custom-named sidecar is data.
+        Path evidence = dir.resolve("custom.py.unwind.json");
+        List<Path> scripts = List.of(dir.resolve("custom.py.gdb.py"), dir.resolve("forge_formatters_fixture.py"));
+        var outputs = List.of(sidecar, dir.resolve("custom.py.c"), evidence, scripts.getFirst(), scripts.getLast());
+        var dataMode = Files.getPosixFilePermissions(Files.createFile(dir.resolve("ordinary")));
+        var privateMode = PosixFilePermissions.fromString("rw-------");
+        var sharedMode = PosixFilePermissions.fromString("rw-rw-rw-");
+        for (int attempt = 0; attempt < 2; attempt++) {
+            CompanionArtifactPublisher.stageAndPublish(input, outputs, write, () -> { });
+            for (Path data : outputs.subList(0, 3)) {
+                if (!Files.getPosixFilePermissions(data).equals(dataMode)) {
+                    throw new AssertionError("incorrect data output permissions: " + data);
+                }
+            }
+            for (Path script : scripts) {
+                if (!Files.getPosixFilePermissions(script).equals(privateMode) ||
+                        !Files.getOwner(script).equals(Files.getOwner(dir))) {
+                    throw new AssertionError("debugger script is not private to the exporting account: " + script);
+                }
+                if (namedAcl) {
+                    var acl = new ProcessBuilder("getfacl", "-cn", "--", script.toString()).start();
+                    String text = new String(acl.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                    if (acl.waitFor() != 0 || text.contains("user:65533:")) {
+                        throw new AssertionError("debugger script retained named ACL: " + text);
+                    }
+                }
+                if (attempt == 0) {
+                    Files.setPosixFilePermissions(script, sharedMode);
+                    if (namedAcl && new ProcessBuilder(setfacl.toString(), "-m", "u:65533:rw-", script.toString())
+                            .inheritIO().start().waitFor() != 0) throw new AssertionError("cannot set existing script ACL");
+                }
+            }
+        }
     }
 
     private static void changingNamedAcl(Path input, List<Path> targets,

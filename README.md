@@ -262,7 +262,9 @@ Formatter development adds `--formatters=<selection.json>` (PowerShell
 `-Formatters`) for explicitly selected flag enums and aggregate summaries in GDB
 and LLDB. It is disabled by default. The companion preserves raw values and
 native fields, rejects stale sidecars, and never interprets analyst labels as
-Python. See [formatter choices, loading and acceptance status](docs/DEBUGGER-FORMATTERS.md).
+Python. On POSIX, Forge publishes the loader and formatter scripts with mode
+`0600`, owned by the exporting account. Load them from a directory where only
+trusted accounts can replace files. See [formatter choices, loading and acceptance status](docs/DEBUGGER-FORMATTERS.md).
 
 Exit `0` means the export completed as either `SUCCESS` or `PARTIAL`; inspect
 the schema-versioned JSON report for semantic omissions. Exit `10` means
