@@ -7,8 +7,8 @@ export LC_ALL=C
 repository_dir=$(realpath "$(dirname "$0")/../../..")
 : "${FORGE_MODULE:?set FORGE_MODULE to the installed extension under test}"
 test -s "$FORGE_MODULE/lib/GhidraDwarfForge.jar"
-fixture_root="$repository_dir/build/fixtures"
-result_root="$repository_dir/build/test-results/build-id-discovery"
+fixture_root=${FORGE_SYMBOL_FIXTURES:-"$repository_dir/build/fixtures"}
+result_root=${FORGE_DISCOVERY_RESULTS:-"$repository_dir/build/test-results/build-id-discovery"}
 targets=("$@")
 if [[ ${#targets[@]} -eq 0 ]]; then
     targets=(x86_64)
@@ -51,7 +51,6 @@ prepare_debuglink() {
     python3 "$repository_dir/src/test/integration/executable-program-bytes.py" \
         "$FORGE_MODULE" "$target" "$case_dir/before-objcopy" "$candidate" \
         "$debug_file" "$case_dir/program-bytes" --objcopy "$objcopy_tool" "${controls[@]}"
-
 }
 
 lookup() {

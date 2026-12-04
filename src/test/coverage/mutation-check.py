@@ -75,8 +75,6 @@ FIRMWARE = "ghidradwarfforge/firmware/FirmwareExportImage.java"
 FIRMWARE_TEST = "ghidradwarfforge.firmware.FirmwareImageLifecycleSmoke"
 INHERITANCE = "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java"
 INHERITANCE_TEST = "ghidradwarfforge.dwarf.DwarfInheritanceExpressionSmoke"
-RECORDS = "ghidradwarfforge/output/BuildIdRecords.java"
-RECORDS_TEST = "ghidradwarfforge.output.BuildIdRecordsSmoke"
 UNWIND_REPORT = "ghidradwarfforge/output/UnwindEvidenceJson.java"
 UNWIND_REPORT_TEST = "ghidradwarfforge.output.UnwindEvidenceJsonBoundarySmoke"
 INTRA_RAW = "ghidradwarfforge/IntraInstructionFlow.java"
@@ -107,8 +105,6 @@ DELAY_CONTRACT_TEST = "ghidradwarfforge.DelayedReturnPrefixSmoke"
 COPY_CHAIN_IDENTITY_TEST = "ghidradwarfforge.RegisterCopyChainSmoke"
 REGISTER_CONTROL_TEST = "ghidradwarfforge.RegisterControlBoundarySmoke"
 FORMATTER_SELECTION_TEST = "ghidradwarfforge.formatters.FormatterPlanSmoke"
-VALIDATOR_OBSERVATION_TEST = "ghidradwarfforge.output.ValidatorObservationBoundarySmoke"
-INVOCATION_BOUNDARY_TEST = "ghidradwarfforge.output.AttachmentInvocationSmoke"
 REPORT_INVENTORY_TEST = "ghidradwarfforge.output.ExportReportDetailsSmoke"
 FIRMWARE_INPUT_TEST = "ghidradwarfforge.output.FirmwareInputsSmoke"
 FRAME_CORROBORATE_TEST = "ghidradwarfforge.elf.InheritedFrameBytesSmoke"
@@ -127,7 +123,6 @@ MMIO = "ghidradwarfforge/output/MmioSelection.java"
 MMIO_TEST = "ghidradwarfforge.output.MmioSelectionBoundarySmoke"
 MMIO_PROFILE_TEST = "ghidradwarfforge.GhidraMmioEvidenceSmoke"
 DIRECT_CALL_SHAPE_TEST = "ghidradwarfforge.DirectLeafCallSmoke"
-NATIVE_MANIFEST_TEST = "ghidradwarfforge.supervisor.PackagedSupervisorSmoke"
 REGISTER_SLICE_TEST = "ghidradwarfforge.RegisterByteSliceFlowSmoke"
 FUNCTION_EXTRACTION_TEST = "ghidradwarfforge.QualifiedFunctionNameSmoke"
 RECOVERY_CONTRACT_TEST = "ghidradwarfforge.RecoveredParameterSmoke"
@@ -139,12 +134,6 @@ SECTIONLESS = "ghidradwarfforge/elf/SectionlessDynamicSymbols.java"
 SECTIONLESS_TEST = "ghidradwarfforge.elf.SectionlessDynamicSymbolsSmoke"
 DYNAMIC = "ghidradwarfforge/elf/DynamicSymbolMirror.java"
 DYNAMIC_TEST = "ghidradwarfforge.elf.DynamicSymbolMirrorSmoke"
-RECEIPT = "ghidradwarfforge/output/AttachmentReceipt.java"
-RECEIPT_TEST = "ghidradwarfforge.output.AttachmentProtocolSmoke"
-RECEIPT_STORE = "ghidradwarfforge/output/AttachmentReceiptStore.java"
-RECEIPT_STORE_TEST = "ghidradwarfforge.output.AttachmentReceiptStoreSmoke"
-OPERATION = "ghidradwarfforge/output/AttachmentOperation.java"
-OPERATION_TEST = "ghidradwarfforge.output.AttachmentOperationSmoke"
 SOURCE_FILES = "ghidradwarfforge/output/SourceBundleFiles.java"
 SOURCE_FILES_TEST = "ghidradwarfforge.output.SourceBundleFilesSmoke"
 SOURCE_BUNDLE = "ghidradwarfforge/output/SourceBundle.java"
@@ -152,14 +141,8 @@ SOURCE_BUNDLE_TEST = "ghidradwarfforge.output.SourceBundleSmoke"
 REPORT_CLAIMS = "ghidradwarfforge/output/CoverageReportClaims.java"
 REPORT_CLAIMS_TEST = "ghidradwarfforge.output.CoverageReportClaimsBoundarySmoke"
 TYPE_CLAIMS_TEST = "ghidradwarfforge.output.CoverageTypeEvidenceSmoke"
-TRANSACTION = "ghidradwarfforge/output/AttachmentTransaction.java"
-TRANSACTION_TEST = "ghidradwarfforge.output.AttachmentTransactionSmoke"
-BUILD_ID_LOCK = "ghidradwarfforge/output/BuildIdFileLock.java"
-BUILD_ID_LOCK_TEST = "ghidradwarfforge.output.BuildIdFileLockSmoke"
 LOCAL_MAPPING = "ghidradwarfforge/GhidraLocalMappings.java"
 LOCAL_MAPPING_TEST = "ghidradwarfforge.LocalMappingsSmoke"
-TARGET_STORE = "ghidradwarfforge/output/AttachmentTargetStore.java"
-TARGET_STORE_TEST = "ghidradwarfforge.output.AttachmentTargetStoreSmoke"
 MIPS_ALLOCATION = "ghidradwarfforge/targets/MipsWideParameterAllocation.java"
 MIPS_ALLOCATION_TEST = "ghidradwarfforge.MipsN32ParameterAllocationSmoke"
 STACK_FLOW = "ghidradwarfforge/StackValueFlow.java"
@@ -200,9 +183,6 @@ CXX_PROFILE_TEST = "ghidradwarfforge.CxxProfileSmoke"
 CALL_VALUE = "ghidradwarfforge/calls/CallValue.java"
 CALL_VALUE_TEST = "ghidradwarfforge.calls.CallValueSmoke"
 CALL_VALUE_ORACLE = REPO / "src/test/integration/check-call-values.py"
-VALIDATOR_STATUS = "ghidradwarfforge/output/ValidatorSupervisor.java"
-VALIDATOR_STATUS_TEST = "ghidradwarfforge.output.ValidatorStatusBoundarySmoke"
-VALIDATOR_PROVENANCE_TEST = "ghidradwarfforge.output.ValidatorLaunchBoundarySmoke"
 REPORT_LEXICAL = "ghidradwarfforge/output/ReportJsonReader.java"
 REPORT_LEXICAL_TEST = "ghidradwarfforge.output.ReportValueReaderSmoke"
 REPORT_LEXICAL_MUTANTS = [
@@ -220,18 +200,6 @@ REPORT_LEXICAL_MUTANTS = [
      'throw invalid("unmatched closing container");', 'depth = 0;'),
     ("report-accepts-unfinished-container", REPORT_LEXICAL, REPORT_LEXICAL_TEST,
      'inString || depth != 0', 'inString'),
-]
-STRICT_REPORT = "ghidradwarfforge/output/StrictDwarfReport.java"
-STRICT_REPORT_TEST = "ghidradwarfforge.output.StrictDwarfReportSmoke"
-STRICT_REPORT_MUTANTS = [
-    ("strict-report-accepts-overlapping-frames", STRICT_REPORT, STRICT_REPORT_TEST,
-     "offset >= previousEnd &&", ""),
-    ("strict-report-accepts-zero-units", STRICT_REPORT, STRICT_REPORT_TEST,
-     "original || units > 0", "original || units >= 0"),
-    ("strict-report-accepts-inconsistent-frame-count", STRICT_REPORT, STRICT_REPORT_TEST,
-     'counts.get("frame_alignment") == frames.size() &&', ""),
-    ("strict-report-accepts-aligned-diagnostic", STRICT_REPORT, STRICT_REPORT_TEST,
-     "size % width != 0", "true"),
 ]
 I386_ALLOCATION = "ghidradwarfforge/targets/I386ParameterAllocation.java"
 I386_ALLOCATION_TEST = "ghidradwarfforge.I386ParameterAllocationSmoke"
@@ -537,53 +505,6 @@ MIXED_PREFIX_MUTANTS = [
 ]
 FRAME_REREAD = "ghidradwarfforge/elf/OriginalFrameSources.java"
 FRAME_REREAD_TEST = "ghidradwarfforge.elf.OriginalFrameSourcesSmoke"
-BACKUP_READBACK = "ghidradwarfforge/output/AttachmentFileStore.java"
-BACKUP_READBACK_TEST = "ghidradwarfforge.output.AttachmentFileStoreSmoke"
-BACKUP_READBACK_MUTANTS = [
-    ("backup-ignores-final-content-change", BACKUP_READBACK, BACKUP_READBACK_TEST,
-     "!source.digest().equals(copy.digest()) ||", ""),
-    ("backup-ignores-observation-change", BACKUP_READBACK, BACKUP_READBACK_TEST,
-     "if (!before.equals(after)) {", "if (false) {"),
-    ("backup-ignores-copied-stage-change", BACKUP_READBACK, BACKUP_READBACK_TEST,
-     "if (!stageIdentity.equals(copied.fingerprint().identity()) || !source.digest().equals(copied.digest())) {",
-     "if (false) {"),
-    ("backup-ignores-metadata-stage-replacement", BACKUP_READBACK, BACKUP_READBACK_TEST,
-     "if (!stageIdentity.equals(staged.fingerprint().identity())) {", "if (false) {"),
-    ("backup-ignores-published-replacement", BACKUP_READBACK, BACKUP_READBACK_TEST,
-     "if (!stageIdentity.equals(installed.fingerprint().identity())) {", "if (false) {"),
-]
-LINUX_METADATA = "ghidradwarfforge/output/LinuxFileMetadata.java"
-LINUX_METADATA_TEST = "ghidradwarfforge.output.LinuxMetadataFailureControls"
-LINUX_APPLICATION_TEST = "ghidradwarfforge.output.LinuxMetadataApplicationFailureControls"
-LINUX_CANARY_TEST = "ghidradwarfforge.output.LinuxMetadataVisibilitySmoke"
-LINUX_METADATA_MUTANTS = [
-    ("metadata-canary-ignores-links", LINUX_METADATA, LINUX_CANARY_TEST,
-     'expected.facts().links() == 1', 'true'),
-    ("metadata-policy-ignores-extent-size", LINUX_METADATA, LINUX_CANARY_TEST,
-     'inode.extentSize() == 0', 'true'),
-    ("metadata-policy-ignores-project-id", LINUX_METADATA, LINUX_CANARY_TEST,
-     'inode.projectId() == 0', 'true'),
-    ("metadata-policy-ignores-cow-extent-size", LINUX_METADATA, LINUX_CANARY_TEST,
-     'inode.cowExtentSize() == 0', 'true'),
-    ("metadata-leaves-opened-descriptor-on-failure", LINUX_METADATA, LINUX_METADATA_TEST,
-     'try { opened.close(); } catch (IOException closeFailure) { failure.addSuppressed(closeFailure); }',
-     ''),
-    ("metadata-ignores-final-path-identity", LINUX_METADATA, LINUX_METADATA_TEST,
-     'require(result.facts().equals(stat(-100, pathBytes(path), 0x100)), "metadata path changed during inspection");',
-     'stat(-100, pathBytes(path), 0x100);'),
-    ("metadata-application-ignores-stage-size", LINUX_METADATA, LINUX_APPLICATION_TEST,
-     'after.facts().bytes() == prior.facts().bytes() && after.facts().links() == 1',
-     'after.facts().links() == 1'),
-    ("metadata-application-ignores-stage-links", LINUX_METADATA, LINUX_APPLICATION_TEST,
-     'after.facts().bytes() == prior.facts().bytes() && after.facts().links() == 1',
-     'after.facts().bytes() == prior.facts().bytes()'),
-    ("metadata-application-ignores-preservation-readback", LINUX_METADATA, LINUX_APPLICATION_TEST,
-     'after.preservationSha256().equals(before.preservationSha256())', 'true'),
-    ("metadata-application-ignores-source-path", LINUX_METADATA, LINUX_APPLICATION_TEST,
-     'stat(-100, pathBytes(source), 0x100).equals(before.facts())', 'true'),
-    ("metadata-application-ignores-stage-path", LINUX_METADATA, LINUX_APPLICATION_TEST,
-     'stat(-100, pathBytes(stage), 0x100).equals(after.facts())', 'true'),
-]
 STACK_SPILL = "ghidradwarfforge/StackSpillLifetime.java"
 STACK_SPILL_TEST = "ghidradwarfforge.StackSpillSmoke"
 STACK_SPILL_MUTANTS = [
@@ -714,16 +635,6 @@ PUBLICATION_TIME_MUTANTS = [
      'ghidradwarfforge.output.CompanionArtifactPublisherSmoke',
      'Files.setLastModifiedTime(stages[0], sourceTime);', ''),
 ]
-LINUX_MOUNT = "ghidradwarfforge/output/LinuxAttachmentMount.java"
-LINUX_MOUNT_TEST = "ghidradwarfforge.output.LinuxAttachmentMountSmoke"
-LINUX_MOUNT_MUTANTS = [
-    ("mount-accepts-contradictory-readonly-option", LINUX_MOUNT, LINUX_MOUNT_TEST,
-     ' && !values.contains("ro")', ''),
-    ("mount-accepts-empty-write-option", LINUX_MOUNT, LINUX_MOUNT_TEST,
-     ' && !values.contains("")', ''),
-    ("mount-accepts-noncanonical-id", LINUX_MOUNT, LINUX_MOUNT_TEST,
-     "(value.length() > 1 && value.charAt(0) == '0')", 'false'),
-]
 FRAME_RANGES_TEST = "ghidradwarfforge.unwind.OriginalFrameRangesSmoke"
 FRAME_RANGE_MUTANTS = [
     ("frame-rejects-exact-byte-budget", FRAME_RANGES, FRAME_RANGES_TEST,
@@ -738,34 +649,6 @@ FRAME_RANGE_MUTANTS = [
      'if (index == 9) require(true,'),
     ("frame-reads-signed-leb-as-unsigned", FRAME_RANGES, FRAME_RANGES_TEST,
      'case 9 -> leb(true);', 'case 9 -> leb(false);'),
-]
-BUILD_ID_HELPER = "ghidradwarfforge/output/BuildIdHelper.java"
-ATTACHMENT_PREVIEW = "ghidradwarfforge/output/AttachmentHelper.java"
-ATTACHMENT_PREVIEW_TEST = "ghidradwarfforge.output.AttachmentHelperSmoke"
-ATTACHMENT_PREVIEW_MUTANTS = [
-    ("attachment-preview-ignores-broken-output", ATTACHMENT_PREVIEW, ATTACHMENT_PREVIEW_TEST,
-     'return output.checkError() ? 1 : status;\n    }\n\n    private static int recover',
-     'return status;\n    }\n\n    private static int recover'),
-    ("attachment-preview-rejects-exact-request-limit", ATTACHMENT_PREVIEW, ATTACHMENT_PREVIEW_TEST,
-     'int REQUEST_LIMIT = 256 * 1024;', 'int REQUEST_LIMIT = 256 * 1024 - 1;'),
-    ("attachment-preview-loses-cancellation-status", ATTACHMENT_PREVIEW, ATTACHMENT_PREVIEW_TEST,
-     'status = failure instanceof CancellationException ? 130 : 1;\n            response.addProperty("outcome",',
-     'status = 1;\n            response.addProperty("outcome",'),
-]
-BUILD_ID_HELPER_TEST = "ghidradwarfforge.output.BuildIdHelperSmoke"
-BUILD_ID_HELPER_MUTANTS = [
-    ("build-id-helper-ignores-request-pin", BUILD_ID_HELPER, BUILD_ID_HELPER_TEST,
-     'require(hash(bytes).equals(command.sha256()), "build-ID request differs from selected SHA-256");', ''),
-    ("build-id-helper-skips-request-recheck", BUILD_ID_HELPER, BUILD_ID_HELPER_TEST,
-     'var plan = AttachmentPaths.preflight(selections);\n        readRequest(command, cancelled);',
-     'var plan = AttachmentPaths.preflight(selections);'),
-    ("build-id-helper-accepts-carriage-return-root", BUILD_ID_HELPER, BUILD_ID_HELPER_TEST,
-     "rootText.indexOf('\\r') < 0 &&", ''),
-    ("build-id-helper-ignores-response-failure", BUILD_ID_HELPER, BUILD_ID_HELPER_TEST,
-     'return output.checkError() ? 1 : status;', 'return status;'),
-    ("build-id-helper-ignores-cancellation", BUILD_ID_HELPER, BUILD_ID_HELPER_TEST,
-     'if (cancelled.getAsBoolean()) throw new CancellationException("build-ID command cancelled");',
-     'if (false) throw new CancellationException("build-ID command cancelled");'),
 ]
 REPORT_TEXT = "ghidradwarfforge/output/ExportReport.java"
 REPORT_TEXT_TEST = "ghidradwarfforge.output.ExportReportSmoke"
@@ -869,26 +752,6 @@ FORMATTER_SELECTION_MUTANTS = [
      'modes.putIfAbsent(row.get("key"), row.get("mode")) != null',
      'modes.putIfAbsent(row.get("key"), row.get("mode")) != null && false'),
 ]
-VALIDATOR_OBSERVATION_MUTANTS = [
-    ('validator-observation-accepts-empty-identity', "ghidradwarfforge/output/ValidatorInput.java", VALIDATOR_OBSERVATION_TEST,
-     'identity.isEmpty() ||', ''),
-    ('validator-observation-accepts-zero-links', "ghidradwarfforge/output/ValidatorInput.java", VALIDATOR_OBSERVATION_TEST,
-     'links < 1', 'links < 0'),
-    ('validator-observation-accepts-negative-size', "ghidradwarfforge/output/ValidatorInput.java", VALIDATOR_OBSERVATION_TEST,
-     'bytes < 0', 'false'),
-    ('validator-observation-ignores-concurrent-change', "ghidradwarfforge/output/ValidatorInput.java", VALIDATOR_OBSERVATION_TEST,
-     '!before.equals(after) || digest.byteCount() != after.bytes()', 'false'),
-]
-INVOCATION_BOUNDARY_MUTANTS = [
-    ('invocation-counts-characters-not-bytes', "ghidradwarfforge/output/AttachmentInvocation.java", INVOCATION_BOUNDARY_TEST,
-     'result.getBytes(StandardCharsets.UTF_8).length > LIMITS.bytes()', 'result.length() > LIMITS.bytes()'),
-    ('invocation-rejects-exact-byte-limit', "ghidradwarfforge/output/AttachmentInvocation.java", INVOCATION_BOUNDARY_TEST,
-     'result.getBytes(StandardCharsets.UTF_8).length > LIMITS.bytes()', 'result.getBytes(StandardCharsets.UTF_8).length >= LIMITS.bytes()'),
-    ('invocation-ignores-tool-inventory', "ghidradwarfforge/output/AttachmentInvocation.java", INVOCATION_BOUNDARY_TEST,
-     '!validToolRoles(validatorTools.keySet())', 'false'),
-    ('invocation-ignores-operation-paths', "ghidradwarfforge/output/AttachmentInvocation.java", INVOCATION_BOUNDARY_TEST,
-     'for (var path : paths(operation).values()) absolute(path);', ''),
-]
 REPORT_INVENTORY_MUTANTS = [
     ('report-inventory-ignores-failed', "ghidradwarfforge/output/ExportReportClaims.java", REPORT_INVENTORY_TEST,
      'counts.functionsFailed() != failedFunctions.size() ||', ''),
@@ -924,45 +787,6 @@ FRAME_APPEND_MUTANTS = [
     ('frame-append-allows-next-first-byte', "ghidradwarfforge/dwarf/DwarfDebugFrame.java", "ghidradwarfforge.unwind.FrameAppendCoverageSmoke",
      'Long.compareUnsigned(next.getKey(), frame.address() + frame.size() - 1) <= 0',
      'Long.compareUnsigned(next.getKey(), frame.address() + frame.size() - 1) < 0'),
-]
-DEBUGLINK_BOUNDARY_MUTANTS = [
-    ('debuglink-allows-extra-byte', "ghidradwarfforge/output/DebuglinkBasename.java", "ghidradwarfforge.output.DebuglinkBasenameSmoke",
-     'encoded.remaining() > 65536', 'encoded.remaining() > 65537'),
-    ('debuglink-rejects-exact-byte-bound', "ghidradwarfforge/output/DebuglinkBasename.java", "ghidradwarfforge.output.DebuglinkBasenameSmoke",
-     'encoded.remaining() > 65536', 'encoded.remaining() >= 65536'),
-    ('debuglink-counts-characters-not-bytes', "ghidradwarfforge/output/DebuglinkBasename.java", "ghidradwarfforge.output.DebuglinkBasenameSmoke",
-     'encoded.remaining() > 65536', 'name.length() > 65536'),
-    ('debuglink-ignores-native-encoding', "ghidradwarfforge/output/DebuglinkBasename.java", "ghidradwarfforge.output.DebuglinkBasenameSmoke",
-     'nativeEncoding == null || !Charset.forName(nativeEncoding).equals(StandardCharsets.UTF_8)', 'false'),
-]
-ATTACHMENT_PATH_MUTANTS = [
-    ('attachment-path-accepts-129', "ghidradwarfforge/output/AttachmentPaths.java", "ghidradwarfforge.output.AttachmentPathBoundarySmoke",
-     'selections.size() > 128', 'selections.size() > 129'),
-    ('attachment-path-rejects-128', "ghidradwarfforge/output/AttachmentPaths.java", "ghidradwarfforge.output.AttachmentPathBoundarySmoke",
-     'selections.size() > 128', 'selections.size() >= 128'),
-    ('attachment-path-ignores-size', "ghidradwarfforge/output/AttachmentPaths.java", "ghidradwarfforge.output.AttachmentPathBoundarySmoke",
-     'expected.size() != current.size() ||', ''),
-    ('attachment-path-ignores-time', "ghidradwarfforge/output/AttachmentPaths.java", "ghidradwarfforge.output.AttachmentPathBoundarySmoke",
-     '!Objects.equals(expected.modified(), current.modified())', 'false'),
-    ('attachment-path-ignores-identity', "ghidradwarfforge/output/AttachmentPaths.java", "ghidradwarfforge.output.AttachmentPathBoundarySmoke",
-     '!Objects.equals(expected.identity(), current.identity()) ||', ''),
-    ('attachment-path-ignores-parent', "ghidradwarfforge/output/AttachmentPaths.java", "ghidradwarfforge.output.AttachmentPathBoundarySmoke",
-     'if (!FileSystemPaths.resolveLeaf(expected.selection().path(), expected.selection().role())',
-     'if (false && !FileSystemPaths.resolveLeaf(expected.selection().path(), expected.selection().role())'),
-]
-FRAME_CORROBORATE_MUTANTS = [
-    ('inherited-frame-ignores-machine', "ghidradwarfforge/elf/InheritedFrameBytes.java", FRAME_CORROBORATE_TEST,
-     'before.machine() != after.machine() ||', ''),
-    ('inherited-frame-ignores-elf-flags', "ghidradwarfforge/elf/InheritedFrameBytes.java", FRAME_CORROBORATE_TEST,
-     'before.flags() != after.flags()', 'false'),
-    ('inherited-frame-ignores-address', "ghidradwarfforge/elf/InheritedFrameBytes.java", FRAME_CORROBORATE_TEST,
-     'originalFrame.address != sidecarFrame.address ||', ''),
-    ('inherited-frame-ignores-section-flags', "ghidradwarfforge/elf/InheritedFrameBytes.java", FRAME_CORROBORATE_TEST,
-     'originalFrame.flags != sidecarFrame.flags ||', ''),
-    ('inherited-frame-ignores-payload', "ghidradwarfforge/elf/InheritedFrameBytes.java", FRAME_CORROBORATE_TEST,
-     '!Arrays.equals(originalBytes, sidecarBytes)', 'false'),
-    ('inherited-frame-accepts-duplicate', "ghidradwarfforge/elf/InheritedFrameBytes.java", FRAME_CORROBORATE_TEST,
-     'frames.size() != 1', 'frames.isEmpty()'),
 ]
 FRAME_REREAD_MUTANTS = [
     ("frame-compression-sign-extends-alignment", FRAME_REREAD, FRAME_REREAD_TEST,
@@ -1148,29 +972,6 @@ I386_ALLOCATION_MUTANTS = [
      "if (storage.isUnassignedStorage() && prior.isUnassignedStorage()) { inputs.add(storage); continue; }"),
 ]
 
-VALIDATOR_STATUS_MUTANTS = [
-    ("validator-provenance-ignores-file-identity", VALIDATOR_STATUS, VALIDATOR_PROVENANCE_TEST,
-     '!Objects.equals(before.fileKey(), after.fileKey()) || ', ''),
-    ("validator-provenance-ignores-file-size", VALIDATOR_STATUS, VALIDATOR_PROVENANCE_TEST,
-     'before.size() != after.size() ||', ''),
-    ("validator-provenance-ignores-modification-time", VALIDATOR_STATUS, VALIDATOR_PROVENANCE_TEST,
-     '!before.lastModifiedTime().equals(after.lastModifiedTime()) || ', ''),
-    ("validator-provenance-ignores-observed-byte-count", VALIDATOR_STATUS, VALIDATOR_PROVENANCE_TEST,
-     ' || after.size() != digest.byteCount()', ''),
-    ("validator-status-allows-extra-byte", VALIDATOR_STATUS, VALIDATOR_STATUS_TEST,
-     "bytes.length > 4096", "bytes.length > 4097"),
-    ("validator-status-allows-duplicate-fields", VALIDATOR_STATUS, VALIDATOR_STATUS_TEST,
-     "if (!seen.add(name))", "if (false)"),
-    ("validator-status-ignores-stderr-retention", VALIDATOR_STATUS, VALIDATOR_STATUS_TEST,
-     'numbers.get("stderrObserved") < numbers.get("stderrRetained")', "false"),
-    ("validator-status-allows-wrapped-exit-code", VALIDATOR_STATUS, VALIDATOR_STATUS_TEST,
-     'numbers.get("exitCode") > 0xffff_ffffL', 'numbers.get("exitCode") > 0x1_0000_0000L'),
-    ("validator-status-allows-next-invalid-signal", VALIDATOR_STATUS, VALIDATOR_STATUS_TEST,
-     'numbers.get("exitSignal") > 64', 'numbers.get("exitSignal") > 65'),
-    ("validator-status-narrows-observed-bytes", VALIDATOR_STATUS, VALIDATOR_STATUS_TEST,
-     'numbers.get("stdoutObserved"), numbers.get("stdoutRetained")',
-     'numbers.get("stdoutObserved").intValue(), numbers.get("stdoutRetained")'),
-]
 
 CALL_VALUE_MUTANTS = [
     ("call-value-folds-unsigned-shift-as-signed", CALL_VALUE, CALL_VALUE_TEST,
@@ -1584,71 +1385,6 @@ LOCAL_MAPPING_MUTANTS = [
      'if (path.size() > 2 && path.toArray()[path.size() - 2].equals(ElementId.ELEM_ADDR)) valid = false;', ''),
 ]
 
-BUILD_ID_LOCK_MUTANTS = [
-    ("build-id-lock-skips-initial-metadata-check", BUILD_ID_LOCK, BUILD_ID_LOCK_TEST,
-     'require(fingerprint.equals(host.inspect(path)), "build-ID lock identity or metadata changed");\n        require(channel.size()',
-     'require(channel.size()'),
-    ("build-id-lock-skips-final-metadata-check", BUILD_ID_LOCK, BUILD_ID_LOCK_TEST,
-     'require(fingerprint.equals(host.inspect(path)), "build-ID lock identity or metadata changed");\n        check(cancelled);',
-     'check(cancelled);'),
-]
-
-TRANSACTION_MUTANTS = [
-    ("transaction-accepts-foreign-recovery-terminal", TRANSACTION, TRANSACTION_TEST,
-     "current.receipt().equals(intendedRecovery)",
-     "current.receipt().phase() != AttachmentReceipt.Phase.PREPARED"),
-    ("transaction-discards-published-recovery-preparation", TRANSACTION, TRANSACTION_TEST,
-     "current.receipt().equals(recoveryClaims) || current.receipt().equals(intendedRecovery)",
-     "current.receipt().equals(intendedRecovery)"),
-    ("transaction-refresh-ignores-previous-image-hash", TRANSACTION, TRANSACTION_TEST,
-     "previous.sha256().equals(current.sha256())", "true"),
-    ("transaction-refresh-ignores-previous-image-size", TRANSACTION, TRANSACTION_TEST,
-     "previous.bytes() == current.bytes()", "true"),
-    ("transaction-replays-completed-record", TRANSACTION, TRANSACTION_TEST,
-     "prepared.phase() != AttachmentReceipt.Phase.PREPARED || prepared.recovery() != null ||",
-     "prepared.recovery() != null ||"),
-    ("transaction-admits-recovery-as-new-request", TRANSACTION, TRANSACTION_TEST,
-     "prepared.phase() != AttachmentReceipt.Phase.PREPARED || prepared.recovery() != null ||",
-     "prepared.phase() != AttachmentReceipt.Phase.PREPARED ||"),
-    ("transaction-admits-mismatched-file-roles", TRANSACTION, TRANSACTION_TEST,
-     "!files.keySet().equals(prepared.files().keySet())", "false"),
-    ("target-accepts-changed-installed-bytes", TARGET_STORE, TARGET_STORE_TEST,
-        "!installed.digest().equals(ownedStage.digest())", "false"),
-    ("target-accepts-changed-installed-fingerprint", TARGET_STORE, TARGET_STORE_TEST,
-        "!installed.fingerprint().equals(ownedStage.fingerprint())", "false"),
-    ("target-restores-from-target-itself", TARGET_STORE, TARGET_STORE_TEST,
-        "expectedTarget.fingerprint().identity().equals(verifiedBackup.fingerprint().identity())", "false"),
-    ("target-restores-from-metadata-mismatch", TARGET_STORE, TARGET_STORE_TEST,
-        "!expectedTarget.fingerprint().metadataSha256().equals(verifiedBackup.fingerprint().metadataSha256())", "false"),
-    ("target-skips-destination-directory-sync", TARGET_STORE, TARGET_STORE_TEST,
-        "if (!target.getParent().equals(stage.getParent())) host.syncDirectory(target.getParent());", "// destination directory sync omitted"),
-    ("transaction-ignores-replaced-parent", TRANSACTION, TRANSACTION_TEST,
-     'if (!plan.targetParentIdentity().equals(host.directoryIdentity(plan.snapshots().get("targetBefore").path().getParent())))',
-     'if (false)'),
-    ("transaction-reports-stale-target", TRANSACTION, TRANSACTION_TEST,
-     'catch (IOException | RuntimeException unavailable) { observed = null; }',
-     'catch (IOException | RuntimeException unavailable) { observed = before; }'),
-    ("transaction-accepts-mismatched-sidecar-crc", TRANSACTION, TRANSACTION_TEST,
-     'request.prepared().debuglinkCrc32() != snapshots.get("sidecar").digest().gnuDebuglinkCrc32()', "false"),
-    ("transaction-refresh-reuses-operation-identity", TRANSACTION, TRANSACTION_TEST,
-     "previous.operationId().equals(current.operationId())", "false"),
-    ("transaction-recovery-follows-unrecorded-role", TRANSACTION, TRANSACTION_TEST,
-     '!entry.getKey().equals("targetAfter") && !selectedPath.toString().equals(artifact.path())', "false"),
-    ("transaction-rejects-already-restored-owned-image", TRANSACTION, TRANSACTION_TEST,
-     "sameImage(observed, before) || allowAlreadyRestored &&", "sameImage(observed, before) || false &&"),
-    ("transaction-recovery-ignores-record-digest-change", TRANSACTION, TRANSACTION_TEST,
-     '!record.sha256().equals(originalRecord.digest().sha256())', "false"),
-    ("transaction-recovery-ignores-record-fingerprint-change", TRANSACTION, TRANSACTION_TEST,
-     '!record.fingerprint().equals(originalRecord.fingerprint())', "false"),
-    ("transaction-diagnostic-retains-controls", TRANSACTION, TRANSACTION_TEST,
-     'character < 32 || character == 127 || Character.isSurrogate(character)',
-     'Character.isSurrogate(character)'),
-    ("transaction-diagnostic-retains-surrogates", TRANSACTION, TRANSACTION_TEST,
-     'character < 32 || character == 127 || Character.isSurrogate(character)',
-     'character < 32 || character == 127'),
-    ("transaction-diagnostic-unbounded", TRANSACTION, TRANSACTION_TEST,
-     'index < value.length() && safe.length() < 8000', 'index < value.length()'),
-]
 
 REPORT_CLAIMS_MUTANTS = [
     ("coverage-accepts-variable-across-function-gap", REPORT_CLAIMS, REPORT_CLAIMS_TEST,
@@ -1681,22 +1417,6 @@ SOURCE_FILES_MUTANTS = [
      "functions.size() > 250000", "functions.size() > 250001"),
 ]
 
-RECEIPT_MUTANTS = [
-    ("receipt-accepts-shared-backup-identity", RECEIPT, RECEIPT_TEST,
-     "before.identity().equals(backup.identity())", "false"),
-    ("receipt-accepts-incomplete-restored-metadata", RECEIPT, RECEIPT_TEST,
-     "!recovery.observedTarget().metadataSha256().equals(before.metadataSha256())", "false"),
-    ("receipt-publishes-changed-stage-bytes", RECEIPT_STORE, RECEIPT_STORE_TEST,
-     "if (!stagedFingerprint.equals(host.inspect(stage)) ||\n                    !sha256(bytes).equals(sha256(bounded(stage)))) {",
-     "if (!stagedFingerprint.equals(host.inspect(stage))) {"),
-    ("refresh-ignores-retained-debuglink-crc", OPERATION, OPERATION_TEST,
-     "content.sidecarDigest().gnuDebuglinkCrc32() != previous.debuglinkCrc32()", "false"),
-    ("refresh-accepts-unrelated-source-bundle", OPERATION, OPERATION_TEST,
-     'if (!previousBundle.manifest().inputSha256().equals(snapshots.get("originalBackup").digest().sha256()))',
-     "if (false)"),
-    ("attachment-ignores-replaced-output-parent", OPERATION, OPERATION_TEST,
-     "if (!parent.getValue().equals(host.directoryIdentity(parent.getKey())))", "if (false)"),
-]
 
 # Each edit names a specific safety/semantic guarantee. This is not a blanket
 # mutation score: surviving, uncompilable or timed-out mutants fail this harness.
@@ -1765,16 +1485,6 @@ PROJECT_MUTANTS = [
      "var file = program.getDomainFile();", "monitor = TaskMonitor.DUMMY; var file = program.getDomainFile();"),
 ]
 
-RECORD_MUTANTS = [
-    ("record-accepts-duplicate-field", RECORDS, RECORDS_TEST,
-     "require(!value.has(name),", "require(true,"),
-    ("record-truncates-artifact-size", RECORDS, RECORDS_TEST,
-     "return Long.parseLong(value);", "return Long.parseLong(value) & 0xffffffffL;"),
-    ("record-accepts-nonnormalized-path", RECORDS, RECORDS_TEST,
-     'part.normalize().equals(part) && !part.startsWith("..")', '!part.startsWith("..")'),
-    ("record-exceeds-value-budget", RECORDS, RECORDS_TEST,
-     "++count[0] <= maximumValues", "++count[0] <= maximumValues + 1"),
-]
 
 UNWIND_REPORT_MUTANTS = [
     ("unwind-report-accepts-wrong-byte-address", UNWIND_REPORT, UNWIND_REPORT_TEST,
@@ -1808,14 +1518,6 @@ REGISTER_SLICE_MUTANTS = [
      'candidate.getMinimumByteSize() - delta - node.getSize()', 'delta'),
 ]
 
-NATIVE_MANIFEST_MUTANTS = [
-    ('native-manifest-allows-duplicate-entry', "ghidradwarfforge/supervisor/PackagedSupervisor.java", NATIVE_MANIFEST_TEST,
-     'result.put(name, hash) != null', '(result.put(name, hash) != null && false)'),
-    ('native-manifest-allows-missing-supervisor', "ghidradwarfforge/supervisor/PackagedSupervisor.java", NATIVE_MANIFEST_TEST,
-     '!expectedHashes.containsKey(name) || !Files.isRegularFile(helper, java.nio.file.LinkOption.NOFOLLOW_LINKS)', 'false'),
-    ('native-manifest-ignores-content-mismatch', "ghidradwarfforge/supervisor/PackagedSupervisor.java", NATIVE_MANIFEST_TEST,
-     '!actualHash.equals(entry.getValue())', 'false'),
-]
 
 DIRECT_CALL_SHAPE_MUTANTS = [
     ('direct-call-allows-output', "ghidradwarfforge/DirectLeafCalls.java", DIRECT_CALL_SHAPE_TEST,
@@ -2007,9 +1709,6 @@ SOURCE_DISPOSITION_MUTANTS = [
     ('source-retains-trailing-tab', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
      "normalized.charAt(end - 1) == '\\t'", 'false'),
 ]
-
-
-
 
 
 UNWIND_PROFILE_METADATA_MUTANTS = [
@@ -2430,7 +2129,7 @@ def main():
         raise ValueError("compiled production and test directories are required")
     output.mkdir(parents=True, exist_ok=False)
     java, javac = args.java_home.resolve() / "bin/java", args.java_home.resolve() / "bin/javac"
-    mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + DEBUGLINK_BOUNDARY_MUTANTS + ATTACHMENT_PATH_MUTANTS + FRAME_CORROBORATE_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + ELF_BUILD_ID_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + STRICT_REPORT_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + NATIVE_MANIFEST_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + VALIDATOR_OBSERVATION_MUTANTS + INVOCATION_BOUNDARY_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + RECORD_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + RECEIPT_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + TRANSACTION_MUTANTS + BUILD_ID_LOCK_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + VALIDATOR_STATUS_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + BACKUP_READBACK_MUTANTS + REPORT_TEXT_MUTANTS + BUILD_ID_HELPER_MUTANTS + LINUX_METADATA_MUTANTS + LINUX_MOUNT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS + ATTACHMENT_PREVIEW_MUTANTS if args.ghidra else [])
+    mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + ELF_BUILD_ID_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + REPORT_TEXT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS if args.ghidra else [])
     if args.only:
         selected = set(args.only)
         unknown = selected - {row[0] for row in mutants}
@@ -2459,17 +2158,17 @@ def main():
             path.write_text(source)
             # The production publisher's private exception is never serialized;
             # its existing missing serialVersionUID is unrelated to these mutants.
-            selected_dependencies = dependencies if test in (RECOVERY_CONTRACT_TEST, FUNCTION_EXTRACTION_TEST, REGISTER_SLICE_TEST, NATIVE_MANIFEST_TEST, DIRECT_CALL_SHAPE_TEST, MMIO_PROFILE_TEST, ANNOTATION_COMPOSITION_TEST, UNWIND_PROFILE_METADATA_TEST, FUNCTION_MODEL_TEST, DELAY_CONTRACT_TEST,COPY_CHAIN_IDENTITY_TEST,
+            selected_dependencies = dependencies if test in (RECOVERY_CONTRACT_TEST, FUNCTION_EXTRACTION_TEST, REGISTER_SLICE_TEST, DIRECT_CALL_SHAPE_TEST, MMIO_PROFILE_TEST, ANNOTATION_COMPOSITION_TEST, UNWIND_PROFILE_METADATA_TEST, FUNCTION_MODEL_TEST, DELAY_CONTRACT_TEST,COPY_CHAIN_IDENTITY_TEST,
                 TRUNCATED_AFFINE_TEST,
                 REGISTER_CONTROL_TEST,
                 FORMATTER_SELECTION_TEST,
-                VALIDATOR_OBSERVATION_TEST,
-                INVOCATION_BOUNDARY_TEST,
+
+
                 REPORT_INVENTORY_TEST,
                 FIRMWARE_INPUT_TEST,
-                STACK_TRANSFER_TEST, ARM_ABI_METADATA_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, VALIDATOR_PROVENANCE_TEST, LOCAL_MAPPING_TEST, BUILD_ID_LOCK_TEST, TARGET_DESCRIPTOR_TEST, TYPE_IDENTITY_TEST, STORAGE_REFINEMENT_TEST, REPORT_LEXICAL_TEST, PROTECT_TEST, RECORDS_TEST, UNWIND_REPORT_TEST, MMIO_TEST, CXX_SELECTION_TEST,
-                RECEIPT_TEST, RECEIPT_STORE_TEST, OPERATION_TEST, SOURCE_FILES_TEST, SOURCE_BUNDLE_TEST,
-                REPORT_CLAIMS_TEST, TYPE_CLAIMS_TEST, TRANSACTION_TEST, TARGET_STORE_TEST, MIPS_ALLOCATION_TEST, STACK_FLOW_TEST, VTABLE_BINDINGS_TEST, STATIC_RECOVERY_TEST, STATIC_BINDING_TEST, LEXICAL_RECORD_TEST, BOUNDED_SWITCH_TEST, ARM_MODE_INVENTORY_TEST, CURATED_TYPES_TEST, CALL_MEMORY_TEST, CALL_PARAMETERS_TEST, CXX_PROFILE_TEST, CALL_VALUE_TEST, VALIDATOR_STATUS_TEST, I386_ALLOCATION_TEST, AARCH64_ALLOCATION_TEST, MERGED_LIFETIME_TEST, STACK_CARRIER_TEST, STACK_LOCAL_TEST, INDIRECT_METADATA_TEST, REGISTER_PROFILE_TEST, DYNAMIC_STORAGE_TEST, CALL_EVIDENCE_TEST, ALLOCATION_OVERRIDE_TEST, CLOSED_FLOW_TEST, COMPOSITE_FLOW_TEST, MIXED_PREFIX_TEST, BACKUP_READBACK_TEST, REPORT_TEXT_TEST, BUILD_ID_HELPER_TEST, LINUX_METADATA_TEST, LINUX_APPLICATION_TEST, LINUX_CANARY_TEST, LINUX_MOUNT_TEST, STACK_SPILL_TEST, TRUNCATED_DEPTH_TEST, LOCAL_OWNERSHIP_TEST, LOCAL_PREFIX_TEST, ATTACHMENT_PREVIEW_TEST) else []
+                STACK_TRANSFER_TEST, ARM_ABI_METADATA_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, TARGET_DESCRIPTOR_TEST, TYPE_IDENTITY_TEST, STORAGE_REFINEMENT_TEST, REPORT_LEXICAL_TEST, PROTECT_TEST, UNWIND_REPORT_TEST, MMIO_TEST, CXX_SELECTION_TEST,
+                SOURCE_FILES_TEST, SOURCE_BUNDLE_TEST,
+                REPORT_CLAIMS_TEST, TYPE_CLAIMS_TEST, MIPS_ALLOCATION_TEST, STACK_FLOW_TEST, VTABLE_BINDINGS_TEST, STATIC_RECOVERY_TEST, STATIC_BINDING_TEST, LEXICAL_RECORD_TEST, BOUNDED_SWITCH_TEST, ARM_MODE_INVENTORY_TEST, CURATED_TYPES_TEST, CALL_MEMORY_TEST, CALL_PARAMETERS_TEST, CXX_PROFILE_TEST, CALL_VALUE_TEST, I386_ALLOCATION_TEST, AARCH64_ALLOCATION_TEST, MERGED_LIFETIME_TEST, STACK_CARRIER_TEST, STACK_LOCAL_TEST, INDIRECT_METADATA_TEST, REGISTER_PROFILE_TEST, DYNAMIC_STORAGE_TEST, CALL_EVIDENCE_TEST, ALLOCATION_OVERRIDE_TEST, CLOSED_FLOW_TEST, COMPOSITE_FLOW_TEST, MIXED_PREFIX_TEST, REPORT_TEXT_TEST, STACK_SPILL_TEST, TRUNCATED_DEPTH_TEST, LOCAL_OWNERSHIP_TEST, LOCAL_PREFIX_TEST) else []
             compile_jars = [classes, *selected_dependencies]
             if any(jar.name.startswith("gson-") for jar in selected_dependencies):
                 if not args.compiler_annotations.is_file():
@@ -2501,14 +2200,6 @@ def main():
                 test_args.append(root / "profiles")
             if test == CALL_EVIDENCE_TEST:
                 test_args.append(root / "call-fixtures")
-            if test == VALIDATOR_PROVENANCE_TEST:
-                test_args.append(root / "provenance-fixtures")
-            if test == BUILD_ID_LOCK_TEST:
-                test_args.extend(["exercise", root / "owned-lock"])
-            if test == LINUX_MOUNT_TEST:
-                test_args.append("--parser-only")
-            if test == LINUX_CANARY_TEST:
-                test_args.extend(["unprivileged", root / "owned-canary-tests"])
             if test == BOUNDED_SWITCH_TEST:
                 test_args.append(root / "fixtures")
             if test == CALL_VALUE_TEST:

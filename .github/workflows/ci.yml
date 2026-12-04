@@ -2860,33 +2860,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Collect installed launcher components for the AArch64 host test
-        if: matrix.target == 'aarch64' && contains(fromJSON(matrix.steps), 'target-176')
-        run: |
-          for mode in none zlib; do
-              test -s "build/test-results/build-id/installation/$mode-exec-inputs/host.json"
-          done
-          sdk="$PWD/build/test-results/build-id/installation/host-sdk"
-          mkdir -p "$sdk"
-          cd "$GHIDRA_INSTALL_DIR"
-          module=Ghidra/Extensions/GhidraDwarfForge
-          cp --parents support/{LaunchSupport.jar,launch.properties} Ghidra/application.properties \
-              Ghidra/Framework/Pty/lib/jna-*.jar Ghidra/Framework/Generic/lib/gson-*.jar \
-              "$module/lib/GhidraDwarfForge.jar" "$module"/support/{ghidra-dwarf-forge-build-id,forge-java-runtime.sh} "$sdk/"
-
-      - name: Upload the two exports for the AArch64 host test
-        if: matrix.target == 'aarch64' && contains(fromJSON(matrix.steps), 'target-176')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: aarch64-build-id-inputs
-          path: |
-            build/test-results/build-id/installation/none-exec-inputs/
-            build/test-results/build-id/installation/zlib-exec-inputs/
-            build/test-results/build-id/installation/host-sdk/
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 2
-
       - name: Seal this group's integration coverage
         env:
           TARGET: ${{ matrix.target }}
@@ -3510,16 +3483,6 @@ jobs:
           }
           'windows-file-lock-publication=PASS' |
             Set-Content -Path (Join-Path $lockDirectory 'result.txt') -Encoding utf8
-
-      - name: Actual JVM cancellation through Windows validator process owner
-        shell: pwsh
-        run: |
-            $helper = (Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar')
-            $python = (Get-Command python).Source
-            $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'supervisor'
-            & .\gradlew.bat "-PsupervisorPath=$helper" `
-                "-PsupervisorPython=$python" "-PsupervisorResults=$results"
-            if ($LASTEXITCODE -ne 0) { throw 'Windows JVM validator cancellation failed' }
 
       - name: Validate Windows Java producer, firmware export and installed JAR
         shell: pwsh

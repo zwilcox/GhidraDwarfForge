@@ -132,7 +132,7 @@ class GuiOracleAdmission(unittest.TestCase):
             'desktop': 'owned Xvfb and Openbox; actual Swing interactions',
             'outcome': {'requiredChecks': ['script-manager-export-selection=PASS', 'script-manager-export-cancellation=PASS',
                 'script-manager-structural-validation=PASS', 'script-manager-gdb=PASS']},
-            'unmeasuredNestedJvmKinds': ['geometry calibration', 'report CLI', 'attachment helper']}
+            'unmeasuredNestedJvmKinds': ['geometry calibration', 'report CLI']}
         hosted.gui_oracle(record, oracle)
         for key, value in (('status', 'PASS_HEADLESS'), ('mode', 'unwind'), ('mainJvmSessions', 2),
                 ('desktop', 'headless JVM'), ('outcome', {'requiredChecks': ['script-manager-export-selection=PASS']}),

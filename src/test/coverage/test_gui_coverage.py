@@ -85,7 +85,7 @@ class GuiReceiptAdmission(unittest.TestCase):
     def test_export_alone_cannot_certify_complete_oracle(self):
         lines = self.normal()
         marker = 'gui-script-manager-integration=PASS\n'
-        for mode in ('default', 'compressed', 'loader', 'native-attachment'):
+        for mode in ('default', 'compressed', 'loader'):
             gui.verify_outcome(self.root, marker, mode)
         for missing in lines:
             (self.root / 'result.txt').write_text('\n'.join(line for line in lines if line != missing))

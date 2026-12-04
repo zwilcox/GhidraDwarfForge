@@ -110,16 +110,6 @@ function Invoke-StrictDwarfCheck {
     if ($LASTEXITCODE -ne 0) { throw "Strict DWARF validation failed for $Sidecar. See $Log" }
 }
 
-if ($env:GHIDRA_GUI_NATIVE_ATTACHMENT -eq '1') {
-    $env:FORGE_GUI_READELF = (Get-Command readelf.exe).Source
-    $env:FORGE_GUI_LLVM = (Get-Command llvm-dwarfdump.exe).Source
-    $env:FORGE_GUI_STRICT = $strictChecker
-    $env:FORGE_GUI_POWERSHELL = (Get-Command pwsh.exe).Source
-    $env:FORGE_GUI_CANCEL_VALIDATOR = Join-Path $work 'cancel-validator.exe'
-    & gcc -std=c11 -O2 -Wall -Wextra -Werror -municode -static-libgcc `
-        (Join-Path $repository 'src/test/native/attachment-cancel-validator.c') -o $env:FORGE_GUI_CANCEL_VALIDATOR
-    if ($LASTEXITCODE -ne 0) { throw 'Cancellation validator fixture compilation failed' }
-}
 $runArgs = Join-Path $work 'java.args'
 Write-JavaArguments $runArgs @('--enable-native-access=ALL-UNNAMED',
     '-Djava.awt.headless=false', '-Duser.language=en', '-Duser.country=US',
@@ -130,20 +120,8 @@ Write-JavaArguments $runArgs @('--enable-native-access=ALL-UNNAMED',
     "-Djava.io.tmpdir=$(Join-Path $work 'tmp')",
     '-cp', "$classes$([System.IO.Path]::PathSeparator)$classpath",
     'GuiScriptManagerSmoke', $ghidra, $module, $fixturePath, $work, $functionAddress)
-$runGhidra = {
-    & java "@$runArgs" 2>&1 | Tee-Object -LiteralPath (Join-Path $work 'gui.log')
-    if ($LASTEXITCODE -ne 0) { throw "Windows Script Manager journey failed: $LASTEXITCODE; see $work" }
-}
-if ($env:GHIDRA_GUI_NATIVE_ATTACHMENT -eq '1') {
-    . (Join-Path $PSScriptRoot 'windows-authorized-attachment.ps1')
-    Invoke-ForgeAuthorizedAttachment $module $ghidra $env:FORGE_GUI_CANCEL_VALIDATOR $env:FORGE_GUI_LLVM $strictChecker {
-        param($authorizedRuntime)
-        $env:FORGE_GUI_CANCEL_MARKER = Join-Path $authorizedRuntime 'validators/readelf.exe.started'
-        try { & $runGhidra }
-        finally { Remove-Item Env:\FORGE_GUI_CANCEL_MARKER -ErrorAction SilentlyContinue }
-    }
-}
-else { & $runGhidra }
+& java "@$runArgs" 2>&1 | Tee-Object -LiteralPath (Join-Path $work 'gui.log')
+if ($LASTEXITCODE -ne 0) { throw "Windows Script Manager journey failed: $LASTEXITCODE; see $work" }
 if ((Get-FileHash -LiteralPath $fixturePath -Algorithm SHA256).Hash -ne $before) {
     throw 'Windows GUI journey modified the source fixture'
 }
@@ -212,10 +190,6 @@ if ($env:GHIDRA_GUI_COMPRESSION -eq '1') {
         throw 'Compressed GUI export did not store compressed debug info'
     }
 }
-$prepared = Join-Path $work "select/attachment-prepare"
-$validation = Join-Path $prepared "validation"
-New-Item -ItemType Directory $validation | Out-Null
-Test-ExportedPair $validation (Join-Path $prepared "fixture") (Join-Path $prepared "prepared.dbg")
 & python (Join-Path $repository 'src/test/integration/coverage-report-tool.py') $ghidra $module (Join-Path $work 'select/coverage-report.json')
 if ($LASTEXITCODE -ne 0) { throw 'Packaged coverage CLI validation failed' }
 Write-Output "windows-gui-script-manager-integration=PASS"

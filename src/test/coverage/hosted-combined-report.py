@@ -170,7 +170,7 @@ def gui_oracle(record, oracle):
             or oracle.get('mainJvmSessions') != 1 or len(record['sessions']) != 1
             or oracle.get('desktop') != 'owned Xvfb and Openbox; actual Swing interactions'
             or not required.issubset(oracle.get('outcome', {}).get('requiredChecks', []))
-            or oracle.get('unmeasuredNestedJvmKinds') != ['geometry calibration', 'report CLI', 'attachment helper']):
+            or oracle.get('unmeasuredNestedJvmKinds') != ['geometry calibration', 'report CLI']):
         raise ValueError('hosted GUI measurement requires actual interactive completion and nested-process disclosure')
 
 
