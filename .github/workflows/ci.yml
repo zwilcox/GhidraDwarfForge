@@ -78,18 +78,6 @@ jobs:
           bash support/ci/install-target-packages.sh \
             build-essential clang llvm gdb-multiarch binutils-mips-linux-gnu
 
-      - name: Prove protected Linux xattr visibility on an owned canary
-        run: |
-          set -euo pipefail
-          results="$PWD/build/test-results/native-linux/metadata-visibility"
-          mkdir -p "$results"
-          cp src/test/native/linux-metadata-visibility.c "$results/"
-          cc -std=c11 -O2 -Wall -Wextra -Werror \
-            "$results/linux-metadata-visibility.c" -o "$results/probe"
-          "$results/probe" --unprivileged "$results" > "$results/unprivileged.json"
-          sudo -n "$results/probe" --privileged "$results" | tee "$results/privileged.json"
-          sha256sum "$results/linux-metadata-visibility.c" "$results/probe" > "$results/SHA256SUMS"
-
       - name: Build and exercise the independent ELF/DWARF checker on linux
         shell: bash
         env:
@@ -143,14 +131,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: native-linux-build-diagnostics
-          path: build/test-results/native-linux/
-          if-no-files-found: warn
-          retention-days: 14
-
   native-windows:
     runs-on: windows-2025
     timeout-minutes: 35
@@ -171,29 +151,16 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      - name: Check the Windows authorization broker and its child environment
-        shell: pwsh
-        run: ./src/test/integration/windows-authorization-bootstrap.ps1
-
       - name: Fetch the pinned Java test dependencies
         shell: pwsh
         run: |
           $dependencies = Join-Path $PWD 'build/test-dependencies'
           New-Item -ItemType Directory -Force $dependencies | Out-Null
           $jna = Join-Path $dependencies 'jna-5.14.0.jar'
-          $gson = Join-Path $dependencies 'gson-2.13.2.jar'
           Invoke-WebRequest 'https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.14.0/jna-5.14.0.jar' -OutFile $jna
-          Invoke-WebRequest 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2.jar' -OutFile $gson
-          if ((Get-FileHash $jna -Algorithm SHA256).Hash.ToLowerInvariant() -ne '34ed1e1f27fa896bca50dbc4e99cf3732967cec387a7a0d5e3486c09673fe8c6' -or
-              (Get-FileHash $gson -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'dd0ce1b55a3ed2080cb70f9c655850cda86c206862310009dcb5e5c95265a5e0') {
-              throw 'Test dependency differs from the selected Ghidra JNA/Gson bytes'
+          if ((Get-FileHash $jna -Algorithm SHA256).Hash.ToLowerInvariant() -ne '34ed1e1f27fa896bca50dbc4e99cf3732967cec387a7a0d5e3486c09673fe8c6') {
+              throw 'Test dependency differs from the selected Ghidra JNA bytes'
           }
-
-      - name: Exercise Java validator process ownership on Windows
-        shell: pwsh
-        run: |
-          ./src/test/integration/windows-supervisor.ps1 -Jna (Resolve-Path build/test-dependencies/jna-5.14.0.jar).Path `
-              -Results (Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'java-supervisor')
 
       - name: Check Windows companion publication
         shell: pwsh
@@ -210,7 +177,7 @@ jobs:
             'src/main/java/ghidradwarfforge/output/PosixPublicationAccess.java'
             'src/main/java/ghidradwarfforge/output/PublicationJournal.java'
             'src/main/java/ghidradwarfforge/output/PublicationRecovery.java'
-            'src/main/java/ghidradwarfforge/output/AttachmentPathArgument.java'
+            'src/main/java/ghidradwarfforge/output/EncodedPathArgument.java'
             'src/main/java/ghidradwarfforge/output/PublicationExchange.java'
             'src/main/java/ghidradwarfforge/output/LinuxAtomicRename.java'
             'src/test/java/ghidradwarfforge/output/CompanionArtifactPublisherSmoke.java'
@@ -249,26 +216,6 @@ jobs:
               -ex 'python import test_gdb_loader as checks; suite = unittest.defaultTestLoader.loadTestsFromTestCase(checks.IdentityTests)' \
               -ex 'python suite.addTests(checks.SourceBundleTests(name) for name in ("test_moved_posix_bundle_uses_only_colocated_files", "test_foreign_windows_paths_use_explicit_portable_names", "test_bundle_requires_fully_qualified_export_paths"))' \
               -ex 'python assert unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()'
-
-      - name: Check isolated helper token ABI against Windows headers
-        run: |
-          mkdir -p "$FORGE_WINDOWS_TEST_RESULTS/token-abi"
-          gcc -std=c11 -Wall -Wextra -Werror -c src/test/native/windows-helper-layout.c \
-              -o "$FORGE_WINDOWS_TEST_RESULTS/token-abi/layout.o"
-          cp src/test/native/windows-helper-layout.c "$FORGE_WINDOWS_TEST_RESULTS/token-abi/"
-
-      - name: Locate audited Windows metadata compiler
-        run: printf 'FORGE_METADATA_CC=%s\n' "$(cygpath -w "$(command -v gcc)")" >> "$GITHUB_ENV"
-
-      - name: Isolated Windows identity and metadata application
-        shell: pwsh
-        run: |
-          $jna = Join-Path $PWD 'build/test-dependencies/jna-5.14.0.jar'
-          $gson = Join-Path $PWD 'build/test-dependencies/gson-2.13.2.jar'
-          & ./src/test/integration/windows-file-metadata.ps1 `
-              -JavaExe (Get-Command java).Source -JavacExe (Get-Command javac).Source `
-              -Compiler $env:FORGE_METADATA_CC -Jna $jna -Gson $gson `
-              -Results "$env:FORGE_WINDOWS_TEST_RESULTS/file-metadata" -CrossVolumeParent $env:GITHUB_WORKSPACE
 
       - name: Build and exercise the independent ELF/DWARF checker on windows
         shell: pwsh
@@ -381,17 +328,11 @@ jobs:
           {
             ./gradlew --no-daemon --offline prepareIntegrationCoverage
             ./gradlew --no-daemon --offline jar compileGhidraScripts test
-            LC_ALL=C ./gradlew --offline --no-daemon attachmentInvocationSmoke |
-              tee build/test-results/extension-build/posix-locale.log
-            grep -F 'attachment-invocation-smoke=PASS' build/test-results/extension-build/posix-locale.log
-            LC_ALL=C "$JAVA_HOME/bin/java" -cp build/classes/java/test:build/classes/java/main \
-              ghidradwarfforge.output.AttachmentInvocationSmoke | grep -F 'SKIP: Unicode filesystem fixture'
             python3 -B src/test/integration/linker-gc-original.py --jar build/libs/GhidraDwarfForge.jar \
               --results build/test-results/extension-build/linker-gc-original
             python3 -B src/test/integration/relocatable-function-scopes.py --jar build/libs/GhidraDwarfForge.jar \
               --results build/test-results/extension-build/relocatable-function-scopes
             src/test/integration/headless-wrapper.sh
-            python3 src/test/integration/attachment-launcher.py
             python3 -B src/test/integration/launcher-classpath.py bash
             src/test/integration/architecture-neutrality.sh
             python3 src/test/integration/architecture-neutrality-smoke.py
@@ -406,24 +347,12 @@ jobs:
             python3 -B src/test/integration/build-mips-gdb-test.py
             cc -std=c11 -Wall -Wextra -Werror src/test/native/linux-rename-contract.c -o build/linux-rename-contract
             build/linux-rename-contract
-            cc -std=c11 -Wall -Wextra -Werror src/test/native/linux-build-id-lock-contract.c -o build/linux-build-id-lock-contract
-            build/linux-build-id-lock-contract
-            ./gradlew buildIdFileLockSmoke -PbuildIdLockFile="$PWD/build/test-results/extension-build/owned-build-id-lock"
-            python3 src/test/integration/validator-supervisor.py \
-                --helper "$PWD/build/libs/GhidraDwarfForge.jar" --java "$JAVA_HOME/bin/java" \
-                --jna "$GHIDRA_INSTALL_DIR/Ghidra/Framework/Pty/lib/jna-5.14.0.jar" \
-                --results build/test-results/extension-build/java-supervisor
-            ./gradlew linuxValidatorChildrenSmoke validatorSupervisorSmoke \
-                -PsupervisorPath="$PWD/build/libs/GhidraDwarfForge.jar" \
-                -PsupervisorPython="$(command -v python3)" \
-                -PsupervisorResults="$PWD/build/test-results/extension-build/supervisor"
             ./gradlew formatterPlanSmoke exportPhaseSmoke addressNormalizerSmoke elfImageBaseSmoke dwarfTargetSmoke \
-              ghidraTargetAgreementSmoke outputPathPolicySmoke pathTraversalSmoke companionArtifactPublisherSmoke strictDwarfReaderSmoke strictDwarfReportSmoke attachmentProtocolSmoke attachmentReceiptStoreSmoke attachmentFileStoreSmoke attachmentTargetStoreSmoke attachmentTransactionSmoke attachmentExportBindingSmoke attachmentOperationSmoke attachmentInvocationSmoke attachmentHelperSmoke attachmentGuiProcessSmoke attachmentPreparationSmoke attachmentRecoveryInvocationSmoke debuglinkBasenameSmoke \
+              ghidraTargetAgreementSmoke outputPathPolicySmoke pathTraversalSmoke companionArtifactPublisherSmoke strictDwarfReaderSmoke \
               exportReportSmoke exportReportClaimsSmoke exportArtifactHashBindingSmoke exportReportDetailsSmoke \
               fileDigestsSmoke elfBuildIdSmoke \
               debugCompressionSmoke matchedElfPrefixSmoke matchedElfAllocationsSmoke executableProgramBytesSmoke \
-              debuglinkCandidateContentSmoke ownedDebuglinkCandidateSmoke \
-              syntheticSourceSmoke sourcePartitionSmoke sourceBundleSmoke sourceBundleStoreSmoke sourceBundleFilesSmoke buildIdRecordsSmoke buildIdHelperSmoke annotationTextSmoke annotatedSourceSmoke typeGraphSmoke defaultTypeIdentitySmoke \
+              syntheticSourceSmoke sourcePartitionSmoke sourceBundleSmoke sourceBundleStoreSmoke sourceBundleFilesSmoke annotationTextSmoke annotatedSourceSmoke typeGraphSmoke defaultTypeIdentitySmoke \
               ghidraVariableIdentitySmoke ghidraInstructionEvidenceSmoke sourceCoverageSmoke sourceCoverageInventorySmoke coverageComparisonPresentationSmoke coverageVariableComparisonSmoke coverageTypeEvidenceSmoke typeGraphEvidenceSmoke typeCoverageSmoke locationEmissionPlanSmoke locationCoverageSmoke variableCoverageInventorySmoke exportCoverageSmoke coverageComparisonSmoke coveragePresentationSmoke coverageReportJsonSmoke reportValueReaderSmoke coverageReportClaimsSmoke exportReportCoverageSmoke \
               variableStorageSmoke registerPrefixSmoke registerAliasSmoke registerCopySmoke secondRegisterCopySmoke registerCopyChainSmoke laterRegisterLocalSmoke definedRegisterLocalSmoke localDefinitionFlowSmoke localCallLifetimeSmoke callMemoryEffectsSmoke localMappingsSmoke mutableStackMappingsSmoke compositeValueFlowSmoke lexicalScopeEvidenceSmoke lexicalScopeModelSmoke objectParameterSmoke classScopeSmoke classScopeNamesSmoke globalScopeNamesSmoke classScopeModelSmoke inheritanceModelSmoke inheritanceBindingEvidenceSmoke declarationBindingEvidenceSmoke cxxProfileSmoke vtableBindingEvidenceSmoke vtableSymbolsSmoke classBindingEvidenceSmoke staticBindingEvidenceSmoke staticScopeExtractionSmoke staticRecoverySmoke classScopeExtractionSmoke mergedLocalLifetimeSmoke stackValueFlowSmoke intraInstructionFlowSmoke registerByteSliceFlowSmoke armCompositeParameterAllocationSmoke armHfaParameterAllocationSmoke upperAliasValueFlowSmoke terminalStackValueSmoke stackLocalIdentitySmoke stackLocalLifetimeSmoke stackControlFlowSmoke stackSpillSmoke directLeafCallSmoke inspectedCallsSmoke compositeRegisterPrefixSmoke \
               stackFirstUseSmoke \
@@ -432,7 +361,7 @@ jobs:
               dwarfCompilationUnitSmoke sourceRelocationBoundarySmoke companionPublicationFailureSmoke dwarfLineTableSmoke dwarfRangeListsSmoke functionEntrySmoke \
               dwarfAddressRangesSmoke \
               dwarfLocationListsSmoke artifactPairPublisherSmoke \
-              packagedSupervisorSmoke existingDebugSidecarSmoke callFrameEncoderSmoke unwindFlowSmoke ghidraUnwindInstructionsSmoke unwindAbiProfileSmoke \
+              existingDebugSidecarSmoke callFrameEncoderSmoke unwindFlowSmoke ghidraUnwindInstructionsSmoke unwindAbiProfileSmoke \
               unwindCallsSmoke unwindStackSeparationSmoke unwindOptionsSmoke elfRelocatedPointersSmoke ghidraUnwindCallsSmoke callSiteEvidenceSmoke callSitePlanSmoke tailStateProofSmoke callEntryContractSmoke callValueSmoke callArgumentFlowSmoke boundedSwitchProofSmoke unwindFrameRowsSmoke unwindEvidenceJsonSmoke elfCodeBytesSmoke originalFrameRangesSmoke originalFrameSourcesSmoke elfRuntimeRelocationsSmoke elfRelocationEffectsSmoke \
               extendedSectionNumberingSmoke elfImageReaderSmoke \
               elfCopyCancellationSmoke ghidraImageBaseSmoke exportConsistencySmoke projectOutputProtectionSmoke firmwareImageLifecycleSmoke buildExtension
@@ -442,9 +371,6 @@ jobs:
                 --output build/test-results/extension-build/high-risk-mutations
             python3 -B src/test/integration/check-call-values.py build/test-results/call-values/vectors.json
             python3 -B src/test/integration/check-call-values.py build/test-results/call-argument-flow/vectors.json --min-count 576
-            python3 -B src/test/integration/debuglink-basename.py \
-                --jar "$PWD/build/libs/GhidraDwarfForge.jar" \
-                --results "$PWD/build/test-results/extension-build/debuglink-basename"
             ./gradlew --no-daemon prepareIntegrationCoverage
             export FORGE_INTEGRATION_COVERAGE_AGENT="$PWD/build/test-coverage-tools/jacocoagent.jar"
             export FORGE_INTEGRATION_COVERAGE_OUTPUT="$PWD/build/host-integration-coverage/collections"
@@ -462,27 +388,6 @@ jobs:
             trap 'sudo umount "$release_scratch" && rmdir "$release_scratch"' EXIT
             FORGE_TEST_RELEASE_SCRATCH="$release_scratch" src/test/integration/release-package.sh dist/*.zip
           } 2>&1 | tee build/test-results/extension-build/build.log
-
-      - name: Run the Java supervisor on glibc 2.28
-        run: |
-          set -euo pipefail
-          # Use the UBI 8.10 x86-64 userspace with the same JDK and extension JAR.
-          image=registry.access.redhat.com/ubi8/ubi-minimal@sha256:80190e1b8bbe7c4945f89d0a6ad2b2f63acec87a04bb02fb2460df564ee2abb1
-          root=$(mktemp -d "$RUNNER_TEMP/forge-glibc.XXXXXXXX")
-          container=$(docker create "$image" /bin/bash)
-          trap 'docker rm "$container" >/dev/null; chmod -R u+rwX "$root"; rm -rf -- "$root"' EXIT
-          docker export "$container" | tar -x -C "$root" --exclude='dev/*' --no-same-owner
-          mkdir -p "$root/opt/forge" "$root/opt/jre"
-          unzip -p dist/*.zip GhidraDwarfForge/lib/GhidraDwarfForge.jar > "$root/opt/forge/forge.jar"
-          cp "$GHIDRA_INSTALL_DIR/Ghidra/Framework/Pty/lib/jna-5.14.0.jar" "$root/opt/forge/jna.jar"
-          cp src/test/integration/linux-glibc-supervisor.sh "$root/opt/forge/test.sh"
-          sudo unshare --mount --propagation private bash -euc '
-              mount --bind "$2" "$1/opt/jre"
-              mount --bind /dev "$1/dev"
-              mount -t proc proc "$1/proc"
-              mount -t tmpfs -o mode=1777 tmpfs "$1/tmp"
-              exec chroot --userspec="$3:$4" "$1" /bin/bash /opt/forge/test.sh
-          ' bash "$root" "$JAVA_HOME" "$(id -u)" "$(id -g)"
 
       - name: Measure Java test code coverage
         env:
@@ -633,45 +538,6 @@ jobs:
         with:
           name: release-package-diagnostics
           path: build/test-results/release-package/
-          if-no-files-found: warn
-          retention-days: 14
-
-  attachment-windows:
-    needs: [ extension-build, native-windows ]
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Select a local NTFS volume for Windows validation
-        id: ntfs
-        shell: pwsh
-        run: ./support/ci/windows-test-results.ps1
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: temurin
-          java-version: '25'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: ghidra-dwarf-forge-extension-base
-          path: attachment-extension
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: native-windows-build-diagnostics
-          path: attachment-native
-      - name: Native Windows host backup replacement and restore
-        shell: pwsh
-        run: |
-          $extension = @(Get-ChildItem attachment-extension -Filter '*.zip')
-          if ($extension.Count -ne 1) { throw 'Expected one extension archive' }
-          ./src/test/integration/windows-attachment-host.ps1 `
-            -ExtensionZip $extension[0].FullName `
-            -NativeDiagnostics (Resolve-Path attachment-native).Path `
-            -Results $env:FORGE_WINDOWS_TEST_RESULTS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always() && steps.ntfs.outcome == 'success'
-        with:
-          name: attachment-windows-diagnostics
-          path: ${{ steps.ntfs.outputs.root }}/attachment-windows/
           if-no-files-found: warn
           retention-days: 14
 
@@ -827,15 +693,6 @@ jobs:
         with:
           name: ghidra-dwarf-forge-extension
           path: dist
-
-      - name: "[target-014] Verify the packaged Java supervisor"
-        if: contains(fromJSON(matrix.steps), 'target-014')
-        run: |
-          set -euo pipefail
-          jar=GhidraDwarfForge/lib/GhidraDwarfForge.jar
-          expected=$(unzip -p dist/*.zip GhidraDwarfForge/lib/SHA256SUMS | awk '$2 == "GhidraDwarfForge.jar" {print $1}')
-          observed=$(unzip -p dist/*.zip "$jar" | sha256sum)
-          test "${observed%% *}" = "$expected"
 
       - name: "[target-015] actions/download-artifact@v8"
         if: contains(fromJSON(matrix.steps), 'target-015')
@@ -1600,52 +1457,7 @@ jobs:
               fi
               env "${capture[@]}" FIXTURE_ROLE="$role" src/test/integration/headless-symbol-export.sh \
                   "$GHIDRA_INSTALL_DIR" "$TARGET"
-              if [[ "$role" == exec || "$role" == pie || "$role" == exec.no-build-id ]]; then
-                  basename_args=()
-                  if [[ "$TARGET" == x86_64 && "$role" == exec.no-build-id ]]; then
-                      basename_args=(--sidecar-basename 'literal λ ;$[quoted].dbg')
-                  fi
-                  attachment_results="$RUNNER_TEMP/forge-attachment-production/$TARGET.$role"
-                  attachment_status=0
-                  attachment_coverage=()
-                  if [[ "$TARGET" == x86_64 ]]; then
-                      attachment_coverage=("FORGE_INTEGRATION_COVERAGE_AGENT=$FORGE_INTEGRATION_COVERAGE_AGENT"
-                          "FORGE_INTEGRATION_COVERAGE_OUTPUT=$attachment_results/coverage")
-                      attachment_coverage+=("FORGE_CI_TARGET=$FORGE_CI_TARGET" "FORGE_CI_GROUP=$FORGE_CI_GROUP"
-                          "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_JOB=$GITHUB_JOB" "GITHUB_SHA=$GITHUB_SHA"
-                          "GITHUB_RUN_ID=$GITHUB_RUN_ID" "GITHUB_RUN_ATTEMPT=$GITHUB_RUN_ATTEMPT")
-                  fi
-                  sudo -n env JAVA_HOME="$JAVA_HOME" JAVA="$JAVA_HOME/bin/java" JAVAC="$JAVA_HOME/bin/javac" \
-                      "${attachment_coverage[@]}" \
-                      python3 src/test/integration/attachment-elf-controller.py --production-linux-host \
-                      --jar "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
-                      --ghidra "$GHIDRA_INSTALL_DIR" --fixture-dir "$PWD/build/fixtures" \
-                      --target "$TARGET" --role "$role" "${basename_args[@]}" \
-                      --report-log "$PWD/build/test-results/headless-symbol-export/$TARGET.$role.log" \
-                      --strict-validator "$DWARFDUMP" \
-                      --supervised-validator-helper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
-                      --result-dir "$attachment_results" || attachment_status=$?
-                  mkdir -p "$PWD/build/test-results/attachment-elf-controller"
-                  if sudo -n test -d "$attachment_results"; then
-                      sudo -n tar -czf - -C "$attachment_results" . |
-                          tee "$PWD/build/test-results/attachment-elf-controller/$TARGET.$role.tar.gz" > /dev/null
-                  fi
-                  if [[ "$attachment_status" -ne 0 ]]; then exit "$attachment_status"; fi
-                  if [[ "$TARGET" == x86_64 ]]; then
-                      # Transfer only bounded collector receipts/probes. Extraction as
-                      # the runner avoids root-owned collection directories in the report.
-                      sudo -n tar -cf - -C "$attachment_results/coverage" . |
-                          tar --no-same-owner -xf - -C "$FORGE_INTEGRATION_COVERAGE_OUTPUT"
-                  fi
-              fi
               if [[ "$role" == "exec.no-sections" ]]; then
-                  python3 -B src/test/integration/attachment-sectionless-validator.py \
-                      --jar "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
-                      --ghidra "$GHIDRA_INSTALL_DIR" \
-                      --report-log "$PWD/build/test-results/headless-symbol-export/$TARGET.$role.log" \
-                      --strict-validator "$DWARFDUMP" \
-                      --supervised-validator-helper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
-                      --result-dir "$PWD/build/test-results/attachment-sectionless-validator/$TARGET"
                   python3 src/test/integration/sectionless-load-ranges.py \
                       "$PWD/build/fixtures/$TARGET/semantic.exec.no-sections.stripped" \
                       "$PWD/build/fixtures/$TARGET/semantic.exec.no-sections.ghidra-forge.dbg" \
@@ -1727,16 +1539,6 @@ jobs:
         run: |
           python3 src/test/integration/semantic-lldb.py build/fixtures \
             "build/test-results/lldb-semantic-$TARGET" --target "$TARGET" --lldb lldb-18
-
-      - name: "[target-074] Retain production attachment evidence before broader target tests"
-        if: contains(fromJSON(matrix.steps), 'target-074') && (always())
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          overwrite: true
-          name: production-linux-attachment-${{ matrix.target }}-${{ matrix.group }}
-          path: build/test-results/attachment-elf-controller/*.tar.gz
-          if-no-files-found: warn
-          retention-days: 14
 
       - name: "[target-075] GDB companions from rebased PIE and shared-library analysis"
         if: contains(fromJSON(matrix.steps), 'target-075')
@@ -1858,41 +1660,6 @@ jobs:
           python3 src/test/integration/saved-project-preservation.py \
               --ghidra "$GHIDRA_INSTALL_DIR" --input build/fixtures/x86_64/semantic.exec.stripped \
               --results build/test-results/saved-project-preservation
-
-      - name: "[target-085] Saved analyst edits through backup-based attachment refresh"
-        if: contains(fromJSON(matrix.steps), 'target-085') && (matrix.target == 'x86_64')
-        run: |
-            set -euo pipefail
-            for selection in exec:0 pie:0 exec:8 pie:8; do
-                role=${selection%:*}
-                source_lines=${selection#*:}
-                attachment_results="$RUNNER_TEMP/forge-attachment-refresh/$role-$source_lines"
-                attachment_status=0
-                sudo -n env JAVA_HOME="$JAVA_HOME" JAVA="$JAVA_HOME/bin/java" JAVAC="$JAVA_HOME/bin/javac" \
-                    python3 src/test/integration/attachment-curated-refresh.py --production-linux-host \
-                    --ghidra "$GHIDRA_INSTALL_DIR" \
-                    --jar "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
-                    --fixture-dir "$PWD/build/fixtures" --role "$role" \
-                    --strict-validator "$DWARFDUMP" \
-                    --supervised-validator-helper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
-                    --result-dir "$attachment_results" --source-lines "$source_lines" || attachment_status=$?
-                mkdir -p "$PWD/build/test-results/attachment-curated-refresh"
-                if sudo -n test -d "$attachment_results"; then
-                    sudo -n tar -czf - -C "$attachment_results" . |
-                        tee "$PWD/build/test-results/attachment-curated-refresh/$role-$source_lines.tar.gz" > /dev/null
-                fi
-                if [[ "$attachment_status" -ne 0 ]]; then exit "$attachment_status"; fi
-            done
-
-      - name: "[target-086] Retain saved-curation attachment refresh evidence"
-        if: contains(fromJSON(matrix.steps), 'target-086') && (always() && matrix.target == 'x86_64')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          overwrite: true
-          name: production-linux-attachment-refresh-${{ matrix.group }}
-          path: build/test-results/attachment-curated-refresh/*.tar.gz
-          if-no-files-found: warn
-          retention-days: 14
 
       - name: "[target-087] Validate function-pointer convention extension and malformed metadata"
         if: contains(fromJSON(matrix.steps), 'target-087') && (matrix.target == 'x86_64')
@@ -3180,7 +2947,6 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           FORGE_MODULE="$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge" \
-            FORGE_REPORT_MANIFEST="$PWD/build/test-results/report-handoff/$TARGET.json" \
             src/test/integration/build-id-discovery.sh "$TARGET"
 
       - name: "[target-195] Verify complete retained validator reports"
@@ -3270,58 +3036,6 @@ jobs:
           path: build/integration-coverage/
           if-no-files-found: error
           retention-days: 14
-
-  linux-aarch64-build-id:
-    needs: [ target-integration ]
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: temurin
-          java-version: '25'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: aarch64-build-id-inputs
-          path: build/arm-host
-      - name: Exercise the packaged supervisor and build-ID installation on AArch64
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = aarch64
-          bash support/ci/install-target-packages.sh acl binutils e2fsprogs gdb
-          inputs="$PWD/build/arm-host"
-          sdk="$inputs/host-sdk"
-          helper="$sdk/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar"
-          jna=("$sdk"/Ghidra/Framework/Pty/lib/jna-*.jar)
-          classpath="$helper:${jna[0]}:$sdk/Ghidra/Framework/Generic/lib/*"
-          for name in validator metadata directory build-id-lock rename; do
-              cc -std=c11 -Wall -Wextra -Werror "src/test/native/linux-$name-contract.c" -o "$inputs/check-$name"
-              "$inputs/check-$name"
-          done
-          python3 src/test/integration/validator-supervisor.py --java "$JAVA_HOME/bin/java" \
-              --jna "${jna[0]}" --helper "$helper" --results "$inputs/supervisor"
-          fixture=$(mktemp -d "$RUNNER_TEMP/forge-arm-host.XXXXXXXX")
-          mkdir "$fixture/ext4" "$fixture/classes"
-          truncate -s 128M "$fixture/image"
-          mkfs.ext4 -q "$fixture/image"
-          sudo mount -o loop,nodev,nosuid "$fixture/image" "$fixture/ext4"
-          trap 'sudo umount "$fixture/ext4"' EXIT
-          sudo chown "$(id -u):$(id -g)" "$fixture/ext4"
-          javac -cp "$classpath" -d "$fixture/classes" \
-              src/test/java/ghidradwarfforge/output/{BuildIdFileLockSmoke,LinuxAttachmentRecoveryProbe}.java
-          java --enable-native-access=ALL-UNNAMED -cp "$fixture/classes:$classpath" \
-              ghidradwarfforge.output.BuildIdFileLockSmoke exercise "$fixture/ext4/lease"
-          if java --enable-native-access=ALL-UNNAMED -cp "$fixture/classes:$classpath" \
-              ghidradwarfforge.output.LinuxAttachmentRecoveryProbe "$fixture/ext4/refusal" >"$fixture/refusal.log" 2>&1; then
-              exit 1
-          fi
-          grep -F 'Linux executable attachment requires an x86-64 host' "$fixture/refusal.log"
-          scope="$fixture/ext4/refusal/scope"
-          test "$(find "$scope" -mindepth 1 -maxdepth 1 | wc -l)" -eq 4
-          for name in target sidecar source report; do printf %s "$name" | cmp - "$scope/$name"; done
-          python3 src/test/integration/build-id-filesystems.py "$inputs"/{none,zlib}-exec-inputs/host.json \
-              "$fixture/ext4" --filesystem ext4 --ghidra "$sdk" --symbol fp_float
 
   target-group-validation:
     if: always()
@@ -3707,84 +3421,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  perf-build-id:
-    needs: [ release-package, native-linux ]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: temurin
-          java-version: 25
-
-      - name: Install native perf fixture and validation tools
-        run: |
-          bash support/ci/install-target-packages.sh --install-recommends gcc binutils llvm gdb linux-tools-generic util-linux
-
-      - name: Cache Ghidra 12.2 archive
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ runner.temp }}/ghidra-download/${{ env.GHIDRA_ARCHIVE }}
-          key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
-
-      - name: Install pinned Ghidra
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/ghidra-download" "$RUNNER_TEMP/ghidra"
-          archive="$RUNNER_TEMP/ghidra-download/$GHIDRA_ARCHIVE"
-          if [[ ! -f "$archive" ]]; then
-              curl -fL --retry 3 "$GHIDRA_DOWNLOAD_URL" -o "$archive"
-          fi
-          echo "$GHIDRA_ARCHIVE_SHA256  $archive" | sha256sum -c -
-          unzip -q "$archive" -d "$RUNNER_TEMP/ghidra"
-          echo "GHIDRA_INSTALL_DIR=$RUNNER_TEMP/ghidra/ghidra_12.2_PUBLIC" >> "$GITHUB_ENV"
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: ghidra-dwarf-forge-extension
-          path: dist
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: forge-dwarf-check-linux
-          path: validation-tool
-
-      - name: Record native exec and PIE samples and characterize installed symbolization
-        run: |
-          set -euo pipefail
-          (cd validation-tool && sha256sum -c SHA256SUMS)
-          chmod 755 validation-tool/bin/forge-dwarf-check
-          unzip -q dist/*.zip -d "$GHIDRA_INSTALL_DIR/Ghidra/Extensions"
-          mkdir -p build/test-results/perf-build-id
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          import shutil
-          root = Path.cwd()
-          tools = {'readelf': shutil.which('readelf'), 'llvm': shutil.which('llvm-dwarfdump'),
-              'strict': str(root / 'validation-tool/bin/forge-dwarf-check')}
-          assert all(tools.values())
-          (root / 'build/test-results/perf-build-id/tools.json').write_text(json.dumps({'tools': tools}) + '\n')
-          PY
-          FORGE_PERF=$(python3 -c 'from pathlib import Path; paths = sorted(p.resolve() for p in Path("/usr/lib/linux-tools").glob("*/perf") if p.is_file()); assert paths; print(paths[-1])')
-          for role in exec pie; do
-              python3 src/test/integration/build-id-perf-report.py \
-                  --ghidra "$GHIDRA_INSTALL_DIR" --java "$(command -v java)" \
-                  --tools-configuration "$PWD/build/test-results/perf-build-id/tools.json" \
-                  --perf "$FORGE_PERF" --role "$role" --record-with-sudo \
-                  --output "$PWD/build/test-results/perf-build-id/$role" \
-                  --scratch "$RUNNER_TEMP/perf-build-id-$role"
-          done
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: perf-build-id-validation
-          include-hidden-files: true
-          path: build/test-results/perf-build-id/
-          if-no-files-found: error
-          retention-days: 14
-
   windows-host:
     needs: [ release-package, native-windows, linux-x86-export-reference, cortex-m-profile ]
     # The reference files are uploaded before the Linux GUI journey. Still
@@ -3932,15 +3568,15 @@ jobs:
           & pwsh -NoLogo -NoProfile -File .\src\test\integration\headless-wrapper.ps1 2>&1 |
             Tee-Object -FilePath "$resultDirectory\headless-wrapper.log"
           if ($LASTEXITCODE -ne 0) { throw "PowerShell wrapper checks failed with exit code $LASTEXITCODE" }
-          & .\gradlew.bat formatterPlanSmoke exportPhaseSmoke dwarfTargetSmoke variableStorageSmoke addressNormalizerSmoke outputPathPolicySmoke companionArtifactPublisherSmoke strictDwarfReaderSmoke strictDwarfReportSmoke attachmentProtocolSmoke attachmentInvocationSmoke attachmentHelperSmoke attachmentGuiProcessSmoke attachmentPreparationSmoke attachmentRecoveryInvocationSmoke exportReportSmoke `
+          & .\gradlew.bat formatterPlanSmoke exportPhaseSmoke dwarfTargetSmoke variableStorageSmoke addressNormalizerSmoke outputPathPolicySmoke companionArtifactPublisherSmoke strictDwarfReaderSmoke exportReportSmoke `
             dwarfCompilationUnitSmoke sourceRelocationBoundarySmoke `
-            syntheticSourceSmoke sourcePartitionSmoke sourceBundleSmoke sourceBundleStoreSmoke sourceBundleFilesSmoke buildIdRecordsSmoke buildIdHelperSmoke annotationTextSmoke annotatedSourceSmoke artifactPairPublisherSmoke ghidraTargetAgreementSmoke `
+            syntheticSourceSmoke sourcePartitionSmoke sourceBundleSmoke sourceBundleStoreSmoke sourceBundleFilesSmoke annotationTextSmoke annotatedSourceSmoke artifactPairPublisherSmoke ghidraTargetAgreementSmoke `
             opaqueRegisterEffectsSmoke registerBodyCoverageSmoke outsideBodyFlowSmoke mixedParameterPrefixSmoke mipsAbiFlagsSmoke arm32CallPolicySmoke cortexM3ProfileSmoke ghidraCortexM3ProfileSmoke firmwareMemoryMapSmoke ghidraFirmwareMemoryMapSmoke ghidraMmioEvidenceSmoke firmwareInputsSmoke mipsFp32PairSmoke qualifiedFunctionNameSmoke externalFunctionInventorySmoke dwarfAddressRangesSmoke `
             callOriginSymbolsSmoke functionAliasSymbolsSmoke dynamicSymbolMirrorSmoke sectionlessDynamicSymbolsSmoke sectionlessUnwindSmoke mipsFunctionAliasSymbolsSmoke arm32FunctionAliasSymbolsSmoke ghidraFunctionAliasesSmoke localSymbolMergeSmoke arm32ModeSymbolsSmoke ghidraArm32FunctionModesSmoke arm32SectionModesSmoke ghidraArm32SectionModesSmoke ghidraArmBe8ProfileSmoke dynamicParameterStorageSmoke indirectParameterStorageSmoke curatedThunkSmoke parallelDecompilationSmoke functionRelationsSmoke functionRelationExtractionSmoke callingConventionPolicySmoke functionPointerCallPolicySmoke customCallStorageSmoke compilerCallPolicySmoke i386AbiSelectionSmoke aarch64AbiSelectionSmoke aarch64ParameterAllocationSmoke i386ParameterAllocationSmoke allocationDecompilerSmoke floatingTypeLayoutSmoke mipsN32ParameterAllocationSmoke delayedReturnPrefixSmoke truncatedStackDepthSmoke mipsFloatingCallPolicySmoke mipsAggregateCallPolicySmoke mipsWideCallPolicySmoke formalFunctionReturnSmoke recoveredReturnSmoke recoveredParameterSmoke dynamicCompositeOrderSmoke truncatedSpaceStoreSmoke `
             registerCopySmoke secondRegisterCopySmoke registerCopyChainSmoke laterRegisterLocalSmoke definedRegisterLocalSmoke localDefinitionFlowSmoke localCallLifetimeSmoke callMemoryEffectsSmoke localMappingsSmoke mutableStackMappingsSmoke compositeValueFlowSmoke lexicalScopeEvidenceSmoke lexicalScopeModelSmoke objectParameterSmoke classScopeSmoke classScopeNamesSmoke globalScopeNamesSmoke classScopeModelSmoke inheritanceModelSmoke inheritanceBindingEvidenceSmoke declarationBindingEvidenceSmoke cxxProfileSmoke vtableBindingEvidenceSmoke vtableSymbolsSmoke classBindingEvidenceSmoke staticBindingEvidenceSmoke staticScopeExtractionSmoke staticRecoverySmoke classScopeExtractionSmoke mergedLocalLifetimeSmoke stackValueFlowSmoke intraInstructionFlowSmoke registerByteSliceFlowSmoke armCompositeParameterAllocationSmoke armHfaParameterAllocationSmoke upperAliasValueFlowSmoke terminalStackValueSmoke stackLocalIdentitySmoke stackLocalLifetimeSmoke stackControlFlowSmoke stackSpillSmoke directLeafCallSmoke inspectedCallsSmoke compositeRegisterPrefixSmoke stackFirstUseSmoke pathTraversalSmoke fileDigestsSmoke `
             elfBuildIdSmoke exportReportClaimsSmoke debugCompressionSmoke matchedElfPrefixSmoke `
             matchedElfAllocationsSmoke exportArtifactHashBindingSmoke exportReportDetailsSmoke executableProgramBytesSmoke `
-            debuglinkCandidateContentSmoke ownedDebuglinkCandidateSmoke 2>&1 |
+            2>&1 |
             Tee-Object -FilePath "$resultDirectory\native-independent.log"
           if ($LASTEXITCODE -ne 0) {
             throw "focused Windows checks failed with exit code $LASTEXITCODE"
@@ -4002,7 +3638,7 @@ jobs:
             $helper = (Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar')
             $python = (Get-Command python).Source
             $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'supervisor'
-            & .\gradlew.bat validatorSupervisorSmoke "-PsupervisorPath=$helper" `
+            & .\gradlew.bat "-PsupervisorPath=$helper" `
                 "-PsupervisorPython=$python" "-PsupervisorResults=$results"
             if ($LASTEXITCODE -ne 0) { throw 'Windows JVM validator cancellation failed' }
 
@@ -4289,7 +3925,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  windows-attachment-gdb:
+  windows-export-gdb:
     needs: [ windows-host ]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -4306,45 +3942,39 @@ jobs:
       - name: Install Linux target debugger and validators
         run: |
           bash support/ci/install-target-packages.sh --install-recommends gdb gdb-multiarch qemu-system-arm llvm binutils lldb-18=1:18.1.3-1ubuntu1 python3-lldb-18=1:18.1.3-1ubuntu1
-      - name: Validate Windows attachment, build-ID and GUI exports in GDB
+      - name: Validate Windows exports in GDB and LLDB
         run: |
           (cd validation-tool && sha256sum -c SHA256SUMS)
           chmod 755 validation-tool/bin/forge-dwarf-check
           export DWARFDUMP="$PWD/validation-tool/bin/forge-dwarf-check"
-          python3 src/test/integration/windows-attachment-gdb.py \
-              --windows-results "$PWD/windows-artifacts/windows-host" \
-              --results "$PWD/build/test-results/windows-attachment-gdb"
-          python3 src/test/integration/windows-build-id-gdb.py \
-              --windows-results "$PWD/windows-artifacts/windows-host" \
-              --results "$PWD/build/test-results/windows-attachment-gdb/build-id-installation"
           python3 src/test/integration/compressed-gui-gdb.py \
               --incoming "$PWD/windows-artifacts/windows-host/gui-script-manager" \
-              --results "$PWD/build/test-results/windows-attachment-gdb/compression"
+              --results "$PWD/build/test-results/windows-export-gdb/compression"
           python3 src/test/integration/windows-unwind-gdb.py \
               "$PWD/windows-artifacts/windows-host/gui-unwind" \
-              "$PWD/build/test-results/windows-attachment-gdb/unwind" \
+              "$PWD/build/test-results/windows-export-gdb/unwind" \
               --dwarfdump "$DWARFDUMP"
           python3 src/test/integration/powershell-unwind-gdb.py \
               "$PWD/windows-artifacts/windows-host/powershell-unwind" \
-              "$PWD/build/test-results/windows-attachment-gdb/powershell-unwind" \
+              "$PWD/build/test-results/windows-export-gdb/powershell-unwind" \
               --producer-host Windows --dwarfdump "$DWARFDUMP"
           python3 src/test/integration/formatter-portable.py \
               "$PWD/windows-artifacts/windows-host/formatters" \
-              "$PWD/build/test-results/windows-attachment-gdb/formatters" \
+              "$PWD/build/test-results/windows-export-gdb/formatters" \
               --producer-host Windows --lldb lldb-18 --dwarfdump "$DWARFDUMP"
           python3 src/test/integration/formatter-portable.py \
               "$PWD/windows-artifacts/windows-host/formatters-multifile" \
-              "$PWD/build/test-results/windows-attachment-gdb/formatters-multifile" \
+              "$PWD/build/test-results/windows-export-gdb/formatters-multifile" \
               --producer-host Windows --lldb lldb-18 --dwarfdump "$DWARFDUMP"
           python3 src/test/integration/raw-firmware-portable.py consume \
               --incoming "$PWD/windows-artifacts/windows-host/raw-firmware/transport" \
-              --output "$PWD/build/test-results/windows-attachment-gdb/raw-firmware" \
+              --output "$PWD/build/test-results/windows-export-gdb/raw-firmware" \
               --producer-host Windows --dwarfdump "$DWARFDUMP"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: windows-attachment-gdb-diagnostics
-          path: build/test-results/windows-attachment-gdb/
+          name: windows-export-gdb-diagnostics
+          path: build/test-results/windows-export-gdb/
           if-no-files-found: warn
           retention-days: 14
           include-hidden-files: true
@@ -4439,13 +4069,10 @@ jobs:
       - target-integration
       - target-coverage
       - target-group-validation
-      - linux-aarch64-build-id
       - linux-x86-export-reference
       - cortex-m-profile
-      - perf-build-id
       - windows-host
-      - attachment-windows
-      - windows-attachment-gdb
+      - windows-export-gdb
       - combined-java-coverage
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -4460,13 +4087,10 @@ jobs:
           TARGET_INTEGRATION_RESULT: ${{ needs.target-integration.result }}
           TARGET_COVERAGE_RESULT: ${{ needs.target-coverage.result }}
           TARGET_GROUP_VALIDATION_RESULT: ${{ needs.target-group-validation.result }}
-          ARM_BUILD_ID_RESULT: ${{ needs.linux-aarch64-build-id.result }}
           CORTEX_M_RESULT: ${{ needs.cortex-m-profile.result }}
           LINUX_REFERENCE_RESULT: ${{ needs.linux-x86-export-reference.result }}
-          PERF_BUILD_ID_RESULT: ${{ needs.perf-build-id.result }}
           WINDOWS_HOST_RESULT: ${{ needs.windows-host.result }}
-          ATTACHMENT_WINDOWS_RESULT: ${{ needs.attachment-windows.result }}
-          WINDOWS_ATTACHMENT_GDB_RESULT: ${{ needs.windows-attachment-gdb.result }}
+          WINDOWS_EXPORT_GDB_RESULT: ${{ needs.windows-export-gdb.result }}
           COMBINED_COVERAGE_RESULT: ${{ needs.combined-java-coverage.result }}
         run: |
           set -euo pipefail
@@ -4474,9 +4098,9 @@ jobs:
           for result in "$WORKFLOW_LINT_RESULT" "$NATIVE_LINUX_RESULT" \
               "$NATIVE_WINDOWS_RESULT" "$EXTENSION_BUILD_RESULT" \
               "$RELEASE_PACKAGE_RESULT" "$TARGET_INTEGRATION_RESULT" "$TARGET_COVERAGE_RESULT" "$TARGET_GROUP_VALIDATION_RESULT" \
-              "$LINUX_REFERENCE_RESULT" "$WINDOWS_HOST_RESULT" "$ATTACHMENT_WINDOWS_RESULT" \
-              "$WINDOWS_ATTACHMENT_GDB_RESULT" "$PERF_BUILD_ID_RESULT" "$CORTEX_M_RESULT" \
-              "$ARM_BUILD_ID_RESULT" "$COMBINED_COVERAGE_RESULT"; do
+              "$LINUX_REFERENCE_RESULT" "$WINDOWS_HOST_RESULT" \
+              "$WINDOWS_EXPORT_GDB_RESULT" "$CORTEX_M_RESULT" \
+              "$COMBINED_COVERAGE_RESULT"; do
             if [[ "$result" != success ]]; then
               failed=1
             fi

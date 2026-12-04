@@ -213,7 +213,8 @@
             ],
             "groups": {},
             "stepSha256": "5f36c7e9ff4d8b99f8ab499a40d880db83e1957bafdbc6be9e5e8745507ad21f",
-            "groupedStepSha256": "5bf56fa996e6f8799c12d46f4b16c318b04a8121c816f43eecae1200459bc3de"
+            "groupedStepSha256": "5bf56fa996e6f8799c12d46f4b16c318b04a8121c816f43eecae1200459bc3de",
+            "retiredBecause": "The extension no longer ships a validator supervisor."
         },
         {
             "id": "target-015",
@@ -1160,7 +1161,7 @@
                 "mips32le": "primary"
             },
             "stepSha256": "140aaeb758909fcae03cd5d6e0413fde01b5696b6662be19feded1afb9b5f33a",
-            "groupedStepSha256": "110b4305a8d3eaf7636b14295ed723aecc6691358bb49ac2deda1b4304a7b38f"
+            "groupedStepSha256": "17272c19a921a56e529d2570f6119674a7f4c1f20c87f6e92915ad3ca9a28ad3"
         },
         {
             "id": "target-073",
@@ -1197,7 +1198,8 @@
                 "mips32le": "primary"
             },
             "stepSha256": "f10efccb8d41ca7121679692e62d88a22d097a213aaa015b432939b15c4d03c1",
-            "groupedStepSha256": "ab7e0d15421a0b4c39d937b0e348eb0ab74055d25b039aaa4542194e928fde41"
+            "groupedStepSha256": "ab7e0d15421a0b4c39d937b0e348eb0ab74055d25b039aaa4542194e928fde41",
+            "retiredBecause": "Plugin-managed debuglink attachment and its evidence have been removed."
         },
         {
             "id": "target-075",
@@ -1398,7 +1400,8 @@
                 "x86_64": "primary"
             },
             "stepSha256": "d0dc008e3e9f3bc52d8f249b5ed93ee77b75907904ac5a3905181b8b97e69b12",
-            "groupedStepSha256": "89f2602a4e268b3483b8bb9221bd26cdea1acca1f7d0cc1cb5f8c8399cca4819"
+            "groupedStepSha256": "89f2602a4e268b3483b8bb9221bd26cdea1acca1f7d0cc1cb5f8c8399cca4819",
+            "retiredBecause": "Plugin-managed debuglink attachment and refresh have been removed."
         },
         {
             "id": "target-086",
@@ -1412,7 +1415,8 @@
                 "x86_64": "primary"
             },
             "stepSha256": "8500b48b8892adcfd8d00c0a524e0fe7ff3c037a56eeee281472a8c218faaf63",
-            "groupedStepSha256": "5f648e5225441f84db626891fdec3ef3ba3834140020aa2cba54669fae6899ed"
+            "groupedStepSha256": "5f648e5225441f84db626891fdec3ef3ba3834140020aa2cba54669fae6899ed",
+            "retiredBecause": "The plugin no longer produces attachment refresh evidence."
         },
         {
             "id": "target-087",
@@ -3059,7 +3063,8 @@
                 "mips32be": "primary",
                 "mips32le": "primary"
             },
-            "stepSha256": "fde5df30c3eaa9c1b8d17ba16598181900e3df270ab4941f12160438a4938979"
+            "stepSha256": "fde5df30c3eaa9c1b8d17ba16598181900e3df270ab4941f12160438a4938979",
+            "groupedStepSha256": "f24060b975cdc2a7e3a15890c09c799574138a84911eb0a8c48a57cf01a477e9"
         },
         {
             "id": "target-195",

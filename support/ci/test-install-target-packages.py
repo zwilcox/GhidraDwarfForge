@@ -81,8 +81,9 @@ exit "${status:?unexpected invocation}"
             ("cortex-m-profile", "Install Cortex-M compiler and system debugger",
              ["gcc-arm-none-eabi=15:13.2.rel1-2", "binutils-arm-none-eabi=2.42-1ubuntu1+23",
               "qemu-system-arm", "gdb-multiarch", "llvm", "binutils"], False),
-            ("perf-build-id", "Install native perf fixture and validation tools",
-             ["gcc", "binutils", "llvm", "gdb", "linux-tools-generic", "util-linux"], True),
+            ("windows-export-gdb", "Install Linux target debugger and validators",
+             ["gdb", "gdb-multiarch", "qemu-system-arm", "llvm", "binutils",
+              "lldb-18=1:18.1.3-1ubuntu1", "python3-lldb-18=1:18.1.3-1ubuntu1"], True),
         ):
             with self.subTest(job=job):
                 command = next(s["run"] for s in jobs[job]["steps"] if s.get("name") == step)
