@@ -8,12 +8,26 @@ from pathlib import Path
 import re
 import subprocess
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
 
 def api(path):
     return json.loads(subprocess.check_output(['gh', 'api', path], timeout=60))
+
+
+def download_codec(location):
+    # Use the same Maven Central endpoints as the extension build.
+    mirrors = ('https://maven-central.storage-download.googleapis.com/maven2',
+        'https://repo.maven.apache.org/maven2')
+    for mirror in mirrors:
+        try:
+            with urllib.request.urlopen(f'{mirror}/{location}', timeout=60) as stream:
+                return stream.read(1024 * 1024 + 1)
+        except (urllib.error.URLError, TimeoutError) as error:
+            last_error = error
+    raise RuntimeError('checker codec unavailable from both Maven Central endpoints') from last_error
 
 
 def checker_codec(repository, revision, root):
@@ -29,8 +43,7 @@ def checker_codec(repository, revision, root):
         raise ValueError('invalid checker codec pin at ' + revision)
     path = root / ('codec-' + checksum + '.jar')
     if not path.exists():
-        with urllib.request.urlopen('https://repo.maven.apache.org/maven2/' + location, timeout=60) as stream:
-            data = stream.read(1024 * 1024 + 1)
+        data = download_codec(location)
         if len(data) > 1024 * 1024 or hashlib.sha256(data).hexdigest() != checksum:
             raise ValueError('checker codec differs from the pin at ' + revision)
         path.write_bytes(data)

@@ -121,6 +121,8 @@ jobs:
               with:
                   persist-credentials: false
                   ref: ${{ env.PERFORMANCE_HEAD }}
+            - name: Check pinned codec downloads and mirror fallback
+              run: python3 -B src/test/performance/test-fetch-ci-packages.py
             - name: Select two Java-producer revisions and fetch their production CI artifacts
               id: packages
               env:
