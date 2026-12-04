@@ -65,7 +65,9 @@ public final class Harness {
     production, tests = root / 'production', root / 'tests'
     production.mkdir()
     tests.mkdir()
-    run([javac, '-g', '-d', production, source / 'Branch.java', source / 'Unloaded.java'], root / 'compile.log')
+    codec = root / 'source/Codec.java'
+    codec.write_text('package io.airlift.compress.zstd; public final class Codec {}\n')
+    run([javac, '-g', '-d', production, source / 'Branch.java', source / 'Unloaded.java', codec], root / 'compile.log')
     run([javac, '-g', '-cp', production, '-d', tests, source / 'Harness.java'], root / 'compile-test.log')
     jar, test_jar = root / 'production.jar', root / 'tests.jar'
     package(production, jar)

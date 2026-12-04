@@ -16,6 +16,34 @@ hosted = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(hosted)
 
 
+class WindowsPublicationAdmission(unittest.TestCase):
+    def test_require_actual_windows_recovery_session_and_complete_checks(self):
+        record = {'host': 'nt', 'layer': 'windows', 'sessions': [{'label': 'publication-and-recovery'}]}
+        checks = ['windows-locked-publication', 'generation-overlap-and-process-interruption',
+            'companion-artifact-publisher-smoke']
+        oracle = {'status': 'PASS_WINDOWS_PUBLICATION', 'observationChecks': 174, 'checks': checks}
+        hosted.windows_publication_oracle(record, oracle)
+        for change in ({'host': 'posix'}, {'layer': 'headless'}, {'sessions': []}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                hosted.windows_publication_oracle({**record, **change}, oracle)
+        for change in ({'checks': checks[:-1]}, {'status': 'PASS'}, {'observationChecks': 0}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                hosted.windows_publication_oracle(record, {**oracle, **change})
+
+
+class MultifileBundleAdmission(unittest.TestCase):
+    def test_both_probe_sessions_are_required(self):
+        probes = ['GdbBundleCompanionSmoke', 'SourceBundleRelocationSmoke']
+        record = {'sessions': [{'label': label} for label in probes]}
+        oracle = {'status': 'PASS_MULTIFILE_BUNDLE', 'probes': probes, 'originalSha256': '1' * 64,
+            'sidecarSha256': '2' * 64, 'relocatedSha256': '3' * 64, 'gdbTransportReceiptSha256': '4' * 64}
+        hosted.multifile_bundle_oracle(record, oracle)
+        for missing in probes:
+            sessions = [row for row in record['sessions'] if row['label'] != missing]
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, 'both measured probes'):
+                hosted.multifile_bundle_oracle({'sessions': sessions}, oracle)
+
+
 class CohortAdmission(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='forge-hosted-receipts-')
@@ -29,42 +57,27 @@ class CohortAdmission(unittest.TestCase):
         self.job = self.root / 'job'
         self.records = {}
         coverage = hosted.combined.integration
-        for suite in sorted(hosted.REQUIRED['linux_host'][2]):
-            collection = coverage.Collection(suite, self.jar, 'native-java', environment={
-                'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
-                'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
-            collection.record['host'] = 'posix'  # Encoding fixture, never a claim about this test host.
-            label = 'controlled-native-failures' if suite == 'linux-file-metadata' else suite
-            with collection.session(['java', 'Main'], label):
-                (collection.root / collection.record['sessions'][0]['file']).write_bytes(b'not real probes')
-            oracle = self.root / (suite + '.json')
-            evidence = {'status': 'PASS_FIXTURE', 'privileged': 'PASS', 'unprivileged': 'PASS'}
-            if suite == 'linux-file-metadata':
-                with collection.session(['java', 'Main'], 'controlled-application-failures'):
-                    (collection.root / collection.record['sessions'][-1]['file']).write_bytes(b'not real probes')
-                # Schema fixture only: these replies never represent native execution.
-                evidence = {'status': 'PASS', 'observations': ['synthetic schema control'],
-                    'controlledFailures': {'status': 'PASS_CONTROLLED_LIBC_FAILURES', 'cases': [
-                        {'name': name, 'faultHits': 1,
-                            'opened': 0 if index < 2 else 1, 'closed': 0 if index < 2 else 1,
-                            'sourceUnchanged': True, 'diagnostic': 'synthetic failure diagnostic'}
-                        for index, name in enumerate(hosted.metadata_failures.CASES)]},
-                    'applicationFailures': {'status': 'PASS_CONTROLLED_LIBC_APPLICATION_FAILURES', 'cases': [
-                        {'name': name, 'faultHits': 1, 'opened': 1 if index == 0 else 2,
-                            'closed': 1 if index == 0 else 2, 'sourceUnchanged': True,
-                            'stageEffectChecked': True, 'retryPassed': True, 'diagnostic': 'synthetic failure'}
-                        for index, name in enumerate(hosted.metadata_failures.APPLICATION_CASES)]}}
-            coverage.save(oracle, evidence)
-            collection.finish(oracle)
-            self.records[suite] = collection
+        suite = 'host-elf-export'
+        collection = coverage.Collection(suite, self.jar, 'headless', environment={
+            'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
+            'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
+        collection.record['host'] = 'posix'
+        with collection.jvm_option('export'):
+            (collection.root / collection.record['sessions'][0]['file']).write_bytes(b'not real probes')
+        oracle = self.root / 'oracle.json'
+        coverage.save(oracle, {'status': 'PASS_HOST_ELF_EXPORT', 'inputSha256': '1' * 64,
+            'afterSha256': '1' * 64, 'inputBuildId': '2' * 40, 'sidecarBuildId': '2' * 40,
+            'sidecarSha256': '3' * 64, 'sourceSha256': '4' * 64})
+        collection.finish(oracle)
+        self.records[suite] = collection
         report = self.job / 'report'
         report.mkdir()
-        xml = report / 'native-java.xml'
+        xml = report / 'headless.xml'
         xml.write_text('<report/>')  # The Java verifier, not this metadata loader, checks actual probes.
         self.summary = {'schema': 1, 'status': 'PASS', 'commit': 'a' * 40,
             'productionJarSha256': coverage.digest(self.jar),
-            'cohort': {'commit': 'a' * 40, 'run': '7', 'job': 'extension-build'},
-            'layers': {'native-java': {'xmlSha256': coverage.digest(xml), 'sessions': 4, 'productionClasses': 1,
+            'cohort': {'commit': 'a' * 40, 'run': '7', 'job': 'linux-x86-export-reference'},
+            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 1, 'productionClasses': 1,
                 'suites': sorted(self.records), 'unmeasuredForcedHalts': [],
                 'receipts': {record.root.name: coverage.digest(record.root / 'receipt.json')
                     for record in self.records.values()}}}}
@@ -75,13 +88,13 @@ class CohortAdmission(unittest.TestCase):
 
     def rebind(self, record):
         record._save()
-        self.summary['layers']['native-java']['receipts'][record.root.name] = hosted.files.digest(record.root / 'receipt.json')
+        self.summary['layers']['headless']['receipts'][record.root.name] = hosted.files.digest(record.root / 'receipt.json')
 
     def test_complete_same_cohort_inventory(self):
         rows, origin = self.load()
-        self.assertEqual(len(rows), 4)
+        self.assertEqual(len(rows), 1)
         self.assertEqual(origin['run'], '7')
-        self.assertEqual(origin['job'], 'extension-build')
+        self.assertEqual(origin['job'], 'linux-x86-export-reference')
 
     def test_mixed_runs_commits_jobs_and_synthetic_reports_rejected(self):
         for key, value in (('run', '8'), ('commit', 'b' * 40), ('job', 'windows-host')):
@@ -95,61 +108,36 @@ class CohortAdmission(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'cohort'):
             self.load()
 
-    def test_privileged_visibility_cannot_be_silently_skipped(self):
-        record = self.records['linux-metadata-visibility']
-        oracle = record.root / 'oracle.json'
-        hosted.files.save(oracle, {'status': 'PASS_FIXTURE', 'privileged': 'NOT_RUN', 'unprivileged': 'PASS'})
-        record.record['evidenceSha256'] = hosted.files.digest(oracle)
-        self.rebind(record)
-        with self.assertRaisesRegex(ValueError, 'both real privilege modes'):
-            self.load()
+    def test_changed_input_build_id_and_missing_artifacts_are_rejected(self):
+        record = self.records['host-elf-export']
+        oracle = hosted.files.read(record.root / 'oracle.json')
+        for key in ('afterSha256', 'sourceSha256', 'sidecarSha256', 'inputBuildId', 'sidecarBuildId'):
+            with self.subTest(field=key), self.assertRaisesRegex(ValueError, 'preserved input identity'):
+                hosted.host_export_oracle(record.record, {**oracle, key: ''})
 
     def test_wrong_execution_host_rejected(self):
-        record = self.records['linux-directory-sync']
+        record = self.records['host-elf-export']
         record.record['host'] = 'nt'
         self.rebind(record)
         with self.assertRaisesRegex(ValueError, 'execution host'):
             self.load()
 
-    def test_metadata_failure_case_cannot_be_omitted_from_rebound_receipt(self):
-        record = self.records['linux-file-metadata']
-        oracle = record.root / 'oracle.json'
-        evidence = hosted.files.read(oracle)
-        evidence['controlledFailures']['cases'].pop()
-        hosted.files.save(oracle, evidence)
-        record.record['evidenceSha256'] = hosted.files.digest(oracle)
-        self.rebind(record)
-        with self.assertRaisesRegex(ValueError, 'complete controlled failure cases'):
-            self.load()
-
     def test_missing_collection_rejected(self):
-        record = self.records['linux-directory-sync']
-        del self.summary['layers']['native-java']['receipts'][record.root.name]
+        record = self.records['host-elf-export']
+        del self.summary['layers']['headless']['receipts'][record.root.name]
         with self.assertRaises(ValueError):
             self.load()
 
-    def test_application_failure_case_cannot_be_omitted_from_rebound_receipt(self):
-        record = self.records['linux-file-metadata']
-        oracle = record.root / 'oracle.json'
-        evidence = hosted.files.read(oracle)
-        evidence['applicationFailures']['cases'].pop()
-        hosted.files.save(oracle, evidence)
-        record.record['evidenceSha256'] = hosted.files.digest(oracle)
-        self.rebind(record)
-        with self.assertRaisesRegex(ValueError, 'complete application failures'):
-            self.load()
-
     def test_required_suite_cannot_be_replaced(self):
-        record = self.records['linux-directory-sync']
+        record = self.records['host-elf-export']
         record.record['suite'] = 'unrelated'
         self.rebind(record)
-        self.summary['layers']['native-java']['suites'] = sorted([
-            'unrelated', 'linux-file-metadata', 'linux-metadata-visibility'])
+        self.summary['layers']['headless']['suites'] = ['unrelated']
         with self.assertRaisesRegex(ValueError, 'required CI integration suite'):
             self.load()
 
     def test_counts_and_halt_disclosures_must_match_raw_receipts(self):
-        layer = self.summary['layers']['native-java']
+        layer = self.summary['layers']['headless']
         for key, value in (('sessions', 5), ('productionClasses', 99),
                 ('unmeasuredForcedHalts', [{'exitCode': 73}])):
             with self.subTest(key=key):
@@ -160,209 +148,9 @@ class CohortAdmission(unittest.TestCase):
                 layer[key] = original
 
     def test_changed_job_report_rejected(self):
-        (self.job / 'report/native-java.xml').write_text('<changed/>')
+        (self.job / 'report/headless.xml').write_text('<changed/>')
         with self.assertRaisesRegex(ValueError, 'layer report changed'):
             self.load()
-
-
-class AttachmentOracleAdmission(unittest.TestCase):
-    def fixture(self, role):
-        # Receipt-shape controls only; never evidence of actual privileged execution.
-        cases = [mode + '-' + boundary for mode in ('initial', 'refresh')
-            for boundary in ('PREPARED', 'TARGET_REPLACED', 'BEFORE_COMMIT', 'COMMITTED')] if role == 'exec' else []
-        record = {'suite': 'linux-attachment-' + role.replace('.', '-'),
-            'unmeasuredForcedHalts': [{'label': case, 'exitCode': 89} for case in cases],
-            'sessions': [], 'launcherInvocations': []}
-        children = []
-        for index, case in enumerate(cases):
-            identity = 'forge-integration-' + format(index + 1, '032x')
-            label = 'native-recovery-helper-' + case
-            record['sessions'].append({'label': label, 'session': identity, 'status': 'ORACLE_PASSED'})
-            record['launcherInvocations'].append({'label': label, 'sessions': [identity], 'status': 'ORACLE_PASSED'})
-            children.append({'case': case, 'crashExit': 89, 'recoveryHelperMeasured': True,
-                'recoveryHelperExit': 0, 'recoveryOutcome': 'ROLLED_BACK', 'recoverySession': identity})
-        if cases:
-            record['sessions'].append({'label': 'native-recovery', 'session': 'forge-integration-' + 'f' * 32,
-                'status': 'ORACLE_PASSED'})
-        oracle = {'host': 'production Linux ext4 host', 'target': 'x86_64', 'role': role,
-            'entryPoint': 'AttachmentHelper', 'validator': 'production-live', 'runtime': True,
-            'recoveryChildren': children}
-        return record, oracle
-
-    def test_requires_real_host_helper_validator_and_debugger_for_each_role(self):
-        for role in ('exec', 'pie', 'exec.no-build-id'):
-            record, oracle = self.fixture(role)
-            hosted.attachment_oracle(record, oracle)
-            for field, value in (('host', 'limited Linux test host'), ('target', 'aarch64'),
-                    ('role', 'unrelated'), ('entryPoint', 'test bridge'),
-                    ('validator', 'captured-test-adapter'), ('runtime', False)):
-                with self.subTest(role=role, field=field):
-                    with self.assertRaisesRegex(ValueError, 'real privileged host'):
-                        hosted.attachment_oracle(record, {**oracle, field: value})
-
-    def test_missing_duplicate_or_unmeasured_children_rejected(self):
-        record, oracle = self.fixture('exec')
-        for fault in ('missing', 'duplicate', 'exit', 'unmeasured', 'helper-failed', 'helper-halted',
-                'helper-boolean', 'wrong-outcome', 'missing-halt', 'wrong-halt', 'historical-schema'):
-            changed_record, changed_oracle = copy.deepcopy((record, oracle))
-            rows = changed_oracle['recoveryChildren']
-            if fault == 'missing':
-                rows.pop()
-            elif fault == 'duplicate':
-                rows[1] = rows[0]
-            elif fault == 'exit':
-                rows[0]['crashExit'] = 0
-            elif fault == 'unmeasured':
-                rows[0]['recoveryHelperMeasured'] = False
-            elif fault in ('helper-failed', 'helper-halted', 'helper-boolean'):
-                rows[0]['recoveryHelperExit'] = {'helper-failed': 1, 'helper-halted': 89, 'helper-boolean': False}[fault]
-            elif fault == 'wrong-outcome':
-                rows[0]['recoveryOutcome'] = 'COMMITTED'
-            elif fault == 'missing-halt':
-                changed_record['unmeasuredForcedHalts'].pop()
-            elif fault == 'wrong-halt':
-                changed_record['unmeasuredForcedHalts'][0]['exitCode'] = 0
-            else:
-                changed_oracle['unmeasuredNestedChildren'] = changed_oracle.pop('recoveryChildren')
-            with self.subTest(fault=fault):
-                with self.assertRaisesRegex(ValueError, 'measured recovery helpers'):
-                    hosted.attachment_oracle(changed_record, changed_oracle)
-
-    def test_recovery_measurement_requires_distinct_completed_bound_sessions(self):
-        record, oracle = self.fixture('exec')
-        for fault in ('missing-session', 'duplicate-session-label', 'missing-launcher', 'duplicate-launcher',
-                'session-incomplete', 'launcher-incomplete', 'parent-missing', 'parent-incomplete',
-                'parent-reused', 'no-binding', 'wrong-binding', 'wrong-launcher-binding', 'two-launcher-sessions',
-                'shared-session', 'invalid-session', 'unexpected-helper'):
-            r, o = copy.deepcopy((record, oracle))
-            if fault == 'missing-session':
-                r['sessions'].pop(0)
-            elif fault == 'duplicate-session-label':
-                r['sessions'][1]['label'] = r['sessions'][0]['label']
-            elif fault == 'missing-launcher':
-                r['launcherInvocations'].pop()
-            elif fault == 'duplicate-launcher':
-                r['launcherInvocations'].append(r['launcherInvocations'][0])
-            elif fault == 'session-incomplete':
-                r['sessions'][0]['status'] = 'INCOMPLETE'
-            elif fault == 'launcher-incomplete':
-                r['launcherInvocations'][0]['status'] = 'INCOMPLETE'
-            elif fault == 'parent-missing':
-                r['sessions'].pop()
-            elif fault == 'parent-incomplete':
-                r['sessions'][-1]['status'] = 'INCOMPLETE'
-            elif fault == 'parent-reused':
-                r['sessions'][-1]['session'] = r['sessions'][0]['session']
-            elif fault == 'no-binding':
-                o['recoveryChildren'][0].pop('recoverySession')
-            elif fault == 'wrong-binding':
-                o['recoveryChildren'][0]['recoverySession'] = r['sessions'][1]['session']
-            elif fault == 'wrong-launcher-binding':
-                r['launcherInvocations'][0]['sessions'] = [r['sessions'][1]['session']]
-            elif fault == 'two-launcher-sessions':
-                r['launcherInvocations'][0]['sessions'].append(r['sessions'][1]['session'])
-            elif fault == 'unexpected-helper':
-                r['sessions'].append(dict(r['sessions'][0], label='native-recovery-helper-unexpected'))
-            else:
-                identity = r['sessions'][1]['session'] if fault == 'shared-session' else 'not-a-session'
-                r['sessions'][0]['session'] = identity
-                r['launcherInvocations'][0]['sessions'] = [identity]
-                o['recoveryChildren'][0]['recoverySession'] = identity
-            with self.subTest(fault=fault):
-                with self.assertRaisesRegex(ValueError, 'recovery'):
-                    hosted.attachment_oracle(r, o)
-
-    def test_non_exec_roles_cannot_claim_recovery_sessions(self):
-        for role in ('pie', 'exec.no-build-id'):
-            record, oracle = self.fixture(role)
-            children, _ = self.fixture('exec')
-            for field in ('sessions', 'launcherInvocations', 'unmeasuredForcedHalts'):
-                with self.subTest(role=role, field=field):
-                    with self.assertRaisesRegex(ValueError, 'recovery'):
-                        hosted.attachment_oracle({**record, field: children[field]}, oracle)
-
-
-class SectionlessValidationAdmission(unittest.TestCase):
-    """Receipt schema controls only; actual native checks come from integration."""
-
-    def setUp(self):
-        self.record = {'sessions': [{'label': label} for label in ('live-validator', 'exclusive-evidence')]}
-        self.checks = ['gnuReadelfVersion', 'llvmDwarfdumpVersion', 'strictDwarfdumpVersion',
-            'gnuReadelf', 'llvmDwarfdump', 'strictSidecar']
-        self.oracle = {'status': 'PASS_SECTIONLESS_VALIDATION', 'scope': 'live policy; limited Linux test host',
-            'machine': 62, 'frameDiagnostics': 0, 'originalUnchanged': True, 'exclusiveEvidenceRefused': True,
-            'validationSha256': 'a' * 64, 'checks': sorted(self.checks),
-            'fromProgramHeaders': None, 'originalFrameViewSha256': None}
-
-    def corroborated(self):
-        return dict(self.oracle, frameDiagnostics=3, fromProgramHeaders=True,
-            originalFrameViewSha256='b' * 64, checks=sorted(self.checks +
-                ['strictOriginal', 'originalFrameViewGnu', 'originalFrameViewLlvm']))
-
-    def test_complete_paths(self):
-        hosted.sectionless_validation_oracle(self.record, self.oracle)
-        hosted.sectionless_validation_oracle(self.record, self.corroborated())
-
-    def test_required_success_preservation_and_refusal(self):
-        for key, value in [('status', 'PASS'), ('scope', 'production privileged host'), ('machine', 183),
-                ('frameDiagnostics', -1), ('frameDiagnostics', True), ('originalUnchanged', False),
-                ('exclusiveEvidenceRefused', False), ('validationSha256', 'invalid')]:
-            with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, 'measured live checks'):
-                hosted.sectionless_validation_oracle(self.record, dict(self.oracle, **{key: value}))
-
-    def test_missing_or_reordered_sessions(self):
-        for sessions in ([], self.record['sessions'][:1], self.record['sessions'][::-1]):
-            with self.subTest(sessions=sessions), self.assertRaisesRegex(ValueError, 'measured live checks'):
-                hosted.sectionless_validation_oracle({'sessions': sessions}, self.oracle)
-
-    def test_frame_diagnostics_need_original_proof(self):
-        for key, value in [('fromProgramHeaders', False), ('originalFrameViewSha256', None)]:
-            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'original-frame corroboration'):
-                hosted.sectionless_validation_oracle(self.record, dict(self.corroborated(), **{key: value}))
-
-    def test_independent_checkers_cannot_be_omitted(self):
-        for oracle in (self.oracle, self.corroborated()):
-            for missing in oracle['checks']:
-                with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, 'independent checker'):
-                    hosted.sectionless_validation_oracle(self.record,
-                        dict(oracle, checks=[check for check in oracle['checks'] if check != missing]))
-
-    def test_unnecessary_original_claim_refused(self):
-        with self.assertRaisesRegex(ValueError, 'unneeded original-frame'):
-            hosted.sectionless_validation_oracle(self.record, dict(self.oracle, originalFrameViewSha256='b' * 64))
-
-
-class SourceBundleBindingAdmission(unittest.TestCase):
-    def setUp(self):
-        self.record = {'suite': 'source-bundle-binding', 'layer': 'native-java', 'host': 'posix',
-            'sessions': [{'label': 'source-bundle-boundaries'}]}
-        self.oracle = {'status': 'PASS_SOURCE_BUNDLE_BINDING', 'dependencies': 3, 'checks': 25,
-            'productionHost': False, 'inputSha256': 'a' * 64, 'probeLogSha256': 'b' * 64,
-            'protectedInputs': {str(index): 'c' * 64 for index in range(15)}}
-
-    def test_complete_receipt(self):
-        hosted.source_bundle_binding_oracle(self.record, self.oracle)
-
-    def test_missing_dependency_checks_or_scope_rejected(self):
-        for key, values in {'dependencies': [None, True, 0, 2], 'checks': [None, True, 24],
-                'productionHost': [None, True], 'status': ['PASS']}.items():
-            for value in values:
-                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
-                    hosted.source_bundle_binding_oracle(self.record, dict(self.oracle, **{key: value}))
-
-    def test_missing_or_changed_hashes_rejected(self):
-        for key, values in {'inputSha256': [None, ''], 'probeLogSha256': [None, 'g' * 64],
-                'protectedInputs': [None, [], {}, {'x': 'a' * 64}, dict(self.oracle['protectedInputs'], x='bad')]}.items():
-            for value in values:
-                with self.subTest(key=key), self.assertRaises(ValueError):
-                    hosted.source_bundle_binding_oracle(self.record, dict(self.oracle, **{key: value}))
-
-    def test_wrong_measurement_layer_and_sessions_rejected(self):
-        for key, values in {'suite': ['other'], 'layer': ['headless'], 'host': ['nt'],
-                'sessions': [[], [{'label': 'other'}], self.record['sessions'] * 2]}.items():
-            for value in values:
-                with self.subTest(key=key), self.assertRaises(ValueError):
-                    hosted.source_bundle_binding_oracle(dict(self.record, **{key: value}), self.oracle)
 
 
 class GuiOracleAdmission(unittest.TestCase):
@@ -372,7 +160,7 @@ class GuiOracleAdmission(unittest.TestCase):
             'desktop': 'owned Xvfb and Openbox; actual Swing interactions',
             'outcome': {'requiredChecks': ['script-manager-export-selection=PASS', 'script-manager-export-cancellation=PASS',
                 'script-manager-structural-validation=PASS', 'script-manager-gdb=PASS']},
-            'unmeasuredNestedJvmKinds': ['geometry calibration', 'report CLI', 'attachment helper']}
+            'unmeasuredNestedJvmKinds': ['geometry calibration', 'report CLI']}
         hosted.gui_oracle(record, oracle)
         for key, value in (('status', 'PASS_HEADLESS'), ('mode', 'unwind'), ('mainJvmSessions', 2),
                 ('desktop', 'headless JVM'), ('outcome', {'requiredChecks': ['script-manager-export-selection=PASS']}),
@@ -725,62 +513,6 @@ class ReportDependencies(unittest.TestCase):
             tool.write_bytes(b'changed')
             with self.assertRaisesRegex(ValueError, 'changed or excessive'):
                 hosted.tools_classpath(root)
-
-
-class BuildIdIdentityAdmission(unittest.TestCase):
-    """Receipt fixtures only; the integration harness proves real OS behavior."""
-
-    def setUp(self):
-        cases = [
-            ('absent', 'original has no build ID'),
-            ('malformed', 'GNU build-ID size'),
-            ('ambiguous', 'conflicting GNU build IDs'),
-            ('baseline', None),
-            ('different-original', 'different original bytes'),
-            ('hardlink', 'hardlink'),
-            ('selected-alias', 'alias'),
-            *[('invalid-id-' + str(index), 'build ID must be canonical') for index in range(6)],
-        ]
-        self.record = {'suite': 'build-id-identity', 'layer': 'native-java',
-            'sessions': [{'label': name} for name, _ in cases]}
-        self.oracle = {'status': 'PASS', 'host': 'linux',
-            'checks': [{'name': name, 'exit': 0 if error is None else 1, 'expectedError': error}
-                for name, error in cases],
-            'protectedInputs': {name: 'a' * 64 for name in ('original', 'sidecar', 'source', 'report')}}
-
-    def test_complete_receipt(self):
-        hosted.build_id_identity_oracle(self.record, self.oracle)
-
-    def test_model_host_cannot_claim_production_linux(self):
-        self.oracle['host'] = 'model'
-        with self.assertRaisesRegex(ValueError, 'measured Linux refusal'):
-            hosted.build_id_identity_oracle(self.record, self.oracle)
-
-    def test_omitted_or_unmeasured_refusal_rejected(self):
-        for field, value in [('checks', self.oracle), ('sessions', self.record)]:
-            with self.subTest(field=field):
-                old = value[field]
-                value[field] = old[:-1]
-                with self.assertRaisesRegex(ValueError, 'every measured'):
-                    hosted.build_id_identity_oracle(self.record, self.oracle)
-                value[field] = old
-
-    def test_failed_baseline_and_wrong_refusal_rejected(self):
-        for index, field, value in [(3, 'exit', 1), (0, 'exit', 0),
-                (0, 'exit', True), (0, 'expectedError', 'unrelated process failure')]:
-            with self.subTest(index=index, field=field, value=value):
-                oracle = copy.deepcopy(self.oracle)
-                oracle['checks'][index][field] = value
-                with self.assertRaisesRegex(ValueError, 'every measured'):
-                    hosted.build_id_identity_oracle(self.record, oracle)
-
-    def test_input_preservation_evidence_required(self):
-        for replacement in [{}, {'original': 'a' * 64},
-                dict(self.oracle['protectedInputs'], sidecar='invalid')]:
-            with self.subTest(replacement=replacement):
-                self.oracle['protectedInputs'] = replacement
-                with self.assertRaisesRegex(ValueError, 'preserved input'):
-                    hosted.build_id_identity_oracle(self.record, self.oracle)
 
 
 class EquateAdmission(unittest.TestCase):

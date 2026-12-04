@@ -18,13 +18,16 @@ if (( $# > 1 )); then
     echo "usage: $0 [base-extension.zip]" >&2
     exit 64
 fi
+python3 -B "$repository_dir/src/test/validation/test_release_contents.py"
 if (( $# == 1 )); then
     sed 's|^|GhidraDwarfForge/|' "$repository_dir/support/extension-files.txt" | LC_ALL=C sort > "$work/expected-files"
     zipinfo -1 "$1" | sed '/\/$/d' | LC_ALL=C sort > "$work/actual-files"
     diff -u "$work/expected-files" "$work/actual-files"
     unzip -q "$1" -d "$work/development"
+    python3 -B "$repository_dir/src/test/validation/check-release-contents.py" "$1"
     installed="$work/development/GhidraDwarfForge/support"
-    for command in attach build-id headless report; do
+    test "$(java -cp "$installed/../lib/GhidraDwarfForge.jar" ghidradwarfforge.validation.StrictDwarfChecker --version)" = 'forge-dwarf-check 1.0.0'
+    for command in headless recover-export report; do
         test "$(stat -c %a "$installed/ghidra-dwarf-forge-$command")" = 755
     done
     "$installed/ghidra-dwarf-forge-report" --help > "$work/development-report-help"
@@ -97,6 +100,11 @@ printf 'changed helper JAR\n' > "$work/changed/GhidraDwarfForge/lib/GhidraDwarfF
 (cd "$work/changed" && zip -q "$work/tampered.zip" GhidraDwarfForge/lib/GhidraDwarfForge.jar)
 reject_package "$work/tampered.zip" 'staged Java archive checksum mismatch'
 
+cp "$work/base.zip" "$work/stale-version.zip"
+printf '0.0.0-stale-fixture\n' > "$work/changed/GhidraDwarfForge/VERSION"
+(cd "$work/changed" && zip -q "$work/stale-version.zip" GhidraDwarfForge/VERSION)
+reject_package "$work/stale-version.zip" 'staged Forge VERSION does not match the release checkout'
+
 for inherited in os third_party native; do
     candidate=$(mktemp -d "$work/inherited.XXXXXXXX")
     cp -R "$work/base/GhidraDwarfForge" "$candidate/"
@@ -115,22 +123,14 @@ test ! -e "$module/native"
 (cd "$module" && sha256sum -c RELEASE-SHA256SUMS)
 (cd "$module/lib" && sha256sum -c SHA256SUMS)
 grep -Fxq 'dwarf-producer=java' "$module/RELEASE-MANIFEST.txt"
-grep -Fxq 'validator-supervisor=java' "$module/RELEASE-MANIFEST.txt"
+grep -Fxq 'dwarf-validator=java' "$module/RELEASE-MANIFEST.txt"
 test -s "$module/THIRD_PARTY_NOTICES.md"
 "$module/support/ghidra-dwarf-forge-report" --help > "$work/release-report-help"
 grep -Fq 'Usage: ghidra-dwarf-forge-report' "$work/release-report-help"
 for report_launcher in ghidra-dwarf-forge-report ghidra-dwarf-forge-report.ps1; do
     cmp "$repository_dir/support/$report_launcher" "$module/support/$report_launcher"
 done
-test -x "$module/support/ghidra-dwarf-forge-attach"
-cmp "$repository_dir/support/ghidra-dwarf-forge-attach" "$module/support/ghidra-dwarf-forge-attach"
-test -x "$module/support/ghidra-dwarf-forge-build-id"
-"$module/support/ghidra-dwarf-forge-build-id" --help > "$work/build-id-help"
-grep -Fq '"tools" selects helper, readelf, llvm and strict.' "$work/build-id-help"
-for build_id_launcher in ghidra-dwarf-forge-build-id ghidra-dwarf-forge-build-id.ps1; do
-    cmp "$repository_dir/support/$build_id_launcher" "$module/support/$build_id_launcher"
-done
-for entry_point in GhidraDwarfForge.java GhidraDwarfForgeReadOnly.java ExportGhidraDwarfForge.java ExportGhidraDwarfForgeMultiFile.java AttachGhidraDwarfForge.java RecoverGhidraDwarfForgeAttachment.java ExportAndAttachGhidraDwarfForge.java; do
+for entry_point in GhidraDwarfForge.java GhidraDwarfForgeReadOnly.java ExportGhidraDwarfForge.java ExportGhidraDwarfForgeMultiFile.java; do
     cmp "$work/base/GhidraDwarfForge/ghidra_scripts/$entry_point" \
         "$module/ghidra_scripts/$entry_point"
 done

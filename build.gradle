@@ -24,6 +24,41 @@ task distributeExtension {
     dependsOn ":buildExtension"
 }
 
+// Both the standalone checker and the installed plugin read ELF Zstandard sections.
+repositories { mavenCentral() }
+configurations { checkerCodec }
+def codecFile = providers.environmentVariable("FORGE_CHECKER_CODEC_JAR")
+def codecPin = file("support/ci/checker-codec.sha256")
+dependencies {
+    if (codecFile.isPresent()) {
+        checkerCodec files(codecFile.get())
+    } else {
+        checkerCodec("io.airlift:aircompressor:2.0.3") { transitive = false }
+    }
+    compileOnly files(configurations.checkerCodec)
+    testRuntimeOnly files(configurations.checkerCodec)
+}
+def verifyPinnedJar = { String taskName, configuration, File pin, String label ->
+    tasks.register(taskName) {
+        inputs.file(pin)
+        inputs.files(configuration)
+        doLast {
+            def actual = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(configuration.singleFile.bytes).encodeHex().toString()
+            if (actual != pin.text.tokenize().first()) throw new GradleException("Unexpected ${label} artifact digest")
+        }
+    }
+}
+def verifyCheckerCodec = verifyPinnedJar("verifyCheckerCodec", configurations.checkerCodec, codecPin, "aircompressor 2.0.3")
+tasks.named("compileJava") { dependsOn verifyCheckerCodec }
+tasks.named("jar") {
+    dependsOn verifyCheckerCodec
+    from({ zipTree(configurations.checkerCodec.singleFile) }) {
+        include "io/airlift/compress/*.class", "io/airlift/compress/zstd/*.class"
+        exclude "**/*Hadoop*.class"
+    }
+}
+
 // The GDB companion is shipped as source. Local Python/GDB imports must not
 // leak host-version bytecode into either the resource JAR or source archive.
 tasks.named("processResources") {
@@ -66,7 +101,324 @@ def probes = ["unwindFrameRecoveryProbe", "callSiteEvidenceProbe", "coverageRepo
 tasks.withType(JavaExec).matching { it.name.endsWith("Smoke") || it.name in probes }.configureEach {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
+    if (System.getProperty("os.name") == "Linux" && !System.getProperty("sun.jnu.encoding").equalsIgnoreCase("UTF-8")) {
+        // Path encoding is fixed at JVM startup. Run the Unicode fixtures even from a POSIX shell.
+        environment "LC_ALL", "C.UTF-8"
+    }
     if (System.env.TMPDIR) systemProperty "java.io.tmpdir", System.env.TMPDIR
+}
+
+// Standard smoke programs share their classpath and verification lifecycle.
+// The optional fourth field selects a private Ghidra settings/cache directory
+// and passes the selected SDK as the program's argument.
+def smokePrograms = [
+    ["aarch64AbiSelectionSmoke", "nativeapi.Aarch64AbiSelectionSmoke",
+        "Checks actual ELF metadata against bounded debugger call profiles"],
+    ["aarch64ParameterAllocationSmoke", "Aarch64ParameterAllocationSmoke",
+        "Checks isolated AAPCS64 computed aggregate allocation and preserved analyst storage", "aarch64-allocation"],
+    ["addressNormalizerSmoke", "AddressNormalizerSmoke",
+        "Checks Ghidra-rebase to ELF link-time address conversion"],
+    ["allocationDecompilerSmoke", "AllocationDecompilerSmoke",
+        "Checks typed decompiler encoding, bounds and preserved analyst call overrides", "allocation-decompiler"],
+    ["annotatedSourceSmoke", "source.AnnotatedSourceSmoke",
+        "Checks annotation insertion and executable source-line preservation"],
+    ["annotationTextSmoke", "source.AnnotationTextSmoke",
+        "Checks reversible bounded annotation text and cancellation"],
+    ["arm32CallPolicySmoke", "elf.Arm32CallPolicySmoke",
+        "Checks ARM PCS metadata, malformed attributes and all callable signature forms"],
+    ["arm32FunctionAliasSymbolsSmoke", "elf.Arm32FunctionAliasSymbolsSmoke",
+        "Checks ARM alias tags against decoded evidence and original mode symbols"],
+    ["arm32ModeSymbolsSmoke", "elf.Arm32ModeSymbolsSmoke",
+        "Checks bounded instruction-mode symbols and preserved ELF metadata"],
+    ["arm32SectionModesSmoke", "elf.Arm32SectionModesSmoke",
+        "Checks complete ARM mapping records and original ELF binding"],
+    ["armCompositeParameterAllocationSmoke", "ArmCompositeParameterAllocationSmoke",
+        "Checks partial aggregate padding in computed core and stack arguments", "arm-composite-allocation"],
+    ["callFrameEncoderSmoke", "unwind.CallFrameEncoderSmoke",
+        "Checks explicit call-frame plan rejection, determinism and cancellation"],
+    ["callMemoryEffectsSmoke", "CallMemoryEffectsSmoke",
+        "Checks exact callee stack and memory effects through raw instruction control flow", "call-memory-effects"],
+    ["callOriginSymbolsSmoke", "elf.CallOriginSymbolsSmoke",
+        "Checks exact call-entry symbol ownership, identity and name collisions"],
+    ["callingConventionPolicySmoke", "CallingConventionPolicySmoke",
+        "Checks resolved calling conventions and saved external declarations across five targets", "convention-policy"],
+    ["classBindingEvidenceSmoke", "ClassBindingEvidenceSmoke",
+        "Checks explicit class/type identities, stale records, cancellation and immutable reopen", "class-binding"],
+    ["classScopeExtractionSmoke", "ClassScopeExtractionSmoke",
+        "Checks real saved class/method ownership, conflicting layouts and immutable extraction", "class-extraction"],
+    ["classScopeModelSmoke", "types.ClassScopeModelSmoke",
+        "Checks saved class ownership, distinct types and explicit/inferred binding conflicts"],
+    ["classScopeNamesSmoke", "types.ClassScopeNamesSmoke",
+        "Checks class aliases against ambiguous and curated type names"],
+    ["companionArtifactPublisherSmoke", "output.CompanionArtifactPublisherSmoke",
+        "Checks complete companion generations, rollback and alias/concurrent-change rejection"],
+    ["companionPublicationFailureSmoke", "output.CompanionPublicationFailureSmoke",
+        "Checks publication preflight, cancellation and cleanup-failure preservation"],
+    ["compilerCallPolicySmoke", "CompilerCallPolicySmoke",
+        "Checks unverified compiler specifications against the ELF call ABI baseline", "compiler-call-policy"],
+    ["compositeRegisterPrefixSmoke", "CompositeRegisterPrefixSmoke",
+        "Checks complete incoming register composites before their first clobber", "composite-register-prefix"],
+    ["compositeValueFlowSmoke", "CompositeValueFlowSmoke",
+        "Checks independently migrating incoming pieces and whole-value loss", "composite-value-flow"],
+    ["cortexM3ProfileSmoke", "elf.CortexM3ProfileSmoke",
+        "Checks explicit Cortex-M3 ELF attributes and incompatible-profile rejection"],
+    ["coverageComparisonPresentationSmoke", "output.CoverageComparisonPresentationSmoke",
+        "Checks bounded GUI comparison display, admission and cancellation"],
+    ["coverageComparisonSmoke", "output.CoverageComparisonSmoke",
+        "Checks CLI coverage, matching identities, exact point changes and cancellation"],
+    ["coveragePresentationSmoke", "output.CoveragePresentationSmoke",
+        "Checks honest coverage presentation and non-overwriting full report saves"],
+    ["coverageReportClaimsSmoke", "output.CoverageReportClaimsSmoke",
+        "Checks strict coverage field/metric/ownership validation and shared limits"],
+    ["coverageReportJsonSmoke", "output.CoverageReportJsonSmoke",
+        "Checks exact coverage JSON counters, Unicode budgets and cancellation"],
+    ["coverageTypeEvidenceSmoke", "output.CoverageTypeEvidenceSmoke",
+        "Checks versioned individual type evidence and comparison"],
+    ["coverageVariableComparisonSmoke", "output.CoverageVariableComparisonSmoke",
+        "Checks reported variable binding/range differences and identity ambiguity"],
+    ["parallelDecompilationSmoke", "ParallelDecompilationSmoke",
+        "Checks ordered source, isolated failures and cancellation across concurrent Ghidra decompilers", "parallel-decompilation"],
+    ["curatedThunkSmoke", "CuratedThunkSmoke",
+        "Checks curated thunk identity and deliberate source omission across five targets", "curated-thunk"],
+    ["customCallStorageSmoke", "CustomCallStorageSmoke",
+        "Checks custom return/parameter storage before claiming default callability", "custom-call-storage"],
+    ["debugCompressionSmoke", "elf.DebugCompressionSmoke",
+        "Checks ELF32/64 endian compression headers, fallback, determinism and cancellation"],
+    ["defaultTypeIdentitySmoke", "DefaultTypeIdentitySmoke",
+        "Checks stable generic undefined identity and persistent type ID controls."],
+    ["definedRegisterLocalSmoke", "DefinedRegisterLocalSmoke",
+        "Checks that a curated local's recorded register definition completes before availability", "defined-register-local"],
+    ["delayedReturnPrefixSmoke", "DelayedReturnPrefixSmoke",
+        "Checks incoming value prefixes with actual delayed returns and malformed controls", "delayed-return-prefix"],
+    ["directLeafCallSmoke", "DirectLeafCallSmoke",
+        "Checks bounded direct leaf call backups and conservative rejection", "direct-leaf-call"],
+    ["dwarfAddressRangesSmoke", "dwarf.DwarfAddressRangesSmoke",
+        "Checks exact code address indexes for both ELF widths and byte orders"],
+    ["dwarfLineTableSmoke", "dwarf.Dwarf5LineTableSmoke",
+        "Checks deterministic overlap and discontiguous line-table planning"],
+    ["dwarfLocationListsSmoke", "dwarf.Dwarf5LocationListsSmoke",
+        "Checks deterministic DWARF 5 variable location-list encoding"],
+    ["dwarfRangeListsSmoke", "dwarf.Dwarf5RangeListsSmoke",
+        "Checks deterministic DWARF 5 discontiguous range-list encoding"],
+    ["dwarfTargetSmoke", "nativeapi.DwarfTargetSmoke",
+        "Checks table-driven target selection and unsupported-target rejection"],
+    ["dynamicCompositeOrderSmoke", "DynamicCompositeOrderSmoke",
+        "Checks Ghidra register join order across computed, custom and local storage", "dynamic-composites"],
+    ["dynamicParameterStorageSmoke", "DynamicParameterStorageSmoke",
+        "Checks computed parameter storage in saved Ghidra programs across pinned target profiles", "dynamic-parameters"],
+    ["dynamicSymbolMirrorSmoke", "elf.DynamicSymbolMirrorSmoke",
+        "Checks complete dynamic inventories, GNU versions and atomic mirror failures"],
+    ["elfCodeBytesSmoke", "elf.ElfCodeBytesSmoke",
+        "Checks original ELF instruction agreement, load ambiguity and bounded reads"],
+    ["elfImageBaseSmoke", "elf.ElfImageBaseSmoke",
+        "Checks ELF image-base conventions across widths, byte orders, and load offsets"],
+    ["elfRelocatedPointersSmoke", "elf.ElfRelocatedPointersSmoke",
+        "Checks qualified relative pointer candidates and rejection/cancellation"],
+    ["elfRelocationEffectsSmoke", "elf.ElfRelocationEffectsSmoke",
+        "Checks declared loader write footprints and protected unwind/code intervals"],
+    ["elfRuntimeRelocationsSmoke", "elf.ElfRuntimeRelocationsSmoke",
+        "Checks bounded gABI runtime relocation inventories and retained-table distinction"],
+    ["existingDebugSidecarSmoke", "elf.ExistingDebugSidecarSmoke",
+        "Checks replacement of inherited ELF debug metadata in both widths and byte orders"],
+    ["exportCoverageSmoke", "coverage.ExportCoverageSmoke",
+        "Checks assembled per-function scorecards, unknown populations and cancellation"],
+    ["exportPhaseSmoke", "performance.ExportPhaseSmoke",
+        "Checks real JFR phase observations and failure/cancellation propagation"],
+    ["exportReportCoverageSmoke", "output.ExportReportCoverageSmoke",
+        "Checks schema-two coverage readers and schema-one receipt compatibility"],
+    ["exportReportSmoke", "output.ExportReportSmoke",
+        "Checks deterministic structured export reports and terminal failures"],
+    ["externalFunctionInventorySmoke", "ExternalFunctionInventorySmoke",
+        "Checks complete external-function omission inventories in actual Ghidra programs", "external-function"],
+    ["firmwareImageLifecycleSmoke", "firmware.FirmwareImageLifecycleSmoke",
+        "Checks private firmware carrier cancellation, input identity and cleanup"],
+    ["firmwareInputsSmoke", "output.FirmwareInputsSmoke",
+        "Rejects malformed or ambiguous firmware original-file selections"],
+    ["firmwareMemoryMapSmoke", "firmware.FirmwareMemoryMapSmoke",
+        "Checks explicit firmware targets, runtime maps and file-offset provenance"],
+    ["floatingTypeLayoutSmoke", "FloatingTypeLayoutSmoke",
+        "Checks floating object sizes and meaningful storage widths across actual Ghidra models", "floating-layout"],
+    ["formalFunctionReturnSmoke", "FormalFunctionReturnSmoke",
+        "Checks formal function returns and hidden ABI parameters in five saved Ghidra models", "formal-returns"],
+    ["formatterPlanSmoke", "formatters.FormatterPlanSmoke",
+        "Checks explicit formatter selections, canonical witnesses, encoding and cancellation"],
+    ["functionAliasSymbolsSmoke", "elf.FunctionAliasSymbolsSmoke",
+        "Checks original-byte and symbol-collision binding of recovered aliases"],
+    ["functionPointerCallPolicySmoke", "FunctionPointerCallPolicySmoke",
+        "Checks function-pointer conventions and immutable saved types across five targets", "pointer-convention-policy"],
+    ["functionRelationExtractionSmoke", "FunctionRelationExtractionSmoke",
+        "Checks saved direct thunk targets, external identities and immutable rebases", "function-relations"],
+    ["functionRelationsSmoke", "types.FunctionRelationsSmoke",
+        "Checks exact function relationships, cycles and absent targets"],
+    ["ghidraArm32FunctionModesSmoke", "GhidraArm32FunctionModesSmoke",
+        "Checks evidence-backed instruction-mode extraction from Ghidra programs", "function-modes"],
+    ["ghidraArm32SectionModesSmoke", "GhidraArm32SectionModesSmoke",
+        "Checks complete mixed-mode listing evidence and honest gap rejection", "section-modes"],
+    ["ghidraFunctionAliasesSmoke", "GhidraFunctionAliasesSmoke",
+        "Checks explicit analyst aliases in six Ghidra language models", "function-aliases"],
+    ["ghidraImageBaseSmoke", "GhidraImageBaseSmoke",
+        "Checks Ghidra-recorded ELF import bases and explicit rebases"],
+    ["ghidraTargetAgreementSmoke", "GhidraTargetAgreementSmoke",
+        "Checks ELF/Ghidra processor, pointer width and byte order agreement"],
+    ["globalScopeNamesSmoke", "types.GlobalScopeNamesSmoke",
+        "Checks qualified global identity and collision-safe namespace lookup aliases"],
+    ["i386AbiSelectionSmoke", "nativeapi.I386AbiSelectionSmoke",
+        "Checks actual ELF metadata against bounded debugger call profiles"],
+    ["i386ParameterAllocationSmoke", "I386ParameterAllocationSmoke",
+        "Checks isolated i386 computed extended floating-return allocation and preserved analyst storage", "i386-allocation"],
+    ["indirectParameterStorageSmoke", "IndirectParameterStorageSmoke",
+        "Checks genuine indirect ABI pointer spill, reload and invalidation", "indirect-parameter"],
+    ["inspectedCallsSmoke", "InspectedCallsSmoke",
+        "Checks physical direct-call graphs, preserved handoffs and nested clobbers", "inspected-calls"],
+    ["intraInstructionFlowSmoke", "IntraInstructionFlowSmoke",
+        "Checks must-path incoming values across internal predicated execution", "intra-instruction-flow"],
+    ["laterRegisterLocalSmoke", "LaterRegisterLocalSmoke",
+        "Checks curated later register starts and conservative unavailable intervals", "later-register-local"],
+    ["lexicalScopeEvidenceSmoke", "LexicalScopeEvidenceSmoke",
+        "Checks saved lexical ownership, ambiguity, rebasing and immutable reopening", "lexical-evidence"],
+    ["lexicalScopeModelSmoke", "types.LexicalScopeModelSmoke",
+        "Checks lexical ownership, visibility intersections and independently decoded ranges"],
+    ["localCallLifetimeSmoke", "LocalCallLifetimeSmoke",
+        "Checks saved later locals across inspected calls and clobber boundaries", "local-call-lifetime"],
+    ["localDefinitionFlowSmoke", "LocalDefinitionFlowSmoke",
+        "Checks definite local availability through closed branches, loops and split bodies", "local-definition-flow"],
+    ["localMappingsSmoke", "LocalMappingsSmoke",
+        "Checks canonical saved Ghidra local identities and all storage mappings", "local-mappings"],
+    ["localSymbolMergeSmoke", "elf.LocalSymbolMergeSmoke",
+        "Checks lossless local symbol insertion in both ELF classes and byte orders"],
+    ["locationCoverageSmoke", "coverage.LocationCoverageSmoke",
+        "Checks independently evidenced scope denominators and static location extent"],
+    ["locationEmissionPlanSmoke", "coverage.LocationEmissionPlanSmoke",
+        "Checks retained location plans against raw DWARF list bytes and omission controls"],
+    ["mergedLocalLifetimeSmoke", "MergedLocalLifetimeSmoke",
+        "Checks saved local register migration, assignments and stale backup rejection", "merged-local-lifetime"],
+    ["mipsAbiFlagsSmoke", "elf.MipsAbiFlagsSmoke",
+        "Checks explicit MIPS ABI records and conservative FP32 profile selection"],
+    ["mipsAggregateCallPolicySmoke", "elf.MipsAggregateCallPolicySmoke",
+        "Checks bounded MIPS aggregate-return call profiles and preserved signatures"],
+    ["mipsFloatingCallPolicySmoke", "elf.MipsFloatingCallPolicySmoke",
+        "Checks original MIPS floating ABI profiles and signature-preserving call restrictions"],
+    ["mipsFp32PairSmoke", "MipsFp32PairSmoke",
+        "Checks explicit FP32 alias decomposition against real MIPS registers and instructions", "mips-fp32"],
+    ["mipsFunctionAliasSymbolsSmoke", "elf.MipsFunctionAliasSymbolsSmoke",
+        "Checks bounded MIPS alias profiles and contradictory instruction modes"],
+    ["mipsN32ParameterAllocationSmoke", "MipsN32ParameterAllocationSmoke",
+        "Checks isolated N32 positional aggregate allocation and preserved analyst storage", "mips-n32-allocation"],
+    ["mipsWideCallPolicySmoke", "elf.MipsWideCallPolicySmoke",
+        "Checks N32/N64 ELF, Ghidra compiler and typed debugger call contracts", "mips-wide-calls"],
+    ["mixedParameterPrefixSmoke", "MixedParameterPrefixSmoke",
+        "Checks bounded incoming register/stack pieces and stack-pointer translation", "mixed-prefix"],
+    ["mutableStackMappingsSmoke", "MutableStackMappingsSmoke",
+        "Checks saved stack-local identity through register assignments and reloads", "mutable-stack-mappings"],
+    ["opaqueRegisterEffectsSmoke", "OpaqueRegisterEffectsSmoke",
+        "Checks conservative register locations around unmodeled instruction effects", "opaque-register"],
+    ["originalFrameRangesSmoke", "unwind.OriginalFrameRangesSmoke",
+        "Checks bounded original CIE/FDE range inventory and unknown-coverage failures"],
+    ["originalFrameSourcesSmoke", "elf.OriginalFrameSourcesSmoke",
+        "Checks bounded original frame source discovery, compression and cancellation"],
+    ["outputPathPolicySmoke", "output.OutputPathPolicySmoke",
+        "Checks default, explicit, colliding, and unwritable output paths"],
+    ["outsideBodyFlowSmoke", "OutsideBodyFlowSmoke",
+        "Checks register lifetimes across body boundaries and delayed control flow", "outside-body-flow"],
+    ["pathTraversalSmoke", "output.PathTraversalSmoke",
+        "Checks filesystem traversal and artifact-pair path identity"],
+    ["qualifiedFunctionNameSmoke", "QualifiedFunctionNameSmoke",
+        "Checks qualified analyst display names without changing lexical identity", "qualified-function"],
+    ["recoveredParameterSmoke", "RecoveredParameterSmoke",
+        "Checks conservative decompiler parameter metadata without invented locations", "recovered-parameters"],
+    ["recoveredReturnSmoke", "RecoveredReturnSmoke",
+        "Checks conservative recovered scalar returns and preserved signature provenance", "recovered-returns"],
+    ["registerAliasSmoke", "RegisterAliasSmoke",
+        "Checks mapped scalar slices against pinned Ghidra register hierarchies", "register-alias"],
+    ["registerBodyCoverageSmoke", "RegisterBodyCoverageSmoke",
+        "Checks complete decoded register lifetimes across five language models", "register-body"],
+    ["registerByteSliceFlowSmoke", "RegisterByteSliceFlowSmoke",
+        "Checks partial object bytes across wider register and memory transfers", "register-byte-slice-flow"],
+    ["registerCopyChainSmoke", "RegisterCopyChainSmoke",
+        "Checks repeated proven register handoffs, reused registers and unavailable tails", "register-copy-chain"],
+    ["registerCopySmoke", "RegisterCopySmoke",
+        "Checks bounded incoming-parameter register copies and unavailable tails", "register-copy"],
+    ["registerPrefixSmoke", "RegisterPrefixSmoke",
+        "Checks bounded register-parameter lifetimes and conservative instruction proof"],
+    ["reportValueReaderSmoke", "output.ReportValueReaderSmoke",
+        "Checks shared streaming report budgets across child decoders"],
+    ["secondRegisterCopySmoke", "SecondRegisterCopySmoke",
+        "Checks two proven incoming-parameter register backups and unavailable tails", "second-register-copy"],
+    ["sectionlessDynamicSymbolsSmoke", "elf.SectionlessDynamicSymbolsSmoke",
+        "Checks PT_DYNAMIC inventories, sectionless aliases and atomic omission/cancellation"],
+    ["sectionlessUnwindSmoke", "elf.SectionlessUnwindSmoke",
+        "Checks bounded original unwind discovery without ELF section headers"],
+    ["sourceBundleFilesSmoke", "output.SourceBundleFilesSmoke",
+        "Checks complete source bundle reads, moved trees, conflicts and cancellation"],
+    ["sourceBundleSmoke", "output.SourceBundleSmoke",
+        "Checks source generation identity, strict manifests and cancellation"],
+    ["sourceBundleStoreSmoke", "output.SourceBundleStoreSmoke",
+        "Checks immutable source installation, conflicts, cancellation and pair rollback"],
+    ["sourceCoverageInventorySmoke", "coverage.SourceCoverageInventorySmoke",
+        "Checks unknown source evidence and unique instruction unions across functions"],
+    ["sourceCoverageSmoke", "coverage.SourceCoverageSmoke",
+        "Checks static source coverage against independently decoded line bytes"],
+    ["sourcePartitionSmoke", "source.SourcePartitionSmoke",
+        "Checks lossless source partitioning, logical line lookup and cancellation"],
+    ["sourceRelocationBoundarySmoke", "dwarf.SyntheticSourceRelocationBoundarySmoke",
+        "Checks independent DWARF source-relocation fixtures and cancellation boundaries"],
+    ["stackControlFlowSmoke", "StackControlFlowSmoke",
+        "Checks stack/register agreement across closed branches, loops and split bodies", "stack-control-flow"],
+    ["stackFirstUseSmoke", "StackFirstUseSmoke",
+        "Checks omission of unsupported nonzero stack-local first-use storage", "stack-first-use"],
+    ["stackLocalIdentitySmoke", "StackLocalIdentitySmoke",
+        "Checks distinct saved stack locals with overlapping storage and first-use offsets", "stack-local-identity"],
+    ["stackLocalLifetimeSmoke", "StackLocalLifetimeSmoke",
+        "Checks initialization, reload and reuse boundaries for saved stack locals", "stack-local-lifetime"],
+    ["stackSpillSmoke", "StackSpillSmoke",
+        "Checks bounded register-to-stack spills and conservative memory-write boundaries", "stack-spill"],
+    ["stackValueFlowSmoke", "StackValueFlowSmoke",
+        "Checks exact stack spill/reload transitions and retired memory facts", "stack-value-flow"],
+    ["staticBindingEvidenceSmoke", "StaticBindingEvidenceSmoke",
+        "Checks saved static object ownership, lexical identity, rebasing and immutable reopen", "static-binding"],
+    ["staticRecoverySmoke", "StaticRecoverySmoke",
+        "Checks inferred static typing and saved memory-local ownership", "static-recovery"],
+    ["staticScopeExtractionSmoke", "StaticScopeExtractionSmoke",
+        "Checks static lexical extraction, shadowing, conflict isolation and immutable reopen", "static-extraction"],
+    ["syntheticSourceSmoke", "source.SyntheticSourceSmoke",
+        "Checks deterministic synthetic-source formatting and line metadata"],
+    ["truncatedSpaceStoreSmoke", "TruncatedSpaceStoreSmoke",
+        "Checks register preservation by stores into explicitly truncated memory spaces", "truncated-stores"],
+    ["truncatedStackDepthSmoke", "TruncatedStackDepthSmoke",
+        "Checks stack depth across narrow operations in declared truncated memory", "truncated-stack-depth"],
+    ["typeCoverageSmoke", "coverage.TypeCoverageSmoke",
+        "Checks canonical type coverage, omitted edges, cycles and implicit void"],
+    ["typeGraphEvidenceSmoke", "coverage.TypeGraphEvidenceSmoke",
+        "Checks individual type states, repeated references, cycles and cancellation"],
+    ["typeGraphSmoke", "types.TypeGraphSmoke",
+        "Checks deterministic canonical and recursive type modeling"],
+    ["unwindCallsSmoke", "unwind.UnwindCallsSmoke",
+        "Checks closed direct and recursive callee restoration and write obligations"],
+    ["unwindEvidenceJsonSmoke", "output.UnwindEvidenceJsonSmoke",
+        "Checks bounded unwind descriptions, evidence consistency and cancellation"],
+    ["unwindFlowSmoke", "unwind.UnwindFlowSmoke",
+        "Checks caller-identity flow through joins, calls, saves and restores"],
+    ["unwindFrameRowsSmoke", "unwind.UnwindFrameRowsSmoke",
+        "Checks identity-backed frame rule projection and explicit omissions"],
+    ["unwindOptionsSmoke", "unwind.UnwindOptionsSmoke",
+        "Checks explicit unwind policies, address ranges and condition normalization"],
+    ["unwindStackSeparationSmoke", "unwind.UnwindStackSeparationSmoke",
+        "Checks explicit conditional stack separation and summary isolation"],
+    ["variableCoverageInventorySmoke", "coverage.VariableCoverageInventorySmoke",
+        "Checks recovered declarations, actual emission and independent scope provenance"],
+    ["variableStorageSmoke", "locations.VariableStorageSmoke",
+        "Checks architecture-neutral storage and target register mappings"]
+]
+smokePrograms.each { String taskName, String entryPoint, String summary, String settingsDirectory = null ->
+    tasks.register(taskName, JavaExec) {
+        group = "verification"
+        description = summary
+        mainClass = "ghidradwarfforge.${entryPoint}"
+        if (settingsDirectory != null) {
+            args ghidraInstallDir
+            configureGhidraSmoke(delegate, settingsDirectory)
+        }
+    }
 }
 
 tasks.register("portableSmoke") {
@@ -74,12 +426,7 @@ tasks.register("portableSmoke") {
     description = "Checks address, DWARF, type, and location behavior using in-memory fixtures"
     dependsOn "addressNormalizerSmoke", "dwarfCompilationUnitSmoke", "dwarfAddressRangesSmoke",
         "dwarfLineTableSmoke", "dwarfRangeListsSmoke", "dwarfLocationListsSmoke",
-        "locationEmissionPlanSmoke", "typeGraphSmoke"
-}
-tasks.named("check") { dependsOn "portableSmoke" }
-tasks.named("test") {
-    // Behavioral tests are launched as JavaExec programs.
-    failOnNoDiscoveredTests = false
+        "locationEmissionPlanSmoke", "typeGraphSmoke", "strictDwarfReaderSmoke"
 }
 
 tasks.register("prepareCallSiteSerializationHarness") {
@@ -103,126 +450,6 @@ tasks.register("prepareInheritanceHarness") {
 tasks.register("callSitePlanSmoke", JavaExec) {
     group = "verification"
     mainClass = "ghidradwarfforge.calls.CallSitePlanSmoke"
-}
-
-tasks.register("exportPhaseSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks real JFR phase observations and failure/cancellation propagation"
-    mainClass = "ghidradwarfforge.performance.ExportPhaseSmoke"
-}
-
-tasks.register("formatterPlanSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit formatter selections, canonical witnesses, encoding and cancellation"
-    mainClass = "ghidradwarfforge.formatters.FormatterPlanSmoke"
-}
-
-tasks.register("sourcePartitionSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks lossless source partitioning, logical line lookup and cancellation"
-    mainClass = "ghidradwarfforge.source.SourcePartitionSmoke"
-}
-
-tasks.register("sourceBundleSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks source generation identity, strict manifests and cancellation"
-    mainClass = "ghidradwarfforge.output.SourceBundleSmoke"
-}
-
-tasks.register("sourceBundleStoreSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks immutable source installation, conflicts, cancellation and pair rollback"
-    mainClass = "ghidradwarfforge.output.SourceBundleStoreSmoke"
-}
-
-tasks.register("sourceBundleFilesSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks complete source bundle reads, moved trees, conflicts and cancellation"
-    mainClass = "ghidradwarfforge.output.SourceBundleFilesSmoke"
-}
-
-tasks.register("debugCompressionSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks ELF32/64 endian compression headers, fallback, determinism and cancellation"
-    mainClass = "ghidradwarfforge.elf.DebugCompressionSmoke"
-}
-
-tasks.register("callFrameEncoderSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit call-frame plan rejection, determinism and cancellation"
-    mainClass = "ghidradwarfforge.unwind.CallFrameEncoderSmoke"
-}
-
-tasks.register("unwindFlowSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks caller-identity flow through joins, calls, saves and restores"
-    mainClass = "ghidradwarfforge.unwind.UnwindFlowSmoke"
-}
-
-tasks.register("unwindCallsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks closed direct and recursive callee restoration and write obligations"
-    mainClass = "ghidradwarfforge.unwind.UnwindCallsSmoke"
-}
-
-tasks.register("unwindFrameRowsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks identity-backed frame rule projection and explicit omissions"
-    mainClass = "ghidradwarfforge.unwind.UnwindFrameRowsSmoke"
-}
-
-tasks.register("elfRelocationEffectsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks declared loader write footprints and protected unwind/code intervals"
-    mainClass = "ghidradwarfforge.elf.ElfRelocationEffectsSmoke"
-}
-
-tasks.register("elfRuntimeRelocationsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded gABI runtime relocation inventories and retained-table distinction"
-    mainClass = "ghidradwarfforge.elf.ElfRuntimeRelocationsSmoke"
-}
-
-tasks.register("unwindOptionsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit unwind policies, address ranges and condition normalization"
-    mainClass = "ghidradwarfforge.unwind.UnwindOptionsSmoke"
-}
-
-tasks.register("elfRelocatedPointersSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks qualified relative pointer candidates and rejection/cancellation"
-    mainClass = "ghidradwarfforge.elf.ElfRelocatedPointersSmoke"
-}
-
-tasks.register("unwindStackSeparationSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit conditional stack separation and summary isolation"
-    mainClass = "ghidradwarfforge.unwind.UnwindStackSeparationSmoke"
-}
-
-tasks.register("unwindEvidenceJsonSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded unwind descriptions, evidence consistency and cancellation"
-    mainClass = "ghidradwarfforge.output.UnwindEvidenceJsonSmoke"
-}
-
-tasks.register("originalFrameSourcesSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded original frame source discovery, compression and cancellation"
-    mainClass = "ghidradwarfforge.elf.OriginalFrameSourcesSmoke"
-}
-
-tasks.register("originalFrameRangesSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded original CIE/FDE range inventory and unknown-coverage failures"
-    mainClass = "ghidradwarfforge.unwind.OriginalFrameRangesSmoke"
-}
-
-tasks.register("elfCodeBytesSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks original ELF instruction agreement, load ambiguity and bounded reads"
-    mainClass = "ghidradwarfforge.elf.ElfCodeBytesSmoke"
 }
 
 tasks.register("unwindFrameRecoveryProbe", JavaExec) {
@@ -363,164 +590,61 @@ tasks.register("sectionlessSidecarSmoke", JavaExec) {
     }
 }
 
-tasks.register("existingDebugSidecarSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks replacement of inherited ELF debug metadata in both widths and byte orders"
-    mainClass = "ghidradwarfforge.elf.ExistingDebugSidecarSmoke"
-}
-
-tasks.register("companionArtifactPublisherSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks complete companion generations, rollback and alias/concurrent-change rejection"
-    mainClass = "ghidradwarfforge.output.CompanionArtifactPublisherSmoke"
-}
-
-tasks.register("companionPublicationFailureSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks publication preflight, cancellation and cleanup-failure preservation"
-    mainClass = "ghidradwarfforge.output.CompanionPublicationFailureSmoke"
-}
-
-tasks.register("buildIdRecordsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks complete large source inventories and separate command record bounds"
-    mainClass = "ghidradwarfforge.output.BuildIdRecordsSmoke"
-}
-
-tasks.register("buildIdHelperSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks pinned build-ID requests, preview isolation, cancellation and response failures"
-    mainClass = "ghidradwarfforge.output.BuildIdHelperSmoke"
-}
-
-tasks.register("buildIdFileLockSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises real host build-ID lease exclusion across metadata reads and competing processes"
-    mainClass = "ghidradwarfforge.output.BuildIdFileLockSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-    doFirst {
-        if (!project.hasProperty("buildIdLockFile")) throw new GradleException("Missing -PbuildIdLockFile")
-        args "exercise", project.property("buildIdLockFile")
+def strictCheckerCorpus = layout.buildDirectory.dir("test-fixtures/strict-checker")
+tasks.register("generateStrictCheckerCorpus", Exec) {
+    def fixtures = fileTree("src/test/integration") {
+        include "strict-checker-controls.py", "dwarfdump-*.py"
     }
+    inputs.files(fixtures)
+    outputs.dir(strictCheckerCorpus)
+    def python = System.getProperty("os.name").startsWith("Windows") ? "python" : "python3"
+    commandLine python, "-B", "src/test/integration/strict-checker-controls.py", "--emit-corpus",
+        "--results", strictCheckerCorpus.get().asFile
 }
 
-tasks.register("attachmentProtocolSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks attachment receipt parsing/transitions and all-role path preflight"
-    mainClass = "ghidradwarfforge.output.AttachmentProtocolSmoke"
-}
-
-tasks.register("windowsAttachmentHostSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises native Windows attachment host with backup, replacement and restore stores"
-    mainClass = "ghidradwarfforge.output.WindowsAttachmentHostSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED", "-Xint", "-XX:+UseSerialGC"
-    doFirst {
-        if (!project.hasProperty("attachmentHostResults")) throw new GradleException("Missing -PattachmentHostResults")
-        args project.property("attachmentHostResults")
+tasks.register("strictDwarfReaderSmoke", JavaExec) {
+    dependsOn "generateStrictCheckerCorpus"
+    args strictCheckerCorpus.get().asFile
+    if (providers.gradleProperty("compilerReaderCorpus").isPresent()) {
+        def root = file(providers.gradleProperty("compilerReaderCorpus").get())
+        args new File(root, "linker-gc-original"), new File(root, "relocatable-function-scopes")
     }
+    group = "verification"
+    description = "Checks the independent Java reader against DWARF byte and boundary fixtures"
+    mainClass = "ghidradwarfforge.validation.StrictDwarfReaderSmoke"
 }
 
-tasks.register("linuxValidatorChildrenSmoke", JavaExec) {
-    group = "verification"
-    mainClass = "ghidradwarfforge.supervisor.LinuxValidatorChildrenSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
+// The standalone smoke programs also run in offline target jobs. Only the
+// Gradle test runner and its IDE-discoverable tests need the JUnit dependency.
+def portableTests = sourceSets.create("portableTest") {
+    compileClasspath += sourceSets.test.output + sourceSets.test.compileClasspath
+    runtimeClasspath += sourceSets.test.runtimeClasspath
 }
-
-tasks.register("validatorSupervisorSmoke", JavaExec) {
-    group = "verification"
-    dependsOn jar
-    description = "Checks validator process ownership, bounded output and actual JVM cancellation"
-    mainClass = "ghidradwarfforge.output.ValidatorSupervisorSmoke"
-    doFirst {
-        ["supervisorPath", "supervisorPython", "supervisorResults"].each { name ->
-            if (!project.hasProperty(name)) throw new GradleException("Missing -P" + name)
+configurations { junitPlatformBundle }
+def junitFile = providers.environmentVariable("FORGE_JUNIT_JAR")
+dependencies {
+    if (junitFile.isPresent()) junitPlatformBundle files(junitFile.get())
+    else junitPlatformBundle("org.junit.platform:junit-platform-console-standalone:1.14.5@jar") { transitive = false }
+    portableTestImplementation files(configurations.junitPlatformBundle)
+}
+def verifyJUnitPlatform = verifyPinnedJar("verifyJUnitPlatform", configurations.junitPlatformBundle,
+    file("support/ci/junit.sha256"), "JUnit Platform")
+tasks.named("compilePortableTestJava") { dependsOn verifyJUnitPlatform }
+tasks.named("test", Test) {
+    dependsOn "portableTestClasses", "generateStrictCheckerCorpus"
+    testClassesDirs = portableTests.output.classesDirs
+    classpath = portableTests.runtimeClasspath
+    useJUnitPlatform { includeEngines "junit-jupiter" }
+    inputs.dir(strictCheckerCorpus)
+    systemProperty "forge.strictCheckerCorpus", strictCheckerCorpus.get().asFile.absolutePath
+    if (project.hasProperty("targetProfile")) {
+        systemProperty "forge.targetProfile", project.property("targetProfile")
+        if (project.hasProperty("callSiteOutput")) {
+            systemProperty "forge.callSiteOutput", file(project.property("callSiteOutput")).absolutePath
+            outputs.upToDateWhen { false }
         }
-        args project.property("supervisorPath"), project.property("supervisorPython"), project.property("supervisorResults")
     }
-}
-
-tasks.register("strictDwarfReportSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks the independent reader completion counters and inherited frame diagnostics"
-    mainClass = "ghidradwarfforge.output.StrictDwarfReportSmoke"
-}
-
-tasks.register("attachmentReceiptStoreSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises receipt publication and failure recovery on an owned Linux filesystem"
-    mainClass = "ghidradwarfforge.output.AttachmentReceiptStoreSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-}
-
-tasks.register("attachmentFileStoreSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises independently verified backups and interruption handling on Linux"
-    mainClass = "ghidradwarfforge.output.AttachmentFileStoreSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-}
-
-tasks.register("attachmentTargetStoreSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises conditional target replacement and independent-backup recovery on Linux"
-    mainClass = "ghidradwarfforge.output.AttachmentTargetStoreSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-}
-
-tasks.register("attachmentTransactionSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises initial/refresh receipt coordination and rollback on owned Linux files"
-    mainClass = "ghidradwarfforge.output.AttachmentTransactionSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-}
-
-tasks.register("attachmentExportBindingSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks actual ELF/report binding and rejection before attachment preparation"
-    mainClass = "ghidradwarfforge.output.AttachmentExportBindingSmoke"
-}
-
-tasks.register("debuglinkBasenameSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit native and portable debuglink filename policies"
-    mainClass = "ghidradwarfforge.output.DebuglinkBasenameSmoke"
-}
-
-tasks.register("attachmentOperationSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises complete attachment preparation ordering, refresh, failure and commit"
-    mainClass = "ghidradwarfforge.output.AttachmentOperationSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-}
-
-tasks.register("attachmentRecoveryInvocationSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit recovery selections, receipt pins and interruption-state admission"
-    mainClass = "ghidradwarfforge.output.AttachmentRecoveryInvocationSmoke"
-}
-
-tasks.register("attachmentHelperSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit helper consent, pinned request admission and no-write refusals"
-    mainClass = "ghidradwarfforge.output.AttachmentHelperSmoke"
-}
-
-tasks.register("attachmentGuiProcessSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks GUI helper cancellation waits for child cleanup and drains both output streams"
-    mainClass = "ghidradwarfforge.output.AttachmentGuiProcessSmoke"
-}
-
-tasks.register("attachmentPreparationSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks fresh GUI request/report preparation and unchanged inputs on failure"
-    mainClass = "ghidradwarfforge.output.AttachmentPreparationSmoke"
-}
-
-tasks.register("attachmentInvocationSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded helper selections and all-role transport/tool path preflight"
-    mainClass = "ghidradwarfforge.output.AttachmentInvocationSmoke"
+    if (System.env.TMPDIR) systemProperty "java.io.tmpdir", System.env.TMPDIR
 }
 
 tasks.register("extendedSectionNumberingSmoke", JavaExec) {
@@ -576,28 +700,10 @@ tasks.register("minimalDwarfSidecarSmoke", JavaExec) {
     }
 }
 
-tasks.register("syntheticSourceSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks deterministic synthetic-source formatting and line metadata"
-    mainClass = "ghidradwarfforge.source.SyntheticSourceSmoke"
-}
-
-tasks.register("annotationTextSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks reversible bounded annotation text and cancellation"
-    mainClass = "ghidradwarfforge.source.AnnotationTextSmoke"
-}
-
-tasks.register("annotatedSourceSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks annotation insertion and executable source-line preservation"
-    mainClass = "ghidradwarfforge.source.AnnotatedSourceSmoke"
-}
-
 tasks.register("functionEntrySmoke", JavaExec) {
     group = "verification"
     description = "Checks function entries independent of their lowest body address"
-    mainClass = "ghidradwarfforge.nativeapi.FunctionEntrySmoke"
+    mainClass = "ghidradwarfforge.dwarf.FunctionEntrySmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
     doFirst {
         def properties = ["sidecarInput", "sidecarOutput"]
@@ -609,36 +715,6 @@ tasks.register("functionEntrySmoke", JavaExec) {
             args properties.collect { project.property(it) }
         }
     }
-}
-
-tasks.register("addressNormalizerSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks Ghidra-rebase to ELF link-time address conversion"
-    mainClass = "ghidradwarfforge.AddressNormalizerSmoke"
-}
-
-tasks.register("elfImageBaseSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks ELF image-base conventions across widths, byte orders, and load offsets"
-    mainClass = "ghidradwarfforge.elf.ElfImageBaseSmoke"
-}
-
-tasks.register("ghidraImageBaseSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks Ghidra-recorded ELF import bases and explicit rebases"
-    mainClass = "ghidradwarfforge.GhidraImageBaseSmoke"
-}
-
-tasks.register("dwarfTargetSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks table-driven target selection and unsupported-target rejection"
-    mainClass = "ghidradwarfforge.nativeapi.DwarfTargetSmoke"
-}
-
-tasks.register("ghidraTargetAgreementSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks ELF/Ghidra processor, pointer width and byte order agreement"
-    mainClass = "ghidradwarfforge.GhidraTargetAgreementSmoke"
 }
 
 tasks.register("armHfaParameterAllocationSmoke", JavaExec) {
@@ -677,42 +753,6 @@ tasks.register("ghidraArmBe8ProfileSmoke", JavaExec) {
     systemProperty "application.settingsdir", file("build/tmp/be8-profile/settings").absolutePath
 }
 
-tasks.register("typeGraphSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks deterministic canonical and recursive type modeling"
-    mainClass = "ghidradwarfforge.types.TypeGraphSmoke"
-}
-
-tasks.register("defaultTypeIdentitySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks stable generic undefined identity and persistent type ID controls."
-    mainClass = "ghidradwarfforge.DefaultTypeIdentitySmoke"
-}
-
-tasks.register("sourceRelocationBoundarySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks independent DWARF source-relocation fixtures and cancellation boundaries"
-    mainClass = "ghidradwarfforge.dwarf.SyntheticSourceRelocationBoundarySmoke"
-}
-
-tasks.register("dwarfRangeListsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks deterministic DWARF 5 discontiguous range-list encoding"
-    mainClass = "ghidradwarfforge.dwarf.Dwarf5RangeListsSmoke"
-}
-
-tasks.register("dwarfAddressRangesSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks exact code address indexes for both ELF widths and byte orders"
-    mainClass = "ghidradwarfforge.dwarf.DwarfAddressRangesSmoke"
-}
-
-tasks.register("dwarfLineTableSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks deterministic overlap and discontiguous line-table planning"
-    mainClass = "ghidradwarfforge.dwarf.Dwarf5LineTableSmoke"
-}
-
 tasks.register("ghidraVariableIdentitySmoke", JavaExec) {
     group = "verification"
     description = "Checks database variable identity stability and unsafe undo/fork correspondence"
@@ -729,108 +769,6 @@ tasks.register("ghidraInstructionEvidenceSmoke", JavaExec) {
     args ghidraInstallDir
     systemProperty "java.awt.headless", "true"
     systemProperty "application.settingsdir", file("build/tmp/instruction-evidence/settings").absolutePath
-}
-
-tasks.register("sourceCoverageSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks static source coverage against independently decoded line bytes"
-    mainClass = "ghidradwarfforge.coverage.SourceCoverageSmoke"
-}
-
-tasks.register("sourceCoverageInventorySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks unknown source evidence and unique instruction unions across functions"
-    mainClass = "ghidradwarfforge.coverage.SourceCoverageInventorySmoke"
-}
-
-tasks.register("coverageComparisonPresentationSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded GUI comparison display, admission and cancellation"
-    mainClass = "ghidradwarfforge.output.CoverageComparisonPresentationSmoke"
-}
-
-tasks.register("coverageVariableComparisonSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks reported variable binding/range differences and identity ambiguity"
-    mainClass = "ghidradwarfforge.output.CoverageVariableComparisonSmoke"
-}
-
-tasks.register("coverageTypeEvidenceSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks versioned individual type evidence and comparison"
-    mainClass = "ghidradwarfforge.output.CoverageTypeEvidenceSmoke"
-}
-
-tasks.register("typeGraphEvidenceSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks individual type states, repeated references, cycles and cancellation"
-    mainClass = "ghidradwarfforge.coverage.TypeGraphEvidenceSmoke"
-}
-
-tasks.register("typeCoverageSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks canonical type coverage, omitted edges, cycles and implicit void"
-    mainClass = "ghidradwarfforge.coverage.TypeCoverageSmoke"
-}
-
-tasks.register("locationEmissionPlanSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks retained location plans against raw DWARF list bytes and omission controls"
-    mainClass = "ghidradwarfforge.coverage.LocationEmissionPlanSmoke"
-}
-
-tasks.register("locationCoverageSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks independently evidenced scope denominators and static location extent"
-    mainClass = "ghidradwarfforge.coverage.LocationCoverageSmoke"
-}
-
-tasks.register("variableCoverageInventorySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks recovered declarations, actual emission and independent scope provenance"
-    mainClass = "ghidradwarfforge.coverage.VariableCoverageInventorySmoke"
-}
-
-tasks.register("exportCoverageSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks assembled per-function scorecards, unknown populations and cancellation"
-    mainClass = "ghidradwarfforge.coverage.ExportCoverageSmoke"
-}
-
-tasks.register("coverageComparisonSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks CLI coverage, matching identities, exact point changes and cancellation"
-    mainClass = "ghidradwarfforge.output.CoverageComparisonSmoke"
-}
-
-tasks.register("coveragePresentationSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks honest coverage presentation and non-overwriting full report saves"
-    mainClass = "ghidradwarfforge.output.CoveragePresentationSmoke"
-}
-
-tasks.register("coverageReportJsonSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks exact coverage JSON counters, Unicode budgets and cancellation"
-    mainClass = "ghidradwarfforge.output.CoverageReportJsonSmoke"
-}
-
-tasks.register("reportValueReaderSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks shared streaming report budgets across child decoders"
-    mainClass = "ghidradwarfforge.output.ReportValueReaderSmoke"
-}
-
-tasks.register("coverageReportClaimsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks strict coverage field/metric/ownership validation and shared limits"
-    mainClass = "ghidradwarfforge.output.CoverageReportClaimsSmoke"
-}
-
-tasks.register("exportReportCoverageSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks schema-two coverage readers and schema-one receipt compatibility"
-    mainClass = "ghidradwarfforge.output.ExportReportCoverageSmoke"
 }
 
 tasks.register("coverageReportWorkload", JavaExec) {
@@ -867,446 +805,6 @@ tasks.register("emissionEvidenceSmoke", JavaExec) {
             args "--annotations"
         }
     }
-}
-
-tasks.register("dwarfLocationListsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks deterministic DWARF 5 variable location-list encoding"
-    mainClass = "ghidradwarfforge.dwarf.Dwarf5LocationListsSmoke"
-}
-
-tasks.register("variableStorageSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks architecture-neutral storage and target register mappings"
-    mainClass = "ghidradwarfforge.locations.VariableStorageSmoke"
-}
-
-tasks.register("registerPrefixSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded register-parameter lifetimes and conservative instruction proof"
-    mainClass = "ghidradwarfforge.RegisterPrefixSmoke"
-}
-
-tasks.register("registerAliasSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks mapped scalar slices against pinned Ghidra register hierarchies"
-    mainClass = "ghidradwarfforge.RegisterAliasSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "register-alias")
-}
-
-tasks.register("registerCopySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded incoming-parameter register copies and unavailable tails"
-    mainClass = "ghidradwarfforge.RegisterCopySmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "register-copy")
-}
-
-tasks.register("secondRegisterCopySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks two proven incoming-parameter register backups and unavailable tails"
-    mainClass = "ghidradwarfforge.SecondRegisterCopySmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "second-register-copy")
-}
-
-tasks.register("registerCopyChainSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks repeated proven register handoffs, reused registers and unavailable tails"
-    mainClass = "ghidradwarfforge.RegisterCopyChainSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "register-copy-chain")
-}
-
-tasks.register("stackLocalIdentitySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks distinct saved stack locals with overlapping storage and first-use offsets"
-    mainClass = "ghidradwarfforge.StackLocalIdentitySmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "stack-local-identity")
-}
-
-tasks.register("stackControlFlowSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks stack/register agreement across closed branches, loops and split bodies"
-    mainClass = "ghidradwarfforge.StackControlFlowSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "stack-control-flow")
-}
-
-tasks.register("stackLocalLifetimeSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks initialization, reload and reuse boundaries for saved stack locals"
-    mainClass = "ghidradwarfforge.StackLocalLifetimeSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "stack-local-lifetime")
-}
-
-tasks.register("compositeValueFlowSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks independently migrating incoming pieces and whole-value loss"
-    mainClass = "ghidradwarfforge.CompositeValueFlowSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "composite-value-flow")
-}
-
-tasks.register("indirectParameterStorageSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks genuine indirect ABI pointer spill, reload and invalidation"
-    mainClass = "ghidradwarfforge.IndirectParameterStorageSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "indirect-parameter")
-}
-
-tasks.register("stackValueFlowSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks exact stack spill/reload transitions and retired memory facts"
-    mainClass = "ghidradwarfforge.StackValueFlowSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "stack-value-flow")
-}
-
-tasks.register("intraInstructionFlowSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks must-path incoming values across internal predicated execution"
-    mainClass = "ghidradwarfforge.IntraInstructionFlowSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "intra-instruction-flow")
-}
-
-tasks.register("registerByteSliceFlowSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks partial object bytes across wider register and memory transfers"
-    mainClass = "ghidradwarfforge.RegisterByteSliceFlowSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "register-byte-slice-flow")
-}
-
-tasks.register("armCompositeParameterAllocationSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks partial aggregate padding in computed core and stack arguments"
-    mainClass = "ghidradwarfforge.ArmCompositeParameterAllocationSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "arm-composite-allocation")
-}
-
-tasks.register("localMappingsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks canonical saved Ghidra local identities and all storage mappings"
-    mainClass = "ghidradwarfforge.LocalMappingsSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "local-mappings")
-}
-
-tasks.register("mergedLocalLifetimeSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks saved local register migration, assignments and stale backup rejection"
-    mainClass = "ghidradwarfforge.MergedLocalLifetimeSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "merged-local-lifetime")
-}
-
-tasks.register("localDefinitionFlowSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks definite local availability through closed branches, loops and split bodies"
-    mainClass = "ghidradwarfforge.LocalDefinitionFlowSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "local-definition-flow")
-}
-
-tasks.register("localCallLifetimeSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks saved later locals across inspected calls and clobber boundaries"
-    mainClass = "ghidradwarfforge.LocalCallLifetimeSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "local-call-lifetime")
-}
-
-tasks.register("callMemoryEffectsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks exact callee stack and memory effects through raw instruction control flow"
-    mainClass = "ghidradwarfforge.CallMemoryEffectsSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "call-memory-effects")
-}
-
-tasks.register("definedRegisterLocalSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks that a curated local's recorded register definition completes before availability"
-    mainClass = "ghidradwarfforge.DefinedRegisterLocalSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "defined-register-local")
-}
-
-tasks.register("laterRegisterLocalSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks curated later register starts and conservative unavailable intervals"
-    mainClass = "ghidradwarfforge.LaterRegisterLocalSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "later-register-local")
-}
-
-tasks.register("stackSpillSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded register-to-stack spills and conservative memory-write boundaries"
-    mainClass = "ghidradwarfforge.StackSpillSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "stack-spill")
-}
-
-tasks.register("directLeafCallSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded direct leaf call backups and conservative rejection"
-    mainClass = "ghidradwarfforge.DirectLeafCallSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "direct-leaf-call")
-}
-
-tasks.register("mutableStackMappingsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks saved stack-local identity through register assignments and reloads"
-    mainClass = "ghidradwarfforge.MutableStackMappingsSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "mutable-stack-mappings")
-}
-
-tasks.register("inspectedCallsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks physical direct-call graphs, preserved handoffs and nested clobbers"
-    mainClass = "ghidradwarfforge.InspectedCallsSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "inspected-calls")
-}
-
-tasks.register("compositeRegisterPrefixSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks complete incoming register composites before their first clobber"
-    mainClass = "ghidradwarfforge.CompositeRegisterPrefixSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "composite-register-prefix")
-}
-
-tasks.register("stackFirstUseSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks omission of unsupported nonzero stack-local first-use storage"
-    mainClass = "ghidradwarfforge.StackFirstUseSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "stack-first-use")
-}
-
-tasks.register("outsideBodyFlowSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks register lifetimes across body boundaries and delayed control flow"
-    mainClass = "ghidradwarfforge.OutsideBodyFlowSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "outside-body-flow")
-}
-
-tasks.register("registerBodyCoverageSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks complete decoded register lifetimes across five language models"
-    mainClass = "ghidradwarfforge.RegisterBodyCoverageSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "register-body")
-}
-
-tasks.register("opaqueRegisterEffectsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks conservative register locations around unmodeled instruction effects"
-    mainClass = "ghidradwarfforge.OpaqueRegisterEffectsSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "opaque-register")
-}
-
-tasks.register("mixedParameterPrefixSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded incoming register/stack pieces and stack-pointer translation"
-    mainClass = "ghidradwarfforge.MixedParameterPrefixSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "mixed-prefix")
-}
-
-tasks.register("qualifiedFunctionNameSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks qualified analyst display names without changing lexical identity"
-    mainClass = "ghidradwarfforge.QualifiedFunctionNameSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "qualified-function")
-}
-
-tasks.register("externalFunctionInventorySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks complete external-function omission inventories in actual Ghidra programs"
-    mainClass = "ghidradwarfforge.ExternalFunctionInventorySmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "external-function")
-}
-
-tasks.register("localSymbolMergeSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks lossless local symbol insertion in both ELF classes and byte orders"
-    mainClass = "ghidradwarfforge.elf.LocalSymbolMergeSmoke"
-}
-
-tasks.register("functionAliasSymbolsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks original-byte and symbol-collision binding of recovered aliases"
-    mainClass = "ghidradwarfforge.elf.FunctionAliasSymbolsSmoke"
-}
-
-tasks.register("callOriginSymbolsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks exact call-entry symbol ownership, identity and name collisions"
-    mainClass = "ghidradwarfforge.elf.CallOriginSymbolsSmoke"
-}
-
-tasks.register("ghidraFunctionAliasesSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit analyst aliases in six Ghidra language models"
-    mainClass = "ghidradwarfforge.GhidraFunctionAliasesSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "function-aliases")
-}
-
-tasks.register("mipsFunctionAliasSymbolsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded MIPS alias profiles and contradictory instruction modes"
-    mainClass = "ghidradwarfforge.elf.MipsFunctionAliasSymbolsSmoke"
-}
-
-tasks.register("arm32FunctionAliasSymbolsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks ARM alias tags against decoded evidence and original mode symbols"
-    mainClass = "ghidradwarfforge.elf.Arm32FunctionAliasSymbolsSmoke"
-}
-
-tasks.register("arm32ModeSymbolsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded instruction-mode symbols and preserved ELF metadata"
-    mainClass = "ghidradwarfforge.elf.Arm32ModeSymbolsSmoke"
-}
-
-tasks.register("arm32SectionModesSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks complete ARM mapping records and original ELF binding"
-    mainClass = "ghidradwarfforge.elf.Arm32SectionModesSmoke"
-}
-
-tasks.register("ghidraArm32SectionModesSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks complete mixed-mode listing evidence and honest gap rejection"
-    mainClass = "ghidradwarfforge.GhidraArm32SectionModesSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "section-modes")
-}
-
-tasks.register("ghidraArm32FunctionModesSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks evidence-backed instruction-mode extraction from Ghidra programs"
-    mainClass = "ghidradwarfforge.GhidraArm32FunctionModesSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "function-modes")
-}
-
-tasks.register("curatedThunkSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks curated thunk identity and deliberate source omission across five targets"
-    mainClass = "ghidradwarfforge.CuratedThunkSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "curated-thunk")
-}
-
-tasks.register("callingConventionPolicySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks resolved calling conventions and saved external declarations across five targets"
-    mainClass = "ghidradwarfforge.CallingConventionPolicySmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "convention-policy")
-}
-
-tasks.register("functionPointerCallPolicySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks function-pointer conventions and immutable saved types across five targets"
-    mainClass = "ghidradwarfforge.FunctionPointerCallPolicySmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "pointer-convention-policy")
-}
-
-tasks.register("customCallStorageSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks custom return/parameter storage before claiming default callability"
-    mainClass = "ghidradwarfforge.CustomCallStorageSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "custom-call-storage")
-}
-
-tasks.register("aarch64ParameterAllocationSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks isolated AAPCS64 computed aggregate allocation and preserved analyst storage"
-    mainClass = "ghidradwarfforge.Aarch64ParameterAllocationSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "aarch64-allocation")
-}
-
-tasks.register("mipsN32ParameterAllocationSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks isolated N32 positional aggregate allocation and preserved analyst storage"
-    mainClass = "ghidradwarfforge.MipsN32ParameterAllocationSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "mips-n32-allocation")
-}
-
-tasks.register("delayedReturnPrefixSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks incoming value prefixes with actual delayed returns and malformed controls"
-    mainClass = "ghidradwarfforge.DelayedReturnPrefixSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "delayed-return-prefix")
-}
-
-tasks.register("aarch64AbiSelectionSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks actual ELF metadata against bounded debugger call profiles"
-    mainClass = "ghidradwarfforge.nativeapi.Aarch64AbiSelectionSmoke"
-}
-
-tasks.register("i386AbiSelectionSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks actual ELF metadata against bounded debugger call profiles"
-    mainClass = "ghidradwarfforge.nativeapi.I386AbiSelectionSmoke"
-}
-
-tasks.register("compilerCallPolicySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks unverified compiler specifications against the ELF call ABI baseline"
-    mainClass = "ghidradwarfforge.CompilerCallPolicySmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "compiler-call-policy")
-}
-
-tasks.register("dynamicParameterStorageSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks computed parameter storage in saved Ghidra programs across pinned target profiles"
-    mainClass = "ghidradwarfforge.DynamicParameterStorageSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "dynamic-parameters")
-}
-
-tasks.register("dynamicCompositeOrderSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks Ghidra register join order across computed, custom and local storage"
-    mainClass = "ghidradwarfforge.DynamicCompositeOrderSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "dynamic-composites")
-}
-
-tasks.register("truncatedSpaceStoreSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks register preservation by stores into explicitly truncated memory spaces"
-    mainClass = "ghidradwarfforge.TruncatedSpaceStoreSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "truncated-stores")
 }
 
 tasks.register("floatingRegisterSliceSmoke", JavaExec) {
@@ -1361,12 +859,6 @@ tasks.register("artifactPairPublisherSmoke", JavaExec) {
     }
 }
 
-tasks.register("pathTraversalSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks filesystem traversal and artifact-pair path identity"
-    mainClass = "ghidradwarfforge.output.PathTraversalSmoke"
-}
-
 tasks.register("fileDigestsSmoke", JavaExec) {
     group = "verification"
     description = "Checks streamed SHA-256 and GNU debuglink CRC with cancellation and I/O failures"
@@ -1393,26 +885,6 @@ tasks.register("exportReportDetailsSmoke", JavaExec) {
     description = "Checks bounded same-parse diagnostic inventories and detailed selected-file binding"
     mainClass = "ghidradwarfforge.output.ExportReportDetailsSmoke"
     maxHeapSize = "64m"
-}
-
-tasks.register("arm32CallPolicySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks ARM PCS metadata, malformed attributes and all callable signature forms"
-    mainClass = "ghidradwarfforge.elf.Arm32CallPolicySmoke"
-}
-
-tasks.register("mipsAbiFlagsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit MIPS ABI records and conservative FP32 profile selection"
-    mainClass = "ghidradwarfforge.elf.MipsAbiFlagsSmoke"
-}
-
-tasks.register("mipsFp32PairSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit FP32 alias decomposition against real MIPS registers and instructions"
-    mainClass = "ghidradwarfforge.MipsFp32PairSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "mips-fp32")
 }
 
 tasks.register("elfBuildIdSmoke", JavaExec) {
@@ -1443,39 +915,7 @@ tasks.register("executableProgramBytesSmoke", JavaExec) {
     maxHeapSize = "64m"
 }
 
-tasks.register("debuglinkCandidateContentSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks indexed executable allocations and exact initial debuglink contents"
-    mainClass = "ghidradwarfforge.elf.DebuglinkCandidateContentSmoke"
-    maxHeapSize = "64m"
-}
-
-tasks.register("ownedDebuglinkCandidateSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks owned append-only executable candidate creation and cleanup"
-    mainClass = "ghidradwarfforge.elf.OwnedDebuglinkCandidateSmoke"
-    maxHeapSize = "64m"
-}
-
-tasks.register("outputPathPolicySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks default, explicit, colliding, and unwritable output paths"
-    mainClass = "ghidradwarfforge.output.OutputPathPolicySmoke"
-}
-
-tasks.register("exportReportSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks deterministic structured export reports and terminal failures"
-    mainClass = "ghidradwarfforge.output.ExportReportSmoke"
-}
-
-tasks.register("packagedSupervisorSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks the installed supervisor JAR and its checksums"
-    mainClass = "ghidradwarfforge.supervisor.PackagedSupervisorSmoke"
-}
-
-// Bind the installed supervisor and corresponding source archive to the same build.
+// Bind the extension JAR and its corresponding source archive to the same build.
 def extensionLibraryFiles = files(tasks.named("jar"), tasks.named("zipSource"))
 def extensionLibrarySums = layout.buildDirectory.file("extension-library/SHA256SUMS")
 tasks.register("extensionLibraryChecksums") {
@@ -1498,7 +938,7 @@ buildExtension {
     def manifest = file("support/extension-files.txt")
     inputs.file(manifest)
     def installed = manifest.readLines("UTF-8") as Set
-    def launchers = ["headless", "report", "attach", "build-id"].collect { "support/ghidra-dwarf-forge-${it}".toString() } as Set
+    def launchers = ["headless", "report", "recover-export"].collect { "support/ghidra-dwarf-forge-${it}".toString() } as Set
     eachFile { details ->
         def path = details.path.substring("GhidraDwarfForge/".length())
         if (path in launchers) {
@@ -1511,69 +951,7 @@ buildExtension {
     exclude ".forge-work/**", ".ghidra-test/**", "jna-wrapper/**"
 }
 
-tasks.register("formalFunctionReturnSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks formal function returns and hidden ABI parameters in five saved Ghidra models"
-    mainClass = "ghidradwarfforge.FormalFunctionReturnSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "formal-returns")
-}
 
-tasks.register("recoveredReturnSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks conservative recovered scalar returns and preserved signature provenance"
-    mainClass = "ghidradwarfforge.RecoveredReturnSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "recovered-returns")
-}
-
-tasks.register("recoveredParameterSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks conservative decompiler parameter metadata without invented locations"
-    mainClass = "ghidradwarfforge.RecoveredParameterSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "recovered-parameters")
-}
-
-
-tasks.register("dynamicSymbolMirrorSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks complete dynamic inventories, GNU versions and atomic mirror failures"
-    mainClass = "ghidradwarfforge.elf.DynamicSymbolMirrorSmoke"
-}
-
-tasks.register("mipsFloatingCallPolicySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks original MIPS floating ABI profiles and signature-preserving call restrictions"
-    mainClass = "ghidradwarfforge.elf.MipsFloatingCallPolicySmoke"
-}
-
-
-tasks.register("sectionlessDynamicSymbolsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks PT_DYNAMIC inventories, sectionless aliases and atomic omission/cancellation"
-    mainClass = "ghidradwarfforge.elf.SectionlessDynamicSymbolsSmoke"
-}
-
-tasks.register("sectionlessUnwindSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded original unwind discovery without ELF section headers"
-    mainClass = "ghidradwarfforge.elf.SectionlessUnwindSmoke"
-}
-
-tasks.register("mipsAggregateCallPolicySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks bounded MIPS aggregate-return call profiles and preserved signatures"
-    mainClass = "ghidradwarfforge.elf.MipsAggregateCallPolicySmoke"
-}
-
-tasks.register("lexicalScopeEvidenceSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks saved lexical ownership, ambiguity, rebasing and immutable reopening"
-    mainClass = "ghidradwarfforge.LexicalScopeEvidenceSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "lexical-evidence")
-}
 
 tasks.register("lexicalScopeSmoke", JavaExec) {
     group = "verification"
@@ -1585,12 +963,6 @@ tasks.register("lexicalScopeSmoke", JavaExec) {
             project.property(it)
         })
     }
-}
-
-tasks.register("lexicalScopeModelSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks lexical ownership, visibility intersections and independently decoded ranges"
-    mainClass = "ghidradwarfforge.types.LexicalScopeModelSmoke"
 }
 
 tasks.register("objectParameterSmoke", JavaExec) {
@@ -1645,28 +1017,6 @@ tasks.register("inheritanceModelSmoke", JavaExec) {
     mainClass = "ghidradwarfforge.types.InheritanceModelSmoke"
 }
 
-tasks.register("classScopeModelSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks saved class ownership, distinct types and explicit/inferred binding conflicts"
-    mainClass = "ghidradwarfforge.types.ClassScopeModelSmoke"
-}
-
-tasks.register("classBindingEvidenceSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit class/type identities, stale records, cancellation and immutable reopen"
-    mainClass = "ghidradwarfforge.ClassBindingEvidenceSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "class-binding")
-}
-
-tasks.register("classScopeExtractionSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks real saved class/method ownership, conflicting layouts and immutable extraction"
-    mainClass = "ghidradwarfforge.ClassScopeExtractionSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "class-extraction")
-}
-
 tasks.register("classScopeSmoke", JavaExec) {
     group = "verification"
     description = "Checks class ownership fixture; optionally runs the isolated producer"
@@ -1681,108 +1031,6 @@ tasks.register("classScopeSmoke", JavaExec) {
     }
 }
 
-tasks.register("classScopeNamesSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks class aliases against ambiguous and curated type names"
-    mainClass = "ghidradwarfforge.types.ClassScopeNamesSmoke"
-}
-
-tasks.register("staticBindingEvidenceSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks saved static object ownership, lexical identity, rebasing and immutable reopen"
-    mainClass = "ghidradwarfforge.StaticBindingEvidenceSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "static-binding")
-}
-
-tasks.register("staticScopeExtractionSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks static lexical extraction, shadowing, conflict isolation and immutable reopen"
-    mainClass = "ghidradwarfforge.StaticScopeExtractionSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "static-extraction")
-}
-
-tasks.register("staticRecoverySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks inferred static typing and saved memory-local ownership"
-    mainClass = "ghidradwarfforge.StaticRecoverySmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "static-recovery")
-}
-
-tasks.register("functionRelationsSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks exact function relationships, cycles and absent targets"
-    mainClass = "ghidradwarfforge.types.FunctionRelationsSmoke"
-}
-
-tasks.register("functionRelationExtractionSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks saved direct thunk targets, external identities and immutable rebases"
-    mainClass = "ghidradwarfforge.FunctionRelationExtractionSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "function-relations")
-}
-
-tasks.register("globalScopeNamesSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks qualified global identity and collision-safe namespace lookup aliases"
-    mainClass = "ghidradwarfforge.types.GlobalScopeNamesSmoke"
-}
-
-tasks.register("truncatedStackDepthSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks stack depth across narrow operations in declared truncated memory"
-    mainClass = "ghidradwarfforge.TruncatedStackDepthSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "truncated-stack-depth")
-}
-
-tasks.register("mipsWideCallPolicySmoke", JavaExec) {
-    group = "verification"
-    description = "Checks N32/N64 ELF, Ghidra compiler and typed debugger call contracts"
-    mainClass = "ghidradwarfforge.elf.MipsWideCallPolicySmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "mips-wide-calls")
-}
-
-tasks.register("i386ParameterAllocationSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks isolated i386 computed extended floating-return allocation and preserved analyst storage"
-    mainClass = "ghidradwarfforge.I386ParameterAllocationSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "i386-allocation")
-}
-
-tasks.register("floatingTypeLayoutSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks floating object sizes and meaningful storage widths across actual Ghidra models"
-    mainClass = "ghidradwarfforge.FloatingTypeLayoutSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "floating-layout")
-}
-
-tasks.register("allocationDecompilerSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks typed decompiler encoding, bounds and preserved analyst call overrides"
-    mainClass = "ghidradwarfforge.AllocationDecompilerSmoke"
-    args ghidraInstallDir
-    configureGhidraSmoke(delegate, "allocation-decompiler")
-}
-
-tasks.register("cortexM3ProfileSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit Cortex-M3 ELF attributes and incompatible-profile rejection"
-    mainClass = "ghidradwarfforge.elf.CortexM3ProfileSmoke"
-}
-
-tasks.register("firmwareMemoryMapSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks explicit firmware targets, runtime maps and file-offset provenance"
-    mainClass = "ghidradwarfforge.firmware.FirmwareMemoryMapSmoke"
-}
-
 tasks.register("ghidraFirmwareMemoryMapSmoke", JavaExec) {
     group = "verification"
     description = "Checks firmware provenance against actual Ghidra memory and FileBytes"
@@ -1790,12 +1038,6 @@ tasks.register("ghidraFirmwareMemoryMapSmoke", JavaExec) {
     args ghidraInstallDir
     systemProperty "java.awt.headless", "true"
     systemProperty "application.settingsdir", file("build/tmp/firmware-map/settings").absolutePath
-}
-
-tasks.register("firmwareInputsSmoke", JavaExec) {
-    group = "verification"
-    description = "Rejects malformed or ambiguous firmware original-file selections"
-    mainClass = "ghidradwarfforge.output.FirmwareInputsSmoke"
 }
 
 tasks.register("firmwareExportSmoke", JavaExec) {
@@ -1835,12 +1077,6 @@ tasks.register("projectOutputProtectionSmoke", JavaExec) {
     args ghidraInstallDir
     systemProperty "java.awt.headless", "true"
     systemProperty "application.settingsdir", layout.buildDirectory.dir("tmp/project-protection/settings").get().asFile.absolutePath
-}
-
-tasks.register("firmwareImageLifecycleSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks private firmware carrier cancellation, input identity and cleanup"
-    mainClass = "ghidradwarfforge.firmware.FirmwareImageLifecycleSmoke"
 }
 
 apply from: "support/test-coverage.gradle"

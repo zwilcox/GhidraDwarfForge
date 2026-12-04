@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -32,12 +33,13 @@ public final class CompanionArtifactPublisher {
         void afterInstall(int index) throws Exception;
     }
 
-    record State(Object key, long size, FileTime modified, String sha256, Path link) {
+    record State(Object key, long size, FileTime modified, String sha256, Path link, PosixPublicationAccess access) {
         void record(Properties inventory, String prefix) {
             inventory.setProperty(prefix + ".type", link == null ? "regular" : "symlink");
             inventory.setProperty(prefix + (link == null ? ".sha256" : ".link"), link == null ? sha256 : link.toString());
             inventory.setProperty(prefix + ".size", Long.toString(size));
             inventory.setProperty(prefix + ".modified", modified.toString());
+            if (access != null) access.record(inventory, prefix);
             if (key != null) inventory.setProperty(prefix + ".fileKey", key.toString());
         }
     }
@@ -50,6 +52,8 @@ public final class CompanionArtifactPublisher {
             this.failure = failure;
         }
     }
+
+    enum StagePermissions { EXPORT, PRESERVE }
 
     private CompanionArtifactPublisher() {
     }
@@ -106,7 +110,7 @@ public final class CompanionArtifactPublisher {
     public static Optional<IOException> stageAndPublishNewPair(Path input, Path sidecar, Path source,
             GenerationWriter writer, ArtifactPairPublisher.PrePublishCheck check,
             ArtifactPairPublisher.PrePublishCheck pollCancellation) throws Exception {
-        return publishResolved(resolve(input, List.of(sidecar, source)), true, writer, check, pollCancellation, index -> { });
+        return publishResolved(resolve(input, List.of(sidecar, source)), true, StagePermissions.EXPORT, writer, check, pollCancellation, index -> { });
     }
 
     static Optional<IOException> stageAndPublish(Path input, List<Path> outputs, GenerationWriter writer,
@@ -119,10 +123,11 @@ public final class CompanionArtifactPublisher {
     static Optional<IOException> stageAndPublish(Path input, List<Path> outputs, GenerationWriter writer,
             ArtifactPairPublisher.PrePublishCheck check, ArtifactPairPublisher.PrePublishCheck pollCancellation,
             InstallHook hook) throws Exception {
-        return publishResolved(resolve(input, outputs), false, writer, check, pollCancellation, hook);
+        return publishResolved(resolve(input, outputs), false, StagePermissions.EXPORT, writer, check, pollCancellation, hook);
     }
 
-    static Optional<IOException> publishResolved(List<Path> targets, boolean exclusive, GenerationWriter writer,
+    static Optional<IOException> publishResolved(List<Path> targets, boolean exclusive, StagePermissions permissions,
+            GenerationWriter writer,
             ArtifactPairPublisher.PrePublishCheck check, ArtifactPairPublisher.PrePublishCheck pollCancellation,
             InstallHook hook) throws Exception {
         Objects.requireNonNull(writer, "writer");
@@ -136,7 +141,7 @@ public final class CompanionArtifactPublisher {
             if (exclusive && before != null) throw new java.nio.file.FileAlreadyExistsException(target.toString());
             previous.add(before);
         }
-        Path directory = Files.createTempDirectory(targets.get(0).getParent(), ".forge-generation-");
+        Path directory = PublicationJournal.createDirectory(targets.get(0).getParent());
         Path[] stages = new Path[targets.size()];
         var journal = new PublicationJournal(directory);
         Path[] backupCandidates = new Path[targets.size()];
@@ -166,6 +171,26 @@ public final class CompanionArtifactPublisher {
             FileTime sourceTime = Files.getLastModifiedTime(stages[1]);
             if (Files.getLastModifiedTime(stages[0]).compareTo(sourceTime) < 0) {
                 Files.setLastModifiedTime(stages[0], sourceTime);
+            }
+            if (permissions == StagePermissions.EXPORT && Files.getFileAttributeView(directory, PosixFileAttributeView.class) != null) {
+                // Only complete bytes enter the private transaction directory. An ordinary
+                // file there inherits the output directory's defaults, including the umask.
+                Path probe = Files.createFile(directory.resolve("creation-mode"));
+                PosixPublicationAccess defaults;
+                try { defaults = PosixPublicationAccess.read(probe, readAttributes(probe)); }
+                finally { Files.delete(probe); }
+                for (int index = 0; index < stages.length; index++) {
+                    State old = previous.get(index);
+                    var access = old == null || old.link() != null ? defaults : old.access();
+                    // The debugger executes optional Python companions with the analyst's privileges.
+                    if (index >= 2 && targets.get(index).getFileName().toString().endsWith(".py")) {
+                        access = defaults.ownerOnly();
+                    }
+                    Path staged = directory.resolve("stage-" + index);
+                    move(stages[index], staged);
+                    stages[index] = staged;
+                    access.apply(staged);
+                }
             }
             Properties inventory = new Properties();
             for (int index = 0; index < targets.size(); index++) {
@@ -197,7 +222,7 @@ public final class CompanionArtifactPublisher {
                 if (previous.get(index) != null) {
                     if (exchange == null) exchange = PublicationExchange.open();
                     Path backup = backupCandidates[index];
-                    Files.createLink(backup, stages[index]);
+                    FileSystemPaths.linkForPublication(backup, stages[index]);
                     backups[index] = backup;
                     pollCancellation.check();
                     // The backup name receives the actual occupant, even if an editor has
@@ -213,7 +238,7 @@ public final class CompanionArtifactPublisher {
                 }
                 else {
                     // The same no-replace rule applies to ordinary first exports.
-                    Files.createLink(target, stages[index]);
+                    FileSystemPaths.linkForPublication(target, stages[index]);
                     replaced[index] = true;
                 }
                 hook.afterInstall(index);
@@ -251,7 +276,7 @@ public final class CompanionArtifactPublisher {
                         if (!Objects.equals(observe(retired), installed[index])) {
                             // An independent replacement won the race to the public name.
                             // Exclusive restoration also preserves any newer arrival there.
-                            Files.createLink(target, retired);
+                            FileSystemPaths.linkForPublication(target, retired);
                             throw new IOException("preserved an independent save during rollback: " + target);
                         }
                     }
@@ -269,31 +294,33 @@ public final class CompanionArtifactPublisher {
             throw problem;
         }
         finally {
-            if (cleanupSafe) {
-                try {
-                    // No public names are changed after this point. Keep the inventory and
-                    // backups reachable until every cooperating-writer claim is released.
-                    journal.release();
-                    for (Path stage : stages) {
-                        if (stage != null) {
-                            Files.deleteIfExists(stage);
+            try (journal) {
+                if (cleanupSafe) {
+                    try {
+                        // No public names are changed after this point. Keep the inventory and
+                        // backups reachable until every cooperating-writer claim is released.
+                        journal.release();
+                        for (Path stage : stages) {
+                            if (stage != null) {
+                                Files.deleteIfExists(stage);
+                            }
                         }
-                    }
-                    for (Path backup : backups) {
-                        if (backup != null) {
-                            Files.deleteIfExists(backup);
+                        for (Path backup : backups) {
+                            if (backup != null) {
+                                Files.deleteIfExists(backup);
+                            }
                         }
+                        journal.removeInventories();
+                        Files.delete(directory);
                     }
-                    journal.removeInventories();
-                    Files.delete(directory);
-                }
-                catch (IOException | SecurityException cleanupFailure) {
-                    if (failure != null) {
-                        failure.addSuppressed(cleanupFailure);
-                    }
-                    else {
-                        cleanupWarning = new IOException("Export committed. Staging cleanup failed at " +
-                            directory + ": " + cleanupFailure, cleanupFailure);
+                    catch (IOException | SecurityException cleanupFailure) {
+                        if (failure != null) {
+                            failure.addSuppressed(cleanupFailure);
+                        }
+                        else {
+                            cleanupWarning = new IOException("Export committed. Staging cleanup failed at " +
+                                directory + ": " + cleanupFailure, cleanupFailure);
+                        }
                     }
                 }
             }
@@ -358,7 +385,7 @@ public final class CompanionArtifactPublisher {
         check.check();
         BasicFileAttributes attributes;
         try {
-            attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            attributes = readAttributes(path);
         }
         catch (NoSuchFileException missing) {
             return null;
@@ -366,6 +393,7 @@ public final class CompanionArtifactPublisher {
         if (!attributes.isRegularFile() && !attributes.isSymbolicLink()) {
             throw new IOException("generation destination is not a regular file or symbolic link: " + path);
         }
+        var access = PosixPublicationAccess.read(path, attributes);
         String hash = null;
         if (attributes.isRegularFile()) {
             try {
@@ -384,12 +412,19 @@ public final class CompanionArtifactPublisher {
             }
         }
         Path link = attributes.isSymbolicLink() ? Files.readSymbolicLink(path) : null;
-        BasicFileAttributes after = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        BasicFileAttributes after = readAttributes(path);
         if (!Objects.equals(attributes.fileKey(), after.fileKey()) || attributes.size() != after.size() ||
-                !attributes.lastModifiedTime().equals(after.lastModifiedTime())) {
+                !attributes.lastModifiedTime().equals(after.lastModifiedTime()) ||
+                !Objects.equals(access, PosixPublicationAccess.read(path, after))) {
             throw new IOException("generation destination changed while observing it: " + path);
         }
-        return new State(attributes.fileKey(), attributes.size(), attributes.lastModifiedTime(), hash, link);
+        return new State(attributes.fileKey(), attributes.size(), attributes.lastModifiedTime(), hash, link, access);
+    }
+
+    private static BasicFileAttributes readAttributes(Path path) throws IOException {
+        var view = Files.getFileAttributeView(path, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        return view == null ? Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+            : view.readAttributes();
     }
 
     static void requireUnchanged(Path path, State expected) throws IOException {

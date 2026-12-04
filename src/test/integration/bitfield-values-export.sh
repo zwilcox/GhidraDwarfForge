@@ -119,7 +119,9 @@ for target in "${targets[@]}"; do
         -scriptPath "$repository_dir/src/test/integration/ghidra_scripts" \
         -postScript ApplyBitFieldFixture.java "$inspect_address" "$word_address" "$byte_address" \
         -postScript GhidraDwarfForge.java "--output=$output")
-    "${export_command[@]}" --export > "$case_dir/export.log" 2>&1
+    first_options=(--export)
+    if [[ $target == x86_64 ]]; then first_options+=(--gdb-loader); fi
+    "${export_command[@]}" "${first_options[@]}" > "$case_dir/export.log" 2>&1
     grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/export.log"
     grep -Fq 'DWARF producer: GhidraDwarfForge Java DWARF 5' "$case_dir/export.log"
     grep -Fq 'storage=1 base=4' "$case_dir/export.log"
@@ -159,11 +161,22 @@ for target in "${targets[@]}"; do
     sha256sum -c "$case_dir/input.sha256" > "$case_dir/input-preservation.txt"
     cp "$output" "$case_dir/first.dbg"
     cp "$output.c" "$case_dir/first.dbg.c"
+    if [[ $target == x86_64 ]]; then
+        test -s "$output.gdb.py"
+        # A previously generated file may also contain the analyst's own edits.
+        printf '\n# Analyst note retained alongside the earlier generation.\n' >> "$output.gdb.py"
+        sha256sum "$output.gdb.py" > "$case_dir/companion.sha256"
+    fi
     export_command[0]="${FORGE_BITFIELD_REPEAT_GHIDRA:-$ghidra_dir}/support/analyzeHeadless"
     # Exercise the legacy option on the deterministic repeat using the same Java producer.
-    "${export_command[@]}" --packaged-natives > "$case_dir/repeat-export.log" 2>&1
+    "${export_command[@]}" --export --packaged-natives > "$case_dir/repeat-export.log" 2>&1
+    grep -Fq -- '--packaged-natives is deprecated. DWARF export uses the Java producer.' "$case_dir/repeat-export.log"
     grep -Fq 'GhidraDwarfForge symbol export PASS' "$case_dir/repeat-export.log"
     grep -Fq 'DWARF producer: GhidraDwarfForge Java DWARF 5' "$case_dir/repeat-export.log"
+    if [[ $target == x86_64 ]]; then
+        grep -Fq "This export preserved the existing GDB companion at $output.gdb.py" "$case_dir/repeat-export.log"
+        sha256sum -c "$case_dir/companion.sha256" > "$case_dir/companion-preservation.txt"
+    fi
     cmp "$output" "$case_dir/first.dbg"
     cmp "$output.c" "$case_dir/first.dbg.c"
     sha256sum -c "$case_dir/input.sha256" > "$case_dir/repeat-input-preservation.txt"

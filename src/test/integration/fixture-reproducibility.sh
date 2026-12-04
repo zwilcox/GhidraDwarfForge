@@ -132,7 +132,6 @@ expected_sources=(
     outside-body-flow.c
     overloaded-signatures.cpp
     partial-stack.S
-    perf-build-id.c
     recovered-default-returns.c
     recovered-parameter-types.c
     register-copy.c

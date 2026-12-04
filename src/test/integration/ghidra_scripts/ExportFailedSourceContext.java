@@ -10,6 +10,7 @@ import ghidradwarfforge.GhidraTargetAgreement;
 import ghidradwarfforge.GhidraAnnotationInventory;
 import ghidradwarfforge.GhidraListingAnnotationSource;
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.dwarf.DwarfSidecarExporter;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.source.SourceContextMode;
 import com.google.gson.GsonBuilder;
@@ -146,7 +147,7 @@ public class ExportFailedSourceContext extends GhidraScript {
                 }
             }
             receipt.put("functions", functions); receipt.put("recoveredSignatures", types.functions().size());
-            receipt.put("origin", MinimalDwarfSidecarExporter.class.getProtectionDomain().getCodeSource().getLocation().toString());
+            receipt.put("origin", DwarfSidecarExporter.class.getProtectionDomain().getCodeSource().getLocation().toString());
             Files.writeString(directory.resolve(mode + ".json"), new GsonBuilder().setPrettyPrinting().create().toJson(receipt) + "\n");
         }
         println("failed-source-context=PASS");

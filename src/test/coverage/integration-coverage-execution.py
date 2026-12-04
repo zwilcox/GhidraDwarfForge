@@ -51,7 +51,10 @@ public final class UnloadedFixture {
     public static int unused() { return 42; }
 }
 ''')
-    run([javac, '-g', '-d', classes, *sorted(source.glob('*.java'))], root / 'compile.log')
+    codec = source.parent / 'io/airlift/compress/zstd/Codec.java'
+    codec.parent.mkdir(parents=True)
+    codec.write_text('package io.airlift.compress.zstd; public final class Codec {}\n')
+    run([javac, '-g', '-d', classes, *sorted(source.glob('*.java')), codec], root / 'compile.log')
     jar = root / 'production.jar'
     with ZipFile(jar, 'w') as archive:
         for path in sorted(classes.rglob('*.class')):

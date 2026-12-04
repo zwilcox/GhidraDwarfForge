@@ -21,7 +21,6 @@ MODES = {
     'GHIDRA_GUI_UNWIND': 'unwind',
     'GHIDRA_GUI_COMPRESSION': 'compressed',
     'GHIDRA_GUI_GDB_LOADER': 'loader',
-    'GHIDRA_GUI_NATIVE_ATTACHMENT': 'native-attachment',
 }
 
 
@@ -138,7 +137,7 @@ def main():
     log = root / 'oracle.log'
     sources = [Path(__file__), SCRIPTS / 'integration_coverage.py', SCRIPTS / 'gui-script-manager.sh',
         SCRIPTS / 'gui-unwind-evidence.py', SCRIPTS / 'gui-context-evidence.py',
-        SCRIPTS / 'gui-attachment-verify.py', SCRIPTS / 'coverage-report-tool.py',
+        SCRIPTS / 'coverage-report-tool.py',
         SCRIPTS / 'check-dwarfdump.py', *sorted((SCRIPTS / 'gui').glob('*.java'))]
     protected = {str(path): digest(path) for path in [fixture, reference, coverage.jar,
         module / 'RELEASE-SHA256SUMS', *sources]}
@@ -165,7 +164,7 @@ def main():
     save(root / 'result.json', {'status': 'PASS_INTERACTIVE_GUI_MEASUREMENT', 'mode': mode,
         'mainJvmSessions': 1, 'desktop': 'owned Xvfb and Openbox; actual Swing interactions',
         'inputSha256': protected, 'oracleLogSha256': digest(log), 'outcome': outcome,
-        'unmeasuredNestedJvmKinds': ['geometry calibration', 'report CLI', 'attachment helper'],
+        'unmeasuredNestedJvmKinds': ['geometry calibration', 'report CLI'],
         'scope': 'Installed interactive GUI, complete structural/debugger oracles and cancellation assertions. '
             'Only the main GUI JVM is measured; nested JVM/native process behavior is required but unmeasured.'})
     coverage.finish(root / 'result.json')

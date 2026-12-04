@@ -9,12 +9,14 @@ public final class AddressNormalizer {
         return ghidraImageBase - elfImageBase;
     }
 
+    /** 64-bit compatibility overload. Use the width-aware overload for a target address. */
     public static long toGhidraAddress(long elfAddress, long rebaseDelta) {
-        return elfAddress + rebaseDelta;
+        return toGhidraAddress(elfAddress, rebaseDelta, Long.SIZE);
     }
 
+    /** 64-bit compatibility overload. Use the width-aware overload for a target address. */
     public static long toElfAddress(long ghidraAddress, long rebaseDelta) {
-        return ghidraAddress - rebaseDelta;
+        return toElfAddress(ghidraAddress, rebaseDelta, Long.SIZE);
     }
 
     public static long toGhidraAddress(long elfAddress, long rebaseDelta, int addressBits) {

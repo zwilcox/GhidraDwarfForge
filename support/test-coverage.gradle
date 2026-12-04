@@ -16,6 +16,10 @@ jacoco {
 
 def coverageDirectory = layout.buildDirectory.dir("test-coverage")
 def coverageExecution = layout.buildDirectory.dir("jacoco")
+// The published JavaExec report verifies one receipt per execution file.
+tasks.named("test", Test) {
+    jacoco.destinationFile = layout.buildDirectory.file("junit-coverage/test.exec").get().asFile
+}
 def coverageSessions = coverageDirectory.map { it.dir("sessions") }
 def coverageVersion = project.extensions.getByType(
     org.gradle.testing.jacoco.plugins.JacocoPluginExtension).toolVersion
@@ -290,7 +294,10 @@ tasks.register("headlessCoverageReport", org.gradle.testing.jacoco.tasks.JacocoR
     dependsOn "validateHeadlessCoverage"
     executionData.from(headlessDirectory.map { it.file("headless-0.exec") },
         headlessDirectory.map { it.file("headless-1.exec") })
-    classDirectories.from(zipTree(headlessJar).matching { include "**/*.class" })
+    classDirectories.from(zipTree(headlessJar).matching {
+        include "**/*.class"
+        exclude "io/airlift/compress/**"
+    })
     sourceDirectories.from(files("src/main/java"))
     reports {
         xml.required = true

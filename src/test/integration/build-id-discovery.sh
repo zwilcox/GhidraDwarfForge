@@ -6,10 +6,9 @@ set -euo pipefail
 export LC_ALL=C
 repository_dir=$(realpath "$(dirname "$0")/../../..")
 : "${FORGE_MODULE:?set FORGE_MODULE to the installed extension under test}"
-: "${FORGE_REPORT_MANIFEST:?set FORGE_REPORT_MANIFEST to the captured report handoff for this target}"
 test -s "$FORGE_MODULE/lib/GhidraDwarfForge.jar"
-fixture_root="$repository_dir/build/fixtures"
-result_root="$repository_dir/build/test-results/build-id-discovery"
+fixture_root=${FORGE_SYMBOL_FIXTURES:-"$repository_dir/build/fixtures"}
+result_root=${FORGE_DISCOVERY_RESULTS:-"$repository_dir/build/test-results/build-id-discovery"}
 targets=("$@")
 if [[ ${#targets[@]} -eq 0 ]]; then
     targets=(x86_64)
@@ -18,12 +17,6 @@ if [[ ${#targets[@]} -ne 1 ]]; then
     echo 'run one target at a time with its explicit report handoff' >&2
     exit 64
 fi
-retained_export=()
-case "${FORGE_RETAINED_EXPORT:-0}" in
-    0) ;;
-    1) retained_export=(--retained-export) ;;
-    *) echo 'FORGE_RETAINED_EXPORT must be 0 or 1' >&2; exit 64 ;;
-esac
 mkdir -p "$result_root"
 result_dir=$(mktemp -d "$result_root/run.XXXXXXXX")
 trap 'echo "automatic-association results: $result_dir"' EXIT
@@ -47,13 +40,10 @@ validate_diagnostics() {
 
 prepare_debuglink() {
     local original=$1 candidate=$2 debug_file=$3 case_dir=$4 role=$5
-    local source_file=$6 reference=$7 report_role=$5
-    if [[ "$report_role" == no-build-id ]]; then report_role=exec.no-build-id; fi
-    local controls=() writer_controls=()
+    local controls=()
     cp "$original" "$case_dir/before-objcopy"
     if [[ "$role" == exec ]]; then
         controls+=(--controls)
-        writer_controls+=(--controls)
         if [[ "$target" == x86_64 ]]; then
             controls+=(--large)
         fi
@@ -61,17 +51,6 @@ prepare_debuglink() {
     python3 "$repository_dir/src/test/integration/executable-program-bytes.py" \
         "$FORGE_MODULE" "$target" "$case_dir/before-objcopy" "$candidate" \
         "$debug_file" "$case_dir/program-bytes" --objcopy "$objcopy_tool" "${controls[@]}"
-    python3 "$repository_dir/src/test/integration/debuglink-candidate-content.py" \
-        "$FORGE_MODULE" "$target" "$case_dir/before-objcopy" "$candidate" \
-        "$debug_file" "$case_dir/candidate-content" "${controls[@]}"
-    python3 "$repository_dir/src/test/integration/reported-candidate-preparation.py" \
-        "$FORGE_MODULE" "$target" "$case_dir/before-objcopy" "$candidate" \
-        "$debug_file" "$source_file" "$reference" "$case_dir/reported-preparation" \
-        --report-manifest "$FORGE_REPORT_MANIFEST" --role "$report_role" \
-        "${writer_controls[@]}" "${retained_export[@]}"
-    python3 "$repository_dir/src/test/integration/owned-debuglink-candidate.py" \
-        "$FORGE_MODULE" "$target" "$case_dir/before-objcopy" "$candidate" \
-        "$debug_file" "$source_file" "$reference" "$case_dir/owned-candidate" "${writer_controls[@]}"
 }
 
 lookup() {
@@ -158,8 +137,7 @@ for target in "${targets[@]}"; do
         linked_input="$case_dir/debuglink/original"
         linked_debug="$case_dir/debuglink/forge.debug"
         cp "$sidecar" "$linked_debug"
-        prepare_debuglink "$original" "$linked_input" "$linked_debug" "$case_dir" "$role" \
-            "$source" "$fixture_dir/semantic.$role.reference"
+        prepare_debuglink "$original" "$linked_input" "$linked_debug" "$case_dir" "$role"
         lookup "$linked_input" "$case_dir/empty-debug-root" "$linked_debug" \
             "$source" "$address" "$case_dir/matched-debuglink.txt" present "$runtime"
         sha256sum -c "$manifest" > "$case_dir/original-preservation.txt"
@@ -180,8 +158,7 @@ for target in "${targets[@]}"; do
     linked_input="$case_dir/debuglink/original"
     linked_debug="$case_dir/debuglink/forge.debug"
     cp "$sidecar" "$linked_debug"
-    prepare_debuglink "$original" "$linked_input" "$linked_debug" "$case_dir" no-build-id \
-        "$source" "$fixture_dir/semantic.exec.no-build-id.reference"
+    prepare_debuglink "$original" "$linked_input" "$linked_debug" "$case_dir" no-build-id
     printf '\0' >> "$linked_debug"
     lookup "$linked_input" "$case_dir/empty-debug-root" "$linked_debug" \
         "$source" "$address" "$case_dir/crc-mismatch.txt" absent 0 0 \

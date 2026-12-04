@@ -57,7 +57,7 @@ if [[ "$storage_form" == explicit-pieces ]]; then root+="-pieces"; fi
 if [[ "$elf_layout" == sectionless ]]; then root+="-sectionless"; fi
 mkdir -p "$root"
 results=$(mktemp -d "$root/run.XXXXXXXX")
-projects=$(mktemp -d "${TMPDIR:-/tmp}/forge-floating-registers.XXXXXXXX")
+projects=$(mktemp -d "${FORGE_GHIDRA_PROJECT_TMPDIR:-${TMPDIR:-/tmp}}/forge-floating-registers.XXXXXXXX")
 cleanup() {
     qemu_socket_cleanup
     rm -rf -- "$projects"
@@ -147,7 +147,7 @@ for target in "${targets[@]}"; do
             emulator=qemu-mipsel-static; sysroot=/usr/mipsel-linux-gnu ;;
         *) echo "unsupported floating fixture target: $target" >&2; exit 64 ;;
     esac
-    if [[ "$abi_profile" == mips-fp32 ]]; then extra+=(-mfp32); fi
+    if [[ "$abi_profile" == mips-fp32 ]]; then extra+=(-mfp32 -DFORGE_MIPS_FP32_JOINED); fi
     roles=(exec pie)
     samples=(baseline rebased repeat)
     if [[ ${FORGE_FP_BASELINE:-0} == 1 ]]; then roles=(exec); samples=(baseline); fi
@@ -292,17 +292,6 @@ PY
             python3 "$repository/src/test/integration/source-relocation.py" \
                 "$case_root" "$case_root/source-relocation" --target "$target" \
                 --jar "$FORGE_SOURCE_RELOCATION_JAR" "${relocation_options[@]}"
-        fi
-        if [[ -n ${FORGE_DERIVED_TEST_CLASSES:-} ]]; then
-            if [[ -z ${FORGE_SOURCE_RELOCATION_JAR:-} || -z ${DWARFDUMP:-} ]]; then
-                echo 'derived validation requires source relocation and the pinned strict bundle' >&2
-                exit 64
-            fi
-            strict_bundle=$(dirname "$(dirname "$(realpath "$DWARFDUMP")")")
-            python3 "$repository/src/test/integration/derived-artifact-validation.py" \
-                "$case_root" "$case_root/source-relocation" "$case_root/derived-validation" \
-                --jar "$FORGE_SOURCE_RELOCATION_JAR" --test-classes "$FORGE_DERIVED_TEST_CLASSES" \
-                --ghidra "$ghidra" --strict-bundle "$strict_bundle"
         fi
     done
     if [[ -n ${FORGE_LLDB:-} && ${FORGE_FP_BASELINE:-0} != 1 &&

@@ -4,6 +4,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
@@ -14,6 +18,12 @@ public final class PublicationInterruptionSmoke {
 
     public static void main(String[] args) throws Exception {
         Path root = Path.of(args[0]);
+        if (args.length == 2 && args[1].equals("--recovery-access")) {
+            PublicationRecoveryAccessSmoke.directoryHandle(root.toRealPath());
+            recoveryBoundaries(root.resolve("access-check"), List.of("access"));
+            System.out.println("publication-recovery-access=PASS");
+            return;
+        }
         CompanionArtifactPublisher.stageAndPublish(root.resolve("input"),
             NAMES.stream().map(root::resolve).toList(), stages -> {
                 for (int i = 0; i < stages.size(); i++) Files.writeString(stages.get(i), "new " + NAMES.get(i));
@@ -26,6 +36,7 @@ public final class PublicationInterruptionSmoke {
     }
 
     static void exercise(Path root) throws Exception {
+        PublicationRecoveryAccessSmoke.directoryHandle(root.toRealPath());
         legacyClaim(root.resolve("legacy-claim"));
         splitDirectoryPair(root.resolve("split-pair"));
         interruptedByError(root.resolve("error-before-install"), false);
@@ -44,6 +55,12 @@ public final class PublicationInterruptionSmoke {
                 await(fixtures.resolve("ready"));
                 Path owner = PublicationJournal.claimPath(fixtures.resolve(NAMES.get(0)));
                 Path inventory = Path.of(properties(owner).getProperty("inventory"));
+                if (Files.getFileAttributeView(inventory, PosixFileAttributeView.class) != null) {
+                    for (Path recordPath : List.of(owner, inventory, inventory.resolveSibling(PublicationJournal.LEASE))) {
+                        require(Files.getPosixFilePermissions(recordPath).equals(PosixFilePermissions.fromString("rw-------")),
+                            "recovery record is accessible to another account: " + recordPath);
+                    }
+                }
                 Properties record = properties(inventory);
                 require(record.getProperty("count").equals("3"), "incomplete generation inventory");
                 for (int i = 0; i < NAMES.size(); i++) {
@@ -64,6 +81,8 @@ public final class PublicationInterruptionSmoke {
                         FileDigests.read(newFile).sha256().equals(record.getProperty(prefix + ".new.sha256")),
                         "new generation cannot be identified");
                 }
+                var selected = NAMES.stream().map(fixtures::resolve).toList();
+                recoveryRefuses(inventory, selected, "active");
                 refuseCompetingPair(fixtures);
                 ArtifactPairPublisher.stageAndPublish(fixtures.resolve("unrelated.dbg"), fixtures.resolve("unrelated.c"),
                     p -> Files.writeString(p, "independent sidecar"), p -> Files.writeString(p, "independent source"),
@@ -76,6 +95,30 @@ public final class PublicationInterruptionSmoke {
                     refuseCompetingPair(fixtures);
                     require(properties(inventory).equals(record), "successor changed the interrupted inventory");
                     require(!Files.exists(inventory.resolveSibling("committed")), "partial installation marked committed");
+                    checkInvalidArguments(inventory);
+                    incompleteInventory(inventory, selected);
+                    String[] preview = recoveryArguments(inventory, selected, false);
+                    require(PublicationRecovery.run(preview).contains("Ready"), "wrong preview");
+                    PublicationRecovery.main(preview);
+                    require(Files.readString(selected.getFirst()).equals("new " + NAMES.getFirst()) &&
+                        Files.exists(owner), "preview changed interrupted generation");
+                    recoveryRefuses(inventory, List.of(selected.get(0), selected.get(1)), "every recorded output");
+                    recoveryRefuses(inventory, List.of(selected.get(0), selected.get(2), selected.get(1)), "disagree");
+                    String applied = PublicationRecovery.run(recoveryArguments(inventory, selected, true));
+                    require(applied.startsWith("Previous generation restored."), "wrong initial recovery result: " + applied);
+                    for (Path target : selected) {
+                        require(Files.readString(target).equals("old " + target.getFileName()), "mixed recovery result");
+                        require(!Files.exists(PublicationJournal.claimPath(target)), "claim survived repair");
+                    }
+                    ArtifactPairPublisher.stageAndPublish(selected.get(0), selected.get(1),
+                        p -> Files.writeString(p, "later symbols"), p -> Files.writeString(p, "later source"), () -> { });
+                    for (boolean apply : List.of(false, true)) {
+                        String repeated = PublicationRecovery.recover(inventory, selected, apply, false);
+                        require(repeated.startsWith("Output recovery already recorded."),
+                            "retry reported a new restoration: " + repeated);
+                    }
+                    require(Files.readString(selected.get(0)).equals("later symbols") &&
+                        Files.readString(selected.get(1)).equals("later source"), "retry changed a later publication");
                 }
                 else {
                     Files.createFile(fixtures.resolve("continue"));
@@ -93,7 +136,239 @@ public final class PublicationInterruptionSmoke {
                 }
             }
         }
+        recoveryBoundaries(root.resolve("recover-boundaries"), List.of("new", "divergent", "committed", "legacy",
+            "legacy-directory", "symlink", "partial-claims", "split", "foreign-claim", "wrong-backup", "changed-backup",
+            "held-lease", "access"));
         System.out.println("generation-overlap-and-process-interruption=PASS");
+    }
+
+    private static String[] recoveryArguments(Path inventory, List<Path> selected, boolean apply) throws IOException {
+        var args = new ArrayList<String>();
+        if (apply) args.add("--apply");
+        args.add(apply ? "--inventory-utf8-base64" : "--inventory");
+        args.add(apply ? EncodedPathArgument.encode(inventory.toString()) : inventory.toString());
+        for (Path output : selected) {
+            args.add(apply ? "--output-utf8-base64" : "--output");
+            args.add(apply ? EncodedPathArgument.encode(output.toString()) : output.toString());
+        }
+        return args.toArray(String[]::new);
+    }
+
+    private static void checkInvalidArguments(Path inventory) throws IOException {
+        String path = inventory.toString();
+        for (var args : List.of(List.of("--apply"), List.of("--unknown"), List.of("--output"),
+                List.of("--inventory", ""), List.of("--inventory", path, "--inventory", path))) {
+            try {
+                PublicationRecovery.run(args.toArray(String[]::new));
+                throw new AssertionError("accepted incomplete or ambiguous recovery command " + args);
+            }
+            catch (IllegalArgumentException expected) {
+                require(!expected.getMessage().isBlank(), "missing recovery argument diagnostic");
+            }
+        }
+    }
+
+    private static void incompleteInventory(Path inventory, List<Path> targets) throws Exception {
+        // An interrupted generation may need recovery by a later installation of Forge.
+        // Reject incomplete or unknown metadata before changing any of the selected files.
+        byte[] saved = Files.readAllBytes(inventory);
+        var original = properties(inventory);
+        var expected = new ArrayList<FileDigests.Result>();
+        for (Path target : targets) expected.add(FileDigests.read(target));
+        recoveryRefuses(inventory, List.of(targets.get(0)), "two to five");
+        recoveryRefuses(inventory, Collections.nCopies(6, targets.get(0)), "two to five");
+        recoveryRefuses(inventory.resolveSibling("readme.txt"), targets, "generation.properties");
+        record InvalidField(String key, String value, String diagnostic) { }
+        try {
+            for (var change : List.of(new InvalidField("version", null, "Missing recovery field version"),
+                    new InvalidField("version", "3", "Unsupported publication journal version"),
+                    new InvalidField("count", "", "Missing recovery field count"),
+                    new InvalidField("file.2.new.type", "unknown", "Invalid staged output type"),
+                    new InvalidField("pid", "0", "Owner record belongs to another publication"))) {
+                var record = new Properties();
+                record.putAll(original);
+                if (change.value() == null) record.remove(change.key());
+                else record.setProperty(change.key(), change.value());
+                try (var stream = Files.newOutputStream(inventory)) { record.store(stream, null); }
+                recoveryRefuses(inventory, targets, change.diagnostic());
+            }
+        }
+        finally { Files.write(inventory, saved); }
+        Path committed = inventory.resolveSibling("committed");
+        try (var marker = PublicationJournal.createRecord(committed)) {
+            marker.write(java.nio.ByteBuffer.wrap(new byte[] {1}));
+        }
+        try { recoveryRefuses(inventory, targets, "Unexpected recovery marker"); }
+        finally { Files.delete(committed); }
+        for (int i = 0; i < targets.size(); i++) {
+            require(expected.get(i).equals(FileDigests.read(targets.get(i))), "invalid recovery metadata changed an output");
+            require(Files.exists(PublicationJournal.claimPath(targets.get(i))), "lost recovery claim");
+        }
+    }
+
+    private static void recoveryRefuses(Path inventory, List<Path> selected, String message) throws Exception {
+        try {
+            PublicationRecovery.recover(inventory, selected, true, false);
+            throw new AssertionError("unexpected recovery for " + inventory);
+        }
+        catch (IOException expected) {
+            if (!expected.getMessage().contains(message)) throw expected;
+        }
+    }
+
+    private static void recoveryBoundaries(Path root, List<String> modes) throws Exception {
+        Files.createDirectory(root);
+        for (String mode : modes) {
+            Path folder = Files.createDirectory(root.resolve(mode)).toRealPath();
+            Path sourceFolder = mode.equals("split") ? Files.createDirectory(folder.resolve("other output directory")) : folder;
+            Path original = Files.writeString(folder.resolve("original"), "keep input");
+            var targets = List.of(folder.resolve("sidecar"), sourceFolder.resolve("source"));
+            if (mode.equals("symlink")) {
+                if (System.getProperty("os.name").startsWith("Windows")) continue;
+                Files.createSymbolicLink(targets.get(0), Files.writeString(folder.resolve("saved-debug"), "prior symbols"));
+            }
+            if (mode.equals("changed-backup") || mode.equals("legacy-directory")) Files.writeString(targets.get(0), "old symbols");
+            Files.writeString(targets.get(1), "old source");
+            interruptGeneration(mode, folder, sourceFolder, original, targets);
+            Path claim = PublicationJournal.claimPath(targets.get(0));
+            Path otherClaim = PublicationJournal.claimPath(targets.get(1));
+            Path inventory = Path.of(properties(claim).getProperty("inventory"));
+            var record = properties(inventory);
+            if (mode.equals("access")) {
+                PublicationRecoveryAccessSmoke.interrupted(inventory, targets, original, claim, otherClaim);
+            }
+            if (mode.equals("held-lease")) {
+                try (var channel = java.nio.channels.FileChannel.open(inventory.resolveSibling(PublicationJournal.LEASE),
+                        java.nio.file.StandardOpenOption.WRITE); var lease = channel.lock()) {
+                    recoveryRefuses(inventory, targets, "active");
+                }
+            }
+            if (mode.equals("foreign-claim")) {
+                Files.delete(otherClaim);
+                Files.writeString(otherClaim, "foreign writer");
+                recoveryRefuses(inventory, targets, "Another publication");
+                require(Files.readString(otherClaim).equals("foreign writer") &&
+                    Files.readString(targets.get(0)).equals("new sidecar"), "foreign claim or output changed");
+                continue;
+            }
+            if (mode.equals("wrong-backup")) {
+                record.setProperty("file.0.backup", original.toString());
+                try (var output = Files.newOutputStream(inventory)) { record.store(output, null); }
+                recoveryRefuses(inventory, targets, "private generation directory");
+                require(Files.readString(original).equals("keep input") &&
+                    Files.readString(targets.get(0)).equals("new sidecar"), "unexpected recovery destination accepted");
+                continue;
+            }
+            if (mode.equals("changed-backup")) {
+                Path backup = Path.of(record.getProperty("file.0.backup"));
+                Files.writeString(backup, "external change");
+                recoveryRefuses(inventory, targets, "Previous generation is unavailable");
+                require(Files.readString(backup).equals("external change") &&
+                    Files.readString(targets.get(0)).equals("new sidecar"), "divergent backup or output changed");
+                continue;
+            }
+            if (mode.equals("divergent")) {
+                Files.writeString(targets.get(1), "analyst edit");
+                recoveryRefuses(inventory, targets, "divergent");
+                require(Files.readString(targets.get(0)).equals("new sidecar") &&
+                    Files.readString(targets.get(1)).equals("analyst edit") &&
+                    Files.exists(claim) && Files.exists(otherClaim), "divergence led to a partial repair");
+                continue;
+            }
+            if (mode.equals("partial-claims")) {
+                Files.delete(otherClaim); // No installation occurred for this output.
+            }
+            if (mode.startsWith("legacy")) {
+                legacyGeneration(mode, inventory, record, targets, claim, otherClaim);
+                recoveryRefuses(inventory, targets, "Legacy journal");
+            }
+            if (mode.equals("committed")) PublicationJournal.createRecord(inventory.resolveSibling("committed")).close();
+            if (mode.startsWith("legacy")) {
+                var args = new ArrayList<>(List.of(recoveryArguments(inventory, targets, true)));
+                args.add("--legacy-writer-stopped");
+                PublicationRecovery.run(args.toArray(String[]::new));
+            }
+            else PublicationRecovery.recover(inventory, targets, true, false);
+            if (mode.equals("committed")) {
+                require(Files.readString(targets.get(0)).equals("new sidecar") &&
+                    Files.readString(targets.get(1)).equals("new source"), "committed generation rolled back");
+            }
+            else if (mode.equals("legacy-directory")) {
+                require(Files.readString(targets.get(0)).equals("old symbols") &&
+                    Files.readString(targets.get(1)).equals("old source"), "old move-window state lost");
+            }
+            else {
+                require(mode.equals("symlink") ? Files.isSymbolicLink(targets.get(0)) &&
+                    Files.readSymbolicLink(targets.get(0)).equals(folder.resolve("saved-debug")) &&
+                    Files.readString(targets.get(0)).equals("prior symbols") :
+                    !Files.exists(targets.get(0), java.nio.file.LinkOption.NOFOLLOW_LINKS), "old sidecar state lost");
+                require(Files.readString(targets.get(1)).equals("old source"), "old source lost");
+            }
+            require(!Files.exists(claim) && !Files.exists(otherClaim) && Files.readString(original).equals("keep input"),
+                "retained claim or changed input");
+            if (mode.equals("access")) {
+                PublicationRecoveryAccessSmoke.interruptedClaimRelease(inventory, targets, claim);
+            }
+        }
+    }
+
+    private static void interruptGeneration(String mode, Path folder, Path sourceFolder, Path original,
+            List<Path> targets) throws Exception {
+        AssertionError stop = new AssertionError("stop publication");
+        try {
+            if (mode.equals("split")) {
+                ArtifactPairPublisher.publish(Files.writeString(folder.resolve("supplied-debug"), "new sidecar"),
+                    targets.get(0), Files.writeString(sourceFolder.resolve("supplied-source"), "new source"),
+                    targets.get(1), () -> { throw stop; });
+                throw new AssertionError("pair publication ignored interruption");
+            }
+            CompanionArtifactPublisher.stageAndPublish(original, targets, stages -> {
+                Files.writeString(stages.get(0), "new sidecar");
+                Files.writeString(stages.get(1), "new source");
+            }, () -> {}, () -> {}, index -> {
+                if (index == (mode.equals("committed") ? 1 : 0)) throw stop;
+            });
+            throw new AssertionError("publication ignored interruption");
+        }
+        catch (AssertionError expected) { if (expected != stop) throw expected; }
+    }
+
+    private static void legacyGeneration(String mode, Path inventory, Properties record, List<Path> targets,
+            Path claim, Path otherClaim) throws Exception {
+        Process child = new ProcessBuilder(ProcessHandle.current().info().command().orElseThrow(), "-version")
+            .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        require(child.waitFor(15, TimeUnit.SECONDS), "fixture child did not exit");
+        String pid = Long.toString(child.pid());
+        record.setProperty("version", "1");
+        record.setProperty("pid", pid);
+        var owner = properties(claim);
+        owner.setProperty("pid", pid);
+        for (Path owned : List.of(claim, otherClaim)) {
+            if (mode.equals("legacy-directory")) {
+                Files.delete(owned);
+                if (Files.getFileAttributeView(owned, PosixFileAttributeView.class) != null) {
+                    Files.createDirectory(owned, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+                }
+                else WindowsRecoveryAccess.createDirectory(owned);
+                owned = owned.resolve(PublicationJournal.OWNER);
+                try (var channel = PublicationJournal.createRecord(owned)) {
+                    owner.store(java.nio.channels.Channels.newOutputStream(channel), null);
+                }
+                continue;
+            }
+            try (var output = Files.newOutputStream(owned)) { owner.store(output, null); }
+        }
+        if (mode.equals("legacy-directory")) {
+            Files.delete(inventory.resolveSibling(PublicationJournal.OWNER));
+            // The old publisher had moved the old file to backup but had not moved its stage yet.
+            Path stage = Files.createTempFile(targets.get(0).getParent(), inventory.getParent().getFileName() +
+                "-stage-0-", ".staged");
+            Files.delete(stage);
+            Files.move(targets.get(0), stage);
+            record.setProperty("file.0.stage", stage.toString());
+        }
+        try (var output = Files.newOutputStream(inventory)) { record.store(output, null); }
+        Files.delete(inventory.resolveSibling(PublicationJournal.LEASE));
     }
 
     private static void legacyClaim(Path root) throws Exception {
@@ -220,7 +495,7 @@ public final class PublicationInterruptionSmoke {
         return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
     }
 
-    private static Properties properties(Path file) throws IOException {
+    static Properties properties(Path file) throws IOException {
         Properties result = new Properties();
         try (var input = Files.newInputStream(file)) { result.load(input); }
         return result;

@@ -8,7 +8,7 @@ import ghidra.framework.data.DefaultProjectData;
 import ghidra.framework.model.DomainFile;
 import ghidra.framework.model.ProjectLocator;
 import ghidra.program.model.listing.Program;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
+import ghidradwarfforge.dwarf.DwarfSidecarExporter;
 
 public class ExportCortexMReadOnly extends GhidraScript {
     @Override
@@ -21,7 +21,7 @@ public class ExportCortexMReadOnly extends GhidraScript {
         }
         Path expected = Path.of(args[3]).toRealPath();
         Path module = Application.getModuleRootDir("GhidraDwarfForge").getFile(false).toPath().toRealPath();
-        Path jar = Path.of(MinimalDwarfSidecarExporter.class.getProtectionDomain()
+        Path jar = Path.of(DwarfSidecarExporter.class.getProtectionDomain()
             .getCodeSource().getLocation().toURI()).toRealPath();
         if (!module.equals(expected) || !jar.equals(module.resolve("lib/GhidraDwarfForge.jar").toRealPath())) {
             throw new AssertionError("wrong installed exporter provenance");

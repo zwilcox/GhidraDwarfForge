@@ -32,7 +32,7 @@ public class CheckMultiFilePublication extends GhidraScript {
             new Stop("preparation", "ghidradwarfforge.output.SourceBundle", "prepare", 5, -1),
             new Stop("stage-write", "ghidradwarfforge.output.SourceBundleStore", "write", 2, -1),
             new Stop("first-part", "ghidradwarfforge.output.SourceBundleStore", "install", 0, -1),
-            new Stop("manifest-installed", "ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter", "export", 1, -1),
+            new Stop("manifest-installed", "ghidradwarfforge.dwarf.DwarfSidecarExporter", "export", 1, -1),
             new Stop("sidecar-published", "", "", 0, 1),
             new Stop("index-published", "", "", 0, 2),
             new Stop("loader-published", "", "", 0, 3));

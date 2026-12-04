@@ -10,9 +10,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 
 /**
- * Linux namespace primitive, not a complete attachment host or metadata contract.
- * Signature and constants are audited in docs/ATTACHMENT-TRANSACTION-PROTOCOL.md.
- * No stat structure, native long, callback or native producer ABI is involved.
+ * Uses renameat2 to exchange two directory entries or install a new name exclusively.
  */
 public final class LinuxAtomicRename {
     private interface LibC extends Library {

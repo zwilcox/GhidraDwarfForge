@@ -28,7 +28,7 @@ def successful_jobs():
             'steps': [{'name': '[' + row['id'] + '] ' + row['name'],
                 'status': 'completed',
                 'conclusion': 'success' if row['id'] in selected else 'skipped'}
-                for row in INVENTORY['steps']]})
+                for row in plan.active_steps(INVENTORY)]})
     return jobs
 
 
@@ -38,8 +38,8 @@ def admit(jobs):
 
 class InventoryTests(unittest.TestCase):
     def test_preserves_each_architecture_once(self):
-        expected = {'x86_64': (149, 8), 'aarch64': (98, 6), 'arm32': (51, 4),
-            'mips32be': (55, 3), 'mips32le': (55, 3)}
+        expected = {'x86_64': (146, 8), 'aarch64': (97, 6), 'arm32': (50, 4),
+            'mips32be': (54, 3), 'mips32le': (54, 3)}
         matrix = plan.matrix(INVENTORY)['include']
         self.assertEqual(24, len(matrix))
         for target, (count, groups) in expected.items():
@@ -114,7 +114,7 @@ class InventoryTests(unittest.TestCase):
             row[field] = value
             with self.subTest(number=number, field=field):
                 with self.assertRaisesRegex(ValueError,
-                        'baseline command, condition or action changed|group assignment predicate|forward complete group provenance'):
+                        'baseline command, condition or action changed|group assignment predicate'):
                     plan.validate_workflow(INVENTORY, broken)
 
     def test_condition_parser_rejects_unreviewed_or_executable_expressions(self):
@@ -141,18 +141,11 @@ class InventoryTests(unittest.TestCase):
         for group in plan.matrix(INVENTORY)['include']:
             self.assertIn('target-023', json.loads(group['steps']))
 
-    def test_attachment_boundary_requires_every_provenance_field(self):
-        import yaml
-        workflow = yaml.safe_load((HERE.parent.parent / '.github/workflows/ci.yml').read_text())
-        for name in ('FORGE_CI_TARGET', 'FORGE_CI_GROUP', 'GITHUB_ACTIONS', 'GITHUB_JOB',
-                'GITHUB_SHA', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'):
-            broken = copy.deepcopy(workflow)
-            step = next(step for step in broken['jobs']['target-integration']['steps']
-                if step.get('name', '').startswith('[target-072]'))
-            step['run'] = step['run'].replace('"' + name + '=$' + name + '"', '')
-            with self.subTest(missing=name):
-                with self.assertRaisesRegex(ValueError, 'forward complete group provenance'):
-                    plan.validate_workflow(INVENTORY, broken)
+    def test_retired_steps_remain_in_the_historical_inventory_only(self):
+        retired = {row['id'] for row in INVENTORY['steps'] if 'retiredBecause' in row}
+        self.assertEqual({'target-014', 'target-074', 'target-085', 'target-086'}, retired)
+        for group in plan.matrix(INVENTORY)['include']:
+            self.assertTrue(retired.isdisjoint(json.loads(group['steps'])))
 
     def test_shared_fixture_consumers_cannot_escape_an_incomplete_dependency_list(self):
         import yaml

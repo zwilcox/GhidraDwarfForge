@@ -93,7 +93,7 @@ public class PrepareArmAggregatePcs extends GhidraScript {
         Files.writeString(Path.of(args[2]), new GsonBuilder().setPrettyPrinting().create().toJson(Map.of(
             "functions", records, "language", currentProgram.getLanguageID().toString(),
             "compiler", currentProgram.getCompilerSpec().getCompilerSpecID().toString(),
-            "origin", ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.class.getProtectionDomain()
+            "origin", ghidradwarfforge.dwarf.DwarfSidecarExporter.class.getProtectionDomain()
                 .getCodeSource().getLocation().toString())) + "\n");
         println("arm-aggregate-pcs-preparation=PASS");
     }

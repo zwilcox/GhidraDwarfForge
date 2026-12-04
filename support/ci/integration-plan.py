@@ -74,6 +74,8 @@ def validate(inventory):
                 or not re.fullmatch(r'[0-9a-f]{64}', row.get('stepSha256', ''))
                 or ('groupedStepSha256' in row and not re.fullmatch(r'[0-9a-f]{64}', row['groupedStepSha256']))):
             raise ValueError('invalid or reordered step inventory at ' + str(number))
+        if 'retiredBecause' in row and not (isinstance(row['retiredBecause'], str) and row['retiredBecause'].strip()):
+            raise ValueError('retired step needs a reason: ' + row['id'])
         if row['kind'] == 'test':
             if set(row['groups']) != set(row['targets']):
                 raise ValueError('missing or extra architecture assignment: ' + row['id'])
@@ -170,16 +172,6 @@ def original_step(row, step):
             if result['run'].count(prerequisites) != 1:
                 raise ValueError('group setup must prepare coverage tools, harness classes and production JAR')
             result['run'] = result['run'].replace(prerequisites, 'prepareIntegrationCoverage')
-        if row['id'] == 'target-072':
-            # Only provenance forwarding changes at this privilege boundary;
-            # the original attachment commands and behavioral checks remain bound.
-            forwarding = '''            attachment_coverage+=("FORGE_CI_TARGET=$FORGE_CI_TARGET" "FORGE_CI_GROUP=$FORGE_CI_GROUP"
-                "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_JOB=$GITHUB_JOB" "GITHUB_SHA=$GITHUB_SHA"
-                "GITHUB_RUN_ID=$GITHUB_RUN_ID" "GITHUB_RUN_ATTEMPT=$GITHUB_RUN_ATTEMPT")
-'''
-            if result['run'].count(forwarding) != 1:
-                raise ValueError('attachment coverage must forward complete group provenance')
-            result['run'] = result['run'].replace(forwarding, '')
     else:
         if 'run' in result:
             result['run'] = result['run'].replace('$PWD/build/coverage-tools-input/production.jar',
@@ -187,10 +179,15 @@ def original_step(row, step):
     return result
 
 
+def active_steps(inventory):
+    return [row for row in inventory['steps'] if 'retiredBecause' not in row]
+
+
 def validate_workflow(inventory, workflow):
     if inventory['baselineJob'] in workflow['jobs']:
         return validate_baseline(inventory, workflow)
-    known = validate(inventory)
+    validate(inventory)
+    known = {row['id']: row for row in active_steps(inventory)}
     seen = set()
     for job_name, kind in [('target-integration', 'tests'), ('target-coverage', 'coverage')]:
         job = workflow['jobs'][job_name]
@@ -233,16 +230,17 @@ def validate_workflow(inventory, workflow):
 
 def matrix(inventory):
     validate(inventory)
+    rows = active_steps(inventory)
     include = []
     for target in TARGETS:
-        groups = sorted({row['groups'][target] for row in inventory['steps']
+        groups = sorted({row['groups'][target] for row in rows
             if target in row['groups']})
         if not groups:
             raise ValueError('architecture has no tests: ' + target)
         for group in groups:
-            tests = [row['id'] for row in inventory['steps']
+            tests = [row['id'] for row in rows
                 if row['groups'].get(target) == group]
-            steps = [row['id'] for row in inventory['steps'] if target in row['targets']
+            steps = [row['id'] for row in rows if target in row['targets']
                 and (row['kind'] in ('setup', 'finalize') or row['id'] in tests)]
             include.append({'target': target, 'group': group,
                 'steps': json.dumps(steps, separators=(',', ':')), 'tests': tests})
@@ -258,7 +256,7 @@ def verify_jobs(inventory, jobs, *, commit, run, attempt, head_commit=None):
     expected = {(row['target'], row['group']): row for row in matrix(inventory)['include']}
     names = {f'target-integration ({target}, {group})': (target, group)
         for target, group in expected}
-    known = {row['id']: row for row in inventory['steps']}
+    known = {row['id']: row for row in active_steps(inventory)}
     # Pull requests execute a merge commit while the jobs API identifies the
     # PR head. Keep both identities explicit instead of treating them as equal.
     api_head = commit if head_commit is None else head_commit

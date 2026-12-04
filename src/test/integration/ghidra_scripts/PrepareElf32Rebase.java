@@ -11,6 +11,9 @@ import ghidra.program.model.symbol.SourceType;
 public class PrepareElf32Rebase extends GhidraScript {
     @Override
     protected void run() throws Exception {
+        var start = getFunctionAt(toAddr("00401000"));
+        if (start == null) throw new AssertionError("missing entry function");
+        if (!start.getName().equals("_start")) start.setName("_start", SourceType.USER_DEFINED);
         var high = getFunctionAt(toAddr("81000000"));
         if (high == null) throw new AssertionError("missing high function");
         high.setName("recovered_high", SourceType.USER_DEFINED);

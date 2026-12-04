@@ -27,6 +27,13 @@ def run(command, prefix, env):
     return text
 
 
+def linked_entry(function, captured):
+    # Historical capture files only exist for the two 64-bit fixture targets.
+    width = captured.get("addressBits", 64)
+    assert 1 <= width <= 64
+    return (int(function["entry"], 16) - captured["rebaseDelta"]) % (1 << width)
+
+
 def compare(reference, captured):
     functions = {row["name"]: row for row in captured["functions"]}
     assert len(functions) == len(captured["functions"]), "ambiguous fixture names"
@@ -46,7 +53,7 @@ def compare(reference, captured):
         if call["callee"] is None:
             assert instruction["target"] is None, "indirect transfer inherited an analyst/thunk target"
         else:
-            assert int(instruction["target"], 16) == int(functions[call["callee"]]["entry"], 16) - captured["rebaseDelta"]
+            assert int(instruction["target"], 16) == linked_entry(functions[call["callee"]], captured)
         rows.append({"caller": call["caller"], "pc": call["pc"], "kind": instruction["kind"],
                      "callee": instruction["callee"], "originalSha256": instruction["original"]["sha256"]})
     return rows
@@ -199,7 +206,7 @@ def compare_bindings(reference, captured):
 
 
 def compare_plan(reference, captured):
-    functions = {int(f["entry"], 16) - captured["rebaseDelta"]: f["name"] for f in captured["functions"]}
+    functions = {linked_entry(f, captured): f["name"] for f in captured["functions"]}
     entries = {name: address for address, name in functions.items()}
     plans = {functions[int(f["caller"], 16)]: f for f in captured["plan"]}
     assert set(plans) == set(entries), (set(plans), set(entries))

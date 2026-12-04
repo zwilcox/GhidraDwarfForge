@@ -81,7 +81,13 @@ def main():
     protected.append(receipt)
     before = {str(p): support.digest(p) for p in protected}
     write(root / 'protected-before.json', before)
-    class_comparison = package.audit(baseline_module, candidate_module, class_major=69)
+    receipts = json.loads(receipt.read_text(encoding='utf-8'))
+    codec_pins = {role: receipts[role]['checkerCodecSha256'] for role in installations}
+    codecs = {role: package.codec_classes(receipt.parent, pin) for role, pin in codec_pins.items()}
+    class_comparison = package.audit(baseline_module, candidate_module, class_major=69,
+        baseline_codec=codecs['baseline'], candidate_codec=codecs['candidate'])
+    class_comparison['checkerCodec'] = {role: {'sha256': pin, 'classes': len(codecs[role])}
+        for role, pin in codec_pins.items()}
     write(root / 'baseline-control.json', control)
     write(root / 'environment.json', {'host': platform.platform(), 'cpuCount': os.cpu_count(),
         'python': sys.version, 'pairs': args.pairs, 'installations': {k: str(v) for k, v in installations.items()},

@@ -202,15 +202,13 @@ public final class CompanionObservationRecoverySmoke {
 
     private static void missingStageAfterBackup(Path root) throws Exception {
         var fixture = Fixture.create(root.resolve("missing-stage"));
-        var stages = new ArrayList<Path>();
         boolean[] removed = {false};
         try {
-            CompanionArtifactPublisher.stageAndPublish(fixture.original, fixture.outputs, selected -> {
-                stages.addAll(selected);
-                write(selected);
-            }, () -> { }, index -> {
+            CompanionArtifactPublisher.stageAndPublish(fixture.original, fixture.outputs, CompanionObservationRecoverySmoke::write, () -> { }, index -> {
                 if (index == 0) {
-                    Files.delete(stages.get(1));
+                    Path claim = PublicationJournal.claimPath(fixture.outputs.getFirst());
+                    Path inventory = Path.of(PublicationInterruptionSmoke.properties(claim).getProperty("inventory"));
+                    Files.delete(Path.of(PublicationInterruptionSmoke.properties(inventory).getProperty("file.1.stage")));
                     removed[0] = true;
                 }
             });

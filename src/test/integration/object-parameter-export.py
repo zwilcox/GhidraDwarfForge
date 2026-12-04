@@ -5,6 +5,7 @@ from collections import Counter
 from contextlib import nullcontext
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -79,7 +80,8 @@ def main():
     run('compiler-llvm', ['llvm-dwarfdump', '--verify', reference])
     run('compiler-gdb', ['bash', harness / 'object-parameter-gdb.sh', case, args.target, 'compiler', reference])
     assert 'object-parameter-gdb=compiler PASS' in (case / 'compiler-gdb.log').read_text()
-    project = case / 'project'
+    project_parent = os.environ.get('FORGE_GHIDRA_PROJECT_TMPDIR')
+    project = Path(project_parent) / case.name if project_parent else case / 'project'
     project.mkdir()
     rebase = ['-postScript', 'RebaseFixtureProgram.java', '0x2000000'] if args.role == 'pie-rebased' else []
     run('import', [ghidra / 'support/analyzeHeadless', project, 'Object', '-import', reference,
@@ -149,7 +151,7 @@ def main():
     (case / 'acceptance.json').write_text(json.dumps({'status': 'OBJECT_PARAMETER_PASS',
         'target': args.target, 'role': args.role, 'explicitBinding': args.explicit_binding,
         'bindingControl': args.binding_control,
-        'protected': protected, 'outputPair': pair,
+        'protected': protected, 'outputPair': pair, 'projectDirectory': str(project),
         'observations': json.loads((case / (mode + '-observations.json')).read_text())}, indent=4) + '\n')
     print('object-parameter-export=PASS', flush=True)
     if args.failure_control:

@@ -32,6 +32,18 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def production_classes(jar):
+    """Match the Forge-only JaCoCo report while binding the complete JAR separately."""
+    with ZipFile(jar) as archive:
+        classes = [name[:-6].replace('/', '.') for name in archive.namelist()
+            if name.endswith('.class') and not name.startswith('io/airlift/compress/')]
+    if not classes or any(not name.startswith('ghidradwarfforge.') for name in classes):
+        raise ValueError('unexpected production JAR population')
+    if len(set(classes)) != len(classes):
+        raise ValueError('duplicate production class')
+    return classes
+
+
 def save(path, value):
     path.write_text(json.dumps(value, indent=4) + '\n', encoding='utf-8')
 
@@ -81,11 +93,7 @@ class Collection:
         # A direct java argv supports spaces; JaCoCo option separators do not.
         if any(re.search(r'[,=\r\n]', str(path)) for path in (parent, self.agent)):
             raise ValueError('coverage paths must not contain JaCoCo option separators')
-        with ZipFile(self.jar) as archive:
-            classes = [name[:-6].replace('/', '.') for name in archive.namelist()
-                if name.endswith('.class')]
-        if not classes or any(not name.startswith('ghidradwarfforge.') for name in classes):
-            raise ValueError('unexpected production JAR population')
+        classes = production_classes(self.jar)
         if any(fnmatch.fnmatchcase(name, pattern) for name in classes for pattern in excludes):
             raise ValueError('test exclusions would remove a production class')
         parent.mkdir(parents=True, exist_ok=True)
@@ -127,6 +135,26 @@ class Collection:
             raise ValueError('coverage session requires a direct Java invocation')
         if any(arg.startswith('-javaagent:') for arg in command):
             raise ValueError('Java invocation already has an agent')
+        with self.jvm_option(label) as option:
+            if headless:
+                # Ghidra 12.2 analyzeHeadless is a thin wrapper around this exact
+                # launch.sh invocation. Inject only into its analyzer JVM, never
+                # into LaunchSupport or descendants through JAVA_TOOL_OPTIONS.
+                vmargs = '-XX:ParallelGCThreads=2 -XX:CICompilerCount=2 -Djava.awt.headless=true ' + option
+                measured = [str(launcher.parent / 'launch.sh'), 'fg', 'jdk', 'Ghidra-Headless',
+                    '2G', vmargs, 'ghidra.app.util.headless.AnalyzeHeadless', *command[1:]]
+            else:
+                measured = [command[0], option, *command[1:]]
+            yield measured
+
+    @contextmanager
+    def jvm_option(self, label):
+        """Measure one analyzer or direct JVM and require its probe file after the oracle passes."""
+        if not self.enabled:
+            yield None
+            return
+        if self.closed:
+            raise ValueError('coverage collection already finished')
         if len(self.record['sessions']) >= MAX_SESSIONS:
             raise ValueError('coverage session limit exceeded')
         if digest(self.jar) != self.record['productionJarSha256']:
@@ -139,17 +167,8 @@ class Collection:
         self._save()
         option = (f'-javaagent:{self.agent}=destfile={execution},append=false,'
             f'includes=ghidradwarfforge.*,excludes={":".join(self.record["excludes"])},sessionid={session_id}')
-        if headless:
-            # Ghidra 12.2 analyzeHeadless is a thin wrapper around this exact
-            # launch.sh invocation. Inject only into its analyzer JVM, never
-            # into LaunchSupport or descendants through JAVA_TOOL_OPTIONS.
-            vmargs = '-XX:ParallelGCThreads=2 -XX:CICompilerCount=2 -Djava.awt.headless=true ' + option
-            measured = [str(launcher.parent / 'launch.sh'), 'fg', 'jdk', 'Ghidra-Headless',
-                '2G', vmargs, 'ghidra.app.util.headless.AnalyzeHeadless', *command[1:]]
-        else:
-            measured = [command[0], option, *command[1:]]
         try:
-            yield measured
+            yield option
             if not execution.is_file() or not 0 < execution.stat().st_size <= MAX_EXEC_BYTES:
                 raise ValueError('missing or excessive integration execution data')
             if sum(p.stat().st_size for p in self.root.glob('*.exec')) > MAX_RUN_BYTES:
@@ -327,9 +346,7 @@ def validate_collection(root, jar):
             or record.get('layer') not in ('native-java', 'headless', 'windows')
             or record.get('host') not in ('posix', 'nt')):
         raise ValueError('invalid integration collection metadata')
-    with ZipFile(jar) as archive:
-        classes = [name[:-6].replace('/', '.') for name in archive.namelist()
-            if name.endswith('.class')]
+    classes = production_classes(jar)
     if record.get('productionClasses') != len(classes):
         raise ValueError('incorrect production class population')
     excludes = record.get('excludes', [])

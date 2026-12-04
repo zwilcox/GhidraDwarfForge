@@ -2,11 +2,9 @@
 """Reject incomplete conditions, preemptible calls and unqualified pointer storage."""
 import argparse
 import json
-import os
 from pathlib import Path
 import re
 import runpy
-import sys
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / 'src/test/integration'

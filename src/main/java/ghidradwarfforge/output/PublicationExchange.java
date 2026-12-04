@@ -72,7 +72,7 @@ interface PublicationExchange {
             }
         }
 
-        private static WString wide(Path file) {
+        static WString wide(Path file) {
             String path = file.toAbsolutePath().toString();
             if (path.startsWith("\\\\?\\")) return new WString(path);
             return new WString(path.startsWith("\\\\") ? "\\\\?\\UNC\\" + path.substring(2) : "\\\\?\\" + path);

@@ -24,6 +24,14 @@ public final class SourceBundleStoreSmoke {
             Path index = success.resolve("target.dbg.c");
             var installed = SourceBundleStore.install(index, plan, List.of(), () -> false);
             verifyInventory(success, plan);
+            if (success.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                Path reference = Files.createFile(success.resolve("ordinary-file"));
+                var defaults = Files.getPosixFilePermissions(reference);
+                for (Path part : installed.files()) {
+                    require(Files.getPosixFilePermissions(part).equals(defaults), "part/manifest creation permissions");
+                }
+                Files.delete(reference);
+            }
             require(!Files.exists(index), "store must not publish mutable index before sidecar");
             var keys = installed.files().stream().map(path -> {
                 try { return Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class).fileKey(); }

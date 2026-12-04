@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,6 +69,7 @@ import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 import ghidradwarfforge.locations.VariableStorageModel.VariableKind;
 import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.types.LexicalScopeModel;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
 import ghidradwarfforge.types.TypeGraph.AggregateKind;
@@ -188,8 +190,7 @@ public final class GhidraTypeGraph {
         List<ProgramTypeModel.FunctionSignature> signatures = new ArrayList<>();
         var functionOwners = new HashMap<Address, Long>();
         List<ProgramTypeModel.FunctionStaticVariable> functionStatics = new ArrayList<>();
-        var lexicalScopes = new ArrayList<ghidradwarfforge.types.LexicalScopeModel>();
-        List<ProgramTypeModel.FunctionDeclaration> declarations = new ArrayList<>();
+        var lexicalScopes = new ArrayList<LexicalScopeModel>();
         List<VariableLocation> variableLocations = new ArrayList<>();
         FunctionIterator functions = program.getFunctionManager().getFunctions(true);
         while (functions.hasNext()) {
@@ -407,40 +408,10 @@ public final class GhidraTypeGraph {
             boolean scopeRecorded = scopeProperties != null && scopeProperties.hasProperty(function.getEntryPoint());
             var savedScopes = GhidraLexicalScopes.read(function, monitor, diagnostic);
             if (savedScopes.isPresent()) {
-                var saved = savedScopes.get();
-                boolean valid = saved.locals().stream().allMatch(binding ->
-                    locals.stream().filter(local -> local.name().equals(binding.variable().getName()) &&
-                        local.firstUseOffset() == binding.variable().getFirstUseOffset()).count() == 1);
-                if (!valid) {
-                    diagnostic.accept("Omitted saved lexical scopes for " + symbol.name() +
-                        ": a bound local was skipped or coalesced during extraction");
-                }
-                else {
-                    try {
-                        var blocks = new ArrayList<ghidradwarfforge.types.LexicalScopeModel.Block>();
-                        for (var block : saved.blocks()) {
-                            monitor.checkCancelled();
-                            var ranges = new ArrayList<ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange>();
-                            for (var range : block.body().getAddressRanges()) {
-                                monitor.checkCancelled();
-                                long start = GhidraImageBase.toElfAddress(range.getMinAddress(), rebaseDelta);
-                                long end = UnsignedAddress.endExclusive(GhidraImageBase.toElfAddress(range.getMaxAddress(), rebaseDelta), 1);
-                                ranges.add(new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange(start, UnsignedAddress.distance(start, end)));
-                            }
-                            blocks.add(new ghidradwarfforge.types.LexicalScopeModel.Block(block.id(), block.parent(), ranges));
-                        }
-                        lexicalScopes.add(new ghidradwarfforge.types.LexicalScopeModel(address, symbol.ranges(), blocks,
-                            saved.locals().stream().filter(binding -> !memoryLocals.containsKey(binding.variable()))
-                                .map(binding -> new ghidradwarfforge.types.LexicalScopeModel.Local(
-                                binding.variable().getName(), binding.block(), binding.displayName())).toList(), saved.evidence()));
-                        scopeAccepted = true;
-                        diagnostic.accept("Using explicitly saved lexical ownership for " + symbol.name() +
-                            "; visibility does not establish variable storage; " + saved.evidence());
-                    }
-                    catch (ArithmeticException | IllegalArgumentException invalidScope) {
-                        diagnostic.accept("Omitted saved lexical scopes for " + symbol.name() + ": " + invalidScope.getMessage());
-                    }
-                }
+                var scope = GhidraLexicalScopes.exportScope(savedScopes.get(), symbol, locals,
+                    memoryLocals.keySet(), rebaseDelta, monitor, diagnostic);
+                scope.ifPresent(lexicalScopes::add);
+                scopeAccepted = scope.isPresent();
             }
             for (var item : memoryLocals.entrySet()) {
                 monitor.checkCancelled();
@@ -508,91 +479,8 @@ public final class GhidraTypeGraph {
             diagnostic.accept("No Ghidra signature found for exported function " +
                 missing.name());
         }
-        List<ProgramTypeModel.GlobalVariable> globals = new ArrayList<>();
-        SymbolIterator symbols = program.getSymbolTable().getAllSymbols(true);
-        while (symbols.hasNext()) {
-            monitor.checkCancelled();
-            Symbol symbol = symbols.next();
-            if (symbol.getSymbolType() != SymbolType.LABEL || symbol.getID() <= 0) continue;
-            var staticBinding = GhidraStaticBindings.read(program, symbol.getID(), monitor, diagnostic);
-            if (staticBinding.status() == GhidraStaticBindings.Status.REJECTED) continue;
-            MemoryBlock block = program.getMemory().getBlock(symbol.getAddress());
-            if (symbol.getSymbolType() != SymbolType.LABEL ||
-                    symbol.isExternal() || symbol.getSource() == SourceType.DEFAULT ||
-                    !symbol.getAddress().isMemoryAddress() || block == null ||
-                    !block.isLoaded()) {
-                continue;
-            }
-            if (block.isOverlay() || block.isMapped() || !symbol.getAddress().getAddressSpace().equals(
-                    program.getAddressFactory().getDefaultAddressSpace())) {
-                diagnostic.accept("Omitted global " + symbol.getName(true) +
-                    ": no established runtime mapping for overlay, mapped or nondefault memory");
-                continue;
-            }
-            Data data = program.getListing().getDataAt(symbol.getAddress());
-            DataType objectType = data == null ? null : data.getDataType();
-            boolean inferredType = objectType == null || !data.isDefined();
-            if (inferredType) {
-                if (!(symbol.getParentNamespace() instanceof Function owner)) continue;
-                Long ownerAddress = functionOwners.get(owner.getEntryPoint());
-                if (ownerAddress == null) {
-                    diagnostic.accept("Skipped function-owned static variable " +
-                        symbol.getName(true) + "; owning function was not exported");
-                    continue;
-                }
-                objectType = GhidraStaticRecovery.accept(program, owner, symbol, symbol.getAddress(), 0,
-                    recoveredStatic(recoveredStatics.get(ownerAddress), symbol.getID()), monitor, diagnostic);
-            }
-            if (objectType == null) continue;
-            int objectSize = inferredType ? objectType.getLength() : data.getLength();
-            if (objectSize <= 0) continue;
-            long address;
-            try {
-                address = GhidraImageBase.toElfAddress(symbol.getAddress(), rebaseDelta);
-            }
-            catch (ArithmeticException invalidAddress) {
-                diagnostic.accept("Skipped unsupported global address extent " + symbol.getName() + ": " + invalidAddress.getMessage());
-                continue;
-            }
-            if (!UnsignedAddress.fitsObject(address, objectSize, program.getDefaultPointerSize())) {
-                diagnostic.accept("Skipped unsupported global address extent " + symbol.getName());
-                continue;
-            }
-            if (staticBinding.status() == GhidraStaticBindings.Status.VALID) {
-                var binding = staticBinding.binding();
-                Long ownerAddress = functionOwners.get(binding.owner().getEntryPoint());
-                if (ownerAddress == null || (!binding.block().isEmpty() && lexicalScopes.stream()
-                        .noneMatch(scope -> scope.functionAddress() == ownerAddress && scope.blocks().stream()
-                            .anyMatch(lexical -> lexical.id().equals(binding.block()))))) {
-                    diagnostic.accept("Omitted explicitly scoped static " + symbol.getName(true) +
-                        ": its function or saved lexical scope was not exported");
-                    continue;
-                }
-                functionStatics.add(new ProgramTypeModel.FunctionStaticVariable(binding.displayName(), address,
-                    objectSize, extractor.reserveObject(objectType, inferredType ? null : data), ownerAddress,
-                    "EXPLICIT_STATIC_BINDING: " + binding.evidence(), binding.block()));
-                diagnostic.accept("Using explicit static ownership for " + symbol.getName(true) +
-                    " in " + binding.owner().getName(true) + "; " + binding.evidence());
-                continue;
-            }
-            if (symbol.getParentNamespace() instanceof Function owner) {
-                Long ownerAddress = functionOwners.get(owner.getEntryPoint());
-                if (ownerAddress == null) {
-                    diagnostic.accept("Skipped function-owned static variable " +
-                        symbol.getName(true) + "; owning function was not exported");
-                    continue;
-                }
-                functionStatics.add(new ProgramTypeModel.FunctionStaticVariable(
-                    symbol.getName(), address, objectSize,
-                    extractor.reserveObject(objectType, inferredType ? null : data), ownerAddress,
-                    (inferredType ? "DECOMPILER_INFERRED_TYPE; " : "") + symbol.getSource().name()));
-                continue;
-            }
-            globals.add(new ProgramTypeModel.GlobalVariable(symbol.getName(), address,
-                objectSize, extractor.reserveObject(objectType, inferredType ? null : data), false,
-                symbol.getSource().name(),
-                namespacePath(symbol.getParentNamespace())));
-        }
+        var globals = extractor.collectDefinedObjects(rebaseDelta, functionOwners, lexicalScopes, recoveredStatics,
+            functionStatics, monitor);
         var conflictingStatics = ProgramTypeModel.conflictingStatics(signatures, lexicalScopes, functionStatics);
         for (var variable : conflictingStatics.stream().sorted(Comparator
                 .comparing(ProgramTypeModel.FunctionStaticVariable::ownerAddress, Long::compareUnsigned)
@@ -604,6 +492,21 @@ public final class GhidraTypeGraph {
                 ": conflicting declaration in the same function/lexical scope");
         }
         functionStatics.removeAll(conflictingStatics);
+        collectExternalGlobals(program, extractor, globals, monitor);
+        var declarations = extractExternalFunctions(program, extractor, classScopes, allocation, monitor, diagnostic);
+        classScopes.prepare(extractor::reserve);
+        if (mmio != null) mmio.contribute(extractor::qualify, extractor.nodes, monitor);
+        extractor.drain(monitor);
+        var graph = new TypeGraph(new ArrayList<>(extractor.nodes.values()));
+        if (mmio != null) mmio.validateAliases(graph, monitor);
+        return new ProgramTypeModel(graph,
+            signatures, globals, new VariableStorageModel(variableLocations), functionStatics,
+            declarations, lexicalScopes, classScopes.finish(graph, signatures, declarations),
+            GhidraFunctionRelations.extract(program, signatures, declarations, rebaseDelta, monitor, diagnostic));
+    }
+
+    private static void collectExternalGlobals(Program program, Extractor extractor,
+            List<ProgramTypeModel.GlobalVariable> globals, TaskMonitor monitor) throws CancelledException {
         List<String> externalLibraries = new ArrayList<>(List.of(
             program.getExternalManager().getExternalLibraryNames()));
         externalLibraries.sort(String::compareTo);
@@ -623,6 +526,12 @@ public final class GhidraTypeGraph {
                     extractor.reserve(type), true, location.getSource().name()));
             }
         }
+    }
+
+    private static List<ProgramTypeModel.FunctionDeclaration> extractExternalFunctions(Program program,
+            Extractor extractor, GhidraClassScopes classScopes, GhidraParameterAllocation allocation,
+            TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException {
+        List<ProgramTypeModel.FunctionDeclaration> declarations = new ArrayList<>();
         FunctionIterator externals = program.getFunctionManager().getExternalFunctions();
         while (externals.hasNext()) {
             monitor.checkCancelled();
@@ -665,15 +574,7 @@ public final class GhidraTypeGraph {
                 external.getCallingConventionName(), external.getSignatureSource().name(),
                 nonDefaultConvention, callRestriction, effectiveCallingConvention(external)));
         }
-        classScopes.prepare(extractor::reserve);
-        if (mmio != null) mmio.contribute(extractor::qualify, extractor.nodes, monitor);
-        extractor.drain(monitor);
-        var graph = new TypeGraph(new ArrayList<>(extractor.nodes.values()));
-        if (mmio != null) mmio.validateAliases(graph, monitor);
-        return new ProgramTypeModel(graph,
-            signatures, globals, new VariableStorageModel(variableLocations), functionStatics,
-            declarations, lexicalScopes, classScopes.finish(graph, signatures, declarations),
-            GhidraFunctionRelations.extract(program, signatures, declarations, rebaseDelta, monitor, diagnostic));
+        return declarations;
     }
 
     private static GhidraStaticRecovery.Candidate recoveredStatic(GhidraStaticRecovery.Result result, long id) {
@@ -820,6 +721,102 @@ public final class GhidraTypeGraph {
         Extractor(Program program, Consumer<String> diagnostic) {
             this.program = program;
             this.diagnostic = diagnostic;
+        }
+
+        List<ProgramTypeModel.GlobalVariable> collectDefinedObjects(long rebaseDelta, Map<Address, Long> functionOwners,
+                List<LexicalScopeModel> lexicalScopes, Map<Long, GhidraStaticRecovery.Result> recoveredStatics,
+                List<ProgramTypeModel.FunctionStaticVariable> functionStatics, TaskMonitor monitor) throws CancelledException {
+            List<ProgramTypeModel.GlobalVariable> globals = new ArrayList<>();
+            var scopedBlocks = new HashSet<LexicalScopeModel.Key>();
+            for (var scope : lexicalScopes) {
+                for (var block : scope.blocks()) {
+                    monitor.checkCancelled();
+                    scopedBlocks.add(new LexicalScopeModel.Key(scope.functionAddress(), block.id()));
+                }
+            }
+            SymbolIterator symbols = program.getSymbolTable().getAllSymbols(true);
+            while (symbols.hasNext()) {
+                monitor.checkCancelled();
+                Symbol symbol = symbols.next();
+                if (symbol.getSymbolType() != SymbolType.LABEL || symbol.getID() <= 0) continue;
+                var staticBinding = GhidraStaticBindings.read(program, symbol.getID(), monitor, diagnostic);
+                if (staticBinding.status() == GhidraStaticBindings.Status.REJECTED) continue;
+                MemoryBlock block = program.getMemory().getBlock(symbol.getAddress());
+                if (symbol.isExternal() || symbol.getSource() == SourceType.DEFAULT ||
+                        !symbol.getAddress().isMemoryAddress() || block == null ||
+                        !block.isLoaded()) {
+                    continue;
+                }
+                if (block.isOverlay() || block.isMapped() || !symbol.getAddress().getAddressSpace().equals(
+                        program.getAddressFactory().getDefaultAddressSpace())) {
+                    diagnostic.accept("Omitted global " + symbol.getName(true) +
+                        ": no established runtime mapping for overlay, mapped or nondefault memory");
+                    continue;
+                }
+                Data data = program.getListing().getDataAt(symbol.getAddress());
+                DataType objectType = data == null ? null : data.getDataType();
+                boolean inferredType = objectType == null || !data.isDefined();
+                if (inferredType) {
+                    if (!(symbol.getParentNamespace() instanceof Function owner)) continue;
+                    Long ownerAddress = functionOwners.get(owner.getEntryPoint());
+                    if (ownerAddress == null) {
+                        diagnostic.accept("Skipped function-owned static variable " +
+                            symbol.getName(true) + "; owning function was not exported");
+                        continue;
+                    }
+                    objectType = GhidraStaticRecovery.accept(program, owner, symbol, symbol.getAddress(), 0,
+                        recoveredStatic(recoveredStatics.get(ownerAddress), symbol.getID()), monitor, diagnostic);
+                }
+                if (objectType == null) continue;
+                int objectSize = inferredType ? objectType.getLength() : data.getLength();
+                if (objectSize <= 0) continue;
+                long address;
+                try {
+                    address = GhidraImageBase.toElfAddress(symbol.getAddress(), rebaseDelta);
+                }
+                catch (ArithmeticException invalidAddress) {
+                    diagnostic.accept("Skipped unsupported global address extent " + symbol.getName() + ": " + invalidAddress.getMessage());
+                    continue;
+                }
+                if (!UnsignedAddress.fitsObject(address, objectSize, program.getDefaultPointerSize())) {
+                    diagnostic.accept("Skipped unsupported global address extent " + symbol.getName());
+                    continue;
+                }
+                if (staticBinding.status() == GhidraStaticBindings.Status.VALID) {
+                    var binding = staticBinding.binding();
+                    Long ownerAddress = functionOwners.get(binding.owner().getEntryPoint());
+                    if (ownerAddress == null || (!binding.block().isEmpty() &&
+                            !scopedBlocks.contains(new LexicalScopeModel.Key(ownerAddress, binding.block())))) {
+                        diagnostic.accept("Omitted explicitly scoped static " + symbol.getName(true) +
+                            ": its function or saved lexical scope was not exported");
+                        continue;
+                    }
+                    functionStatics.add(new ProgramTypeModel.FunctionStaticVariable(binding.displayName(), address,
+                        objectSize, reserveObject(objectType, inferredType ? null : data), ownerAddress,
+                        "EXPLICIT_STATIC_BINDING: " + binding.evidence(), binding.block()));
+                    diagnostic.accept("Using explicit static ownership for " + symbol.getName(true) +
+                        " in " + binding.owner().getName(true) + "; " + binding.evidence());
+                    continue;
+                }
+                if (symbol.getParentNamespace() instanceof Function owner) {
+                    Long ownerAddress = functionOwners.get(owner.getEntryPoint());
+                    if (ownerAddress == null) {
+                        diagnostic.accept("Skipped function-owned static variable " +
+                            symbol.getName(true) + "; owning function was not exported");
+                        continue;
+                    }
+                    functionStatics.add(new ProgramTypeModel.FunctionStaticVariable(
+                        symbol.getName(), address, objectSize,
+                        reserveObject(objectType, inferredType ? null : data), ownerAddress,
+                        (inferredType ? "DECOMPILER_INFERRED_TYPE; " : "") + symbol.getSource().name()));
+                    continue;
+                }
+                globals.add(new ProgramTypeModel.GlobalVariable(symbol.getName(), address,
+                    objectSize, reserveObject(objectType, inferredType ? null : data), false,
+                    symbol.getSource().name(),
+                    namespacePath(symbol.getParentNamespace())));
+            }
+            return globals;
         }
 
         TypeRef reserve(DataType type) {

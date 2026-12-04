@@ -7,9 +7,9 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import tempfile
+from integration_coverage import Collection
 
 TARGETS = {
     'x86_64': ('', []),
@@ -22,6 +22,42 @@ TARGETS = {
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify_bundle_probes(run, case, repository, ghidra, java, original, sidecar):
+    jar = ghidra / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar'
+    gson, = ghidra.glob('Ghidra/Framework/Generic/lib/gson-[0-9]*.jar')
+    classes = case / 'probe-classes'
+    classes.mkdir()
+    classpath = os.pathsep.join(map(str, (jar, gson, classes)))
+    index = Path(str(sidecar) + '.c')
+    relocated = case / 'relocated'
+    probes = {
+        'GdbBundleCompanionSmoke': (original, sidecar, index),
+        'SourceBundleRelocationSmoke': (sidecar, index, relocated),
+    }
+    test_sources = repository / 'src/test/java/ghidradwarfforge/elf'
+    run('compile-bundle-probes', [java.with_name('javac'), '--release', '25', '-cp', classpath,
+        '-d', classes, *[test_sources / (name + '.java') for name in probes]])
+    coverage = Collection('multifile-bundle', jar, 'native-java',
+        test_classes=tuple('ghidradwarfforge.elf.' + name for name in probes))
+    for name, arguments in probes.items():
+        command = [java, '-cp', classpath, 'ghidradwarfforge.elf.' + name, *arguments]
+        with coverage.session(command, name) as measured:
+            run(name, measured)
+    moved_sidecar = relocated / sidecar.name
+    transport = case.parent.parent / 'multifile-transport' / case.name
+    harness = repository / 'src/test/integration'
+    run('transported-bundle-gdb', ['python3', harness / 'multifile-loader.py', original, sidecar, transport])
+    run('relocated-llvm', ['llvm-dwarfdump', '--verify', moved_sidecar])
+    run('relocated-strict', ['python3', harness / 'check-dwarfdump.py',
+        moved_sidecar, case / 'relocated-dwarfdump.log', '--original', original])
+    receipt = case / 'bundle-probes.json'
+    receipt.write_text(json.dumps({'status': 'PASS_MULTIFILE_BUNDLE', 'probes': list(probes),
+        'originalSha256': digest(original), 'sidecarSha256': digest(sidecar),
+        'relocatedSha256': digest(moved_sidecar),
+        'gdbTransportReceiptSha256': digest(transport / 'result.json')}, indent=4) + '\n')
+    coverage.finish(receipt)
 
 
 def main():
@@ -62,7 +98,6 @@ def main():
     module = ghidra / 'Ghidra/Extensions/GhidraDwarfForge'
     source = harness / 'fixtures/multifile-source.c'
     protected_paths = [source, Path(__file__), harness / 'multifile-target-gdb.py',
-        harness / 'build-id-source-bundle.py',
         harness / 'multifile-target-gdb.sh', harness / 'check-multifile-semantics.py',
         harness / 'qemu-socket.sh', harness / 'check-dwarfdump.py',
         harness / 'ghidra_scripts/RebaseFixtureProgram.java',
@@ -83,7 +118,8 @@ def main():
     run('original-elf', ['readelf', '-hSWn', original])
     run('compiler-llvm', ['llvm-dwarfdump', '--verify', reference])
     run('compiler-gdb', ['bash', harness / 'multifile-target-gdb.sh', case, args.target, 'compiler', reference])
-    project = case / 'project'
+    project_parent = os.environ.get('FORGE_GHIDRA_PROJECT_TMPDIR')
+    project = Path(project_parent) / case.name if project_parent else case / 'project'
     project.mkdir()
     rebase = ['-postScript', 'RebaseFixtureProgram.java', '0x2000000'] if args.role == 'pie-rebased' else []
     run('import', [*headless, project, 'MultiFile', '-import', original, '-loader', 'ElfLoader',
@@ -93,8 +129,11 @@ def main():
     baseline = case / 'single' / sidecar.name
     baseline.parent.mkdir()
     inventory = None
-    for label, destination, options in [('single', baseline, []), ('multi', sidecar, ['--source-lines=8']),
-            ('repeat', sidecar, ['--source-lines=8'])]:
+    multi_options = ['--source-lines=8']
+    if args.target == 'x86_64' and args.role == 'exec':
+        multi_options.append('--gdb-loader')
+    for label, destination, options in [('single', baseline, []), ('multi', sidecar, multi_options),
+            ('repeat', sidecar, multi_options)]:
         run('export-' + label, [*headless, project, 'MultiFile', '-process', 'original', '-readOnly',
             '-noanalysis', '-postScript', 'GhidraDwarfForge.java', '--export',
             '--output=' + str(destination), *options])
@@ -137,20 +176,8 @@ def main():
         assert set(observed) <= allowed, observed
         warnings.append(Counter(observed))
     assert warnings[0] == warnings[1] == warnings[2]
-    if args.target == 'x86_64':
-        run('attachment-source-binding', ['python3', harness / 'attachment-bundle-binding.py',
-            '--ghidra', ghidra, '--jar', module / 'lib/GhidraDwarfForge.jar',
-            '--report', case / 'multi-report.json', '--original', original, '--sidecar', sidecar,
-            '--index', Path(str(sidecar) + '.c'), '--work', case / 'attachment-source-binding',
-            '--java', args.java or shutil.which('java')])
-        if args.role == 'exec':
-            strict = os.environ.get('DWARFDUMP') or shutil.which('forge-dwarf-check')
-            assert strict, 'split-source installation requires the pinned strict validator'
-            run('build-id-source-bundle', ['python3', harness / 'build-id-source-bundle.py',
-                '--export', case, '--ghidra', ghidra, '--jar', module / 'lib/GhidraDwarfForge.jar',
-                '--java', args.java or shutil.which('java'), '--strict-validator', strict,
-                '--helper', module / 'lib/GhidraDwarfForge.jar',
-                '--work', case / 'build-id-source-bundle'])
+    if '--gdb-loader' in multi_options:
+        verify_bundle_probes(run, case, repository, ghidra, args.java or Path('java'), original, sidecar)
     assert protected == {path: digest(Path(path)) for path in protected}
     (case / 'acceptance.json').write_text(json.dumps({'status': 'MULTIFILE_TARGET_PASS',
         'target': args.target, 'role': args.role, 'sourceInventory': inventory, 'protected': protected,

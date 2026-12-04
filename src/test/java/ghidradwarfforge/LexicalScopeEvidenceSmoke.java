@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
 
 import db.DBHandle;
 import ghidra.GhidraApplicationLayout;
@@ -28,6 +29,10 @@ import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.GhidraLexicalScopes.Block;
 import ghidradwarfforge.GhidraLexicalScopes.Local;
+import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.types.ProgramTypeModel.LocalVariable;
+import ghidradwarfforge.types.TypeGraph.TypeRef;
 
 /** Real saved identities and rebasing, independent of any machine-location proof. */
 public final class LexicalScopeEvidenceSmoke {
@@ -80,6 +85,7 @@ public final class LexicalScopeEvidenceSmoke {
                 var blocks = List.of(child, negative, parent);
                 var locals = List.of(new Local(inner, "inner", "shadow"), new Local(outer, "outer", "shadow"));
                 GhidraLexicalScopes.save(function, "analyst-recorded lexical ownership", blocks, locals, TaskMonitor.DUMMY);
+                exportedLocalIdentity(function);
                 var properties = program.getUsrPropertyManager().getStringPropertyMap(MAP);
                 String original = properties.getString(entry);
                 LexicalRecordBoundarySmoke.check(function, original, blocks, locals);
@@ -213,6 +219,34 @@ public final class LexicalScopeEvidenceSmoke {
             Files.deleteIfExists(saved);
             Files.deleteIfExists(directory);
         }
+    }
+
+    private static void exportedLocalIdentity(Function function) throws Exception {
+        var messages = new ArrayList<String>();
+        var saved = GhidraLexicalScopes.read(function, TaskMonitor.DUMMY, messages::add).orElseThrow();
+        var ranges = new ArrayList<FunctionRange>();
+        for (var range : function.getBody().getAddressRanges()) {
+            ranges.add(new FunctionRange(GhidraImageBase.toElfAddress(range.getMinAddress(), 0), range.getLength()));
+        }
+        var symbol = new FunctionSymbol(function.getName(), GhidraImageBase.toElfAddress(function.getEntryPoint(), 0), ranges);
+        var locals = new ArrayList<LocalVariable>();
+        for (var binding : saved.locals()) {
+            var variable = binding.variable();
+            locals.add(new LocalVariable(variable.getName(), 4, new TypeRef("int"), variable.getFirstUseOffset(), true, "USER_DEFINED"));
+        }
+        var selected = locals.getFirst();
+        locals.add(new LocalVariable(selected.name(), 4, selected.type(), selected.firstUseOffset() + 1, true, selected.source()));
+        var memory = saved.locals().getFirst().variable();
+        var scope = GhidraLexicalScopes.exportScope(saved, symbol, locals, Set.of(memory), 0, TaskMonitor.DUMMY, messages::add)
+            .orElseThrow();
+        require(scope.locals().size() == 1 && scope.local(memory.getName()) == null,
+            "same name with different first use or separate memory binding changed visibility");
+        locals.add(selected);
+        require(GhidraLexicalScopes.exportScope(saved, symbol, locals, Set.of(), 0, TaskMonitor.DUMMY, messages::add).isEmpty(),
+            "duplicate exported identity acquired a lexical scope");
+        locals.removeIf(selected::equals);
+        require(GhidraLexicalScopes.exportScope(saved, symbol, locals, Set.of(), 0, TaskMonitor.DUMMY, messages::add).isEmpty(),
+            "matching name at another first use acquired a lexical scope");
     }
 
     private static void observe(Function function) throws Exception {

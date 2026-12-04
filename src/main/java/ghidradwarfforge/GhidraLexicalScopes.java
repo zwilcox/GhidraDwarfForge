@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import ghidra.program.model.address.AddressSet;
@@ -22,6 +23,10 @@ import ghidra.program.model.listing.Variable;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.exception.DuplicateNameException;
 import ghidra.util.task.TaskMonitor;
+import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.types.LexicalScopeModel;
+import ghidradwarfforge.types.ProgramTypeModel;
 
 /** Explicit saved lexical knowledge; never a proof of a variable's machine location. */
 public final class GhidraLexicalScopes {
@@ -114,6 +119,60 @@ public final class GhidraLexicalScopes {
                 ": " + failure.getMessage());
             return Optional.empty();
         }
+    }
+
+    private record LocalIdentity(String name, int firstUseOffset) { }
+
+    static Optional<LexicalScopeModel> exportScope(Snapshot saved, FunctionSymbol symbol,
+            List<ProgramTypeModel.LocalVariable> locals, Set<Variable> memoryLocals, long rebaseDelta,
+            TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException {
+        if (!saved.locals().isEmpty() && !uniqueExportedLocals(saved.locals(), locals, monitor)) {
+            diagnostic.accept("Omitted saved lexical scopes for " + symbol.name() +
+                ": a bound local was skipped or coalesced during extraction");
+            return Optional.empty();
+        }
+        try {
+            var blocks = new ArrayList<LexicalScopeModel.Block>();
+            for (var block : saved.blocks()) {
+                monitor.checkCancelled();
+                var ranges = new ArrayList<FunctionRange>();
+                for (var range : block.body().getAddressRanges()) {
+                    monitor.checkCancelled();
+                    long start = GhidraImageBase.toElfAddress(range.getMinAddress(), rebaseDelta);
+                    long end = UnsignedAddress.endExclusive(GhidraImageBase.toElfAddress(range.getMaxAddress(), rebaseDelta), 1);
+                    ranges.add(new FunctionRange(start, UnsignedAddress.distance(start, end)));
+                }
+                blocks.add(new LexicalScopeModel.Block(block.id(), block.parent(), ranges));
+            }
+            var bindings = saved.locals().stream().filter(binding -> !memoryLocals.contains(binding.variable()))
+                .map(binding -> new LexicalScopeModel.Local(binding.variable().getName(), binding.block(), binding.displayName()))
+                .toList();
+            var scope = new LexicalScopeModel(symbol.address(), symbol.ranges(), blocks, bindings, saved.evidence());
+            diagnostic.accept("Using explicitly saved lexical ownership for " + symbol.name() +
+                "; visibility does not establish variable storage; " + saved.evidence());
+            return Optional.of(scope);
+        }
+        catch (ArithmeticException | IllegalArgumentException invalidScope) {
+            diagnostic.accept("Omitted saved lexical scopes for " + symbol.name() + ": " + invalidScope.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static boolean uniqueExportedLocals(List<Local> bindings, List<ProgramTypeModel.LocalVariable> locals,
+            TaskMonitor monitor) throws CancelledException {
+        var counts = new HashMap<LocalIdentity, Integer>();
+        for (var local : locals) {
+            monitor.checkCancelled();
+            counts.merge(new LocalIdentity(local.name(), local.firstUseOffset()), 1, Integer::sum);
+        }
+        for (var binding : bindings) {
+            monitor.checkCancelled();
+            Variable variable = binding.variable();
+            if (counts.getOrDefault(new LocalIdentity(variable.getName(), variable.getFirstUseOffset()), 0) != 1) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Snapshot validate(Function function, String evidence, List<Block> blocks,

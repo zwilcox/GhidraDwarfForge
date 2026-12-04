@@ -24,6 +24,16 @@ __attribute__((noinline)) void fp_double(double first, double second)
     MARKER(fp_double_after);
 }
 
+#if defined(FORGE_MIPS_FP32_JOINED)
+static volatile double joined_result[2];
+
+__attribute__((noinline, noclone)) void fp_joined(double first, double second)
+{
+    joined_result[0] = first;
+    joined_result[1] = second;
+}
+#endif
+
 #if !defined(__mips__)
 __attribute__((noinline)) void fp_clobbered(float value)
 {
@@ -49,6 +59,12 @@ int main(void)
 {
     fp_float(19.25f, -7.5f);
     fp_double(21.5, -9.25);
+#if defined(FORGE_MIPS_FP32_JOINED)
+    fp_joined(0x1.123456789abcdp+3, -0x1.987654321abcdp-2);
+    if (joined_result[0] != 0x1.123456789abcdp+3 || joined_result[1] != -0x1.987654321abcdp-2) {
+        return 1;
+    }
+#endif
 #if !defined(__mips__)
     fp_clobbered(13.75f);
     if (fp_clobber_sink != 13.75f) {

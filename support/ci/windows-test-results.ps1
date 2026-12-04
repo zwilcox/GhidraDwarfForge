@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
-# The hosted checkout can be ReFS. Attachment and recovery require fixed local
-# NTFS, including the paths passed to the installed extension.
+# Exercise Windows file locks, ACLs, and publication on a fixed NTFS volume.
+# The hosted checkout can be on ReFS.
 $drive = [IO.DriveInfo]::new($env:SystemDrive)
 if ($drive.DriveType -ne [IO.DriveType]::Fixed -or $drive.DriveFormat -cne 'NTFS') {
     throw "Windows validation needs fixed local NTFS. $($drive.Name) is $($drive.DriveType) $($drive.DriveFormat)."

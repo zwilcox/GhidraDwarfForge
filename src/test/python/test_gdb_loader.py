@@ -7,7 +7,9 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -119,10 +121,21 @@ class IdentityTests(unittest.TestCase):
             "checks": [{"address": 0x1000, "size": len(self.code),
                 "sha256": hashlib.sha256(self.code).hexdigest()}]}
         for role in ("target", "sidecar", "source"):
-            path = self.root / (role + ' "with spaces"')
-            path.write_bytes(role.encode() + self.code)
+            path = self.root / (role + (' with spaces' if os.name == 'nt' else ' "with spaces"'))
+            path.write_bytes(role.encode() + b"\r\n\x1a" + self.code)
             self.manifest[role] = {"path": str(path),
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+    def test_stable_handle_and_path_can_report_different_change_times(self):
+        real_fstat = os.fstat
+
+        def handle_stat(fd):
+            info = real_fstat(fd)
+            return SimpleNamespace(st_mode=info.st_mode, st_dev=info.st_dev, st_ino=info.st_ino,
+                st_size=info.st_size, st_mtime_ns=info.st_mtime_ns, st_ctime_ns=123456789)
+
+        with patch.object(os, 'fstat', side_effect=handle_stat):
+            loader.verify_files(self.manifest)
 
     def test_bound_files_and_detached_manifest(self):
         detached = loader.validate_manifest(self.manifest)
@@ -139,6 +152,16 @@ class IdentityTests(unittest.TestCase):
             with self.assertRaisesRegex(loader.LoaderError, role + " SHA-256 mismatch"):
                 loader.verify_files(self.manifest)
             path.write_bytes(old)
+
+    def test_change_time_must_be_stable_for_both_path_and_handle(self):
+        target = Path(self.manifest['target']['path'])
+        with target.open('rb') as stream:
+            for method, before in (('stat', os.stat(target)), ('fstat', os.fstat(stream.fileno()))):
+                after = SimpleNamespace(st_dev=before.st_dev, st_ino=before.st_ino, st_size=before.st_size,
+                    st_mtime_ns=before.st_mtime_ns, st_ctime_ns=before.st_ctime_ns + 1)
+                with self.subTest(method=method), patch.object(os, method, side_effect=(before, after)):
+                    with self.assertRaisesRegex(loader.LoaderError, 'changed during identity verification'):
+                        loader.verify_files(self.manifest)
 
     def test_missing_nonregular_and_aliased_files(self):
         target = Path(self.manifest["target"]["path"])
@@ -164,6 +187,39 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(reads, [(0x201000, 65536), (0x211000, 256)])
         self.assertEqual(loader.verification_work(self.manifest), (sum(n for _, n in reads), len(reads)))
 
+    def test_companions_share_only_current_stop_observations(self):
+        gdb = Mock()
+        gdb.error = RuntimeError
+        inferior = gdb.selected_inferior.return_value
+        gdb.inferiors.return_value = [inferior]
+        thread = Mock()
+        thread.is_running.return_value = False
+        inferior.threads.return_value = [thread]
+        inferior.read_memory.side_effect = lambda address, size: self.code[address - 0x1000:address - 0x1000 + size]
+        gdb.execute.return_value = "0x1000 0x12000 0x11000 0x0 r-xp /image"
+        registry = object.__new__(loader._Registry)
+        registry.gdb, registry.busy = gdb, False
+        state = dict(pending=False, inferior=inferior, discovered=True, module="/image", bias=0)
+        registry.loaded = {key: state.copy() for key in ("one", "two", "wrong")}
+        registry.manifests = {key: json.loads(json.dumps(self.manifest)) for key in registry.loaded}
+        registry.manifests["wrong"]["checks"][0]["sha256"] = "0" * 64
+        registry.retire = lambda identifier, state: registry.loaded.pop(identifier)
+        registry.stopped(None)
+        self.assertEqual(set(registry.loaded), {"one", "two"})
+        self.assertEqual(inferior.read_memory.call_count, 2)
+        self.assertEqual(gdb.execute.call_count, 1)
+        # A normal target change between stops has no Python-side invalidation notification.
+        self.code = bytes(len(self.code))
+        registry.stopped(None)
+        self.assertFalse(registry.loaded)
+        self.assertEqual(inferior.read_memory.call_count, 4)
+        self.assertEqual(gdb.execute.call_count, 2)
+        registry.loaded["one"] = state
+        thread.is_running.return_value = True
+        registry.stopped(None)
+        self.assertFalse(registry.loaded)
+        self.assertEqual(inferior.read_memory.call_count, 4)
+
     def test_runtime_mismatch_short_unreadable_and_overflow(self):
         def unreadable(address, size):
             raise RuntimeError("unmapped")
@@ -176,7 +232,8 @@ class IdentityTests(unittest.TestCase):
 
     def test_unsupported_or_unbound_manifest(self):
         mutations = [lambda m: m.update(schema=3), lambda m: m.update(extra=True),
-            lambda m: m.update(checks=[]),
+            lambda m: m.update(checks=[]), lambda m: m.update(address_bits=64.0),
+            lambda m: m.update(address_bits=32.0),
             lambda m: m["target"].update(path="relative"),
             lambda m: m["source"].update(path="/tmp/a\nquit"),
             lambda m: m["sidecar"].update(sha256="0"),
@@ -285,6 +342,36 @@ class SourceBundleTests(IdentityTests):
         loader.verify_files(bound)
         self.assertEqual(bound['source_directory'], 'C:/exports')
         self.assertEqual(bound['source']['path'], str(self.root / 'source.artifact'))
+
+    def test_moved_posix_bundle_uses_only_colocated_files(self):
+        # On Windows the saved sidecar looks like the actual path with its
+        # drive removed. Resolving it on the current drive hides the move.
+        saved = self.root.as_posix()[len(self.root.drive):] if os.name == 'nt' else '/export'
+        for role in ('target', 'sidecar', 'source'):
+            artifact = self.manifest[role]
+            directory = '/original-input' if role == 'target' else saved
+            artifact['path'] = directory + '/' + artifact['name']
+        self.manifest['source_directory'] = saved
+        bound = loader.bind_files(self.manifest, str(self.root / 'companion.py'))
+        self.assertEqual(bound['source_directory'], saved)
+        for role in ('target', 'sidecar', 'source'):
+            self.assertEqual(bound[role]['path'], str(self.root / bound[role]['name']))
+        loader.verify_files(bound)
+        (self.root / bound['target']['name']).unlink()
+        with self.assertRaisesRegex(loader.LoaderError, 'cannot verify target'):
+            loader.verify_files(bound)
+
+    def test_bundle_requires_fully_qualified_export_paths(self):
+        for invalid in ('relative', 'C:file.dbg', r'\exports\file.dbg'):
+            for field in ('source_directory', 'sidecar'):
+                with self.subTest(path=invalid, field=field):
+                    changed = json.loads(json.dumps(self.manifest))
+                    if field == 'sidecar':
+                        changed[field]['path'] = invalid
+                    else:
+                        changed[field] = invalid
+                    with self.assertRaisesRegex(loader.LoaderError, 'must be absolute'):
+                        loader.validate_manifest(changed)
 
 
 if __name__ == "__main__":

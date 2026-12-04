@@ -48,7 +48,7 @@ public class PrepareFunctionEntryRanges extends GhidraScript {
             }
             println("function-entry-alias-preparation=PASS");
         }
-        println("function-entry-exporter-origin=" + ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.class
+        println("function-entry-exporter-origin=" + ghidradwarfforge.dwarf.DwarfSidecarExporter.class
             .getProtectionDomain().getCodeSource().getLocation());
         println("function-entry-preparation=PASS delta=0x" + Long.toHexString(delta));
     }

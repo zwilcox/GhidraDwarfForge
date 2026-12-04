@@ -49,6 +49,27 @@ class IntegrationCoverageTest(unittest.TestCase):
         collection.finish(self.oracle)
         return collection
 
+    def test_bundled_codec_is_bound_to_jar_and_excluded_from_forge_population(self):
+        with ZipFile(self.jar, 'a') as archive:
+            archive.writestr('io/airlift/compress/zstd/ZstdInputStream.class', b'codec fixture')
+        collection = self.collected()
+        receipt = coverage.validate_collection(collection.root, self.jar)
+        self.assertEqual(receipt['productionClasses'], 1)
+        with ZipFile(self.jar, 'a') as archive:
+            archive.writestr('io/airlift/compress/Other.class', b'changed dependency')
+        with self.assertRaisesRegex(ValueError, 'different production classes'):
+            coverage.validate_collection(collection.root, self.jar)
+
+    def test_unknown_package_and_codec_only_archives_are_rejected(self):
+        for names in (['ghidradwarfforge/Fixture.class', 'io/airlift/other/Foreign.class'],
+                ['io/airlift/compress/zstd/ZstdInputStream.class']):
+            with self.subTest(names=names):
+                with ZipFile(self.jar, 'w') as archive:
+                    for name in names:
+                        archive.writestr(name, b'fixture')
+                with self.assertRaisesRegex(ValueError, 'unexpected production JAR'):
+                    self.collection()
+
     def test_disabled_is_noop(self):
         collection = coverage.Collection('unused', self.root / 'absent.jar', 'unused', environment={})
         command = ['not-java', 'untouched']

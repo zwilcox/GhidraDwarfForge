@@ -29,7 +29,7 @@ hs_err_pid*.log
 # Local headless-test projects
 .ghidra-test/
 
-# Bounded local development workspace (see docs/STORAGE.md)
+# Local workspace managed by support/storage-guard.py
 .forge-work/
 
 # Local coding-agent instructions and project handoff

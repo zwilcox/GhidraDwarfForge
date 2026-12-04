@@ -125,19 +125,6 @@ else
 fi
 test -n "$function_address"
 gui_timeout=300
-if [[ ${GHIDRA_GUI_NATIVE_ATTACHMENT:-0} == 1 ]]; then
-    test "$(id -u)" != 0
-    command -v pkexec >/dev/null
-    export FORGE_GUI_READELF FORGE_GUI_LLVM FORGE_GUI_STRICT
-    FORGE_GUI_READELF=$(realpath "$(command -v readelf)")
-    FORGE_GUI_LLVM=$(realpath "$(command -v llvm-dwarfdump)")
-    FORGE_GUI_STRICT=$(realpath "${DWARFDUMP:?independent checker selection required}")
-    test -x "$FORGE_GUI_STRICT"
-    export FORGE_GUI_CANCEL_VALIDATOR="$work/cancel-validator"
-    cc -std=c11 -O2 -Wall -Wextra -Werror \
-        "$repository/src/test/native/attachment-cancel-validator.c" -o "$FORGE_GUI_CANCEL_VALIDATOR"
-    gui_timeout=900
-fi
 coverage_options=()
 if [[ -n ${FORGE_GUI_COVERAGE_OPTION:-} ]]; then
     [[ "$FORGE_GUI_COVERAGE_OPTION" == -javaagent:* ]] || exit 64
@@ -215,13 +202,6 @@ fi
 readelf -SW "$work/select/chosen/fixture.dbg" > "$work/export-sections.txt"
 if [[ ${GHIDRA_GUI_COMPRESSION:-0} == 1 ]]; then
     grep -Eq '[.]debug_info[[:space:]]+PROGBITS.*[[:space:]]C[[:space:]]' "$work/export-sections.txt"
-fi
-prepared="$work/select/attachment-prepare"
-mkdir -p "$prepared/validation"
-validate_pair "$prepared/validation" "$prepared/fixture" "$prepared/prepared.dbg" prepared
-if [[ ${GHIDRA_GUI_NATIVE_ATTACHMENT:-0} == 1 ]]; then
-    python3 "$repository/src/test/integration/gui-attachment-verify.py" \
-        "$work/select/attachment-native" "$fixture" "$function_address"
 fi
 python3 "$repository/src/test/integration/coverage-report-tool.py" "$ghidra" "$module" \
     "$work/select/coverage-report.json"

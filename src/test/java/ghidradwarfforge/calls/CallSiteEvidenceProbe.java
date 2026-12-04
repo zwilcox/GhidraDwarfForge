@@ -89,7 +89,7 @@ public final class CallSiteEvidenceProbe {
                     var item = new LinkedHashMap<String, Object>();
                     item.put("caller", program.getFunctionManager().getFunctionAt(tail.caller()).getName());
                     item.put("callee", program.getFunctionManager().getFunctionAt(tail.callee()).getName());
-                    item.put("pc", Long.toHexString(AddressNormalizer.toElfAddress(tail.instruction().getOffset(), delta)));
+                    item.put("pc", Long.toHexString(GhidraImageBase.toElfAddress(tail.instruction(), delta)));
                     item.put("profile", tail.profile());
                     item.put("originalSha256", tail.originalInstructionSha256());
                     tails.add(item);
@@ -105,7 +105,7 @@ public final class CallSiteEvidenceProbe {
                 for (var transfer : arguments.transfers().entrySet()) {
                     var item = new LinkedHashMap<String, Object>();
                     item.put("caller", program.getFunctionManager().getFunctionContaining(transfer.getKey()).getName());
-                    item.put("pc", Long.toHexString(AddressNormalizer.toElfAddress(transfer.getKey().getOffset(), delta)));
+                    item.put("pc", Long.toHexString(GhidraImageBase.toElfAddress(transfer.getKey(), delta)));
                     var values = new ArrayList<Object>();
                     // Fixture-specific observer: this is not a production parameter-storage mapping.
                     for (String name : image.machine() == 62 ? List.of("EDI", "ESI") : List.of("w0", "w1")) {
@@ -134,16 +134,16 @@ public final class CallSiteEvidenceProbe {
                     for (var instruction : function.instructions()) {
                         var item = new LinkedHashMap<String, Object>();
                         item.put("address", instruction.address().toString());
-                        item.put("elfAddress", Long.toHexString(AddressNormalizer.toElfAddress(instruction.address().getOffset(), delta)));
+                        item.put("elfAddress", Long.toHexString(GhidraImageBase.toElfAddress(instruction.address(), delta)));
                         item.put("kind", instruction.transfer().kind().name());
                         item.put("reason", instruction.transfer().reason());
                         item.put("flow", instruction.flow());
                         item.put("defaultFlow", instruction.defaultFlow());
                         item.put("override", instruction.override());
                         item.put("target", instruction.transfer().target() == null ? null : Long.toHexString(
-                            AddressNormalizer.toElfAddress(instruction.transfer().target().getOffset(), delta)));
+                            GhidraImageBase.toElfAddress(instruction.transfer().target(), delta)));
                         item.put("returnPc", instruction.transfer().returnPc() == null ? null : Long.toHexString(
-                            AddressNormalizer.toElfAddress(instruction.transfer().returnPc().getOffset(), delta)));
+                            GhidraImageBase.toElfAddress(instruction.transfer().returnPc(), delta)));
                         item.put("callee", instruction.transfer().callee() == null ? null : instruction.transfer().callee().name());
                         item.put("original", instruction.original());
                         item.put("assembly", instruction.assembly());
@@ -164,6 +164,7 @@ public final class CallSiteEvidenceProbe {
                 var result = new LinkedHashMap<String, Object>();
                 result.put("scope", "Captured transfers, direct tail boundary states and integer register value expressions; no production parameter mapping or DWARF emission proof");
                 result.put("rebaseDelta", delta);
+                result.put("addressBits", program.getImageBase().getAddressSpace().getSize());
                 result.put("readOnlyProject", true);
                 result.put("curatedDriverBody", correctedBody);
                 result.put("provedSwitches", proof.switches().values().stream().map(dispatch -> java.util.Map.of(
@@ -203,9 +204,9 @@ public final class CallSiteEvidenceProbe {
                     for (var function : selected) {
                         var ranges = new ArrayList<FunctionRange>();
                         for (var range : function.getBody()) ranges.add(new FunctionRange(
-                            AddressNormalizer.toElfAddress(range.getMinAddress().getOffset(), delta), range.getLength()));
+                            GhidraImageBase.toElfAddress(range.getMinAddress(), delta), range.getLength()));
                         symbols.add(new FunctionSymbol(function.getName(),
-                            AddressNormalizer.toElfAddress(function.getEntryPoint().getOffset(), delta), ranges));
+                            GhidraImageBase.toElfAddress(function.getEntryPoint(), delta), ranges));
                     }
                     var registers = TargetRegisterMap.forElf(image.machine() == 62 ? "x86_64" : "aarch64", image, () -> false);
                     var allocation = ghidradwarfforge.targets.TargetParameterAllocation.forProgram(program, image, TaskMonitor.DUMMY, ignored -> { });
@@ -222,7 +223,7 @@ public final class CallSiteEvidenceProbe {
                         var destination = instruction.transfer().callee();
                         if (destination == null) continue;
                         var callee = program.getFunctionManager().getFunctionAt(destination.entry());
-                        long entry = AddressNormalizer.toElfAddress(callee.getEntryPoint().getOffset(), delta);
+                        long entry = GhidraImageBase.toElfAddress(callee.getEntryPoint(), delta);
                         var signature = types.functions().stream().filter(f -> f.address() == entry).findFirst().orElse(null);
                         var bound = GhidraCallParameters.bind(program, callee, signature, types.types(),
                             entries.stream().filter(e -> e.functionId() == callee.getID()).toList(),
@@ -230,7 +231,7 @@ public final class CallSiteEvidenceProbe {
                         var row = new LinkedHashMap<String, Object>();
                         row.put("caller", function.function().name());
                         row.put("callee", callee.getName());
-                        row.put("pc", Long.toHexString(AddressNormalizer.toElfAddress(instruction.address().getOffset(), delta)));
+                        row.put("pc", Long.toHexString(GhidraImageBase.toElfAddress(instruction.address(), delta)));
                         row.put("arguments", bound.arguments().stream().map(a -> java.util.Map.of(
                             "ordinal", a.ordinal(), "name", a.name(), "typeKey", a.typeKey(), "register", a.dwarfRegister(),
                             "bytes", a.value().bytes(), "expression", HexFormat.of().formatHex(a.value().dwarf(8, image.byteOrder())))).toList());

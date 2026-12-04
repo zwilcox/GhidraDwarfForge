@@ -5,9 +5,11 @@ section table. The GDB adapter and manifest generator supply selected identity
 and PT_LOAD evidence; a mapping pathname alone is not an identity proof.
 """
 
+import functools
 import hashlib
 import json
 import os
+from pathlib import PurePath, PurePosixPath, PureWindowsPath
 import re
 import stat
 from typing import NamedTuple
@@ -76,7 +78,7 @@ def parse_mappings(text):
 
 
 def _check_segments(segments, address_bits):
-    if address_bits not in (32, 64):
+    if type(address_bits) is not int or address_bits not in (32, 64):
         raise LoaderError("unsupported target address width")
     if not segments or len(segments) > _MAX_SEGMENTS:
         raise LoaderError("missing or excessive ELF load segments")
@@ -180,6 +182,10 @@ def _digest(value):
         raise LoaderError("invalid SHA-256 in loader manifest")
 
 
+def _export_absolute(path):
+    return PurePosixPath(path).is_absolute() or PureWindowsPath(path).is_absolute()
+
+
 def validate_manifest(manifest):
     """Validate and detach the generated schema before registering commands."""
     if not isinstance(manifest, dict):
@@ -192,18 +198,20 @@ def validate_manifest(manifest):
         raise LoaderError("unsupported loader manifest fields")
     if type(version) is not int or version not in (1, 2):
         raise LoaderError("unsupported loader manifest version")
+    is_absolute = _export_absolute if version == 2 else os.path.isabs
     for role in ("target", "sidecar", "source"):
         artifact = manifest[role]
         if not isinstance(artifact, dict) or set(artifact) != ({"path", "sha256", "name"} if version == 2 else {"path", "sha256"}):
             raise LoaderError("invalid loader artifact binding")
-        if not os.path.isabs(_path(artifact["path"])) and not (version == 2 and re.match(r"^[A-Za-z]:[\\/]", artifact["path"])):
+        path = _path(artifact["path"])
+        if not is_absolute(path):
             raise LoaderError("loader artifact paths must be absolute")
         _digest(artifact["sha256"])
         if version == 2:
             _leaf(artifact["name"])
     if version == 2:
         directory = _path(manifest["source_directory"])
-        if not os.path.isabs(directory) and not re.match(r"^[A-Za-z]:[\\/]", directory):
+        if not _export_absolute(directory):
             raise LoaderError("source directory must be absolute")
         dependencies = manifest["source_files"]
         if not isinstance(dependencies, list) or not 2 <= len(dependencies) <= 65537:
@@ -258,7 +266,11 @@ def bind_files(manifest, companion_path):
         return bound
     directory = os.path.dirname(os.path.realpath(companion_path))
     sidecar = os.path.join(directory, bound["sidecar"]["name"])
-    moved = os.path.normcase(os.path.realpath(sidecar)) != os.path.normcase(os.path.realpath(bound["sidecar"]["path"]))
+    saved = bound["sidecar"]["path"]
+    # A POSIX root has no drive on Windows, even when it happens to resolve
+    # to the companion directory on the current drive.
+    moved = (not PurePath(saved).is_absolute() or
+        os.path.normcase(os.path.realpath(sidecar)) != os.path.normcase(os.path.realpath(saved)))
     for role in ("sidecar", "source", "target"):
         if role != "target" or moved:
             bound[role]["path"] = os.path.join(directory, bound[role]["name"])
@@ -271,8 +283,7 @@ def manifest_id(manifest):
 
 
 def _identity(attributes):
-    return (attributes.st_dev, attributes.st_ino, attributes.st_size,
-        attributes.st_mtime_ns, attributes.st_ctime_ns)
+    return attributes.st_dev, attributes.st_ino, attributes.st_size, attributes.st_mtime_ns
 
 
 def verify_files(manifest):
@@ -285,9 +296,11 @@ def verify_files(manifest):
     for role, artifact, dependency in artifacts:
         path = artifact["path"]
         try:
-            if not stat.S_ISREG((os.lstat(path) if dependency else os.stat(path)).st_mode):
+            stat_path = os.lstat if dependency else os.stat
+            named_before = stat_path(path)
+            if not stat.S_ISREG(named_before.st_mode):
                 raise LoaderError(role + " is not a regular file")
-            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) |
+            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0) |
                 (getattr(os, "O_NOFOLLOW", 0) if dependency else 0))
             with os.fdopen(descriptor, "rb") as stream:
                 before = os.fstat(stream.fileno())
@@ -302,8 +315,12 @@ def verify_files(manifest):
                     if dependency and observed_bytes > artifact["bytes"]:
                         raise LoaderError(role + " grew during identity verification")
                     digest.update(chunk)
-                if (_identity(before) != _identity(os.fstat(stream.fileno())) or
-                        _identity(before) != _identity(os.lstat(path) if dependency else os.stat(path))):
+                after = os.fstat(stream.fileno())
+                named_after = stat_path(path)
+                # On Windows stat(path) can expose creation time as ctime
+                # while fstat(fd) exposes metadata change time for the same file.
+                if (before.st_ctime_ns != after.st_ctime_ns or named_before.st_ctime_ns != named_after.st_ctime_ns or
+                        not (_identity(named_before) == _identity(before) == _identity(after) == _identity(named_after))):
                     raise LoaderError(role + " changed during identity verification")
             if digest.hexdigest() != artifact["sha256"]:
                 raise LoaderError(role + " SHA-256 mismatch; regenerate the companion for the selected artifacts")
@@ -321,7 +338,27 @@ def verification_work(manifest):
     return sum(sizes), sum((size + _MEMORY_CHUNK_BYTES - 1) // _MEMORY_CHUNK_BYTES for size in sizes)
 
 
+def _runtime_digest(address, size, read_memory):
+    digest = hashlib.sha256()
+    cursor = 0
+    while cursor < size:
+        count = min(_MEMORY_CHUNK_BYTES, size - cursor)
+        try:
+            chunk = memoryview(read_memory(address + cursor, count)).cast("B")
+        except Exception as error:
+            raise LoaderError("runtime identity bytes are unreadable at the proposed load bias") from error
+        if len(chunk) != count:
+            raise LoaderError("incomplete runtime identity read")
+        digest.update(chunk)
+        cursor += count
+    return digest.hexdigest()
+
+
 def verify_memory(manifest, bias, read_memory):
+    _verify_ranges(manifest, bias, lambda address, size: _runtime_digest(address, size, read_memory))
+
+
+def _verify_ranges(manifest, bias, read_digest):
     """Check selected immutable file bytes at the proposed runtime addresses.
 
     The producer selects executable file-backed LOAD ranges. Text relocations,
@@ -335,19 +372,8 @@ def verify_memory(manifest, bias, read_memory):
         if not 0 <= address + bias < limit or address + bias + memory_size > limit:
             raise LoaderError("relocated LOAD range exceeds target address width")
     for check in manifest["checks"]:
-        digest = hashlib.sha256()
-        cursor = 0
-        while cursor < check["size"]:
-            count = min(_MEMORY_CHUNK_BYTES, check["size"] - cursor)
-            try:
-                chunk = bytes(read_memory(bias + check["address"] + cursor, count))
-            except Exception as error:
-                raise LoaderError("runtime identity bytes are unreadable at the proposed load bias") from error
-            if len(chunk) != count:
-                raise LoaderError("incomplete runtime identity read")
-            digest.update(chunk)
-            cursor += count
-        if digest.hexdigest() != check["sha256"]:
+        actual = read_digest(bias + check["address"], check["size"])
+        if actual != check["sha256"]:
             raise LoaderError("runtime image mismatch; wrong load bias, changed code or unsupported text relocation")
 
 
@@ -375,7 +401,7 @@ class _Registry:
         self.source_rules = {}
         self.busy = False
         event_names = ("exited", "executable_changed", "new_inferior",
-            "clear_objfiles", "free_objfile", "stop")
+            "clear_objfiles", "free_objfile", "stop", "before_prompt")
         for name in event_names:
             if not hasattr(gdb.events, name):
                 raise LoaderError("GDB lacks required lifecycle event: " + name)
@@ -397,10 +423,11 @@ class _Registry:
 
         self.commands = (Command("forge-load", False), Command("forge-unload", True))
         self.handlers = []
-        for name, handler in (("exited", self.invalidate),
-                ("executable_changed", self.invalidate),
-                ("new_inferior", self.invalidate), ("clear_objfiles", self.cleared),
-                ("free_objfile", self.freed), ("stop", self.stopped)):
+        for name, handler in (("exited", lambda event: self.invalidate(event.inferior.progspace)),
+                ("executable_changed", lambda event: self.invalidate(event.progspace)),
+                ("new_inferior", lambda event: self.invalidate()), ("clear_objfiles", self.cleared),
+                ("free_objfile", self.freed), ("stop", self.stopped),
+                ("before_prompt", self.finish_pending)):
             event = getattr(gdb.events, name, None)
             event.connect(handler)
             self.handlers.append((event, handler))
@@ -415,6 +442,7 @@ class _Registry:
         return identifier
 
     def invoke(self, argument, unload):
+        self.finish_pending()
         args = self.gdb.string_to_argv(argument)
         if args == ["--list"] and not unload:
             for identifier, manifest in sorted(self.manifests.items()):
@@ -447,20 +475,22 @@ class _Registry:
         module = _path(options.get("--module", self.manifests[identifier]["target"]["path"]))
         self.load(identifier, module, bias)
 
-    def mapping_bias(self, manifest, module, override):
+    def read_mappings(self):
         try:
             text = self.gdb.execute("info proc mappings", to_string=True)
-        except self.gdb.error as error:
-            if override is None:
-                raise LoaderError("runtime mappings unavailable; supply --bias and retain runtime identity verification") from error
-            return override, False
-        # Empty/unsupported output may occur on remote transports. Malformed
-        # rows or contradictory existing mappings must never become a bypass.
+        except self.gdb.error:
+            return None
+        # Remote transports may have no rows. A malformed row must still fail parsing.
         if not any(line.lstrip().startswith("0x") for line in text.splitlines()):
+            return None
+        return parse_mappings(text)
+
+    def mapping_bias(self, manifest, module, override, snapshot):
+        if snapshot is None:
             if override is None:
-                raise LoaderError("runtime mappings unavailable; supply --bias")
+                raise LoaderError("runtime mappings unavailable; supply --bias and retain runtime identity verification")
             return override, False
-        mappings = [row for row in parse_mappings(text) if row.path == module]
+        mappings = [row for row in snapshot if row.path == module]
         segments = [LoadSegment(*row) for row in manifest["segments"]]
         return select_bias(segments, mappings, manifest["address_bits"], override), True
 
@@ -475,7 +505,7 @@ class _Registry:
         if gdb.lookup_type("void").pointer().sizeof * 8 != manifest["address_bits"]:
             raise LoaderError("GDB target address width disagrees with the companion")
         verify_files(manifest)
-        bias, discovered = self.mapping_bias(manifest, module, override)
+        bias, discovered = self.mapping_bias(manifest, module, override, self.read_mappings())
         verify_memory(manifest, bias, inferior.read_memory)
         previous = self.loaded.get(identifier)
         if previous is not None:
@@ -498,7 +528,8 @@ class _Registry:
             if len(added) != 1:
                 raise LoaderError("GDB did not install exactly one selected sidecar")
             self.loaded[identifier] = {"object": added[0], "bias": bias,
-                "inferior": inferior, "module": module, "discovered": discovered}
+                "inferior": inferior, "progspace": added[0].progspace, "module": module,
+                "discovered": discovered, "pending": False}
             verify_files(manifest)
         except BaseException:
             # A cancelled command may have installed an objfile before returning.
@@ -572,11 +603,29 @@ class _Registry:
         self.loaded.pop(identifier, None)
         self.release_source_rule(identifier)
 
-    def invalidate(self, event):
+    def retire(self, identifier, state):
+        # remove-symbol-file acts in the selected program space. GDB may
+        # deliver an event for another inferior while this one is selected.
+        if state["object"].is_valid() and state["progspace"] != self.gdb.current_progspace():
+            if not state["pending"]:
+                self.gdb.write("Forge companion " + identifier +
+                    " will unload when its program space is selected again.\n")
+            state["pending"] = True
+            return
+        self.remove(identifier)
+
+    def finish_pending(self):
+        if not self.busy:
+            for identifier, state in list(self.loaded.items()):
+                if state["pending"]:
+                    self.retire(identifier, state)
+
+    def invalidate(self, progspace=None):
         if self.busy:
             return
-        for identifier in list(self.loaded):
-            self.remove(identifier)
+        for identifier, state in list(self.loaded.items()):
+            if progspace is None or state["progspace"] == progspace:
+                self.retire(identifier, state)
 
     def cleared(self, event):
         if not self.busy:
@@ -592,23 +641,49 @@ class _Registry:
             if event.objfile == state["object"]:
                 self.loaded.pop(identifier)
                 self.release_source_rule(identifier)
-            elif event.objfile.filename == state["module"]:
-                self.remove(identifier)
+            elif event.objfile.progspace == state["progspace"] and event.objfile.filename == state["module"]:
+                self.retire(identifier, state)
 
     def stopped(self, event):
-        if self.busy:
+        if self.busy or not self.loaded:
             return
+        # A stopped inferior can have several companion symbol files for the same bytes.
+        # Keep observations local to this callback. Continuing can change mappings and text.
+        mappings = functools.lru_cache(maxsize=1)(self.read_mappings)
+
+        @functools.lru_cache(maxsize=1)
+        def stopped_inferior():
+            if len(self.gdb.inferiors()) != 1:
+                raise LoaderError("inferior selection changed")
+            inferior = self.gdb.selected_inferior()
+            if any(thread.is_running() for thread in inferior.threads()):
+                raise LoaderError("another thread is running during runtime identity verification")
+            return inferior
+
+        @functools.lru_cache(maxsize=None)
+        def read_digest(address, size):
+            return _runtime_digest(address, size, stopped_inferior().read_memory)
+
+        removals = []
         for identifier, state in list(self.loaded.items()):
+            if state["pending"]:
+                removals.append((identifier, state, None))
+                continue
             manifest = self.manifests[identifier]
             try:
-                if len(self.gdb.inferiors()) != 1 or state["inferior"] != self.gdb.selected_inferior():
+                if state["inferior"] != stopped_inferior():
                     raise LoaderError("inferior selection changed")
                 if state["discovered"]:
-                    unused_bias, discovered = self.mapping_bias(manifest, state["module"], state["bias"])
+                    unused_bias, discovered = self.mapping_bias(manifest, state["module"], state["bias"], mappings())
                     if not discovered:
                         raise LoaderError("previously available runtime mappings were lost")
-                verify_memory(manifest, state["bias"], state["inferior"].read_memory)
+                _verify_ranges(manifest, state["bias"], read_digest)
             except (LoaderError, self.gdb.error) as error:
-                self.remove(identifier)
-                self.gdb.write("Forge companion invalidated: " + str(error) +
-                    "; invoke forge-load again after establishing the mapping\n")
+                removals.append((identifier, state, str(error)))
+        # Removing an objfile triggers other GDB callbacks; finish observing memory first.
+        for identifier, state, reason in removals:
+            if self.loaded.get(identifier) is state:
+                self.retire(identifier, state)
+                if reason is not None:
+                    self.gdb.write("Forge companion invalidated: " + reason +
+                        "; invoke forge-load again after establishing the mapping\n")

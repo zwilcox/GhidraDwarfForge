@@ -21,44 +21,44 @@ def main():
     jar = module / 'lib/GhidraDwarfForge.jar'
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    production = root / 'src/main/java/ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java'
+    production = root / 'src/main/java/ghidradwarfforge/dwarf/DwarfSidecarExporter.java'
     text = production.read_text()
-    start = text.index('                boolean qualified = globalNames.qualified().contains(global);')
-    stop = text.index('                if (global.declaration()) {', start)
-    variable_type = '                addTypeReference(die, global.type(), typeModel.types(), allocatedTypes);\n'
+    start = text.index('            boolean qualified = globalNames.qualified().contains(global);')
+    stop = text.index('            if (global.declaration()) {', start)
+    variable_type = '            addTypeReference(die, global.type(), typeModel.types(), allocatedTypes);\n'
     namespace = 'namespaceParent(global.namespace(), namespaceDies, unit)'
     qualified = 'GlobalScopeNames.qualifiedName(global)'
     short = 'global.name()'
 
     def definition(parent, name):
-        return (f'                Die die = {parent}.child(DW_TAG_VARIABLE);\n'
-            f'                die.string(DW_AT_NAME, {name});\n' + variable_type)
+        return (f'            Die die = {parent}.child(DW_TAG_VARIABLE);\n'
+            f'            die.string(DW_AT_NAME, {name});\n' + variable_type)
 
     def imported(parent, name):
-        return (f'                    Die imported = {parent}.child(DW_TAG_IMPORTED_DECLARATION);\n'
-            f'                    imported.string(DW_AT_NAME, {name});\n'
-            '                    imported.reference(DW_AT_IMPORT, die);\n')
+        return (f'                Die imported = {parent}.child(DW_TAG_IMPORTED_DECLARATION);\n'
+            f'                imported.string(DW_AT_NAME, {name});\n'
+            '                imported.reference(DW_AT_IMPORT, die);\n')
 
     baseline = definition(namespace, short)
-    alias = '                if (!global.namespace().isEmpty()) {\n' + imported('unit', qualified) + '                }\n'
-    spec = (baseline + '                if (!global.namespace().isEmpty() && !global.declaration()) {\n'
-        '                    die.flag(DW_AT_DECLARATION, true);\n'
-        '                    Die declaration = die;\n'
-        '                    die = unit.child(DW_TAG_VARIABLE);\n'
-        f'                    die.string(DW_AT_NAME, {qualified});\n'
-        '                    die.reference(DW_AT_SPECIFICATION, declaration);\n')
-    end = '                }\n'
+    alias = '            if (!global.namespace().isEmpty()) {\n' + imported('unit', qualified) + '            }\n'
+    spec = (baseline + '            if (!global.namespace().isEmpty() && !global.declaration()) {\n'
+        '                die.flag(DW_AT_DECLARATION, true);\n'
+        '                Die declaration = die;\n'
+        '                die = unit.child(DW_TAG_VARIABLE);\n'
+        f'                die.string(DW_AT_NAME, {qualified});\n'
+        '                die.reference(DW_AT_SPECIFICATION, declaration);\n')
+    end = '            }\n'
     variants = {
         'baseline': baseline,
         'imported-qualified': baseline + alias,
         'qualified-name': definition(namespace, qualified),
         'root-qualified': definition('unit', qualified),
         'root-spec': spec + end,
-        'root-spec-import': spec + '                    if (global.name().equals("unique_value")) {\n' +
-            imported('unit', short) + '                    }\n' + end,
+        'root-spec-import': spec + '                if (global.name().equals("unique_value")) {\n' +
+            imported('unit', short) + '                }\n' + end,
         'root-spec-type': spec +
-            '                    addTypeReference(die, global.type(), typeModel.types(), allocatedTypes);\n' + end,
-        'root-spec-external': spec + '                    die.flag(DW_AT_EXTERNAL, true);\n' + end,
+            '                addTypeReference(die, global.type(), typeModel.types(), allocatedTypes);\n' + end,
+        'root-spec-external': spec + '                die.flag(DW_AT_EXTERNAL, true);\n' + end,
         'root-qualified-import': text[start:stop],
     }
     (out / 'baseline-exporter.java').write_text(text[:start] + baseline + text[stop:])

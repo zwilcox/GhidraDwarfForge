@@ -17,6 +17,7 @@ import static ghidradwarfforge.nativeapi.DwarfConstants.*;
 
 /** Checks production unit ownership, references and failure isolation at every target width and order. */
 public final class DwarfCompilationUnitSmoke {
+    public static final List<String> DEFAULT_PROFILES = List.of("x86_64", "mips64be", "i386", "mips32be");
     private record Profile(int width, ByteOrder order) {
         long address() {
             return width == 8 ? 0x1_0000_1000L : 0x40_1000L;
@@ -186,7 +187,7 @@ public final class DwarfCompilationUnitSmoke {
 
     public static void main(String[] args) throws Exception {
         if (args.length > 2) throw new IllegalArgumentException("expected [target [empty section directory]]");
-        var profiles = args.length == 0 ? List.of("x86_64", "mips64be", "i386", "mips32be") : List.of(args[0]);
+        var profiles = args.length == 0 ? DEFAULT_PROFILES : List.of(args[0]);
         for (String name : profiles) {
             var sections = check(Profile.from(name));
             if (args.length == 2) {

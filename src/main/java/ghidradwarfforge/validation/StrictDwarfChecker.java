@@ -1,0 +1,65 @@
+package ghidradwarfforge.validation;
+
+import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.elf.ElfValidationSections;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.ByteOrder;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.HashMap;
+
+/** Standalone validator entry point shared by the installed supervisor and command-line tests. */
+public final class StrictDwarfChecker {
+    private StrictDwarfChecker() {}
+
+    public static void main(String[] args) {
+        System.exit(run(args, System.out, System.err));
+    }
+
+    static int run(String[] args, PrintStream output, PrintStream errors) {
+        if (args.length == 1 && args[0].equals("--version")) {
+            output.println("forge-dwarf-check 1.0.0");
+            return 0;
+        }
+        if (args.length != 2 || !(args[0].equals("--verify") || args[0].equals("--verify-original") || args[0].equals("--verify-export"))) {
+            errors.println("usage: forge-dwarf-check --verify <sidecar> | --verify-original <original> | --verify-export <exported-sidecar> | --version");
+            return 2;
+        }
+        try {
+            var image = ElfImage.read(Path.of(args[1]));
+            var contents = ElfValidationSections.read(image);
+            var sections = new HashMap<String, DwarfInput>();
+            contents.sections().forEach((name, bytes) -> sections.put(name, new DwarfInput(name, bytes, image.byteOrder(),
+                contents.relocations().getOrDefault(name, Collections.emptyNavigableMap()))));
+            if (args[0].equals("--verify-export")) {
+                for (String name : java.util.List.of(".debug_info", ".debug_abbrev", ".debug_line")) {
+                    if (!sections.containsKey(name) || sections.get(name).end() == 0) throw new IOException("exported sidecar is missing " + name);
+                }
+            }
+            int width = image.is64Bit() ? 8 : 4;
+            var allocations = new java.util.ArrayList<DwarfAddressSpace.Section>();
+            for (int index = 0; index < image.sections().size(); index++) {
+                var s = image.sections().get(index);
+                if (s.isAllocated()) allocations.add(new DwarfAddressSpace.Section(s.virtualAddress(), s.size(),
+                    s.isExecutableAllocation(), image.type() == 1 ? index : 0));
+            }
+            var units = DwarfUnits.read(sections, new DwarfAddressSpace(width, allocations), args[0].equals("--verify-original"));
+            var addresses = new HashMap<String, Long>();
+            for (var section : image.sections()) addresses.putIfAbsent(section.name(), section.virtualAddress());
+            var frames = DwarfFrames.verify(sections, addresses, width, image.machine(), image.byteOrder() == ByteOrder.BIG_ENDIAN);
+            ElfValidationSections.requireUnchanged(image);
+            frames.alignment().forEach(output::println);
+            output.println("forge-dwarf-check 1 units=" + units.units() + " entries=" + units.entries() +
+                " attributes=" + units.attributes() + " references=" + units.references() + " ranges=" + units.ranges() +
+                " line_rows=" + units.lineRows() + " locations=" + units.locations() + " expressions=" + units.expressions() +
+                " frames=" + frames.count() + " frame_alignment=" + frames.alignment().size());
+            return 0;
+        }
+        catch (IOException | IllegalArgumentException | io.airlift.compress.MalformedInputException failure) {
+            errors.println("forge-dwarf-check: " + failure.getMessage());
+            return 1;
+        }
+    }
+}

@@ -79,13 +79,11 @@ def main():
             assert marker in text, (name, marker)
         outputs[name] = result.stdout
     assert outputs['ascii'] == outputs['unicode'] == outputs['long-unicode'], 'path changed GNU interpretation'
-    # ValidatorSupervisor deliberately sets the C locale for stable diagnostic
-    # grammar. A default-locale subprocess alone does not prove this contract.
-    supervisor_environment = dict(environment, LC_ALL='C', LANG='C', LANGUAGE='C')
+    c_environment = dict(environment, LC_ALL='C', LANG='C', LANGUAGE='C')
     for name, path in paths.items():
-        result = run('supervisor-locale-' + name, [selected, *options, path], supervisor_environment)
+        result = run('c-locale-' + name, [selected, *options, path], c_environment)
         assert result.returncode == 0 and not result.stderr, (name, result.returncode, result.stderr)
-        assert result.stdout == outputs[name], ('supervisor locale changed GNU interpretation', name)
+        assert result.stdout == outputs[name], ('C locale changed GNU interpretation', name)
     reference = run('mingw-ascii', [mingw, *options, original])
     assert reference.returncode == 0 and not reference.stderr
     # Different binutils versions can format reports differently. Require each
@@ -101,16 +99,16 @@ def main():
     protected[str(malformed)] = digest(malformed)
     rejected = run('selected-malformed', [selected, *options, malformed])
     assert rejected.returncode != 0 and rejected.stderr and b'ELF Header:' not in rejected.stdout
-    rejected = run('supervisor-locale-malformed', [selected, *options, malformed], supervisor_environment)
+    rejected = run('c-locale-malformed', [selected, *options, malformed], c_environment)
     assert rejected.returncode != 0 and rejected.stderr and b'ELF Header:' not in rejected.stdout
     assert protected == {path: digest(Path(path)) for path in protected}
     result = {'status': 'PASS_NATIVE_WINDOWS_GNU_READELF_PATHS', 'versions': versions,
         'mingwUnicodeSucceeded': old.returncode == 0, 'selectedReadelf': str(selected),
-        'localeProfiles': ['unset', 'supervisor-C'],
+        'localeProfiles': ['unset', 'C'],
         'pathLengths': {name: len(str(path)) for name, path in paths.items()},
         'protectedInputs': protected,
         'scope': 'Direct Windows invocation, compiler ELF/DWARF, ASCII/Unicode/long-path equivalence, '
-            'malformed-input refusal and unchanged files. Full Java supervisor/installer acceptance remains separate.'}
+            'malformed-input refusal and unchanged files.'}
     (root / 'result.json').write_text(json.dumps(result, indent=4) + '\n', encoding='utf-8')
     print('windows-readelf-paths=PASS')
 

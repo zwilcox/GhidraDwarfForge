@@ -3,18 +3,14 @@ package ghidradwarfforge.coverage;
 import ghidradwarfforge.types.TypeGraph;
 import ghidradwarfforge.types.TypeGraph.OpaqueType;
 import ghidradwarfforge.types.TypeGraph.TypeRef;
-import ghidradwarfforge.types.TypeGraph.VoidType;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
@@ -31,7 +27,7 @@ public final class TypeGraphEvidence {
 
     public record Node(String key, String name, String definitionKind, long byteSize, Kind kind,
             boolean emitted, Map<String, Integer> recoveredReferences,
-            Map<String, Integer> emittedReferences, String diagnostic) {
+            Map<String, Integer> emittedReferences, String diagnostic) implements TypeCoverageIndex.References {
         public Node {
             if (key == null || key.isBlank() || name == null || name.isBlank() ||
                     definitionKind == null || definitionKind.isBlank() || byteSize < 0 || kind == null || diagnostic == null) {
@@ -68,11 +64,11 @@ public final class TypeGraphEvidence {
     }
 
     private final Map<String, Node> nodes;
-    private final Set<String> incomplete;
+    private final TypeCoverageIndex index;
 
-    private TypeGraphEvidence(Map<String, Node> nodes, Set<String> incomplete) {
+    private TypeGraphEvidence(Map<String, Node> nodes, BooleanSupplier cancelled) {
         this.nodes = Collections.unmodifiableMap(nodes);
-        this.incomplete = Set.copyOf(incomplete);
+        this.index = new TypeCoverageIndex(this.nodes, cancelled);
     }
 
     public Map<String, Node> nodes() { return nodes; }
@@ -89,10 +85,10 @@ public final class TypeGraphEvidence {
         for (var node : recovered.nodes()) {
             check(cancelled);
             keys.add(node.key());
-            Kind kind = node instanceof VoidType ? Kind.IMPLICIT_VOID : node instanceof OpaqueType ? Kind.OPAQUE : Kind.RESOLVED;
+            Kind kind = TypeCoverageIndex.kindOf(node);
             nodes.add(new Node(node.key(), node.name(), node.getClass().getSimpleName(), node.byteSize(), kind,
-                actual.containsKey(node.key()), counts(node.references(), cancelled),
-                counts(actual.getOrDefault(node.key(), List.of()), cancelled), node instanceof OpaqueType opaque ? opaque.diagnostic() : ""));
+                actual.containsKey(node.key()), TypeCoverageIndex.referenceCounts(node.references(), cancelled),
+                TypeCoverageIndex.referenceCounts(actual.getOrDefault(node.key(), List.of()), cancelled), node instanceof OpaqueType opaque ? opaque.diagnostic() : ""));
         }
         for (String key : actual.keySet()) {
             check(cancelled);
@@ -109,102 +105,20 @@ public final class TypeGraphEvidence {
             check(cancelled);
             if (nodes.put(node.key(), node) != null) throw new IllegalArgumentException("duplicate type definition " + node.key());
         }
-        var parents = new HashMap<String, List<String>>();
-        var incomplete = new HashSet<String>();
-        var pending = new ArrayDeque<String>();
-        for (Node node : nodes.values()) {
-            check(cancelled);
-            for (String child : node.recoveredReferences().keySet()) {
-                check(cancelled);
-                if (!nodes.containsKey(child)) throw new IllegalArgumentException("unknown recovered type reference " + child);
-                parents.computeIfAbsent(child, ignored -> new ArrayList<>()).add(node.key());
-            }
-            for (var edge : node.emittedReferences().entrySet()) {
-                check(cancelled);
-                Node child = nodes.get(edge.getKey());
-                if (child == null || !child.emitted() || edge.getValue() > node.recoveredReferences().getOrDefault(edge.getKey(), 0)) {
-                    throw new IllegalArgumentException("unexpected or dangling emitted type reference " + edge.getKey());
-                }
-            }
-            if (!node.emitted() || node.kind() == Kind.OPAQUE || !node.recoveredReferences().equals(node.emittedReferences())) {
-                incomplete.add(node.key());
-                pending.addLast(node.key());
-            }
-        }
-        while (!pending.isEmpty()) {
-            check(cancelled);
-            for (String parent : parents.getOrDefault(pending.removeFirst(), List.of())) {
-                check(cancelled);
-                if (incomplete.add(parent)) pending.addLast(parent);
-            }
-        }
-        check(cancelled);
-        return new TypeGraphEvidence(nodes, incomplete);
+        return new TypeGraphEvidence(nodes, cancelled);
     }
 
     /** An allocated type elsewhere does not establish that a declaration actually uses it. */
     public View inspect(List<TypeRef> recoveredRoots, List<TypeRef> attachedRoots, BooleanSupplier cancelled) {
-        check(cancelled);
-        Set<String> roots = roots(recoveredRoots, cancelled);
-        Set<String> attached = roots(attachedRoots, cancelled);
-        long complete = 0;
-        for (String key : attached) {
-            check(cancelled);
-            if (!roots.contains(key) || !nodes.get(key).emitted()) throw new IllegalArgumentException("unrepresented attached type root " + key);
-            if (!incomplete.contains(key)) complete++;
-        }
-        Set<String> recovered = reachable(roots, false, cancelled);
-        Set<String> emitted = reachable(attached, true, cancelled);
-        var states = new TreeMap<String, State>();
-        long resolved = 0, opaque = 0, missing = 0, voids = 0, emittedVoids = 0;
-        for (String key : recovered) {
-            check(cancelled);
-            Node node = nodes.get(key);
-            boolean present = emitted.contains(key);
-            State state;
-            if (node.kind() == Kind.IMPLICIT_VOID) {
-                voids++;
-                if (present) emittedVoids++;
-                state = present ? State.IMPLICIT_VOID : State.VOID_NOT_EMITTED;
-            }
-            else if (!present) { missing++; state = State.NOT_EMITTED; }
-            else if (node.kind() == Kind.OPAQUE) { opaque++; state = State.OPAQUE; }
-            else { resolved++; state = State.RESOLVED; }
-            states.put(key, state);
-        }
-        check(cancelled);
-        return new View(new TypeCoverage(roots.size(), attached.size(), complete,
-            recovered.size() - voids, resolved, opaque, missing, voids, emittedVoids), states);
+        var states = new HashMap<String, State>();
+        var totals = index.measure(recoveredRoots, attachedRoots, states, cancelled);
+        return new View(totals, states);
     }
 
-    private Set<String> roots(List<TypeRef> supplied, BooleanSupplier cancelled) {
-        var result = new TreeSet<String>();
-        for (TypeRef root : supplied) {
-            check(cancelled);
-            if (!nodes.containsKey(root.key())) throw new IllegalArgumentException("unknown recovered root " + root.key());
-            result.add(root.key());
-        }
-        return result;
+    public TypeCoverage measure(List<TypeRef> recoveredRoots, List<TypeRef> attachedRoots, BooleanSupplier cancelled) {
+        return index.measure(recoveredRoots, attachedRoots, cancelled);
     }
 
-    private Set<String> reachable(Set<String> roots, boolean emitted, BooleanSupplier cancelled) {
-        var result = new TreeSet<String>();
-        var pending = new ArrayDeque<String>();
-        for (String key : roots) { check(cancelled); result.add(key); pending.addLast(key); }
-        while (!pending.isEmpty()) {
-            check(cancelled);
-            var node = nodes.get(pending.removeFirst());
-            var edges = emitted ? node.emittedReferences() : node.recoveredReferences();
-            for (String child : edges.keySet()) { check(cancelled); if (result.add(child)) pending.addLast(child); }
-        }
-        return result;
-    }
-
-    private static Map<String, Integer> counts(List<TypeRef> references, BooleanSupplier cancelled) {
-        var result = new TreeMap<String, Integer>();
-        for (TypeRef reference : references) { check(cancelled); result.merge(Objects.requireNonNull(reference).key(), 1, Math::addExact); }
-        return result;
-    }
     private static void check(BooleanSupplier cancelled) {
         if (cancelled.getAsBoolean()) throw new CancellationException("type graph evidence cancelled");
     }

@@ -219,9 +219,9 @@ def _gdb_type(owner, name):
 
 def register_gdb():
     import gdb
+    import sys
     global _states, _gdb_owner, _gdb_lookup, _rules
     states = _verify_files()
-    unload()
     owners = [obj for obj in gdb.objfiles() if _same_path(obj.filename, MANIFEST['sidecar']['path'])]
     if len(owners) != 1:
         raise gdb.GdbError('Load the exact Forge sidecar before sourcing its formatters')
@@ -247,7 +247,6 @@ def register_gdb():
                 return _GdbPrinter(value, rule)
         return None
 
-    _states, _gdb_owner, _gdb_lookup, _rules = states, owner, lookup, admitted
     registry = getattr(gdb, '_forge_formatters', None)
     if registry is None:
         registry = gdb._forge_formatters = {}
@@ -257,14 +256,17 @@ def register_gdb():
                 super().__init__('forge-formatters', gdb.COMMAND_DATA)
 
             def invoke(self, argument, from_tty):
-                gdb.write(_manage(gdb._forge_formatters, argument) + '\n')
+                try:
+                    gdb.write(_manage(gdb._forge_formatters, argument) + '\n')
+                except ValueError as error:
+                    raise gdb.GdbError(str(error)) from None
 
         Manage()
     previous = registry.get(MANIFEST['sidecar']['sha256'])
+    owner.pretty_printers.append(lookup)
     if previous is not None:
         previous.unload()
-    owner.pretty_printers.append(lookup)
-    import sys
+    _states, _gdb_owner, _gdb_lookup, _rules = states, owner, lookup, admitted
     registry[MANIFEST['sidecar']['sha256']] = sys.modules[__name__]
     gdb.write('Forge formatters loaded: %d selected types; forge-formatters unload disables them\n' % len(admitted))
 
@@ -361,7 +363,6 @@ def register_lldb(debugger):
     import sys
     global _states, _lldb_debugger, _lldb_target, _lldb_module, _lldb_category, _rules
     states = _verify_files()
-    unload()
     target = debugger.GetSelectedTarget()
     modules = [module for module in target.modules if
         _same_path(str(module.GetSymbolFileSpec()), MANIFEST['sidecar']['path'])]
@@ -379,7 +380,14 @@ def register_lldb(debugger):
         if selected.GetByteSize() != rule['size']:
             raise ValueError('Forge formatter type width differs from its export')
         admitted.append((selected, rule))
-    name = 'forge-' + MANIFEST['sidecar']['sha256']
+    key = MANIFEST['sidecar']['sha256']
+    if not hasattr(lldb, '_forge_formatters'):
+        lldb._forge_formatters = {}
+    registry = lldb._forge_formatters.setdefault(debugger.GetID(), {})
+    previous = registry.get(key)
+    name = 'forge-' + key
+    if previous is not None and previous._lldb_category == name:
+        name += '-reload'
     # Category names and callback identifiers contain only generated ASCII hashes.
     category = debugger.CreateCategory(name)
     # A stopped process does not change LLDB's update generation when a sidecar
@@ -392,19 +400,18 @@ def register_lldb(debugger):
     if not category.AddTypeSummary(matcher, summary):
         debugger.DeleteCategory(name)
         raise ValueError('LLDB refused formatter registration')
-    _states, _rules = states, admitted
-    _lldb_debugger, _lldb_target, _lldb_module, _lldb_category = debugger, target, module, name
-    if not hasattr(lldb, '_forge_formatters'):
-        lldb._forge_formatters = {}
-    registry = lldb._forge_formatters.setdefault(debugger.GetID(), {})
-    registry[MANIFEST['sidecar']['sha256']] = sys.modules[__name__]
-    category.SetEnabled(True)
     command = lldb.SBCommandReturnObject()
     debugger.GetCommandInterpreter().HandleCommand(
         'command script add -o -f ' + __name__ + '.lldb_manage forge-formatters', command)
     if not command.Succeeded():
-        unload()
+        debugger.DeleteCategory(name)
         raise ValueError(command.GetError())
+    if previous is not None:
+        previous.unload()
+    _states, _rules = states, admitted
+    _lldb_debugger, _lldb_target, _lldb_module, _lldb_category = debugger, target, module, name
+    registry[key] = sys.modules[__name__]
+    category.SetEnabled(True)
     print('Forge formatters loaded: %d selected types; forge-formatters unload disables them' % len(admitted))
 
 
@@ -428,14 +435,17 @@ def lldb_manage(debugger, command, result, internal_dict):
 
 
 def unload():
-    global _states
+    global _gdb_owner, _gdb_lookup, _lldb_debugger, _lldb_target, _lldb_module, _lldb_category, _states, _rules
     if _gdb_owner is not None:
         import gdb
         if _gdb_owner.is_valid() and _gdb_lookup in _gdb_owner.pretty_printers:
             _gdb_owner.pretty_printers.remove(_gdb_lookup)
         getattr(gdb, '_forge_formatters', {}).pop(MANIFEST['sidecar']['sha256'], None)
+        _gdb_owner = _gdb_lookup = None
     if _lldb_debugger is not None:
         import lldb
         _lldb_debugger.DeleteCategory(_lldb_category)
         getattr(lldb, '_forge_formatters', {}).get(_lldb_debugger.GetID(), {}).pop(MANIFEST['sidecar']['sha256'], None)
+        _lldb_debugger = _lldb_target = _lldb_module = _lldb_category = None
     _states = {}
+    _rules = []

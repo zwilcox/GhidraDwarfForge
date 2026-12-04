@@ -8,7 +8,6 @@ from pathlib import Path
 import re
 import runpy
 import sys
-import zlib
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / 'src/test/integration'
@@ -113,14 +112,10 @@ def main():
         baseline = None
         for variant in ('none', 'zlib', 'before-rebase-none', 'before-rebase-zlib'):
             artifact = outputs / (variant + '.dbg')
-            section, = [s for s in metadata(artifact)['sections'] if s['name'] == '.debug_frame']
-            raw = artifact.read_bytes()[section['offset']:section['offset'] + section['size']]
-            if variant.endswith('zlib'):
-                assert section['flags'] & 0x800 and int.from_bytes(raw[:4], 'little') == 1
-                size = int.from_bytes(raw[8:16], 'little')
-                raw = zlib.decompress(raw[24:]); assert len(raw) == size
-            else:
-                assert not section['flags'] & 0x800
+            compression = variant.rsplit('-', 1)[-1]
+            raw = helpers['read_exported_frame'](artifact, metadata(artifact), compression)
+            if compression == 'zlib':
+                assert raw == (case / (variant.replace('zlib', 'none') + '.frame')).read_bytes()
             frames = decode(raw, 8, 'little')
             assert len(frames) == 4
             if baseline is None: baseline = frames

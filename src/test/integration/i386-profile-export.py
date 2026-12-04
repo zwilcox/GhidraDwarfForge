@@ -81,7 +81,8 @@ def main():
     run('compiler-gdb', ['gdb', '-q', '-nx', '-batch', '-ex', 'source ' + str(source / 'i386-profile-gdb.py')])
     compiler = json.loads((case / 'compiler-gdb.json').read_text())
     assert compiler['status'] == 'PASS' and len(compiler['bindings']) == 3
-    project = case / 'project'
+    project_parent = os.environ.get('FORGE_GHIDRA_PROJECT_TMPDIR')
+    project = Path(project_parent) / case.name if project_parent else case / 'project'
     project.mkdir()
     rebase = ['-postScript', 'RebaseFixtureProgram.java', '0x2000000'] if args.role == 'pie-rebased' else []
     run('import', [ghidra / 'support/analyzeHeadless', project, 'I386', '-import', binary,
@@ -147,6 +148,26 @@ def main():
     assert forge['status'] == 'PASS' and forge['returns'] == compiler['returns']
     assert [(p['function'], p['point'], p['linkPc'], p['rawStack'], p['instructionBytes']) for p in forge['points']] == [
         (p['function'], p['point'], p['linkPc'], p['rawStack'], p['instructionBytes']) for p in compiler['points']]
+    if args.role == 'exec':
+        for delta_to_apply in (0, 0x80000000):
+            label = f'conditioned-{delta_to_apply:x}'
+            artifact = case / (label + '.dbg')
+            prepare = ['-postScript', 'RebaseFixtureProgram.java', hex(delta_to_apply)] if delta_to_apply else []
+            run(label, [ghidra / 'support/analyzeHeadless', project, 'I386', '-process', binary.name,
+                '-readOnly', '-noanalysis', '-scriptPath', source / 'ghidra_scripts', *prepare,
+                '-postScript', 'GhidraDwarfForge.java', '--export', '--output=' + str(artifact),
+                '--synthesize-unwind=conditioned', '--unwind-stack-separation=0x7ffffff0:0x8000000f'], timeout=240)
+            assert 'GhidraDwarfForge symbol export PASS' in (case / (label + '.log')).read_text()
+            evidence = json.loads(Path(str(artifact) + '.unwind.json').read_text())
+            assert int(evidence['databaseRebaseDelta'], 16) == delta_to_apply
+            assert evidence['stackSeparation']['ranges'] == [{'first': '0x7ffffff0', 'last': '0x8000000f'}]
+            run(label + '-llvm', ['llvm-dwarfdump', '--verify', artifact], timeout=60)
+            run(label + '-strict', ['python3', source / 'check-dwarfdump.py', artifact,
+                case / (label + '-checks.log'), '--original', binary])
+            run(label + '-gdb', ['gdb', '-nx', '-q', '-batch', '-ex', 'set debuginfod enabled off',
+                '-ex', 'set auto-solib-add off', '-ex', 'file ' + json.dumps(str(binary)),
+                '-ex', 'symbol-file ' + json.dumps(str(artifact)), '-ex', 'break *scalar', '-ex', 'run',
+                '-ex', "python assert int(gdb.parse_and_eval('$pc')) == " + str(functions['scalar']['entry'])])
     after = {name: support.digest(Path(name)) for name in before}
     write('protected-after.json', after)
     assert before == after

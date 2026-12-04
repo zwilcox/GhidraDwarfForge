@@ -52,10 +52,10 @@ public final class UnwindEvidenceJson {
                 json.name("basis").value(separation.basis());
                 json.name("addressDomain").value("original ELF virtual address; apply runtime image load bias");
                 json.name("ranges").beginArray();
-                for (var region : separation.regions()) {
+                for (var region : separation.elfRegions(rebaseDelta)) {
                     check(cancelled);
-                    json.beginObject().name("first").value(hex(AddressNormalizer.toElfAddress(region.first(), rebaseDelta, addressBits)));
-                    json.name("last").value(hex(AddressNormalizer.toElfAddress(region.last(), rebaseDelta, addressBits))).endObject();
+                    json.beginObject().name("first").value(hex(region.first()));
+                    json.name("last").value(hex(region.last())).endObject();
                 }
                 json.endArray();
                 json.name("fixedPointers").beginArray();
@@ -146,12 +146,6 @@ public final class UnwindEvidenceJson {
         if (separation.conditional()) {
             int addressBits = image.is64Bit() ? 64 : 32;
             require(separation.addressBytes() * Byte.SIZE == addressBits, "separation condition target width differs");
-            for (var region : separation.regions()) {
-                check(cancelled);
-                long first = AddressNormalizer.toElfAddress(region.first(), delta, addressBits);
-                long last = AddressNormalizer.toElfAddress(region.last(), delta, addressBits);
-                require(Long.compareUnsigned(first, last) <= 0, "separation region wraps in the original address space");
-            }
         }
         require(recovered.verifiedFunctions().size() <= 65536 && recovered.refusals().size() <= 65536 &&
             recovered.observations().size() <= 1_000_000, "recovery report population exceeds bounds");

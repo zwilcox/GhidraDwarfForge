@@ -18,19 +18,20 @@ public final class AddressNormalizerSmoke {
         assertEquals(0x2000000L,
             AddressNormalizer.rebaseDelta(0x2400000L, 0x400000L));
         assertEquals(0x401136L,
-            AddressNormalizer.toElfAddress(0x2401136L, 0x2000000L));
+            AddressNormalizer.toElfAddress(0x2401136L, 0x2000000L, Long.SIZE));
         assertEquals(-0x100000L,
             AddressNormalizer.rebaseDelta(0x300000L, 0x400000L));
         assertEquals(0x401136L,
-            AddressNormalizer.toElfAddress(0x301136L, -0x100000L));
+            AddressNormalizer.toElfAddress(0x301136L, -0x100000L, Long.SIZE));
         assertEquals(Long.MIN_VALUE, AddressNormalizer.rebaseDelta(Long.MAX_VALUE, -1));
+        // The two public 64-bit compatibility methods must still wrap across bit 63.
         assertEquals(Long.MAX_VALUE, AddressNormalizer.toElfAddress(Long.MIN_VALUE, 1));
         long kernel = 0xffffffff81000000L;
         assertEquals(kernel + 0x123, AddressNormalizer.toElfAddress(0x401123L,
-            AddressNormalizer.rebaseDelta(0x401000L, kernel)));
+            AddressNormalizer.rebaseDelta(0x401000L, kernel), Long.SIZE));
         assertEquals(Long.MIN_VALUE, AddressNormalizer.toGhidraAddress(Long.MAX_VALUE, 1));
         assertEquals(0x401123L, AddressNormalizer.toGhidraAddress(kernel + 0x123,
-            AddressNormalizer.rebaseDelta(0x401000L, kernel)));
+            AddressNormalizer.rebaseDelta(0x401000L, kernel), Long.SIZE));
         checkRebaseWidths();
         checkUnsignedArithmetic();
         System.out.println("address-normalizer-smoke=PASS");

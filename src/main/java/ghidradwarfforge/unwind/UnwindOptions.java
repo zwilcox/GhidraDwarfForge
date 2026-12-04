@@ -82,12 +82,23 @@ public record UnwindOptions(Mode mode, List<UnwindStackSeparation.Region> ranges
             merged.add(range);
         }
         var rebased = new ArrayList<UnwindStackSeparation.Region>();
-        for (var range : merged) rebased.add(new UnwindStackSeparation.Region(AddressNormalizer.toGhidraAddress(range.first(), delta, width * Byte.SIZE), AddressNormalizer.toGhidraAddress(range.last(), delta, width * Byte.SIZE)));
+        boolean splitAtZero = false;
+        int bits = width * Byte.SIZE;
+        for (var range : merged) {
+            long first = AddressNormalizer.toGhidraAddress(range.first(), delta, bits);
+            long last = AddressNormalizer.toGhidraAddress(range.last(), delta, bits);
+            if (Long.compareUnsigned(first, last) > 0) {
+                rebased.add(new UnwindStackSeparation.Region(first, -1L >>> (Long.SIZE - bits)));
+                first = 0;
+                splitAtZero = true;
+            }
+            rebased.add(new UnwindStackSeparation.Region(first, last));
+        }
         rebased.sort((left, right) -> Long.compareUnsigned(left.first(), right.first()));
         pointers.sort((left, right) -> Long.compareUnsigned(left.address(), right.address()));
         String basis = "Explicit export condition: these original ELF ranges never overlap live stack storage of the analyzed call groups or their callers";
         if (fixedRelocatedPointers) basis += "; after ordinary relocation each listed pointer retains its recorded value throughout execution and all stack-relative accesses remain disjoint from its slot";
-        return new UnwindStackSeparation(width, rebased, basis, pointers);
+        return new UnwindStackSeparation(width, rebased, basis, pointers, splitAtZero);
     }
 
     private static long address(String value) {

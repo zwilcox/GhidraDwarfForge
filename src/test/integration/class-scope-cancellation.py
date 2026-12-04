@@ -19,7 +19,7 @@ def digest(path):
 
 
 protected = {str(p): digest(p) for p in [case / 'reference', case / 'stripped', case / 'forge.dbg', case / 'forge.dbg.c']}
-project = case / 'project'
+project = Path(baseline.get('projectDirectory', case / 'project')).resolve(strict=True)
 before = {str(p): digest(p) for p in project.rglob('*') if p.is_file() and not p.name.endswith('.lock')}
 work = Path(tempfile.mkdtemp(prefix='class-cancel-', dir=case))
 padded = work / 'input'
@@ -27,7 +27,7 @@ shutil.copyfile(case / 'reference', padded)
 with padded.open('r+b') as stream:
     stream.truncate(128 * 1024 * 1024)
 protected[str(padded)] = digest(padded)
-cancel_project = work / 'project'
+cancel_project = work / 'project' if project == case / 'project' else project.parent / work.name
 cancel_project.mkdir()
 control = baseline.get('bindingControl')
 binding = control or ('explicit' if baseline.get('explicitBinding') else 'inferred')

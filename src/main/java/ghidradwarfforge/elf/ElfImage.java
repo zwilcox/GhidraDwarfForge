@@ -526,6 +526,7 @@ public final class ElfImage {
         }
 
         public long virtualAddress() { return address; }
+        public boolean isAllocated() { return (flags & 2) != 0; }
         public boolean isExecutableAllocation() { return size != 0 && (flags & 6) == 6; }
 
         public long size() {

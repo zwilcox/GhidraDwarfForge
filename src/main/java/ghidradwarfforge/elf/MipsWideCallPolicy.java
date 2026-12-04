@@ -1,7 +1,6 @@
 package ghidradwarfforge.elf;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -9,9 +8,8 @@ import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import ghidradwarfforge.types.DebuggerCallRestrictions;
 import ghidradwarfforge.types.ProgramTypeModel;
-import ghidradwarfforge.types.ProgramTypeModel.FunctionDeclaration;
-import ghidradwarfforge.types.ProgramTypeModel.FunctionSignature;
 import ghidradwarfforge.types.TypeGraph;
 import ghidradwarfforge.types.TypeGraph.Parameter;
 import ghidradwarfforge.types.TypeGraph.TypeNode;
@@ -30,58 +28,9 @@ public final class MipsWideCallPolicy {
         }
         String profile = metadataRestriction(image, cancelled);
         var types = model.types().byKey();
-        var functions = new ArrayList<FunctionSignature>();
-        var declarations = new ArrayList<FunctionDeclaration>();
-        boolean changed = false;
-        for (var function : model.functions()) {
-            checkCancelled(cancelled);
-            String restriction = restriction(types, function.returnType(), function.parameters(),
-                function.variadic(), profile, image.is64Bit() ? 8 : 4, cancelled);
-            if (restriction.isEmpty()) {
-                functions.add(function);
-                continue;
-            }
-            changed = true;
-            functions.add(new FunctionSignature(function.name(), function.address(), function.returnType(),
-                function.parameters(), function.locals(), function.variadic(), function.noReturn(),
-                function.callingConvention(), function.signatureSource(), function.nonDefaultCallingConvention(),
-                combine(function.debuggerCallRestriction(), restriction), function.effectiveCallingConvention()));
-            diagnostic.accept("Debugger-injected calls disabled for " + function.name() + ": " + restriction);
-        }
-        for (var declaration : model.functionDeclarations()) {
-            checkCancelled(cancelled);
-            String restriction = restriction(types, declaration.returnType(), declaration.parameters(),
-                declaration.variadic(), profile, image.is64Bit() ? 8 : 4, cancelled);
-            if (restriction.isEmpty()) {
-                declarations.add(declaration);
-                continue;
-            }
-            changed = true;
-            declarations.add(new FunctionDeclaration(declaration.key(), declaration.name(), declaration.returnType(),
-                declaration.parameters(), declaration.variadic(), declaration.noReturn(), declaration.callingConvention(),
-                declaration.signatureSource(), declaration.nonDefaultCallingConvention(),
-                combine(declaration.debuggerCallRestriction(), restriction), declaration.effectiveCallingConvention()));
-            diagnostic.accept("Debugger-injected calls disabled for " + declaration.name() + ": " + restriction);
-        }
-        var nodes = new ArrayList<TypeNode>();
-        for (var node : model.types().nodes()) {
-            checkCancelled(cancelled);
-            if (node instanceof TypeGraph.SubroutineType subroutine) {
-                String restriction = restriction(types, subroutine.returnType(), subroutine.parameters(),
-                    subroutine.variadic(), profile, image.is64Bit() ? 8 : 4, cancelled);
-                if (!restriction.isEmpty()) {
-                    nodes.add(subroutine.restrictDebuggerCalls(restriction));
-                    changed = true;
-                    diagnostic.accept("Debugger-injected calls disabled for function type " +
-                        subroutine.name() + ": " + restriction);
-                    continue;
-                }
-            }
-            nodes.add(node);
-        }
-        checkCancelled(cancelled);
-        return changed ? new ProgramTypeModel(nodes.equals(model.types().nodes()) ? model.types() : new TypeGraph(nodes), functions, model.globals(), model.variableStorage(),
-            model.functionStatics(), declarations, model.lexicalScopes(), model.classScopes(), model.functionRelations()) : model;
+        return DebuggerCallRestrictions.apply(model,
+            (result, parameters, variadic) -> restriction(types, result, parameters, variadic, profile, image.is64Bit() ? 8 : 4, cancelled),
+            () -> checkCancelled(cancelled), diagnostic);
     }
 
     /** ELF64 MIPS and ABI2 inputs must never fall through to the O32 policy. */
@@ -204,11 +153,6 @@ public final class MipsWideCallPolicy {
             node = next;
         }
         return node;
-    }
-
-    private static String combine(String existing, String restriction) {
-        return existing.isEmpty() || existing.equals(restriction) ? restriction :
-            existing.endsWith("; " + restriction) ? existing : existing + "; " + restriction;
     }
 
     private static void checkCancelled(BooleanSupplier cancelled) {

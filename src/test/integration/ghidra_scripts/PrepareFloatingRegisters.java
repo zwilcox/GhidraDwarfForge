@@ -11,9 +11,12 @@ import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DataUtilities;
 import ghidra.program.model.data.DoubleDataType;
 import ghidra.program.model.data.FloatDataType;
+import ghidra.program.model.data.StructureDataType;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.ParameterImpl;
+import ghidra.program.model.listing.VariableStorage;
 import ghidra.program.model.pcode.PcodeOp;
+import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.SourceType;
 import ghidradwarfforge.AddressNormalizer;
 import ghidradwarfforge.GhidraImageBase;
@@ -67,6 +70,24 @@ public class PrepareFloatingRegisters extends GhidraScript {
         DataType doubleType = new DoubleDataType(manager);
         function("fp_float", floatType, single, new String[] { "first", "second" });
         function("fp_double", doubleType, wide, new String[] { "first", "second" });
+        if (labels.containsKey("fp_joined")) {
+            var function = getFunctionAt(toAddr(labels.get("fp_joined")));
+            function.setName("fp_joined", SourceType.USER_DEFINED);
+            function.setCallingConvention(Function.DEFAULT_CALLING_CONVENTION_STRING);
+            function.setReturnType(DataType.VOID, SourceType.USER_DEFINED);
+            var type = new StructureDataType("JoinedFpValues", 0, manager);
+            type.add(doubleType, "first", null);
+            type.add(doubleType, "second", null);
+            // The compiler places first in f12/f13 and second in f14/f15. Ghidra
+            // lists joined varnodes by significance, independent of memory order.
+            boolean big = currentProgram.getLanguage().isBigEndian();
+            var high = currentProgram.getRegister(big ? "f12_13" : "f14_15");
+            var low = currentProgram.getRegister(big ? "f14_15" : "f12_13");
+            var storage = new VariableStorage(currentProgram, new Varnode(high.getAddress(), 8),
+                new Varnode(low.getAddress(), 8));
+            function.replaceParameters(Function.FunctionUpdateType.CUSTOM_STORAGE, true, SourceType.USER_DEFINED,
+                new ParameterImpl("joined", type, storage, currentProgram, SourceType.USER_DEFINED));
+        }
         if (labels.containsKey("fp_clobbered")) {
             function("fp_clobbered", floatType, new String[] { single[0] },
                 new String[] { "value" });

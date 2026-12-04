@@ -33,12 +33,37 @@ public final class UnwindOptionsSmoke {
         require(condition.basis().contains("throughout execution"));
         var large = UnwindOptions.parse(Map.of("synthesize-unwind", "conditioned", "unwind-stack-separation", "ffffffff:100000001"));
         reject(() -> large.condition(4, 0, List.of()));
-        var wrapping = UnwindOptions.parse(Map.of("synthesize-unwind", "conditioned", "unwind-stack-separation", "ffffffffffffff00:fffffffffffffffe"));
-        reject(() -> wrapping.condition(8, 0x10, List.of()));
+        for (int width : List.of(4, 8)) checkBoundaryRebase(width);
         System.out.println("unwind-options-smoke=PASS");
     }
 
     private static void require(boolean value) { if (!value) throw new AssertionError(); }
+
+    private static void checkBoundaryRebase(int width) {
+        int bits = width * Byte.SIZE;
+        long limit = -1L >>> (Long.SIZE - bits);
+        long midpoint = 1L << (bits - 1);
+        var original = new UnwindStackSeparation.Region(midpoint - 16, midpoint + 15);
+        var options = new UnwindOptions(UnwindOptions.Mode.CONDITIONED, List.of(original), true);
+        var condition = options.condition(width, midpoint, List.of());
+        require(condition.regions().equals(List.of(new UnwindStackSeparation.Region(0, 15),
+            new UnwindStackSeparation.Region(limit - 15, limit))));
+        require(condition.elfRegions(midpoint).equals(options.ranges()));
+        require(condition.permits(new UnwindFlow.Constant(8, width), 8));
+        require(condition.permits(new UnwindFlow.Constant(limit - 7, width), 8));
+        require(!condition.permits(new UnwindFlow.Constant(limit - 1, width), 4));
+        require(!condition.permits(new UnwindFlow.Constant(15, width), 2));
+        reject(() -> options.condition(width, midpoint,
+            List.of(new ElfRelocatedPointers.Pointer(midpoint - 1, 0, 0, 0, "split pointer"))));
+        var fixed = options.condition(width, midpoint,
+            List.of(new ElfRelocatedPointers.Pointer(midpoint, 0, 0, 0, "fixed low address")));
+        reject(() -> fixed.requireCompatibleStore(new UnwindFlow.Constant(limit - 1, width), 4));
+        // Adjacent linked intervals were separate choices, even when their images touch opposite limits.
+        var separate = new UnwindOptions(UnwindOptions.Mode.CONDITIONED, List.of(
+            new UnwindStackSeparation.Region(original.first(), midpoint - 1),
+            new UnwindStackSeparation.Region(midpoint, original.last())), false);
+        require(separate.condition(width, midpoint, List.of()).elfRegions(midpoint).equals(separate.ranges()));
+    }
 
     private static void optionBounds() {
         var ranges = new java.util.ArrayList<UnwindStackSeparation.Region>();

@@ -4,6 +4,8 @@ import java.lang.reflect.Proxy;
 
 import ghidra.app.util.opinion.ElfLoader;
 import ghidra.framework.options.ToolOptions;
+import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.address.GenericAddressSpace;
 import ghidra.program.model.listing.Program;
 
 /** Verifies the actual pinned loader property API and its use during rebasing. */
@@ -21,6 +23,12 @@ public final class GhidraImageBaseSmoke {
         // loaded functions retain their original 0x400000-based ELF addresses.
         check("0x0", 0, 0x400630, 0x400630);
         check("0x0", 0x2000000, 0x2400630, 0x400630);
+        var ram = new GenericAddressSpace("ram", 32, AddressSpace.TYPE_RAM, 0);
+        var rebased = ram.getAddress(0x20);
+        long linked = GhidraImageBase.toElfAddress(rebased, 0x40);
+        if (linked != 0xffffffe0L || !GhidraImageBase.toGhidraAddress(ram, linked, 0x40).equals(rebased)) {
+            throw new AssertionError("32-bit rebase crossing zero lost its address-space width");
+        }
         expectFailure(null, "missing");
         expectFailure("not-a-base", "invalid");
         System.out.println("ghidra-image-base-smoke=PASS");
@@ -30,7 +38,7 @@ public final class GhidraImageBaseSmoke {
             long expectedElfAddress) {
         long originalBase = GhidraImageBase.originalImageBase(program(recorded));
         long delta = AddressNormalizer.rebaseDelta(currentBase, originalBase);
-        if (AddressNormalizer.toElfAddress(ghidraAddress, delta) != expectedElfAddress) {
+        if (AddressNormalizer.toElfAddress(ghidraAddress, delta, Long.SIZE) != expectedElfAddress) {
             throw new AssertionError("wrong address using recorded base " + recorded);
         }
     }

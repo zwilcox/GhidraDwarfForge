@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Read-only comparison admission, bounded display, exact counts and cancellation. */
 public final class CoverageComparisonPresentationSmoke {
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         var directory = Files.createTempDirectory("forge-gui-comparison-");
         try {
             var before = directory.resolve("earlier λ 🛠.json");

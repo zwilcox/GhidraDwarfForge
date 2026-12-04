@@ -1,6 +1,8 @@
 """Exercise the CI package installer across temporary and permanent failures."""
+import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -81,13 +83,46 @@ exit "${status:?unexpected invocation}"
             ("cortex-m-profile", "Install Cortex-M compiler and system debugger",
              ["gcc-arm-none-eabi=15:13.2.rel1-2", "binutils-arm-none-eabi=2.42-1ubuntu1+23",
               "qemu-system-arm", "gdb-multiarch", "llvm", "binutils"], False),
-            ("perf-build-id", "Install native perf fixture and validation tools",
-             ["gcc", "binutils", "llvm", "gdb", "linux-tools-generic", "util-linux"], True),
+            ("windows-export-gdb", "Install Linux target debugger and validators",
+             ["gdb", "gdb-multiarch", "qemu-system-arm", "llvm", "binutils",
+              "lldb-18=1:18.1.3-1ubuntu1", "python3-lldb-18=1:18.1.3-1ubuntu1"], True),
         ):
             with self.subTest(job=job):
                 command = next(s["run"] for s in jobs[job]["steps"] if s.get("name") == step)
                 self.run_scenario([0, 0, 0], 0, ["indexes", "packages", "install"],
                     workflow_command=command, packages=packages, recommends=recommends)
+
+    def test_desktop_and_perf_packages_follow_their_integration_steps(self):
+        ci = INSTALLER.parent
+        workflow = yaml.safe_load((ci.parents[1] / ".github/workflows/ci.yml").read_text())
+        steps = workflow["jobs"]["target-integration"]["steps"]
+        install = next(s for s in steps if s.get("name", "").startswith("[target-004]"))
+        desktop = [s["name"][1:11] for s in steps if "src/test/integration/gui-" in s.get("run", "")]
+        perf = [s["name"][1:11] for s in steps if "export FORGE_PERF" in s.get("run", "")]
+        for flag, consumers in (("NEEDS_DESKTOP", desktop), ("NEEDS_PERF", perf)):
+            predicate = install["env"][flag]
+            self.assertEqual(predicate, "${{ " + " || ".join(
+                f"contains(fromJSON(matrix.steps), '{identifier}')" for identifier in consumers) + " }}")
+        inventory = json.loads((ci / "integration-groups.json").read_text())
+        rows = runpy.run_path(ci / "integration-plan.py")["matrix"](inventory)["include"]
+        with tempfile.TemporaryDirectory() as directory:
+            helper = Path(directory) / "support/ci/install-target-packages.sh"
+            helper.parent.mkdir(parents=True)
+            helper.write_text('printf "%s\\n" "$@"\n')
+            for row in rows:
+                tests = set(row["tests"])
+                supported = row["target"] in ("x86_64", "aarch64")
+                env = {**os.environ, "TARGET": row["target"],
+                    "NEEDS_DESKTOP": str(bool(tests.intersection(desktop))).lower(),
+                    "NEEDS_PERF": str(bool(tests.intersection(perf))).lower()}
+                with self.subTest(target=row["target"], group=row["group"]):
+                    packages = subprocess.check_output(["bash", "-c", install["run"]],
+                        cwd=directory, env=env, text=True).splitlines()
+                    self.assertIn("qemu-user-static", packages)
+                    self.assertIn("gdb-multiarch", packages)
+                    for name in ("xvfb", "openbox", "x11-utils"):
+                        self.assertEqual(name in packages, supported and bool(tests.intersection(desktop)))
+                    self.assertEqual("linux-tools-generic" in packages, supported and bool(tests.intersection(perf)))
 
     def test_unrelated_runner_repository_is_never_consulted(self):
         calls = self.run_scenario([0, 0, 0], 0, ["indexes", "packages", "install"])

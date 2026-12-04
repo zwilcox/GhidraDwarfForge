@@ -133,7 +133,7 @@ public final class I386ParameterAllocationSmoke {
         System.out.println("i386-parameter-allocation-smoke=PASS checks=" + checks);
     }
 
-    private static byte[] header(int osAbi, int flags) {
+    static byte[] header(int osAbi, int flags) {
         var bytes = ByteBuffer.allocate(52).order(ByteOrder.LITTLE_ENDIAN);
         bytes.putInt(0, 0x464c457f);
         bytes.put(4, (byte)1); bytes.put(5, (byte)1); bytes.put(6, (byte)1); bytes.put(7, (byte)osAbi);

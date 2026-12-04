@@ -26,6 +26,7 @@ import ghidradwarfforge.types.TypeGraph;
 /** Display semantics and report publication must preserve unknowns and existing files. */
 public final class CoveragePresentationSmoke {
     public static void main(String[] args) throws Exception {
+        if (args.length == 0 && !UnicodeFileSystemFixture.available()) return;
         require(CoveragePresentation.ratio(null, 10L).equals("Unknown"), "unknown is not zero");
         require(CoveragePresentation.ratio(0L, 0L).equals("N/A (0/0)"), "empty is not full coverage");
         require(CoveragePresentation.ratio(Long.MAX_VALUE - 1, Long.MAX_VALUE).startsWith("99.99%"),

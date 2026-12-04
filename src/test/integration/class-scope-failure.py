@@ -13,7 +13,7 @@ harness = Path(__file__).resolve().parent
 baseline = json.loads((case / 'acceptance.json').read_text())
 digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 protected = {str(p): digest(p) for p in [case / 'reference', case / 'stripped', case / 'forge.dbg', case / 'forge.dbg.c']}
-project = case / 'project'
+project = Path(baseline.get('projectDirectory', case / 'project')).resolve(strict=True)
 before = {str(p): digest(p) for p in project.rglob('*') if p.is_file() and not p.name.endswith('.lock')}
 commands = []
 

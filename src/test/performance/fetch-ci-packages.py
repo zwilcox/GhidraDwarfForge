@@ -1,17 +1,53 @@
 #!/usr/bin/env python3
 """Fetch digest-bound packages/checkers from the sole production CI workflow."""
 import argparse
+import base64
 import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
 import time
+import urllib.error
+import urllib.request
 import zipfile
 
 
 def api(path):
     return json.loads(subprocess.check_output(['gh', 'api', path], timeout=60))
+
+
+def download_codec(location):
+    # Use the same Maven Central endpoints as the extension build.
+    mirrors = ('https://maven-central.storage-download.googleapis.com/maven2',
+        'https://repo.maven.apache.org/maven2')
+    for mirror in mirrors:
+        try:
+            with urllib.request.urlopen(f'{mirror}/{location}', timeout=60) as stream:
+                return stream.read(1024 * 1024 + 1)
+        except (urllib.error.URLError, TimeoutError) as error:
+            last_error = error
+    raise RuntimeError('checker codec unavailable from both Maven Central endpoints') from last_error
+
+
+def checker_codec(repository, revision, root):
+    # Older Java-producer releases predate the Java checker and have no codec pin.
+    directory = f'repos/{repository}/contents/support/ci'
+    pins = api(f'{directory}?ref={revision}')
+    if not any(item['name'] == 'checker-codec.sha256' for item in pins):
+        return None
+    blob = api(f'{directory}/checker-codec.sha256?ref={revision}')
+    checksum, location = base64.b64decode(blob['content']).decode('ascii').split()
+    if not re.fullmatch(r'[0-9a-f]{64}', checksum) or not re.fullmatch(
+            r'io/airlift/aircompressor/([0-9]+(?:\.[0-9]+)*)/aircompressor-\1\.jar', location):
+        raise ValueError('invalid checker codec pin at ' + revision)
+    path = root / ('codec-' + checksum + '.jar')
+    if not path.exists():
+        data = download_codec(location)
+        if len(data) > 1024 * 1024 or hashlib.sha256(data).hexdigest() != checksum:
+            raise ValueError('checker codec differs from the pin at ' + revision)
+        path.write_bytes(data)
+    return checksum
 
 
 def main():
@@ -76,6 +112,8 @@ def main():
                 assert (item.external_attr >> 16) & 0o170000 != 0o120000, 'archive symlink'
             packed.extractall(target)
         receipts[role] = {'requestedSha': sha, 'run': run, 'artifact': artifact, 'verifiedArchiveSha256': observed}
+        if role in ('candidate', 'baseline'):
+            receipts[role]['checkerCodecSha256'] = checker_codec(args.repository, sha, root)
         (root / 'receipts.json').write_text(json.dumps(receipts, indent=4) + '\n')
         print('verified ' + role + ' run=' + str(run['id']) + ' artifact=' + str(artifact['id']), flush=True)
 

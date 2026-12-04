@@ -58,10 +58,36 @@ class StorageGuardTests(unittest.TestCase):
         self.assertEqual(env["XDG_CACHE_HOME"], str(self.guard.workspace / "cache/xdg"))
         self.assertEqual(env["HOME"], os.environ["HOME"])
         project_tmp = Path(env["FORGE_GHIDRA_PROJECT_TMPDIR"])
-        self.assertEqual(project_tmp.parent, self.repo / "build" / "ghidra-projects")
+        self.assertEqual(project_tmp.parent, self.guard.project_parent)
+        self.assertFalse(any(part.startswith(".") for part in project_tmp.parts))
         self.assertFalse(project_tmp.exists())
         self.assertFalse(Path(env["TMPDIR"]).exists())
         self.assertFalse(list(self.scratch().glob("run-*")))
+
+    def test_hidden_checkout_charges_visible_projects_and_preserves_existing_siblings(self):
+        self.assertTrue(self.guard.external_projects)
+        root = self.guard.project_parent
+        root.mkdir(mode=0o700)
+        self.addCleanup(root.rmdir)
+        sentinel = root / "preexisting"
+        sentinel.write_bytes(b"x" * (256 * 1024))
+        self.addCleanup(sentinel.unlink)
+        report = self.guard.snapshot()
+        self.assertIn(str(root), report["roots"]["scratch"])
+        self.assertEqual(report["status"], "REFUSED")
+        self.assertEqual(self.run_python("raise SystemExit(9)"), 75)
+        sentinel.write_text("keep")
+        self.assertEqual(self.run_python("raise SystemExit(9)"), 9)
+        self.assertEqual(list(root.iterdir()), [sentinel])
+
+    def test_visible_project_scratch_refuses_shared_directory(self):
+        root = self.guard.project_parent
+        root.mkdir(mode=0o700)
+        self.addCleanup(root.rmdir)
+        root.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "private, owned directory"):
+            self.run_python("raise AssertionError('launched')")
+        self.assertEqual(list(root.iterdir()), [])
 
     def test_existing_oversize_refuses_before_launch(self):
         (self.scratch() / "oversize").write_bytes(b"x" * (256 * 1024))

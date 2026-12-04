@@ -4,8 +4,6 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
-import org.jacoco.core.analysis.Analyzer;
-import org.jacoco.core.analysis.CoverageBuilder;
 import org.jacoco.core.analysis.IClassCoverage;
 import org.jacoco.core.data.ExecutionData;
 import org.jacoco.core.tools.ExecFileLoader;
@@ -18,8 +16,7 @@ public final class ReportIntegrationCoverage {
         if (args.length != 5) {
             throw new IllegalArgumentException("usage: production.jar sessions.txt source-directory output.xml layer");
         }
-        var population = new CoverageBuilder();
-        new Analyzer(new org.jacoco.core.data.ExecutionDataStore(), population).analyzeAll(new File(args[0]));
+        var population = ForgeCoverageClasses.analyze(new File(args[0]), new org.jacoco.core.data.ExecutionDataStore(), true);
         Map<String, IClassCoverage> classes = new HashMap<>();
         for (var item : population.getClasses()) {
             if (!item.getName().startsWith("ghidradwarfforge/") || classes.put(item.getName(), item) != null) {
@@ -51,8 +48,7 @@ public final class ReportIntegrationCoverage {
             combined.getSessionInfoStore().visitSessionInfo(sessions.getFirst());
         }
         if (seen.isEmpty()) throw new IllegalArgumentException("no integration sessions");
-        var coverage = new CoverageBuilder();
-        new Analyzer(combined.getExecutionDataStore(), coverage).analyzeAll(new File(args[0]));
+        var coverage = ForgeCoverageClasses.analyze(new File(args[0]), combined.getExecutionDataStore(), true);
         for (var item : coverage.getClasses()) {
             if (item.isNoMatch()) throw new IllegalArgumentException("mismatched production class: " + item.getName());
         }

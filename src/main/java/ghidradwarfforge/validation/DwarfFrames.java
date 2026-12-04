@@ -1,0 +1,180 @@
+package ghidradwarfforge.validation;
+
+import java.io.IOException;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Common information entries, frame description entries and their host-independent unwind programs. */
+final class DwarfFrames {
+    record Result(long count, List<String> alignment) {}
+    record Bases(Long section, Long text, Long got) {}
+    private record Cie(int width, int offsetWidth, int version, long codeAlignment, boolean augmented,
+            int lsdaEncoding, int addressEncoding, DwarfFrameInstructions.Rules initial) {}
+
+    private final Map<String, DwarfInput> sections;
+    private final Map<String, Long> addresses;
+    private final int elfWidth, machine;
+    private final boolean bigEndian;
+    private final List<String> alignment = new ArrayList<>();
+    private long count;
+
+    private DwarfFrames(Map<String, DwarfInput> sections, Map<String, Long> addresses, int elfWidth,
+            int machine, boolean bigEndian) {
+        this.sections = sections;
+        this.addresses = addresses;
+        this.elfWidth = elfWidth;
+        this.machine = machine;
+        this.bigEndian = bigEndian;
+    }
+
+    static Result verify(Map<String, DwarfInput> sections, Map<String, Long> addresses, int width,
+            int machine, boolean bigEndian) throws IOException {
+        var frames = new DwarfFrames(sections, addresses, width, machine, bigEndian);
+        frames.read(".eh_frame", true);
+        frames.read(".debug_frame", false);
+        return new Result(frames.count, List.copyOf(frames.alignment));
+    }
+
+    private void read(String name, boolean eh) throws IOException {
+        var section = sections.get(name);
+        if (section == null || section.end() == 0) return;
+        var input = section.at(0);
+        var cies = new HashMap<Long, Cie>();
+        var bases = new Bases(eh ? addresses.get(name) : null, addresses.get(".text"), addresses.get(".got"));
+        boolean irix = !eh && input.at(0).integer(4) == 0;
+        if (irix) input.require(elfWidth == 8 && bigEndian, "zero .debug_frame entry length");
+        while (input.remaining() > 0) {
+            int start = input.position();
+            int offsetWidth;
+            DwarfInput body;
+            if (irix) {
+                input.require(input.remaining() >= 8, "truncated IRIX frame length");
+                long length = input.integer(8);
+                input.require(length >= 8 && length <= input.remaining(), "truncated IRIX frame");
+                body = input.take(length);
+                offsetWidth = 8;
+            }
+            else {
+                if (eh && input.at(start).integer(4) == 0) break;
+                var contribution = input.contribution();
+                body = contribution.body();
+                offsetWidth = contribution.offsetWidth();
+            }
+            int pointerAt = body.position();
+            long id = body.integer(eh ? 4 : offsetWidth);
+            boolean common = eh ? id == 0 : id == (offsetWidth == 8 ? -1L : 0xffff_ffffL);
+            Cie cie;
+            if (common) {
+                cie = cie(body, bases, offsetWidth);
+                cies.put((long)start, cie);
+            }
+            else {
+                long target = eh ? pointerAt - id : id;
+                cie = cies.get(target);
+                body.require(cie != null, "FDE does not reference a preceding CIE boundary");
+                fde(body, bases, cie);
+            }
+            int size = input.position() - start;
+            if (size % (irix ? 8 : cie.width()) != 0) {
+                body.require(eh, irix ? "misaligned IRIX frame" : "misaligned .debug_frame entry");
+                body.require(alignment.size() < 65_536, "frame diagnostic count exceeds 65536");
+                alignment.add("frame_alignment section=.eh_frame kind=" + (common ? "cie" : "fde") + " offset=" +
+                    start + " size=" + size + " address_size=" + cie.width());
+            }
+            count++;
+        }
+    }
+
+    private Cie cie(DwarfInput body, Bases bases, int offsetWidth) throws IOException {
+        int version = body.u8();
+        body.require(version == 1 || version == 3 || version == 4, "unsupported CIE version");
+        int augmentationAt = body.position();
+        body.string();
+        var augmentation = body.at(augmentationAt);
+        int width = elfWidth;
+        if (version == 4) {
+            width = body.u8();
+            body.require(width == 1 || width == 2 || width == 4 || width == 8, "invalid CIE address size");
+            body.require(body.u8() == 0, "segmented CFI unsupported");
+        }
+        long codeAlignment = body.leb(false);
+        body.leb(true); // Data alignment multiplies a register offset, without changing row validity.
+        if (version == 1) body.u8(); else DwarfFrameInstructions.register(body);
+        int fde = 0, lsda = 0xff;
+        DwarfInput extra = null;
+        for (int at = augmentation.position(), ch = augmentation.u8(); ch != 0; ch = augmentation.u8()) {
+            switch (ch) {
+                case 'z' -> {
+                    body.require(augmentation.position() == at + 1, "invalid CIE z augmentation");
+                    extra = body.take(body.leb(false));
+                }
+                case 'S' -> { /* Signal trampoline. */ }
+                case 'P', 'L', 'R' -> {
+                    body.require(extra != null, "CIE augmentation missing z data");
+                    int encoding = extra.u8();
+                    validateEncoding(encoding, ch == 'L', extra);
+                    if (ch == 'P') pointer(extra, encoding, width, bases, null);
+                    else if (ch == 'L') lsda = encoding;
+                    else fde = encoding;
+                }
+                default -> body.require(false, "unknown CIE augmentation");
+            }
+        }
+        var initial = DwarfFrameInstructions.read(body, width, offsetWidth, version, codeAlignment, fde, bases,
+            machine, null, BigInteger.ZERO, null);
+        return new Cie(width, offsetWidth, version, codeAlignment, extra != null, lsda, fde, initial);
+    }
+
+    private void fde(DwarfInput body, Bases bases, Cie cie) throws IOException {
+        long start = pointer(body, cie.addressEncoding(), cie.width(), bases, null);
+        long length = encoded(body, cie.addressEncoding(), cie.width());
+        var begin = DwarfAddressSpace.unsigned(start);
+        var end = begin.add(DwarfAddressSpace.unsigned(length));
+        body.require(end.compareTo(BigInteger.ONE.shiftLeft(8 * cie.width())) <= 0, "FDE range exceeds target address space");
+        if (cie.augmented()) {
+            var extra = body.take(body.leb(false));
+            if (cie.lsdaEncoding() != 0xff) pointer(extra, cie.lsdaEncoding(), cie.width(), bases, start);
+        }
+        DwarfFrameInstructions.read(body, cie.width(), cie.offsetWidth(), cie.version(), cie.codeAlignment(),
+            cie.addressEncoding(), bases, machine, cie.initial(), begin, end);
+    }
+
+    static long pointer(DwarfInput input, int encoding, int width, Bases bases, Long function) throws IOException {
+        int offset = input.position();
+        Long base = switch (encoding & 0x70) {
+            case 0 -> Long.valueOf(0);
+            case 0x10 -> bases.section() == null ? null : Long.valueOf(bases.section() + offset);
+            case 0x20 -> bases.text();
+            case 0x30 -> bases.got();
+            case 0x40 -> function;
+            default -> throw new IOException("unsupported CFI pointer encoding");
+        };
+        input.require(base != null, "CFI relative pointer has no base");
+        long result = encoded(input, encoding, width) + base;
+        return width == 8 ? result : result & ((1L << (8 * width)) - 1);
+    }
+
+    private static void validateEncoding(int encoding, boolean allowOmit, DwarfInput input) throws IOException {
+        if (encoding == 0xff && allowOmit) return;
+        int format = encoding & 15;
+        input.require((format <= 4 || (format >= 9 && format <= 12)) && (encoding & 0x70) <= 0x40,
+            "unsupported CFI pointer encoding");
+    }
+
+    private static long encoded(DwarfInput input, int encoding, int width) throws IOException {
+        return switch (encoding & 15) {
+            case 0 -> input.integer(width);
+            case 1 -> input.leb(false);
+            case 2 -> input.integer(2);
+            case 3 -> input.integer(4);
+            case 4, 12 -> input.integer(8);
+            case 9 -> input.leb(true);
+            case 10 -> (short)input.integer(2);
+            case 11 -> (int)input.integer(4);
+            default -> throw new IOException("invalid CFI pointer format");
+        };
+    }
+}

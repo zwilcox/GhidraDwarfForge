@@ -42,14 +42,21 @@ public final class CallFrameEncodingBoundarySmoke {
     private static void exercise(int width, ByteOrder order, long base, long offset) {
         Map<Integer, Rule> initial = Map.of(0, new Undefined(), 127, new SameValue(),
             128, new CfaValue(offset), 4095, new AtCfaOffset(offset));
-        long[] positions = width == 4 ? new long[] {0, 1, 256, 65536} :
-            new long[] {0, 0xffff_ffffL, 0x1_ffff_ffffL, 0x2_0000_0000L};
+        long[] gaps = {1, 63, 64, 255, 256, 65535, 65536, 0xffff_ffffL, 0x1_0000_0000L};
+        int[] expectedAdvances = {0x41, 0x7f, 2, 2, 3, 3, 4, 4, 1};
+        int count = width == 4 ? 7 : gaps.length;
         var rows = new ArrayList<Row>();
-        for (int i = 0; i < positions.length; i++) {
-            rows.add(new Row(base + positions[i], new Cfa(i % 2 == 0 ? 0 : 4095, offset),
-                rules(offset, i % 2 != 0)));
+        long position = 0;
+        for (int i = 0; i <= count; i++) {
+            if (i != 0) position += gaps[i - 1];
+            Cfa cfa = switch (i % 4) {
+                case 1 -> new Cfa(0, ~offset);
+                case 2 -> new Cfa(4095, ~offset);
+                default -> new Cfa(0, offset);
+            };
+            rows.add(new Row(base + position, cfa, rules(offset, i % 2 != 0)));
         }
-        var frame = new Frame(base, positions[positions.length - 1] + 8, rows);
+        var frame = new Frame(base, position + 8, rows);
         var plan = new CallFramePlan(width, order, 4095, initial.keySet(), initial, List.of(frame));
         byte[] bytes = DwarfDebugFrame.build(plan, () -> false);
         check(Arrays.equals(bytes, DwarfDebugFrame.build(plan, () -> false)), "deterministic frame bytes");
@@ -74,24 +81,33 @@ public final class CallFrameEncodingBoundarySmoke {
         var current = new TreeMap<>(initialState);
         var decoded = new ArrayList<Row>();
         int advances = 0;
-        int absoluteJumps = 0;
+        var definitions = new ArrayList<Integer>();
         while (input.position() < frameEnd) {
             int opcode = Byte.toUnsignedInt(input.get());
             if (opcode == 0) continue;
-            if (opcode == 1 || opcode == 4) {
+            if (opcode >>> 6 == 1 || (opcode >= 1 && opcode <= 4)) {
                 check(cfa != null, "frame row must define a CFA before advancing");
                 decoded.add(new Row(pc, cfa, current));
-                if (opcode == 1) {
-                    pc = address(input, width);
-                    absoluteJumps++;
-                }
-                else {
-                    pc += Integer.toUnsignedLong(input.getInt());
-                    advances++;
-                }
+                check(opcode == expectedAdvances[advances++], "advance did not use the shortest legal form");
+                pc = switch (opcode) {
+                    case 1 -> address(input, width);
+                    case 2 -> pc + Byte.toUnsignedInt(input.get());
+                    case 3 -> pc + Short.toUnsignedInt(input.getShort());
+                    case 4 -> pc + Integer.toUnsignedLong(input.getInt());
+                    default -> pc + (opcode & 63);
+                };
             }
-            else if (opcode == 0x12) {
-                cfa = new Cfa(Math.toIntExact(leb(input, false)), leb(input, true));
+            else if (opcode == 0x0c || opcode == 0x12) {
+                definitions.add(opcode);
+                cfa = new Cfa(Math.toIntExact(leb(input, false)), leb(input, opcode == 0x12));
+            }
+            else if (opcode == 0x0d) {
+                definitions.add(opcode);
+                cfa = new Cfa(Math.toIntExact(leb(input, false)), cfa.offset());
+            }
+            else if (opcode == 0x0e || opcode == 0x13) {
+                definitions.add(opcode);
+                cfa = new Cfa(cfa.register(), leb(input, opcode == 0x13));
             }
             else {
                 rule(input, opcode, current);
@@ -101,8 +117,13 @@ public final class CallFrameEncodingBoundarySmoke {
             "complete frame record boundaries");
         decoded.add(new Row(pc, cfa, current));
         check(decoded.equals(rows), "decoded frame states differ from the explicit plan");
-        check(width == 4 ? absoluteJumps == 0 && advances == 3 : absoluteJumps == 1 && advances == 2,
-            "wide row gaps require set_loc without narrowing");
+        check(advances == count, "wrong number of advance instructions");
+        int full = offset < 0 ? 0x12 : 0x0c;
+        int offsetOnly = offset < 0 ? 0x0e : 0x13;
+        var expectedDefinitions = new ArrayList<>(List.of(full, offsetOnly, 0x0d, full,
+            offsetOnly, 0x0d, full));
+        if (width == 8) expectedDefinitions.add(offsetOnly);
+        check(definitions.equals(expectedDefinitions), "CFA re-encoded an unchanged register or offset");
         for (int i = 0; i < rows.size(); i++) {
             long start = rows.get(i).address() - base;
             long stop = i + 1 < rows.size() ? rows.get(i + 1).address() - base : frame.size();

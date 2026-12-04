@@ -57,11 +57,11 @@ public final class GhidraBoundedSwitch {
         BooleanSupplier cancelled = monitor::isCancelled;
         var effects = ElfRelocationEffects.inspect(image, cancelled);
         try (var original = ElfCodeBytes.open(image, cancelled)) {
-            var first = operations(program, compare, image, delta, profile, original, effects, monitor);
+            var first = operations(program, compare, delta, profile, original, effects, monitor);
             require(compare.getPrototype().getFlowType(compare.getInstructionContext()).isFallthrough(), "comparison does not fall through");
             var branch = following(program, compare);
             exclusiveEntry(program, compare, branch, monitor);
-            var second = operations(program, branch, image, delta, profile, original, effects, monitor);
+            var second = operations(program, branch, delta, profile, original, effects, monitor);
             require(branch.getDefaultFallThrough() != null &&
                 branch.getPrototype().getFlowType(branch.getInstructionContext()).isConditional() && branch.getPrototype().getFlowType(branch.getInstructionContext()).isJump(),
                 "guard is not a conditional jump");
@@ -98,7 +98,7 @@ public final class GhidraBoundedSwitch {
                 monitor.checkCancelled();
                 var next = following(program, previous);
                 exclusiveEntry(program, previous, next, monitor);
-                var ops = operations(program, next, image, delta, profile, original, effects, monitor);
+                var ops = operations(program, next, delta, profile, original, effects, monitor);
                 window.add(ops);
                 if (next.getPrototype().getFlowType(next.getInstructionContext()).isComputed() && next.getPrototype().getFlowType(next.getInstructionContext()).isJump() &&
                         !next.getPrototype().getFlowType(next.getInstructionContext()).hasFallthrough()) {
@@ -150,7 +150,7 @@ public final class GhidraBoundedSwitch {
                 Address address = GhidraImageBase.toGhidraAddress(program.getAddressFactory().getDefaultAddressSpace(), target, delta);
                 var instruction = program.getListing().getInstructionAt(address);
                 require(instruction != null, "switch target lacks a decoded instruction boundary");
-                operations(program, instruction, image, delta, profile, original, effects, monitor);
+                operations(program, instruction, delta, profile, original, effects, monitor);
                 targets.add(address);
             }
             monitor.checkCancelled();
@@ -159,7 +159,7 @@ public final class GhidraBoundedSwitch {
         }
     }
 
-    private static PcodeOp[] operations(Program program, Instruction instruction, ElfImage image, long delta,
+    private static PcodeOp[] operations(Program program, Instruction instruction, long delta,
             UnwindAbiProfile.Bound profile, ElfCodeBytes original, ElfRelocationEffects effects,
             TaskMonitor monitor) throws IOException, CancelledException {
         monitor.checkCancelled();

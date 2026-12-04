@@ -59,13 +59,7 @@ public final class FileDigests {
         Objects.requireNonNull(cancelled, "cancelled");
         Objects.requireNonNull(opener, "opener");
         checkCancelled(cancelled);
-        final MessageDigest sha256;
-        try {
-            sha256 = MessageDigest.getInstance("SHA-256");
-        }
-        catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is unavailable", impossible);
-        }
+        MessageDigest sha256 = newSha256();
         CRC32 crc = new CRC32();
         long byteCount = 0;
         byte[] buffer = new byte[BUFFER_BYTES];
@@ -90,6 +84,13 @@ public final class FileDigests {
             }
             checkCancelled(cancelled);
             return new Result(HexFormat.of().formatHex(sha256.digest()), crc.getValue(), byteCount);
+        }
+    }
+
+    static MessageDigest newSha256() {
+        try { return MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is unavailable", impossible);
         }
     }
 

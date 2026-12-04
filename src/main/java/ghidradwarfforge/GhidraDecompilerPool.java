@@ -1,0 +1,217 @@
+package ghidradwarfforge;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
+
+import ghidra.app.decompiler.DecompInterface;
+import ghidra.app.decompiler.DecompileOptions;
+import ghidra.app.decompiler.DecompileResults;
+import ghidra.program.model.listing.Function;
+import ghidra.program.model.listing.Program;
+import ghidra.util.exception.CancelledException;
+import ghidra.util.task.TaskMonitor;
+import ghidra.util.task.TaskMonitorAdapter;
+
+/** A decompiler and its result stay together until the caller consumes that function in order. */
+final class GhidraDecompilerPool implements AutoCloseable {
+    @FunctionalInterface
+    interface Result {
+        DecompileResults get() throws CancelledException;
+    }
+
+    @FunctionalInterface
+    interface Receiver {
+        void accept(DecompInterface owner, Result result) throws CancelledException;
+    }
+
+    private record Worker(DecompInterface decompiler, List<String> diagnostics) {}
+    private record Pending(Worker worker, Future<DecompileResults> result, Receiver receiver) {}
+
+    private final ExecutorService executor;
+    private final List<Worker> workers = new ArrayList<>();
+    private final ArrayDeque<Worker> available = new ArrayDeque<>();
+    private final ArrayDeque<Pending> pending = new ArrayDeque<>();
+    private final TaskMonitor monitor;
+    private final TaskMonitor workerMonitor;
+    private final Consumer<String> diagnostic;
+    private final GhidraSyntheticSource.DecompileOperation operation;
+    private boolean finished;
+
+    GhidraDecompilerPool(int width, Program program, TaskMonitor monitor,
+            GhidraParameterAllocation allocation, Consumer<String> diagnostic,
+            GhidraSyntheticSource.DecompileOperation operation) throws CancelledException {
+        if (width < 1) throw new IllegalArgumentException("positive decompiler count required");
+        this.monitor = monitor;
+        this.operation = operation;
+        this.diagnostic = diagnostic;
+        executor = width == 1 ? null : Executors.newFixedThreadPool(width);
+        workerMonitor = executor == null ? monitor : new TaskMonitorAdapter(true);
+        try {
+            for (int i = 0; i < width; i++) {
+                monitor.checkCancelled();
+                var messages = new ArrayList<String>();
+                var decompiler = configuredDecompiler(allocation, workerMonitor,
+                    executor == null ? diagnostic : messages::add);
+                var worker = new Worker(decompiler, messages);
+                workers.add(worker);
+                if (!decompiler.openProgram(program)) {
+                    String reason = "decompiler could not open program: " + decompiler.getLastMessage();
+                    if (available.isEmpty()) throw new IllegalStateException(reason);
+                    decompiler.dispose();
+                    workers.removeLast();
+                    diagnostic.accept("Using " + available.size() + " decompiler(s): " + reason);
+                    break;
+                }
+                available.addLast(worker);
+            }
+        }
+        catch (CancelledException | RuntimeException | Error failure) {
+            close();
+            throw failure;
+        }
+    }
+
+    private static DecompInterface configuredDecompiler(GhidraParameterAllocation allocation,
+            TaskMonitor monitor, Consumer<String> diagnostic) {
+        DecompInterface decompiler = allocation.hasReturnCorrections()
+            ? new GhidraAllocationDecompiler(allocation, monitor, diagnostic) : new DecompInterface();
+        try {
+            var options = new DecompileOptions();
+            // Listing text is preserved separately with its exact category/address.
+            // Native warnings remain part of the decompiler's synthetic output.
+            options.setPRECommentIncluded(false);
+            options.setPLATECommentIncluded(false);
+            options.setPOSTCommentIncluded(false);
+            options.setEOLCommentIncluded(false);
+            options.setHeadCommentIncluded(false);
+            options.setWARNCommentIncluded(true);
+            if (!decompiler.setOptions(options)) {
+                throw new IllegalStateException("decompiler rejected source comment options");
+            }
+            decompiler.toggleCCode(true);
+            decompiler.toggleSyntaxTree(true);
+            return decompiler;
+        }
+        catch (RuntimeException | Error failure) {
+            decompiler.dispose();
+            throw failure;
+        }
+    }
+
+    void submit(Function function, int timeout, Receiver receiver) throws CancelledException {
+        monitor.checkCancelled();
+        if (executor == null) {
+            var decompiler = available.getFirst().decompiler();
+            receiver.accept(decompiler, () -> operation.decompile(decompiler, function, timeout, monitor));
+            return;
+        }
+        Worker worker = available.isEmpty() ? consumeFirst() : available.removeFirst();
+        monitor.checkCancelled();
+        var result = executor.submit(() -> {
+            workerMonitor.checkCancelled();
+            try {
+                return operation.decompile(worker.decompiler(), function, timeout, workerMonitor);
+            }
+            catch (CancelledException | CancellationException cancelled) {
+                // Cancellation from a later function must wake an earlier function
+                // even though results are delivered in their original order.
+                workerMonitor.cancel();
+                throw cancelled;
+            }
+        });
+        pending.addLast(new Pending(worker, result, receiver));
+    }
+
+    void finish() throws CancelledException {
+        while (!pending.isEmpty()) consumeFirst();
+        finished = true;
+    }
+
+    private Worker consumeFirst() throws CancelledException {
+        var next = pending.removeFirst();
+        var worker = next.worker();
+        next.receiver().accept(worker.decompiler(), () -> {
+            try {
+                return await(next.result());
+            }
+            finally {
+                // A cancelled wait can leave the worker writing until close() joins it.
+                if (next.result().isDone()) {
+                    worker.diagnostics().forEach(diagnostic);
+                    worker.diagnostics().clear();
+                }
+            }
+        });
+        return worker;
+    }
+
+    private DecompileResults await(Future<DecompileResults> result) throws CancelledException {
+        while (true) {
+            monitor.checkCancelled();
+            workerMonitor.checkCancelled();
+            try {
+                var value = result.get(100, TimeUnit.MILLISECONDS);
+                workerMonitor.checkCancelled();
+                return value;
+            }
+            catch (TimeoutException waiting) {
+                // Some headless monitors report cancellation only when polled.
+            }
+            catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new CancelledException();
+            }
+            catch (ExecutionException failure) {
+                var cause = failure.getCause();
+                if (cause instanceof CancelledException cancelled) throw cancelled;
+                if (cause instanceof RuntimeException error) throw error;
+                if (cause instanceof Error error) throw error;
+                throw new IllegalStateException("decompiler worker failed", cause);
+            }
+        }
+    }
+
+    private void cancelWorkers() {
+        workerMonitor.cancel();
+        executor.shutdownNow();
+        boolean interrupted = false;
+        try {
+            while (!executor.isTerminated()) {
+                // Ghidra can restart a stopped process inside decompileFunction while
+                // cancellation is crossing its monitor registration and process check.
+                workers.forEach(worker -> worker.decompiler().stopProcess());
+                try {
+                    executor.awaitTermination(100, TimeUnit.MILLISECONDS);
+                }
+                catch (InterruptedException stopping) {
+                    interrupted = true;
+                }
+            }
+        }
+        finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+    }
+
+    @Override
+    public void close() {
+        try {
+            if (executor != null) {
+                if (finished) executor.close();
+                else cancelWorkers();
+            }
+        }
+        finally {
+            workers.forEach(worker -> worker.decompiler().dispose());
+        }
+    }
+}

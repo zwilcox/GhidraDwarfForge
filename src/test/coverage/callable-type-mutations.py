@@ -44,7 +44,7 @@ def main():
     main_index = command.index('ghidradwarfforge.nativeapi.CallableTypeProducerProbe')
     assert len(command) == main_index + 4
     classpath = command[cp_index]
-    source = repo / 'src/main/java/ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java'
+    source = repo / 'src/main/java/ghidradwarfforge/dwarf/DwarfSidecarExporter.java'
     original = source.read_text()
     request = json.loads((baseline / 'request.json').read_text())
     symbols = request
@@ -57,7 +57,7 @@ def main():
         assert not before or original.count(before) == 1, label
         with tempfile.TemporaryDirectory(prefix=label + '-', dir=output) as temp:
             root = Path(temp)
-            changed = root / 'ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java'
+            changed = root / 'ghidradwarfforge/dwarf/DwarfSidecarExporter.java'
             changed.parent.mkdir(parents=True)
             changed.write_text(original.replace(before, after) if before else original)
             compile_path = os.pathsep.join([classpath,

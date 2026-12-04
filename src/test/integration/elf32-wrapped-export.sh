@@ -45,10 +45,72 @@ ld -m elf_i386 -T layout.ld fixture.o -o example
 sha256sum example > original.sha256
 readelf -lW example > load-segments.txt
 
+# Run the development guard from a primary checkout below a dot-directory.
+mkdir -p "$work/.private-checkout/project"
+git -C "$work/.private-checkout/project" init -q
+python3 - "$repo/support/storage-guard.py" "$work/.private-checkout/project" "$wrapper" "$ghidra" "$work" <<'PY' > guarded-export.log
+import importlib.util
+from pathlib import Path
+import sys
+
+source, checkout, wrapper, ghidra, work = map(Path, sys.argv[1:])
+spec = importlib.util.spec_from_file_location('storage_guard', source)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+# Hosted runner free space varies. Exercise root selection, live accounting and
+# cleanup with fixture-sized limits, inside the surrounding validation workspace.
+guard = module.Guard(checkout, limits=dict.fromkeys(('scratch', 'cache', 'evidence'), 256 * 1024**2),
+                     reserve=0, interval=1)
+assert str(guard.project_parent) in guard.snapshot()['roots']['scratch']
+assert not any(part.startswith('.') for part in guard.project_parent.parts)
+assert not guard.project_parent.exists()
+status = guard.run([str(wrapper), '--ghidra-dir=' + str(ghidra), '--import=' + str(work / 'example'),
+                    '--output=' + str(work / 'guarded.dbg')])
+assert status == 0, status
+assert not guard.project_parent.exists(), guard.project_parent
+PY
+test -s guarded.dbg.c
+llvm-dwarfdump --verify guarded.dbg > guarded.verify
+python3 "$repo/src/test/integration/check-dwarfdump.py" guarded.dbg guarded.strict --original example
+sha256sum -c original.sha256
+
 # Exercise both public wrapper modes with a hidden scratch path. Ordinary
 # scratch remains there while the disposable Ghidra project has a valid path.
-TMPDIR="$work/.private-tmp" "$wrapper" --ghidra-dir="$ghidra" --import="$work/example" \
-    --output="$work/import.dbg" > import.log 2>&1
+import_example() {
+    TMPDIR="$work/.private-tmp" "$wrapper" --ghidra-dir="$ghidra" --import="$work/example" \
+        --output="$work/${1:-import.dbg}"
+}
+(umask 027; touch creation-mode; import_example) > import.log 2>&1
+default_mode=$(stat -c %a creation-mode)
+test "$(stat -c %a import.dbg)" = "$default_mode"
+test "$(stat -c %a import.dbg.c)" = "$default_mode"
+chmod 644 import.dbg
+chmod 640 import.dbg.c
+for group in $(id -G); do
+    if [[ "$group" != "$(id -g)" ]]; then
+        chgrp "$group" import.dbg
+        break
+    fi
+done
+setfacl -m u:65534:r-- import.dbg
+getfacl -cn import.dbg > prior-debug.acl
+getfacl -cn import.dbg.c > prior-source.acl
+stat -c '%u:%g' import.dbg import.dbg.c > prior-owners
+# Fresh files will inherit this different named ACL. The existing source has no named ACL.
+setfacl -dm u:65533:rw- .
+(umask 077; import_example) > reimport.log 2>&1
+test "$(stat -c %a import.dbg)" = 644
+test "$(stat -c %a import.dbg.c)" = 640
+getfacl -cn import.dbg | cmp prior-debug.acl -
+getfacl -cn import.dbg.c | cmp prior-source.acl -
+stat -c '%u:%g' import.dbg import.dbg.c | cmp prior-owners -
+(umask 077; touch default-acl-control; import_example inherited.dbg) > inherited.log 2>&1
+getfacl -cn default-acl-control > inherited.acl
+grep -q '^user:65533:rw-' inherited.acl
+getfacl -cn inherited.dbg | cmp inherited.acl -
+getfacl -cn inherited.dbg.c | cmp inherited.acl -
+setfacl -k .
+sha256sum -c original.sha256
 llvm-dwarfdump --verify import.dbg > import.verify
 cat > observe.gdb <<'GDB'
 set debuginfod enabled off
@@ -68,23 +130,57 @@ arg = gdb.lookup_symbol("incoming")[0]
 assert arg.is_argument and int(arg.value(gdb.selected_frame())) == 37
 print("forge-observed", arg.name, str(arg.type), int(arg.value(gdb.selected_frame())))
 end
+continue
 GDB
-for mode in linked rebase; do
-    "$ghidra/support/analyzeHeadless" "$projects" "$mode" -import "$work/example" \
+# Give the same runnable PT_LOADs three different descriptions in the section table.
+python3 - <<'PY'
+from pathlib import Path
+from struct import pack_into, unpack_from
+
+data = Path('example').read_bytes()
+assert data[:6] == b'\x7fELF\x01\x01'
+table, = unpack_from('<I', data, 32)
+width, count, names = unpack_from('<HHH', data, 46)
+assert width == 40 and 0 < names < count
+rows = [data[table + i * width:table + (i + 1) * width] for i in range(count)]
+strings, length = unpack_from('<II', rows[names], 16)
+def named(row):
+    start = strings + unpack_from('<I', row)[0]
+    return data[start:data.index(b'\0', start, strings + length)]
+text, = [row for row in rows if named(row) == b'.text']
+for name, selected in [('sectionless', []), ('metadata', [rows[0], rows[names]]),
+                       ('partial', [rows[0], text, rows[names]])]:
+    result = bytearray(data)
+    pack_into('<I', result, 32, len(result) if selected else 0)
+    pack_into('<HHH', result, 46, width if selected else 0, len(selected), max(0, len(selected) - 1))
+    result.extend(b''.join(selected))
+    directory = Path(name)
+    directory.mkdir()
+    output = directory / 'example'
+    output.write_bytes(result)
+    output.chmod(0o755)
+PY
+sha256sum sectionless/example metadata/example partial/example >> original.sha256
+for mode in linked rebase sectionless metadata partial; do
+    input="$work/example"
+    if [[ -f "$work/$mode/example" ]]; then input="$work/$mode/example"; fi
+    "$input"
+    "$ghidra/support/analyzeHeadless" "$projects" "$mode" -import "$input" \
         -scriptPath "$repo/src/test/integration/ghidra_scripts" -postScript PrepareElf32Rebase.java "$mode" \
         > "$mode.prepare.log" 2>&1
     output="$work/$mode.dbg"
     TMPDIR="$work/.private-tmp" "$wrapper" --ghidra-dir="$ghidra" --project-dir="$projects" \
-        --project-name="$mode" --program=/example --input="$work/example" --output="$output" \
+        --project-name="$mode" --program=/example --input="$input" --output="$output" \
         > "$mode.export.log" 2>&1
     grep -Fq 'analyst_data_only' "$mode.export.log"
     grep -Fq 'NON_EXECUTABLE_MEMORY' "$mode.export.log"
     llvm-dwarfdump --verify "$output" > "$mode.verify"
     readelf -hSW --debug-dump=info,abbrev,decodedline,loc "$output" > "$mode.readelf" 2> "$mode.readelf.stderr"
     test ! -s "$mode.readelf.stderr"
-    python3 "$repo/src/test/integration/check-dwarfdump.py" "$output" "$mode.strict" --original example
-    gdb -nx -batch -ex 'file example' -ex 'set auto-solib-add off' -ex "symbol-file $output" \
+    python3 "$repo/src/test/integration/check-dwarfdump.py" "$output" "$mode.strict" --original "$input"
+    gdb -nx -batch -ex "file \"$input\"" -ex 'set auto-solib-add off' -ex "symbol-file $output" \
         -x observe.gdb > "$mode.gdb" 2>&1
+    grep -Fq 'exited normally' "$mode.gdb"
     grep '^forge-observed ' "$mode.gdb" > "$mode.observations"
     sha256sum -c original.sha256
 done
