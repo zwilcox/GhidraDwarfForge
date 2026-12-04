@@ -27,8 +27,7 @@ if (( $# == 1 )); then
     python3 -B "$repository_dir/src/test/validation/check-release-contents.py" "$1"
     installed="$work/development/GhidraDwarfForge/support"
     test "$(java -cp "$installed/../lib/GhidraDwarfForge.jar" ghidradwarfforge.validation.StrictDwarfChecker --version)" = 'forge-dwarf-check 1.0.0'
-    test "$(stat -c %a "$installed/forge-authorized-attach")" = 755
-    for command in attach build-id headless recover-export report; do
+    for command in headless recover-export report; do
         test "$(stat -c %a "$installed/ghidra-dwarf-forge-$command")" = 755
     done
     "$installed/ghidra-dwarf-forge-report" --help > "$work/development-report-help"
@@ -47,7 +46,7 @@ while IFS= read -r member; do
 done < "$repository_dir/support/extension-files.txt"
 printf 'name=GhidraDwarfForge\nversion=12.2\n' > "$module/extension.properties"
 (cd "$module/lib" && sha256sum GhidraDwarfForge-src.zip GhidraDwarfForge.jar > SHA256SUMS)
-chmod 644 "$module"/support/ghidra-dwarf-forge-* "$module/support/forge-authorized-attach"
+chmod 644 "$module"/support/ghidra-dwarf-forge-*
 (
     cd "$work/base"
     find GhidraDwarfForge -print | LC_ALL=C sort | zip -X -q "$work/base.zip" -@
@@ -124,7 +123,6 @@ test ! -e "$module/native"
 (cd "$module" && sha256sum -c RELEASE-SHA256SUMS)
 (cd "$module/lib" && sha256sum -c SHA256SUMS)
 grep -Fxq 'dwarf-producer=java' "$module/RELEASE-MANIFEST.txt"
-grep -Fxq 'validator-supervisor=java' "$module/RELEASE-MANIFEST.txt"
 grep -Fxq 'dwarf-validator=java' "$module/RELEASE-MANIFEST.txt"
 test -s "$module/THIRD_PARTY_NOTICES.md"
 "$module/support/ghidra-dwarf-forge-report" --help > "$work/release-report-help"
@@ -132,19 +130,7 @@ grep -Fq 'Usage: ghidra-dwarf-forge-report' "$work/release-report-help"
 for report_launcher in ghidra-dwarf-forge-report ghidra-dwarf-forge-report.ps1; do
     cmp "$repository_dir/support/$report_launcher" "$module/support/$report_launcher"
 done
-test -x "$module/support/forge-authorized-attach"
-cmp "$repository_dir/support/forge-authorized-attach" "$module/support/forge-authorized-attach"
-cmp "$repository_dir/support/forge-authorized-attach.js" "$module/support/forge-authorized-attach.js"
-cmp "$repository_dir/support/forge-authorized-runtime.ps1" "$module/support/forge-authorized-runtime.ps1"
-test -x "$module/support/ghidra-dwarf-forge-attach"
-cmp "$repository_dir/support/ghidra-dwarf-forge-attach" "$module/support/ghidra-dwarf-forge-attach"
-test -x "$module/support/ghidra-dwarf-forge-build-id"
-"$module/support/ghidra-dwarf-forge-build-id" --help > "$work/build-id-help"
-grep -Fq '"tools.helper" to the installed lib/GhidraDwarfForge.jar.' "$work/build-id-help"
-for build_id_launcher in ghidra-dwarf-forge-build-id ghidra-dwarf-forge-build-id.ps1; do
-    cmp "$repository_dir/support/$build_id_launcher" "$module/support/$build_id_launcher"
-done
-for entry_point in GhidraDwarfForge.java GhidraDwarfForgeReadOnly.java ExportGhidraDwarfForge.java ExportGhidraDwarfForgeMultiFile.java AttachGhidraDwarfForge.java RecoverGhidraDwarfForgeAttachment.java ExportAndAttachGhidraDwarfForge.java; do
+for entry_point in GhidraDwarfForge.java GhidraDwarfForgeReadOnly.java ExportGhidraDwarfForge.java ExportGhidraDwarfForgeMultiFile.java; do
     cmp "$work/base/GhidraDwarfForge/ghidra_scripts/$entry_point" \
         "$module/ghidra_scripts/$entry_point"
 done

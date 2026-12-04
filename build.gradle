@@ -134,24 +134,6 @@ def smokePrograms = [
         "Checks complete ARM mapping records and original ELF binding"],
     ["armCompositeParameterAllocationSmoke", "ArmCompositeParameterAllocationSmoke",
         "Checks partial aggregate padding in computed core and stack arguments", "arm-composite-allocation"],
-    ["attachmentExportBindingSmoke", "output.AttachmentExportBindingSmoke",
-        "Checks actual ELF/report binding and rejection before attachment preparation"],
-    ["attachmentGuiProcessSmoke", "output.AttachmentGuiProcessSmoke",
-        "Checks GUI helper cancellation waits for child cleanup and drains both output streams"],
-    ["attachmentHelperSmoke", "output.AttachmentHelperSmoke",
-        "Checks explicit helper consent, pinned request admission and no-write refusals"],
-    ["attachmentInvocationSmoke", "output.AttachmentInvocationSmoke",
-        "Checks bounded helper selections and all-role transport/tool path preflight"],
-    ["attachmentPreparationSmoke", "output.AttachmentPreparationSmoke",
-        "Checks fresh GUI request/report preparation and unchanged inputs on failure"],
-    ["attachmentProtocolSmoke", "output.AttachmentProtocolSmoke",
-        "Checks attachment receipt parsing/transitions and all-role path preflight"],
-    ["attachmentRecoveryInvocationSmoke", "output.AttachmentRecoveryInvocationSmoke",
-        "Checks explicit recovery selections, receipt pins and interruption-state admission"],
-    ["buildIdHelperSmoke", "output.BuildIdHelperSmoke",
-        "Checks pinned build-ID requests, preview isolation, cancellation and response failures"],
-    ["buildIdRecordsSmoke", "output.BuildIdRecordsSmoke",
-        "Checks complete large source inventories and separate command record bounds"],
     ["callFrameEncoderSmoke", "unwind.CallFrameEncoderSmoke",
         "Checks explicit call-frame plan rejection, determinism and cancellation"],
     ["callMemoryEffectsSmoke", "CallMemoryEffectsSmoke",
@@ -202,8 +184,6 @@ def smokePrograms = [
         "Checks custom return/parameter storage before claiming default callability", "custom-call-storage"],
     ["debugCompressionSmoke", "elf.DebugCompressionSmoke",
         "Checks ELF32/64 endian compression headers, fallback, determinism and cancellation"],
-    ["debuglinkBasenameSmoke", "output.DebuglinkBasenameSmoke",
-        "Checks explicit native and portable debuglink filename policies"],
     ["defaultTypeIdentitySmoke", "DefaultTypeIdentitySmoke",
         "Checks stable generic undefined identity and persistent type ID controls."],
     ["definedRegisterLocalSmoke", "DefinedRegisterLocalSmoke",
@@ -340,8 +320,6 @@ def smokePrograms = [
         "Checks default, explicit, colliding, and unwritable output paths"],
     ["outsideBodyFlowSmoke", "OutsideBodyFlowSmoke",
         "Checks register lifetimes across body boundaries and delayed control flow", "outside-body-flow"],
-    ["packagedSupervisorSmoke", "supervisor.PackagedSupervisorSmoke",
-        "Checks the installed supervisor JAR and its checksums"],
     ["pathTraversalSmoke", "output.PathTraversalSmoke",
         "Checks filesystem traversal and artifact-pair path identity"],
     ["qualifiedFunctionNameSmoke", "QualifiedFunctionNameSmoke",
@@ -402,8 +380,6 @@ def smokePrograms = [
         "Checks inferred static typing and saved memory-local ownership", "static-recovery"],
     ["staticScopeExtractionSmoke", "StaticScopeExtractionSmoke",
         "Checks static lexical extraction, shadowing, conflict isolation and immutable reopen", "static-extraction"],
-    ["strictDwarfReportSmoke", "output.StrictDwarfReportSmoke",
-        "Checks the independent reader completion counters and inherited frame diagnostics"],
     ["syntheticSourceSmoke", "source.SyntheticSourceSmoke",
         "Checks deterministic synthetic-source formatting and line metadata"],
     ["truncatedSpaceStoreSmoke", "TruncatedSpaceStoreSmoke",
@@ -614,47 +590,6 @@ tasks.register("sectionlessSidecarSmoke", JavaExec) {
     }
 }
 
-tasks.register("buildIdFileLockSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises real host build-ID lease exclusion across metadata reads and competing processes"
-    mainClass = "ghidradwarfforge.output.BuildIdFileLockSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-    doFirst {
-        if (!project.hasProperty("buildIdLockFile")) throw new GradleException("Missing -PbuildIdLockFile")
-        args "exercise", project.property("buildIdLockFile")
-    }
-}
-
-tasks.register("windowsAttachmentHostSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises native Windows attachment host with backup, replacement and restore stores"
-    mainClass = "ghidradwarfforge.output.WindowsAttachmentHostSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED", "-Xint", "-XX:+UseSerialGC"
-    doFirst {
-        if (!project.hasProperty("attachmentHostResults")) throw new GradleException("Missing -PattachmentHostResults")
-        args project.property("attachmentHostResults")
-    }
-}
-
-tasks.register("linuxValidatorChildrenSmoke", JavaExec) {
-    group = "verification"
-    mainClass = "ghidradwarfforge.supervisor.LinuxValidatorChildrenSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-}
-
-tasks.register("validatorSupervisorSmoke", JavaExec) {
-    group = "verification"
-    dependsOn jar
-    description = "Checks validator process ownership, bounded output and actual JVM cancellation"
-    mainClass = "ghidradwarfforge.output.ValidatorSupervisorSmoke"
-    doFirst {
-        ["supervisorPath", "supervisorPython", "supervisorResults"].each { name ->
-            if (!project.hasProperty(name)) throw new GradleException("Missing -P" + name)
-        }
-        args project.property("supervisorPath"), project.property("supervisorPython"), project.property("supervisorResults")
-    }
-}
-
 def strictCheckerCorpus = layout.buildDirectory.dir("test-fixtures/strict-checker")
 tasks.register("generateStrictCheckerCorpus", Exec) {
     def fixtures = fileTree("src/test/integration") {
@@ -706,41 +641,6 @@ tasks.named("test", Test) {
         }
     }
     if (System.env.TMPDIR) systemProperty "java.io.tmpdir", System.env.TMPDIR
-}
-
-tasks.register("attachmentReceiptStoreSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises receipt publication and failure recovery on an owned Linux filesystem"
-    mainClass = "ghidradwarfforge.output.AttachmentReceiptStoreSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-}
-
-tasks.register("attachmentFileStoreSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises independently verified backups and interruption handling on Linux"
-    mainClass = "ghidradwarfforge.output.AttachmentFileStoreSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-}
-
-tasks.register("attachmentTargetStoreSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises conditional target replacement and independent-backup recovery on Linux"
-    mainClass = "ghidradwarfforge.output.AttachmentTargetStoreSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-}
-
-tasks.register("attachmentTransactionSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises initial/refresh receipt coordination and rollback on owned Linux files"
-    mainClass = "ghidradwarfforge.output.AttachmentTransactionSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
-}
-
-tasks.register("attachmentOperationSmoke", JavaExec) {
-    group = "verification"
-    description = "Exercises complete attachment preparation ordering, refresh, failure and commit"
-    mainClass = "ghidradwarfforge.output.AttachmentOperationSmoke"
-    jvmArgs "--enable-native-access=ALL-UNNAMED"
 }
 
 tasks.register("extendedSectionNumberingSmoke", JavaExec) {
@@ -1011,21 +911,7 @@ tasks.register("executableProgramBytesSmoke", JavaExec) {
     maxHeapSize = "64m"
 }
 
-tasks.register("debuglinkCandidateContentSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks indexed executable allocations and exact initial debuglink contents"
-    mainClass = "ghidradwarfforge.elf.DebuglinkCandidateContentSmoke"
-    maxHeapSize = "64m"
-}
-
-tasks.register("ownedDebuglinkCandidateSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks owned append-only executable candidate creation and cleanup"
-    mainClass = "ghidradwarfforge.elf.OwnedDebuglinkCandidateSmoke"
-    maxHeapSize = "64m"
-}
-
-// Bind the installed supervisor and corresponding source archive to the same build.
+// Bind the extension JAR and its corresponding source archive to the same build.
 def extensionLibraryFiles = files(tasks.named("jar"), tasks.named("zipSource"))
 def extensionLibrarySums = layout.buildDirectory.file("extension-library/SHA256SUMS")
 tasks.register("extensionLibraryChecksums") {
@@ -1048,8 +934,7 @@ buildExtension {
     def manifest = file("support/extension-files.txt")
     inputs.file(manifest)
     def installed = manifest.readLines("UTF-8") as Set
-    def launchers = ["headless", "report", "attach", "build-id", "recover-export"].collect { "support/ghidra-dwarf-forge-${it}".toString() } as Set
-    launchers.add("support/forge-authorized-attach")
+    def launchers = ["headless", "report", "recover-export"].collect { "support/ghidra-dwarf-forge-${it}".toString() } as Set
     eachFile { details ->
         def path = details.path.substring("GhidraDwarfForge/".length())
         if (path in launchers) {

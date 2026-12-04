@@ -13,7 +13,6 @@ import java.util.List;
 
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
-import ghidradwarfforge.supervisor.PackagedSupervisor;
 import ghidradwarfforge.source.SyntheticSourceFile;
 
 /** Real filesystem traversal, leaf naming and non-destructive publication guards. */
@@ -199,7 +198,6 @@ public final class PathTraversalSmoke {
         reject(() -> OutputPathPolicy.resolve(requestedInput,
             root.resolve("missing/output")), "directory");
         require(!Files.exists(root.resolve("missing")), "missing parent was created");
-        packagedLookup(logical.resolve("link/.."), expectedParent);
         standalonePreflight(logical.resolve("link/.."), expectedParent, otherParent);
         System.out.println("host-traversal-parent=" + expectedParent.getFileName());
     }
@@ -221,16 +219,6 @@ public final class PathTraversalSmoke {
             !Files.exists(other.resolve("never-written.dbg")), "rejected export wrote output");
         require(Arrays.equals(invalidClass, Files.readAllBytes(expected.resolve("standalone-input"))),
             "standalone preflight modified input");
-    }
-
-    private static void packagedLookup(Path traversal, Path expected) throws Exception {
-        Path directory = Files.createDirectories(expected.resolve("lib"));
-        Path helper = directory.resolve("GhidraDwarfForge.jar");
-        Files.writeString(helper, "helper");
-        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(helper)));
-        Files.writeString(directory.resolve("SHA256SUMS"), hash + "  GhidraDwarfForge.jar\n");
-        require(PackagedSupervisor.resolveSupervisor(traversal, "linux_x86_64").equals(helper),
-            "packaged helper lookup changed traversal");
     }
 
     private static void aliases(Path root) throws Exception {

@@ -37,7 +37,7 @@ public final class CoverageReportTool {
                 String value = "";
                 if (!key.equals("--summary") && !key.equals("--terminal-status")) {
                     if (++index == args.length) throw new IllegalArgumentException("missing value for " + key);
-                    value = encoded ? AttachmentPathArgument.decode(args[index]) : args[index];
+                    value = encoded ? EncodedPathArgument.decode(args[index]) : args[index];
                     if (value.isEmpty()) throw new IllegalArgumentException("empty value for " + key);
                 }
                 options.put(key, value);

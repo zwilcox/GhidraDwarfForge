@@ -85,7 +85,7 @@ public final class CoverageComparisonSmoke {
 
             var shown = run("--report", before.toString());
             require(shown.status() == 0 && shown.out().contains("66.66% (2/3)") && shown.out().contains("old name\t0x64"), "CLI missing per-function exact fractions");
-            var detail = run("--report-utf8-base64", AttachmentPathArgument.encode(before.toString()), "--function", "0x64");
+            var detail = run("--report-utf8-base64", EncodedPathArgument.encode(before.toString()), "--function", "0x64");
             require(detail.status() == 0 && detail.out().contains("Signature provenance: USER_DEFINED"), "encoded path or function detail failed");
             var summary = run("--report", before.toString(), "--summary");
             require(summary.status() == 0 && !summary.out().contains("old name\t0x64"), "summary mode included table");
@@ -161,7 +161,7 @@ public final class CoverageComparisonSmoke {
     }
 
     private static void terminalStatus(Path directory, Path completed) throws Exception {
-        require(run("--terminal-status", "--report-utf8-base64", AttachmentPathArgument.encode(completed.toString()))
+        require(run("--terminal-status", "--report-utf8-base64", EncodedPathArgument.encode(completed.toString()))
             .equals(new Run(0, "", "")), "completed schema-two status was not silent success");
         Path path = directory.resolve("terminal report.json");
         for (var status : ExportReport.Status.values()) {

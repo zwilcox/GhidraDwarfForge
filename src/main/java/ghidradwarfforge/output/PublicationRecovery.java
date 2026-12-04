@@ -277,7 +277,7 @@ public final class PublicationRecovery {
                     case "--inventory", "--inventory-utf8-base64", "--output", "--output-utf8-base64" -> {
                         String option = args[i];
                         if (++i >= args.length) throw new IllegalArgumentException("Missing path for " + option);
-                        String value = option.endsWith("-base64") ? AttachmentPathArgument.decode(args[i]) : args[i];
+                        String value = option.endsWith("-base64") ? EncodedPathArgument.decode(args[i]) : args[i];
                         if (value.isEmpty()) throw new IllegalArgumentException("Empty path for " + option);
                         Path path = Path.of(value);
                         if (option.startsWith("--output")) outputs.add(path);

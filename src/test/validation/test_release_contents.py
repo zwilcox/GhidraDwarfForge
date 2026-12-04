@@ -30,6 +30,12 @@ class ReleaseContentsTest(unittest.TestCase):
             with self.subTest(header=header), self.assertRaisesRegex(ValueError, 'bundle.data/runtime.bin'):
                 self.inspect('bundle.data', archive({'runtime.bin': header}))
 
+    def test_rejects_retired_debugger_installation_components(self):
+        for name in ('ghidradwarfforge/supervisor/ValidatorSupervisorMain.class',
+                'ghidradwarfforge/output/AttachmentHelper.java', 'ghidradwarfforge/output/BuildIdHelper.java'):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'retired debugger installation'):
+                self.inspect('inner.zip', archive({name: b'fixture'}))
+
     def test_native_sources_and_objects(self):
         for name in ('helper.S', 'helper.cxx', 'helper.rs', 'helper.rlib', 'libhelper.so.2'):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'native code'):

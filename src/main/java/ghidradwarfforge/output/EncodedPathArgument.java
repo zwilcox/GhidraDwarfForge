@@ -9,10 +9,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
 /** ASCII transport for literal paths through Windows Java's native-code-page launcher. */
-final class AttachmentPathArgument {
+final class EncodedPathArgument {
     private static final int MAX_CHARACTERS = 16384;
 
-    private AttachmentPathArgument() { }
+    private EncodedPathArgument() { }
 
     static String encode(String path) throws IOException {
         check(path, MAX_CHARACTERS);

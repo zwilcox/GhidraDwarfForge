@@ -16,9 +16,6 @@ REQUIRED = (
     'ghidradwarfforge/output/HeadlessLogIdentity.class',
     'ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.class',
     'ghidradwarfforge/dwarf/DwarfSidecarExporter.class',
-    'ghidradwarfforge/supervisor/SupervisorArchiveLauncher.class',
-    'ghidradwarfforge/supervisor/ValidatorSupervisorMain.class',
-    'ghidradwarfforge/supervisor/CheckerArchiveLauncher.class',
     'ghidradwarfforge/validation/StrictDwarfChecker.class',
     'io/airlift/compress/zstd/ZstdInputStream.class',
     'META-INF/aircompressor/license.txt', 'META-INF/aircompressor/notice.md',
@@ -30,6 +27,9 @@ def inspect(archive, label):
         name = item.filename
         if item.is_dir():
             continue
+        if ('ghidradwarfforge/supervisor/' in name or
+                re.search(r'(?:^|/)ghidradwarfforge/output/(?:Attachment|BuildId|ValidatorSupervisor)', name)):
+            raise ValueError(f'retired debugger installation component in release: {label}/{name}')
         with archive.open(item) as entry:
             header = entry.read(8)
         # A big-endian universal Mach-O header shares magic with a JVM class.

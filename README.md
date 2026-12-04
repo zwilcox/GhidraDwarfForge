@@ -23,14 +23,7 @@ Download the installable extension from a successful
 The run's `ghidra-dwarf-forge-extension` artifact contains the extension ZIP
 for Linux x86-64 and Windows x86-64. Its filename identifies the Ghidra version it supports.
 
-The extension includes its Java DWARF checker. Debug-link attachment and
-build-ID installation use it to validate the selected files. For scripted
-requests, set `validatorTools.helper` (attachment) or `tools.helper`
-(build-ID installation) to the absolute path of the installed
-`lib/GhidraDwarfForge.jar`. Older requests that explicitly select GNU and
-LLVM tools also run those readers. Each validator has a 32 MiB limit per
-output stream. If the full GNU DWARF dump reaches that limit, prepare a new
-request with the bundled checker, which emits a short verification report.
+After export, [load the sidecar directly in GDB](#load-the-sidecar-in-gdb).
 
 The installable extension now exports deterministic synthetic C and DWARF 5
 functions, source rows, canonical recursive types, signatures, globals,
@@ -65,16 +58,7 @@ Address ranges may cross bit 63. If a function body includes the byte at
 and reports `UNSUPPORTED_RANGE` because the DWARF line table needs a
 representable end address.
 
-The extension generates DWARF in Java. Its JAR also supervises external
-validators on Linux x86-64 and Windows x86-64. On Linux the supervisor needs
-a readable process filesystem (`/proc`). On older glibc systems, including
-the tested UBI 8.10 userspace, the helper uses an unprivileged `unshare` call
-to isolate its launch thread's file descriptors and working directory.
-The host must permit `CLONE_FILES | CLONE_FS` for this fallback. If the
-kernel omits per-thread child lists, the supervisor uses the JDK to find
-its adopted children. On older Linux kernels, attachment and build-ID installation
-read the mount ID from the open directory’s procfs entry when `statx` omits it.
-Windows CI exercises ELF export, file publication, locking and structural validation.
+The extension generates DWARF in Java. Windows CI exercises ELF export, file publication, locking and structural validation.
 Linux CI runs debugger tests on native targets and under QEMU. Curated
 external prototypes emit as addressless declarations. Uncurated thunks remain
 omitted. Original ELF spellings and validated supplemental analyst aliases
@@ -195,49 +179,10 @@ unpack the downloaded archive. Inside is `GhidraDwarfForge-<version>-ghidra-12.2
 With Ghidra closed, extract this inner ZIP into the `Ghidra/Extensions` directory
 of a fresh, matching Ghidra installation. On either host, the installed module
 contains `Ghidra/Extensions/GhidraDwarfForge/extension.properties`, the scripts,
-and the Java JAR containing the exporter, DWARF checker, and validator supervisor. Open an analyzed program in Ghidra's CodeBrowser,
+and the Java JAR containing the exporter and standalone DWARF checker. Open an analyzed program in Ghidra's CodeBrowser,
 then run `ExportGhidraDwarfForge.java` from **Script Manager**.
 
 ## Headless entry point
-
-Opt-in executable attachment has passed native Linux/Windows CLI and GUI
-acceptance; final protected integration is tracked in PR158 and
-[the acceptance record](docs/DEBUGLINK-ATTACHMENT-ACCEPTANCE.md). The Linux
-`support/ghidra-dwarf-forge-attach` and PowerShell7
-`support/ghidra-dwarf-forge-attach.ps1` launchers provide read-only preview and
-explicit attachment/recovery commands; see [the invocation guide](docs/ATTACHMENT-HELPER.md).
-Script Manager provides `ExportAndAttachGhidraDwarfForge.java` to export the
-current program to a fresh pair and prepare the request/report. Use
-`AttachGhidraDwarfForge.java` for an existing request and
-`RecoverGhidraDwarfForgeAttachment.java` for saved recovery selections. Each
-reviews the selected files and requires confirmation before launching the
-modifying helper. Cancel is the default.
-Attachment requires a supported local ext4 or NTFS metadata profile, live
-validators and a sidecar beside the target or in its `.debug` directory. It
-retains verified backups and previous generations for recovery. Ordinary export
-continues to leave the executable unchanged.
-
-For Linux OS authorization, an administrator provisions `/usr/libexec/ghidra-dwarf-forge/`
-from verified distributions. Install `support/forge-authorized-attach` as executable
-`attach`, a self-contained Java 25 runtime under `jdk/`, the matching Forge
-`GhidraDwarfForge.jar`, and the Ghidra JNA and Gson libraries as `jna.jar` and
-`gson.jar`. The tree must be root-owned, with regular files and directories and
-write access restricted to root. Prepared requests use the packaged Java checker.
-For requests selecting external validators, the administrator also installs the
-matching executables as `validators/readelf`, `validators/llvm` and `validators/strict`
-with trusted dependencies. Grant authorization per target change. Ordinary
-export, preview and current-permission attachment use the user's installation.
-
-On 64-bit Windows, UAC uses the system Windows Script Host and a dedicated
-`GhidraDwarfForge` directory under the machine's Program Files folder on NTFS.
-Install `support/forge-authorized-attach.js` as `attach.js` with the same three
-JARs and Java 25 layout. Optional validators use the names `readelf.exe`,
-`llvm.exe` and `strict.exe` under `validators`. Grant write access and ownership
-only to Administrators, SYSTEM or TrustedInstaller and use regular directories
-and files throughout. Create a `temp` directory for private per-invocation JVM
-files. Administrators and SYSTEM need full access. Ordinary users need permission
-to read the directory's attributes and ACL. The broker passes the approved
-request, digest, operation and cancellation path to the helper.
 
 The extension packages Bash and PowerShell headless wrappers under `support/`.
 For a fresh temporary import on Linux:
@@ -326,7 +271,7 @@ report, and `64` means invalid wrapper arguments. Existing-project mode always
 uses `-readOnly -noanalysis` and never deletes or saves the project.
 
 Explicit log paths must not alias the input, any output artifact or companion, installed
-extension libraries or validator supervisors, or project data (including symlinks and hard links). In existing-
+extension libraries, or project data (including symlinks and hard links). In existing-
 project mode, `--log` additionally requires `--input` (`-Log` requires
 `-OriginalElf`/`-Input` in PowerShell), because the wrapper cannot discover the
 project's recorded original path safely before starting Ghidra. Omit the log
@@ -392,28 +337,39 @@ using the older alpha, may require `directory /path/to/artifacts` or a GDB
 `set substitute-path` rule. Output is deterministic for the same destination;
 changing the destination changes the recorded source directory.
 
-For automatic GDB association without modifying the executable, a sidecar may
-be installed under the standard `.build-id/xx/rest.debug` tree for its copied
-build ID. Local integration proves discovery and rejects a sidecar carrying a
-different image's build ID. The development
-[`ghidra-dwarf-forge-build-id` command](docs/BUILD-ID-INSTALLATION.md) explicitly
-installs, updates or removes a verified export while retaining its source.
-On x86-64 Linux, the build-ID command accepts local ext4, XFS, Btrfs and
-ZFS filesystems for the export and debug directory. ZFS datasets must be
-case-sensitive with POSIX ACLs and extended attributes enabled. Forge
-accepts ZFS files carrying only the ordinary archive flag and reports any
-other DOS flag combination before installing the file. Files can be copied
-between these filesystems. The publisher preserves ordinary permissions, ownership,
-modification times, visible user attributes and access ACLs. It checks inode
-policy before publishing. Executable attachment on Linux requires ext4.
-On Windows, both operations use local NTFS.
-Inputs without build IDs make no identity claim and remain supported through
-explicit `symbol-file` loading.
+## Load the sidecar in GDB
 
-On a little-endian AArch64 Linux host, the standalone build-ID command accepts
-local ext4 for both the export and the debug directory. Its host test exercises
-installation, update, removal, and GDB source discovery on Ubuntu 24.04.
-Linux executable attachment requires an x86-64 host.
+Open GDB in the directory containing `program.elf`, `program.elf.dbg`, and
+`program.elf.dbg.c`. Load the executable and its exported symbols in order.
+
+```shell
+$ gdb -q
+(gdb) file ./program.elf
+(gdb) set auto-solib-add off
+(gdb) symbol-file ./program.elf.dbg
+(gdb) info sources
+```
+
+Look for `program.elf.dbg.c` in the source list. You can now use `break` or
+`list` with a recovered function name. This works without a build ID, a
+debug link, or a running Ghidra instance.
+
+### Add a GNU debug link to a copy
+
+To have GDB find the sidecar automatically, use GNU `objcopy` for your target
+architecture. For an ELF with a section table and no existing debug link,
+choose a new output filename beside the sidecar.
+
+```bash
+objcopy --add-gnu-debuglink=./program.elf.dbg ./program.elf ./program-linked.elf
+gdb -q ./program-linked.elf
+```
+
+The command leaves `program.elf` untouched. The copy records the sidecar's
+filename and CRC, so keep the matching `.dbg` beside it. If you re-export
+the sidecar, make a fresh linked copy. [GDB separate debug files](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html)
+
+Forge carries the original ELF build ID into the sidecar when present.
 
 ### Recover an interrupted export
 
@@ -438,6 +394,37 @@ inventories, confirm the original writer has exited on its host before adding
 `--legacy-writer-stopped` or `-LegacyWriterStopped`. A legacy claim with no owner record requires manual inspection. Recovery retains the
 inventory, stages and private backup paths for inspection. A successful repair
 allows subsequent exports to use the public names again.
+
+## Verify an exported sidecar by hand
+
+You can verify a sidecar outside Ghidra with GNU `readelf`, LLVM
+`llvm-dwarfdump`, and the project's own `forge-dwarf-check`. With Rust and
+Cargo installed, build and install the checker from this repository.
+
+```bash
+cargo install --locked --git https://github.com/zwilcox/GhidraDwarfForge forge-dwarf-check
+forge-dwarf-check --version
+```
+
+On Linux, Cargo installs the command in `~/.cargo/bin` by default. Include
+that directory in your `PATH`. A prebuilt checker is also available in the
+`forge-dwarf-check-linux` artifact from the extension's CI run. If you use
+that download, run `chmod +x bin/forge-dwarf-check` in the extracted directory
+and use the executable's full path in the last command below.
+
+```bash
+sidecar="/path/to/program.elf.dbg"
+
+readelf -W -h -S -n --debug-dump=no-follow-links --debug-dump=info,decodedline -- "$sidecar" &&
+    llvm-dwarfdump --verify "$sidecar" &&
+    forge-dwarf-check --verify "$sidecar"
+```
+
+`readelf` displays the ELF headers, debug entries, and decoded source lines.
+On a clean sidecar, LLVM ends with `No errors.` and the Forge checker prints
+a summary beginning with `forge-dwarf-check 1 units=`. Review any diagnostics
+above that summary. To verify a recovered function address or variable value,
+load the executable and sidecar together in GDB.
 
 ## Required integration matrix
 
@@ -477,9 +464,7 @@ validator results, and scope boundaries.
 
 GhidraDwarfForge is licensed under the [MIT License](LICENSE). Bundled and
 host-provided dependencies retain their respective upstream licenses. See
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the dependency inventory
-and [the Java supervisor sources](src/main/java/ghidradwarfforge/supervisor/)
-for the process owner included in the extension JAR. CI builds the independent Rust checker
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the dependency inventory. CI builds the independent Rust checker
 from [its test sources](src/test/validation/forge-dwarf-check/).
 
 The accepted bounded [i386 shared-library

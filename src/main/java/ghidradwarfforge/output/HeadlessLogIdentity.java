@@ -24,7 +24,7 @@ public final class HeadlessLogIdentity {
     }
 
     static boolean hasAlias(BufferedReader paths) throws IOException {
-        Path log = Path.of(AttachmentPathArgument.decode(paths.readLine(), MAX_PATH_CHARACTERS));
+        Path log = Path.of(EncodedPathArgument.decode(paths.readLine(), MAX_PATH_CHARACTERS));
         boolean alias = false;
         String line;
         while ((line = paths.readLine()) != null) {
@@ -32,7 +32,7 @@ public final class HeadlessLogIdentity {
                 if (paths.readLine() != null) throw new IOException("unexpected path after the protected file list");
                 return alias;
             }
-            Path candidate = Path.of(AttachmentPathArgument.decode(line, MAX_PATH_CHARACTERS));
+            Path candidate = Path.of(EncodedPathArgument.decode(line, MAX_PATH_CHARACTERS));
             if (Files.isSameFile(log, candidate)) alias = true;
         }
         throw new IOException("incomplete protected file list");

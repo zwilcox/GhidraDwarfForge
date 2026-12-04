@@ -11,7 +11,6 @@ import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.ExportResult;
 import ghidradwarfforge.nativeapi.DwarfTarget;
 import ghidradwarfforge.output.CompanionArtifactPublisher;
 import ghidradwarfforge.output.SourceBundleStore;
-import ghidradwarfforge.output.AttachmentPreparation;
 import ghidradwarfforge.output.ExportReport;
 import ghidradwarfforge.output.CoverageReportClaims;
 import ghidradwarfforge.output.CoverageReportJson;
@@ -84,7 +83,7 @@ public final class GhidraExportCommand {
             }
             try {
                 result = new PreparedReport(report.toJsonWithCoverage(result.coverage(), () -> false),
-                    result.outputHash(), result.sourceHash(), result.coverage(), report, result.output(), result.attachment());
+                    result.outputHash(), result.sourceHash(), result.coverage(), report, result.output());
             }
             catch (IOException | RuntimeException unavailable) {
                 // Keep the validated completed record if warnings would exceed the schema's bounds.
@@ -92,27 +91,24 @@ public final class GhidraExportCommand {
             }
         }
         final PreparedReport prepared = result;
-        if (prepared.attachment()) state.addEnvironmentVar(AttachmentPreparation.EXPORT_REPORT_KEY, prepared.json());
         if (script.isRunningHeadless()) {
             script.println("GhidraDwarfForge report: " + prepared.json());
         }
         else {
             script.println("GhidraDwarfForge report: schema 4; " +
                 ghidradwarfforge.output.CoveragePresentation.summary(prepared.coverage(), prepared.status()));
-            if (!prepared.attachment()) {
-                // Publication is already complete. A presentation failure must not
-                // change the export outcome or masquerade as an artifact failure.
-                javax.swing.SwingUtilities.invokeLater(() -> {
-                    try {
-                        ghidradwarfforge.output.CoverageReportGui.show(state.getTool().getToolFrame(),
-                            prepared.coverage(), prepared.status(), prepared.json(),
-                            prepared.output().resolveSibling(prepared.output().getFileName() + ".report.json"));
-                    }
-                    catch (RuntimeException failure) {
-                        script.printerr("Coverage window could not open; artifacts were exported: " + failure);
-                    }
-                });
-            }
+            // Publication is already complete. A presentation failure must not
+            // change the export outcome or masquerade as an artifact failure.
+            javax.swing.SwingUtilities.invokeLater(() -> {
+                try {
+                    ghidradwarfforge.output.CoverageReportGui.show(state.getTool().getToolFrame(),
+                        prepared.coverage(), prepared.status(), prepared.json(),
+                        prepared.output().resolveSibling(prepared.output().getFileName() + ".report.json"));
+                }
+                catch (RuntimeException failure) {
+                    script.printerr("Coverage window could not open; artifacts were exported: " + failure);
+                }
+            });
         }
     }
 
@@ -168,27 +164,13 @@ public final class GhidraExportCommand {
             ghidradwarfforge.output.FormatterSelection.readWithDigest(formatterSelectionPath, monitor::isCancelled);
         var mmioProfile = options.containsKey("mmio") ?
             ghidradwarfforge.GhidraMmioProfile.read(currentProgram, monitor) : null;
-        boolean attachmentPreparation = options.containsKey("attachment-preparation");
-        if (mmioProfile != null && (attachmentPreparation || formatterSelection != null)) {
+        if (mmioProfile != null && formatterSelection != null) {
             throw new IllegalArgumentException("MMIO snapshots require standalone export without automatic formatters");
         }
-        if (rawTarget != null && (attachmentPreparation || formatterSelection != null ||
+        if (rawTarget != null && (formatterSelection != null ||
                 options.containsKey("gdb-loader") || synthesizeUnwind)) {
             throw new IllegalArgumentException("raw firmware requires explicit remote symbol-file loading; " +
-                "ELF attachment, automatic loaders, formatters and optional unwind synthesis are not selected by this mode");
-        }
-        if (attachmentPreparation && formatterSelection != null) {
-            throw new IllegalArgumentException("formatters require standalone export; attachment preparation has a separate generation contract");
-        }
-        if (attachmentPreparation && synthesizeUnwind) {
-            throw new IllegalArgumentException("unwind synthesis requires standalone export; attachment preparation has a separate generation contract");
-        }
-        if (attachmentPreparation) {
-            state.removeEnvironmentVar(AttachmentPreparation.EXPORT_REPORT_KEY);
-            if (script.isRunningHeadless() || !options.containsKey("input") || !options.containsKey("output") ||
-                    options.containsKey("gdb-loader")) {
-                throw new IllegalArgumentException("attachment preparation requires GUI-selected input/output and a fresh pair");
-            }
+                "Automatic loaders, formatters and optional unwind synthesis are not selected by this mode");
         }
         script.println("DWARF producer: " + DwarfSidecarExporter.PRODUCER_VERSION);
         String executablePath = options.getOrDefault("input",
@@ -462,7 +444,7 @@ public final class GhidraExportCommand {
                         report.toJsonWithCoverage(claims,
                             monitor::isCancelled));
                     var preparedReport = new PreparedReport(json, outputHash, sourceHash, claims, report,
-                        output, attachmentPreparation);
+                        output);
                     String companionHash = null;
                     int index = 2;
                     if (firmware != null) {
@@ -495,11 +477,8 @@ public final class GhidraExportCommand {
             }
             var writer = new Generation();
             consistency.requireUnchanged(monitor::isCancelled);
-            var cleanup = attachmentPreparation
-                ? CompanionArtifactPublisher.stageAndPublishNewPair(input, output, sourceOutput, writer,
-                    writer::verify, monitor::checkCancelled)
-                : CompanionArtifactPublisher.stageAndPublish(input, generation, writer,
-                    writer::verify, monitor::checkCancelled);
+            var cleanup = CompanionArtifactPublisher.stageAndPublish(input, generation, writer,
+                writer::verify, monitor::checkCancelled);
             committed = writer.prepared.report();
             cleanup.ifPresent(problem -> publicationWarnings.add(problem.getMessage()));
             var result = writer.prepared.result();
@@ -552,7 +531,7 @@ public final class GhidraExportCommand {
             String companionHash) { }
 
     private record PreparedReport(String json, String outputHash, String sourceHash,
-            CoverageReportClaims coverage, ExportReport report, Path output, boolean attachment) {
+            CoverageReportClaims coverage, ExportReport report, Path output) {
         String status() { return report.status().name(); }
     }
 
@@ -573,7 +552,7 @@ public final class GhidraExportCommand {
             }
             else {
                 name = argument.substring(2);
-                if (name.equals("export") || name.equals("packaged-natives") || name.equals("gdb-loader") || name.equals("attachment-preparation") || name.equals("mmio")) {
+                if (name.equals("export") || name.equals("packaged-natives") || name.equals("gdb-loader") || name.equals("mmio")) {
                     value = "true";
                 }
                 else {
@@ -590,7 +569,7 @@ public final class GhidraExportCommand {
         for (String name : result.keySet()) {
             if (!name.equals("export") && !name.equals("input") && !name.equals("output") && !name.equals("formatters") && !name.equals("mmio") &&
                     !name.equals("target-profile") && !name.equals("raw-firmware") && !name.equals("firmware-inputs") &&
-                    !name.equals("packaged-natives") && !name.equals("gdb-loader") && !name.equals("attachment-preparation") &&
+                    !name.equals("packaged-natives") && !name.equals("gdb-loader") &&
                     !name.equals("compress-debug-sections") && !name.equals("source-context") && !name.equals("source-lines") &&
                     !name.equals("synthesize-unwind") && !name.equals("unwind-stack-separation") &&
                     !name.equals("unwind-relocated-pointers") &&
@@ -598,7 +577,7 @@ public final class GhidraExportCommand {
                     !name.equals("annotation-source-limit")) {
                 throw new IllegalArgumentException("unknown option --" + name);
             }
-            if ((name.equals("export") || name.equals("packaged-natives") || name.equals("gdb-loader") || name.equals("attachment-preparation") || name.equals("mmio")) &&
+            if ((name.equals("export") || name.equals("packaged-natives") || name.equals("gdb-loader") || name.equals("mmio")) &&
                     !result.get(name).equals("true")) {
                 throw new IllegalArgumentException("--" + name + " does not take a value");
             }

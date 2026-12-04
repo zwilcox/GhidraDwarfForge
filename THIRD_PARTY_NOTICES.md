@@ -13,8 +13,7 @@ and upstream notices are included at `META-INF/aircompressor/` in that JAR.
 
 ## Host-provided dependencies
 
-The extension JAR contains the Java DWARF writer and the Java validator process
-supervisor for Linux and Windows. Its corresponding Java source archive is in `lib/`.
+The extension JAR contains the Java DWARF writer and standalone checker. Its corresponding Java source archive is in `lib/`.
 
 ### Ghidra
 

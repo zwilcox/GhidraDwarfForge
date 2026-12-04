@@ -83,9 +83,9 @@ public final class OutputPathPolicySmoke {
     private static void checkLogFileIdentity(Path input) throws Exception {
         Path link = Files.createLink(input.resolveSibling("input-link.log"), input);
         Path other = Files.writeString(input.resolveSibling("independent.log"), "fixture");
-        String log = AttachmentPathArgument.encode(link.toString()) + "\n";
-        String candidate = AttachmentPathArgument.encode(input.toString()) + "\n";
-        String unrelated = AttachmentPathArgument.encode(other.toString()) + "\n";
+        String log = EncodedPathArgument.encode(link.toString()) + "\n";
+        String candidate = EncodedPathArgument.encode(input.toString()) + "\n";
+        String unrelated = EncodedPathArgument.encode(other.toString()) + "\n";
         if (!hasLogAlias(log + candidate + unrelated + "END.\n") || hasLogAlias(log + unrelated + "END.\n")) {
             throw new AssertionError("log identity must distinguish hard links from equal contents");
         }
