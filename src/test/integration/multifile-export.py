@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from integration_coverage import Collection
 
 TARGETS = {
     'x86_64': ('', []),
@@ -21,6 +22,42 @@ TARGETS = {
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify_bundle_probes(run, case, repository, ghidra, java, original, sidecar):
+    jar = ghidra / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar'
+    gson, = ghidra.glob('Ghidra/Framework/Generic/lib/gson-[0-9]*.jar')
+    classes = case / 'probe-classes'
+    classes.mkdir()
+    classpath = os.pathsep.join(map(str, (jar, gson, classes)))
+    index = Path(str(sidecar) + '.c')
+    relocated = case / 'relocated'
+    probes = {
+        'GdbBundleCompanionSmoke': (original, sidecar, index),
+        'SourceBundleRelocationSmoke': (sidecar, index, relocated),
+    }
+    test_sources = repository / 'src/test/java/ghidradwarfforge/elf'
+    run('compile-bundle-probes', [java.with_name('javac'), '--release', '25', '-cp', classpath,
+        '-d', classes, *[test_sources / (name + '.java') for name in probes]])
+    coverage = Collection('multifile-bundle', jar, 'native-java',
+        test_classes=tuple('ghidradwarfforge.elf.' + name for name in probes))
+    for name, arguments in probes.items():
+        command = [java, '-cp', classpath, 'ghidradwarfforge.elf.' + name, *arguments]
+        with coverage.session(command, name) as measured:
+            run(name, measured)
+    moved_sidecar = relocated / sidecar.name
+    transport = case.parent.parent / 'multifile-transport' / case.name
+    harness = repository / 'src/test/integration'
+    run('transported-bundle-gdb', ['python3', harness / 'multifile-loader.py', original, sidecar, transport])
+    run('relocated-llvm', ['llvm-dwarfdump', '--verify', moved_sidecar])
+    run('relocated-strict', ['python3', harness / 'check-dwarfdump.py',
+        moved_sidecar, case / 'relocated-dwarfdump.log', '--original', original])
+    receipt = case / 'bundle-probes.json'
+    receipt.write_text(json.dumps({'status': 'PASS_MULTIFILE_BUNDLE', 'probes': list(probes),
+        'originalSha256': digest(original), 'sidecarSha256': digest(sidecar),
+        'relocatedSha256': digest(moved_sidecar),
+        'gdbTransportReceiptSha256': digest(transport / 'result.json')}, indent=4) + '\n')
+    coverage.finish(receipt)
 
 
 def main():
@@ -139,6 +176,8 @@ def main():
         assert set(observed) <= allowed, observed
         warnings.append(Counter(observed))
     assert warnings[0] == warnings[1] == warnings[2]
+    if '--gdb-loader' in multi_options:
+        verify_bundle_probes(run, case, repository, ghidra, args.java or Path('java'), original, sidecar)
     assert protected == {path: digest(Path(path)) for path in protected}
     (case / 'acceptance.json').write_text(json.dumps({'status': 'MULTIFILE_TARGET_PASS',
         'target': args.target, 'role': args.role, 'sourceInventory': inventory, 'protected': protected,

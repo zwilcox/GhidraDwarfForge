@@ -34,7 +34,7 @@ grouped_coverage = combined.module('grouped_coverage_admission', HERE.parents[2]
 GROUP_INVENTORY = HERE.parents[2] / 'support/ci/integration-groups.json'
 REQUIRED = {
     'linux': ('target-coverage', {'headless', 'native-java'}, {
-        'gdb-companion', 'source-relocation',
+        'gdb-companion', 'source-relocation', 'multifile-bundle',
         'callable-type-producer', 'location-width-producer',
         'instruction-context', 'source-context', 'annotation-inventory', 'equate-evidence',
         'equate-constants', 'equate-retained-names', 'bitfield-values',
@@ -87,6 +87,15 @@ def host_export_oracle(record, oracle):
             or not re.fullmatch(r'[0-9a-f]{40}', str(oracle.get('inputBuildId', '')))
             or oracle['inputBuildId'] != oracle.get('sidecarBuildId')):
         raise ValueError('host export requires one measured analyzer, both outputs and preserved input identity')
+
+
+def multifile_bundle_oracle(record, oracle):
+    expected = ['GdbBundleCompanionSmoke', 'SourceBundleRelocationSmoke']
+    if (oracle.get('status') != 'PASS_MULTIFILE_BUNDLE' or oracle.get('probes') != expected
+            or [session['label'] for session in record['sessions']] != expected
+            or any(not re.fullmatch(r'[0-9a-f]{64}', str(oracle.get(field, '')))
+                for field in ('originalSha256', 'sidecarSha256', 'relocatedSha256', 'gdbTransportReceiptSha256'))):
+        raise ValueError('multifile bundle requires both measured probes and their debugger evidence')
 
 
 def equate_oracle(record, oracle):
@@ -410,6 +419,8 @@ def load_job(root, jar, kind, commit, run, *, run_attempt=None):
                 raise ValueError('integration execution host, layer or class population mismatch')
             if record['suite'] == 'host-elf-export':
                 host_export_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'multifile-bundle':
+                multifile_bundle_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] in ('equate-constants', 'equate-retained-names'):
                 equate_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'bitfield-values':

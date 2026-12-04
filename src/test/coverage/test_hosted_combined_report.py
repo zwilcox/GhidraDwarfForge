@@ -16,6 +16,19 @@ hosted = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(hosted)
 
 
+class MultifileBundleAdmission(unittest.TestCase):
+    def test_both_probe_sessions_are_required(self):
+        probes = ['GdbBundleCompanionSmoke', 'SourceBundleRelocationSmoke']
+        record = {'sessions': [{'label': label} for label in probes]}
+        oracle = {'status': 'PASS_MULTIFILE_BUNDLE', 'probes': probes, 'originalSha256': '1' * 64,
+            'sidecarSha256': '2' * 64, 'relocatedSha256': '3' * 64, 'gdbTransportReceiptSha256': '4' * 64}
+        hosted.multifile_bundle_oracle(record, oracle)
+        for missing in probes:
+            sessions = [row for row in record['sessions'] if row['label'] != missing]
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, 'both measured probes'):
+                hosted.multifile_bundle_oracle({'sessions': sessions}, oracle)
+
+
 class CohortAdmission(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='forge-hosted-receipts-')

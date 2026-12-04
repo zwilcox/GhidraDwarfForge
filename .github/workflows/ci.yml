@@ -2943,7 +2943,7 @@ jobs:
               --collections build/integration-coverage/collections --output build/integration-coverage/report \
               --java "$JAVA_HOME/bin/java" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt \
               --sources src/main/java --commit "$SOURCE_COMMIT" \
-              --require-suite gdb-companion --require-suite source-relocation \
+              --require-suite gdb-companion --require-suite source-relocation --require-suite multifile-bundle \
               --require-suite instruction-context \
               --require-suite source-context --require-suite annotation-inventory --require-suite equate-evidence \
               --require-suite equate-constants --require-suite equate-retained-names \
