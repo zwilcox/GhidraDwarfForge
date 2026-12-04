@@ -9,10 +9,10 @@ fi
 repository=$(realpath "$(dirname "$0")/../../../..")
 ghidra=$(realpath "$1")
 fixture=$(realpath "$2")
-root="$repository/build/test-results/debuglink-reexport"
+root="${FORGE_GHIDRA_PROJECT_TMPDIR:-$repository/build/test-results}/debuglink-reexport"
 mkdir -p "$root"
 work=$(mktemp -d "$root/run.XXXXXXXX")
-mkdir -p "$work/project" "$work/classes" "$work/empty-debug-root"
+mkdir -p "$work/project" "$work/empty-debug-root"
 echo "debuglink-reexport-results=$work"
 input="$work/original.elf"
 backup="$work/original.elf.pre-debuglink"
@@ -39,16 +39,9 @@ cp "$output" "$work/initial.dbg"
 cp "$output.c" "$work/initial.dbg.c"
 test ! -e "$backup"
 cp --preserve=all "$input" "$backup"
-objcopy "--add-gnu-debuglink=$output" "$input" "$work/attached.stage"
-javac --release 25 -sourcepath "$repository/src/main/java" -d "$work/classes" \
-    "$repository/src/main/java/ghidradwarfforge/elf/ElfImage.java" \
-    "$repository/src/main/java/ghidradwarfforge/elf/ExecutableProgramBytes.java" \
-    "$repository/src/main/java/ghidradwarfforge/elf/DebuglinkCandidateContent.java" \
-    "$repository/src/main/java/ghidradwarfforge/output/FileDigests.java" \
-    "$repository/src/test/scenarios/debuglink/DebuglinkToolProbe.java"
-java -cp "$work/classes" ghidradwarfforge.elf.DebuglinkToolProbe \
-    "$input" "$work/attached.stage" "$output" \
-    "$(python3 -c 'import base64,os,sys; print(base64.b64encode(os.fsencode(os.path.basename(sys.argv[1]))).decode("ascii"))' "$output")" > "$work/attachment-probe.txt"
+python3 "$repository/src/test/integration/executable-program-bytes.py" \
+    "$ghidra/Ghidra/Extensions/GhidraDwarfForge" x86_64 "$input" "$work/attached.stage" \
+    "$output" "$work/attachment-probe" --objcopy objcopy
 mv "$work/attached.stage" "$input"
 attached_hash=$(sha256sum "$input" | cut -d' ' -f1)
 test "$attached_hash" != "$input_hash"
