@@ -161,6 +161,11 @@ jobs:
           if ((Get-FileHash $jna -Algorithm SHA256).Hash.ToLowerInvariant() -ne '34ed1e1f27fa896bca50dbc4e99cf3732967cec387a7a0d5e3486c09673fe8c6') {
               throw 'Test dependency differs from the selected Ghidra JNA bytes'
           }
+          $platform = Join-Path $dependencies 'jna-platform-5.14.0.jar'
+          Invoke-WebRequest 'https://repo.maven.apache.org/maven2/net/java/dev/jna/jna-platform/5.14.0/jna-platform-5.14.0.jar' -OutFile $platform
+          if ((Get-FileHash $platform -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'ae4caceb3840730c2537f9b7fb55a01baba580286b4122951488bcee558c2449') {
+              throw 'Windows ACL test dependency differs from the selected Ghidra JNA platform bytes'
+          }
 
       - name: Check Windows companion publication
         shell: pwsh
@@ -168,25 +173,15 @@ jobs:
           $results = "$env:FORGE_WINDOWS_TEST_RESULTS/companion-publisher"
           $classes = "$results/classes"
           $jna = Join-Path $PWD 'build/test-dependencies/jna-5.14.0.jar'
+          $platform = Join-Path $PWD 'build/test-dependencies/jna-platform-5.14.0.jar'
+          $dependencies = $jna, $platform -join [IO.Path]::PathSeparator
+          $sourcePath = 'src/main/java', 'src/test/java' -join [IO.Path]::PathSeparator
           New-Item -ItemType Directory -Force $classes | Out-Null
-          $sources = @(
-            'src/main/java/ghidradwarfforge/output/FileSystemPaths.java'
-            'src/main/java/ghidradwarfforge/output/FileDigests.java'
-            'src/main/java/ghidradwarfforge/output/ArtifactPairPublisher.java'
-            'src/main/java/ghidradwarfforge/output/CompanionArtifactPublisher.java'
-            'src/main/java/ghidradwarfforge/output/PosixPublicationAccess.java'
-            'src/main/java/ghidradwarfforge/output/PublicationJournal.java'
-            'src/main/java/ghidradwarfforge/output/PublicationRecovery.java'
-            'src/main/java/ghidradwarfforge/output/EncodedPathArgument.java'
-            'src/main/java/ghidradwarfforge/output/PublicationExchange.java'
-            'src/main/java/ghidradwarfforge/output/LinuxAtomicRename.java'
-            'src/test/java/ghidradwarfforge/output/CompanionArtifactPublisherSmoke.java'
-            'src/test/java/ghidradwarfforge/output/PublicationInterruptionSmoke.java'
-            'src/test/java/ghidradwarfforge/output/CompanionObservationRecoverySmoke.java'
-          )
-          & javac --release 25 -cp $jna -d $classes @sources 2>&1 | Tee-Object -FilePath "$results/compile.log"
+          $suite = 'src/test/java/ghidradwarfforge/output/CompanionArtifactPublisherSmoke.java'
+          & javac --release 25 -cp $dependencies -sourcepath $sourcePath -d $classes $suite 2>&1 | Tee-Object -FilePath "$results/compile.log"
           if ($LASTEXITCODE -ne 0) { throw 'Companion publication test compilation failed' }
-          & java -cp "$classes;$jna" ghidradwarfforge.output.CompanionArtifactPublisherSmoke 2>&1 |
+          $classpath = $classes, $dependencies -join [IO.Path]::PathSeparator
+          & java -cp $classpath ghidradwarfforge.output.CompanionArtifactPublisherSmoke 2>&1 |
             Tee-Object -FilePath "$results/runtime.log"
           if ($LASTEXITCODE -ne 0) { throw 'Companion publication test failed' }
 
