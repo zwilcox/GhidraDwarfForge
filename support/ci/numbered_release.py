@@ -30,8 +30,9 @@ class GitHub:
 
     def pages(self, path):
         separator = "&" if "?" in path else "?"
-        return json.loads(output("gh", "api", "--paginate", "--slurp",
-                                 self.root + path + separator + "per_page=100"))
+        # Emit one JSON document per page, including pages wrapped in a GitHub response object.
+        pages = output("gh", "api", "--paginate", "--jq", "@json", self.root + path + separator + "per_page=100")
+        return [json.loads(line) for line in pages.splitlines()]
 
     def releases(self):
         return {r["tag_name"]: r for page in self.pages("releases") for r in page
