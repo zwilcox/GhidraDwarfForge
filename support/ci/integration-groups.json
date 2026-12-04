@@ -74,7 +74,7 @@
             ],
             "groups": {},
             "stepSha256": "8c206d4b4428bff5e32a5f41a88875b2a6c1941c0c2b9ebc955b827d52303516",
-            "groupedStepSha256": "22f8a9f1dd9d729c4d2e1e5a10b8fcc18935291e5448cd5982cd6538d7b69409"
+            "groupedStepSha256": "fd003448805df4c76f80bb9c4e4f8123ba8f0d6b06eb3feb04ddf79459faf4f5"
         },
         {
             "id": "target-005",

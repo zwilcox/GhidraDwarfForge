@@ -6,6 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
@@ -93,12 +95,16 @@ public final class PublicationInterruptionSmoke {
                     refuseCompetingPair(fixtures);
                     require(properties(inventory).equals(record), "successor changed the interrupted inventory");
                     require(!Files.exists(inventory.resolveSibling("committed")), "partial installation marked committed");
-                    require(PublicationRecovery.recover(inventory, selected, false, false).contains("Ready"), "wrong preview");
+                    checkInvalidArguments(inventory);
+                    incompleteInventory(inventory, selected);
+                    String[] preview = recoveryArguments(inventory, selected, false);
+                    require(PublicationRecovery.run(preview).contains("Ready"), "wrong preview");
+                    PublicationRecovery.main(preview);
                     require(Files.readString(selected.getFirst()).equals("new " + NAMES.getFirst()) &&
                         Files.exists(owner), "preview changed interrupted generation");
                     recoveryRefuses(inventory, List.of(selected.get(0), selected.get(1)), "every recorded output");
                     recoveryRefuses(inventory, List.of(selected.get(0), selected.get(2), selected.get(1)), "disagree");
-                    String applied = PublicationRecovery.recover(inventory, selected, true, false);
+                    String applied = PublicationRecovery.run(recoveryArguments(inventory, selected, true));
                     require(applied.startsWith("Previous generation restored."), "wrong initial recovery result: " + applied);
                     for (Path target : selected) {
                         require(Files.readString(target).equals("old " + target.getFileName()), "mixed recovery result");
@@ -134,6 +140,70 @@ public final class PublicationInterruptionSmoke {
             "legacy-directory", "symlink", "partial-claims", "split", "foreign-claim", "wrong-backup", "changed-backup",
             "held-lease", "access"));
         System.out.println("generation-overlap-and-process-interruption=PASS");
+    }
+
+    private static String[] recoveryArguments(Path inventory, List<Path> selected, boolean apply) throws IOException {
+        var args = new ArrayList<String>();
+        if (apply) args.add("--apply");
+        args.add(apply ? "--inventory-utf8-base64" : "--inventory");
+        args.add(apply ? EncodedPathArgument.encode(inventory.toString()) : inventory.toString());
+        for (Path output : selected) {
+            args.add(apply ? "--output-utf8-base64" : "--output");
+            args.add(apply ? EncodedPathArgument.encode(output.toString()) : output.toString());
+        }
+        return args.toArray(String[]::new);
+    }
+
+    private static void checkInvalidArguments(Path inventory) throws IOException {
+        String path = inventory.toString();
+        for (var args : List.of(List.of("--apply"), List.of("--unknown"), List.of("--output"),
+                List.of("--inventory", ""), List.of("--inventory", path, "--inventory", path))) {
+            try {
+                PublicationRecovery.run(args.toArray(String[]::new));
+                throw new AssertionError("accepted incomplete or ambiguous recovery command " + args);
+            }
+            catch (IllegalArgumentException expected) {
+                require(!expected.getMessage().isBlank(), "missing recovery argument diagnostic");
+            }
+        }
+    }
+
+    private static void incompleteInventory(Path inventory, List<Path> targets) throws Exception {
+        // An interrupted generation may need recovery by a later installation of Forge.
+        // Reject incomplete or unknown metadata before changing any of the selected files.
+        byte[] saved = Files.readAllBytes(inventory);
+        var original = properties(inventory);
+        var expected = new ArrayList<FileDigests.Result>();
+        for (Path target : targets) expected.add(FileDigests.read(target));
+        recoveryRefuses(inventory, List.of(targets.get(0)), "two to five");
+        recoveryRefuses(inventory, Collections.nCopies(6, targets.get(0)), "two to five");
+        recoveryRefuses(inventory.resolveSibling("readme.txt"), targets, "generation.properties");
+        record InvalidField(String key, String value, String diagnostic) { }
+        try {
+            for (var change : List.of(new InvalidField("version", null, "Missing recovery field version"),
+                    new InvalidField("version", "3", "Unsupported publication journal version"),
+                    new InvalidField("count", "", "Missing recovery field count"),
+                    new InvalidField("file.2.new.type", "unknown", "Invalid staged output type"),
+                    new InvalidField("pid", "0", "Owner record belongs to another publication"))) {
+                var record = new Properties();
+                record.putAll(original);
+                if (change.value() == null) record.remove(change.key());
+                else record.setProperty(change.key(), change.value());
+                try (var stream = Files.newOutputStream(inventory)) { record.store(stream, null); }
+                recoveryRefuses(inventory, targets, change.diagnostic());
+            }
+        }
+        finally { Files.write(inventory, saved); }
+        Path committed = inventory.resolveSibling("committed");
+        try (var marker = PublicationJournal.createRecord(committed)) {
+            marker.write(java.nio.ByteBuffer.wrap(new byte[] {1}));
+        }
+        try { recoveryRefuses(inventory, targets, "Unexpected recovery marker"); }
+        finally { Files.delete(committed); }
+        for (int i = 0; i < targets.size(); i++) {
+            require(expected.get(i).equals(FileDigests.read(targets.get(i))), "invalid recovery metadata changed an output");
+            require(Files.exists(PublicationJournal.claimPath(targets.get(i))), "lost recovery claim");
+        }
     }
 
     private static void recoveryRefuses(Path inventory, List<Path> selected, String message) throws Exception {
@@ -213,7 +283,12 @@ public final class PublicationInterruptionSmoke {
                 recoveryRefuses(inventory, targets, "Legacy journal");
             }
             if (mode.equals("committed")) PublicationJournal.createRecord(inventory.resolveSibling("committed")).close();
-            PublicationRecovery.recover(inventory, targets, true, mode.startsWith("legacy"));
+            if (mode.startsWith("legacy")) {
+                var args = new ArrayList<>(List.of(recoveryArguments(inventory, targets, true)));
+                args.add("--legacy-writer-stopped");
+                PublicationRecovery.run(args.toArray(String[]::new));
+            }
+            else PublicationRecovery.recover(inventory, targets, true, false);
             if (mode.equals("committed")) {
                 require(Files.readString(targets.get(0)).equals("new sidecar") &&
                     Files.readString(targets.get(1)).equals("new source"), "committed generation rolled back");

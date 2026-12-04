@@ -322,31 +322,35 @@ public final class PublicationRecovery {
         return true;
     }
 
-    public static void main(String[] args) {
+    static String run(String... args) throws IOException {
         Path inventory = null;
         var outputs = new ArrayList<Path>();
         boolean apply = false;
         boolean legacy = false;
-        try {
-            for (int i = 0; i < args.length; i++) {
-                switch (args[i]) {
-                    case "--apply" -> apply = true;
-                    case "--legacy-writer-stopped" -> legacy = true;
-                    case "--inventory", "--inventory-utf8-base64", "--output", "--output-utf8-base64" -> {
-                        String option = args[i];
-                        if (++i >= args.length) throw new IllegalArgumentException("Missing path for " + option);
-                        String value = option.endsWith("-base64") ? EncodedPathArgument.decode(args[i]) : args[i];
-                        if (value.isEmpty()) throw new IllegalArgumentException("Empty path for " + option);
-                        Path path = Path.of(value);
-                        if (option.startsWith("--output")) outputs.add(path);
-                        else if (inventory == null) inventory = path;
-                        else throw new IllegalArgumentException("Select exactly one inventory");
-                    }
-                    default -> throw new IllegalArgumentException("Unknown option " + args[i]);
+        for (int i = 0; i < args.length; i++) {
+            switch (args[i]) {
+                case "--apply" -> apply = true;
+                case "--legacy-writer-stopped" -> legacy = true;
+                case "--inventory", "--inventory-utf8-base64", "--output", "--output-utf8-base64" -> {
+                    String option = args[i];
+                    if (++i >= args.length) throw new IllegalArgumentException("Missing path for " + option);
+                    String value = option.endsWith("-base64") ? EncodedPathArgument.decode(args[i]) : args[i];
+                    if (value.isEmpty()) throw new IllegalArgumentException("Empty path for " + option);
+                    Path path = Path.of(value);
+                    if (option.startsWith("--output")) outputs.add(path);
+                    else if (inventory == null) inventory = path;
+                    else throw new IllegalArgumentException("Select exactly one inventory");
                 }
+                default -> throw new IllegalArgumentException("Unknown option " + args[i]);
             }
-            if (inventory == null) throw new IllegalArgumentException("Select the recovery inventory");
-            System.out.println(recover(inventory, outputs, apply, legacy));
+        }
+        if (inventory == null) throw new IllegalArgumentException("Select the recovery inventory");
+        return recover(inventory, outputs, apply, legacy);
+    }
+
+    public static void main(String[] args) {
+        try {
+            System.out.println(run(args));
         }
         catch (IOException | IllegalArgumentException error) {
             System.err.println("Export recovery: " + error.getMessage());

@@ -556,16 +556,18 @@ jobs:
         if: contains(fromJSON(matrix.steps), 'target-004')
         env:
           TARGET: ${{ matrix.target }}
+          NEEDS_DESKTOP: ${{ contains(fromJSON(matrix.steps), 'target-187') || contains(fromJSON(matrix.steps), 'target-188') || contains(fromJSON(matrix.steps), 'target-189') }}
+          NEEDS_PERF: ${{ contains(fromJSON(matrix.steps), 'target-176') }}
         run: |
           set -euo pipefail
           packages=(gdb-multiarch llvm)
           case "$TARGET" in
             x86_64)
-              packages+=(gcc g++ gcc-multilib libc6-dev-i386 binutils gdb libc6-i386 qemu-user-static xvfb openbox x11-utils libxtst6 libxi6 libxrender1 acl)
+              packages+=(gcc g++ gcc-multilib libc6-dev-i386 binutils gdb libc6-i386 qemu-user-static libxtst6 libxi6 libxrender1 acl)
               ;;
             aarch64)
               packages+=(gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu
-                libc6-dev-arm64-cross qemu-user-static lld-18 gdb xvfb openbox x11-utils libxtst6 libxi6 libxrender1)
+                libc6-dev-arm64-cross qemu-user-static lld-18 gdb libxtst6 libxi6 libxrender1)
               ;;
             arm32)
               packages+=(gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf binutils-arm-linux-gnueabihf
@@ -583,7 +585,13 @@ jobs:
               ;;
           esac
           if [[ "$TARGET" == x86_64 || "$TARGET" == aarch64 ]]; then
-              packages+=(lldb-18=1:18.1.3-1ubuntu1 python3-lldb-18=1:18.1.3-1ubuntu1 linux-tools-generic)
+              packages+=(lldb-18=1:18.1.3-1ubuntu1 python3-lldb-18=1:18.1.3-1ubuntu1)
+              if [[ "$NEEDS_DESKTOP" == true ]]; then
+                  packages+=(xvfb openbox x11-utils)
+              fi
+              if [[ "$NEEDS_PERF" == true ]]; then
+                  packages+=(linux-tools-generic)
+              fi
           fi
           if [[ "$TARGET" == mips32be || "$TARGET" == mips32le || "$TARGET" == arm32 ]]; then
               packages+=(build-essential python3-dev libgmp-dev libmpfr-dev
@@ -3415,7 +3423,7 @@ jobs:
           & pwsh -NoLogo -NoProfile -File .\src\test\integration\headless-wrapper.ps1 2>&1 |
             Tee-Object -FilePath "$resultDirectory\headless-wrapper.log"
           if ($LASTEXITCODE -ne 0) { throw "PowerShell wrapper checks failed with exit code $LASTEXITCODE" }
-          & .\gradlew.bat formatterPlanSmoke exportPhaseSmoke dwarfTargetSmoke variableStorageSmoke addressNormalizerSmoke outputPathPolicySmoke companionArtifactPublisherSmoke strictDwarfReaderSmoke exportReportSmoke `
+          & .\gradlew.bat formatterPlanSmoke exportPhaseSmoke dwarfTargetSmoke variableStorageSmoke addressNormalizerSmoke outputPathPolicySmoke strictDwarfReaderSmoke exportReportSmoke `
             dwarfCompilationUnitSmoke sourceRelocationBoundarySmoke `
             syntheticSourceSmoke sourcePartitionSmoke sourceBundleSmoke sourceBundleStoreSmoke sourceBundleFilesSmoke annotationTextSmoke annotatedSourceSmoke artifactPairPublisherSmoke ghidraTargetAgreementSmoke `
             opaqueRegisterEffectsSmoke registerBodyCoverageSmoke outsideBodyFlowSmoke mixedParameterPrefixSmoke mipsAbiFlagsSmoke arm32CallPolicySmoke cortexM3ProfileSmoke ghidraCortexM3ProfileSmoke firmwareMemoryMapSmoke ghidraFirmwareMemoryMapSmoke ghidraMmioEvidenceSmoke firmwareInputsSmoke mipsFp32PairSmoke qualifiedFunctionNameSmoke externalFunctionInventorySmoke dwarfAddressRangesSmoke `
@@ -3513,6 +3521,10 @@ jobs:
             --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt `
             --output "$env:FORGE_WINDOWS_TEST_RESULTS/integration-coverage-controls"
           if ($LASTEXITCODE -ne 0) { throw 'Windows coverage collector controls failed' }
+          python -B src/test/integration/windows-publication-coverage.py `
+            --ghidra "$env:GHIDRA_INSTALL_DIR" --tests build/classes/java/test `
+            --results "$env:FORGE_WINDOWS_TEST_RESULTS/publication"
+          if ($LASTEXITCODE -ne 0) { throw 'Measured Windows publication and recovery failed' }
 
       - name: Windows-hosted headless ELF export
         shell: pwsh
@@ -3562,7 +3574,7 @@ jobs:
             --jar "$env:GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" `
             --collections build/integration-coverage/collections --output build/integration-coverage/report `
             --java "$env:JAVA_HOME/bin/java.exe" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt `
-            --sources src/main/java --commit "${{ github.sha }}" --require-suite host-elf-export
+            --sources src/main/java --commit "${{ github.sha }}" --require-suite host-elf-export --require-suite windows-publication
           if ($LASTEXITCODE -ne 0) { throw 'Windows integration coverage verification failed' }
 
       - name: Retain separate Windows integration Java coverage

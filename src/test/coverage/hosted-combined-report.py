@@ -55,7 +55,7 @@ REQUIRED = {
     'linux_mips32le': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_host': ('linux-x86-export-reference', {'headless'}, {'host-elf-export'}),
     'firmware': ('cortex-m-profile', {'headless'}, {'raw-firmware'}),
-    'windows': ('windows-host', {'windows'}, {'host-elf-export'}),
+    'windows': ('windows-host', {'windows'}, {'host-elf-export', 'windows-publication'}),
 }
 
 
@@ -87,6 +87,16 @@ def host_export_oracle(record, oracle):
             or not re.fullmatch(r'[0-9a-f]{40}', str(oracle.get('inputBuildId', '')))
             or oracle['inputBuildId'] != oracle.get('sidecarBuildId')):
         raise ValueError('host export requires one measured analyzer, both outputs and preserved input identity')
+
+
+def windows_publication_oracle(record, oracle):
+    if (record['host'] != 'nt' or record['layer'] != 'windows'
+            or [session['label'] for session in record['sessions']] != ['publication-and-recovery']
+            or oracle.get('status') != 'PASS_WINDOWS_PUBLICATION'
+            or type(oracle.get('observationChecks')) is not int or oracle['observationChecks'] < 1
+            or oracle.get('checks') != ['windows-locked-publication', 'generation-overlap-and-process-interruption',
+                'companion-artifact-publisher-smoke']):
+        raise ValueError('Windows publication requires measured locked-file, interrupted recovery and publication checks')
 
 
 def multifile_bundle_oracle(record, oracle):
@@ -419,6 +429,8 @@ def load_job(root, jar, kind, commit, run, *, run_attempt=None):
                 raise ValueError('integration execution host, layer or class population mismatch')
             if record['suite'] == 'host-elf-export':
                 host_export_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'windows-publication':
+                windows_publication_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'multifile-bundle':
                 multifile_bundle_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] in ('equate-constants', 'equate-retained-names'):

@@ -16,6 +16,21 @@ hosted = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(hosted)
 
 
+class WindowsPublicationAdmission(unittest.TestCase):
+    def test_require_actual_windows_recovery_session_and_complete_checks(self):
+        record = {'host': 'nt', 'layer': 'windows', 'sessions': [{'label': 'publication-and-recovery'}]}
+        checks = ['windows-locked-publication', 'generation-overlap-and-process-interruption',
+            'companion-artifact-publisher-smoke']
+        oracle = {'status': 'PASS_WINDOWS_PUBLICATION', 'observationChecks': 174, 'checks': checks}
+        hosted.windows_publication_oracle(record, oracle)
+        for change in ({'host': 'posix'}, {'layer': 'headless'}, {'sessions': []}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                hosted.windows_publication_oracle({**record, **change}, oracle)
+        for change in ({'checks': checks[:-1]}, {'status': 'PASS'}, {'observationChecks': 0}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                hosted.windows_publication_oracle(record, {**oracle, **change})
+
+
 class MultifileBundleAdmission(unittest.TestCase):
     def test_both_probe_sessions_are_required(self):
         probes = ['GdbBundleCompanionSmoke', 'SourceBundleRelocationSmoke']

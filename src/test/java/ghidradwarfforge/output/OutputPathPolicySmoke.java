@@ -22,6 +22,7 @@ public final class OutputPathPolicySmoke {
             Path input = directory.resolve("program.elf");
             Files.writeString(input, "fixture", StandardCharsets.UTF_8);
             checkLogFileIdentity(input);
+            checkPathTransport(directory);
             var defaults = OutputPathPolicy.resolve(input, null);
             assertEquals(actualDirectory.resolve("program.elf"), defaults.input());
             assertEquals(actualDirectory.resolve("program.elf.dbg"), defaults.artifact());
@@ -92,6 +93,20 @@ public final class OutputPathPolicySmoke {
         assertFailure(() -> hasLogAlias(log + candidate), "incomplete");
         assertFailure(() -> hasLogAlias(log + "END.\n" + candidate), "unexpected path");
         assertFailure(() -> hasLogAlias(log + "!\n"), "Base64");
+    }
+
+    private static void checkPathTransport(Path directory) throws Exception {
+        Path source = Files.writeString(directory.resolve("日本語 café.dbg.c"), "decompiled source");
+        String encoded = EncodedPathArgument.encode(source.toString());
+        if (!Files.isSameFile(source, Path.of(EncodedPathArgument.decode(encoded)))) {
+            throw new AssertionError("Unicode path transport selected a different source");
+        }
+        assertFailure(() -> EncodedPathArgument.decode("eA"), "canonical Base64");
+        assertFailure(() -> EncodedPathArgument.decode("wyg="), "UTF-8"); // invalid UTF-8 continuation byte
+        assertFailure(() -> EncodedPathArgument.decode("AA=="), "NUL");
+        assertFailure(() -> EncodedPathArgument.decode("YWJj", 2), "bounded");
+        assertFailure(() -> EncodedPathArgument.decode(encoded, 1), "transport bound");
+        assertFailure(() -> EncodedPathArgument.encode(Character.toString(0xd800)), "valid Unicode");
     }
 
     private static boolean hasLogAlias(String records) throws IOException {
