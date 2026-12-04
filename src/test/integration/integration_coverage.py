@@ -135,6 +135,26 @@ class Collection:
             raise ValueError('coverage session requires a direct Java invocation')
         if any(arg.startswith('-javaagent:') for arg in command):
             raise ValueError('Java invocation already has an agent')
+        with self.jvm_option(label) as option:
+            if headless:
+                # Ghidra 12.2 analyzeHeadless is a thin wrapper around this exact
+                # launch.sh invocation. Inject only into its analyzer JVM, never
+                # into LaunchSupport or descendants through JAVA_TOOL_OPTIONS.
+                vmargs = '-XX:ParallelGCThreads=2 -XX:CICompilerCount=2 -Djava.awt.headless=true ' + option
+                measured = [str(launcher.parent / 'launch.sh'), 'fg', 'jdk', 'Ghidra-Headless',
+                    '2G', vmargs, 'ghidra.app.util.headless.AnalyzeHeadless', *command[1:]]
+            else:
+                measured = [command[0], option, *command[1:]]
+            yield measured
+
+    @contextmanager
+    def jvm_option(self, label):
+        """Measure one analyzer or direct JVM and require its probe file after the oracle passes."""
+        if not self.enabled:
+            yield None
+            return
+        if self.closed:
+            raise ValueError('coverage collection already finished')
         if len(self.record['sessions']) >= MAX_SESSIONS:
             raise ValueError('coverage session limit exceeded')
         if digest(self.jar) != self.record['productionJarSha256']:
@@ -147,17 +167,8 @@ class Collection:
         self._save()
         option = (f'-javaagent:{self.agent}=destfile={execution},append=false,'
             f'includes=ghidradwarfforge.*,excludes={":".join(self.record["excludes"])},sessionid={session_id}')
-        if headless:
-            # Ghidra 12.2 analyzeHeadless is a thin wrapper around this exact
-            # launch.sh invocation. Inject only into its analyzer JVM, never
-            # into LaunchSupport or descendants through JAVA_TOOL_OPTIONS.
-            vmargs = '-XX:ParallelGCThreads=2 -XX:CICompilerCount=2 -Djava.awt.headless=true ' + option
-            measured = [str(launcher.parent / 'launch.sh'), 'fg', 'jdk', 'Ghidra-Headless',
-                '2G', vmargs, 'ghidra.app.util.headless.AnalyzeHeadless', *command[1:]]
-        else:
-            measured = [command[0], option, *command[1:]]
         try:
-            yield measured
+            yield option
             if not execution.is_file() or not 0 < execution.stat().st_size <= MAX_EXEC_BYTES:
                 raise ValueError('missing or excessive integration execution data')
             if sum(p.stat().st_size for p in self.root.glob('*.exec')) > MAX_RUN_BYTES:

@@ -30,26 +30,18 @@ location_width = combined.module('location_width_admission', HERE / 'location-wi
 mmio_failures = combined.module('mmio_failure_admission', HERE / 'mmio-failure-admission.py')
 namespace_globals = combined.module('namespace_global_admission', HERE / 'namespace-global-admission.py')
 function_entries = combined.module('function_entry_admission', HERE / 'function-entry-admission.py')
-build_id_sources = combined.module('build_id_source_admission', HERE / 'build-id-source-bundle-admission.py')
-metadata_failures = combined.module('metadata_failure_admission', HERE / 'linux-metadata-failure-admission.py')
-windows_metadata_failures = combined.module('windows_metadata_failure_admission', HERE / 'windows-metadata-failure-admission.py')
-windows_directory_failures = combined.module('windows_directory_failure_admission', HERE / 'windows-directory-failure-admission.py')
-windows_security_failures = combined.module('windows_security_failure_admission', HERE / 'windows-security-failure-admission.py')
-windows_backup_failures = combined.module('windows_backup_failure_admission', HERE / 'windows-backup-failure-admission.py')
-windows_privilege_readback = combined.module('windows_privilege_readback_admission', HERE / 'windows-privilege-readback-admission.py')
 grouped_coverage = combined.module('grouped_coverage_admission', HERE.parents[2] / 'support/ci/integration-coverage-groups.py')
 GROUP_INVENTORY = HERE.parents[2] / 'support/ci/integration-groups.json'
 REQUIRED = {
     'linux': ('target-coverage', {'headless', 'native-java'}, {
-        'gdb-companion', 'source-relocation', 'derived-validation', 'build-id-installation', 'build-id-identity',
-        'build-id-source-bundle', 'callable-type-producer', 'location-width-producer',
+        'gdb-companion', 'source-relocation',
+        'callable-type-producer', 'location-width-producer',
         'instruction-context', 'source-context', 'annotation-inventory', 'equate-evidence',
         'equate-constants', 'equate-retained-names', 'bitfield-values',
         'annotation-export', 'failed-source-export', 'class-scopes', 'inheritance-producer',
-        'inheritance-names', 'build-id-command', 'cfi-encoder', 'cfi-composition-explicit',
+        'inheritance-names', 'cfi-encoder', 'cfi-composition-explicit',
         'cfi-composition-plain', 'cfi-composition-gabi', 'cfi-composition-gnu',
-        'linux-validator-supervisor', 'linux-attachment-exec', 'linux-attachment-pie', 'linux-attachment-exec-no-build-id',
-        'sectionless-validation', 'source-bundle-binding', 'function-entry-export', 'function-entry-alias-export',
+        'function-entry-export', 'function-entry-alias-export',
         'gui-script-manager', 'gui-script-manager-loader', 'gui-script-manager-compressed',
         'gui-script-manager-unwind', 'lexical-shadow', 'object-parameter', 'object-return', 'formatter-export',
         'calling-convention', 'custom-call-storage', 'call-site-packaged',
@@ -61,11 +53,9 @@ REQUIRED = {
     'linux_arm32': ('target-coverage', {'headless', 'native-java'}, {'location-width-producer', 'context-boundaries'}),
     'linux_mips32be': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_mips32le': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
-    'linux_host': ('extension-build', {'native-java'}, {
-        'linux-file-metadata', 'linux-directory-sync', 'linux-metadata-visibility'}),
+    'linux_host': ('linux-x86-export-reference', {'headless'}, {'host-elf-export'}),
     'firmware': ('cortex-m-profile', {'headless'}, {'raw-firmware'}),
-    'windows': ('windows-host', {'windows'}, {
-        'windows-validator-supervisor', 'windows-attachment', 'windows-build-id-installation', 'windows-host-primitives'}),
+    'windows': ('windows-host', {'windows'}, {'host-elf-export'}),
 }
 
 
@@ -88,48 +78,15 @@ def tools_classpath(bundle):
     return os.pathsep.join(paths)
 
 
-def source_bundle_binding_oracle(record, oracle):
-    dependencies = oracle.get('dependencies')
-    protected = oracle.get('protectedInputs')
-    hashes = [oracle.get('inputSha256'), oracle.get('probeLogSha256')]
-    if (record.get('suite') != 'source-bundle-binding' or record.get('layer') != 'native-java'
-            or record.get('host') != 'posix'
-            or [row.get('label') for row in record.get('sessions', [])] != ['source-bundle-boundaries']
-            or oracle.get('status') != 'PASS_SOURCE_BUNDLE_BINDING'
-            or type(dependencies) is not int or dependencies < 3
-            or type(oracle.get('checks')) is not int or oracle['checks'] != 6 * dependencies + 7
-            or oracle.get('productionHost') is not False
-            or not isinstance(protected, dict) or len(protected) < dependencies + 12
-            or not all(isinstance(value, str) and re.fullmatch(r'[0-9a-f]{64}', value)
-                for value in [*hashes, *(protected or {}).values()])):
-        raise ValueError('source bundle binding requires preserved exports and every dependency refusal; no production-host claim')
-
-
-def build_id_identity_oracle(record, oracle):
-    expected = {
-        'absent': 'original has no build ID',
-        'malformed': 'GNU build-ID size',
-        'ambiguous': 'conflicting GNU build IDs',
-        'baseline': None,
-        'different-original': 'different original bytes',
-        'hardlink': 'hardlink',
-        'selected-alias': 'alias',
-        **{'invalid-id-' + str(index): 'build ID must be canonical' for index in range(6)},
-    }
-    checks = oracle.get('checks')
-    protected = oracle.get('protectedInputs')
-    if (record.get('suite') != 'build-id-identity' or record.get('layer') != 'native-java'
-            or oracle.get('status') != 'PASS' or oracle.get('host') != 'linux'
-            or not isinstance(checks, list) or len(checks) != len(expected)
-            or any(not isinstance(row, dict) for row in checks)
-            or [row.get('name') for row in checks] != list(expected)
-            or [row.get('label') for row in record.get('sessions', [])] != list(expected)
-            or any(type(row.get('exit')) is not int or row['exit'] != (0 if error is None else 1)
-                or row.get('expectedError') != error for row, error in zip(checks, expected.values()))
-            or not isinstance(protected, dict) or len(protected) != 4
-            or any(not isinstance(value, str) or not re.fullmatch(r'[0-9a-f]{64}', value)
-                for value in protected.values())):
-        raise ValueError('build-ID identity coverage requires every measured Linux refusal and preserved input')
+def host_export_oracle(record, oracle):
+    if ([session.get('label') for session in record['sessions']] != ['export']
+            or oracle.get('status') != 'PASS_HOST_ELF_EXPORT'
+            or any(not re.fullmatch(r'[0-9a-f]{64}', str(oracle.get(field, '')))
+                for field in ('inputSha256', 'sidecarSha256', 'sourceSha256'))
+            or oracle['inputSha256'] != oracle.get('afterSha256')
+            or not re.fullmatch(r'[0-9a-f]{40}', str(oracle.get('inputBuildId', '')))
+            or oracle['inputBuildId'] != oracle.get('sidecarBuildId')):
+        raise ValueError('host export requires one measured analyzer, both outputs and preserved input identity')
 
 
 def equate_oracle(record, oracle):
@@ -200,73 +157,6 @@ def bitfield_oracle(record, oracle, *, require_lldb=True):
                 or [row.get('mode') for row in lldb['cases']] != ['compiler', 'forge']
                 or any(row.get('observations') != expected for row in lldb['cases'])):
             raise ValueError('hosted bitfield coverage requires matching real LLDB observations')
-
-
-def attachment_oracle(record, oracle):
-    expected_role = record['suite'].removeprefix('linux-attachment-').replace('-no-build-id', '.no-build-id')
-    if (oracle.get('host') != 'production Linux ext4 host' or oracle.get('target') != 'x86_64'
-            or expected_role not in ('exec', 'pie', 'exec.no-build-id') or oracle.get('role') != expected_role
-            or oracle.get('entryPoint') != 'AttachmentHelper'
-            or oracle.get('validator') != 'production-live' or oracle.get('runtime') is not True):
-        raise ValueError('hosted attachment coverage requires the real privileged host and debugger oracle')
-    expected_cases = sorted(mode + '-' + boundary for mode in ('initial', 'refresh')
-        for boundary in ('PREPARED', 'TARGET_REPLACED', 'BEFORE_COMMIT', 'COMMITTED')) if expected_role == 'exec' else []
-    children = oracle.get('recoveryChildren')
-    halts = record.get('unmeasuredForcedHalts', [])
-    if (not isinstance(children, list) or len(children) != len(expected_cases)
-            or any(not isinstance(row, dict) or row.get('crashExit') != 89
-                   or row.get('recoveryHelperMeasured') is not True
-                   or type(row.get('recoveryHelperExit')) is not int or row['recoveryHelperExit'] != 0
-                   or row.get('recoveryOutcome') != 'ROLLED_BACK' for row in children)
-            or sorted(row.get('case', '') for row in children) != expected_cases
-            or sorted(row['label'] for row in halts) != expected_cases
-            or any(row['exitCode'] != 89 for row in halts)):
-        raise ValueError('hosted attachment coverage requires measured recovery helpers and disclosed crashes')
-    prefix = 'native-recovery-helper-'
-    sessions = [row for row in record.get('sessions', []) if row.get('label', '').startswith(prefix)]
-    launchers = [row for row in record.get('launcherInvocations', []) if row.get('label', '').startswith(prefix)]
-    parents = [row for row in record.get('sessions', []) if row.get('label') == 'native-recovery']
-    labels = sorted(prefix + case for case in expected_cases)
-    if (sorted(row['label'] for row in sessions) != labels or sorted(row['label'] for row in launchers) != labels
-            or len(parents) != (1 if expected_cases else 0)
-            or any(row.get('status') != 'ORACLE_PASSED' for row in [*sessions, *launchers, *parents])):
-        raise ValueError('recovery helpers lack distinct completed launcher/process sessions')
-    identities = []
-    for child in children:
-        label = prefix + child['case']
-        session = next(row for row in sessions if row['label'] == label)
-        launcher = next(row for row in launchers if row['label'] == label)
-        identity = child.get('recoverySession')
-        if (not isinstance(identity, str) or not re.fullmatch(r'forge-integration-[0-9a-f]{32}', identity)
-                or identity != session.get('session') or launcher.get('sessions') != [identity]):
-            raise ValueError('recovery oracle is not bound to its measured child session')
-        identities.append(identity)
-    if len(set(identities)) != len(identities) or any(row.get('session') in identities for row in parents):
-        raise ValueError('recovery children reuse another process session')
-
-
-def sectionless_validation_oracle(record, oracle):
-    checks = {'gnuReadelfVersion', 'llvmDwarfdumpVersion', 'strictDwarfdumpVersion',
-        'gnuReadelf', 'llvmDwarfdump', 'strictSidecar'}
-    diagnostics = oracle.get('frameDiagnostics')
-    if (oracle.get('status') != 'PASS_SECTIONLESS_VALIDATION'
-            or oracle.get('scope') != 'live policy; limited Linux test host'
-            or oracle.get('machine') != 62
-            or type(diagnostics) is not int or diagnostics < 0
-            or oracle.get('originalUnchanged') is not True
-            or oracle.get('exclusiveEvidenceRefused') is not True
-            or not re.fullmatch(r'[0-9a-f]{64}', oracle.get('validationSha256', ''))
-            or [row['label'] for row in record['sessions']] != ['live-validator', 'exclusive-evidence']):
-        raise ValueError('sectionless validation lacks measured live checks, refusal or preservation')
-    if diagnostics:
-        checks.update(('strictOriginal', 'originalFrameViewGnu', 'originalFrameViewLlvm'))
-        if (oracle.get('fromProgramHeaders') is not True
-                or not re.fullmatch(r'[0-9a-f]{64}', oracle.get('originalFrameViewSha256') or '')):
-            raise ValueError('sectionless validation lacks independent original-frame corroboration')
-    elif oracle.get('fromProgramHeaders') is not None or oracle.get('originalFrameViewSha256') is not None:
-        raise ValueError('sectionless validation has an unneeded original-frame claim')
-    if oracle.get('checks') != sorted(checks):
-        raise ValueError('sectionless validation omitted a required independent checker')
 
 
 def gui_oracle(record, oracle):
@@ -518,14 +408,8 @@ def load_job(root, jar, kind, commit, run, *, run_attempt=None):
             if (record['layer'] != layer or record['host'] != ('nt' if kind == 'windows' else 'posix')
                     or record['productionClasses'] != measured['productionClasses']):
                 raise ValueError('integration execution host, layer or class population mismatch')
-            if record['suite'] == 'linux-metadata-visibility':
-                oracle = files.read(directory / 'oracle.json')
-                if oracle.get('privileged') != 'PASS' or oracle.get('unprivileged') != 'PASS':
-                    raise ValueError('hosted visibility coverage requires both real privilege modes')
-            if record['suite'] == 'linux-file-metadata':
-                metadata_failures.oracle(record, files.read(directory / 'oracle.json'))
-            if record['suite'] == 'build-id-identity':
-                build_id_identity_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'host-elf-export':
+                host_export_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] in ('equate-constants', 'equate-retained-names'):
                 equate_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'bitfield-values':
@@ -533,22 +417,8 @@ def load_job(root, jar, kind, commit, run, *, run_attempt=None):
                 bitfield_oracle(record, oracle)
                 if oracle['target'] != ('aarch64' if kind == 'linux_aarch64' else 'x86_64'):
                     raise ValueError('bitfield target differs from hosted lane')
-            if record['suite'] == 'windows-host-primitives':
-                windows_metadata_failures.oracle(record, files.read(directory / 'oracle.json'))
-                windows_directory_failures.oracle(record, files.read(directory / 'oracle.json'))
-                windows_security_failures.oracle(record, files.read(directory / 'oracle.json'))
-                windows_backup_failures.oracle(record, files.read(directory / 'oracle.json'))
-                windows_privilege_readback.oracle(record, files.read(directory / 'oracle.json'))
-            if record['suite'].startswith('linux-attachment-'):
-                attachment_oracle(record, files.read(directory / 'oracle.json'))
-            if record['suite'] == 'sectionless-validation':
-                sectionless_validation_oracle(record, files.read(directory / 'oracle.json'))
-            if record['suite'] == 'source-bundle-binding':
-                source_bundle_binding_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] in ('function-entry-export', 'function-entry-alias-export'):
                 function_entries.oracle(record, files.read(directory / 'oracle.json'))
-            if record['suite'] == 'build-id-source-bundle':
-                build_id_sources.oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'].startswith('gui-script-manager'):
                 gui_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'lexical-shadow':

@@ -20,4 +20,4 @@ foreach ($invalid in @('', ('bad' + [char]0 + 'path'), ('a' * 16385), [string][c
     if (-not $rejected) { throw 'Invalid literal path accepted' }
     $checks++
 }
-Write-Output "attachment-path-argument=PASS checks=$checks native-windows-launch=false"
+Write-Output "encoded-path-argument=PASS checks=$checks native-windows-launch=false"

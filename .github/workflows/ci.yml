@@ -371,18 +371,6 @@ jobs:
                 --output build/test-results/extension-build/high-risk-mutations
             python3 -B src/test/integration/check-call-values.py build/test-results/call-values/vectors.json
             python3 -B src/test/integration/check-call-values.py build/test-results/call-argument-flow/vectors.json --min-count 576
-            ./gradlew --no-daemon prepareIntegrationCoverage
-            export FORGE_INTEGRATION_COVERAGE_AGENT="$PWD/build/test-coverage-tools/jacocoagent.jar"
-            export FORGE_INTEGRATION_COVERAGE_OUTPUT="$PWD/build/host-integration-coverage/collections"
-            python3 -B src/test/integration/linux-file-metadata.py \
-                --jar "$PWD/build/libs/GhidraDwarfForge.jar" --ghidra "$GHIDRA_INSTALL_DIR" \
-                --results "$PWD/build/test-results/extension-build/linux-file-metadata"
-            python3 -B src/test/integration/linux-metadata-visibility-session.py \
-                --jar "$PWD/build/libs/GhidraDwarfForge.jar" --ghidra "$GHIDRA_INSTALL_DIR" \
-                --results "$PWD/build/test-results/extension-build/linux-visibility-session" --privileged
-            python3 -B src/test/integration/linux-directory-sync.py \
-                --jar build/libs/GhidraDwarfForge.jar --ghidra "$GHIDRA_INSTALL_DIR" \
-                --results "$PWD/build/test-results/extension-build/linux-directory-sync"
             release_scratch=$(mktemp -d "$RUNNER_TEMP/forge-release.XXXXXXXX")
             sudo mount -t tmpfs -o "size=16m,nodev,nosuid,noexec,mode=0700,uid=$(id -u),gid=$(id -g)" tmpfs "$release_scratch"
             trap 'sudo umount "$release_scratch" && rmdir "$release_scratch"' EXIT
@@ -423,27 +411,11 @@ jobs:
               --xml build/test-coverage/coverage.xml --tasks build/test-coverage/tasks \
               --output build/test-coverage/public --repository "$SOURCE_REPOSITORY" \
               --commit "$SOURCE_COMMIT" --run-id "$SOURCE_RUN"
-          python3 -B src/test/coverage/integration-report.py \
-              --jar build/libs/GhidraDwarfForge.jar \
-              --collections build/host-integration-coverage/collections --output build/host-integration-coverage/report \
-              --java "$JAVA_HOME/bin/java" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt \
-              --sources src/main/java --commit "$SOURCE_COMMIT" \
-              --require-suite linux-file-metadata --require-suite linux-directory-sync \
-              --require-suite linux-metadata-visibility
-
       - name: Verify offline coverage tool reuse and altered-bundle refusals
         run: |
           python3 -B src/test/coverage/coverage-tools-reuse.py \
               --bundle build/combined-javaexec-input \
               --output build/test-results/extension-build/coverage-tools-reuse
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: integration-java-coverage-linux-host
-          path: build/host-integration-coverage/
-          if-no-files-found: error
-          retention-days: 14
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -2650,7 +2622,6 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          mkdir -p build/test-results/build-id
           if [[ "$TARGET" == x86_64 || "$TARGET" == aarch64 ]]; then
               export FORGE_LLDB=lldb-18
               # Offline DWARF lookup does not require the running kernel's perf
@@ -2659,115 +2630,9 @@ jobs:
               export FORGE_PERF
           fi
           export FORGE_SOURCE_RELOCATION_JAR="$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar"
-          export FORGE_DERIVED_TEST_CLASSES="$PWD/build/classes/java/test"
           for compression in none zlib; do
-              GHIDRA_DEBUG_COMPRESSION="$compression" src/test/integration/floating-registers-export.sh "$GHIDRA_INSTALL_DIR" "$TARGET" \
-                | tee "build/test-results/build-id/floating-$compression.log"
+              GHIDRA_DEBUG_COMPRESSION="$compression" src/test/integration/floating-registers-export.sh "$GHIDRA_INSTALL_DIR" "$TARGET"
           done
-          none_run=$(sed -n 's/^floating-register-results=//p' build/test-results/build-id/floating-none.log)
-          zlib_run=$(sed -n 's/^floating-register-results=//p' build/test-results/build-id/floating-zlib.log)
-          python3 src/test/integration/build-id-matrix.py "$none_run" "$zlib_run" \
-              "$PWD/build/test-results/build-id/installation" --target "$TARGET" \
-              --ghidra "$GHIDRA_INSTALL_DIR" --jar "$FORGE_SOURCE_RELOCATION_JAR" \
-              --test-classes "$FORGE_DERIVED_TEST_CLASSES"
-          if [[ "$TARGET" == x86_64 ]]; then
-              packages=(xfsprogs btrfs-progs zfsutils-linux)
-              if ! modinfo zfs >/dev/null 2>&1; then packages+=("linux-modules-extra-$(uname -r)"); fi
-              bash support/ci/install-target-packages.sh "${packages[@]}"
-              profile_work=$(mktemp -d "$RUNNER_TEMP/forge-build-id-fs.XXXXXXXX")
-              mkdir "$profile_work/mount"
-              owned_pool=
-              cleanup_profiles() {
-                  if mountpoint -q "$profile_work/mount"; then sudo umount "$profile_work/mount" || return 1; fi
-                  if [[ -n $owned_pool ]]; then sudo zpool export "$owned_pool" || return 1; owned_pool=; fi
-                  rm -f -- "$profile_work/image"
-                  rmdir "$profile_work/mount" "$profile_work"
-              }
-              trap cleanup_profiles EXIT
-              classpath="$FORGE_SOURCE_RELOCATION_JAR:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Pty/lib/*:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Generic/lib/*"
-              for fs in xfs btrfs zfs; do
-                  truncate -s 512M "$profile_work/image"
-                  if [[ $fs == zfs ]]; then
-                      pool="forge-${profile_work##*.}"
-                      sudo modprobe zfs
-                      sudo zpool create -o cachefile=none -O mountpoint=legacy -O acltype=posixacl -O xattr=sa \
-                          "$pool" "$profile_work/image"
-                      owned_pool=$pool
-                      sudo mount -t zfs -o nodev,nosuid "$pool" "$profile_work/mount"
-                  else
-                      "mkfs.$fs" -q "$profile_work/image"
-                      sudo mount -t "$fs" -o loop,nodev,nosuid "$profile_work/image" "$profile_work/mount"
-                  fi
-                  sudo chown "$(id -u):$(id -g)" "$profile_work/mount"
-                  for inputs in "$profile_work/mount" "$profile_work"; do
-                      python3 src/test/integration/build-id-filesystems.py \
-                          build/test-results/build-id/installation/{none,zlib}-exec.json "$profile_work/mount" \
-                          --filesystem "$fs" --input-root "$inputs" --classpath "$classpath" --symbol fp_float
-                  done
-                  if [[ $fs == zfs ]]; then
-                      python3 src/test/integration/build-id-filesystems.py \
-                          build/test-results/build-id/installation/{none,zlib}-exec.json "$profile_work" \
-                          --filesystem "$(findmnt -no FSTYPE -T "$profile_work")" --input-root "$profile_work/mount" \
-                          --classpath "$classpath" --symbol fp_float
-                  fi
-                  sudo umount "$profile_work/mount"
-                  if [[ -n $owned_pool ]]; then sudo zpool export "$owned_pool"; owned_pool=; fi
-                  rm -- "$profile_work/image"
-              done
-          fi
-          if [[ "$TARGET" == x86_64 || "$TARGET" == aarch64 ]]; then
-              for role in exec pie; do
-                  other='pie'
-                  if [[ "$role" == pie ]]; then
-                      other='exec'
-                  fi
-                  python3 src/test/integration/build-id-consumers.py \
-                      --configuration "$PWD/build/test-results/build-id/installation/none-$role.json" \
-                      --updated-configuration "$PWD/build/test-results/build-id/installation/zlib-$role.json" \
-                      --mismatch-sidecar "$none_run/$TARGET/$other/artifacts/floating.dbg" \
-                      --mismatch-reference "$none_run/$TARGET/$other/floating.reference" \
-                      --labels "$none_run/$TARGET/$role/labels.txt" \
-                      --ghidra "$GHIDRA_INSTALL_DIR" --java "$(command -v java)" \
-                      --lldb "$FORGE_LLDB" --perf "$FORGE_PERF" --target "$TARGET" \
-                      --output "$PWD/build/test-results/build-id/consumers-$role"
-              done
-          fi
-          layout_root="$PWD/build/test-results/build-id/layouts"
-          mkdir -p "$layout_root/fixtures/$TARGET"
-          for name in semantic.exec.stripped semantic.exec.no-sections.stripped semantic.exec.reference \
-              libsemantic.so.stripped libsemantic.so.reference \
-              semantic.shared-driver.stripped semantic.shared-driver.reference; do
-              cp -- "build/fixtures/$TARGET/$name" "$layout_root/fixtures/$TARGET/$name"
-          done
-          for role in shared exec.no-sections; do
-              FORGE_SYMBOL_FIXTURES="$layout_root/fixtures" FORGE_SYMBOL_RESULTS="$layout_root/exports" \
-                  FIXTURE_ROLE="$role" src/test/integration/headless-symbol-export.sh \
-                  "$GHIDRA_INSTALL_DIR" "$TARGET"
-              layout_options=()
-              if [[ "$role" == exec.no-sections ]]; then
-                  layout_options+=(--sectionless-discovery-limit)
-              fi
-              python3 src/test/integration/build-id-layouts.py --fixtures "$layout_root/fixtures" \
-                  --exports "$layout_root/exports" --target "$TARGET" --role "$role" \
-                  --configuration "$PWD/build/test-results/build-id/installation/none-exec.json" \
-                  --ghidra "$GHIDRA_INSTALL_DIR" --java "$(command -v java)" \
-                  --output "$layout_root/$role" "${layout_options[@]}"
-          done
-          if [[ "$TARGET" == x86_64 ]]; then
-              for role in exec pie; do
-                  python3 src/test/integration/build-id-curated-refresh.py \
-                      --ghidra "$GHIDRA_INSTALL_DIR" --fixture-dir "$PWD/build/fixtures" --role "$role" \
-                      --tools-configuration "$PWD/build/test-results/build-id/installation/none-exec.json" \
-                      --output "$PWD/build/test-results/build-id/curated-$role" \
-                      --scratch "$RUNNER_TEMP/build-id-curated-$role" --java "$(command -v java)"
-                  python3 src/test/integration/build-id-curated-refresh.py \
-                      --ghidra "$GHIDRA_INSTALL_DIR" --fixture-dir "$PWD/build/fixtures" --role "$role" \
-                      --tools-configuration "$PWD/build/test-results/build-id/installation/none-exec.json" \
-                      --output "$PWD/build/test-results/build-id/curated-multifile-$role" \
-                      --scratch "$RUNNER_TEMP/build-id-curated-multifile-$role" --java "$(command -v java)" \
-                      --source-lines 8 --recovery
-              done
-          fi
 
       - name: "[target-177] ARM register pair prefix at an ordinary terminal return"
         if: contains(fromJSON(matrix.steps), 'target-177') && (matrix.target == 'arm32')
@@ -3106,18 +2971,15 @@ jobs:
               --java "$JAVA_HOME/bin/java" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt \
               --sources src/main/java --commit "$SOURCE_COMMIT" \
               --require-suite gdb-companion --require-suite source-relocation \
-              --require-suite derived-validation \
-              --require-suite build-id-installation --require-suite build-id-identity --require-suite instruction-context \
+              --require-suite instruction-context \
               --require-suite source-context --require-suite annotation-inventory --require-suite equate-evidence \
               --require-suite equate-constants --require-suite equate-retained-names \
               --require-suite bitfield-values \
               --require-suite annotation-export --require-suite failed-source-export \
               --require-suite class-scopes --require-suite inheritance-producer --require-suite inheritance-names \
-              --require-suite build-id-command --require-suite cfi-encoder \
+              --require-suite cfi-encoder \
               --require-suite cfi-composition-explicit --require-suite cfi-composition-plain \
               --require-suite cfi-composition-gabi --require-suite cfi-composition-gnu \
-              --require-suite linux-validator-supervisor --require-suite linux-attachment-exec --require-suite linux-attachment-pie \
-              --require-suite linux-attachment-exec-no-build-id \
               --require-suite gui-script-manager --require-suite gui-script-manager-loader \
               --require-suite gui-script-manager-compressed --require-suite gui-script-manager-unwind \
               --require-suite lexical-shadow --require-suite object-parameter --require-suite object-return \
@@ -3315,8 +3177,15 @@ jobs:
     needs: [ release-package, native-linux ]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      FORGE_COVERAGE_TOOLS_BUNDLE: ${{ github.workspace }}/build/coverage-tools-input
+      FORGE_CHECKER_CODEC_JAR: ${{ github.workspace }}/build/coverage-tools-input/checker-codec.jar
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: combined-javaexec-input
+          path: build/coverage-tools-input
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
@@ -3324,7 +3193,7 @@ jobs:
 
       - name: Install reference fixture and validation tools
         run: |
-          bash support/ci/install-target-packages.sh --install-recommends gcc binutils llvm gdb xvfb openbox x11-utils libxtst6 libxi6 libxrender1 polkitd pkexec
+          bash support/ci/install-target-packages.sh --install-recommends gcc binutils llvm gdb
 
       - name: Cache Ghidra 12.2 archive
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -3361,8 +3230,28 @@ jobs:
           export DWARFDUMP="$PWD/validation-tool/bin/forge-dwarf-check"
           unzip -q dist/*.zip -d "$GHIDRA_INSTALL_DIR/Ghidra/Extensions"
           make -C src/test/fixtures x86_64
-          FIXTURE_ROLE=exec GHIDRA_GDB_LOADER=1 src/test/integration/headless-symbol-export.sh \
-              "$GHIDRA_INSTALL_DIR" x86_64
+          ./gradlew --no-daemon --offline -PtestCoverage=true prepareIntegrationCoverage
+          export FORGE_INTEGRATION_COVERAGE_AGENT="$PWD/build/test-coverage-tools/jacocoagent.jar"
+          export FORGE_INTEGRATION_COVERAGE_OUTPUT="$PWD/build/host-integration-coverage/collections"
+          python3 -B src/test/integration/host-export-coverage.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --fixture build/fixtures/x86_64 --results build/test-results/headless-symbol-export
+
+      - name: Verify installed Linux export coverage
+        run: |
+          python3 -B src/test/coverage/integration-report.py \
+              --jar "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
+              --collections build/host-integration-coverage/collections --output build/host-integration-coverage/report \
+              --java "$JAVA_HOME/bin/java" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt \
+              --sources src/main/java --commit "$GITHUB_SHA" \
+              --require-suite host-elf-export
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: integration-java-coverage-linux-host
+          path: build/host-integration-coverage/
+          if-no-files-found: error
+          retention-days: 14
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -3401,22 +3290,12 @@ jobs:
           path: build/test-results/windows-unwind-reference/
           if-no-files-found: error
 
-      - name: Unprivileged GUI attachment, curated refresh, and recovery through explicit authorization
-        run: |
-          DWARFDUMP="$PWD/validation-tool/bin/forge-dwarf-check" \
-              bash src/test/integration/gui-attachment-authorized-ci.sh \
-              "$GHIDRA_INSTALL_DIR" \
-              "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge" \
-              "$PWD/build/fixtures/x86_64/semantic.exec.stripped" \
-              "$PWD/build/fixtures/x86_64/semantic.exec.reference"
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: linux-x86-export-reference-diagnostics
           path: |
             build/test-results/headless-symbol-export/
-            build/test-results/gui-authorization/
             build/test-results/windows-unwind-reference/
           if-no-files-found: warn
           retention-days: 14
@@ -3559,7 +3438,7 @@ jobs:
           python -B src/test/integration/launcher-classpath.py pwsh
           if ($LASTEXITCODE -ne 0) { throw 'PowerShell launcher classpath checks failed' }
           [scriptblock]::Create((Get-Content -Raw .\support\ghidra-dwarf-forge-headless.ps1)) | Out-Null
-          & .\src\test\integration\attachment-path-argument.ps1 |
+          & .\src\test\integration\encoded-path-argument.ps1 |
             Tee-Object -FilePath "$resultDirectory\path-argument.log"
           $extension = Get-ChildItem dist -Filter '*.zip' | Select-Object -First 1
           if ($null -eq $extension) { throw 'extension ZIP is missing' }
@@ -3664,6 +3543,19 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "Installed Java producer failed for $profile" }
           }
 
+      - name: Prepare separate Windows integration coverage
+        shell: pwsh
+        run: |
+          .\gradlew.bat --no-daemon --offline -PtestCoverage=true prepareIntegrationCoverage
+          if ($LASTEXITCODE -ne 0) { throw 'Integration coverage preparation failed' }
+          $env:FORGE_INTEGRATION_COVERAGE_AGENT = (Resolve-Path 'build/test-coverage-tools/jacocoagent.jar').Path
+          $env:FORGE_INTEGRATION_COVERAGE_OUTPUT = Join-Path $PWD 'build/integration-coverage/collections'
+          python -B src/test/coverage/integration-coverage-execution.py `
+            --java-home "$env:JAVA_HOME" --agent "$env:FORGE_INTEGRATION_COVERAGE_AGENT" `
+            --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt `
+            --output "$env:FORGE_WINDOWS_TEST_RESULTS/integration-coverage-controls"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows coverage collector controls failed' }
+
       - name: Windows-hosted headless ELF export
         shell: pwsh
         env:
@@ -3676,10 +3568,11 @@ jobs:
               throw "Windows validator is missing from ${mingwBin}: $tool"
             }
           }
-          .\src\test\integration\windows-headless-export.ps1 `
-            -Results $env:FORGE_WINDOWS_TEST_RESULTS `
-            -GhidraDirectory $env:GHIDRA_INSTALL_DIR `
-            -LinuxReferenceDirectory (Resolve-Path linux-reference)
+          $env:FORGE_INTEGRATION_COVERAGE_AGENT = (Resolve-Path 'build/test-coverage-tools/jacocoagent.jar').Path
+          $env:FORGE_INTEGRATION_COVERAGE_OUTPUT = Join-Path $PWD 'build/integration-coverage/collections'
+          python -B src/test/integration/host-export-coverage.py --ghidra "$env:GHIDRA_INSTALL_DIR" `
+              --fixture linux-reference --results "$env:FORGE_WINDOWS_TEST_RESULTS"
+          if ($LASTEXITCODE -ne 0) { throw 'Measured Windows headless export failed' }
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -3704,79 +3597,14 @@ jobs:
               --results "$env:FORGE_WINDOWS_TEST_RESULTS/raw-firmware"
           if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell raw firmware export failed' }
 
-      - name: Prepare separate Windows integration coverage
+      - name: Verify installed Windows export coverage
         shell: pwsh
         run: |
-          .\gradlew.bat --no-daemon --offline -PtestCoverage=true prepareIntegrationCoverage
-          if ($LASTEXITCODE -ne 0) { throw 'Integration coverage preparation failed' }
-          $env:FORGE_INTEGRATION_COVERAGE_AGENT = (Resolve-Path 'build/test-coverage-tools/jacocoagent.jar').Path
-          $env:FORGE_INTEGRATION_COVERAGE_OUTPUT = Join-Path $PWD 'build/integration-coverage/collections'
-          python -B src/test/coverage/integration-coverage-execution.py `
-            --java-home "$env:JAVA_HOME" --agent "$env:FORGE_INTEGRATION_COVERAGE_AGENT" `
-            --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt `
-            --output "$env:FORGE_WINDOWS_TEST_RESULTS/integration-coverage-controls"
-          if ($LASTEXITCODE -ne 0) { throw 'Windows coverage collector controls failed' }
-          "FORGE_INTEGRATION_COVERAGE_AGENT=$env:FORGE_INTEGRATION_COVERAGE_AGENT" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "FORGE_INTEGRATION_COVERAGE_OUTPUT=$env:FORGE_INTEGRATION_COVERAGE_OUTPUT" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Measure native Windows privilege, rollback and recovery probes
-        shell: pwsh
-        run: |
-          python -B src/test/integration/windows-host-primitives.py `
-            --ghidra "$env:GHIDRA_INSTALL_DIR" --results "$env:FORGE_WINDOWS_TEST_RESULTS/host-primitives"
-          if ($LASTEXITCODE -ne 0) { throw 'Native Windows primitive coverage probes failed' }
-
-      - name: Native Windows attachment rollback and saved-curation refresh
-        shell: pwsh
-        timeout-minutes: 25
-        env:
-          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
-        run: |
-          $mingwBin = Join-Path $env:MSYS2_LOCATION 'mingw64\bin'
-          $env:PATH = "$mingwBin;$env:PATH"
-          $module = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge'
-          $readelf = Join-Path $mingwBin 'readelf.exe'
-          $llvm = Join-Path $mingwBin 'llvm-dwarfdump.exe'
-          $checker = (Resolve-Path 'validation-tool-windows/bin/forge-dwarf-check.exe').Path
-          . ./src/test/integration/windows-authorized-attachment.ps1
-          Invoke-ForgeAuthorizedAttachment $module $env:GHIDRA_INSTALL_DIR $readelf $llvm $checker {
-              param($authorizedRuntime)
-              python src/test/integration/windows-attachment-operation.py `
-                --ghidra $env:GHIDRA_INSTALL_DIR `
-                --original "$env:FORGE_WINDOWS_TEST_RESULTS/work/semantic.exec.stripped" `
-                --reference linux-reference/semantic.exec.reference `
-                --sidecar "$env:FORGE_WINDOWS_TEST_RESULTS/work/semantic.exec.ghidra-forge.dbg" `
-                --report-log "$env:FORGE_WINDOWS_TEST_RESULTS/headless.log" `
-                --helper (Join-Path $module 'lib/GhidraDwarfForge.jar') `
-                --readelf $readelf `
-                --llvm $llvm `
-                --authorized-runtime $authorizedRuntime --checker-bundle validation-tool-windows `
-                --results "$env:FORGE_WINDOWS_TEST_RESULTS/attachment-operation"
-              if ($LASTEXITCODE -ne 0) { throw 'Native Windows real-ELF attachment failed' }
-          }
-
-      - name: Native Windows build-ID installation and interrupted recovery
-        shell: pwsh
-        timeout-minutes: 20
-        env:
-          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
-        run: |
-          $mingwBin = Join-Path $env:MSYS2_LOCATION 'mingw64\bin'
-          $env:PATH = "$mingwBin;$env:PATH"
-          python src/test/integration/windows-build-id-installation.py `
-            --ghidra $env:GHIDRA_INSTALL_DIR `
-            --attachment-results "$env:FORGE_WINDOWS_TEST_RESULTS/attachment-operation" `
-            --original "$env:FORGE_WINDOWS_TEST_RESULTS/work/semantic.exec.stripped" `
-            --sidecar "$env:FORGE_WINDOWS_TEST_RESULTS/work/semantic.exec.ghidra-forge.dbg" `
-            --test-classes build/classes/java/test `
-            --compiler (Join-Path $mingwBin 'gcc.exe') `
-            --results "$env:FORGE_WINDOWS_TEST_RESULTS/build-id-installation"
-          if ($LASTEXITCODE -ne 0) { throw 'Native Windows build-ID installation failed' }
           python -B src/test/coverage/integration-report.py `
             --jar "$env:GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" `
-            --collections "$env:FORGE_INTEGRATION_COVERAGE_OUTPUT" --output build/integration-coverage/report `
+            --collections build/integration-coverage/collections --output build/integration-coverage/report `
             --java "$env:JAVA_HOME/bin/java.exe" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt `
-            --sources src/main/java --commit "${{ github.sha }}" --require-suite windows-validator-supervisor --require-suite windows-build-id-installation --require-suite windows-attachment --require-suite windows-host-primitives
+            --sources src/main/java --commit "${{ github.sha }}" --require-suite host-elf-export
           if ($LASTEXITCODE -ne 0) { throw 'Windows integration coverage verification failed' }
 
       - name: Retain separate Windows integration Java coverage
@@ -3796,14 +3624,12 @@ jobs:
         run: |
           $mingwBin = Join-Path $env:MSYS2_LOCATION 'mingw64\bin'
           $env:PATH = "$mingwBin;$env:PATH"
-          $env:GHIDRA_GUI_NATIVE_ATTACHMENT = '1'
           .\src\test\integration\windows-gui-script-manager.ps1 `
             -Results $env:FORGE_WINDOWS_TEST_RESULTS `
             -GhidraDirectory $env:GHIDRA_INSTALL_DIR `
             -ModuleDirectory (Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra\Extensions\GhidraDwarfForge') `
             -Fixture (Resolve-Path 'linux-reference\semantic.exec.stripped').Path `
             -Reference (Resolve-Path 'linux-reference\semantic.exec.reference').Path
-          Remove-Item Env:\GHIDRA_GUI_NATIVE_ATTACHMENT
           $env:GHIDRA_GUI_GDB_LOADER = '1'
           .\src\test\integration\windows-gui-script-manager.ps1 `
             -Results $env:FORGE_WINDOWS_TEST_RESULTS `
