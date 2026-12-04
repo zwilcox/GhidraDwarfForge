@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "dd935e79413288a4dc9c5bf0edc6890953a5d010",
-    "runId": 47055688443,
+    "commit": "819a9492a59d028dc00f375d3a118690c54cb3a5",
+    "runId": 47324497443,
     "metric": "LINE",
-    "covered": 24962,
-    "missed": 5225,
-    "percent": "82.7",
+    "covered": 23613,
+    "missed": 3331,
+    "percent": "87.6",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "c0dffab69197fcb1896d59d396b619bae1d299575027700737207c04456dae72",
+    "xmlSha256": "7f4822bd0441e13766deda95d1929a3ce679343c18a7edfc02437ef28acfca7e",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -24,22 +24,7 @@
         "armCompositeParameterAllocationSmoke",
         "armHfaParameterAllocationSmoke",
         "artifactPairPublisherSmoke",
-        "attachmentExportBindingSmoke",
-        "attachmentFileStoreSmoke",
-        "attachmentGuiProcessSmoke",
-        "attachmentHelperSmoke",
-        "attachmentInvocationSmoke",
-        "attachmentOperationSmoke",
-        "attachmentPreparationSmoke",
-        "attachmentProtocolSmoke",
-        "attachmentReceiptStoreSmoke",
-        "attachmentRecoveryInvocationSmoke",
-        "attachmentTargetStoreSmoke",
-        "attachmentTransactionSmoke",
         "boundedSwitchProofSmoke",
-        "buildIdFileLockSmoke",
-        "buildIdHelperSmoke",
-        "buildIdRecordsSmoke",
         "callArgumentFlowSmoke",
         "callEntryContractSmoke",
         "callFrameEncoderSmoke",
@@ -71,8 +56,6 @@
         "customCallStorageSmoke",
         "cxxProfileSmoke",
         "debugCompressionSmoke",
-        "debuglinkBasenameSmoke",
-        "debuglinkCandidateContentSmoke",
         "declarationBindingEvidenceSmoke",
         "defaultTypeIdentitySmoke",
         "definedRegisterLocalSmoke",
@@ -143,7 +126,6 @@
         "laterRegisterLocalSmoke",
         "lexicalScopeEvidenceSmoke",
         "lexicalScopeModelSmoke",
-        "linuxValidatorChildrenSmoke",
         "localCallLifetimeSmoke",
         "localDefinitionFlowSmoke",
         "localMappingsSmoke",
@@ -168,8 +150,7 @@
         "originalFrameSourcesSmoke",
         "outputPathPolicySmoke",
         "outsideBodyFlowSmoke",
-        "ownedDebuglinkCandidateSmoke",
-        "packagedSupervisorSmoke",
+        "parallelDecompilationSmoke",
         "pathTraversalSmoke",
         "projectOutputProtectionSmoke",
         "qualifiedFunctionNameSmoke",
@@ -201,7 +182,7 @@
         "staticBindingEvidenceSmoke",
         "staticRecoverySmoke",
         "staticScopeExtractionSmoke",
-        "strictDwarfReportSmoke",
+        "strictDwarfReaderSmoke",
         "syntheticSourceSmoke",
         "tailStateProofSmoke",
         "terminalStackValueSmoke",
@@ -218,7 +199,6 @@
         "unwindOptionsSmoke",
         "unwindStackSeparationSmoke",
         "upperAliasValueFlowSmoke",
-        "validatorSupervisorSmoke",
         "variableCoverageInventorySmoke",
         "variableStorageSmoke",
         "vtableBindingEvidenceSmoke",
@@ -257,9 +237,9 @@
         },
         {
             "source": "ghidradwarfforge/GhidraAllocationDecompiler.java",
-            "covered": 62,
-            "missed": 77,
-            "percent": "44.6"
+            "covered": 105,
+            "missed": 34,
+            "percent": "75.5"
         },
         {
             "source": "ghidradwarfforge/GhidraAnnotationInventory.java",
@@ -328,6 +308,12 @@
             "percent": "98.5"
         },
         {
+            "source": "ghidradwarfforge/GhidraDecompilerPool.java",
+            "covered": 90,
+            "missed": 17,
+            "percent": "84.1"
+        },
+        {
             "source": "ghidradwarfforge/GhidraEncoderTree.java",
             "covered": 72,
             "missed": 2,
@@ -352,10 +338,16 @@
             "percent": "0.0"
         },
         {
+            "source": "ghidradwarfforge/GhidraExportCommand.java",
+            "covered": 0,
+            "missed": 415,
+            "percent": "0.0"
+        },
+        {
             "source": "ghidradwarfforge/GhidraExportConsistency.java",
-            "covered": 30,
-            "missed": 1,
-            "percent": "96.8"
+            "covered": 71,
+            "missed": 3,
+            "percent": "95.9"
         },
         {
             "source": "ghidradwarfforge/GhidraFunctionAliases.java",
@@ -371,9 +363,9 @@
         },
         {
             "source": "ghidradwarfforge/GhidraFunctionSymbols.java",
-            "covered": 139,
+            "covered": 128,
             "missed": 2,
-            "percent": "98.6"
+            "percent": "98.5"
         },
         {
             "source": "ghidradwarfforge/GhidraImageBase.java",
@@ -401,9 +393,9 @@
         },
         {
             "source": "ghidradwarfforge/GhidraLexicalScopes.java",
-            "covered": 215,
-            "missed": 6,
-            "percent": "97.3"
+            "covered": 250,
+            "missed": 9,
+            "percent": "96.5"
         },
         {
             "source": "ghidradwarfforge/GhidraListingAnnotationSource.java",
@@ -449,15 +441,15 @@
         },
         {
             "source": "ghidradwarfforge/GhidraStaticRecovery.java",
-            "covered": 44,
-            "missed": 43,
-            "percent": "50.6"
+            "covered": 57,
+            "missed": 30,
+            "percent": "65.5"
         },
         {
             "source": "ghidradwarfforge/GhidraSyntheticSource.java",
-            "covered": 71,
-            "missed": 78,
-            "percent": "47.7"
+            "covered": 114,
+            "missed": 35,
+            "percent": "76.5"
         },
         {
             "source": "ghidradwarfforge/GhidraTargetAgreement.java",
@@ -467,15 +459,15 @@
         },
         {
             "source": "ghidradwarfforge/GhidraTypeGraph.java",
-            "covered": 643,
-            "missed": 17,
-            "percent": "97.4"
+            "covered": 633,
+            "missed": 14,
+            "percent": "97.8"
         },
         {
             "source": "ghidradwarfforge/GhidraVariableStorage.java",
-            "covered": 843,
-            "missed": 26,
-            "percent": "97.0"
+            "covered": 851,
+            "missed": 27,
+            "percent": "96.9"
         },
         {
             "source": "ghidradwarfforge/GhidraVtableBindings.java",
@@ -653,15 +645,15 @@
         },
         {
             "source": "ghidradwarfforge/coverage/TypeCoverageIndex.java",
-            "covered": 129,
+            "covered": 133,
             "missed": 0,
             "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/coverage/TypeGraphEvidence.java",
-            "covered": 131,
+            "covered": 59,
             "missed": 4,
-            "percent": "97.0"
+            "percent": "93.7"
         },
         {
             "source": "ghidradwarfforge/coverage/VariableCoverageInventory.java",
@@ -707,9 +699,9 @@
         },
         {
             "source": "ghidradwarfforge/dwarf/DwarfDebugFrame.java",
-            "covered": 173,
+            "covered": 192,
             "missed": 1,
-            "percent": "99.4"
+            "percent": "99.5"
         },
         {
             "source": "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java",
@@ -728,6 +720,12 @@
             "covered": 46,
             "missed": 2,
             "percent": "95.8"
+        },
+        {
+            "source": "ghidradwarfforge/dwarf/DwarfSidecarExporter.java",
+            "covered": 100,
+            "missed": 785,
+            "percent": "11.3"
         },
         {
             "source": "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java",
@@ -790,12 +788,6 @@
             "percent": "98.1"
         },
         {
-            "source": "ghidradwarfforge/elf/DebuglinkCandidateContent.java",
-            "covered": 250,
-            "missed": 11,
-            "percent": "95.8"
-        },
-        {
             "source": "ghidradwarfforge/elf/DynamicSymbolMirror.java",
             "covered": 216,
             "missed": 0,
@@ -814,6 +806,12 @@
             "percent": "98.9"
         },
         {
+            "source": "ghidradwarfforge/elf/ElfDebugRelocations.java",
+            "covered": 135,
+            "missed": 3,
+            "percent": "97.8"
+        },
+        {
             "source": "ghidradwarfforge/elf/ElfFunctionAlias.java",
             "covered": 32,
             "missed": 1,
@@ -827,15 +825,15 @@
         },
         {
             "source": "ghidradwarfforge/elf/ElfImage.java",
-            "covered": 283,
-            "missed": 3,
-            "percent": "99.0"
+            "covered": 273,
+            "missed": 14,
+            "percent": "95.1"
         },
         {
             "source": "ghidradwarfforge/elf/ElfLoadAllocations.java",
-            "covered": 23,
-            "missed": 0,
-            "percent": "100.0"
+            "covered": 100,
+            "missed": 3,
+            "percent": "97.1"
         },
         {
             "source": "ghidradwarfforge/elf/ElfLocalFunctionSymbol.java",
@@ -862,12 +860,6 @@
             "percent": null
         },
         {
-            "source": "ghidradwarfforge/elf/ElfNoteFormats.java",
-            "covered": 4,
-            "missed": 0,
-            "percent": "100.0"
-        },
-        {
             "source": "ghidradwarfforge/elf/ElfRelocatedPointers.java",
             "covered": 58,
             "missed": 1,
@@ -884,6 +876,12 @@
             "covered": 168,
             "missed": 2,
             "percent": "98.8"
+        },
+        {
+            "source": "ghidradwarfforge/elf/ElfValidationSections.java",
+            "covered": 88,
+            "missed": 0,
+            "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/elf/EquateNameReservations.java",
@@ -910,16 +908,10 @@
             "percent": "0.0"
         },
         {
-            "source": "ghidradwarfforge/elf/InheritedFrameBytes.java",
-            "covered": 31,
-            "missed": 1,
-            "percent": "96.9"
-        },
-        {
             "source": "ghidradwarfforge/elf/MatchedElfAllocations.java",
-            "covered": 377,
+            "covered": 392,
             "missed": 12,
-            "percent": "96.9"
+            "percent": "97.0"
         },
         {
             "source": "ghidradwarfforge/elf/MatchedElfPrefix.java",
@@ -929,9 +921,9 @@
         },
         {
             "source": "ghidradwarfforge/elf/MatchedElfSidecarWriter.java",
-            "covered": 542,
+            "covered": 552,
             "missed": 41,
-            "percent": "93.0"
+            "percent": "93.1"
         },
         {
             "source": "ghidradwarfforge/elf/MipsAbiFlags.java",
@@ -941,7 +933,7 @@
         },
         {
             "source": "ghidradwarfforge/elf/MipsAggregateCallPolicy.java",
-            "covered": 102,
+            "covered": 55,
             "missed": 0,
             "percent": "100.0"
         },
@@ -953,7 +945,7 @@
         },
         {
             "source": "ghidradwarfforge/elf/MipsFloatingCallPolicy.java",
-            "covered": 83,
+            "covered": 36,
             "missed": 0,
             "percent": "100.0"
         },
@@ -965,9 +957,9 @@
         },
         {
             "source": "ghidradwarfforge/elf/MipsWideCallPolicy.java",
-            "covered": 136,
+            "covered": 89,
             "missed": 1,
-            "percent": "99.3"
+            "percent": "98.9"
         },
         {
             "source": "ghidradwarfforge/elf/OriginalFrameSources.java",
@@ -976,22 +968,10 @@
             "percent": "99.4"
         },
         {
-            "source": "ghidradwarfforge/elf/OriginalFrameView.java",
-            "covered": 55,
-            "missed": 1,
-            "percent": "98.2"
-        },
-        {
             "source": "ghidradwarfforge/elf/OriginalUnwindCoverage.java",
             "covered": 45,
             "missed": 4,
             "percent": "91.8"
-        },
-        {
-            "source": "ghidradwarfforge/elf/OwnedDebuglinkCandidate.java",
-            "covered": 221,
-            "missed": 6,
-            "percent": "97.4"
         },
         {
             "source": "ghidradwarfforge/elf/SectionlessDynamicSymbols.java",
@@ -1085,9 +1065,9 @@
         },
         {
             "source": "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java",
-            "covered": 181,
-            "missed": 801,
-            "percent": "18.4"
+            "covered": 84,
+            "missed": 12,
+            "percent": "87.5"
         },
         {
             "source": "ghidradwarfforge/output/ArtifactPairPublisher.java",
@@ -1096,142 +1076,10 @@
             "percent": "93.6"
         },
         {
-            "source": "ghidradwarfforge/output/ArtifactValidationBinding.java",
-            "covered": 0,
-            "missed": 53,
-            "percent": "0.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentCancellationFile.java",
-            "covered": 17,
-            "missed": 2,
-            "percent": "89.5"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentExportBinding.java",
-            "covered": 60,
-            "missed": 14,
-            "percent": "81.1"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentFileStore.java",
-            "covered": 130,
-            "missed": 2,
-            "percent": "98.5"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentGui.java",
-            "covered": 34,
-            "missed": 193,
-            "percent": "15.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentHelper.java",
-            "covered": 143,
-            "missed": 127,
-            "percent": "53.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentInvocation.java",
-            "covered": 107,
-            "missed": 2,
-            "percent": "98.2"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentOperation.java",
-            "covered": 175,
-            "missed": 0,
-            "percent": "100.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentPathArgument.java",
-            "covered": 21,
-            "missed": 0,
-            "percent": "100.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentPaths.java",
-            "covered": 67,
-            "missed": 0,
-            "percent": "100.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentPreparation.java",
-            "covered": 71,
-            "missed": 2,
-            "percent": "97.3"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentReceipt.java",
-            "covered": 222,
-            "missed": 3,
-            "percent": "98.7"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentReceiptStore.java",
-            "covered": 138,
-            "missed": 4,
-            "percent": "97.2"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentRecoveryFile.java",
-            "covered": 43,
-            "missed": 0,
-            "percent": "100.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentRecoveryInvocation.java",
-            "covered": 81,
-            "missed": 0,
-            "percent": "100.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentTargetStore.java",
-            "covered": 52,
-            "missed": 1,
-            "percent": "98.1"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentTransaction.java",
-            "covered": 268,
-            "missed": 1,
-            "percent": "99.6"
-        },
-        {
-            "source": "ghidradwarfforge/output/AttachmentValidator.java",
-            "covered": 0,
-            "missed": 201,
-            "percent": "0.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/BuildIdFileLock.java",
-            "covered": 56,
-            "missed": 9,
-            "percent": "86.2"
-        },
-        {
-            "source": "ghidradwarfforge/output/BuildIdHelper.java",
-            "covered": 118,
-            "missed": 61,
-            "percent": "65.9"
-        },
-        {
-            "source": "ghidradwarfforge/output/BuildIdInstallation.java",
-            "covered": 77,
-            "missed": 340,
-            "percent": "18.5"
-        },
-        {
-            "source": "ghidradwarfforge/output/BuildIdRecords.java",
-            "covered": 60,
-            "missed": 3,
-            "percent": "95.2"
-        },
-        {
             "source": "ghidradwarfforge/output/CompanionArtifactPublisher.java",
-            "covered": 211,
+            "covered": 232,
             "missed": 12,
-            "percent": "94.6"
+            "percent": "95.1"
         },
         {
             "source": "ghidradwarfforge/output/CoverageComparison.java",
@@ -1294,8 +1142,8 @@
             "percent": "99.2"
         },
         {
-            "source": "ghidradwarfforge/output/DebuglinkBasename.java",
-            "covered": 34,
+            "source": "ghidradwarfforge/output/EncodedPathArgument.java",
+            "covered": 22,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1325,9 +1173,9 @@
         },
         {
             "source": "ghidradwarfforge/output/FileSystemPaths.java",
-            "covered": 13,
+            "covered": 20,
             "missed": 3,
-            "percent": "81.3"
+            "percent": "87.0"
         },
         {
             "source": "ghidradwarfforge/output/FirmwareInputs.java",
@@ -1337,51 +1185,21 @@
         },
         {
             "source": "ghidradwarfforge/output/FormatterSelection.java",
-            "covered": 25,
+            "covered": 31,
             "missed": 0,
             "percent": "100.0"
         },
         {
+            "source": "ghidradwarfforge/output/HeadlessLogIdentity.java",
+            "covered": 10,
+            "missed": 7,
+            "percent": "58.8"
+        },
+        {
             "source": "ghidradwarfforge/output/LinuxAtomicRename.java",
-            "covered": 31,
-            "missed": 8,
-            "percent": "79.5"
-        },
-        {
-            "source": "ghidradwarfforge/output/LinuxAttachmentHost.java",
-            "covered": 0,
-            "missed": 87,
-            "percent": "0.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/LinuxAttachmentMount.java",
-            "covered": 53,
-            "missed": 2,
-            "percent": "96.4"
-        },
-        {
-            "source": "ghidradwarfforge/output/LinuxBuildIdHost.java",
-            "covered": 45,
-            "missed": 17,
-            "percent": "72.6"
-        },
-        {
-            "source": "ghidradwarfforge/output/LinuxDirectorySync.java",
-            "covered": 60,
-            "missed": 4,
-            "percent": "93.8"
-        },
-        {
-            "source": "ghidradwarfforge/output/LinuxFileMetadata.java",
-            "covered": 99,
-            "missed": 103,
-            "percent": "49.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/LinuxMetadataVisibility.java",
-            "covered": 0,
-            "missed": 69,
-            "percent": "0.0"
+            "covered": 26,
+            "missed": 13,
+            "percent": "66.7"
         },
         {
             "source": "ghidradwarfforge/output/MmioSelection.java",
@@ -1396,6 +1214,12 @@
             "percent": "100.0"
         },
         {
+            "source": "ghidradwarfforge/output/PosixPublicationAccess.java",
+            "covered": 42,
+            "missed": 4,
+            "percent": "91.3"
+        },
+        {
             "source": "ghidradwarfforge/output/PublicationExchange.java",
             "covered": 27,
             "missed": 5,
@@ -1403,9 +1227,21 @@
         },
         {
             "source": "ghidradwarfforge/output/PublicationJournal.java",
-            "covered": 97,
-            "missed": 3,
-            "percent": "97.0"
+            "covered": 110,
+            "missed": 4,
+            "percent": "96.5"
+        },
+        {
+            "source": "ghidradwarfforge/output/PublicationRecovery.java",
+            "covered": 209,
+            "missed": 16,
+            "percent": "92.9"
+        },
+        {
+            "source": "ghidradwarfforge/output/RecoveryDirectories.java",
+            "covered": 33,
+            "missed": 8,
+            "percent": "80.5"
         },
         {
             "source": "ghidradwarfforge/output/ReportFileSave.java",
@@ -1439,86 +1275,20 @@
         },
         {
             "source": "ghidradwarfforge/output/SourceBundleStore.java",
-            "covered": 97,
+            "covered": 100,
             "missed": 3,
-            "percent": "97.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/StrictDwarfCheck.java",
-            "covered": 0,
-            "missed": 58,
-            "percent": "0.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/StrictDwarfReport.java",
-            "covered": 40,
-            "missed": 1,
-            "percent": "97.6"
+            "percent": "97.1"
         },
         {
             "source": "ghidradwarfforge/output/UnwindEvidenceJson.java",
-            "covered": 200,
+            "covered": 194,
             "missed": 1,
             "percent": "99.5"
         },
         {
-            "source": "ghidradwarfforge/output/ValidatorInput.java",
-            "covered": 37,
-            "missed": 3,
-            "percent": "92.5"
-        },
-        {
-            "source": "ghidradwarfforge/output/ValidatorSupervisor.java",
-            "covered": 175,
-            "missed": 10,
-            "percent": "94.6"
-        },
-        {
-            "source": "ghidradwarfforge/output/WindowsAttachmentHost.java",
+            "source": "ghidradwarfforge/output/WindowsRecoveryAccess.java",
             "covered": 0,
-            "missed": 83,
-            "percent": "0.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/WindowsAttachmentMetadata.java",
-            "covered": 0,
-            "missed": 43,
-            "percent": "0.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/WindowsAttachmentPrivilege.java",
-            "covered": 0,
-            "missed": 76,
-            "percent": "0.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/WindowsBackupStreams.java",
-            "covered": 0,
-            "missed": 85,
-            "percent": "0.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/WindowsDirectorySync.java",
-            "covered": 0,
-            "missed": 97,
-            "percent": "0.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/WindowsFileMetadata.java",
-            "covered": 7,
-            "missed": 179,
-            "percent": "3.8"
-        },
-        {
-            "source": "ghidradwarfforge/output/WindowsFileRename.java",
-            "covered": 10,
-            "missed": 73,
-            "percent": "12.0"
-        },
-        {
-            "source": "ghidradwarfforge/output/WindowsFileSecurity.java",
-            "covered": 0,
-            "missed": 71,
+            "missed": 58,
             "percent": "0.0"
         },
         {
@@ -1570,54 +1340,6 @@
             "percent": "97.2"
         },
         {
-            "source": "ghidradwarfforge/supervisor/LinuxValidatorChildren.java",
-            "covered": 60,
-            "missed": 6,
-            "percent": "90.9"
-        },
-        {
-            "source": "ghidradwarfforge/supervisor/LinuxValidatorProcess.java",
-            "covered": 60,
-            "missed": 11,
-            "percent": "84.5"
-        },
-        {
-            "source": "ghidradwarfforge/supervisor/PackagedSupervisor.java",
-            "covered": 42,
-            "missed": 0,
-            "percent": "100.0"
-        },
-        {
-            "source": "ghidradwarfforge/supervisor/SupervisorArchiveLauncher.java",
-            "covered": 42,
-            "missed": 10,
-            "percent": "80.8"
-        },
-        {
-            "source": "ghidradwarfforge/supervisor/ValidatorProcess.java",
-            "covered": 0,
-            "missed": 0,
-            "percent": null
-        },
-        {
-            "source": "ghidradwarfforge/supervisor/ValidatorSupervisorMain.java",
-            "covered": 0,
-            "missed": 87,
-            "percent": "0.0"
-        },
-        {
-            "source": "ghidradwarfforge/supervisor/WindowsJavaArguments.java",
-            "covered": 20,
-            "missed": 0,
-            "percent": "100.0"
-        },
-        {
-            "source": "ghidradwarfforge/supervisor/WindowsValidatorProcess.java",
-            "covered": 0,
-            "missed": 158,
-            "percent": "0.0"
-        },
-        {
             "source": "ghidradwarfforge/targets/Aarch64ParameterAllocation.java",
             "covered": 75,
             "missed": 7,
@@ -1638,6 +1360,12 @@
         {
             "source": "ghidradwarfforge/targets/CxxAbiProfile.java",
             "covered": 26,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/targets/DwarfValidationProfile.java",
+            "covered": 44,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1697,7 +1425,7 @@
         },
         {
             "source": "ghidradwarfforge/types/DebuggerCallRestrictions.java",
-            "covered": 41,
+            "covered": 58,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1799,15 +1527,123 @@
         },
         {
             "source": "ghidradwarfforge/unwind/UnwindOptions.java",
-            "covered": 56,
+            "covered": 66,
             "missed": 5,
-            "percent": "91.8"
+            "percent": "93.0"
         },
         {
             "source": "ghidradwarfforge/unwind/UnwindStackSeparation.java",
-            "covered": 74,
+            "covered": 87,
+            "missed": 1,
+            "percent": "98.9"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfAbbreviations.java",
+            "covered": 24,
             "missed": 0,
             "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfAddressSpace.java",
+            "covered": 55,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfAranges.java",
+            "covered": 22,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfAttributeChecks.java",
+            "covered": 17,
+            "missed": 1,
+            "percent": "94.4"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfCodeAddress.java",
+            "covered": 5,
+            "missed": 1,
+            "percent": "83.3"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfDieReader.java",
+            "covered": 36,
+            "missed": 2,
+            "percent": "94.7"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfExpressions.java",
+            "covered": 62,
+            "missed": 4,
+            "percent": "93.9"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfFrameInstructions.java",
+            "covered": 68,
+            "missed": 3,
+            "percent": "95.8"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfFrames.java",
+            "covered": 121,
+            "missed": 1,
+            "percent": "99.2"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfIndexedTables.java",
+            "covered": 43,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfInput.java",
+            "covered": 71,
+            "missed": 1,
+            "percent": "98.6"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfLineProgram.java",
+            "covered": 160,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfLists.java",
+            "covered": 96,
+            "missed": 2,
+            "percent": "98.0"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfReferences.java",
+            "covered": 70,
+            "missed": 8,
+            "percent": "89.7"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfUnitHeader.java",
+            "covered": 24,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfUnits.java",
+            "covered": 170,
+            "missed": 1,
+            "percent": "99.4"
+        },
+        {
+            "source": "ghidradwarfforge/validation/DwarfValue.java",
+            "covered": 38,
+            "missed": 1,
+            "percent": "97.4"
+        },
+        {
+            "source": "ghidradwarfforge/validation/StrictDwarfChecker.java",
+            "covered": 35,
+            "missed": 2,
+            "percent": "94.6"
         }
     ]
 }
