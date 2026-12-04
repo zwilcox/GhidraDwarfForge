@@ -316,6 +316,7 @@ jobs:
       - name: Build extension
         env:
           ORG_GRADLE_PROJECT_testCoverage: "true"
+          ORG_GRADLE_PROJECT_compilerReaderCorpus: build/test-results/extension-build
         run: |
           set -euo pipefail
           ./gradlew clean

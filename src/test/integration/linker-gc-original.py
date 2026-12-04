@@ -9,6 +9,8 @@ import struct
 import subprocess
 import tempfile
 
+import compiler_reader_corpus
+
 
 def run(command):
     return subprocess.run(command, capture_output=True, text=True, timeout=45, check=True).stdout
@@ -26,6 +28,8 @@ def main():
     if not llvm:
         raise RuntimeError("LLVM DWARF verifier is required")
 
+    reader_cases = []
+
     def verify(image, mode, diagnostic=None):
         result = subprocess.run([*checker, "--verify-" + mode, image], capture_output=True, text=True, timeout=45)
         log = result.stdout + result.stderr
@@ -34,6 +38,7 @@ def main():
             assert result.returncode == 0 and "forge-dwarf-check 1" in log, (image, log)
         else:
             assert result.returncode == 1 and diagnostic in log, (image, log)
+        reader_cases.append(compiler_reader_corpus.fixture(args.results, image, "--verify-" + mode, diagnostic))
 
     source = work / "input.c"
     source.write_text("""volatile int existing = 3;
@@ -119,6 +124,7 @@ int main(void) { return retained(2) != 5; }
             missing = sample.with_suffix(".missing-function")
             missing.write_bytes(elf(wide, order, sections))
             verify(missing, "original", "exceeds discarded function evidence")
+    compiler_reader_corpus.save(args.results, reader_cases)
     print(f"linker-gc-original=PASS results={work}")
 
 

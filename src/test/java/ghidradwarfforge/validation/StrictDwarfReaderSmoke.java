@@ -9,6 +9,7 @@ public final class StrictDwarfReaderSmoke {
         DwarfDieReaderSmoke.main(args);
         DwarfOperandSmoke.main(args);
         DwarfLineProgramSmoke.main(args);
-        StrictDwarfCorpusSmoke.verify(java.nio.file.Path.of(args[0]));
+        if (args.length == 0) throw new IllegalArgumentException("Missing DWARF reader corpus");
+        for (String corpus : args) StrictDwarfCorpusSmoke.verify(java.nio.file.Path.of(corpus));
     }
 }

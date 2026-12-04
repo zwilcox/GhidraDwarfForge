@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import tempfile
 
+import compiler_reader_corpus
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -30,6 +32,12 @@ def main():
         else:
             assert result.returncode == 1 and error in output, (log, output)
 
+    reader_cases = []
+
+    def verify(image, name, error=None):
+        check([*checker, image], name + '.java', error)
+        reader_cases.append(compiler_reader_corpus.fixture(args.results, image, '--verify-original', error))
+
     (work / 'funcs.c').write_text(
         '__attribute__((noinline)) int first(int a) { return a + 1; }\n'
         '__attribute__((noinline)) int second(int a) { return a + 2; }\n')
@@ -45,7 +53,7 @@ def main():
                         '-c', 'funcs.c', '-o', image], name + '.build')
                     before = hashlib.sha256(image.read_bytes()).digest()
                     check([llvm, '--verify', '--debug-info', '--debug-line', image], name + '.llvm')
-                    check([*checker, image], name + '.java')
+                    verify(image, name)
                     assert hashlib.sha256(image.read_bytes()).digest() == before
                     count += 1
 
@@ -80,7 +88,7 @@ end_unit:
 ''')
             image = work / (name + '.o')
             check(['as', f'--{bits}', '-o', image, source], name + '.build')
-            check([*checker, image], name + '.java', error)
+            verify(image, name, error)
             if case != 'oversize':
                 check([llvm, '--verify', '--debug-info', image], name + '.llvm', 'overlapping' if error else None)
             count += 1
@@ -102,7 +110,7 @@ end_unit:
             symbols = subprocess.check_output(['nm', '-S', image], text=True)
             folded = re.findall(r'(?m)^([0-9a-f]+) ([0-9a-f]+) T (first|second)$', symbols)
             assert len(folded) == 2 and folded[0][:2] == folded[1][:2] and int(folded[0][1], 16) > 0, folded
-            check([*checker, image], name + '.java')
+            verify(image, name)
             result = subprocess.run([llvm, '--verify', image], cwd=work, capture_output=True, text=True, timeout=45)
             output = result.stdout + result.stderr
             (work / (name + '.llvm')).write_text(output)
@@ -114,6 +122,7 @@ end_unit:
                     line.startswith(('error: DIE has overlapping ranges in DW_AT_ranges attribute:',
                                      'error: DIEs have overlapping address ranges:')) for line in errors), output
             assert hashlib.sha256(image.read_bytes()).digest() == before
+    compiler_reader_corpus.save(args.results, reader_cases)
     print(f'relocatable-function-scopes=PASS objects={count} folded-executables=4 results={work}')
 
 

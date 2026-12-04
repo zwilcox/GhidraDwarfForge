@@ -605,6 +605,10 @@ tasks.register("generateStrictCheckerCorpus", Exec) {
 tasks.register("strictDwarfReaderSmoke", JavaExec) {
     dependsOn "generateStrictCheckerCorpus"
     args strictCheckerCorpus.get().asFile
+    if (providers.gradleProperty("compilerReaderCorpus").isPresent()) {
+        def root = file(providers.gradleProperty("compilerReaderCorpus").get())
+        args new File(root, "linker-gc-original"), new File(root, "relocatable-function-scopes")
+    }
     group = "verification"
     description = "Checks the independent Java reader against DWARF byte and boundary fixtures"
     mainClass = "ghidradwarfforge.validation.StrictDwarfReaderSmoke"
