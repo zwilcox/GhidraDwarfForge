@@ -18,10 +18,12 @@ synthetic C source. The original executable remains unchanged by default.
 
 ## Current status
 
-Download the installable extension from a successful
-[production CI run](https://github.com/zwilcox/GhidraDwarfForge/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush).
-The run's `ghidra-dwarf-forge-extension` artifact contains the extension ZIP
-for Linux x86-64 and Windows x86-64. Its filename identifies the Ghidra version it supports.
+For Linux x86-64 and Windows x86-64, download the ZIP for your Ghidra version from [GitHub Releases](https://github.com/zwilcox/GhidraDwarfForge/releases).
+In Ghidra, open **File → Install Extensions**, click **+**, select the ZIP, and restart.
+For manual installation, extract the matching tarball into your Ghidra user extensions directory and restart.
+
+Each release includes `SHA256SUMS`. Download it with both archives into the same directory and run
+`sha256sum -c SHA256SUMS`. The release page also lists the two digests and the tested commit.
 
 After export, [load the sidecar directly in GDB](#load-the-sidecar-in-gdb).
 

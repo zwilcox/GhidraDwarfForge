@@ -1,0 +1,131 @@
+name: Publish numbered extension releases
+
+on:
+    workflow_run:
+        workflows: [Build and cross-architecture integration]
+        branches: [main]
+        types: [completed]
+    workflow_dispatch:
+
+# Every invocation reconciles the whole eligible prefix. A replaced pending
+# notification cannot lose a merge, including when an earlier main run failed.
+concurrency:
+    group: >-
+        forge-numbered-${{ github.ref == 'refs/heads/main' &&
+        (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository)) && 'main' || github.run_id }}
+    cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+    plan:
+        if: >-
+            github.ref == 'refs/heads/main' &&
+            (github.event_name == 'workflow_dispatch' ||
+             (github.event.workflow_run.event == 'push' &&
+              github.event.workflow_run.head_repository.full_name == github.repository))
+        runs-on: ubuntu-24.04
+        permissions:
+            actions: read
+            contents: write  # GitHub only lists draft releases for users with push access.
+        outputs:
+            releases: ${{ steps.queue.outputs.releases }}
+            revision: ${{ steps.queue.outputs.revision }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  ref: main
+                  fetch-depth: 0
+                  persist-credentials: false
+            - id: queue
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+                  python3 -B support/ci/numbered_release.py plan
+
+    validate-downloads:
+        needs: plan
+        if: needs.plan.outputs.releases != '[]'
+        runs-on: ubuntu-24.04
+        permissions:
+            actions: read
+            contents: read
+        strategy:
+            fail-fast: false
+            matrix:
+                candidate: ${{ fromJSON(needs.plan.outputs.releases) }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  ref: ${{ needs.plan.outputs.revision }}
+                  persist-credentials: false
+            - name: Prepare numbered archives from the validated main artifact
+              env:
+                  CANDIDATE: ${{ toJSON(matrix.candidate) }}
+                  GH_TOKEN: ${{ github.token }}
+              run: python3 -B support/ci/numbered_release.py prepare
+            - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+              with:
+                  distribution: temurin
+                  java-version: 25
+            - name: Read SDK identity from the tested commit
+              env:
+                  REVISION: ${{ matrix.candidate.sha }}
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh api -H 'Accept: application/vnd.github.raw+json' \
+                      "repos/$GITHUB_REPOSITORY/contents/.github/workflows/ci.yml?ref=$REVISION" > "$RUNNER_TEMP/validated-ci.yml"
+                  # Read the same pinned SDK as the full main validation.
+                  python3 - "$RUNNER_TEMP/validated-ci.yml" >> "$GITHUB_ENV" <<'PY'
+                  import re, sys
+                  from pathlib import Path
+                  data = Path(sys.argv[1]).read_text()
+                  for name, pattern in (
+                      ('GHIDRA_ARCHIVE', r'ghidra_[0-9.]+_PUBLIC_[0-9]+\.zip'),
+                      ('GHIDRA_ARCHIVE_SHA256', r'[a-f0-9]{64}'),
+                      ('GHIDRA_DOWNLOAD_URL', r'https://github\.com/NationalSecurityAgency/ghidra/releases/download/[A-Za-z0-9_./-]+'),
+                  ):
+                      value, = re.findall(rf'^  {name}: ({pattern})$', data, re.M)
+                      print(f'{name}={value}')
+                  PY
+            - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+              with:
+                  path: ${{ runner.temp }}/ghidra-download/${{ env.GHIDRA_ARCHIVE }}
+                  key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+            - name: Install and export with both final archives
+              run: |
+                  archive="$RUNNER_TEMP/ghidra-download/$GHIDRA_ARCHIVE"
+                  mkdir -p "$(dirname "$archive")"
+                  if [[ ! -f "$archive" ]]; then curl -fL --retry 3 "$GHIDRA_DOWNLOAD_URL" -o "$archive"; fi
+                  echo "$GHIDRA_ARCHIVE_SHA256  $archive" | sha256sum -c -
+                  src/test/integration/numbered-release-install.sh downloads "$archive"
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: ${{ matrix.candidate.tag }}
+                  path: downloads/
+                  if-no-files-found: error
+                  retention-days: 14
+
+    publish:
+        needs: [plan, validate-downloads]
+        runs-on: ubuntu-24.04
+        permissions:
+            actions: read
+            contents: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  ref: ${{ needs.plan.outputs.revision }}
+                  persist-credentials: false
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  pattern: v1.*
+                  path: verified
+            - name: Complete drafts and publish in merge order
+              env:
+                  RELEASES: ${{ needs.plan.outputs.releases }}
+                  GH_TOKEN: ${{ github.token }}
+              run: python3 -B support/ci/numbered_release.py publish

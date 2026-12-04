@@ -52,6 +52,17 @@ chmod 644 "$module"/support/ghidra-dwarf-forge-*
     find GhidraDwarfForge -print | LC_ALL=C sort | zip -X -q "$work/base.zip" -@
 )
 
+# A numbered source build uses the same manifest contract as a development ZIP.
+mkdir -p "$work/numbered/support" "$work/version-input/GhidraDwarfForge"
+cp "$assembler" "$repository_dir/support/extension-files.txt" "$work/numbered/support/"
+printf '1.12\n' > "$work/numbered/VERSION"
+cp "$work/numbered/VERSION" "$work/version-input/GhidraDwarfForge/VERSION"
+cp "$work/base.zip" "$work/numbered-base.zip"
+(cd "$work/version-input" && zip -q "$work/numbered-base.zip" GhidraDwarfForge/VERSION)
+"$work/numbered/support/assemble-release.sh" "$work/numbered-base.zip" "$work/numbered.zip"
+unzip -p "$work/numbered.zip" GhidraDwarfForge/RELEASE-MANIFEST.txt > "$work/numbered-manifest"
+grep -Fxq 'release-version=1.12' "$work/numbered-manifest"
+
 reject_package() {
     local base=$1 reason=$2
     if "$assembler" "$base" "$work/protected.zip" > "$work/rejected.log" 2>&1; then

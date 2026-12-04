@@ -181,3 +181,21 @@ The following commands use artifacts from a previous run. Supply the indicated c
 | Debugger performance with alternative section layouts | `python3 src/test/performance/consumer-candidates.py CASE --workload sqlite` | Use a completed SQLite workload or choose `--workload uboot` for a U-Boot case. Measure compression and index variants on private copies. |
 | Strict loader verification cost per debugger stop | `python3 src/test/performance/gdb-stop-verification.py` | Run on Linux x86-64 with GNU `as`, `ld`, `readelf`, Python-enabled `gdb` and `qemu-x86_64-static`. The native and QEMU records give median timings over three steps. Each verified stop reads the 64 MiB fixture in 1,024 chunks. |
 | Re-export a curated project after attaching a debug link | `bash src/test/scenarios/debuglink/reexport.sh GHIDRA STRIPPED_ELF` | Attach to a private copy of a source-built x86-64 executable, retry export using the saved original and compare both generated files. |
+
+## Numbered GitHub releases
+
+The first merge containing the numbered-release workflow starts the series at `v1.0`.
+The publisher walks the first-parent history of `main` in merge order. It waits for earlier
+CI runs to finish and skips failed or cancelled merges. Once a later merge has reserved a
+number, retry an older skipped change as a new merge to preserve release order.
+
+The release uses the extension artifact from the successful push run for that SHA.
+Numbering updates `VERSION`, `RELEASE-MANIFEST.txt`, and the per-file checksums.
+The release workflow installs the resulting ZIP and tarball separately and runs a headless
+export with each. The publishing job downloads the uploaded assets to check their bytes
+before and after publishing.
+
+To resume an interrupted upload, run **Publish numbered extension releases** from the Actions
+tab on `main`. The draft records the source artifact ID and digest. The workflow verifies
+existing files and uploads the missing ones. A tag or file with conflicting contents requires
+inspection before publication can proceed.

@@ -46,7 +46,8 @@ while IFS= read -r member; do
 done < "$repository_dir/support/extension-files.txt"
 release_version=$(cat -- "$module/VERSION")
 release_version=${release_version%$'\r'}
-[[ "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || {
+[[ "$release_version" =~ ^1\.(0|[1-9][0-9]*)$ ||
+    "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || {
     echo "invalid semantic version in VERSION: $release_version" >&2
     exit 1
 }

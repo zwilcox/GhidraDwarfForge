@@ -145,6 +145,7 @@ def main():
             diagnostic = 'Omitted ARM32 section mappings for ' + labels['mappingAllocation'] + ': unknown bytes cannot be mapped as data'
             assert 'mixed-context-write-rejected=PASS' in log and 'mixed-context-restoration=PASS' in log
             assert not mappings
+            assert (case / 'curated.dbg').stat().st_mtime_ns >= (case / 'curated.dbg.c').stat().st_mtime_ns
         else:
             reason = 'inherited mapping contradicts listing' if kind == 'mapping' else 'inherited function tag contradicts listing'
             diagnostic = 'Omitted ARM32 section mappings for section ' + str(allocation['index']) + ': ' + reason

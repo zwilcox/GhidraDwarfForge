@@ -82,9 +82,9 @@ public class ExportArmMixedContext extends GhidraScript {
             }
             Files.copy(output, Path.of(output + ".restored"));
             Files.copy(Path.of(output + ".c"), Path.of(output + ".restored.c"));
-            // Retain the rejected-evidence output for the omission GDB oracle.
-            Files.write(output, Files.readAllBytes(Path.of(output + ".omitted")));
+            // Restore the source first so GDB sees a debug file at least as recent.
             Files.write(Path.of(output + ".c"), Files.readAllBytes(Path.of(output + ".omitted.c")));
+            Files.write(output, Files.readAllBytes(Path.of(output + ".omitted")));
             println("mixed-context-restoration=PASS");
         }
         else throw new IllegalArgumentException("unknown mixed mode control");
