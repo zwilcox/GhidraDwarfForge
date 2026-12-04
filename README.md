@@ -375,7 +375,8 @@ Forge carries the original ELF build ID into the sidecar when present.
 
 If an export stops while publishing its files, the next export identifies a
 claim beside an output. Its `inventory` field points to `generation.properties`.
-Preview the repair using that inventory and **all public outputs in recorded order**.
+Run recovery as the OS account that performed the export. Preview the repair
+using that inventory and **all public outputs in recorded order**.
 
 ```bash
 support/ghidra-dwarf-forge-recover-export --inventory="$inventory" \
@@ -387,6 +388,11 @@ restore the previous generation, including the absence of files that were new.
 If the writer recorded a commit, recovery verifies the completed generation
 and releases its claims. PowerShell accepts `-Inventory`, `-OutputPath`
 (an ordered array), and `-Apply`. Both launchers use `GHIDRA_INSTALL_DIR`.
+
+Recovery checks who owns the journal and who can modify it before using its
+backups. If an older or shared journal fails those checks, keep the outputs
+and backups for manual inspection. Changing ownership or permissions after
+an interruption cannot establish who wrote the records.
 
 Recovery checks the recorded file content and metadata and refuses to repair a
 divergent output. A live writer holds the publication lock. For older version 1

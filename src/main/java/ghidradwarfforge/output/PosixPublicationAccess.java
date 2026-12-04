@@ -28,9 +28,21 @@ record PosixPublicationAccess(Set<PosixFilePermission> mode, UserPrincipal owner
 
     private interface Linux extends Library {
         Linux C = Native.load("c", Linux.class, Map.of(Library.OPTION_STRING_ENCODING, System.getProperty("sun.jnu.encoding")));
+        int geteuid();
         NativeLong lgetxattr(String path, String name, byte[] value, NativeLong bytes);
         int lsetxattr(String path, String name, byte[] value, NativeLong bytes, int flags);
         int lremovexattr(String path, String name);
+    }
+
+    static void requireRecoveryOwner(Path path) throws IOException {
+        var access = Files.readAttributes(path, "unix:uid,mode", LinkOption.NOFOLLOW_LINKS);
+        if ((int) access.get("uid") != Linux.C.geteuid()) {
+            throw new IOException("Recovery record belongs to another OS account: " + path);
+        }
+        // For an extended POSIX access ACL the group mode bits represent its effective mask.
+        if (((int) access.get("mode") & 0022) != 0) {
+            throw new IOException("Recovery record permits writes by another OS account: " + path);
+        }
     }
 
     static PosixPublicationAccess read(Path path, BasicFileAttributes attributes) throws IOException {

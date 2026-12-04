@@ -4,6 +4,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
@@ -14,6 +16,12 @@ public final class PublicationInterruptionSmoke {
 
     public static void main(String[] args) throws Exception {
         Path root = Path.of(args[0]);
+        if (args.length == 2 && args[1].equals("--recovery-access")) {
+            PublicationRecoveryAccessSmoke.directoryHandle(root.toRealPath());
+            recoveryBoundaries(root.resolve("access-check"), List.of("access"));
+            System.out.println("publication-recovery-access=PASS");
+            return;
+        }
         CompanionArtifactPublisher.stageAndPublish(root.resolve("input"),
             NAMES.stream().map(root::resolve).toList(), stages -> {
                 for (int i = 0; i < stages.size(); i++) Files.writeString(stages.get(i), "new " + NAMES.get(i));
@@ -26,6 +34,7 @@ public final class PublicationInterruptionSmoke {
     }
 
     static void exercise(Path root) throws Exception {
+        PublicationRecoveryAccessSmoke.directoryHandle(root.toRealPath());
         legacyClaim(root.resolve("legacy-claim"));
         splitDirectoryPair(root.resolve("split-pair"));
         interruptedByError(root.resolve("error-before-install"), false);
@@ -44,6 +53,12 @@ public final class PublicationInterruptionSmoke {
                 await(fixtures.resolve("ready"));
                 Path owner = PublicationJournal.claimPath(fixtures.resolve(NAMES.get(0)));
                 Path inventory = Path.of(properties(owner).getProperty("inventory"));
+                if (Files.getFileAttributeView(inventory, PosixFileAttributeView.class) != null) {
+                    for (Path recordPath : List.of(owner, inventory, inventory.resolveSibling(PublicationJournal.LEASE))) {
+                        require(Files.getPosixFilePermissions(recordPath).equals(PosixFilePermissions.fromString("rw-------")),
+                            "recovery record is accessible to another account: " + recordPath);
+                    }
+                }
                 Properties record = properties(inventory);
                 require(record.getProperty("count").equals("3"), "incomplete generation inventory");
                 for (int i = 0; i < NAMES.size(); i++) {
@@ -115,7 +130,9 @@ public final class PublicationInterruptionSmoke {
                 }
             }
         }
-        recoveryBoundaries(root.resolve("recover-boundaries"));
+        recoveryBoundaries(root.resolve("recover-boundaries"), List.of("new", "divergent", "committed", "legacy",
+            "legacy-directory", "symlink", "partial-claims", "split", "foreign-claim", "wrong-backup", "changed-backup",
+            "held-lease", "access"));
         System.out.println("generation-overlap-and-process-interruption=PASS");
     }
 
@@ -129,10 +146,9 @@ public final class PublicationInterruptionSmoke {
         }
     }
 
-    private static void recoveryBoundaries(Path root) throws Exception {
+    private static void recoveryBoundaries(Path root, List<String> modes) throws Exception {
         Files.createDirectory(root);
-        for (String mode : List.of("new", "divergent", "committed", "legacy", "legacy-directory", "symlink", "partial-claims",
-                "split", "foreign-claim", "wrong-backup", "changed-backup", "held-lease")) {
+        for (String mode : modes) {
             Path folder = Files.createDirectory(root.resolve(mode)).toRealPath();
             Path sourceFolder = mode.equals("split") ? Files.createDirectory(folder.resolve("other output directory")) : folder;
             Path original = Files.writeString(folder.resolve("original"), "keep input");
@@ -148,6 +164,9 @@ public final class PublicationInterruptionSmoke {
             Path otherClaim = PublicationJournal.claimPath(targets.get(1));
             Path inventory = Path.of(properties(claim).getProperty("inventory"));
             var record = properties(inventory);
+            if (mode.equals("access")) {
+                PublicationRecoveryAccessSmoke.interrupted(inventory, targets, original, claim, otherClaim);
+            }
             if (mode.equals("held-lease")) {
                 try (var channel = java.nio.channels.FileChannel.open(inventory.resolveSibling(PublicationJournal.LEASE),
                         java.nio.file.StandardOpenOption.WRITE); var lease = channel.lock()) {
@@ -193,7 +212,7 @@ public final class PublicationInterruptionSmoke {
                 legacyGeneration(mode, inventory, record, targets, claim, otherClaim);
                 recoveryRefuses(inventory, targets, "Legacy journal");
             }
-            if (mode.equals("committed")) Files.createFile(inventory.resolveSibling("committed"));
+            if (mode.equals("committed")) PublicationJournal.createRecord(inventory.resolveSibling("committed")).close();
             PublicationRecovery.recover(inventory, targets, true, mode.startsWith("legacy"));
             if (mode.equals("committed")) {
                 require(Files.readString(targets.get(0)).equals("new sidecar") &&
@@ -212,6 +231,9 @@ public final class PublicationInterruptionSmoke {
             }
             require(!Files.exists(claim) && !Files.exists(otherClaim) && Files.readString(original).equals("keep input"),
                 "retained claim or changed input");
+            if (mode.equals("access")) {
+                PublicationRecoveryAccessSmoke.interruptedClaimRelease(inventory, targets, claim);
+            }
         }
     }
 
@@ -249,7 +271,15 @@ public final class PublicationInterruptionSmoke {
         for (Path owned : List.of(claim, otherClaim)) {
             if (mode.equals("legacy-directory")) {
                 Files.delete(owned);
-                owned = Files.createDirectory(owned).resolve(PublicationJournal.OWNER);
+                if (Files.getFileAttributeView(owned, PosixFileAttributeView.class) != null) {
+                    Files.createDirectory(owned, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+                }
+                else WindowsRecoveryAccess.createDirectory(owned);
+                owned = owned.resolve(PublicationJournal.OWNER);
+                try (var channel = PublicationJournal.createRecord(owned)) {
+                    owner.store(java.nio.channels.Channels.newOutputStream(channel), null);
+                }
+                continue;
             }
             try (var output = Files.newOutputStream(owned)) { owner.store(output, null); }
         }

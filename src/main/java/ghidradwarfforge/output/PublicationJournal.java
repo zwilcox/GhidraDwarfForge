@@ -8,6 +8,8 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.text.Normalizer;
@@ -18,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 /** Per-output writer claims and a recovery inventory for an interrupted multi-name commit. */
 final class PublicationJournal implements AutoCloseable {
@@ -35,11 +38,18 @@ final class PublicationJournal implements AutoCloseable {
         backupDirectories.put(directory.getParent(), directory);
     }
 
+    static Path createDirectory(Path parent) throws IOException {
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            return WindowsRecoveryAccess.createDirectory(parent.resolve(".forge-generation-" + java.util.UUID.randomUUID()));
+        }
+        return Files.createTempDirectory(parent, ".forge-generation-");
+    }
+
     Path backup(int index, Path target) throws IOException {
         Path parent = target.getParent();
         Path backups = backupDirectories.get(parent);
         if (backups == null) {
-            backups = Files.createTempDirectory(parent, ".forge-generation-");
+            backups = createDirectory(parent);
             backupDirectories.put(parent, backups);
         }
         return backups.resolve("backup-" + index);
@@ -63,7 +73,7 @@ final class PublicationJournal implements AutoCloseable {
     }
 
     void prepare(Properties inventory, List<Path> targets) throws IOException {
-        lease = FileChannel.open(directory.resolve(LEASE), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        lease = createRecord(directory.resolve(LEASE));
         if (lease.tryLock() == null) throw new IOException("Cannot lock the new publication journal");
         inventory.setProperty("version", "2");
         inventory.setProperty("recovery", "Preview with ghidra-dwarf-forge-recover-export. Select this inventory and every public output in order. " +
@@ -127,8 +137,19 @@ final class PublicationJournal implements AutoCloseable {
                 "Inspect matching recovery inventories " + candidates);
     }
 
+    static FileChannel createRecord(Path path) throws IOException {
+        var options = Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        if (Files.getFileAttributeView(path, PosixFileAttributeView.class) != null) {
+            // The owner record also has a hard link beside each public output.
+            // Set its mode at creation, before any link or descriptor can expose it.
+            return FileChannel.open(path, options, PosixFilePermissions.asFileAttribute(
+                PosixFilePermissions.fromString("rw-------")));
+        }
+        return FileChannel.open(path, options);
+    }
+
     private static void writeProperties(Path path, Properties properties) throws IOException {
-        try (FileChannel channel = FileChannel.open(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+        try (FileChannel channel = createRecord(path)) {
             properties.store(Channels.newOutputStream(channel), "GhidraDwarfForge ordinary export recovery");
             channel.force(true);
         }
@@ -136,7 +157,7 @@ final class PublicationJournal implements AutoCloseable {
 
     // A process interruption before this marker leaves both generations identifiable by hash.
     void committed() throws IOException {
-        Files.createFile(directory.resolve("committed"));
+        createRecord(directory.resolve("committed")).close();
     }
 
     @Override

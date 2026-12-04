@@ -141,7 +141,7 @@ public final class CompanionArtifactPublisher {
             if (exclusive && before != null) throw new java.nio.file.FileAlreadyExistsException(target.toString());
             previous.add(before);
         }
-        Path directory = Files.createTempDirectory(targets.get(0).getParent(), ".forge-generation-");
+        Path directory = PublicationJournal.createDirectory(targets.get(0).getParent());
         Path[] stages = new Path[targets.size()];
         var journal = new PublicationJournal(directory);
         Path[] backupCandidates = new Path[targets.size()];

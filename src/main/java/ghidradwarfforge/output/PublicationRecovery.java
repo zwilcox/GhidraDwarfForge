@@ -25,13 +25,14 @@ public final class PublicationRecovery {
 
     private PublicationRecovery() { }
 
-    private record Entry(int index, Path target, Path backup, Path owner, Path claim,
+    private record Entry(int index, Path namedTarget, Path target, Path namedBackup, Path backup, Path owner, Path claim,
             Path inventory, String pid, boolean directoryClaim) {
         String prefix() { return "file." + index; }
     }
 
     private static Properties read(Path path) throws IOException {
         if (!Files.isRegularFile(path, NOFOLLOW)) throw new IOException("Expected a regular recovery record: " + path);
+        requireRecoveryOwner(path, false);
         try (var input = Files.newInputStream(path, NOFOLLOW)) {
             byte[] bytes = input.readNBytes(INVENTORY_LIMIT + 1);
             if (bytes.length > INVENTORY_LIMIT) throw new IOException("Oversized recovery record: " + path);
@@ -42,22 +43,31 @@ public final class PublicationRecovery {
         catch (IllegalArgumentException invalid) { throw new IOException("Invalid recovery record: " + path, invalid); }
     }
 
+    private static void requireRecoveryOwner(Path path, boolean directory) throws IOException {
+        String os = System.getProperty("os.name");
+        if (os.equals("Linux")) PosixPublicationAccess.requireRecoveryOwner(path);
+        else if (os.startsWith("Windows")) WindowsRecoveryAccess.requireOwner(path, directory);
+        else throw new IOException("Cannot authenticate recovery ownership on " + os);
+    }
+
     private static String field(Properties record, String key) throws IOException {
         var value = record.getProperty(key);
         if (value == null || value.isEmpty()) throw new IOException("Missing recovery field " + key);
         return value;
     }
 
-    private static Path privateDirectory(Path directory, Path parent) throws IOException {
+    private static Path privateDirectory(RecoveryDirectories held, Path directory, Path parent) throws IOException {
         if (directory == null || !parent.equals(directory.getParent()) ||
-                !directory.getFileName().toString().startsWith(".forge-generation-") ||
-                !Files.isDirectory(directory, NOFOLLOW) || !directory.equals(directory.toRealPath())) {
+                !directory.getFileName().toString().startsWith(".forge-generation-")) {
             throw new IOException("Expected a private generation directory in " + parent + ": " + directory);
         }
-        return directory;
+        Path throughParent = held.pin(parent, parent).resolve(directory.getFileName());
+        Path pinned = held.pin(directory, throughParent);
+        requireRecoveryOwner(pinned, true);
+        return pinned;
     }
 
-    private static List<Entry> entries(Path inventory, Properties record, List<Path> outputs) throws IOException {
+    private static List<Entry> entries(RecoveryDirectories held, Path inventory, Properties record, List<Path> outputs) throws IOException {
         if (!Integer.toString(outputs.size()).equals(field(record, "count"))) {
             throw new IOException("Select every recorded output in publication order");
         }
@@ -68,12 +78,14 @@ public final class PublicationRecovery {
             if (!"regular".equals(field(record, prefix + ".new.type"))) throw new IOException("Invalid staged output type");
             Path target = FileSystemPaths.resolveLeaf(outputs.get(i), "selected output");
             Path backup = Path.of(field(record, prefix + ".backup"));
-            Path local = privateDirectory(backup.getParent(), target.getParent());
-            Path claim = PublicationJournal.claimPath(target);
+            Path local = privateDirectory(held, backup.getParent(), target.getParent());
+            Path publicParent = held.pin(target.getParent(), target.getParent());
+            Path publicTarget = publicParent.resolve(target.getFileName());
+            Path claim = PublicationJournal.claimPath(publicTarget);
             if (!target.equals(Path.of(field(record, prefix + ".target"))) || !distinct.add(target) ||
-                    !backup.equals(local.resolve("backup-" + i)) ||
-                    !claim.equals(Path.of(field(record, prefix + ".claim"))) ||
-                    (i == 0 && !inventory.getParent().equals(local))) {
+                    !backup.getFileName().toString().equals("backup-" + i) ||
+                    !target.resolveSibling(claim.getFileName()).equals(Path.of(field(record, prefix + ".claim"))) ||
+                    (i == 0 && !inventory.getParent().equals(backup.getParent()))) {
                 throw new IOException("Selected output or private recovery paths disagree at " + target);
             }
             Path owner = local.resolve(PublicationJournal.OWNER);
@@ -82,7 +94,8 @@ public final class PublicationRecovery {
             if (!directoryClaim && !identifies(owner, inventory, pid)) {
                 throw new IOException("Owner record belongs to another publication: " + owner);
             }
-            entries.add(new Entry(i, target, backup, owner, claim, inventory, pid, directoryClaim));
+            entries.add(new Entry(i, target, publicTarget, backup, local.resolve(backup.getFileName()), owner, claim,
+                inventory, pid, directoryClaim));
         }
         return entries;
     }
@@ -99,11 +112,19 @@ public final class PublicationRecovery {
     }
 
     private static boolean sameClaim(Entry entry) throws IOException {
+        return sameClaim(entry, entry.namedTarget().resolveSibling(entry.claim().getFileName()), entry.claim());
+    }
+
+    private static boolean sameClaim(Entry entry, Path name, Path claim) throws IOException {
         if (entry.directoryClaim()) {
-            return Files.isDirectory(entry.claim(), NOFOLLOW) &&
-                identifies(entry.claim().resolve(PublicationJournal.OWNER), entry.inventory(), entry.pid());
+            if (!Files.isDirectory(claim, NOFOLLOW)) return false;
+            try (var held = new RecoveryDirectories()) {
+                Path pinned = held.pin(name, claim);
+                requireRecoveryOwner(pinned, true);
+                return identifies(pinned.resolve(PublicationJournal.OWNER), entry.inventory(), entry.pid());
+            }
         }
-        return Files.isRegularFile(entry.claim(), NOFOLLOW) && Files.isSameFile(entry.owner(), entry.claim());
+        return Files.isRegularFile(claim, NOFOLLOW) && Files.isSameFile(entry.owner(), claim);
     }
 
     private static boolean ownsClaim(Entry entry) throws IOException {
@@ -113,14 +134,35 @@ public final class PublicationRecovery {
     }
 
     private static void release(Entry entry) throws IOException {
-        if (!sameClaim(entry)) return;
-        if (entry.directoryClaim()) {
-            // Retire both the name and its nonempty owner record in one operation.
-            Path retained = entry.backup().resolveSibling("released-" + entry.backup().getFileName());
-            if (exists(retained)) throw new IOException("Private claim retention path already exists: " + retained);
+        Path retained = entry.backup().resolveSibling("released-" + entry.backup().getFileName());
+        Path name = entry.namedBackup().resolveSibling(retained.getFileName());
+        if (!exists(retained)) {
+            if (!sameClaim(entry)) return;
+            // Move before the final identity check. A public name can change even with a writer lease.
             Files.move(entry.claim(), retained, StandardCopyOption.ATOMIC_MOVE);
         }
-        else Files.delete(entry.claim());
+        boolean owned;
+        try { owned = sameClaim(entry, name, retained); }
+        catch (IOException unreadable) {
+            try { returnClaim(entry, retained); }
+            catch (IOException occupied) { unreadable.addSuppressed(occupied); }
+            throw unreadable;
+        }
+        if (owned) {
+            // Keep the legacy claim directory and its owner record together for inspection.
+            if (!entry.directoryClaim()) Files.delete(retained);
+            return;
+        }
+        // Return a concurrent writer's entry without overwriting any subsequent save at the public name.
+        returnClaim(entry, retained);
+        throw new IOException("Publication claim changed during recovery: " + entry.claim());
+    }
+
+    private static void returnClaim(Entry entry, Path retained) throws IOException {
+        if (System.getProperty("os.name").equals("Linux")) {
+            LinuxAtomicRename.forOutputExchange().publishNew(retained, entry.claim());
+        }
+        else Files.move(retained, entry.claim());
     }
 
     private static boolean matches(Properties record, String prefix, CompanionArtifactPublisher.State state)
@@ -158,9 +200,9 @@ public final class PublicationRecovery {
         if (betweenMoves) {
             Path stage = Path.of(field(record, entry.prefix() + ".stage"));
             String stem = entry.inventory().getParent().getFileName() + "-stage-" + entry.index() + "-";
-            betweenMoves = entry.target().getParent().equals(stage.getParent()) &&
+            betweenMoves = entry.namedTarget().getParent().equals(stage.getParent()) &&
                 stage.getFileName().toString().startsWith(stem) && stage.getFileName().toString().endsWith(".staged") &&
-                matches(record, next, CompanionArtifactPublisher.observe(stage));
+                matches(record, next, CompanionArtifactPublisher.observe(entry.target().resolveSibling(stage.getFileName())));
         }
         if (committed || !claimed || (!betweenMoves && !matches(record, next, current))) {
             throw new IOException("Preserved divergent or unclaimed output: " + entry.target());
@@ -207,9 +249,20 @@ public final class PublicationRecovery {
         }
         Path parent = inventory.getParent();
         if (parent == null || Files.isSymbolicLink(parent)) throw new IOException("Invalid inventory directory");
-        Path directory = privateDirectory(parent.toRealPath(), first.getParent());
-        inventory = directory.resolve(PublicationJournal.INVENTORY);
-        Properties record = read(inventory);
+        Path namedDirectory = FileSystemPaths.resolveLeaf(parent, "inventory directory");
+        try (var held = new RecoveryDirectories()) {
+            try {
+                Path directory = privateDirectory(held, namedDirectory, first.getParent());
+                return recover(held, namedDirectory.resolve(PublicationJournal.INVENTORY), directory, outputs, apply, legacyStopped);
+            }
+            catch (IOException failure) { throw held.describe(failure); }
+        }
+    }
+
+    private static String recover(RecoveryDirectories held, Path inventory, Path directory, List<Path> outputs,
+            boolean apply, boolean legacyStopped) throws IOException {
+        Path heldInventory = directory.resolve(PublicationJournal.INVENTORY);
+        Properties record = read(heldInventory);
         String version = field(record, "version");
         Path lock = directory.resolve(PublicationJournal.LEASE);
         if (version.equals("1")) {
@@ -221,16 +274,18 @@ public final class PublicationRecovery {
             }
             // A v1 writer held no lease. A separate file keeps simultaneous rescuers serialized,
             // including on POSIX systems where closing another descriptor releases inode locks.
-            try { Files.createFile(lock); }
+            try (var created = PublicationJournal.createRecord(lock)) { /* Created for this legacy journal. */ }
             catch (java.nio.file.FileAlreadyExistsException previousAttempt) { /* Reuse its lease. */ }
         }
         else if (!version.equals("2")) throw new IOException("Unsupported publication journal version: " + version);
         if (!Files.isRegularFile(lock, NOFOLLOW)) throw new IOException("Missing publication lock: " + lock);
+        requireRecoveryOwner(lock, false);
         try (var channel = FileChannel.open(lock, StandardOpenOption.WRITE, NOFOLLOW);
                 var lease = channel.tryLock(0, 1, false)) {
             if (lease == null) throw new IOException("Publication writer or recovery is active: " + inventory);
-            if (!read(inventory).equals(record)) throw new IOException("Recovery inventory changed: " + inventory);
-            var entries = entries(inventory, record, outputs);
+            if (!read(heldInventory).equals(record)) throw new IOException("Recovery inventory changed: " + inventory);
+            var entries = entries(held, inventory, record, outputs);
+            held.verifyNames();
             Path recovered = directory.resolve("recovered");
             boolean completed = marker(recovered);
             boolean committed = marker(directory.resolve("committed"));
@@ -238,16 +293,18 @@ public final class PublicationRecovery {
                 for (var entry : entries) action(entry, record, committed);
                 if (!apply) return committed ? "Verified committed generation" : "Ready to restore previous generation";
                 for (var entry : entries.reversed()) {
+                    held.verifyNames();
                     restore(entry, record, action(entry, record, committed));
                 }
                 for (var entry : entries) {
                     if (action(entry, record, committed) != Action.KEEP) throw new IOException("Incomplete recovery: " + entry.target());
                 }
-                Files.createFile(recovered);
+                PublicationJournal.createRecord(recovered).close();
             }
             if (apply) {
                 for (var entry : entries) {
                     // A later export may have claimed an already-released name after a successful recovery.
+                    held.verifyNames();
                     release(entry);
                 }
             }
@@ -261,6 +318,7 @@ public final class PublicationRecovery {
     private static boolean marker(Path path) throws IOException {
         if (!exists(path)) return false;
         if (!Files.isRegularFile(path, NOFOLLOW) || Files.size(path) != 0) throw new IOException("Unexpected recovery marker: " + path);
+        requireRecoveryOwner(path, false);
         return true;
     }
 
