@@ -2,7 +2,6 @@ package ghidradwarfforge.elf;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
@@ -44,15 +43,9 @@ public final class MipsFloatingCallPolicy {
         }
         boolean floating = false;
         for (var reference : selected) {
-            var visited = new HashSet<String>();
-            TypeNode node = types.get(reference.key());
-            while (node instanceof TypeGraph.TypedefType || node instanceof TypeGraph.QualifiedType) {
-                checkCancelled(cancelled);
-                if (!visited.add(node.key()) || visited.size() > 64) {
-                    return "MIPS signature type aliases cannot be classified within the bounded ABI policy";
-                }
-                node = types.get(node instanceof TypeGraph.TypedefType alias ? alias.target().key() :
-                    ((TypeGraph.QualifiedType) node).target().key());
+            TypeNode node = CallTypeAliases.resolve(types, reference, () -> checkCancelled(cancelled));
+            if (node == null) {
+                return "MIPS signature type aliases cannot be classified within the bounded ABI policy";
             }
             if (node instanceof TypeGraph.BaseType base && base.encoding() == TypeGraph.BaseEncoding.FLOAT) {
                 floating = true;

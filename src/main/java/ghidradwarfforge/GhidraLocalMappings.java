@@ -45,6 +45,16 @@ final class GhidraLocalMappings {
         if (function.getProgram() != program || function.isExternal()) return List.of();
         Variable[] locals = function.getLocalVariables();
         if (locals.length < 2) return List.of();
+        // Ghidra checks VariableDB.isValid() while rebuilding all saved merges.
+        // That method requires storage, even for locals unrelated to a merge.
+        for (var local : locals) {
+            monitor.checkCancelled();
+            if (local.getVariableStorage() == null) {
+                diagnostic.accept("Omitted saved merge evidence for " + function.getName() +
+                    ": missing storage for " + local.getName());
+                return List.of();
+            }
+        }
         var high = new HighFunction(function, program.getLanguage(), program.getCompilerSpec(),
             new PcodeDataTypeManager(program, name -> name));
         // Let the selected Ghidra implement its saved merge contract. Do not
@@ -83,8 +93,8 @@ final class GhidraLocalMappings {
                     var register = variable.getRegister();
                     boolean stack = storage != null && storage.isStackStorage();
                     if (variable.getProgram() != program || variable.getFunction() != function ||
-                            variable.getSource() != SourceType.USER_DEFINED || !variable.isValid() ||
-                            !variable.hasAssignedStorage() || storage == null || !storage.isValid() ||
+                            variable.getSource() != SourceType.USER_DEFINED || storage == null || !variable.isValid() ||
+                            !variable.hasAssignedStorage() || !storage.isValid() ||
                             (!storage.isRegisterStorage() && !stack) || storage.getVarnodeCount() != 1 ||
                             (!stack && register == null) ||
                             variable.getFirstUseOffset() < 0 || variable.getLength() <= 0 ||

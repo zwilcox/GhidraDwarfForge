@@ -13,14 +13,18 @@ import ghidra.program.model.data.LongLongDataType;
 import ghidra.program.model.data.Undefined4DataType;
 import ghidra.program.model.data.UnsignedIntegerDataType;
 import ghidra.program.model.lang.LanguageID;
+import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.LocalVariable;
 import ghidra.program.model.listing.LocalVariableImpl;
+import ghidra.program.model.listing.VariableStorage;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
+import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 import ghidradwarfforge.types.TypeGraph;
 
@@ -152,6 +156,9 @@ final class MemoryLocalExtractionSmoke {
                 Map<Long, GhidraStaticRecovery.Result> recovery = mode.equals("no-evidence") ? Map.of() :
                     Map.of(entry.getOffset() - delta, new GhidraStaticRecovery.Result(List.of(candidate), List.of()));
                 var registers = TargetRegisterMap.forTarget(profile[1]);
+                if (mode.equals("root")) {
+                    checkMissingStorage(program, function, local, symbols, registers);
+                }
                 long modifications = program.getModificationNumber();
                 byte[] before = block.isInitialized() ? new byte[64] : null;
                 if (before != null) program.getMemory().getBytes(block.getStart(), before);
@@ -211,6 +218,57 @@ final class MemoryLocalExtractionSmoke {
             finally { program.endTransaction(tx, false); }
         }
         finally { program.release(owner); }
+    }
+
+    private static void checkMissingStorage(ProgramDB program, Function function, LocalVariable original,
+            List<FunctionSymbol> symbols, TargetRegisterMap registers) throws Exception {
+        var missing = (LocalVariable) java.lang.reflect.Proxy.newProxyInstance(LocalVariable.class.getClassLoader(),
+            new Class<?>[] {LocalVariable.class}, (proxy, method, args) -> switch (method.getName()) {
+                case "getName" -> "saved_missing";
+                case "getVariableStorage" -> null;
+                // VariableDB implements these queries by dereferencing the storage.
+                case "isValid", "hasAssignedStorage" -> throw new NullPointerException("absent variable storage");
+                default -> method.invoke(original, args);
+            });
+        for (boolean sibling : List.of(false, true)) {
+            var changes = new java.util.HashMap<String, Object>();
+            changes.put("getLocalVariables", sibling ? new LocalVariable[] {missing, original} : new LocalVariable[] {missing});
+            var view = QualifiedFunctionNameSmoke.functionView(program, function, changes);
+            changes.put("getProgram", view);
+            var messages = new ArrayList<String>();
+            var model = GhidraTypeGraph.extract(view, symbols, registers, 0, TaskMonitor.DUMMY, messages::add, Map.of(), Map.of(), Map.of());
+            var locals = model.functions().getFirst().locals();
+            require(locals.size() == 1 && locals.getFirst().name().equals("saved_missing") &&
+                !locals.getFirst().storageAssigned() && locals.getFirst().byteSize() == 4 &&
+                model.types().byKey().get(locals.getFirst().type().key()) instanceof TypeGraph.BaseType type &&
+                type.encoding() == TypeGraph.BaseEncoding.SIGNED, "missing storage lost the curated declaration");
+            var values = model.variableStorage().variables();
+            require(values.size() == 1 && values.getFirst().locations().stream().allMatch(range ->
+                range.storage() instanceof UnavailableStorage unknown &&
+                unknown.reason() == OmissionReason.UNASSIGNED),
+                "missing storage acquired a debugger location");
+            require(messages.stream().anyMatch(message -> message.contains("saved_missing") && message.contains("storage")),
+                "missing location diagnostic");
+            require(model.functionStatics().size() == (sibling ? 1 : 0) &&
+                (!sibling || model.functionStatics().getFirst().name().equals(original.getName())),
+                "absent local storage changed the neighboring saved memory local");
+            require(messages.stream().anyMatch(message -> message.contains("Omitted saved merge evidence")) == sibling,
+                "missing storage diagnosed at the wrong point in merge evidence extraction");
+        }
+        for (VariableStorage changed : Arrays.asList(null, VariableStorage.UNASSIGNED_STORAGE)) {
+            int[] reads = { 0 };
+            var changedLocal = (LocalVariable) java.lang.reflect.Proxy.newProxyInstance(LocalVariable.class.getClassLoader(),
+                new Class<?>[] {LocalVariable.class}, (proxy, method, args) ->
+                    method.getName().equals("getVariableStorage") && reads[0]++ > 0 ? changed : method.invoke(original, args));
+            var view = QualifiedFunctionNameSmoke.functionView(program, function,
+                Map.of("getLocalVariables", new LocalVariable[] {changedLocal}));
+            var messages = new ArrayList<String>();
+            var model = GhidraTypeGraph.extract(view, symbols, registers, 0, TaskMonitor.DUMMY, messages::add,
+                Map.of(), Map.of(), Map.of());
+            require(reads[0] >= 2 && model.functionStatics().isEmpty() &&
+                messages.stream().anyMatch(message -> message.contains("Omitted memory local " + original.getName())),
+                "stale memory-local storage created a static address");
+        }
     }
 
     private static void require(boolean condition, String message) {

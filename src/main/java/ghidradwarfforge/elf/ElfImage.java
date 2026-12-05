@@ -17,6 +17,8 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
+import ghidradwarfforge.output.FileDigests;
+
 /**
  * Bounded, file-backed ELF32/ELF64 metadata for the matched sidecar writer.
  * No source channel remains open after an operation. File sizes/offsets use signed
@@ -41,6 +43,7 @@ public final class ElfImage {
     static final int MAX_NAME_BYTES = 65536;
 
     private final Path source;
+    private final String observedSha256;
     private final BasicFileAttributes identity;
     private final long fileSize;
     private final byte[] header;
@@ -51,12 +54,14 @@ public final class ElfImage {
     private final List<Segment> segments;
     private final int sectionNameIndex;
 
-    private ElfImage(Path path, boolean exportAddresses) throws IOException {
+    private ElfImage(Path path, boolean exportAddresses, FileDigests.Observation observed) throws IOException {
         this.exportAddresses = exportAddresses;
         // Resolve actual filesystem traversal before removing any dot segments:
         // symlink/../input may name a different file from lexical normalization.
         source = path.toRealPath();
         identity = Files.readAttributes(source, BasicFileAttributes.class);
+        if (observed != null) observed.requireIdentity(source, identity);
+        observedSha256 = observed == null ? null : observed.digest().sha256();
         if (!identity.isRegularFile()) {
             throw new IllegalArgumentException("ELF input is not a regular file: " + source);
         }
@@ -148,13 +153,20 @@ public final class ElfImage {
     }
 
     public static ElfImage read(Path path) throws IOException {
-        return new ElfImage(path, false);
+        return new ElfImage(path, false, null);
     }
 
     /** Additionally validate virtual memory extents used by the exporter. */
     public static ElfImage readForExport(Path path) throws IOException {
-        return new ElfImage(path, true);
+        return new ElfImage(path, true, null);
     }
+
+    /** Open the same input whose contents will be rechecked before publishing a staged export. */
+    public static ElfImage readObservedForExport(FileDigests.Observation observed) throws IOException {
+        return new ElfImage(observed.path(), true, observed);
+    }
+
+    String observedSha256() { return observedSha256; }
 
     public boolean is64Bit() {
         return elf64;

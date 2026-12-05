@@ -82,7 +82,7 @@ public final class CallOriginSymbols {
             // Image identity prevents ordinary equal function names in other DSOs
             // from satisfying GDB's global minimal-symbol lookup. No path or ASLR
             // address enters the deterministic synthetic name.
-            String identity = FunctionAliasSymbols.hash(input, 0, image.fileSize(), cancelled);
+            String identity = image.observedSha256();
             for (var function : selected) {
                 check(cancelled);
                 var entryRange = function.ranges().stream().filter(r -> r.contains(function.address())).findFirst().orElseThrow();
@@ -111,6 +111,7 @@ public final class CallOriginSymbols {
                         ": entry range lacks unique file-backed executable ownership");
                     continue;
                 }
+                if (identity == null) identity = FunctionAliasSymbols.hash(input, 0, image.fileSize(), cancelled);
                 String base = "forge_call_entry_" + identity + "_" + Long.toUnsignedString(function.address(), 16);
                 String name = base;
                 long suffix = 0;
