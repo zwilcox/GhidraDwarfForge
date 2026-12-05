@@ -1,6 +1,7 @@
 package ghidradwarfforge.source;
 
 import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -113,20 +114,15 @@ public final class AnnotatedSourceFile {
                 for (Insertion insertion : at) {
                     // Each original LF ends a displayed payload row. Its explicit
                     // escape preserves the original separator independently of C formatting.
-                    String heading = "/* " + AnnotationText.encode(insertion.label(), remaining, cancelled) + " */\n";
-                    remaining = appendComment(output, heading, remaining);
+                    remaining = appendComment(output, insertion.label(), false, remaining, cancelled);
                     annotationLines.add(Math.addExact(line, added++));
                     int begin = 0;
                     while (true) {
                         checkCancelled(cancelled);
                         int end = insertion.text().indexOf('\n', begin);
                         boolean last = end < 0;
-                        if ((last ? insertion.text().length() : end) - begin > remaining) {
-                            throw new IllegalArgumentException("annotation composition exceeds UTF-8 byte budget");
-                        }
-                        String part = insertion.text().substring(begin, last ? insertion.text().length() : end);
-                        String encoded = AnnotationText.encode(part, remaining, cancelled) + (last ? "" : "\\n");
-                        remaining = appendComment(output, "/* " + encoded + " */\n", remaining);
+                        var part = CharBuffer.wrap(insertion.text(), begin, last ? insertion.text().length() : end);
+                        remaining = appendComment(output, part, !last, remaining, cancelled);
                         annotationLines.add(Math.addExact(line, added++));
                         if (last) break;
                         begin = end + 1;
@@ -174,11 +170,15 @@ public final class AnnotatedSourceFile {
         return result;
     }
 
-    private static int appendComment(StringBuilder output, String text, int remaining) {
-        int bytes = text.getBytes(StandardCharsets.UTF_8).length;
-        if (bytes > remaining) throw new IllegalArgumentException("annotation composition exceeds UTF-8 byte budget");
-        output.append(text);
-        return remaining - bytes;
+    private static int appendComment(StringBuilder output, CharSequence text, boolean lineBreak,
+            int remaining, BooleanSupplier cancelled) {
+        int framing = "/* ".length() + " */\n".length() + (lineBreak ? 2 : 0);
+        if (framing > remaining) throw new IllegalArgumentException("annotation composition exceeds UTF-8 byte budget");
+        output.append("/* ");
+        int bytes = AnnotationText.appendEncoded(text, remaining - framing, cancelled, output);
+        if (lineBreak) output.append("\\n");
+        output.append(" */\n");
+        return remaining - framing - bytes;
     }
 
     private static void checkCancelled(BooleanSupplier cancelled) {
