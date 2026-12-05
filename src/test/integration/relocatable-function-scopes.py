@@ -19,9 +19,9 @@ def main():
     work = Path(tempfile.mkdtemp(prefix='run.', dir=args.results)).resolve()
     checker = ['java', '-cp', args.jar.resolve(strict=True), 'ghidradwarfforge.validation.StrictDwarfChecker', '--verify-original']
     clang = shutil.which('clang') or shutil.which('clang-18') or shutil.which('clang-16')
-    llvm = shutil.which('llvm-dwarfdump') or shutil.which('llvm-dwarfdump-18')
-    if not (clang and llvm):
-        raise RuntimeError('Clang and llvm-dwarfdump are required')
+    llvm = compiler_reader_corpus.llvm_dwarfdump()
+    if not clang:
+        raise RuntimeError('Clang is required')
 
     def check(command, log, error=None):
         result = subprocess.run(command, capture_output=True, text=True, cwd=work, timeout=45)
@@ -94,7 +94,7 @@ end_unit:
             if case != 'oversize':
                 check([llvm, '--verify', '--debug-info', image], name + '.llvm', 'overlapping' if error else None)
             count += 1
-    for obj in (*compiler_reader_corpus.exception_personality_objects(work), *compiler_reader_corpus.cross_target_frame_objects(work)):
+    for obj in (*compiler_reader_corpus.exception_personality_objects(work), *compiler_reader_corpus.cross_target_frame_objects(work, llvm)):
         report = verify(obj, obj.name)
         assert int(re.search(r' frames=(\d+)', report)[1]) >= 2, report
         if obj.name.endswith(('-debug.o', '-unwind.o')):

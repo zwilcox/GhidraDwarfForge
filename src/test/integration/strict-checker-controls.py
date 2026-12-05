@@ -162,9 +162,9 @@ def relocatable_frames(work, checker):
             assert hashlib.sha256(image.read_bytes()).digest() == before
 
 
-def gcc_controls(work, checker):
+def gcc_controls(work, checker, dwarfdump):
     relocatable_frames(work, checker)
-    for obj in (*compiler_reader_corpus.exception_personality_objects(work), *compiler_reader_corpus.cross_target_frame_objects(work)):
+    for obj in (*compiler_reader_corpus.exception_personality_objects(work), *compiler_reader_corpus.cross_target_frame_objects(work, dwarfdump)):
         report = subprocess.check_output([checker, "--verify-original", obj], text=True)
         assert int(re.search(r" frames=(\d+)", report)[1]) >= 2, report
         if obj.name.endswith(('-debug.o', '-unwind.o')):
@@ -217,7 +217,7 @@ int main(int argc, char **) {
     assert result.returncode == 1 and "duplicate DWARF section" in result.stderr, result
 
 
-def rust_last_byte(work, checker):
+def rust_last_byte(work, checker, dwarfdump):
     # rustc emits a real data tuple in .debug_aranges; the code is linked separately.
     root = work / "rust-final-byte"
     root.mkdir()
@@ -245,7 +245,7 @@ SECTIONS {
         "-Crelocation-model=static", "-Cdebuginfo=2", "-Copt-level=1", "fixture.rs", "-o", "fixture.o")
     run("ld", "-T", "layout.ld", "fixture.o", "-o", "original")
     original = (root / "original").read_bytes()
-    run("llvm-dwarfdump", "--verify", "original")
+    run(dwarfdump, "--verify", "original")
     run(checker, "--verify-original", "original")
     run("objcopy", "--dump-section", ".debug_aranges=tuples", "original", "dump-copy")
     tuples = (root / "tuples").read_bytes()
@@ -259,9 +259,9 @@ SECTIONS {
     assert (root / "original").read_bytes() == original
 
 
-def check_frame_rows(path, name, expected_frames, llvm):
+def check_frame_rows(path, name, expected_frames, dwarfdump):
     # GNU readelf can stop parsing an augmentation string at a zero-sized B/G marker.
-    command = ["llvm-dwarfdump", "--eh-frame"] if llvm else ["readelf", "--debug-dump=frames"]
+    command = [dwarfdump, "--eh-frame"] if dwarfdump else ["readelf", "--debug-dump=frames"]
     dump = subprocess.run([*command, path], check=True,
         capture_output=True, text=True)
     fields = re.findall(r" FDE .*pc=([a-fA-F0-9]+)\.{2,3}([a-fA-F0-9]+)", dump.stdout)
@@ -296,6 +296,7 @@ def main():
     if args.emit_corpus == bool(args.checker) or (args.emit_corpus and (args.gcc_tests or args.rust_tests or args.gdb_values)):
         parser.error("select a checker or --emit-corpus; external tool comparisons require a checker")
     checker = args.checker.resolve(strict=True) if args.checker else None
+    dwarfdump = compiler_reader_corpus.llvm_dwarfdump() if args.gcc_tests or args.rust_tests or args.gdb_values else None
     args.results.mkdir(parents=True, exist_ok=True)
     evidence = args.results if args.emit_corpus else Path(tempfile.mkdtemp(dir=args.results, prefix="run."))
     cases = []
@@ -311,11 +312,11 @@ def main():
     with tempfile.TemporaryDirectory(dir=evidence) as work:
         path = Path(work) / "fixture.elf"
         if args.gcc_tests:
-            gcc_controls(Path(work), checker)
+            gcc_controls(Path(work), checker, dwarfdump)
             subprocess.run([sys.executable, "-B", HERE / "linker-gc-original.py", "--rust-checker", checker,
                 "--results", Path(work) / "linker-gc"], check=True)
         if args.rust_tests:
-            rust_last_byte(Path(work), checker)
+            rust_last_byte(Path(work), checker, dwarfdump)
 
         def check(name, data, diagnostic=None, *, mode="--verify", debugger_value=None, llvm_unit=None, llvm_frames=False, **counts):
             before = hashlib.sha256(data).hexdigest()
@@ -347,13 +348,13 @@ def main():
                         "type = int", f"$1 = {debugger_value}"], (name, gdb.stdout, gdb.stderr)
                     debugger["gdb"] = gdb.stdout.strip()
                 if (debugger_value is not None or llvm_unit is not None) and args.gdb_values:
-                    llvm = subprocess.run(["llvm-dwarfdump", "--verify", path], capture_output=True, text=True, timeout=30, check=True)
+                    llvm = subprocess.run([dwarfdump, "--verify", path], capture_output=True, text=True, timeout=30, check=True)
                     assert "No errors." in llvm.stdout, (name, llvm.stdout, llvm.stderr)
                     if llvm_unit is not None:
                         assert f'"{llvm_unit}"' in llvm.stdout, (name, llvm.stdout)
                     debugger["llvm"] = llvm.stdout.strip()
                 if "frames" in counts and args.gcc_tests:
-                    check_frame_rows(path, name, counts["frames"], llvm_frames)
+                    check_frame_rows(path, name, counts["frames"], dwarfdump if llvm_frames else None)
                 if args.gcc_tests and name.startswith("line/") and name.endswith("/opcodes"):
                     decoded = subprocess.run(["readelf", "--debug-dump=decodedline", path],
                         capture_output=True, text=True, check=True)

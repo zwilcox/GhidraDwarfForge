@@ -7,6 +7,13 @@ import subprocess
 from pathlib import Path
 
 
+def llvm_dwarfdump():
+    executable = shutil.which("llvm-dwarfdump") or shutil.which("llvm-dwarfdump-18")
+    if not executable:
+        raise RuntimeError("llvm-dwarfdump is required to verify compiler objects")
+    return executable
+
+
 def fixture(results, image, mode, diagnostic):
     # Each independent compiler/LLVM run writes into a fresh child of its results directory.
     return {'case': image.name + ':' + mode, 'file': image.relative_to(results.resolve()).as_posix(),
@@ -129,7 +136,7 @@ def exception_personality_objects(work):
         yield obj
 
 
-def cross_target_frame_objects(work):
+def cross_target_frame_objects(work, dwarfdump):
     clang = shutil.which("clang") or shutil.which("clang-18") or shutil.which("clang-16")
     if not clang:
         raise RuntimeError("Clang is required for cross-target frame relocation controls")
@@ -151,7 +158,7 @@ def cross_target_frame_objects(work):
             frames = subprocess.check_output(["readelf", "--debug-dump=frames", obj], text=True)
             pc = re.search(r"FDE cie=\w+ pc=([0-9a-f]+)\.\.([0-9a-f]+)", frames)
             assert pc and int(pc[1], 16) < int(pc[2], 16), frames
-            subprocess.run(["llvm-dwarfdump", "--verify", obj], stdout=subprocess.DEVNULL, check=True)
+            subprocess.run([dwarfdump, "--verify", obj], stdout=subprocess.DEVNULL, check=True)
             yield obj
 
 
