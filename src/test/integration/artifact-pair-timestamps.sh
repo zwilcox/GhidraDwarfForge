@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Native Linux x86-64. The publisher uses JNA for its atomic file exchange.
+# The Linux publisher uses JNA for file exchange and Gson for source bundles.
 repository=$(realpath "$(dirname "$0")/../../..")
-jna=${FORGE_JNA_JAR:-${GHIDRA_INSTALL_DIR:-}/Ghidra/Framework/Pty/lib/jna-5.14.0.jar}
-if [[ ! -f "$jna" ]]; then
-    echo 'Set GHIDRA_INSTALL_DIR or supply the JNA 5.14.0 JAR in FORGE_JNA_JAR.' >&2
-    exit 1
-fi
+source "$repository/support/forge-java-runtime.sh"
+framework=${GHIDRA_INSTALL_DIR:-}/Ghidra/Framework
+jna=${FORGE_JNA_JAR:-$(forge_runtime_jar "$framework/Pty/lib" jna)}
+gson=${FORGE_GSON_JAR:-$(forge_runtime_jar "$framework/Generic/lib" gson)}
+[[ -f "$jna" && -f "$gson" ]] || fail 'supply installed JNA and Gson JARs for the timestamp fixture'
+classpath="$jna:$gson"
 for tool in gcc objcopy javac java gdb readelf llvm-dwarfdump "${FORGE_DWARF_CHECK:-${DWARFDUMP:-forge-dwarf-check}}" python3; do
     command -v "$tool" >/dev/null
 done
@@ -59,11 +60,11 @@ grep -Fxq "SOURCE_OBJFILE=$artifact" "$work/before.txt"
 grep -Fq "$original'" "$work/before.txt"
 test "$(cat "$work/before.stderr")" = 'warning: Source file is more recent than executable.'
 
-javac --release 25 -cp "$jna" -sourcepath "$repository/src/main/java" -d "$work/classes" \
+javac --release 25 -cp "$classpath" -sourcepath "$repository/src/main/java" -d "$work/classes" \
     "$repository/src/main/java/ghidradwarfforge/output/FileSystemPaths.java" \
     "$repository/src/main/java/ghidradwarfforge/output/ArtifactPairPublisher.java" \
     "$repository/src/test/java/ghidradwarfforge/output/ArtifactPairTimestampFixture.java"
-LC_ALL=C java -cp "$work/classes:$jna" ghidradwarfforge.output.ArtifactPairTimestampFixture \
+LC_ALL=C java -cp "$work/classes:$classpath" ghidradwarfforge.output.ArtifactPairTimestampFixture \
     "$work/template.dbg" "$source" "$artifact" "$published_source" > "$work/publication.txt"
 readelf -h -S -n --debug-dump=info --debug-dump=abbrev --debug-dump=aranges \
     --debug-dump=decodedline --debug-dump=Ranges --debug-dump=loc \
