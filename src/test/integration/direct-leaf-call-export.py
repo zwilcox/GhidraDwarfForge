@@ -59,7 +59,8 @@ def main():
     original = support.digest(binary)
     before.update({str(binary): original, str(reference): support.digest(reference)})
     write('protected-before.json', before)
-    project = case / 'project'
+    project_parent = os.environ.get('FORGE_GHIDRA_PROJECT_TMPDIR')
+    project = Path(project_parent) / case.name if project_parent else case / 'project'
     project.mkdir()
     rebase = ['-postScript', 'RebaseFixtureProgram.java', '0x2000000'] if args.role == 'pie-rebased' else []
     run('import', [ghidra / 'support/analyzeHeadless', project, 'Calls', '-import', binary,

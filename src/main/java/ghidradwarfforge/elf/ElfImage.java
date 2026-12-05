@@ -452,6 +452,24 @@ public final class ElfImage {
         return data.array();
     }
 
+    /** Read a proved file extent from a channel held across a metadata inventory. */
+    ByteBuffer readSourceBuffer(FileChannel input, long offset, int size, Runnable checkCancelled,
+            String description) throws IOException {
+        requireRange(offset, size, description);
+        if (size > MAX_TABLE_BYTES) {
+            throw new IllegalArgumentException(description + " exceeds safety limit " + MAX_TABLE_BYTES + " bytes");
+        }
+        var bytes = ByteBuffer.allocate(size).order(byteOrder());
+        while (bytes.hasRemaining()) {
+            checkCancelled.run();
+            bytes.limit(Math.min(size, bytes.position() + 65536));
+            int count = input.read(bytes, offset + bytes.position());
+            bytes.limit(size);
+            if (count <= 0) throw new IOException(description + " ended or stopped making progress");
+        }
+        return bytes.flip();
+    }
+
     void requireUnchanged(FileChannel input) throws IOException {
         BasicFileAttributes current = Files.readAttributes(source, BasicFileAttributes.class);
         if (!current.isRegularFile() || input.size() != fileSize || current.size() != fileSize ||

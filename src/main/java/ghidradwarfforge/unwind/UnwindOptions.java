@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.AddressNormalizer;
@@ -56,6 +57,19 @@ public record UnwindOptions(Mode mode, List<UnwindStackSeparation.Region> ranges
             fixedRelocatedPointers ? ElfRelocatedPointers.inspect(image, cancelled) : List.of());
     }
 
+    /** Preserve the requested stack ranges if optional fixed-pointer evidence is unavailable. */
+    public UnwindStackSeparation condition(ElfImage image, long delta, BooleanSupplier cancelled,
+            Consumer<String> diagnostic) throws IOException {
+        try {
+            return condition(image, delta, cancelled);
+        }
+        catch (ElfRelocatedPointers.Unavailable unavailable) {
+            check(cancelled);
+            diagnostic.accept("Fixed relocated pointers omitted: " + unavailable.getMessage());
+            return condition(image.is64Bit() ? 8 : 4, delta, List.of());
+        }
+    }
+
     UnwindStackSeparation condition(int width, long delta, List<ElfRelocatedPointers.Pointer> candidates) {
         if (mode != Mode.CONDITIONED) return UnwindStackSeparation.NONE;
         var all = new ArrayList<>(ranges);
@@ -97,7 +111,7 @@ public record UnwindOptions(Mode mode, List<UnwindStackSeparation.Region> ranges
         rebased.sort((left, right) -> Long.compareUnsigned(left.first(), right.first()));
         pointers.sort((left, right) -> Long.compareUnsigned(left.address(), right.address()));
         String basis = "Explicit export condition: these original ELF ranges never overlap live stack storage of the analyzed call groups or their callers";
-        if (fixedRelocatedPointers) basis += "; after ordinary relocation each listed pointer retains its recorded value throughout execution and all stack-relative accesses remain disjoint from its slot";
+        if (!pointers.isEmpty()) basis += "; after ordinary relocation each listed pointer retains its recorded value throughout execution and all stack-relative accesses remain disjoint from its slot";
         return new UnwindStackSeparation(width, rebased, basis, pointers, splitAtZero);
     }
 

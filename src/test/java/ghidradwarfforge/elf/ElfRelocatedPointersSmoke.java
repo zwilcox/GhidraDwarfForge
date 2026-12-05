@@ -6,10 +6,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+
+import ghidradwarfforge.unwind.UnwindOptions;
+import ghidradwarfforge.unwind.UnwindStackSeparation;
 
 /** Candidate metadata is not proof of runtime immutability. */
 public final class ElfRelocatedPointersSmoke {
@@ -49,12 +53,46 @@ public final class ElfRelocatedPointersSmoke {
                 before.lastModifiedTime().equals(after.lastModifiedTime()), "pointer inspection modified the original ELF");
         }
     }
+    private static void checkIncompleteCondition(Path path, String reason) throws Exception {
+        var image = ElfImage.read(path);
+        var region = new UnwindStackSeparation.Region(0x100, 0x120);
+        var options = new UnwindOptions(UnwindOptions.Mode.CONDITIONED, List.of(region), true);
+        var messages = new ArrayList<String>();
+        var condition = options.condition(image, 0x1000, () -> false, messages::add);
+        require(messages.equals(List.of("Fixed relocated pointers omitted: " + reason)), "missing refusal reason");
+        require(condition.fixedPointers().isEmpty() && condition.elfRegions(0x1000).equals(List.of(region)) &&
+            !condition.basis().contains("pointer"), "partial pointer inventory leaked into the stack condition");
+        messages.clear();
+        try {
+            options.condition(image, 0, () -> true, messages::add);
+            throw new AssertionError("cancelled fixed-pointer inspection continued");
+        }
+        catch (CancellationException expected) {
+            require(messages.isEmpty(), "cancellation reported as missing pointer evidence");
+        }
+    }
+
     private static String digest(byte[] bytes, int offset) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Arrays.copyOfRange(bytes, offset, offset + 8)));
     }
     private static void admissionBoundaries(Path path, int machine, int type) throws Exception {
         byte[] original = fixture(machine, type);
         var expected = inspect(path, original);
+        byte[] malformed = original.clone();
+        buffer(malformed).putLong(0x228, 7); // Invalid DT_RELAENT
+        Files.write(path, malformed);
+        var image = ElfImage.read(path);
+        var options = new UnwindOptions(UnwindOptions.Mode.CONDITIONED,
+            List.of(new UnwindStackSeparation.Region(0x100, 0x120)), true);
+        var diagnostics = new ArrayList<String>();
+        try {
+            options.condition(image, 0, () -> false, diagnostics::add);
+            throw new AssertionError("malformed relocation table accepted as missing pointer evidence");
+        }
+        catch (IllegalArgumentException failure) {
+            require(failure.getMessage().contains("entry size") && diagnostics.isEmpty(),
+                "malformed relocation table was treated as optional");
+        }
         for (long base : new long[] {Long.MAX_VALUE - 0x807, 0xffff_ffff_8100_0000L, -0x2000L}) {
             byte[] bytes = original.clone();
             var b = buffer(bytes);
@@ -131,6 +169,7 @@ public final class ElfRelocatedPointersSmoke {
                 try { inspect(path, bytes); throw new AssertionError("65 relative pointers accepted"); }
                 catch (IllegalArgumentException expectedFailure) {
                     require(expectedFailure.getMessage().contains("candidate budget exceeded"), expectedFailure.toString());
+                    checkIncompleteCondition(path, "relative pointer candidate budget exceeded");
                 }
                 continue;
             }
@@ -177,7 +216,10 @@ public final class ElfRelocatedPointersSmoke {
                 byte[] duplicate = original.clone(); var b = buffer(duplicate);
                 b.putLong(0x218, 48).putLong(0x418, 0x1800).putLong(0x420, type).putLong(0x428, 0x2100);
                 try { inspect(path, duplicate); throw new AssertionError("overlapping loader writes accepted"); }
-                catch (IllegalArgumentException expected) { require(expected.getMessage().contains("overlapping loader writes"), expected.toString()); }
+                catch (ElfRelocatedPointers.Unavailable expected) {
+                    require(expected.getMessage().contains("overlapping loader writes"), expected.toString());
+                    checkIncompleteCondition(path, "relative pointer has overlapping loader writes");
+                }
                 Files.write(path, original); var image = ElfImage.read(path); int[] polls = {0};
                 require(ElfRelocatedPointers.inspect(image, () -> { polls[0]++; return false; }).equals(pointers), "counting changed inventory");
                 for (int stop = 1; stop <= polls[0]; stop++) {

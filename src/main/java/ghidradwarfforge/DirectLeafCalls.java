@@ -17,24 +17,44 @@ import ghidra.util.task.TaskMonitor;
 
 /** Register preservation through fully decoded direct-call graphs and selected ABI contracts. */
 final class DirectLeafCalls {
-    record Leaf(List<Instruction> instructions, List<Varnode> unaffected, CallMemoryEffects.Summary memory) {
+    /** Shared by call sites with the same target during one inspection. */
+    static final class Leaf {
+        private final List<Instruction> instructions;
+        private final List<Varnode> unaffected;
+        private final Map<Register, Boolean> preservation = new HashMap<>();
+        private CallMemoryEffects.Summary memory;
+
         Leaf(List<Instruction> instructions, List<Varnode> unaffected) {
-            this(instructions, unaffected, null);
+            this.instructions = List.copyOf(instructions);
+            this.unaffected = List.copyOf(unaffected);
         }
 
-        Leaf {
-            instructions = List.copyOf(instructions);
-            unaffected = List.copyOf(unaffected);
+        List<Instruction> instructions() {
+            return instructions;
+        }
+
+        CallMemoryEffects.Summary memory() {
+            return memory;
         }
 
         boolean preserves(Register register, TaskMonitor monitor) throws CancelledException {
+            monitor.checkCancelled();
             Register base = register.getBaseRegister();
+            Boolean known = preservation.get(base);
+            if (known != null) return known;
+            boolean preserved = checkPreservation(base, monitor);
+            preservation.put(base, preserved);
+            return preserved;
+        }
+
+        private boolean checkPreservation(Register base, TaskMonitor monitor) throws CancelledException {
             boolean declared = false;
             for (Varnode node : unaffected) {
                 monitor.checkCancelled();
                 if (node.isRegister() && node.getAddress().equals(base.getAddress()) &&
                         node.getSize() == base.getMinimumByteSize()) {
                     declared = true;
+                    break;
                 }
             }
             if (!declared) {
@@ -100,24 +120,20 @@ final class DirectLeafCalls {
         Map<Address, Leaf> summaries = new HashMap<>();
         for (Address root : graph.keySet()) {
             monitor.checkCancelled();
-            Leaf summary = summaries.get(root);
-            if (summary == null) {
-                var visited = new java.util.HashSet<Address>();
-                var instructions = new ArrayList<Instruction>();
-                var unaffected = new ArrayList<Varnode>(graph.get(root).unaffected());
-                work.add(root);
-                while (!work.isEmpty()) {
-                    monitor.checkCancelled();
-                    Address entry = work.removeFirst();
-                    if (!visited.add(entry)) continue;
-                    Body body = graph.get(entry);
-                    instructions.addAll(body.instructions());
-                    unaffected.retainAll(body.unaffected());
-                    work.addAll(body.calls());
-                }
-                summary = new Leaf(instructions, unaffected);
-                summaries.put(root, summary);
+            var visited = new java.util.HashSet<Address>();
+            var instructions = new ArrayList<Instruction>();
+            var unaffected = new ArrayList<Varnode>(graph.get(root).unaffected());
+            work.add(root);
+            while (!work.isEmpty()) {
+                monitor.checkCancelled();
+                Address entry = work.removeFirst();
+                if (!visited.add(entry)) continue;
+                Body body = graph.get(entry);
+                instructions.addAll(body.instructions());
+                unaffected.retainAll(body.unaffected());
+                work.addAll(body.calls());
             }
+            summaries.put(root, new Leaf(instructions, unaffected));
         }
         // Resolve memory summaries from leaves upward. Cycles and unresolved
         // effects retain their register proof but no memory contract; never
@@ -132,15 +148,17 @@ final class DirectLeafCalls {
                 if (resolved.contains(row.getKey()) || !resolved.containsAll(row.getValue().calls())) continue;
                 var effects = CallMemoryEffects.summarize(program, row.getKey(), row.getValue().instructions(),
                     memory, summaries, monitor);
-                if (effects != null) memory.put(row.getKey(), effects);
+                if (effects != null) {
+                    memory.put(row.getKey(), effects);
+                    summaries.get(row.getKey()).memory = effects;
+                }
                 resolved.add(row.getKey());
                 progress = true;
             }
         } while (progress);
         Map<Address, Leaf> result = new HashMap<>();
         for (var root : roots.entrySet()) {
-            Leaf summary = summaries.get(root.getValue());
-            result.put(root.getKey(), new Leaf(summary.instructions(), summary.unaffected(), memory.get(root.getValue())));
+            result.put(root.getKey(), summaries.get(root.getValue()));
         }
         return Map.copyOf(result);
     }
