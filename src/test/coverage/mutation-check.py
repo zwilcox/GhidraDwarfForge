@@ -1560,7 +1560,7 @@ PROGRAM_TYPE_MUTANTS = [
     ("type-model-leaks-location-outside-block", PROGRAM_TYPES, PROGRAM_TYPES_TEST,
      "? location : scope.restrict(location)", "? location : location"),
     ("type-model-matches-owner-by-name-only", PROGRAM_TYPES, PROGRAM_TYPES_TEST,
-     "candidate.address() == location.functionAddress() &&", "true &&"),
+     "owners.getOrDefault(location.functionAddress(), List.of()).stream()", "functions.stream()"),
     ("type-model-accepts-wrong-value-width", PROGRAM_TYPES, PROGRAM_TYPES_TEST,
      "declaredSize > 0 && declaredSize != location.byteSize()", "false"),
     ("type-model-accepts-ambiguous-static-names", PROGRAM_TYPES, PROGRAM_TYPES_TEST,
