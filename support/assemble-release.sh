@@ -91,6 +91,7 @@ done
         LC_ALL=C sort -z | xargs -0 sha256sum > RELEASE-SHA256SUMS
 )
 
+chmod 0644 "$module/RELEASE-MANIFEST.txt" "$module/RELEASE-SHA256SUMS"
 find "$stage" -exec touch -h -t 198002010000.00 {} +
 publish_directory=$(mktemp -d -- "$output_parent/.ghidra-dwarf-forge-release.XXXXXXXX")
 temporary_archive="$publish_directory/release.zip"
