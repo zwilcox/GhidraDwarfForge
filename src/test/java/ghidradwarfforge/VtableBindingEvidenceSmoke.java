@@ -4,6 +4,7 @@ import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.*;
 
@@ -36,12 +37,24 @@ public final class VtableBindingEvidenceSmoke {
     public static void main(String[] args) throws Exception {
         Application.initializeApplication(new GhidraApplicationLayout(new File(args[0])),
             new HeadlessGhidraApplicationConfiguration());
-        check("x86:LE:64:default", CxxAbiProfile.ITANIUM_X86_64);
-        check("AARCH64:LE:64:v8A", CxxAbiProfile.ITANIUM_AARCH64);
+        if (args.length == 3) {
+            var token = new Object();
+            var handle = new DBHandle(new File(args[1]));
+            var program = new ProgramDB(handle, OpenMode.IMMUTABLE, MONITOR, token);
+            try {
+                var result = valid(program, Long.parseLong(args[2]));
+                require(result.request().points().size() == 2 && result.fileOffset() == 40,
+                    "fresh process lost primary or secondary vtable evidence");
+            }
+            finally { program.release(token); }
+            return;
+        }
+        check(args[0], "x86:LE:64:default", CxxAbiProfile.ITANIUM_X86_64);
+        check(args[0], "AARCH64:LE:64:v8A", CxxAbiProfile.ITANIUM_AARCH64);
         System.out.println("vtable-binding-evidence=PASS checks=" + checks);
     }
 
-    private static void check(String languageId, CxxAbiProfile abi) throws Exception {
+    private static void check(String sdk, String languageId, CxxAbiProfile abi) throws Exception {
         var language = DefaultLanguageService.getLanguageService().getLanguage(new LanguageID(languageId));
         Object token = new Object();
         var program = new ProgramDB("vtables", language, language.getDefaultCompilerSpec(), token);
@@ -220,6 +233,7 @@ public final class VtableBindingEvidenceSmoke {
                 require(valid(reopened, symbolId).equals(expected), "repeated immutable read changed witness");
             }
             finally { if (reopened != null) reopened.release(reader); else handle.close(); }
+            reopenInFreshProcess(sdk, saved, symbolId);
             require(Arrays.equals(hash, MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(saved))) &&
                 timestamp.equals(Files.getLastModifiedTime(saved)), "immutable read changed database");
             int deletion = program.startTransaction("delete table control");
@@ -368,6 +382,29 @@ public final class VtableBindingEvidenceSmoke {
             finally { program.endTransaction(transaction, false); }
             require(table.getSize() == 0 && valid(program, request.symbolId()).equals(original), "limit control changed original state");
         }
+    }
+
+    private static void reopenInFreshProcess(String sdk, Path saved, long id) throws Exception {
+        // The Ghidra classpath can exceed the host command-line limit.
+        Path arguments = saved.resolveSibling("classpath.args");
+        try {
+            String classpath = System.getProperty("java.class.path").replace("\\", "\\\\").replace("\"", "\\\"");
+            Files.writeString(arguments, "-cp\n\"" + classpath + "\"\n");
+            var command = new ArrayList<String>();
+            command.add(ProcessHandle.current().info().command().orElseThrow());
+            for (String property : List.of("application.settingsdir", "application.cachedir", "java.io.tmpdir", "java.awt.headless")) {
+                String value = System.getProperty(property);
+                if (value != null) command.add("-D" + property + "=" + value);
+            }
+            command.addAll(List.of("@" + arguments, VtableBindingEvidenceSmoke.class.getName(), sdk, saved.toString(), Long.toString(id)));
+            Process child = new ProcessBuilder(command).inheritIO().start();
+            try {
+                require(child.waitFor(60, java.util.concurrent.TimeUnit.SECONDS) && child.exitValue() == 0,
+                    "fresh process rejected saved vtable evidence");
+            }
+            finally { if (child.isAlive()) child.destroyForcibly().waitFor(); }
+        }
+        finally { Files.deleteIfExists(arguments); }
     }
 
     private static Snapshot valid(Program program, long id) throws Exception {

@@ -27,6 +27,7 @@ audited = {
     "ghidradwarfforge/nativeapi/Arm32EndianProfile.java",
     "ghidradwarfforge/locations/TargetRegisterMap.java",
     "ghidradwarfforge/GhidraArm32FunctionModes.java",
+    "ghidradwarfforge/GhidraArm32Mode.java",
     "ghidradwarfforge/GhidraArm32SectionModes.java",
     "ghidradwarfforge/GhidraCortexM3Profile.java",
     "ghidradwarfforge/elf/CortexM3Profile.java",

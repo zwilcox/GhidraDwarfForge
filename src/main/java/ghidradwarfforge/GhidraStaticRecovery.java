@@ -91,6 +91,12 @@ public final class GhidraStaticRecovery {
     static DataType accept(Program program, Function owner, Symbol symbol, Address address,
             int exactSize, Candidate candidate, TaskMonitor monitor, Consumer<String> diagnostic)
             throws CancelledException {
+        return accept(program, owner, symbol, address, exactSize, candidate, monitor, diagnostic, null);
+    }
+
+    static DataType accept(Program program, Function owner, Symbol symbol, Address address,
+            int exactSize, Candidate candidate, TaskMonitor monitor, Consumer<String> diagnostic,
+            GhidraStaticBindings.Reader bindings) throws CancelledException {
         monitor.checkCancelled();
         if (candidate == null) return null;
         if (candidate.functionId() != owner.getID() || candidate.symbolId() != symbol.getID() ||
@@ -101,7 +107,9 @@ public final class GhidraStaticRecovery {
             diagnostic.accept("Omitted recovered static type for " + symbol.getName(true) + ": saved identity or extent changed");
             return null;
         }
-        if (GhidraStaticBindings.read(program, symbol.getID(), monitor, diagnostic).status() != GhidraStaticBindings.Status.ABSENT) {
+        var binding = bindings == null ? GhidraStaticBindings.read(program, symbol.getID(), monitor, diagnostic)
+            : bindings.read(symbol.getID(), monitor, diagnostic);
+        if (binding.status() != GhidraStaticBindings.Status.ABSENT) {
             return null;
         }
         try {

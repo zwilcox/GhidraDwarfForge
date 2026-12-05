@@ -3,14 +3,18 @@ package ghidradwarfforge;
 import java.lang.reflect.Method;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 import ghidra.program.model.data.CategoryPath;
+import ghidra.program.model.data.ArrayDataType;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DefaultDataType;
 import ghidra.program.model.data.StructureDataType;
 import ghidra.program.model.data.TypedefDataType;
 import ghidra.program.model.data.Undefined1DataType;
+import ghidra.program.model.data.UnsignedIntegerDataType;
 import ghidra.util.UniversalID;
 import ghidra.util.UniversalIdGenerator;
 import ghidra.program.model.listing.Program;
@@ -76,6 +80,7 @@ public final class DefaultTypeIdentitySmoke {
         nodesField.setAccessible(true);
         // Each run recreates the imported objects. No process-local identity may affect the result.
         String previousKeys = null;
+        List<TypeGraph.TypeRef> previousArrays = null;
         for (int run = 0; run < 2; run++) {
             Object extractor = constructor.newInstance(null, (Consumer<String>) ignored -> { });
             StructureDataType first = persistedLayout(1);
@@ -107,7 +112,31 @@ public final class DefaultTypeIdentitySmoke {
                 "second imported layout was overwritten");
             require(nodes.values().stream().filter(TypeGraph.AggregateType.class::isInstance).count() == 2,
                 "failed reservation left a partial aggregate node");
+            var arrays = new ArrayList<TypeGraph.TypeRef>();
+            for (int i = 0; i < 4; i++) {
+                arrays.add((TypeGraph.TypeRef) reserve.invoke(extractor, detachedArray(i)));
+            }
+            require(arrays.stream().distinct().count() == 4, "distinct detached arrays shared a type");
+            for (int i = 3; i >= 0; i--) {
+                require(arrays.get(i).equals(reserve.invoke(extractor, detachedArray(i))),
+                    "an equivalent detached array acquired a new type");
+            }
+            drain.invoke(extractor, TaskMonitor.DUMMY);
+            for (int i = 0; i < arrays.size(); i++) {
+                var array = (TypeGraph.ArrayType) nodes.get(arrays.get(i).key());
+                var element = (TypeGraph.AggregateType) nodes.get(array.element().key());
+                require(element.members().size() == 1 && element.members().getFirst().name().equals("member" + i),
+                    "detached array lost its element layout");
+            }
+            if (previousArrays != null) require(previousArrays.equals(arrays), "unstable detached array identities");
+            previousArrays = arrays;
         }
+    }
+
+    private static ArrayDataType detachedArray(int field) {
+        var element = new StructureDataType("Element", 0);
+        element.add(UnsignedIntegerDataType.dataType, "member" + field, null);
+        return new ArrayDataType(element, 2, -1);
     }
 
     private static StructureDataType persistedLayout(int bytes) {

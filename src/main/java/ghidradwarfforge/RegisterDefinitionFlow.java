@@ -44,7 +44,7 @@ final class RegisterDefinitionFlow {
                 !(variable instanceof LocalVariable) || variable.getSource() != SourceType.USER_DEFINED ||
                 variable.getProgram() != program || variable.getFunction() != function ||
                 function.getProgram() != program || variable.getFirstUseOffset() <= 0 ||
-                !variable.isValid() || !variable.hasAssignedStorage() || storage == null ||
+                storage == null || !variable.isValid() || !variable.hasAssignedStorage() ||
                 storage.getProgramArchitecture() != program || !storage.isValid() ||
                 storage.isBadStorage() || storage.isForcedIndirect() || !storage.isRegisterStorage() ||
                 storage.getVarnodeCount() != 1 || register == null || variable.getLength() <= 0 ||
@@ -63,7 +63,7 @@ final class RegisterDefinitionFlow {
                 continue;
             }
             var otherStorage = other.getVariableStorage();
-            if (!other.hasAssignedStorage() || otherStorage == null) continue;
+            if (otherStorage == null || !other.hasAssignedStorage()) continue;
             if (!otherStorage.isValid()) return List.of();
             for (var node : otherStorage.getVarnodes()) {
                 if (node.getAddress().getAddressSpace().equals(base.getAddress().getAddressSpace()) &&
