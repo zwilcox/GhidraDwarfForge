@@ -173,6 +173,7 @@ public final class GhidraTypeGraph {
             Map<Long, GhidraStaticRecovery.Result> recoveredStatics,
             GhidraParameterAllocation allocation,
             Consumer<GhidraCallParameters.Entry> parameterEntries, GhidraMmioProfile mmio) throws CancelledException {
+        monitor.checkCancelled();
         int addressBits = program.getAddressFactory().getDefaultAddressSpace().getSize();
         Extractor extractor = new Extractor(program, diagnostic);
         var classScopes = new GhidraClassScopes(program, monitor, diagnostic);
@@ -430,7 +431,7 @@ public final class GhidraTypeGraph {
                 var memoryAddress = storage.getVarnodes()[0].getAddress();
                 var memoryBlock = program.getMemory().getBlock(memoryAddress);
                 if (memoryBlock == null || !memoryBlock.isLoaded() ||
-                        GhidraStaticBindings.read(program, savedSymbol.getID(), monitor, diagnostic).status() != GhidraStaticBindings.Status.ABSENT) continue;
+                        extractor.staticBindings.read(savedSymbol.getID(), monitor, diagnostic).status() != GhidraStaticBindings.Status.ABSENT) continue;
                 if (memoryBlock.isOverlay() || memoryBlock.isMapped() ||
                         !memoryAddress.getAddressSpace().equals(program.getAddressFactory().getDefaultAddressSpace())) {
                     diagnostic.accept("Omitted memory local " + variable.getName() + ": unsupported memory mapping");
@@ -439,7 +440,7 @@ public final class GhidraTypeGraph {
                 DataType type = variable.getDataType();
                 boolean inferred = Undefined.isUndefined(type);
                 if (inferred) type = GhidraStaticRecovery.accept(program, function, savedSymbol, memoryAddress,
-                    variable.getLength(), recoveredStatic(staticRecovery, savedSymbol.getID()), monitor, diagnostic);
+                    variable.getLength(), recoveredStatic(staticRecovery, savedSymbol.getID()), monitor, diagnostic, extractor.staticBindings);
                 if (type == null || type.getLength() <= 0 || type.getLength() != variable.getLength()) continue;
                 try {
                     if (!memoryBlock.contains(memoryAddress.addNoWrap(type.getLength() - 1L))) continue;
@@ -712,6 +713,7 @@ public final class GhidraTypeGraph {
 
     private static final class Extractor {
         private final Program program;
+        private final GhidraStaticBindings.Reader staticBindings;
         private final Consumer<String> diagnostic;
         private final IdentityHashMap<DataType, String> keys = new IdentityHashMap<>();
         private final Map<String, DataType> owners = new LinkedHashMap<>();
@@ -720,6 +722,7 @@ public final class GhidraTypeGraph {
 
         Extractor(Program program, Consumer<String> diagnostic) {
             this.program = program;
+            this.staticBindings = new GhidraStaticBindings.Reader(program);
             this.diagnostic = diagnostic;
         }
 
@@ -739,7 +742,7 @@ public final class GhidraTypeGraph {
                 monitor.checkCancelled();
                 Symbol symbol = symbols.next();
                 if (symbol.getSymbolType() != SymbolType.LABEL || symbol.getID() <= 0) continue;
-                var staticBinding = GhidraStaticBindings.read(program, symbol.getID(), monitor, diagnostic);
+                var staticBinding = staticBindings.read(symbol.getID(), monitor, diagnostic);
                 if (staticBinding.status() == GhidraStaticBindings.Status.REJECTED) continue;
                 MemoryBlock block = program.getMemory().getBlock(symbol.getAddress());
                 if (symbol.isExternal() || symbol.getSource() == SourceType.DEFAULT ||
@@ -765,7 +768,7 @@ public final class GhidraTypeGraph {
                         continue;
                     }
                     objectType = GhidraStaticRecovery.accept(program, owner, symbol, symbol.getAddress(), 0,
-                        recoveredStatic(recoveredStatics.get(ownerAddress), symbol.getID()), monitor, diagnostic);
+                        recoveredStatic(recoveredStatics.get(ownerAddress), symbol.getID()), monitor, diagnostic, staticBindings);
                 }
                 if (objectType == null) continue;
                 int objectSize = inferredType ? objectType.getLength() : data.getLength();

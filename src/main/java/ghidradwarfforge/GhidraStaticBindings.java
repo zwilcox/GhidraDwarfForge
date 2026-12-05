@@ -10,9 +10,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import ghidra.framework.options.OptionType;
+import ghidra.framework.options.Options;
 import ghidra.program.model.listing.Data;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Program;
@@ -96,6 +98,31 @@ public final class GhidraStaticBindings {
         if (!program.getOptionsNames().contains(OPTIONS_NAME)) return new Result(Status.ABSENT, null);
         var options = program.getOptions(OPTIONS_NAME);
         if (!options.contains(key)) return new Result(Status.ABSENT, null);
+        return readExisting(program, symbolId, key, options, monitor, diagnostic);
+    }
+
+    /** Enumerate saved binding keys once per extraction. Values and symbol identities are read on demand. */
+    static final class Reader {
+        private final Program program;
+        private final Options options;
+        private final Set<String> keys;
+
+        Reader(Program program) {
+            this.program = program;
+            this.options = program.getOptions(OPTIONS_NAME);
+            this.keys = Set.copyOf(options.getOptionNames());
+        }
+
+        Result read(long symbolId, TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException {
+            monitor.checkCancelled();
+            String key = key(symbolId);
+            if (!keys.contains(key)) return new Result(Status.ABSENT, null);
+            return readExisting(program, symbolId, key, options, monitor, diagnostic);
+        }
+    }
+
+    private static Result readExisting(Program program, long symbolId, String key, Options options,
+            TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException {
         try {
             if (options.getType(key) != OptionType.STRING_TYPE) throw invalid("static binding option has incompatible type");
             String encoded = options.getString(key, null);

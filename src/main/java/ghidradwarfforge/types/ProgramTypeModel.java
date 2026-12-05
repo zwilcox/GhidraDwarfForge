@@ -288,10 +288,9 @@ public record ProgramTypeModel(TypeGraph types, List<FunctionSignature> function
                 throw new IllegalArgumentException("missing type for global " + global.name());
             }
         }
-        java.util.Set<Long> owners = functions.stream().map(FunctionSignature::address)
-            .collect(java.util.stream.Collectors.toSet());
+        var owners = functions.stream().collect(java.util.stream.Collectors.groupingBy(FunctionSignature::address));
         for (FunctionStaticVariable variable : functionStatics) {
-            if (!owners.contains(variable.ownerAddress())) {
+            if (!owners.containsKey(variable.ownerAddress())) {
                 throw new IllegalArgumentException("missing function owner for " + variable.name());
             }
             if (!byKey.containsKey(variable.type().key())) {
@@ -308,8 +307,9 @@ public record ProgramTypeModel(TypeGraph types, List<FunctionSignature> function
         var scopedOwners = new java.util.HashMap<Long, LexicalScopeModel>();
         for (var scope : lexicalScopes) {
             if (scopedOwners.put(scope.functionAddress(), scope) != null) throw new IllegalArgumentException("duplicate lexical owner");
-            var function = functions.stream().filter(f -> f.address() == scope.functionAddress()).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("missing lexical owner"));
+            var candidates = owners.get(scope.functionAddress());
+            if (candidates == null) throw new IllegalArgumentException("missing lexical owner");
+            var function = candidates.getFirst();
             var names = new java.util.HashSet<String>();
             function.parameters().forEach(parameter -> names.add(parameter.name()));
             for (var local : function.locals()) {
@@ -345,9 +345,8 @@ public record ProgramTypeModel(TypeGraph types, List<FunctionSignature> function
             throw new IllegalArgumentException("ambiguous static name in its recorded scope");
         }
         for (VariableLocation location : variableStorage.variables()) {
-            FunctionSignature function = functions.stream()
-                .filter(candidate -> candidate.address() == location.functionAddress() &&
-                    candidate.name().equals(location.functionName()))
+            FunctionSignature function = owners.getOrDefault(location.functionAddress(), List.of()).stream()
+                .filter(candidate -> candidate.name().equals(location.functionName()))
                 .findFirst().orElseThrow(() -> new IllegalArgumentException(
                     "variable location refers to missing function " +
                         location.functionName()));
@@ -373,10 +372,13 @@ public record ProgramTypeModel(TypeGraph types, List<FunctionSignature> function
     /** Reject every conflicting static, independently of extraction order. Parent shadowing is valid. */
     public static java.util.Set<FunctionStaticVariable> conflictingStatics(List<FunctionSignature> functions,
             List<LexicalScopeModel> scopes, List<FunctionStaticVariable> statics) {
+        if (statics.isEmpty()) return java.util.Set.of();
         record Name(long owner, String block, String spelling) { }
+        var scopesByAddress = new java.util.HashMap<Long, LexicalScopeModel>();
+        for (var scope : scopes) scopesByAddress.putIfAbsent(scope.functionAddress(), scope);
         var counts = new java.util.HashMap<Name, Integer>();
         for (var function : functions) {
-            var scope = scopes.stream().filter(s -> s.functionAddress() == function.address()).findFirst().orElse(null);
+            var scope = scopesByAddress.get(function.address());
             for (var parameter : function.parameters()) {
                 counts.merge(new Name(function.address(), "", parameter.name()), 1, Integer::sum);
             }
