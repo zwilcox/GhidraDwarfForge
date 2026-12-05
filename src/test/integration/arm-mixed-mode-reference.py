@@ -99,6 +99,7 @@ def inherited_controls(original, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ghidra", type=Path)
+    parser.add_argument("--results", type=Path, help="Directory for fixtures and saved Ghidra projects")
     parser.add_argument("--production", action="store_true", help="require unmodified production sidecar to pass")
     parser.add_argument("--role", choices=("exec", "pie", "pie-rebased", "shared", "shared-rebased"), default="exec")
     parser.add_argument("--with-controls", action="store_true")
@@ -125,7 +126,7 @@ def main():
         parser.error("context/conflict controls require a stripped split production fixture")
     expected = fixture(args.split)
     ghidra = args.ghidra.resolve(strict=True)
-    root = repository / "build/test-results/arm-mixed-reference"
+    root = (args.results or repository / "build/test-results/arm-mixed-reference").resolve()
     root.mkdir(parents=True, exist_ok=True)
     case = Path(tempfile.mkdtemp(prefix=args.role + (".split" if args.split else "") +
         (".retained" if args.retain_symbols else "") +

@@ -90,14 +90,16 @@ def artifact_dwarf(case, original, prep, report, target, prefix):
             assert [int(omission[key], 16) for key in ("startAddress", "endAddress")] == [boundary, end]
             assert omission["diagnostic"] == ("proven parameter register storage was overwritten before address " +
                 hex(boundary) + "; later storage is not established")
-            # Decode the actual one-entry DWARF 5 list, including its end marker.
+            from dwarf_list_entries import section_lists
+
             offset = int(re.fullmatch(r"0x([0-9a-f]+) \(location list\)", attrs["DW_AT_location"])[1], 16)
-            byte_order = "big" if target == "mips32be" else "little"
             expression = bytes((0x90, 4, 0x9d, 32, 0, 0x90, 5, 0x9d, 32, 0))
-            expected = (bytes((0x07,)) + start.to_bytes(4, byte_order) + boundary.to_bytes(4, byte_order) +
-                bytes((len(expression),)) + expression + bytes((0,)))
             payload = output["sections"][".debug_loclists"][1]
-            assert payload[offset:offset + len(expected)] == expected
+            order = ">" if output["data"] == 2 else "<"
+            lists = dict(section_lists(payload, 4, order, locations=True))
+            entry, = lists[offset]
+            assert (entry.start, entry.end) == (start, boundary)
+            assert payload[entry.expression_at:entry.following] == expression
             instruction, = [item for item in function["instructions"] if int(item["address"], 16) == address]
             assert instruction["text"].startswith("lui a0,"), instruction
             header, payload = original["sections"][".text"]
@@ -149,8 +151,9 @@ def main():
         paths += [args.module / "lib/GhidraDwarfForge.jar", args.module / "ghidra_scripts/GhidraDwarfForge.java", SUPPORT]
         paths += [args.repository / "src/test/integration" / name for name in (
             "dynamic-composite-storage-export.sh", "dynamic-composite-storage-check.py", "dynamic-composite-storage-gdb.py",
-            "ghidra_scripts/PrepareDynamicCompositeStorage.java", "qemu-socket.sh", "check-dwarfdump.py")]
-        assert len(paths) == 17
+            "ghidra_scripts/PrepareDynamicCompositeStorage.java", "qemu-socket.sh", "check-dwarfdump.py",
+            "dwarf_list_entries.py")]
+        assert len(paths) == 18
         (case / "protected-before.json").write_text(json.dumps({str(path): facts.snapshot(path) for path in paths}, indent=4) + "\n")
         return
     labels = json.loads((case / "labels.json").read_text())

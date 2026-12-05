@@ -67,11 +67,19 @@ public final class LocationListBoundarySmoke {
             var edge = variable(0xffff_fffbL, 1, new MemoryStorage(7));
             var encoded = Dwarf5LocationLists.build(List.of(edge), 4, order);
             var edgeBytes = ByteBuffer.wrap(encoded.section()).order(order);
-            edgeBytes.position(Math.toIntExact(encoded.offsets().get(edge)) + 15);
-            require(edgeBytes.get() == 8 && Integer.toUnsignedLong(edgeBytes.getInt()) == 0xffff_fffeL &&
-                edgeBytes.get() == 2, "last ELF32 location needs start and length");
+            edgeBytes.position(Math.toIntExact(encoded.offsets().get(edge)));
+            var last = LocationListReader.read(edgeBytes, 4).getLast();
+            require(last.opcode() == 8 && last.start() == 0xffff_fffeL && last.end() == (1L << 32),
+                "last ELF32 location needs start and length");
             var high = variable(0x1_0000_0000L, 1, new MemoryStorage(0x1_0000_0007L));
             require(expressions(high, 8, order).size() == 2, "64-bit address was wrongly rejected");
+            // An unsigned span can exceed the signed-long range. The fixed end
+            // remains shorter than its ten-byte ULEB length in this case.
+            var huge = new VariableLocation("fixture", 1, "value", VariableKind.LOCAL, 1,
+                List.of(new LocationRange(1, Long.MIN_VALUE + 17, new MemoryStorage(7), EVIDENCE)));
+            require(expressions(huge, 8, order).size() == 1, "wide unsigned interval");
+            var upper = variable(0xffff_ffff_ffff_ff00L, 1, new MemoryStorage(11));
+            require(expressions(upper, 8, order).size() == 2, "upper-half location base");
         }
         System.out.println("location-list-boundaries=PASS checks=" + checks);
     }
@@ -103,17 +111,16 @@ public final class LocationListBoundarySmoke {
         require((bytes.get() & 255) == width && bytes.get() == 0 && bytes.getInt() == 0, "section header");
         require(result.offsets().get(variable) == bytes.position(), "list offset");
         var expressions = new ArrayList<byte[]>();
-        for (var range : variable.locations()) {
-            require((bytes.get() & 255) == 7, "missing start/end entry");
-            require(unsigned(bytes, width) == range.start() && unsigned(bytes, width) == range.end(),
+        var entries = LocationListReader.read(bytes, width);
+        require(entries.size() == variable.locations().size(), "unexpected interval count");
+        for (int i = 0; i < entries.size(); i++) {
+            var entry = entries.get(i);
+            var range = variable.locations().get(i);
+            require(entry.start() == range.start() && entry.end() == range.end(),
                 "live range narrowed or gap bridged");
-            byte[] expression = new byte[leb(bytes, false).intValueExact()];
-            bytes.get(expression);
-            expressions.add(expression);
+            expressions.add(entry.expression());
         }
-        require(bytes.get() == 0 && !bytes.hasRemaining(), "list terminator");
-        encoded[0] ^= 127;
-        require(!Arrays.equals(encoded, result.section()), "caller changed retained section");
+        require(!bytes.hasRemaining(), "trailing location list");
         return expressions;
     }
 

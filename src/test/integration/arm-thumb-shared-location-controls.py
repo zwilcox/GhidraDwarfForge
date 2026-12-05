@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Require the shared Thumb runtime oracle to reject structurally valid wrong carriers."""
+from dwarf_list_entries import read_locations
 import argparse
 from collections import Counter
 import hashlib
@@ -55,11 +56,15 @@ def main():
         location = re.search(r'DW_AT_location\s*:\s*(0x[0-9a-f]+) \(location list\)', formal)
         assert location
         offsets[name] = int(location[1], 16)
-    # All entries use DW_LLE_start_end with 32-bit addresses and short expr lengths.
-    # Validate the exact selected expression before changing its final carrier byte.
-    mutation_offsets = {'wrong-right-slot': offsets['right'] + 12 + 10 + 2,
-        'wrong-left-register': offsets['left'] + 12 + 10 + 1}
-    expected = {'wrong-right-slot': (b'\x92\x0d\x00', 4), 'wrong-left-register': (b'\x90\x01', 0)}
+    # Corrupt the second interval, after storage has moved to the selected carrier.
+    mutation_offsets = {}
+    for name, variant, expected in [('right', 'wrong-right-slot', bytes((0x92, 13, 0))),
+            ('left', 'wrong-left-register', bytes((0x90, 1)))]:
+        entries, _ = read_locations(section['data'], offsets[name], 4, '<')
+        entry = entries[1]
+        assert section['data'][entry.expression_at:entry.following] == expected
+        mutation_offsets[variant] = entry.following - 1
+    replacements = {'wrong-right-slot': 4, 'wrong-left-register': 0}
     rows = []
     for variant in ('positive', 'wrong-right-slot', 'wrong-left-register'):
         case = root / variant
@@ -71,9 +76,7 @@ def main():
         payload = bytearray(image['data'])
         if variant != 'positive':
             at = mutation_offsets[variant]
-            expression, replacement = expected[variant]
-            assert section['data'][at - len(expression) + 1:at + 1] == expression
-            payload[section['row'][4] + at] = replacement
+            payload[section['row'][4] + at] = replacements[variant]
         (case / 'thumb.dbg').write_bytes(payload)
         check = subprocess.run(['llvm-dwarfdump', '--verify', str(case / 'thumb.dbg')], capture_output=True, timeout=30)
         (case / 'llvm.stdout').write_bytes(check.stdout)

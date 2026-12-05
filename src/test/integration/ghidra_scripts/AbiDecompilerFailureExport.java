@@ -71,9 +71,10 @@ public class AbiDecompilerFailureExport extends GhidraScript {
             throw new AssertionError("decompiler failure was not isolated");
         }
         var registers = TargetRegisterMap.forElf(target.name(), elf, monitor::isCancelled);
-        var extracted = GhidraTypeGraph.extract(currentProgram, functions, registers, delta, monitor, this::println,
-            decompilation.recoveredReturns(), decompilation.recoveredParameters(), decompilation.recoveredStatics(),
-            ghidradwarfforge.targets.TargetParameterAllocation.forProgram(currentProgram, elf, monitor, this::println));
+        var allocation = ghidradwarfforge.targets.TargetParameterAllocation.forProgram(currentProgram, elf, monitor, this::println);
+        var extractionOptions = new GhidraTypeGraph.ExtractionOptions(registers, delta, allocation, null, null);
+        var extracted = GhidraTypeGraph.extractFromDecompilation(currentProgram, functions,
+            decompilation, extractionOptions, monitor, this::println);
         var model = GhidraCompilerCallPolicy.apply(currentProgram, target, elf, extracted, monitor, this::println);
         if (!symbolOnlyReference && model.variableStorage().variables().stream().noneMatch(variable ->
                 variable.functionName().equals(failedName) && variable.name().equals(parameterName) &&

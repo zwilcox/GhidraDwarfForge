@@ -8,6 +8,7 @@ param(
     [string] $CompressDebugSections = 'none',
     [string] $SourceContext = 'off',
     [string] $SourceLines,
+    [string] $DecompileTimeout,
     [string] $TargetProfile,
     [string] $RawFirmware,
     [string] $FirmwareInputs,
@@ -46,6 +47,11 @@ if ($PSBoundParameters.ContainsKey('RawFirmware') -and $RawFirmware -cne 'cortex
 }
 if ($PSBoundParameters.ContainsKey('FirmwareInputs') -and [string]::IsNullOrWhiteSpace($FirmwareInputs)) {
     Exit-Usage '-FirmwareInputs requires a selection file'
+}
+if ($PSBoundParameters.ContainsKey('DecompileTimeout')) {
+    if ($DecompileTimeout -cnotmatch '\A[1-9][0-9]{0,6}\z' -or [int] $DecompileTimeout -gt 2147483) {
+        Exit-Usage '-DecompileTimeout must be an integer from 1 to 2147483'
+    }
 }
 if ($PSBoundParameters.ContainsKey('SourceLines')) {
     $sourceLineValue = 0
@@ -325,6 +331,9 @@ try {
     }
     if ($SourceContext -cne 'off') {
         $exportOptions += @("--source-context=$SourceContext")
+    }
+    if ($PSBoundParameters.ContainsKey('DecompileTimeout')) {
+        $exportOptions += @("--decompile-timeout=$DecompileTimeout")
     }
     if ($PSBoundParameters.ContainsKey('SourceLines')) {
         $exportOptions += @("--source-lines=$SourceLines")

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Independently decode complete piece expressions and marker availability."""
+from dwarf_list_entries import read_locations
 import importlib.util
 import json
 from pathlib import Path
@@ -78,11 +79,10 @@ locations = {}
 for name, cursor in offsets.items():
     row = labels['functions'][name]
     intervals = []
-    while data[cursor]:
-        assert data[cursor] == 7
-        start, end = struct.unpack_from('<QQ', data, cursor + 1)
-        length, cursor = leb(cursor + 17)
-        expression_end = cursor + length
+    entries, _ = read_locations(data, cursor, 8, '<')
+    for entry in entries:
+        start, end = entry.start, entry.end
+        cursor, expression_end = entry.expression_at, entry.following
         pieces = []
         for piece in range(2):
             opcode = data[cursor]

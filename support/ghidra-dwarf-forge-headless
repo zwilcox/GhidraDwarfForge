@@ -35,6 +35,7 @@ Common options:
                           Explicit invariant relocated-pointer condition (default: off)
   --log=<path>            Preserve the complete headless transcript
   --analysis-timeout=<s> Import-mode analysis timeout (default: 120)
+  --decompile-timeout=<s> Seconds per exported function (default: 60, maximum: 2147483)
 
 ELF64 virtual addresses use the full unsigned address space. A function's
 exclusive end address must fit in 64 bits.
@@ -198,6 +199,7 @@ formatter_selection=
 debug_compression=none
 source_context=off
 source_lines=
+decompile_timeout=
 target_profile=
 raw_firmware=
 firmware_inputs=
@@ -224,6 +226,11 @@ for argument in "$@"; do
             source_lines=${argument#*=}
             [[ "$source_lines" =~ ^[1-9][0-9]{0,9}$ ]] && ((source_lines <= 2147483647)) ||
                 die_usage "--source-lines must be an integer from 1 to 2147483647"
+            ;;
+        --decompile-timeout=*)
+            decompile_timeout=${argument#*=}
+            [[ "$decompile_timeout" =~ ^[1-9][0-9]{0,6}$ ]] && ((decompile_timeout <= 2147483)) ||
+                die_usage "--decompile-timeout must be an integer from 1 to 2147483"
             ;;
         --target-profile=*)
             target_profile=${argument#*=}
@@ -352,6 +359,7 @@ export_options=(--export)
 [[ "$debug_compression" == zlib ]] && export_options+=("--compress-debug-sections=zlib")
 [[ "$source_context" != off ]] && export_options+=("--source-context=$source_context")
 [[ -n "$source_lines" ]] && export_options+=("--source-lines=$source_lines")
+[[ -n "$decompile_timeout" ]] && export_options+=("--decompile-timeout=$decompile_timeout")
 [[ -n "$target_profile" ]] && export_options+=("--target-profile=$target_profile")
 [[ -n "$raw_firmware" ]] && export_options+=("--raw-firmware=$raw_firmware")
 [[ -n "$firmware_inputs" ]] && export_options+=("--firmware-inputs=$firmware_inputs")

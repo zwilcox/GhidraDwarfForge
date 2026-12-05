@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Bounded fixture assertions, independent compiler ELF and emitted/runtime facts."""
+from dwarf_list_entries import location_values
 import argparse
 import importlib.util
 import json
@@ -60,7 +61,7 @@ def main():
             args.repository / "src/test/fixtures/mips-truncated-space-start.S",
             args.module / "lib/GhidraDwarfForge.jar", args.module / "ghidra_scripts/GhidraDwarfForge.java"]
         paths += [args.repository / "src/test/integration" / name for name in (
-            "mips-truncated-space-export.sh", "mips-truncated-space-check.py", "mips-truncated-space-gdb.py",
+            "mips-truncated-space-export.sh", "mips-truncated-space-check.py", "dwarf_list_entries.py", "mips-truncated-space-gdb.py",
             "ghidra_scripts/PrepareMipsTruncatedSpace.java", "qemu-socket.sh", "check-dwarfdump.py")]
         emulator = "qemu-mips" + ("n32" if n32 else "") + ("el" if endian == "le" else "") + "-static"
         paths += [Path(shutil.which(tool)).resolve() for tool in (
@@ -185,9 +186,9 @@ def main():
                 assert location, d
                 offset = int(location[1], 16)
                 expression = bytes.fromhex("90 04 9d 20 00 90 05 9d 20 00")
-                encoded = b"\x07" + struct.pack((">" if endian == "be" else "<") + "II",
-                    wide_prefix["entry"], wide_prefix["end"]) + bytes([len(expression)]) + expression + b"\0"
-                assert output["sections"][".debug_loclists"][1][offset:offset + len(encoded)] == encoded
+                payload = output["sections"][".debug_loclists"][1]
+                assert location_values(payload, offset, 4, ">" if endian == "be" else "<") == [
+                    (wide_prefix["entry"], wide_prefix["end"], expression)]
             else:
                 assert "DW_AT_location" in d["attrs"]
                 assert not any(int(o["startAddress"], 16) <= int(function["entry"], 16) < int(o["endAddress"], 16) for o in omitted)

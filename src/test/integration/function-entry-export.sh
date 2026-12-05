@@ -30,6 +30,7 @@ sha256sum "$module_jar" "$sources/function_entry_ranges.c" "$sources/function_en
     "$repository_dir/src/test/integration/function-entry-gdb.py" \
     "$repository_dir/src/test/integration/ghidra_scripts/PrepareFunctionEntryRanges.java" \
     "$repository_dir/src/test/integration/function-entry-alias-check.py" \
+    "$repository_dir/src/test/integration/dwarf_list_entries.py" \
     "$repository_dir/src/test/integration/retained-function-aliases-export.py" \
     "$repository_dir/src/test/integration/dynamic-composite-storage-check.py" \
     "$repository_dir/src/test/integration/dynamic-parameter-storage-check.py" > "$result_dir/protected.sha256"

@@ -1,7 +1,7 @@
 package ghidradwarfforge.dwarf;
 
-import static ghidradwarfforge.dwarf.DwarfOutput.writeSleb;
 import static ghidradwarfforge.dwarf.DwarfOutput.writeUleb;
+import static ghidradwarfforge.encoding.Leb128.writeSleb;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteOrder;
@@ -19,11 +19,8 @@ import ghidradwarfforge.dwarf.DwarfLocationExpression.Operation;
 import ghidradwarfforge.locations.VariableStorageModel.LocationRange;
 import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
 
-/** Deterministic DWARF 5 location lists using absolute start/end entries. */
+/** Deterministic DWARF 5 location lists with explicit bases and compact address operands. */
 public final class Dwarf5LocationLists {
-    private static final int DW_LLE_END_OF_LIST = 0x00;
-    private static final int DW_LLE_START_END = 0x07;
-    private static final int DW_LLE_START_LENGTH = 0x08;
     private static final int DW_OP_ADDR = 0x03;
     public record PlannedRange(LocationRange range, Expression expression) {
         public PlannedRange {
@@ -137,19 +134,13 @@ public final class Dwarf5LocationLists {
 
     private static void writeList(ByteArrayOutputStream output,
             PlannedList list, int addressBytes, ByteOrder order, BooleanSupplier cancelled) {
-        for (PlannedRange planned : list.ranges()) {
-            checkCancelled(cancelled);
-            byte[] expression = encodeExpression(planned.expression(), addressBytes, order, cancelled);
-            var range = planned.range();
-            boolean endsAfterLastAddress = addressBytes == 4 && range.end() == (1L << 32);
-            output.write(endsAfterLastAddress ? DW_LLE_START_LENGTH : DW_LLE_START_END);
-            writeUnsigned(output, range.start(), addressBytes, order);
-            if (endsAfterLastAddress) writeUleb(output, range.end() - range.start());
-            else writeUnsigned(output, range.end(), addressBytes, order);
-            writeUleb(output, expression.length);
-            output.writeBytes(expression);
-        }
-        output.write(DW_LLE_END_OF_LIST);
+        DwarfListBounds.LOCATIONS.writeList(output, addressBytes, order, list.ranges(),
+            planned -> planned.range().start(), planned -> planned.range().end(),
+            () -> checkCancelled(cancelled), planned -> {
+                byte[] expression = encodeExpression(planned.expression(), addressBytes, order, cancelled);
+                writeUleb(output, expression.length);
+                output.writeBytes(expression);
+            });
     }
 
     /** Shared representation for inline and range-qualified variable locations. */

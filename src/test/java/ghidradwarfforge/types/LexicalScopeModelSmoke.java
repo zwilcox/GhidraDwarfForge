@@ -5,6 +5,7 @@ import java.nio.ByteOrder;
 import java.util.List;
 
 import ghidradwarfforge.dwarf.Dwarf5RangeLists;
+import ghidradwarfforge.dwarf.RangeListScopeBoundarySmoke;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.*;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
@@ -86,13 +87,13 @@ public final class LexicalScopeModelSmoke {
 
     private static void read(ByteBuffer data, long offset, List<FunctionRange> ranges, int width) {
         data.position(Math.toIntExact(offset));
-        for (var range : ranges) {
-            check(data.get() == 6, "start/end opcode");
-            long start = width == 4 ? Integer.toUnsignedLong(data.getInt()) : data.getLong();
-            long end = width == 4 ? Integer.toUnsignedLong(data.getInt()) : data.getLong();
-            check(start == range.address() && end == range.endExclusive(), "independent endpoints");
+        var decoded = RangeListScopeBoundarySmoke.decode(data, width);
+        check(decoded.size() == ranges.size(), "complete list of lexical ranges");
+        for (int i = 0; i < ranges.size(); i++) {
+            var range = ranges.get(i);
+            check(decoded.get(i)[0] == range.address() && decoded.get(i)[1] == range.endExclusive(),
+                "independent endpoints");
         }
-        check(data.get() == 0, "list terminator");
     }
 
     private static void rejects(Runnable operation, String label) {

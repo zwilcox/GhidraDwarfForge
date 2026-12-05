@@ -86,6 +86,8 @@ def main():
     codecs = {role: package.codec_classes(receipt.parent, pin) for role, pin in codec_pins.items()}
     class_comparison = package.audit(baseline_module, candidate_module, class_major=69,
         baseline_codec=codecs['baseline'], candidate_codec=codecs['candidate'])
+    # A baseline already shipping compact lists must still match byte-for-byte.
+    dwarf_policy = 'compact' if 'ghidradwarfforge/dwarf/DwarfListBounds.class' in class_comparison['added'] else 'identical'
     class_comparison['checkerCodec'] = {role: {'sha256': pin, 'classes': len(codecs[role])}
         for role, pin in codec_pins.items()}
     write(root / 'baseline-control.json', control)
@@ -195,7 +197,7 @@ def main():
                 if dwarf_result is None:
                     dwarf_result = dwarf_comparison.compare(case / 'baseline-first.dbg',
                         case / 'candidate-first.dbg', Path(str(output) + '.c'),
-                        case / 'dwarf-comparison', identical=True)
+                        case / 'dwarf-comparison', policy=dwarf_policy)
                 source_comparison = catalog.compare(first_sources['baseline'], first_sources['candidate'])
                 assert first_sources['baseline'] == first_sources['candidate'], 'paired production source changed'
                 write(case / 'source-comparison.json', source_comparison)

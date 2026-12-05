@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Check synthesized load metadata and reject corrupted real location-list copies."""
 
+from dwarf_list_entries import read_locations
+
 import argparse
 import hashlib
 import json
@@ -118,37 +120,17 @@ def location_entries(elf, row, loads):
     cursor = 12
     entries = []
     lists = 0
-    count = 0
     while cursor < len(payload):
-        opcode = payload[cursor]
-        cursor += 1
-        if opcode == 0:
-            require(count > 0, "empty location list")
-            lists += 1
-            count = 0
-            continue
-        require(opcode == 7, "unsupported fixture location-list opcode")
-        absolute = row[4] + cursor
-        low, high = elf.unpack(elf.word * 2, absolute)
-        require(low < high and any(load["flags"] & 1 and load["address"] <= low and
-            high <= load["address"] + load["memsz"] for load in loads.values()),
-            "location interval outside original executable PT_LOAD")
-        entries.append(absolute)
-        count += 1
-        cursor += 2 * width
-        length = 0
-        for shift in range(0, 70, 7):
-            require(cursor < len(payload), "truncated expression length")
-            byte = payload[cursor]
-            cursor += 1
-            length |= (byte & 127) << shift
-            if byte < 128:
-                break
-        else:
-            raise AssertionError("oversized expression length")
-        require(length > 0 and length <= len(payload) - cursor, "truncated location expression")
-        cursor += length
-    require(entries and lists > 0 and count == 0, "missing final location-list terminator")
+        span, cursor = read_locations(payload, cursor, width, elf.order)
+        require(span, "empty location list")
+        for entry in span:
+            require(any(load["flags"] & 1 and load["address"] <= entry.start and
+                entry.end <= load["address"] + load["memsz"] for load in loads.values()),
+                "location interval outside original executable PT_LOAD")
+            require(entry.following > entry.expression_at, "empty location expression")
+        entries.extend(span)
+        lists += 1
+    require(entries and cursor == len(payload), "missing final location-list terminator")
     return entries, lists
 
 
@@ -198,13 +180,27 @@ def main():
 
     # Corrupt a copy beyond every original mapping, not merely beyond one function.
     outside = max(load["address"] + load["memsz"] for load in loads.values()) + 0x10000
-    require(outside + 0x10 < 1 << (64 if sidecar.wide else 32), "no room for negative address")
+    first = entries[0]
+    outside_end = outside + first.end - first.start
+    require(outside_end < 1 << (64 if sidecar.wide else 32), "no room for negative address")
     corrupted = bytearray(sidecar.data)
-    struct.pack_into(sidecar.order + sidecar.word * 2, corrupted, entries[0], outside, outside + 0x10)
+    section_at = sections[".debug_loclists"][1][4]
+    def move(field):
+        position = section_at + field
+        current, = sidecar.unpack(sidecar.word, position)
+        struct.pack_into(sidecar.order + sidecar.word, corrupted, position, current + outside - first.start)
+    if first.opcode == 4:
+        move(first.base_at)
+    else:
+        move(first.start_at)
+        if first.opcode == 7:
+            move(first.end_at)
+    changed, _ = read_locations(corrupted, section_at + 12, 8 if sidecar.wide else 4, sidecar.order)
+    require((changed[0].start, changed[0].end) == (outside, outside_end), "wrong interval changed")
     bad = work / "outside-load-location.dbg"
     bad.write_bytes(corrupted)
     status, negative_metadata, text = check(bad, "outside-load-location")
-    diagnostic = f"forge-dwarf-check: location 0x{outside:x}..0x{outside + 0x10:x} outside a valid .text range"
+    diagnostic = f"forge-dwarf-check: location 0x{outside:x}..0x{outside_end:x} outside a valid .text range"
     require(status != 0 and negative_metadata["status"] == "FAILED" and
         negative_metadata["exit_status"] == 1 and not text and
         Path(negative_metadata["stderr_log"]).read_text().splitlines() == [diagnostic],
@@ -227,7 +223,7 @@ def main():
         require(path.read_bytes() == expected, "input changed: " + str(path))
         hashes[str(path)] = hashlib.sha256(expected).hexdigest()
     summary = {"loads": loads, "location_lists": lists, "location_intervals": len(entries),
-        "outside_interval": [outside, outside + 0x10], "positive": metadata,
+        "outside_interval": [outside, outside_end], "positive": metadata,
         "negative_location": negative_metadata, "inflated_metadata_rejected": True, "hashes": hashes}
     (work / "summary.json").write_text(json.dumps(summary, indent=4) + "\n")
     (work / "result.txt").write_text("sectionless-load-ranges=PASS\n")

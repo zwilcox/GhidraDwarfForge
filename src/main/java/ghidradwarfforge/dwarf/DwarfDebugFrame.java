@@ -1,5 +1,6 @@
 package ghidradwarfforge.dwarf;
 
+import ghidradwarfforge.encoding.Leb128;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -120,10 +121,10 @@ public final class DwarfDebugFrame {
         int cie = out.size();
         out.integer(0, 4);
         out.integer(0xffff_ffffL, 4);
-        out.octet(4); // CIE version, independent of the CU's DWARF 5 version.
-        out.octet(0); // no augmentation
-        out.octet(plan.addressBytes());
-        out.octet(0); // no segment selector
+        out.write(4); // CIE version, independent of the CU's DWARF 5 version.
+        out.write(0); // no augmentation
+        out.write(plan.addressBytes());
+        out.write(0); // no segment selector
         out.uleb(1); // byte-sized code alignment; no target instruction assumption
         out.sleb(1); // signed offsets remain exact bytes
         out.uleb(plan.returnRegister());
@@ -171,37 +172,37 @@ public final class DwarfDebugFrame {
 
     private static void advance(Buffer out, long delta, long address, int addressBytes) {
         // The CIE code alignment is one byte. The primary opcode carries six delta bits.
-        if (delta <= 0x3f) out.octet(0x40 | (int) delta);
+        if (delta <= 0x3f) out.write(0x40 | (int) delta);
         else if (delta <= 0xff) {
-            out.octet(0x02); // DW_CFA_advance_loc1
+            out.write(0x02); // DW_CFA_advance_loc1
             out.integer(delta, 1);
         }
         else if (delta <= 0xffff) {
-            out.octet(0x03); // DW_CFA_advance_loc2
+            out.write(0x03); // DW_CFA_advance_loc2
             out.integer(delta, 2);
         }
         else if (delta <= 0xffff_ffffL) {
-            out.octet(0x04); // DW_CFA_advance_loc4
+            out.write(0x04); // DW_CFA_advance_loc4
             out.integer(delta, 4);
         }
         else {
-            out.octet(0x01); // DW_CFA_set_loc
+            out.write(0x01); // DW_CFA_set_loc
             out.integer(address, addressBytes);
         }
     }
 
     private static void defineCfa(Buffer out, Cfa previous, Cfa next) {
         if (previous != null && previous.offset() == next.offset()) {
-            out.octet(0x0d); // DW_CFA_def_cfa_register
+            out.write(0x0d); // DW_CFA_def_cfa_register
             out.uleb(next.register());
             return;
         }
         boolean negative = next.offset() < 0;
         if (previous != null && previous.register() == next.register()) {
-            out.octet(negative ? 0x13 : 0x0e); // def_cfa_offset_sf or def_cfa_offset
+            out.write(negative ? 0x13 : 0x0e); // def_cfa_offset_sf or def_cfa_offset
         }
         else {
-            out.octet(negative ? 0x12 : 0x0c); // def_cfa_sf or def_cfa
+            out.write(negative ? 0x12 : 0x0c); // def_cfa_sf or def_cfa
             out.uleb(next.register());
         }
         // Data alignment is +1, so signed factored offsets are also exact bytes.
@@ -217,7 +218,7 @@ public final class DwarfDebugFrame {
             case CfaValue unused -> 0x16; // DW_CFA_val_expression
             case InRegister unused -> 0x09;
         };
-        out.octet(opcode);
+        out.write(opcode);
         out.uleb(register);
         switch (rule) {
             case AtCfaOffset at -> out.sleb(at.offset());
@@ -228,16 +229,16 @@ public final class DwarfDebugFrame {
                 // DW_OP_call_frame_cfa is forbidden in CFI expressions.
                 Buffer expression = new Buffer(out.order);
                 if (value.offset() >= 0) {
-                    expression.octet(0x23); // DW_OP_plus_uconst
+                    expression.write(0x23); // DW_OP_plus_uconst
                     expression.uleb(value.offset());
                 }
                 else {
-                    expression.octet(0x11); // DW_OP_consts
+                    expression.write(0x11); // DW_OP_consts
                     expression.sleb(value.offset());
-                    expression.octet(0x22); // DW_OP_plus
+                    expression.write(0x22); // DW_OP_plus
                 }
                 out.uleb(expression.size());
-                for (byte octet : expression.toByteArray()) out.octet(octet & 0xff);
+                for (byte octet : expression.toByteArray()) out.write(octet & 0xff);
             }
             case InRegister in -> out.uleb(in.register());
             default -> { }
@@ -253,38 +254,29 @@ public final class DwarfDebugFrame {
 
         private Buffer(ByteOrder order) { this.order = order; }
 
-        private void octet(int value) {
+        @Override
+        public void write(int value) {
             if (count >= MAX_SECTION_BYTES) throw new IllegalArgumentException("frame section budget exceeded");
-            write(value);
+            super.write(value);
         }
 
         private void integer(long value, int width) {
             for (int i = 0; i < width; i++) {
                 int shift = (order == ByteOrder.LITTLE_ENDIAN ? i : width - i - 1) * 8;
-                octet((int) (value >>> shift) & 0xff);
+                write((int) (value >>> shift) & 0xff);
             }
         }
 
         private void uleb(long value) {
-            do {
-                int part = (int) value & 0x7f;
-                value >>>= 7;
-                octet(value == 0 ? part : part | 0x80);
-            } while (value != 0);
+            Leb128.writeUlebBits(this, value);
         }
 
         private void sleb(long value) {
-            boolean more;
-            do {
-                int part = (int) value & 0x7f;
-                value >>= 7;
-                more = !((value == 0 && (part & 0x40) == 0) || (value == -1 && (part & 0x40) != 0));
-                octet(more ? part | 0x80 : part);
-            } while (more);
+            Leb128.writeSleb(this, value);
         }
 
         private void finishEntry(int start, int alignment) {
-            while ((count - start) % alignment != 0) octet(0); // DW_CFA_nop
+            while ((count - start) % alignment != 0) write(0); // DW_CFA_nop
             ByteBuffer.wrap(buf).order(order).putInt(start, count - start - 4);
         }
     }

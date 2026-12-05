@@ -9,7 +9,7 @@ export LC_ALL=C
 repository=$(realpath "$(dirname "$0")/../../..")
 ghidra=$(realpath "$1")
 module="$ghidra/Ghidra/Extensions/GhidraDwarfForge"
-results="$repository/build/test-results/arm-thumb-mode"
+results="${FORGE_THUMB_RESULTS:-$repository/build/test-results/arm-thumb-mode}"
 mkdir -p "$results"
 case_dir=$(mktemp -d "$results/run.XXXXXXXX")
 mkdir "$case_dir/project" "$case_dir/empty-debug"
@@ -140,8 +140,13 @@ if [[ "$role" == shared* ]]; then
     python3 "$repository/src/test/integration/arm-thumb-shared-location-controls.py" "$case_dir"
 fi
 
-python3 "$repository/src/test/integration/arm-thumb-mode-controls.py" "$ghidra" "$case_dir"
+control_options=()
 sectionless_options=()
+if [[ -n ${FORGE_THUMB_RESULTS:-} ]]; then
+    control_options+=(--output "$results/controls")
+    sectionless_options+=(--output "$results/sectionless")
+fi
+python3 "$repository/src/test/integration/arm-thumb-mode-controls.py" "$ghidra" "$case_dir" "${control_options[@]}"
 if [[ ${FORGE_THUMB_EXPECT_MODE_OMISSION:-0} == 1 ]]; then
     sectionless_options+=(--expect-omission)
 fi

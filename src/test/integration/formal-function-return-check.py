@@ -1,4 +1,5 @@
 """Independent compiler/export DIE checks and a real caller's aggregate return."""
+from dwarf_list_entries import read_locations
 import importlib.util
 import json
 from pathlib import Path
@@ -57,7 +58,7 @@ if stage == 'labels':
     paths = [case / name for name in ('return.reference', 'return.stripped')]
     paths += [repository / 'src/test/fixtures/formal-function-return.c', module / 'lib/GhidraDwarfForge.jar',
         module / 'ghidra_scripts/GhidraDwarfForge.java']
-    paths += [source / name for name in ('formal-function-return-check.py', 'formal-function-return-export.sh',
+    paths += [source / name for name in ('dwarf_list_entries.py', 'formal-function-return-check.py', 'formal-function-return-export.sh',
         'formal-function-return-gdb.py', 'ghidra_scripts/PrepareReturnTriple.java',
         'dynamic-composite-storage-check.py', 'dynamic-parameter-storage-check.py', 'check-dwarfdump.py')]
     write('protected-before.json', {str(path): facts.facts.snapshot(path) for path in paths})
@@ -133,11 +134,11 @@ for parameter, register in zip([hidden_variable, *parameters], (5, 4, 1), strict
         offset = int(match[1], 16)
         raw = output['sections']['.debug_loclists'][1]
         assert raw[4:12] == bytes((5, 0, 8, 0, 0, 0, 0, 0)) and offset >= 12
-        assert raw[offset] == 7
-        low = int.from_bytes(raw[offset + 1:offset + 9], 'little')
-        high = int.from_bytes(raw[offset + 9:offset + 17], 'little')
+        entries, _ = read_locations(raw, offset, 8, '<')
+        entry, = entries
+        low, high = entry.start, entry.end
         assert low == start and start < high < end
-        assert raw[offset + 17:offset + 21] == bytes((2,)) + expected + b'\0'
+        assert raw[entry.expression_at:entry.following] == expected
         ranges = [[low, high, expected.hex()]]
     locations.append({'name': facts.facts.die_name(parameter), 'locations': ranges, 'attrs': parameter['attrs']})
 main = labels['main']

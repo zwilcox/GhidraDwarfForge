@@ -6,6 +6,10 @@ import hashlib
 import json
 from pathlib import Path
 import struct
+import runpy
+
+
+read_locations = runpy.run_path(str(Path(__file__).resolve().parents[1] / "integration/dwarf_list_entries.py"))["read_locations"]
 
 
 def inspect(path):
@@ -51,34 +55,22 @@ def inspect(path):
         length, version, address_size, segment_size, offsets = struct.unpack_from(order + 'IHBBI', locations)
         assert length == len(locations) - 4 and version == 5 and address_size in (4, 8)
         assert segment_size == 0 and offsets == 0, 'inventory expects current Forge list form'
-        cursor = start = 12
+        cursor = 12
         lists, addresses, expressions = Counter(), Counter(), Counter()
         address_bytes = 0
         while cursor < len(locations):
-            kind = locations[cursor]
-            cursor += 1
-            if kind == 0:
-                lists[locations[start:cursor]] += 1
-                start = cursor
-                continue
-            assert kind == 7, 'unexpected location entry; do not infer an indexing estimate'
-            for unused in range(2):
-                addresses[locations[cursor:cursor + address_size]] += 1
-                cursor += address_size
-                address_bytes += address_size
-            size, shift = 0, 0
-            while True:
-                byte = locations[cursor]
-                cursor += 1
-                size |= (byte & 127) << shift
-                shift += 7
-                assert shift <= 63
-                if byte < 128:
-                    break
-            assert cursor + size <= len(locations)
-            expressions[locations[cursor:cursor + size]] += 1
-            cursor += size
-        assert cursor == start == len(locations)
+            start = cursor
+            entries, cursor = read_locations(locations, cursor, address_size, order)
+            lists[locations[start:cursor]] += 1
+            bases = set()
+            for entry in entries:
+                addresses.update((entry.start, entry.end))
+                address_bytes += entry.bounds_end - entry.start_at
+                if entry.base_at is not None:
+                    bases.add(entry.base_at)
+                expressions[locations[entry.expression_at:entry.following]] += 1
+            address_bytes += len(bases) * address_size
+        assert cursor == len(locations)
         result['locations'] = {'lists': sum(lists.values()), 'uniqueLists': len(lists),
             'exactDuplicateListBytes': sum((count - 1) * len(value) for value, count in lists.items()),
             'addressOperands': sum(addresses.values()), 'uniqueAddressOperands': len(addresses),

@@ -66,7 +66,7 @@ def main():
         return support.run(command, directory / (name + '.log'), **kwargs)
     protected = [original, Path(str(original) + '.c'), binary, incoming / 'summary.json',
         Path(__file__).resolve(), SOURCE / 'export-benchmark.py', SOURCE / 'host-consumer.py',
-        SOURCE / 'section-inventory.py']
+        SOURCE / 'section-inventory.py', SOURCE.parent / 'integration/dwarf_list_entries.py']
     if reference is not None:
         protected += [reference, built / 'u-boot.dtb', built / 'build-result.json']
     before = {str(p): support.digest(p) for p in protected}

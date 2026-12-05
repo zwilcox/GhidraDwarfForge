@@ -45,7 +45,7 @@ if stage == 'labels':
         'external-function-declarations-export.py', 'integration_coverage.py',
         'external-function-declarations-gdb.py', 'ghidra_scripts/PrepareExternalDeclarations.java',
         'dynamic-composite-storage-check.py', 'dynamic-parameter-storage-check.py', 'check-dwarfdump.py',
-        'retained-function-aliases-export.py')]
+        'retained-function-aliases-export.py', 'dwarf_list_entries.py')]
     write('protected-before.json', {str(path): facts.facts.snapshot(path) for path in paths})
     sys.exit(0)
 labels = read('labels.json')
