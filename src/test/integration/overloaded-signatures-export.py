@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Prove address-qualified overload identity through saved Ghidra and GDB."""
 import argparse
-import importlib.util
 import json
 from pathlib import Path
 import re
@@ -10,15 +9,10 @@ import struct
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+from fixture_modules import load_module as load
+
 source = Path(__file__).resolve().parent
 repository = source.parents[2]
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 support = load('benchmark', source.parent / 'performance/export-benchmark.py')
@@ -51,7 +45,8 @@ def main():
             support.require_clean(case / (name + '.log'))
 
     fixture = source.parent / 'fixtures/overloaded-signatures.cpp'
-    protected = [Path(__file__), fixture, source / 'overloaded-signatures-gdb.py',
+    protected = [
+        source / 'fixture_modules.py', Path(__file__), fixture, source / 'overloaded-signatures-gdb.py',
         source / 'overloaded-signatures-gdb.sh', source / 'ghidra_scripts/PrepareOverloadedSignatures.java',
         source / 'ghidra_scripts/RebaseFixtureProgram.java', source / 'check-dwarfdump.py',
         source / 'qemu-socket.sh', source / 'elf-layout-gdb-oracle.sh',

@@ -6,7 +6,6 @@ audited-prefix contract requires exact values plus instruction-justified gaps.
 """
 import argparse
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -17,17 +16,11 @@ import struct
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+from fixture_modules import load_module as load
 from headless_stderr import matches_java_version
 
 source = Path(__file__).resolve().parent
 repository = source.parents[2]
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def digest(path):
@@ -70,7 +63,9 @@ def main():
     objcopy = os.environ.get('ARM32_OBJCOPY', 'arm-linux-gnueabihf-objcopy')
     fixture = repository / 'src/test/fixtures/arm-stack-aggregates.c'
     startup = repository / 'src/test/fixtures/arm-pcs-start.S'
-    protected = [Path(__file__), source / 'headless_stderr.py', fixture, startup, source / 'arm-stack-aggregates-gdb.py',
+    protected = [
+        source / 'fixture_modules.py', Path(__file__), source / 'headless_stderr.py',
+        fixture, startup, source / 'arm-stack-aggregates-gdb.py',
         source / 'arm-stack-aggregates-reference.py', source / 'arm_stack_aggregate_contract.py',
         source / 'arm_stack_shared_contract.py',
         source / 'dwarf_list_entries.py', source / 'arm-stack-aggregates-locations.py', source / 'check-stack-first-use.py',

@@ -1,12 +1,9 @@
 """Shared helpers for Forge's Python tests."""
-import importlib.util
+from pathlib import Path
+from runpy import run_path
 
 
-def load_module(name, path):
-    """Execute a fresh copy of a module from its source file."""
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f'Cannot load {name} from {path}')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+# Directly invoked integration drivers import their sibling module. Resolve the
+# same source for unittest discovery without adding integration scripts to sys.path.
+_loader = Path(__file__).resolve().parents[2] / 'integration/fixture_modules.py'
+load_module = run_path(str(_loader))['load_module']

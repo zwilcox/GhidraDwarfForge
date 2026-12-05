@@ -2,7 +2,6 @@
 """Establish compiler/runtime aggregate PCS references before exporter changes."""
 import argparse
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -11,19 +10,14 @@ import shutil
 import subprocess
 import tempfile
 
+from fixture_modules import load_module as load
+
 source = Path(__file__).resolve().parent
 repository = source.parents[2]
 
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def main():
@@ -45,7 +39,8 @@ def main():
     objcopy = os.environ.get('ARM32_OBJCOPY', 'arm-linux-gnueabihf-objcopy')
     objdump = os.environ.get('ARM32_OBJDUMP', 'arm-linux-gnueabihf-objdump')
     reference = load('aggregate_pcs_reference', source / 'arm-pcs-call-reference.py')
-    protected = [Path(__file__), source / 'arm-aggregate-pcs-gdb.py',
+    protected = [
+        source / 'fixture_modules.py', Path(__file__), source / 'arm-aggregate-pcs-gdb.py',
         source / 'arm_aggregate_pcs_oracle.py',
         source / 'arm-pcs-profile-runtime.sh', source / 'qemu-socket.sh',
         source / 'arm-pcs-call-reference.py', source / 'check-dwarfdump.py',
