@@ -112,6 +112,8 @@ final class RegisterProfileAgreementSmoke {
         var highPiece = new PairPiece(high, 32, 32);
         var order = big ? List.of(highPiece, lowPiece) : List.of(lowPiece, highPiece);
         var good = pairMap(name, order, big);
+        require(RegisterByteSlice.lowAddress(register, 4, good).equals(language.getRegister(low).getAddress()),
+            "low physical bytes of the MIPS pair must match the named low register");
         Storage expected = mapped(register, 8, good);
         require(expected instanceof CompositeStorage, "known FP32 pair must have two register pieces");
         var pieces = ((CompositeStorage) expected).pieces();
