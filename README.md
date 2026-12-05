@@ -220,7 +220,9 @@ program: add `--raw-firmware=cortex-m3 --input=/path/to/firmware.bin` in
 existing-project mode (PowerShell `-RawFirmware cortex-m3 -Input ...`). The
 saved memory map supplies runtime addresses; multiple original files require
 an explicit input descriptor. The synthetic ELF is for remote debugger symbols,
-not programming the device. See [raw firmware usage and validation bounds](docs/RAW-FIRMWARE.md).
+not programming the device. The `<sidecar>.firmware.json` manifest records the
+Ghidra project location and the paths of the input files, sidecar, and synthetic
+source. These paths travel with the manifest when you share it.
 
 Development builds offer optional multi-file synthetic source with
 `--source-lines=1000` (PowerShell `-SourceLines 1000`). The value is a positive
@@ -267,7 +269,9 @@ Formatter development adds `--formatters=<selection.json>` (PowerShell
 `-Formatters`) for explicitly selected flag enums and aggregate summaries in GDB
 and LLDB. It is disabled by default. The companion preserves raw values and
 native fields, rejects stale sidecars, and never interprets analyst labels as
-Python. On POSIX, Forge publishes the loader and formatter scripts with mode
+Python. The generated `forge_formatters_*.py` script includes the absolute
+paths of the original executable and sidecar in its embedded manifest.
+On POSIX, Forge publishes the loader and formatter scripts with mode
 `0600`, owned by the exporting account. Load them from a directory where only
 trusted accounts can replace files. See [formatter choices, loading and acceptance status](docs/DEBUGGER-FORMATTERS.md).
 
