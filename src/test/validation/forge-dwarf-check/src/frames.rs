@@ -150,34 +150,36 @@ pub fn verify<'a, R: object::ReadRef<'a>>(
         _ => gimli::Vendor::Default,
     };
     let width = if file.is_64() { 8 } else { 4 };
-    if let Some(section) = file.section_by_name(".eh_frame") {
-        let data = frame_bytes(file, &section, endian)?;
-        let mut frame = EhFrame::from(FrameReader::new(
-            &data,
-            endian,
-            vendor == gimli::Vendor::AArch64,
-        ));
-        frame.set_address_size(width);
-        frame.set_vendor(vendor);
-        frames.entries(
-            &frame,
-            &bases.clone().set_eh_frame(section.address()),
-            &data,
-            endian,
-            true,
-        )?;
-    }
-    if let Some(section) = file.section_by_name(".debug_frame") {
-        let bytes = frame_bytes(file, &section, endian)?;
-        let data = debug_frame_data(&bytes, endian, file.is_64())?;
-        let mut frame = DebugFrame::from(FrameReader::new(
-            &data,
-            endian,
-            vendor == gimli::Vendor::AArch64,
-        ));
-        frame.set_address_size(width);
-        frame.set_vendor(vendor);
-        frames.entries(&frame, &bases, &data, endian, false)?;
+    for section in file.sections() {
+        let name = section.name_bytes()?;
+        if name == b".eh_frame" {
+            let data = frame_bytes(file, &section, endian)?;
+            let mut frame = EhFrame::from(FrameReader::new(
+                &data,
+                endian,
+                vendor == gimli::Vendor::AArch64,
+            ));
+            frame.set_address_size(width);
+            frame.set_vendor(vendor);
+            frames.entries(
+                &frame,
+                &bases.clone().set_eh_frame(section.address()),
+                &data,
+                endian,
+                true,
+            )?;
+        } else if name == b".debug_frame" || name == b".zdebug_frame" {
+            let bytes = frame_bytes(file, &section, endian)?;
+            let data = debug_frame_data(&bytes, endian, file.is_64())?;
+            let mut frame = DebugFrame::from(FrameReader::new(
+                &data,
+                endian,
+                vendor == gimli::Vendor::AArch64,
+            ));
+            frame.set_address_size(width);
+            frame.set_vendor(vendor);
+            frames.entries(&frame, &bases, &data, endian, false)?;
+        }
     }
     Ok(frames)
 }

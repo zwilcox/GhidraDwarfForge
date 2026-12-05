@@ -115,6 +115,11 @@ final class DwarfInput {
     }
 
     long relocated(int width) throws IOException {
+        return relocated(width, false, false);
+    }
+
+    // Only a CIE personality pointer can remain unresolved until the runtime is linked.
+    long relocated(int width, boolean personality, boolean relative) throws IOException {
         int offset = at;
         long raw = integer(width);
         if (relocations.isEmpty()) return raw;
@@ -124,6 +129,8 @@ final class DwarfInput {
         var relocation = match.getValue();
         require(match.getKey() == offset && relocation.width() == width,
             "ELF relocation does not cover exactly the DWARF operand");
+        require(!relocation.unresolved() || (personality && relocation.relative() == relative),
+            "unresolved CFI relocation outside a matching personality pointer");
         return relocation.value();
     }
 

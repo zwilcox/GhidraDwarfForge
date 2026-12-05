@@ -6,11 +6,12 @@ import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
 
-/** Absolute debug-field relocations in unlinked objects, including LLVM compact relocations. */
+/** Debug-field and call-frame relocations in unlinked objects, including LLVM compact relocations. */
 final class ElfDebugRelocations {
     private static final long SHT_CREL = 0x40000014;
 
@@ -30,7 +31,7 @@ final class ElfDebugRelocations {
         for (var rel : image.sections()) {
             if (rel.type != 4 && rel.type != 9 && rel.type != SHT_CREL) continue;
             var part = sections.get((int)rel.info);
-            if (part == null || !part.name().startsWith(".debug_") || part.name().equals(".debug_frame")) continue;
+            if (part == null) continue;
             if (part.group() != sections.groupOf(rel.originalIndex)) throw new IOException("ELF debug relocation belongs to a different group");
             if (rel.link >= image.sections().size()) throw new IOException("invalid ELF debug relocation symbol table index");
             var symbols = image.sections().get((int)rel.link);
@@ -53,7 +54,7 @@ final class ElfDebugRelocations {
             var map = result.computeIfAbsent(part.name(), unused -> new TreeMap<>());
             var body = ByteBuffer.wrap(part.bytes()).order(image.byteOrder());
             var target = new Target(image.machine(), wide, body, sym, extendedIndices.get(rel.link),
-                image.sections().size(), part.start(), sections, map);
+                image.sections(), part, sections, map);
             if (rel.type == SHT_CREL) {
                 readCompact(entries, target);
             }
@@ -90,10 +91,12 @@ final class ElfDebugRelocations {
         return result;
     }
 
-    private record Target(int machine, boolean wide, ByteBuffer body, ByteBuffer symbols, ByteBuffer extendedIndices, int sectionCount,
-            int start, ElfDebugContributions contributions, NavigableMap<Integer, ElfValidationSections.Relocation> values) {
+    private record Target(int machine, boolean wide, ByteBuffer body, ByteBuffer symbols, ByteBuffer extendedIndices, List<ElfImage.Section> sections,
+            ElfDebugContributions.Part source, ElfDebugContributions contributions, NavigableMap<Integer, ElfValidationSections.Relocation> values) {
         void add(long offset, long symbol, int type, long addend, boolean explicitAddend) throws IOException {
-            int width = DwarfValidationProfile.relocationWidth(machine, wide, symbols.order(), type);
+            boolean frame = source.name().equals(".debug_frame") || source.name().equals(".eh_frame");
+            int relativeWidth = frame ? DwarfValidationProfile.frameRelativeWidth(machine, type) : 0;
+            int width = relativeWidth != 0 ? relativeWidth : DwarfValidationProfile.relocationWidth(machine, wide, symbols.order(), type);
             if (width == 0) return;
             if (width < 0) {
                 throw new IOException("unsupported ELF debug relocation type " + Integer.toUnsignedString(type) + " on machine " + machine);
@@ -107,31 +110,49 @@ final class ElfDebugRelocations {
             if (halfword && body.order() == ByteOrder.BIG_ENDIAN) offset += 2;
             int at = (int)symbol * symbolSize;
             int section = Short.toUnsignedInt(symbols.getShort(at + (wide ? 6 : 14)));
+            boolean unresolved = frame && section == 0;
             if (section == 0xffff) {
                 if (extendedIndices == null) throw new IOException("missing extended relocation symbol section index");
                 section = extendedIndices.getInt((int)symbol * 4);
                 if (section <= 0) throw new IOException("invalid extended relocation symbol section index");
             }
             else if (section >= 0xff00) section = 0; // Reserved, including SHN_ABS and SHN_COMMON.
-            if (section >= sectionCount) throw new IOException("relocation symbol section index outside table");
+            if (section >= sections.size()) throw new IOException("relocation symbol section index outside table");
             long value = wide ? symbols.getLong(at + 8) : Integer.toUnsignedLong(symbols.getInt(at + 4));
             boolean implicit = !explicitAddend || DwarfValidationProfile.inPlaceAddend(machine, type);
-            int field = start + (int)offset;
+            int field = source.start() + (int)offset;
             var previous = values.floorEntry(field + width - 1);
             if (previous != null && previous.getKey() + previous.getValue().width() > field) {
                 throw new IOException("multiple ELF debug relocations overlap one field");
             }
             long stored = implicit ? signedField((int)offset, width) : 0;
-            long relocated = halfword ? DwarfValidationProfile.relocateSignedLowHalfword(wide, value, addend, stored) :
-                absoluteValue(value, addend, stored, width, type);
             var destination = contributions.get(section);
+            long relocated;
+            if (relativeWidth != 0) {
+                // ET_REL st_value is a section offset; P is the field in its physical section.
+                BigInteger result = unsigned(value).add(BigInteger.valueOf(addend)).add(BigInteger.valueOf(stored));
+                if (section != 0) result = result.add(unsigned(sections.get(section).address));
+                result = result.subtract(unsigned(source.address())).subtract(BigInteger.valueOf(offset));
+                if (result.bitLength() >= width * 8) throw new IOException("signed CFI displacement exceeds relocation width");
+                relocated = result.longValue() & (-1L >>> (64 - width * 8));
+            }
+            else {
+                long targetAddress = frame && section != 0 && destination == null ? sections.get(section).address : 0;
+                relocated = halfword ? DwarfValidationProfile.relocateSignedLowHalfword(wide, value, addend, stored) :
+                    absoluteValue(value, targetAddress, addend, stored, width, type);
+            }
             if (destination != null && contributions.hasMultipleParts(destination.name())) {
                 if (Long.compareUnsigned(relocated, destination.bytes().length) >= 0) {
                     throw new IOException("relocated DWARF offset outside its physical section");
                 }
-                relocated += destination.start();
+                if (!frame || !destination.name().equals(source.name())) relocated += destination.start();
+                else if (destination.sectionIndex() != source.sectionIndex()) throw new IOException("CFI relocation crosses frame contributions");
             }
-            values.put(field, new ElfValidationSections.Relocation(relocated, section, width));
+            values.put(field, new ElfValidationSections.Relocation(relocated, section, width, relativeWidth != 0, unresolved));
+        }
+
+        private static BigInteger unsigned(long value) {
+            return value < 0 ? BigInteger.valueOf(value & Long.MAX_VALUE).setBit(63) : BigInteger.valueOf(value);
         }
 
         private long signedField(int offset, int width) {
@@ -144,13 +165,13 @@ final class ElfDebugRelocations {
             };
         }
 
-        private long absoluteValue(long symbol, long addend, long stored, int width, int type) throws IOException {
+        private long absoluteValue(long symbol, long targetAddress, long addend, long stored, int width, int type) throws IOException {
             int bits = width * 8;
             long mask = -1L >>> (64 - bits);
-            if (DwarfValidationProfile.wrapsAbsoluteWord(machine, type, width)) return (symbol + addend + stored) & mask;
+            if (DwarfValidationProfile.wrapsAbsoluteWord(machine, type, width)) return (symbol + targetAddress + addend + stored) & mask;
             // st_value is unsigned; r_addend and the in-place addend can be negative.
             // Keep the complete sum until it has been checked against the destination field.
-            BigInteger base = symbol < 0 ? BigInteger.valueOf(symbol & Long.MAX_VALUE).setBit(63) : BigInteger.valueOf(symbol);
+            BigInteger base = unsigned(symbol).add(unsigned(targetAddress));
             BigInteger result = base.add(BigInteger.valueOf(addend)).add(BigInteger.valueOf(stored));
             boolean fits = result.signum() < 0 ? DwarfValidationProfile.admitsSignedAbsolute(machine, type) &&
                 result.bitLength() < bits : result.bitLength() <= bits;

@@ -56,6 +56,17 @@ public final class DwarfValidationProfile {
         Map.entry(243, WORD_OR_QUAD), Map.entry(258, WORD_OR_QUAD), Map.entry(0x9026, WORD_OR_QUAD),
         Map.entry(247, BPF), Map.entry(263, BPF));
 
+    // Plain signed PC-relative data fields used by ELF unwind tables.
+    private static final Map<Integer, Map<Integer, Integer>> FRAME_PC_FIELDS = Map.of(
+        3, Map.of(2, 4, 21, 2, 23, 1),              // i386: PC32, PC16, PC8
+        62, Map.of(2, 4, 13, 2, 15, 1, 24, 8),     // x86-64: PC32, PC16, PC8, PC64
+        40, Map.of(3, 4, 56, 4),                    // ARM: REL32, REL32_NOI
+        183, Map.of(260, 8, 261, 4, 262, 2));       // AArch64: PREL64, PREL32, PREL16
+
+    public static int frameRelativeWidth(int machine, int type) {
+        return FRAME_PC_FIELDS.getOrDefault(machine, Map.of()).getOrDefault(type, 0);
+    }
+
     /** Width of an ordinary absolute relocation, zero for a marker, or -1 for an unsupported type. */
     public static int relocationWidth(int machine, boolean wide, ByteOrder order, int type) {
         if (machine == 94 && ((type >= 17 && type <= 19) || (type >= 57 && type <= 63))) return 0;

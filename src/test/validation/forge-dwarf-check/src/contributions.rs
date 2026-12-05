@@ -101,11 +101,16 @@ impl<'a> Contributions<'a> {
         };
         let mut sections: HashMap<_, Vec<_>> = HashMap::new();
         let mut names = HashSet::new();
+        let mut eh_groups = HashSet::new();
         for section in file.sections() {
-            let Some(name) = debug_name(section.name_bytes()?) else {
+            let raw_name = section.name_bytes()?;
+            let group = groups.get(section.index().0).copied().unwrap_or(0);
+            if raw_name == b".eh_frame" && !eh_groups.insert(group) {
+                return Err("duplicate DWARF section .eh_frame".into());
+            }
+            let Some(name) = debug_name(raw_name) else {
                 continue;
             };
-            let group = groups.get(section.index().0).copied().unwrap_or(0);
             if !names.insert((name, group)) {
                 return Err("duplicate DWARF section".into());
             }
@@ -113,7 +118,8 @@ impl<'a> Contributions<'a> {
         }
         let mut unit_ranges = HashMap::new();
         for (&name, indices) in &sections {
-            if indices.len() < 2 {
+            // The unwind reader parses each physical frame table independently.
+            if indices.len() < 2 || name == b"frame" {
                 continue;
             }
             if name != b"info" && name != b"types" {

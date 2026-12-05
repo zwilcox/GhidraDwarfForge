@@ -37,3 +37,92 @@ def duplicate_group_member_names(work):
     obj = work / 'ambiguous-group.o'
     subprocess.run(['as', '--64', '-o', obj], input=assembly, text=True, check=True, timeout=45)
     return obj
+
+
+def frame_objects(work):
+    # The first CIE describes the CFA with an expression. Only the second CIE's
+    # register rule permits the second FDE to change its CFA offset.
+    for bits in (32, 64):
+        width = bits // 8
+        pointer = ".quad" if bits == 64 else ".long"
+        sp, ret = (7, 16) if bits == 64 else (4, 8)
+        debug = f"""
+.section .debug_frame,"",@progbits
+.balign {width}
+cie1: .long end1-body1
+body1: .long -1
+.byte 4,0,{width},0,1
+.sleb128 -{width}
+.byte {ret},0x0f,2,{0x70 + sp},{width}
+.balign {width}
+end1: .long end2-body2
+body2: .long cie1
+{pointer} first,2
+.balign {width}
+end2:
+cie2: .long end3-body3
+body3: .long -1
+.byte 4,0,{width},0,1
+.sleb128 -{width}
+.byte {ret},0x0c,{sp},{width}
+.balign {width}
+end3: .long end4-body4
+body4: .long cie2
+{pointer} second,2
+.byte 0x41,0x0e,{2 * width}
+.balign {width}
+end4:
+"""
+        eh = f"""
+.section .eh_frame,"a",@progbits
+.balign {width}
+cie: .long fde-cbody
+cbody: .long 0
+.byte 1
+.asciz "zR"
+.byte 1
+.sleb128 -{width}
+.byte {ret},1,0x1b,0x0c,{sp},{width}
+.balign {width}
+fde: .long done-fbody
+fbody: .long .-cie
+.long second-.,2
+.byte 0,1
+.long next_pc-.
+.balign {width}
+done:
+"""
+        code = ".text\n.globl first\nfirst: nop\nret\nsecond: nop\nret\n"
+        grouped = debug.replace('.section .debug_frame,"",@progbits',
+            '.section .debug_frame,"G",@progbits,first,comdat').replace(
+            'cie2: .long', '.section .debug_frame,"G",@progbits,second,comdat\ncie2: .long')
+        eh_groups = []
+        for symbol in ("first", "second"):
+            fragment = eh.replace('.section .eh_frame,"a",@progbits',
+                f'.section .eh_frame,"aG",@progbits,{symbol},comdat')
+            fragment = fragment.replace(".long second-.,2", f".long {symbol}-.,2").replace("next_pc", f"({symbol}+1)")
+            for label in ("cie", "cbody", "fde", "fbody", "done"):
+                fragment = re.sub(r"\b" + label + r"\b", label + "_" + symbol, fragment)
+            eh_groups.append(fragment)
+        for name, frames in (("debug", debug), ("grouped", grouped), ("eh-groups", "".join(eh_groups)),
+                ("eh", eh.replace("next_pc", "(second+1)")),
+                ("backward", eh.replace("next_pc", "first"))):
+            source = work / f"frame-{bits}-{name}.s"
+            source.write_text(code + frames, encoding="ascii")
+            obj = source.with_suffix(".o")
+            subprocess.run(["as", f"--{bits}", "-o", obj, source], check=True)
+            linked = source.with_suffix(".elf")
+            subprocess.run(["ld", "-m", "elf_x86_64" if bits == 64 else "elf_i386",
+                "-e", "first", "-o", linked, obj], check=True)
+            yield name, obj, linked
+
+
+def exception_personality_objects(work):
+    exception = work / "exception.cpp"
+    exception.write_text("extern void work(); int attempt() { try { work(); return 1; } catch (...) { return 0; } }\n")
+    for name, flags in (("pic", ["-fPIC"]), ("static", ["-fno-pic", "-fno-pie"])):
+        obj = work / f"exception-{name}.o"
+        subprocess.run(["g++", "-gdwarf-5", *flags, "-c", exception, "-o", obj], check=True)
+        relocations = subprocess.check_output(["readelf", "-Wr", obj], text=True)
+        assert "__gxx_personality_v0" in relocations, relocations
+        yield obj

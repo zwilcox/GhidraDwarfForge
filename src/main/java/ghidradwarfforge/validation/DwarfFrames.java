@@ -75,7 +75,7 @@ final class DwarfFrames {
                 offsetWidth = contribution.offsetWidth();
             }
             int pointerAt = body.position();
-            long id = body.integer(eh ? 4 : offsetWidth);
+            long id = body.relocated(eh ? 4 : offsetWidth);
             boolean common = eh ? id == 0 : id == (offsetWidth == 8 ? -1L : 0xffff_ffffL);
             Cie cie;
             if (common) {
@@ -136,7 +136,7 @@ final class DwarfFrames {
                     body.require(extra != null, "CIE augmentation missing z data");
                     int encoding = extra.u8();
                     validateEncoding(encoding, ch == 'L', extra);
-                    if (ch == 'P') pointer(extra, encoding, width, bases, null);
+                    if (ch == 'P') pointer(extra, encoding, width, bases, null, true);
                     else if (ch == 'L') lsda = encoding;
                     else fde = encoding;
                 }
@@ -150,7 +150,7 @@ final class DwarfFrames {
 
     private void fde(DwarfInput body, Bases bases, Cie cie) throws IOException {
         long start = pointer(body, cie.addressEncoding(), cie.width(), bases, null);
-        long length = encoded(body, cie.addressEncoding(), cie.width());
+        long length = encoded(body, cie.addressEncoding(), cie.width(), false);
         var begin = DwarfAddressSpace.unsigned(start);
         var end = begin.add(DwarfAddressSpace.unsigned(length));
         body.require(end.compareTo(BigInteger.ONE.shiftLeft(8 * cie.width())) <= 0, "FDE range exceeds target address space");
@@ -163,6 +163,11 @@ final class DwarfFrames {
     }
 
     static long pointer(DwarfInput input, int encoding, int width, Bases bases, Long function) throws IOException {
+        return pointer(input, encoding, width, bases, function, false);
+    }
+
+    private static long pointer(DwarfInput input, int encoding, int width, Bases bases, Long function,
+            boolean personality) throws IOException {
         int offset = input.position();
         Long base = switch (encoding & 0x70) {
             case 0 -> Long.valueOf(0);
@@ -173,7 +178,8 @@ final class DwarfFrames {
             default -> throw new IOException("unsupported CFI pointer encoding");
         };
         input.require(base != null, "CFI relative pointer has no base");
-        long result = encoded(input, encoding, width) + base;
+        boolean externalPersonality = personality && ((encoding & 0x70) == 0 || (encoding & 0x70) == 0x10);
+        long result = encoded(input, encoding, width, externalPersonality) + base;
         return width == 8 ? result : result & ((1L << (8 * width)) - 1);
     }
 
@@ -184,16 +190,17 @@ final class DwarfFrames {
             "unsupported CFI pointer encoding");
     }
 
-    private static long encoded(DwarfInput input, int encoding, int width) throws IOException {
+    private static long encoded(DwarfInput input, int encoding, int width, boolean personality) throws IOException {
+        boolean relative = (encoding & 0x70) == 0x10;
         return switch (encoding & 15) {
-            case 0 -> input.integer(width);
+            case 0 -> input.relocated(width, personality, relative);
             case 1 -> input.leb(false);
-            case 2 -> input.integer(2);
-            case 3 -> input.integer(4);
-            case 4, 12 -> input.integer(8);
+            case 2 -> input.relocated(2, personality, relative);
+            case 3 -> input.relocated(4, personality, relative);
+            case 4, 12 -> input.relocated(8, personality, relative);
             case 9 -> input.leb(true);
-            case 10 -> (short)input.integer(2);
-            case 11 -> (int)input.integer(4);
+            case 10 -> (short)input.relocated(2, personality, relative);
+            case 11 -> (int)input.relocated(4, personality, relative);
             default -> throw new IOException("invalid CFI pointer format");
         };
     }

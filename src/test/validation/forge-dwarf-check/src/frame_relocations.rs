@@ -187,6 +187,13 @@ pub(super) fn frame_bytes<'a, R: ReadRef<'a>>(
         let mut value = i128::from(symbol) + i128::from(relocation.addend());
         if let Some(index) = target_section {
             let target = file.section_by_index(index)?;
+            if matches!(
+                target.name_bytes()?,
+                b".debug_frame" | b".zdebug_frame" | b".eh_frame"
+            ) && index != section.index()
+            {
+                return Err("CFI relocation crosses frame contributions".into());
+            }
             if target.kind() != SectionKind::Debug {
                 value += i128::from(target.address());
             }

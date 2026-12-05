@@ -138,95 +138,33 @@ def address_table(order, width, cu=0, begin=0x1000, length=4, terminated=True):
 
 
 def relocatable_frames(work, checker):
-    # The first CIE describes the CFA with an expression. Only the second CIE's
-    # register rule permits the second FDE to change its CFA offset.
-    for bits in (32, 64):
-        width = bits // 8
-        pointer = ".quad" if bits == 64 else ".long"
-        sp, ret = (7, 16) if bits == 64 else (4, 8)
-        debug = f"""
-.section .debug_frame,"",@progbits
-.balign {width}
-cie1: .long end1-body1
-body1: .long -1
-.byte 4,0,{width},0,1
-.sleb128 -{width}
-.byte {ret},0x0f,2,{0x70 + sp},{width}
-.balign {width}
-end1: .long end2-body2
-body2: .long cie1
-{pointer} first,2
-.balign {width}
-end2:
-cie2: .long end3-body3
-body3: .long -1
-.byte 4,0,{width},0,1
-.sleb128 -{width}
-.byte {ret},0x0c,{sp},{width}
-.balign {width}
-end3: .long end4-body4
-body4: .long cie2
-{pointer} second,2
-.byte 0x41,0x0e,{2 * width}
-.balign {width}
-end4:
-"""
-        eh = f"""
-.section .eh_frame,"a",@progbits
-.balign {width}
-cie: .long fde-cbody
-cbody: .long 0
-.byte 1
-.asciz "zR"
-.byte 1
-.sleb128 -{width}
-.byte {ret},1,0x1b,0x0c,{sp},{width}
-.balign {width}
-fde: .long done-fbody
-fbody: .long .-cie
-.long second-.,2
-.byte 0,1
-.long next_pc-.
-.balign {width}
-done:
-"""
-        code = ".text\n.globl first\nfirst: nop\nret\nsecond: nop\nret\n"
-        for name, frames in (("debug", debug), ("eh", eh.replace("next_pc", "(second+1)")),
-                ("backward", eh.replace("next_pc", "first"))):
-            source = work / f"frame-{bits}-{name}.s"
-            source.write_text(code + frames, encoding="ascii")
-            obj = source.with_suffix(".o")
-            subprocess.run(["as", f"--{bits}", "-o", obj, source], check=True)
-            linked = source.with_suffix(".elf")
-            subprocess.run(["ld", "-m", "elf_x86_64" if bits == 64 else "elf_i386",
-                "-e", "first", "-o", linked, obj], check=True)
-            for image in (obj, linked):
-                before = hashlib.sha256(image.read_bytes()).digest()
-                report = subprocess.run([checker, "--verify-original", image], capture_output=True, text=True)
-                if name == "backward":
-                    assert report.returncode == 1 and "goes backward" in report.stderr, report
+    for name, obj, linked in compiler_reader_corpus.frame_objects(work):
+        for image in (obj, linked):
+            before = hashlib.sha256(image.read_bytes()).digest()
+            report = subprocess.run([checker, "--verify-original", image], capture_output=True, text=True)
+            if name == "backward":
+                assert report.returncode == 1 and "goes backward" in report.stderr, report
+            else:
+                assert report.returncode == 0, report
+                view = subprocess.check_output(["readelf", "--debug-dump=frames", image], text=True)
+                records = len(re.findall(r"(?m)^\w+ .*? (?:CIE|FDE)\b", view))
+                assert f" frames={records} " in report.stdout and records >= 2, (report, view)
+                if name == "eh-groups":
+                    assert len(re.findall(r"FDE cie=", view)) == 2, view
+                if name in ("debug", "grouped"):
+                    refs = re.findall(r"FDE cie=([0-9a-f]+)", view)
+                    assert len(refs) == 2 and int(refs[0], 16) == 0, view
+                    assert (int(refs[1], 16) == 0) == (name == "grouped" and image == obj), view
                 else:
-                    assert report.returncode == 0 and f" frames={4 if name == 'debug' else 2} " in report.stdout, report
-                    view = subprocess.check_output(["readelf", "--debug-dump=frames", image], text=True)
-                    if name == "debug":
-                        refs = re.findall(r"FDE cie=([0-9a-f]+)", view)
-                        assert len(refs) == 2 and int(refs[0], 16) == 0 < int(refs[1], 16), view
-                    else:
-                        pc = int(re.search(r"FDE cie=\w+ pc=([0-9a-f]+)", view)[1], 16)
-                        step = int(re.search(r"DW_CFA_set_loc: (?:0x)?([0-9a-f]+)", view)[1], 16)
-                        assert step == pc + 1, view
-                assert hashlib.sha256(image.read_bytes()).digest() == before
+                    pc = int(re.search(r"FDE cie=\w+ pc=([0-9a-f]+)", view)[1], 16)
+                    step = int(re.search(r"DW_CFA_set_loc: (?:0x)?([0-9a-f]+)", view)[1], 16)
+                    assert step == pc + 1, view
+            assert hashlib.sha256(image.read_bytes()).digest() == before
 
 
 def gcc_controls(work, checker):
     relocatable_frames(work, checker)
-    exception = work / "exception.cpp"
-    exception.write_text("extern void work(); int attempt() { try { work(); return 1; } catch (...) { return 0; } }\n")
-    for flags in (["-fPIC"], ["-fno-pic", "-fno-pie"]):
-        obj = exception.with_suffix(".o")
-        subprocess.run(["g++", "-gdwarf-5", *flags, "-c", exception, "-o", obj], check=True)
-        relocations = subprocess.check_output(["readelf", "-Wr", obj], text=True)
-        assert "__gxx_personality_v0" in relocations, relocations
+    for obj in compiler_reader_corpus.exception_personality_objects(work):
         report = subprocess.check_output([checker, "--verify-original", obj], text=True)
         assert int(re.search(r" frames=(\d+)", report)[1]) >= 2, report
     print("relocatable-frame-controls=PASS REL/RELA, two CIEs, PC-relative rows, C++ personalities")

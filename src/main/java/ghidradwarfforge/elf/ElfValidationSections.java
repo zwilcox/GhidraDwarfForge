@@ -25,7 +25,11 @@ public final class ElfValidationSections {
 
     private ElfValidationSections() {}
 
-    public record Relocation(long value, int symbolSection, int width) {}
+    public record Relocation(long value, int symbolSection, int width, boolean relative, boolean unresolved) {
+        public Relocation(long value, int symbolSection, int width) {
+            this(value, symbolSection, width, false, false);
+        }
+    }
     public record Fragment(int sectionIndex, int groupIndex, int start, int end, long address) {}
     public record Contents(Map<String, byte[]> sections, Map<String, NavigableMap<Integer, Relocation>> relocations,
             Map<String, NavigableMap<Integer, Fragment>> fragments) {}

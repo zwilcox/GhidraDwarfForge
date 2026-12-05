@@ -94,6 +94,18 @@ end_unit:
             if case != 'oversize':
                 check([llvm, '--verify', '--debug-info', image], name + '.llvm', 'overlapping' if error else None)
             count += 1
+    for obj in compiler_reader_corpus.exception_personality_objects(work):
+        report = verify(obj, obj.name)
+        assert int(re.search(r' frames=(\d+)', report)[1]) >= 2, report
+    frame_controls = 0
+    for kind, obj, linked in compiler_reader_corpus.frame_objects(work):
+        for image in (obj, linked):
+            frame_controls += 1
+            output = verify(image, image.name, 'invalid CFI set_loc' if kind == 'backward' else None)
+            if kind != 'backward':
+                frames = check(['readelf', '--debug-dump=frames', image], image.name + '.frames')
+                records = len(re.findall(r'(?m)^\w+ .*? (?:CIE|FDE)\b', frames))
+                assert records >= 2 and f" frames={records} " in output, output
     for version, obj, linked in compiler_reader_corpus.grouped_type_objects(work):
         stem = obj.stem
         groups = check(['readelf', '--section-groups', '--wide', obj], stem + '.groups')
@@ -138,7 +150,7 @@ end_unit:
                                      'error: DIEs have overlapping address ranges:')) for line in errors), output
             assert hashlib.sha256(image.read_bytes()).digest() == before
     compiler_reader_corpus.save(args.results, reader_cases)
-    print(f'relocatable-function-scopes=PASS objects={count} folded-executables=4 grouped-type-controls=4 results={work}')
+    print(f'relocatable-function-scopes=PASS objects={count} folded-executables=4 grouped-type-controls=4 frame-controls={frame_controls} results={work}')
 
 
 if __name__ == '__main__':
