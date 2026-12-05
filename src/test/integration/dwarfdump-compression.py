@@ -4,10 +4,10 @@ import zlib
 
 
 def raw_zstd(data):
-    # Zstandard single-segment frame, two-byte content size biased by 256,
-    # followed by one final raw block. No compressor or host executable required.
-    assert 256 <= len(data) < 65536
-    return (b"\x28\xb5\x2f\xfd\x60" + struct.pack("<H", len(data) - 256) +
+    # Zstandard single-segment frame with one final raw block.
+    assert len(data) < 65536
+    size = bytes([0x20, len(data)]) if len(data) < 256 else b"\x60" + struct.pack("<H", len(data) - 256)
+    return (b"\x28\xb5\x2f\xfd" + size +
         (len(data) * 8 + 1).to_bytes(3, "little") + data)
 
 
@@ -48,16 +48,25 @@ def checks(with_sections, check, *, strict_headers):
                 "compression|compress")
             if strict_headers:
                 # The Java checker validates the container as well as its decoded DWARF.
+                frames = raw_zstd(plain[:400]) + raw_zstd(plain[400:]) + raw_zstd(b"")
+                check(prefix + "zstd-concatenated", image(gabi(2, len(plain)) + frames, compressed=True), ranges=1)
+                for typ, empty in ((1, zlib.compress(b"")), (2, raw_zstd(b""))):
+                    # An empty optional string section is valid beside this inline-string unit.
+                    sections = {".debug_abbrev": abbrev, ".debug_info": plain, ".debug_str": gabi(typ, 0) + empty}
+                    check(prefix + f"empty-{typ}", with_sections(wide, order, sections, flags={".debug_str": 0x800}),
+                        ranges=1)
                 for name, blob, error in (
                         ("short-header", bytes(11), "truncated compressed"),
                         ("trailing-zlib", gabi(1, len(plain)) + zipped + b"!", "trailing zlib"),
                         ("truncated-zlib", gabi(1, len(plain)) + zipped[:-1], "incomplete zlib"),
                         ("small-zlib", gabi(1, len(plain) - 1) + zipped, "exceeds its declared size"),
                         ("large-zlib", gabi(1, len(plain) + 1) + zipped, "size mismatch"),
-                        ("small-zstd", gabi(2, len(plain) - 1) + zstd, "exceeds its declared size"),
+                        ("small-zstd", gabi(2, len(plain) - 1) + zstd, "invalid zstd.*Output buffer too small"),
                         ("large-zstd", gabi(2, len(plain) + 1) + zstd, "size mismatch"),
+                        ("zstd-frame-suffix", gabi(2, len(plain)) + zstd + b"!", "invalid zstd"),
+                        ("zstd-missing-frame", gabi(2, 0), "missing zstd"),
                         ("alignment", gabi(1, len(plain), 3) + zipped, "invalid compressed section alignment"),
-                        ("size-over-limit", gabi(1, 0xffff_ffff) + zipped, "section exceeds Java array limit")):
+                        ("size-over-limit", gabi(1, 0xffff_ffff) + zipped, "exceeds checker section limit")):
                     check(prefix + name, image(blob, compressed=True), error)
                 check(prefix + "short-gnu", image(b"ZLIB", gnu=True), "truncated compressed")
                 check(prefix + "gnu-magic", image(b"FAIL" + gnu_header[4:] + zipped, gnu=True), "missing GNU ZLIB")

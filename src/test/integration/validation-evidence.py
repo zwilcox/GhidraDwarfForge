@@ -27,11 +27,15 @@ TOOL_TOTAL = 256 * 1024 * 1024
 PINS = {
     "source/Cargo.lock": "34ecabd53391a41bdd28d8912b0088c610d86343ea41d39a9484df45c83f7a6a",
     "source/Cargo.toml": "89b15ced010d004b1a2413aedb3b164b4a775b3934be48f005c5ed5a4b6e34cc",
-    "source/src/elf.rs": "2b256106e8634144ca80a171ba4baee2f42d9d13c445c618c74d8193916dded7",
-    "source/src/frames.rs": "c69265f1c62799420ed393a4509dec4fdfb53519723b533e1c4b91ba37ff3d9b",
+    "source/src/contributions.rs": "dd8f81f06b64ce4cb678dd7ec2a42e41f191f4348c67015b7046a35ef48f7676",
+    "source/src/elf.rs": "134d10e82fbd79962b05a88b666e3c613ccf935c81aaec2b97ae9157f4206f04",
+    "source/src/frame_reader.rs": "1bbfde5864e12e349b076d9591d34f294c05c17e028c9dcc6870719de362c80d",
+    "source/src/frame_relocations.rs": "d47832b81e7d38ddf92864d3decf64fd712247f11b151d8f6d58ea522e8cebae",
+    "source/src/frames.rs": "6a0e862bc6b490de665e0c46cf87b763313e5d8d987607e3684ede36d5e3dac9",
     "source/src/lists.rs": "797aca6869242b1b1f1349e3d7c760642a029e457e3cae2fb21730f71cd18044",
-    "source/src/main.rs": "2b2527eea09e947c83fa344b33b065e3633b84a12dadedaec6fca39e5f12e880",
-    "source/src/units.rs": "91150cd11f8661269d14c723272f27c86ec4eb00b58a50cfd229efcd53fa921d"
+    "source/src/main.rs": "c66e1de201dddb7e4763d00a009a96948bd472acda4a900344f3b74c284661c9",
+    "source/src/riscv_differences.rs": "015c08ab4d981e8aa89743f89f2e09a4e044881a9e85ba5217c3f5f5a6f60e4a",
+    "source/src/units.rs": "adddf78cd6ec9f5e33dbcb44ad1b549799ad308750a08c533f85ed130c196a0f"
 }
 PROFILE = "forge-dwarf-check-1.0.0-and-llvm-verify"
 
@@ -316,6 +320,8 @@ def manifest_files(bundle):
     require(0 < len(expected) <= 63, "bundle inventory exceeds bound")
     actual = tree_files(bundle)
     require(actual == set(expected) | {"SHA256SUMS"}, "bundle inventory differs from manifest")
+    require({name for name in expected if name.startswith("source/")} == set(PINS),
+            "checker source inventory differs from pins")
     for name, sha in PINS.items():
         require(name in expected and expected[name]["sha256"] == sha, "pinned checker source differs: " + name)
     metadata = read_json(bundle / "BUILD-METADATA.json")

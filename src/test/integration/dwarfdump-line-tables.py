@@ -45,6 +45,19 @@ def checks(with_sections, check, *, strict_headers):
                 return with_sections(wide, order, sections)
 
             end = bytes([0, 1, 1])
+            if strict_headers:
+                copy = bytes([4, 0, 1])
+                live = address(0x1000) + copy + bytes([2, 1]) + end
+                for label, pc in (("max", (1 << (width * 8)) - 1), ("max-minus-one", (1 << (width * 8)) - 2)):
+                    sequence = address(pc) + copy + end
+                    elf = sample(5, sequence + live)
+                    check(base + label + "/generic", elf, line_rows=2)
+                    check(base + label + "/original", elf, mode="--verify-original", line_rows=2)
+                    check(base + label + "/export", elf, "discarded line address", mode="--verify-export")
+                reversed_sequence = address(0x1002) + copy + address(0x800) + copy + end
+                check(base + "backward-unmapped/export", sample(5, reversed_sequence + live),
+                    "discarded line address", mode="--verify-export")
+                check(base + "repeated-live/export", sample(5, live + live), mode="--verify-export", line_rows=4)
             for version in (2, 3, 4, 5):
                 select = bytes([4, 0 if version == 5 else 1])
                 start = address(0x1000) + select

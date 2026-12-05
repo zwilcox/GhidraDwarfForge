@@ -137,7 +137,7 @@ public final class UpperAliasValueFlowSmoke {
             .findFirst().orElseThrow().storage();
     }
 
-    private static TargetRegisterMap targetMap(String id) throws Exception {
+    static TargetRegisterMap targetMap(String id) throws Exception {
         if (!id.contains("LEBE")) return TargetRegisterMap.forTarget("arm");
         var file = java.nio.file.Files.createTempFile("be8-register-map-", ".elf");
         try {

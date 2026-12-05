@@ -20,18 +20,19 @@ final class DwarfLists {
         legacy = sections.get(locations ? ".debug_loc" : ".debug_ranges");
         var section = sections.get(name);
         if (section == null) return;
-        var input = section.at(0);
-        while (input.remaining() > 0) {
-            var part = input.contribution();
-            var body = part.body();
-            body.require(body.integer(2) == 5, "list contribution requires DWARF version 5");
-            int width = body.u8();
-            body.require(width == 1 || width == 2 || width == 4 || width == 8, "invalid list contribution address size");
-            body.require(body.u8() == 0, "segmented list addresses unsupported");
-            long count = body.integer(4);
-            int table = body.position();
-            body.skip(count * part.offsetWidth());
-            contributions.put(part.start(), new Contribution(table, body.position(), body.end(), width, part.offsetWidth(), body));
+        for (var input : section.fragments()) {
+            while (input.remaining() > 0) {
+                var part = input.contribution();
+                var body = part.body();
+                body.require(body.integer(2) == 5, "list contribution requires DWARF version 5");
+                int width = body.u8();
+                body.require(width == 1 || width == 2 || width == 4 || width == 8, "invalid list contribution address size");
+                body.require(body.u8() == 0, "segmented list addresses unsupported");
+                long count = body.integer(4);
+                int table = body.position();
+                body.skip(count * part.offsetWidth());
+                contributions.put(part.start(), new Contribution(table, body.position(), body.end(), width, part.offsetWidth(), body));
+            }
         }
     }
 
