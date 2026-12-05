@@ -33,7 +33,47 @@ final class GhidraDecompilerPool implements AutoCloseable {
         void accept(DecompInterface owner, Result result) throws CancelledException;
     }
 
-    private record Worker(DecompInterface decompiler, List<String> diagnostics) {}
+    private static final long CANCEL_GRACE_NANOS = TimeUnit.SECONDS.toNanos(2);
+
+    private static final class Worker {
+        final DecompInterface decompiler;
+        final List<String> diagnostics;
+        final Program program;
+        private boolean active;
+        private boolean retired;
+
+        Worker(DecompInterface decompiler, List<String> diagnostics, Program program) {
+            this.decompiler = decompiler;
+            this.diagnostics = diagnostics;
+            this.program = program;
+        }
+
+        synchronized void begin() throws CancelledException {
+            if (retired || !program.addConsumer(this)) throw new CancelledException();
+            active = true;
+        }
+
+        synchronized void end() {
+            active = false;
+            try {
+                if (retired) decompiler.dispose();
+            }
+            catch (RuntimeException | Error failure) {
+                // The caller has already left and will never read this worker's future.
+                ghidra.util.Msg.error(this, "Failed to dispose decompiler after cancellation", failure);
+                throw failure;
+            }
+            finally {
+                program.release(this);
+            }
+        }
+
+        synchronized void retire() {
+            if (retired) return;
+            retired = true;
+            if (!active) decompiler.dispose();
+        }
+    }
     private record Pending(Worker worker, Future<DecompileResults> result, Receiver receiver) {}
 
     private final ExecutorService executor;
@@ -53,7 +93,8 @@ final class GhidraDecompilerPool implements AutoCloseable {
         this.monitor = monitor;
         this.operation = operation;
         this.diagnostic = diagnostic;
-        executor = width == 1 ? null : Executors.newFixedThreadPool(width);
+        executor = width == 1 ? null : Executors.newFixedThreadPool(width,
+            Thread.ofPlatform().daemon(true).name("Forge decompiler-", 0).factory());
         workerMonitor = executor == null ? monitor : new TaskMonitorAdapter(true);
         try {
             for (int i = 0; i < width; i++) {
@@ -61,13 +102,12 @@ final class GhidraDecompilerPool implements AutoCloseable {
                 var messages = new ArrayList<String>();
                 var decompiler = configuredDecompiler(allocation, workerMonitor,
                     executor == null ? diagnostic : messages::add);
-                var worker = new Worker(decompiler, messages);
+                var worker = new Worker(decompiler, messages, program);
                 workers.add(worker);
                 if (!decompiler.openProgram(program)) {
                     String reason = "decompiler could not open program: " + decompiler.getLastMessage();
                     if (available.isEmpty()) throw new IllegalStateException(reason);
-                    decompiler.dispose();
-                    workers.removeLast();
+                    workers.removeLast().retire();
                     diagnostic.accept("Using " + available.size() + " decompiler(s): " + reason);
                     break;
                 }
@@ -75,7 +115,7 @@ final class GhidraDecompilerPool implements AutoCloseable {
             }
         }
         catch (CancelledException | RuntimeException | Error failure) {
-            close();
+            suppressCleanupFailure(failure, this::close);
             throw failure;
         }
     }
@@ -102,7 +142,7 @@ final class GhidraDecompilerPool implements AutoCloseable {
             return decompiler;
         }
         catch (RuntimeException | Error failure) {
-            decompiler.dispose();
+            suppressCleanupFailure(failure, decompiler::dispose);
             throw failure;
         }
     }
@@ -110,22 +150,26 @@ final class GhidraDecompilerPool implements AutoCloseable {
     void submit(Function function, int timeout, Receiver receiver) throws CancelledException {
         monitor.checkCancelled();
         if (executor == null) {
-            var decompiler = available.getFirst().decompiler();
+            var decompiler = available.getFirst().decompiler;
             receiver.accept(decompiler, () -> operation.decompile(decompiler, function, timeout, monitor));
             return;
         }
         Worker worker = available.isEmpty() ? consumeFirst() : available.removeFirst();
         monitor.checkCancelled();
         var result = executor.submit(() -> {
-            workerMonitor.checkCancelled();
+            worker.begin();
             try {
-                return operation.decompile(worker.decompiler(), function, timeout, workerMonitor);
+                workerMonitor.checkCancelled();
+                return operation.decompile(worker.decompiler, function, timeout, workerMonitor);
             }
             catch (CancelledException | CancellationException cancelled) {
                 // Cancellation from a later function must wake an earlier function
                 // even though results are delivered in their original order.
                 workerMonitor.cancel();
                 throw cancelled;
+            }
+            finally {
+                worker.end();
             }
         });
         pending.addLast(new Pending(worker, result, receiver));
@@ -144,13 +188,13 @@ final class GhidraDecompilerPool implements AutoCloseable {
             completed = completedResult(next.result());
         }
         finally {
-            // An interrupted wait may leave the worker writing until close() joins it.
+            // An interrupted wait may leave the worker writing its private diagnostics.
             if (next.result().isDone()) {
-                worker.diagnostics().forEach(diagnostic);
-                worker.diagnostics().clear();
+                worker.diagnostics.forEach(diagnostic);
+                worker.diagnostics.clear();
             }
         }
-        next.receiver().accept(worker.decompiler(), completed);
+        next.receiver().accept(worker.decompiler, completed);
         return worker;
     }
 
@@ -198,11 +242,17 @@ final class GhidraDecompilerPool implements AutoCloseable {
         workerMonitor.cancel();
         executor.shutdownNow();
         boolean interrupted = false;
+        long started = System.nanoTime();
         try {
             while (!executor.isTerminated()) {
                 // Ghidra can restart a stopped process inside decompileFunction while
                 // cancellation is crossing its monitor registration and process check.
-                workers.forEach(worker -> worker.decompiler().stopProcess());
+                cleanupEach(workers, worker -> worker.decompiler.stopProcess());
+                if (System.nanoTime() - started >= CANCEL_GRACE_NANOS) {
+                    diagnostic.accept("Decompiler worker still running after cancellation; it will release " +
+                        "its interface and program reference when its call returns.");
+                    break;
+                }
                 try {
                     executor.awaitTermination(100, TimeUnit.MILLISECONDS);
                 }
@@ -216,6 +266,24 @@ final class GhidraDecompilerPool implements AutoCloseable {
         }
     }
 
+    private static void suppressCleanupFailure(Throwable primary, Runnable cleanup) {
+        try { cleanup.run(); }
+        catch (RuntimeException | Error failure) {
+            if (failure != primary) primary.addSuppressed(failure);
+        }
+    }
+
+    static <T> void cleanupEach(List<T> resources, Consumer<T> action) {
+        var remaining = resources.iterator();
+        try {
+            while (remaining.hasNext()) action.accept(remaining.next());
+        }
+        catch (RuntimeException | Error failure) {
+            remaining.forEachRemaining(resource -> suppressCleanupFailure(failure, () -> action.accept(resource)));
+            throw failure;
+        }
+    }
+
     @Override
     public void close() {
         try {
@@ -224,8 +292,10 @@ final class GhidraDecompilerPool implements AutoCloseable {
                 else cancelWorkers();
             }
         }
-        finally {
-            workers.forEach(worker -> worker.decompiler().dispose());
+        catch (RuntimeException | Error failure) {
+            suppressCleanupFailure(failure, () -> cleanupEach(workers, Worker::retire));
+            throw failure;
         }
+        cleanupEach(workers, Worker::retire);
     }
 }

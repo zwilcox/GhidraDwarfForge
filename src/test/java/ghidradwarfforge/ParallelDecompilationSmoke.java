@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import ghidra.GhidraApplicationLayout;
@@ -49,6 +50,7 @@ public final class ParallelDecompilationSmoke {
         Application.initializeApplication(new GhidraApplicationLayout(new File(args[0])),
             new HeadlessGhidraApplicationConfiguration());
         checkCpuLimit();
+        checkCleanupFailures();
         checkProgram("x86:LE:64:default", "b807000000c3");
         checkProgram("x86:LE:32:default", "d9e8c3");
         checkProgram("AARCH64:LE:64:v8A", "e0008052c0035fd6");
@@ -103,7 +105,10 @@ public final class ParallelDecompilationSmoke {
             finally {
                 program.endTransaction(tx, true);
             }
-            if (languageId.equals("x86:LE:64:default")) checkSkippedResult(program);
+            if (languageId.equals("x86:LE:64:default")) {
+                checkSkippedResult(program);
+                checkUnresponsiveWorker(program);
+            }
             var serial = mixed(program, symbols, 1);
             var parallel = mixed(program, symbols, 3);
             require(Arrays.equals(serial.source().utf8(), parallel.source().utf8()), "changed synthetic C");
@@ -182,6 +187,61 @@ public final class ParallelDecompilationSmoke {
             await(started);
             try { pool.finish(); }
             finally { release.countDown(); }
+        }
+    }
+
+    private static void checkUnresponsiveWorker(ProgramDB program) throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var workers = ConcurrentHashMap.<Thread>newKeySet();
+        var messages = new ArrayList<String>();
+        var previousOwners = List.copyOf(program.getConsumerList());
+        var function = program.getFunctionManager().getFunctions(true).next();
+        var pool = new GhidraDecompilerPool(2, program, new TaskMonitorAdapter(true),
+            GhidraParameterAllocation.UNCHANGED, messages::add, (owner, current, timeout, task) -> {
+                workers.add(Thread.currentThread());
+                entered.countDown();
+                while (release.getCount() != 0) {
+                    try { release.await(); }
+                    catch (InterruptedException ignored) { /* Simulate a stuck Ghidra call. */ }
+                }
+                return null;
+            });
+        pool.submit(function, 5, (owner, result) -> { throw new AssertionError("cancelled result delivered"); });
+        await(entered);
+        var closed = new FutureTask<Void>(() -> { pool.close(); return null; });
+        Thread.ofPlatform().daemon(true).start(closed);
+        try {
+            closed.get(10, TimeUnit.SECONDS);
+            require(messages.stream().anyMatch(s -> s.contains("still running")), "no delayed shutdown diagnostic");
+            var remaining = new ArrayList<>(program.getConsumerList());
+            remaining.removeAll(previousOwners);
+            require(remaining.size() == 1, "unresponsive worker must retain its program, idle worker must release it");
+        }
+        finally {
+            release.countDown();
+            requireStopped(workers);
+            closed.get(10, TimeUnit.SECONDS);
+        }
+        require(previousOwners.equals(program.getConsumerList()), "worker retained the program after returning");
+    }
+
+    private static void checkCleanupFailures() {
+        var first = new IllegalStateException("first dispose failed");
+        var second = new AssertionError("second dispose failed");
+        var visited = new ArrayList<Integer>();
+        try {
+            GhidraDecompilerPool.cleanupEach(List.of(0, 1, 2), worker -> {
+                visited.add(worker);
+                if (worker == 0) throw first;
+                if (worker == 1) throw second;
+            });
+            throw new AssertionError("lost first cleanup failure");
+        }
+        catch (IllegalStateException failure) {
+            require(failure == first && Arrays.equals(failure.getSuppressed(), new Throwable[] {second}),
+                "lost primary or suppressed cleanup failure");
+            require(visited.equals(List.of(0, 1, 2)), "skipped a resource after a cleanup failure");
         }
     }
 
