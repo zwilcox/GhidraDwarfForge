@@ -9,6 +9,7 @@ import re
 import runpy
 import struct
 import subprocess
+import sys
 import tempfile
 
 import compiler_reader_corpus
@@ -270,6 +271,8 @@ def main():
         path = Path(work) / "fixture.elf"
         if args.gcc_tests:
             gcc_controls(Path(work), checker)
+            subprocess.run([sys.executable, "-B", HERE / "linker-gc-original.py", "--rust-checker", checker,
+                "--results", Path(work) / "linker-gc"], check=True)
         if args.rust_tests:
             rust_last_byte(Path(work), checker)
 

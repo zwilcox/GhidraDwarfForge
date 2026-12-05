@@ -18,12 +18,15 @@ def run(command):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--jar", required=True, type=Path)
+    tool = parser.add_mutually_exclusive_group(required=True)
+    tool.add_argument("--jar", type=Path)
+    tool.add_argument("--rust-checker", type=Path)
     parser.add_argument("--results", required=True, type=Path)
     args = parser.parse_args()
     args.results.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="run.", dir=args.results)).resolve()
-    checker = ["java", "-cp", str(args.jar.resolve(strict=True)), "ghidradwarfforge.validation.StrictDwarfChecker"]
+    checker = ([args.rust_checker.resolve(strict=True)] if args.rust_checker else
+        ["java", "-cp", str(args.jar.resolve(strict=True)), "ghidradwarfforge.validation.StrictDwarfChecker"])
     llvm = shutil.which("llvm-dwarfdump") or shutil.which("llvm-dwarfdump-18")
     if not llvm:
         raise RuntimeError("LLVM DWARF verifier is required")
@@ -31,14 +34,15 @@ def main():
     reader_cases = []
 
     def verify(image, mode, diagnostic=None):
-        result = subprocess.run([*checker, "--verify-" + mode, image], capture_output=True, text=True, timeout=45)
+        option = "--verify" if args.rust_checker and mode == "export" else "--verify-" + mode
+        result = subprocess.run([*checker, option, image], capture_output=True, text=True, timeout=45)
         log = result.stdout + result.stderr
         (work / (image.name + "." + mode)).write_text(log)
         if diagnostic is None:
             assert result.returncode == 0 and "forge-dwarf-check 1" in log, (image, log)
         else:
             assert result.returncode == 1 and diagnostic in log, (image, log)
-        reader_cases.append(compiler_reader_corpus.fixture(args.results, image, "--verify-" + mode, diagnostic))
+        reader_cases.append(compiler_reader_corpus.fixture(args.results, image, option, diagnostic))
 
     source = work / "input.c"
     source.write_text("""volatile int existing = 3;
@@ -100,7 +104,7 @@ int main(void) { return retained(2) != 5; }
         struct.pack_into("<Q", data, 24, length + 4096)
 
     verify(change_section("live-unmapped-line", ".debug_line", move_line), "original", "outside a valid")
-    verify(change_section("oversize-aranges", ".debug_aranges", extend_aranges), "original", "tuple outside")
+    verify(change_section("oversize-aranges", ".debug_aranges", extend_aranges), "original", "outside a valid address range")
     assert hashlib.sha256(image.read_bytes()).digest() == digest
 
     directory = Path(__file__).parent
@@ -124,6 +128,20 @@ int main(void) { return retained(2) != 5; }
             missing = sample.with_suffix(".missing-function")
             missing.write_bytes(elf(wide, order, sections))
             verify(missing, "original", "exceeds discarded function evidence")
+            # Each CU using a shared line table supplies its own discarded subprogram evidence.
+            single_unit = sections[".debug_info"]
+            address = (0x1000).to_bytes(width, "little" if order == "<" else "big")
+            live_scope = b"\x02" + address + b"\x02\x03" + address
+            cleared_scope = b"\x02" + bytes(width) + b"\x04\x03" + bytes(width)
+            assert single_unit.count(live_scope) == 1
+            with_evidence = single_unit.replace(live_scope, cleared_scope)
+            for label, units, diagnostic in (
+                    ("shared-proven", with_evidence * 2, None),
+                    ("shared-unproven", with_evidence + single_unit, "exceeds discarded function evidence")):
+                sections[".debug_info"] = units
+                shared = sample.with_suffix("." + label)
+                shared.write_bytes(elf(wide, order, sections))
+                verify(shared, "original", diagnostic)
     compiler_reader_corpus.save(args.results, reader_cases)
     print(f"linker-gc-original=PASS results={work}")
 

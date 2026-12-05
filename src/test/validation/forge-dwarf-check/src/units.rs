@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use crate::elf::ExecutableRanges;
 use crate::lists::ListSection;
@@ -100,10 +101,15 @@ impl LinePosition {
     }
 }
 
-fn lines(unit: &Unit<Reader<'_>>, code: &ExecutableRanges, counts: &mut Counts) -> Result<()> {
+fn lines(
+    unit: &Unit<Reader<'_>>,
+    code: &ExecutableRanges,
+    allow_cleared: bool,
+    counts: &mut Counts,
+) -> Result<u128> {
     use g::LineInstruction as Op;
     let Some(mut program) = unit.line_program.clone() else {
-        return Ok(());
+        return Ok(0);
     };
     let header = program.header();
     let encoding = header.line_encoding();
@@ -113,6 +119,8 @@ fn lines(unit: &Unit<Reader<'_>>, code: &ExecutableRanges, counts: &mut Counts) 
     let mut position = LinePosition::default();
     let mut file = 1;
     let mut discarded = false;
+    let mut cleared_sequence = false;
+    let mut cleared_end = 0;
     let mut first = None;
     let mut previous = None;
     while let Some(instruction) = instructions.next_instruction(program.header())? {
@@ -125,7 +133,10 @@ fn lines(unit: &Unit<Reader<'_>>, code: &ExecutableRanges, counts: &mut Counts) 
                 }
                 // Some linkers use zero, -1, or -2 for discarded code. ELF may
                 // also map those addresses as real instructions.
-                discarded = !live && (address < position.address || address >= limit - 2);
+                cleared_sequence = allow_cleared && address == 0 && previous.is_none();
+                discarded = !cleared_sequence
+                    && !live
+                    && (address < position.address || address >= limit - 2);
                 if !discarded {
                     position = LinePosition {
                         address,
@@ -192,15 +203,22 @@ fn lines(unit: &Unit<Reader<'_>>, code: &ExecutableRanges, counts: &mut Counts) 
                 }
                 previous = Some(position.address);
             }
-            if first.is_some_and(|start| !code.contains(start, position.address)) {
-                return Err("line sequence outside a valid .text range".into());
+            if cleared_sequence {
+                if first.is_some() {
+                    cleared_end = cleared_end.max(position.address.max(1));
+                }
+            } else {
+                if first.is_some_and(|start| !code.contains(start, position.address)) {
+                    return Err("line sequence outside a valid .text range".into());
+                }
+                counts.line_rows += 1;
             }
-            counts.line_rows += 1;
         }
         if end {
             position = LinePosition::default();
             file = 1;
             discarded = false;
+            cleared_sequence = false;
             first = None;
             previous = None;
         }
@@ -208,7 +226,7 @@ fn lines(unit: &Unit<Reader<'_>>, code: &ExecutableRanges, counts: &mut Counts) 
     if previous.is_some() {
         return Err("final row is missing DW_LNE_end_sequence".into());
     }
-    Ok(())
+    Ok(cleared_end)
 }
 
 type DieOffset = (g::SectionId, usize);
@@ -272,6 +290,7 @@ fn attributes(
     counts: &mut Counts,
     code: &ExecutableRanges,
     location_lists: &mut ListSection,
+    cleared_scope: &ClearedScope,
 ) -> Result<()> {
     let mut seen = HashSet::new();
     let tag = entry.tag();
@@ -342,7 +361,9 @@ fn attributes(
                 while let Some(location) = locations.next()? {
                     let range = location.range;
                     // DW_LLE_default_location covers all addresses by definition.
-                    if !(range.begin == 0 && range.end == u64::MAX)
+                    let cleared = covers(cleared_scope, range.begin, u128::from(range.end));
+                    if !cleared
+                        && !(range.begin == 0 && range.end == u64::MAX)
                         && !code.contains(range.begin, u128::from(range.end))
                     {
                         return Err(format!(
@@ -351,7 +372,9 @@ fn attributes(
                         )
                         .into());
                     }
-                    counts.locations += 1;
+                    if !cleared {
+                        counts.locations += 1;
+                    }
                     expression(location.data, unit.encoding(), counts)?;
                 }
                 None
@@ -376,6 +399,23 @@ fn attributes(
     Ok(())
 }
 
+// Linker-discarded ranges are meaningful only within their original compilation unit.
+#[derive(Default)]
+struct DiscardedFunctions {
+    allowed: bool,
+    required_end: u128,
+    function_end: u128,
+}
+
+type ClearedScope = Option<Rc<[(u64, u128)]>>;
+
+fn covers(scope: &ClearedScope, begin: u64, end: u128) -> bool {
+    scope.as_ref().is_some_and(|spans| {
+        let at = spans.partition_point(|&(low, _)| low <= begin);
+        at > 0 && u128::from(begin) <= end && end <= spans[at - 1].1
+    })
+}
+
 fn ranges(
     dwarf: &Dwarf<Reader<'_>>,
     unit: &Unit<Reader<'_>>,
@@ -383,16 +423,24 @@ fn ranges(
     code: &ExecutableRanges,
     counts: &mut Counts,
     range_lists: &mut ListSection,
-) -> Result<()> {
+    inherited: &ClearedScope,
+    discarded: &mut DiscardedFunctions,
+) -> Result<ClearedScope> {
+    let mut cleared_spans = Vec::new();
     let mut check = |begin, end| -> Result<()> {
         let inside = if entry.tag() == g::DW_TAG_compile_unit {
             code.contains_envelope(begin, end)
         } else {
             code.contains(begin, end)
         };
+        let zero = discarded.allowed
+            && begin == 0
+            && end > 0
+            && matches!(entry.tag(), g::DW_TAG_subprogram | g::DW_TAG_compile_unit);
+        let cleared = zero || covers(inherited, begin, end);
         if end < u128::from(begin)
             || end > 1u128 << (8 * unit.encoding().address_size)
-            || (u128::from(begin) < end && !inside)
+            || (u128::from(begin) < end && !inside && !cleared)
         {
             return Err(format!(
                 "{} range 0x{begin:x}..0x{end:x} outside a valid .text range",
@@ -400,7 +448,17 @@ fn ranges(
             )
             .into());
         }
-        counts.ranges += 1;
+        if cleared {
+            discarded.required_end = discarded.required_end.max(end);
+            if zero && entry.tag() == g::DW_TAG_subprogram {
+                discarded.function_end = discarded.function_end.max(end);
+            }
+            if entry.tag() != g::DW_TAG_compile_unit && u128::from(begin) < end {
+                cleared_spans.push((begin, end));
+            }
+        } else {
+            counts.ranges += 1;
+        }
         Ok(())
     };
     if let Some(attr) = entry.attr_value(g::DW_AT_ranges) {
@@ -427,13 +485,33 @@ fn ranges(
             ),
         };
         check(begin, end)?;
+    } else {
+        return Ok(if entry.tag() == g::DW_TAG_subprogram {
+            None
+        } else {
+            inherited.clone()
+        });
     }
-    Ok(())
+    if cleared_spans.is_empty() {
+        return Ok(None);
+    }
+    cleared_spans.sort_unstable();
+    let mut merged: Vec<(u64, u128)> = Vec::new();
+    for (begin, end) in cleared_spans {
+        if let Some(last) = merged.last_mut()
+            && u128::from(begin) <= last.1
+        {
+            last.1 = last.1.max(end);
+        } else {
+            merged.push((begin, end));
+        }
+    }
+    Ok(Some(merged.into()))
 }
 
 fn address_table(
     dwarf: &Dwarf<Reader<'_>>,
-    compilation_units: &HashMap<usize, u8>,
+    compilation_units: &HashMap<usize, (u8, u128)>,
     code: &ExecutableRanges,
     original: bool,
 ) -> Result<()> {
@@ -445,12 +523,16 @@ fn address_table(
         let encoding = header.encoding();
         let width = encoding.address_size;
         let unit = header.debug_info_offset().0;
-        if compilation_units.get(&unit) != Some(&width) {
+        let discarded_end = compilation_units
+            .get(&unit)
+            .filter(|(cu_width, _)| *cu_width == width)
+            .map(|(_, end)| *end);
+        let Some(discarded_end) = discarded_end else {
             return Err(format!(
                 ".debug_aranges refers to an absent or incompatible CU at 0x{unit:x}"
             )
             .into());
-        }
+        };
         // Read the whole contribution. The general-purpose iterator tolerates
         // missing terminators and short trailing tuples in compiler output.
         let prefix = usize::from(encoding.format.initial_length_size());
@@ -477,7 +559,8 @@ fn address_table(
             let end = u128::from(begin) + u128::from(length);
             if end > 1u128 << (8 * width)
                 || (!code.contains(begin, end)
-                    && !(original && code.contains_allocation(begin, end)))
+                    && !(original && code.contains_allocation(begin, end))
+                    && !(begin == 0 && end <= discarded_end))
             {
                 return Err(format!(
                     ".debug_aranges tuple 0x{begin:x}..0x{end:x} outside a valid address range"
@@ -499,7 +582,7 @@ pub fn verify(
     let mut counts = Counts::default();
     let mut refs = References::default();
     let mut compilation_units = HashMap::new();
-    let mut verified_lines = HashSet::new();
+    let mut verified_lines = HashMap::new();
     for header in dwarf.units().chain(dwarf.type_units()) {
         let header = header?;
         let section = header.section();
@@ -520,12 +603,16 @@ pub fn verify(
                 refs.pending.push((Target::Die(target), g::DW_AT_type));
             }
             _ => {
-                compilation_units.insert(header.offset().0, header.address_size());
+                compilation_units.insert(header.offset().0, (header.address_size(), 0));
             }
         }
         let unit = dwarf.unit(header)?;
         let mut entries = unit.entries();
-        let mut parents = Vec::new();
+        let mut parents: Vec<(DwTag, ClearedScope)> = Vec::new();
+        let mut discarded = DiscardedFunctions {
+            allowed: original && !code.contains_allocation(0, 1),
+            ..Default::default()
+        };
         let mut root = false;
         while entries.next_entry()? {
             let offset = (
@@ -558,13 +645,21 @@ pub fn verify(
                 root = true;
             }
             if entry.tag() == g::DW_TAG_call_site_parameter
-                && parents.last() != Some(&g::DW_TAG_call_site)
+                && parents.last().map(|(tag, _)| *tag) != Some(g::DW_TAG_call_site)
             {
                 return Err("call-site parameter outside call site".into());
             }
-            if entry.has_children() {
-                parents.push(entry.tag());
-            }
+            let inherited = parents.last().and_then(|(_, scope)| scope.clone());
+            let scope = ranges(
+                dwarf,
+                &unit,
+                entry,
+                code,
+                &mut counts,
+                range_lists,
+                &inherited,
+                &mut discarded,
+            )?;
             attributes(
                 dwarf,
                 &unit,
@@ -573,8 +668,11 @@ pub fn verify(
                 &mut counts,
                 code,
                 location_lists,
+                &scope,
             )?;
-            ranges(dwarf, &unit, entry, code, &mut counts, range_lists)?;
+            if entry.has_children() {
+                parents.push((entry.tag(), scope));
+            }
             counts.entries += 1;
         }
         if !root || !parents.is_empty() {
@@ -585,10 +683,21 @@ pub fn verify(
             // DWARF 2–4 line tables inherit their address size from the unit.
             // Row validation uses only this header and the ELF code ranges.
             let key = (header.offset().0, header.encoding());
-            if !verified_lines.contains(&key) {
-                lines(&unit, code, &mut counts)?;
-                verified_lines.insert(key);
-            }
+            let end = match verified_lines.entry(key) {
+                std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    *entry.insert(lines(&unit, code, discarded.allowed, &mut counts)?)
+                }
+            };
+            discarded.required_end = discarded.required_end.max(end);
+        }
+        if discarded.required_end > discarded.function_end {
+            return Err("unmapped original range exceeds discarded function evidence".into());
+        }
+        if section == g::SectionId::DebugInfo
+            && let Some((_, end)) = compilation_units.get_mut(&unit.header.offset().0)
+        {
+            *end = discarded.function_end;
         }
         counts.units += 1;
     }
