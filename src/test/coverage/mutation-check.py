@@ -1746,8 +1746,8 @@ SOURCE_CONTAINER_MUTANTS = [
      'other.type != 0 && other.type != 8 && other.size != 0', 'other.type != 0 && other.size != 0'),
     ('source-container-treats-empty-as-file-payload', "ghidradwarfforge/elf/SyntheticSourceSidecar.java", RELOCATE_TEST,
      'other.type != 0 && other.type != 8 && other.size != 0', 'other.type != 0 && other.type != 8'),
-    ('source-container-allows-trailing-compressed-input', "ghidradwarfforge/elf/SyntheticSourceSidecar.java", RELOCATE_TEST,
-     'inflater.getRemaining() == 0', 'true'),
+    ('source-container-allows-trailing-compressed-input', "ghidradwarfforge/elf/DebugSectionCompression.java", RELOCATE_TEST,
+     'inflater.getRemaining() != 0', 'false'),
     ('source-container-erases-elf32-alignment', "ghidradwarfforge/elf/SyntheticSourceSidecar.java", RELOCATE_TEST,
      'else header.putInt(plain.length).putInt(alignment);', 'else header.putInt(plain.length).putInt(0);'),
     ('source-container-forces-little-endian-header', "ghidradwarfforge/elf/SyntheticSourceSidecar.java", RELOCATE_TEST,
@@ -2147,6 +2147,9 @@ def main():
     sources = {row[1]: REPO / "src/main/java" / row[1] for row in mutants}
     original = {name: path.read_text() for name, path in sources.items()}
     hashes = {name: digest(path) for name, path in sources.items()}
+    for label, name, _, before, _ in mutants:
+        if original[name].count(before) != 1:
+            raise AssertionError(f"{label}: mutation anchor is not unique; review source change")
     results = []
     peak = 0
     started = time.monotonic()
@@ -2234,8 +2237,6 @@ def main():
     for index, (name, test) in enumerate(dict.fromkeys((row[1], row[2]) for row in mutants)):
         check(f"baseline-{index}", name, test, original[name], False)
     for label, name, test, before, after in mutants:
-        if original[name].count(before) != 1:
-            raise AssertionError(f"{label}: mutation anchor is not unique; review source change")
         check(label, name, test, original[name].replace(before, after), True)
     if hashes != {name: digest(path) for name, path in sources.items()}:
         raise AssertionError("mutation run changed checkout sources")
