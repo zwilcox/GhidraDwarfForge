@@ -27,11 +27,12 @@ TOOL_TOTAL = 256 * 1024 * 1024
 PINS = {
     "source/Cargo.lock": "34ecabd53391a41bdd28d8912b0088c610d86343ea41d39a9484df45c83f7a6a",
     "source/Cargo.toml": "89b15ced010d004b1a2413aedb3b164b4a775b3934be48f005c5ed5a4b6e34cc",
-    "source/src/elf.rs": "2b256106e8634144ca80a171ba4baee2f42d9d13c445c618c74d8193916dded7",
+    "source/src/contributions.rs": "f81918dbc025fe1b4460ff4fd784b03f423b3ceaae080af0279053310973ff43",
+    "source/src/elf.rs": "134d10e82fbd79962b05a88b666e3c613ccf935c81aaec2b97ae9157f4206f04",
     "source/src/frames.rs": "c69265f1c62799420ed393a4509dec4fdfb53519723b533e1c4b91ba37ff3d9b",
     "source/src/lists.rs": "797aca6869242b1b1f1349e3d7c760642a029e457e3cae2fb21730f71cd18044",
-    "source/src/main.rs": "2b2527eea09e947c83fa344b33b065e3633b84a12dadedaec6fca39e5f12e880",
-    "source/src/units.rs": "91150cd11f8661269d14c723272f27c86ec4eb00b58a50cfd229efcd53fa921d"
+    "source/src/main.rs": "aafd35ed792c1de66ce0a8cd32533c6273cc5b6f5b4cf757fd54322edcd8a5b9",
+    "source/src/units.rs": "adddf78cd6ec9f5e33dbcb44ad1b549799ad308750a08c533f85ed130c196a0f"
 }
 PROFILE = "forge-dwarf-check-1.0.0-and-llvm-verify"
 
@@ -316,6 +317,8 @@ def manifest_files(bundle):
     require(0 < len(expected) <= 63, "bundle inventory exceeds bound")
     actual = tree_files(bundle)
     require(actual == set(expected) | {"SHA256SUMS"}, "bundle inventory differs from manifest")
+    require({name for name in expected if name.startswith("source/")} == set(PINS),
+            "checker source inventory differs from pins")
     for name, sha in PINS.items():
         require(name in expected and expected[name]["sha256"] == sha, "pinned checker source differs: " + name)
     metadata = read_json(bundle / "BUILD-METADATA.json")

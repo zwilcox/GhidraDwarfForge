@@ -81,6 +81,7 @@
             "ghidradwarfforge/elf/DynamicSymbolMirror.java",
             "ghidradwarfforge/elf/ElfBuildId.java",
             "ghidradwarfforge/elf/ElfCodeBytes.java",
+            "ghidradwarfforge/elf/ElfDebugContributions.java",
             "ghidradwarfforge/elf/ElfDebugRelocations.java",
             "ghidradwarfforge/elf/ElfFunctionAlias.java",
             "ghidradwarfforge/elf/ElfFunctionModeCue.java",
