@@ -26,7 +26,7 @@
             ],
             "groups": {},
             "stepSha256": "7c91c0696d61363891a044563514c3457ae4b6bf87dfd169c3bebda7c002b644",
-            "groupedStepSha256": "fc4b69863dc4687931ac619cbdda0e37b2cb002e1f4040d34e0adbe0290d4b69"
+            "groupedStepSha256": "5186d2b9b62738027ca15ba10f79ed94ff7ae4bf95392f253d5abb03db6c5662"
         },
         {
             "id": "target-002",
