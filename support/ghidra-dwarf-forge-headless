@@ -12,7 +12,8 @@ Common options:
   --ghidra-dir=<dir>      Ghidra installation (or GHIDRA_INSTALL_DIR)
   --input=<elf>           Original ELF override (defaults to --import value)
   --target-profile=cortex-m3  Require the bounded ARMv7-M Thumb/base-PCS profile
-  --raw-firmware=cortex-m3   Export an existing saved raw-firmware program
+  --raw-firmware=<profile>   Export an existing saved raw-firmware program for
+                          one Cortex-M core (see "Raw firmware profiles")
   --firmware-inputs=<json>   Bind its FileBytes to original inputs (raw mode only)
   --output=<path>         Sidecar path (default: <input>.dbg)
   --source-lines=<n>      Optional source lines per file; whole functions stay together
@@ -59,6 +60,21 @@ wrapper captures the transcript privately and copies it without overwriting.
 Raw mode requires existing-project mode and --input. Its memory map comes from
 the saved program. With --firmware-inputs, omit --log: only a private transcript
 is safe before Java validates every input path in that descriptor.
+
+Raw firmware profiles name the core and FPU the firmware was built for, as
+GCC's -mcpu, -mfpu and -mfloat-abi do; the image never selects its profile.
+An "f" suffix selects the FPU and hard-float AAPCS32-VFP calling convention.
+  cortex-m0, cortex-m0plus  ARMv6-M Thumb, no FPU
+  cortex-m3                 ARMv7-M Thumb-2, no FPU
+  cortex-m4, cortex-m7      ARMv7E-M Thumb-2, no FPU (soft-float)
+  cortex-m4f                ARMv7E-M with FPv4-SP-D16 (-mfpu=fpv4-sp-d16)
+  cortex-m7f                ARMv7E-M with FPv5-D16 (-mfpu=fpv5-d16)
+  cortex-m33                ARMv8-M Mainline with DSP, no FPU (soft-float)
+  cortex-m33f               ARMv8-M Mainline with FPv5-SP-D16 (-mfpu=fpv5-sp-d16)
+Import ARMv6-M and ARMv7-M firmware as ARM:LE:32:Cortex and ARMv8-M firmware
+as ARM:LE:32:v8-m, with compiler spec default. Export refuses decoded code
+the selected core cannot execute, such as Thumb-2 on cortex-m0 or VFP
+instructions on cortex-m4.
 
 Exit codes:
   0   Export completed (SUCCESS or PARTIAL; inspect the JSON report)
@@ -231,7 +247,10 @@ for argument in "$@"; do
             ;;
         --raw-firmware=*)
             raw_firmware=${argument#*=}
-            [[ "$raw_firmware" == cortex-m3 ]] || die_usage "--raw-firmware must be cortex-m3"
+            case "$raw_firmware" in
+                cortex-m0|cortex-m0plus|cortex-m3|cortex-m4|cortex-m4f|cortex-m7|cortex-m7f|cortex-m33|cortex-m33f) ;;
+                *) die_usage "--raw-firmware must name a supported Cortex-M profile" ;;
+            esac
             ;;
         --firmware-inputs=*)
             firmware_inputs=${argument#*=}

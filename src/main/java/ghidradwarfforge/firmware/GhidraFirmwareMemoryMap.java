@@ -47,9 +47,8 @@ public final class GhidraFirmwareMemoryMap {
         monitor.checkCancelled();
         requireTarget(program, target);
         long modification = program.getModificationNumber();
-        if (target.equals(FirmwareTarget.CORTEX_M3)) {
-            ghidradwarfforge.GhidraCortexM3Profile.requireThumbCode(program, monitor);
-        }
+        // Every registered firmware profile is a Thumb-only Cortex-M core.
+        ghidradwarfforge.GhidraCortexMCode.require(program, target, monitor);
         var inputs = new ArrayList<Input>();
         var bound = new HashMap<FileBytes, BoundInput>();
         var digests = new HashMap<String, FileDigests.Result>();
