@@ -48,6 +48,7 @@
             "ghidradwarfforge/RegisterByteSlice.java",
             "ghidradwarfforge/RegisterCopyLifetime.java",
             "ghidradwarfforge/RegisterDefinitionFlow.java",
+            "ghidradwarfforge/SavedEvidenceFormat.java",
             "ghidradwarfforge/StackLocalLifetime.java",
             "ghidradwarfforge/StackSpillLifetime.java",
             "ghidradwarfforge/StackValueFlow.java",
