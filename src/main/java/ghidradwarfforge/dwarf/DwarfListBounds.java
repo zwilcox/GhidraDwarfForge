@@ -1,5 +1,6 @@
 package ghidradwarfforge.dwarf;
 
+import ghidradwarfforge.encoding.Leb128;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteOrder;
 import java.util.List;
@@ -53,14 +54,14 @@ enum DwarfListBounds {
             int direct = directBytes(start, end, width);
             if (savings > 0 && offsetBytes(start, end, base, width) < direct) {
                 output.write(OFFSET_PAIR);
-                DwarfOutput.writeUlebBits(output, start - base);
-                DwarfOutput.writeUlebBits(output, end - base);
+                Leb128.writeUlebBits(output, start - base);
+                Leb128.writeUlebBits(output, end - base);
             }
             else {
                 boolean length = direct < 2 * width || width == 4 && end == (1L << 32);
                 output.write(length ? startLength : startEnd);
                 DwarfOutput.writeFixed(output, start, width, order);
-                if (length) DwarfOutput.writeUlebBits(output, end - start);
+                if (length) Leb128.writeUlebBits(output, end - start);
                 else DwarfOutput.writeFixed(output, end, width, order);
             }
             writePayload.accept(entry);

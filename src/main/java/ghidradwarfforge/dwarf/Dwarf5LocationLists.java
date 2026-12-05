@@ -1,7 +1,7 @@
 package ghidradwarfforge.dwarf;
 
-import static ghidradwarfforge.dwarf.DwarfOutput.writeSleb;
 import static ghidradwarfforge.dwarf.DwarfOutput.writeUleb;
+import static ghidradwarfforge.encoding.Leb128.writeSleb;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteOrder;

@@ -1424,7 +1424,7 @@ MUTANTS = [
     ("inheritance-loses-subobject-offset", INHERITANCE, INHERITANCE_TEST,
      "if (base.vptrOffset() != 0)", "if (false)"),
     ("inheritance-loses-signed-slot", INHERITANCE, INHERITANCE_TEST,
-     "value >>= 7;", "value >>>= 7;"),
+     "Leb128.writeSleb(out, base.slotOffset());", "Leb128.writeUlebBits(out, base.slotOffset());"),
     ("inheritance-accepts-excessive-slot", INHERITANCE, INHERITANCE_TEST,
      "slot >= 65536", "slot > 65536"),
     ("unit-offset-truncation", DWARF_OUTPUT, UNIT_TEST,

@@ -70,6 +70,7 @@
             "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java",
             "ghidradwarfforge/dwarf/DwarfLocationExpression.java",
             "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java",
+            "ghidradwarfforge/encoding/Leb128.java",
             "ghidradwarfforge/elf/Arm32CallAbi.java",
             "ghidradwarfforge/elf/Arm32CallPolicy.java",
             "ghidradwarfforge/elf/Arm32FunctionAliasSymbols.java",

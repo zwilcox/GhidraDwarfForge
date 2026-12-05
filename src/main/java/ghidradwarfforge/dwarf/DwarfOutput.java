@@ -1,5 +1,8 @@
 package ghidradwarfforge.dwarf;
 
+import static ghidradwarfforge.encoding.Leb128.writeSleb;
+import static ghidradwarfforge.encoding.Leb128.writeUlebBits;
+
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteOrder;
 import java.nio.CharBuffer;
@@ -54,29 +57,8 @@ final class DwarfOutput extends ByteArrayOutputStream {
         writeUlebBits(out, value);
     }
 
-    static void writeUlebBits(ByteArrayOutputStream out, long bits) {
-        do {
-            int chunk = (int) (bits & 0x7f);
-            bits >>>= 7;
-            out.write(bits == 0 ? chunk : chunk | 0x80);
-        } while (bits != 0);
-    }
-
     void sleb(long value) {
         writeSleb(this, value);
-    }
-
-    static void writeSleb(ByteArrayOutputStream out, long value) {
-        while (true) {
-            int chunk = (int) (value & 0x7f);
-            value >>= 7;
-            boolean sign = (chunk & 0x40) != 0;
-            if ((value == 0 && !sign) || (value == -1 && sign)) {
-                out.write(chunk);
-                return;
-            }
-            out.write(chunk | 0x80);
-        }
     }
 
     static byte[] stringBytes(String value) {
