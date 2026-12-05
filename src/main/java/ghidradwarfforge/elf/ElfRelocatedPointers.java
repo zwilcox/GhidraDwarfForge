@@ -23,13 +23,20 @@ import ghidradwarfforge.targets.UnwindRelocationProfile;
  */
 public final class ElfRelocatedPointers {
     public record Pointer(long address, long value, long recordOffset, long fileOffset, String storedSha256) { }
+    /** The bounded inventory cannot establish a set of fixed pointer slots. */
+    public static final class Unavailable extends IllegalArgumentException {
+        private Unavailable(String reason) { super(reason); }
+    }
+
     private ElfRelocatedPointers() { }
 
     public static List<Pointer> inspect(ElfImage image, BooleanSupplier cancelled) throws IOException {
         check(cancelled);
         var profile = UnwindRelocationProfile.select(image);
         int width = image.is64Bit() ? 8 : 4;
-        require(profile.fixedWidths().get(profile.relativeType()) == width, "relative relocation width differs from pointer width");
+        if (profile.fixedWidths().get(profile.relativeType()) != width) {
+            throw new IllegalArgumentException("relative relocation width differs from pointer width");
+        }
         var effects = ElfRelocationEffects.inspect(image, cancelled);
         var inventory = ElfRuntimeRelocations.inspect(image, cancelled);
         var result = new ArrayList<Pointer>();
@@ -48,7 +55,7 @@ public final class ElfRelocatedPointers {
                     int mappings = 0, targets = 0, protections = 0;
                     for (var segment : image.segments()) {
                         check(cancelled);
-                        require(++comparisons <= 16L * 1024 * 1024, "relative pointer mapping budget exceeded");
+                        requireEvidence(++comparisons <= 16L * 1024 * 1024, "relative pointer mapping budget exceeded");
                         if (segment.type == 1) {
                             if (UnsignedAddress.overlaps(segment.virtualAddress, segment.memorySize, row.address(), width)) {
                                 mappings++;
@@ -67,10 +74,10 @@ public final class ElfRelocatedPointers {
                     int writers = 0;
                     for (var write : effects.writes()) {
                         check(cancelled);
-                        require(++comparisons <= 16L * 1024 * 1024, "relative pointer writer budget exceeded");
+                        requireEvidence(++comparisons <= 16L * 1024 * 1024, "relative pointer writer budget exceeded");
                         if (UnsignedAddress.overlaps(row.address(), width, write.address(), write.size())) writers++;
                     }
-                    require(writers == 1, "relative pointer has overlapping loader writes");
+                    requireEvidence(writers == 1, "relative pointer has overlapping loader writes");
                     var bytes = ByteBuffer.allocate(width);
                     while (bytes.hasRemaining()) {
                         check(cancelled);
@@ -78,7 +85,7 @@ public final class ElfRelocatedPointers {
                         if (count <= 0) throw new IOException("short relative pointer input");
                     }
                     result.add(new Pointer(row.address(), row.addend(), row.recordOffset(), fileOffset, sha256(bytes.array())));
-                    require(result.size() <= 64, "relative pointer candidate budget exceeded");
+                    requireEvidence(result.size() <= 64, "relative pointer candidate budget exceeded");
                 }
             }
             image.requireUnchanged(input);
@@ -92,8 +99,8 @@ public final class ElfRelocatedPointers {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
         catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
     }
-    private static void require(boolean value, String message) {
-        if (!value) throw new IllegalArgumentException(message);
+    private static void requireEvidence(boolean value, String message) {
+        if (!value) throw new Unavailable(message);
     }
     private static void check(BooleanSupplier cancelled) {
         if (cancelled.getAsBoolean()) throw new CancellationException("relative pointer inventory cancelled");

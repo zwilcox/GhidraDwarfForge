@@ -286,7 +286,7 @@ public final class GhidraExportCommand {
                 diagnostic.accept(GhidraCortexM3Profile.DESCRIPTION);
             }
             var recovered = !synthesizeUnwind ? null : ExportPhase.measure("unwind-recovery", () -> {
-                var condition = unwindOptions.condition(originalElf, rebaseDelta, monitor::isCancelled);
+                var condition = unwindOptions.condition(originalElf, rebaseDelta, monitor::isCancelled, diagnostic);
                 var result = condition.conditional() ?
                     ghidradwarfforge.unwind.GhidraUnwindRecovery.recoverConditioned(currentProgram,
                         originalElf, rebaseDelta, monitor, condition) :
