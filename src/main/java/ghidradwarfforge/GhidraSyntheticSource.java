@@ -36,7 +36,9 @@ import ghidradwarfforge.source.SyntheticSourceFile.RelativeLine;
 
 /** Decompiles the already-selected symbol functions with per-function isolation. */
 public final class GhidraSyntheticSource {
-    private static final int DECOMPILE_TIMEOUT_SECONDS = 60;
+    static final int DEFAULT_TIMEOUT_SECONDS = 60;
+    // Ghidra 12.2's DecompileProcess.getTimeoutMs multiplies two Java ints.
+    private static final int MAX_TIMEOUT_SECONDS = Integer.MAX_VALUE / 1000;
 
     private static final int MIN_PARALLEL_FUNCTIONS = 1000;
     private static final int MAX_DECOMPILERS = 4;
@@ -90,6 +92,15 @@ public final class GhidraSyntheticSource {
     private GhidraSyntheticSource() {
     }
 
+    static int timeoutSeconds(String option) {
+        if (option == null) return DEFAULT_TIMEOUT_SECONDS;
+        if (option.matches("[1-9][0-9]{0,6}")) {
+            int seconds = Integer.parseInt(option);
+            if (seconds <= MAX_TIMEOUT_SECONDS) return seconds;
+        }
+        throw new IllegalArgumentException("--decompile-timeout must be an integer from 1 to " + MAX_TIMEOUT_SECONDS);
+    }
+
     public static SyntheticSourceFile decompile(Program program,
             List<FunctionSymbol> exportedFunctions, long rebaseDelta, TaskMonitor monitor)
             throws CancelledException {
@@ -100,7 +111,7 @@ public final class GhidraSyntheticSource {
             List<FunctionSymbol> exportedFunctions, long rebaseDelta, TaskMonitor monitor)
             throws CancelledException {
         return decompileObserved(program, exportedFunctions, rebaseDelta, monitor,
-            GhidraParameterAllocation.UNCHANGED, message -> { }, (function, result, task) -> { });
+            GhidraParameterAllocation.UNCHANGED, message -> { }, (function, result, task) -> { }, DEFAULT_TIMEOUT_SECONDS);
     }
 
     /** Allows integration callers to wrap one decompilation attempt deterministically. */
@@ -132,7 +143,7 @@ public final class GhidraSyntheticSource {
             DecompileOperation operation, GhidraParameterAllocation allocation,
             java.util.function.Consumer<String> diagnostic) throws CancelledException {
         return decompileDetailed(program, exportedFunctions, rebaseDelta, monitor, operation,
-            allocation, diagnostic, (function, result, task) -> { }, 1);
+            allocation, diagnostic, (function, result, task) -> { }, 1, DEFAULT_TIMEOUT_SECONDS);
     }
 
     @FunctionalInterface
@@ -142,11 +153,11 @@ public final class GhidraSyntheticSource {
 
     static Decompilation decompileObserved(Program program, List<FunctionSymbol> exportedFunctions,
             long rebaseDelta, TaskMonitor monitor, GhidraParameterAllocation allocation,
-            Consumer<String> diagnostic, ResultObserver observer) throws CancelledException {
+            Consumer<String> diagnostic, ResultObserver observer, int timeoutSeconds) throws CancelledException {
         // On small exports opening additional Ghidra decompiler processes costs more than it saves.
         int width = workerCount(exportedFunctions.size());
         return decompileDetailed(program, exportedFunctions, rebaseDelta, monitor,
-            DecompInterface::decompileFunction, allocation, diagnostic, observer, width);
+            DecompInterface::decompileFunction, allocation, diagnostic, observer, width, timeoutSeconds);
     }
 
     static int workerCount(int selectedFunctions) {
@@ -160,7 +171,7 @@ public final class GhidraSyntheticSource {
 
     static Decompilation decompileDetailed(Program program, List<FunctionSymbol> exportedFunctions,
             long rebaseDelta, TaskMonitor monitor, DecompileOperation operation, GhidraParameterAllocation allocation,
-            Consumer<String> diagnostic, ResultObserver observer, int width) throws CancelledException {
+            Consumer<String> diagnostic, ResultObserver observer, int width, int timeoutSeconds) throws CancelledException {
         Objects.requireNonNull(operation, "decompile operation");
         var evidence = new SourceEvidence();
         Map<Long, FunctionSymbol> selected = new HashMap<>();
@@ -194,8 +205,8 @@ public final class GhidraSyntheticSource {
                     continue;
                 }
                 monitor.setMessage("Decompiling " + symbol.name());
-                pool.submit(function, DECOMPILE_TIMEOUT_SECONDS, (decompiler, read) ->
-                    evidence.collect(function, symbol, decompiler, read, rebaseDelta, monitor, observer));
+                pool.submit(function, timeoutSeconds, (decompiler, read) ->
+                    evidence.collect(function, symbol, decompiler, read, rebaseDelta, monitor, observer, timeoutSeconds));
             }
             pool.finish();
         }
@@ -216,7 +227,7 @@ public final class GhidraSyntheticSource {
         final Map<Long, GhidraStaticRecovery.Result> recoveredStatics = new HashMap<>();
 
         void collect(Function function, FunctionSymbol symbol, DecompInterface decompiler, GhidraDecompilerPool.Result read,
-                long rebaseDelta, TaskMonitor monitor, ResultObserver observer) throws CancelledException {
+                long rebaseDelta, TaskMonitor monitor, ResultObserver observer, int timeoutSeconds) throws CancelledException {
             try {
                 DecompileResults result = read.get();
                 monitor.checkCancelled();
@@ -247,6 +258,9 @@ public final class GhidraSyntheticSource {
                 else {
                     String failureDiagnostic = result == null ? "no decompiler result" :
                         result.getErrorMessage();
+                    if (result != null && result.isTimedOut()) {
+                        failureDiagnostic = "decompilation timed out after " + timeoutSeconds + " seconds";
+                    }
                     texts.add(new FunctionText(symbol.name(), symbol.address(), null,
                         failureDiagnostic == null || failureDiagnostic.isBlank()
                                 ? "decompilation did not complete" : failureDiagnostic));

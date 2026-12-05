@@ -152,6 +152,7 @@ public final class GhidraExportCommand {
                 throw new IllegalArgumentException("--source-lines exceeds the supported integer range", invalid);
             }
         }
+        int decompileTimeout = GhidraSyntheticSource.timeoutSeconds(options.get("decompile-timeout"));
         var unwindOptions = ghidradwarfforge.unwind.UnwindOptions.parse(options);
         boolean synthesizeUnwind = unwindOptions.mode() != ghidradwarfforge.unwind.UnwindOptions.Mode.OFF;
         var annotationLimits = ghidradwarfforge.source.AnnotationLimits.fromOptions(options);
@@ -327,7 +328,7 @@ public final class GhidraExportCommand {
                         if (result != null && result.decompileCompleted() && result.getHighFunction() != null) {
                             dynamicEquates.accept(result.getHighFunction(), taskMonitor);
                         }
-                    }));
+                    }, decompileTimeout));
             monitor.checkCancelled();
             var registers = ghidradwarfforge.locations.TargetRegisterMap.forElf(
                 target.name(), originalElf, monitor::isCancelled);
@@ -571,6 +572,7 @@ public final class GhidraExportCommand {
                     !name.equals("target-profile") && !name.equals("raw-firmware") && !name.equals("firmware-inputs") &&
                     !name.equals("packaged-natives") && !name.equals("gdb-loader") &&
                     !name.equals("compress-debug-sections") && !name.equals("source-context") && !name.equals("source-lines") &&
+                    !name.equals("decompile-timeout") &&
                     !name.equals("synthesize-unwind") && !name.equals("unwind-stack-separation") &&
                     !name.equals("unwind-relocated-pointers") &&
                     !name.equals("annotation-record-limit") && !name.equals("annotation-text-limit") &&

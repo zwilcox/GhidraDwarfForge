@@ -20,6 +20,8 @@ import ghidra.app.decompiler.ClangToken;
 import ghidra.app.decompiler.ClangTokenGroup;
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileOptions;
+import ghidra.app.decompiler.DecompileProcess;
+import ghidra.app.decompiler.DecompileResults;
 import ghidra.framework.Application;
 import ghidra.framework.HeadlessGhidraApplicationConfiguration;
 import ghidra.program.database.ProgramDB;
@@ -111,6 +113,7 @@ public final class ParallelDecompilationSmoke {
                 serial.recoveredParameters().equals(parallel.recoveredParameters()) &&
                 serial.recoveredStatics().equals(parallel.recoveredStatics()), "changed type evidence");
             if (extendedReturn) {
+                checkTimeout(program, symbols.subList(0, 2));
                 checkUnmappableEntries(program, symbols);
                 checkCorrectedAllocation(program, symbols);
             }
@@ -182,12 +185,40 @@ public final class ParallelDecompilationSmoke {
         }
     }
 
+    private static void checkTimeout(ProgramDB program, List<FunctionSymbol> symbols) throws CancelledException {
+        require(GhidraSyntheticSource.timeoutSeconds(null) == 60 &&
+            GhidraSyntheticSource.timeoutSeconds("2147483") == 2147483, "default and maximum timeout");
+        for (String invalid : List.of("", "0", "-1", "01", "2147484", "999999999999")) {
+            try {
+                GhidraSyntheticSource.timeoutSeconds(invalid);
+                throw new AssertionError("accepted invalid timeout " + invalid);
+            }
+            catch (IllegalArgumentException expected) {
+                require(expected.getMessage().contains("--decompile-timeout"), "missing option name");
+            }
+        }
+        for (int workers : List.of(1, 2)) {
+            var result = GhidraSyntheticSource.decompileDetailed(program, symbols, 0, TaskMonitor.DUMMY,
+                (decompiler, function, timeout, monitor) -> {
+                    require(timeout == 37, "wrong timeout passed to decompiler");
+                    if (function.getName().equals(symbols.getFirst().name())) {
+                        return new DecompileResults(function, program.getLanguage(), program.getCompilerSpec(),
+                            null, "", null, DecompileProcess.DisposeState.DISPOSED_ON_TIMEOUT);
+                    }
+                    return decompiler.decompileFunction(function, timeout, monitor);
+                }, GhidraParameterAllocation.UNCHANGED, message -> { }, (f, r, m) -> { }, workers, 37);
+            var rows = result.source().functions();
+            require(!rows.getFirst().decompiled() && rows.getFirst().failureDiagnostic().contains("timed out after 37 seconds") &&
+                rows.getLast().decompiled(), "timed out function lost its diagnostic or prevented the next export");
+        }
+    }
+
     private static void checkUnmappableEntries(ProgramDB program, List<FunctionSymbol> symbols)
             throws CancelledException {
         var messages = new ArrayList<String>();
         var result = GhidraSyntheticSource.decompileDetailed(program, symbols, 1L << 32, TaskMonitor.DUMMY,
             (owner, function, timeout, monitor) -> { throw new AssertionError("decompiled an unmappable entry"); },
-            GhidraParameterAllocation.UNCHANGED, messages::add, (function, value, monitor) -> { }, 1);
+            GhidraParameterAllocation.UNCHANGED, messages::add, (function, value, monitor) -> { }, 1, 60);
         require(messages.size() == symbols.size(), "missing address translation diagnostics");
         var rows = result.source().functions();
         require(rows.size() == symbols.size() && result.source().mappedLines().isEmpty(), "lost symbol-only fallback");
@@ -210,12 +241,12 @@ public final class ParallelDecompilationSmoke {
             var parallelMessages = new ArrayList<String>();
             var caller = Thread.currentThread();
             var serial = GhidraSyntheticSource.decompileDetailed(program, symbols, 0, TaskMonitor.DUMMY,
-                DecompInterface::decompileFunction, allocation, serialMessages::add, (f, r, m) -> { }, 1);
+                DecompInterface::decompileFunction, allocation, serialMessages::add, (f, r, m) -> { }, 1, 60);
             var parallel = GhidraSyntheticSource.decompileDetailed(program, symbols, 0, TaskMonitor.DUMMY,
                 DecompInterface::decompileFunction, allocation, message -> {
                     require(Thread.currentThread() == caller, "diagnostic escaped the calling thread");
                     parallelMessages.add(message);
-                }, (f, r, m) -> { }, 3);
+                }, (f, r, m) -> { }, 3, 60);
             require(serialMessages.size() >= symbols.size() && parallelMessages.equals(serialMessages),
                 "missing or reordered i386 corrections: " + parallelMessages);
             require(parallel.source().functions().stream().allMatch(row -> row.decompiled()) &&
@@ -261,7 +292,7 @@ public final class ParallelDecompilationSmoke {
                 require(Thread.currentThread() == observerThread, "shared observer called from a worker");
                 order.add(function.getName());
                 if (function.getName().equals("item4")) throw new IllegalStateException("observer failure control");
-            }, width);
+            }, width, 60);
         require(order.equals(List.of("item0", "item1", "item2", "item4", "item5", "item6", "item7")),
             "observer order " + order);
         require(width == 1 ? used.equals(Set.of(observerThread)) : used.size() > 1 &&
@@ -306,7 +337,7 @@ public final class ParallelDecompilationSmoke {
                 throw new AssertionError("worker ignored cancellation");
             }, GhidraParameterAllocation.UNCHANGED, ignored -> { }, (function, value, task) -> {
                 throw new AssertionError("observed a cancelled function");
-            }, 3);
+            }, 3, 60);
             throw new AssertionError("export ignored cancellation");
         }
         catch (CancelledException expected) {

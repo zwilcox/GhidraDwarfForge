@@ -187,6 +187,12 @@ then run `ExportGhidraDwarfForge.java` from **Script Manager**.
 ## Headless entry point
 
 The extension packages Bash and PowerShell headless wrappers under `support/`.
+
+Each function gets 60 seconds to decompile by default. For a large function,
+set `--decompile-timeout=180` (PowerShell `-DecompileTimeout 180`). A timed-out
+function keeps its symbol and a diagnostic in the synthetic source. Export
+continues with the remaining functions. The separate `--analysis-timeout`
+option controls Ghidra's initial analysis when importing a file.
 For a fresh temporary import on Linux:
 
 ```bash
