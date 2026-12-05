@@ -38,6 +38,7 @@ public final class PublicationInterruptionSmoke {
     static void exercise(Path root) throws Exception {
         PublicationRecoveryAccessSmoke.directoryHandle(root.toRealPath());
         legacyClaim(root.resolve("legacy-claim"));
+        independentClaimCopy(root.resolve("claim-copy"));
         splitDirectoryPair(root.resolve("split-pair"));
         interruptedByError(root.resolve("error-before-install"), false);
         interruptedByError(root.resolve("error-after-install"), true);
@@ -375,24 +376,32 @@ public final class PublicationInterruptionSmoke {
         Files.createDirectory(root);
         Path target = root.toRealPath().resolve(NAMES.getFirst());
         Path claim = Files.createDirectory(PublicationJournal.claimPath(target));
-        Path inventory = Files.createDirectory(target.resolveSibling(".forge-generation-legacy"))
+        Path inventory = PublicationJournal.createDirectory(target.getParent())
             .resolve(PublicationJournal.INVENTORY);
         Properties legacy = new Properties();
         legacy.setProperty("file.0.claim", claim.toString());
         try (var out = Files.newOutputStream(inventory)) { legacy.store(out, null); }
-        Path unrelated = Files.createDirectory(target.resolveSibling(".forge-generation-unrelated"))
+        Path unrelated = PublicationJournal.createDirectory(target.getParent())
             .resolve(PublicationJournal.INVENTORY);
         Properties other = new Properties();
         other.setProperty("file.0.claim", PublicationJournal.claimPath(target.resolveSibling("other")).toString());
         other.setProperty("description", claim.toString());
         try (var out = Files.newOutputStream(unrelated)) { other.store(out, null); }
-        Path malformed = Files.createDirectory(target.resolveSibling(".forge-generation-malformed"))
+        Path malformed = PublicationJournal.createDirectory(target.getParent())
             .resolve(PublicationJournal.INVENTORY);
         Files.writeString(malformed, "file.0.claim=\\uZZZZ");
+        Path oversized = PublicationJournal.createDirectory(target.getParent()).resolve(PublicationJournal.INVENTORY);
+        try (var stream = Files.newOutputStream(oversized)) {
+            legacy.store(stream, null);
+            stream.write('#');
+        }
+        try (var file = new java.io.RandomAccessFile(oversized.toFile(), "rw")) {
+            file.setLength(4 * 1024 * 1024 + 1);
+        }
         Files.createDirectory(target.resolveSibling(".forge-generation-unrecorded"));
         String diagnostic = refusedLegacyClaim(target);
         require(diagnostic.contains(inventory.toString()) && !diagnostic.contains(unrelated.toString()) &&
-            !diagnostic.contains(malformed.toString()) && !diagnostic.contains("owner.properties"),
+            !diagnostic.contains(malformed.toString()) && !diagnostic.contains(oversized.toString()) && !diagnostic.contains("owner.properties"),
             "wrong recovery inventories selected: " + diagnostic);
         require(properties(inventory).equals(legacy) && properties(unrelated).equals(other) &&
             Files.readString(malformed).equals("file.0.claim=\\uZZZZ"), "retry modified prior recovery evidence");
@@ -405,6 +414,33 @@ public final class PublicationInterruptionSmoke {
             "legacy owner was lost or omitted from retry instructions");
         require(Files.isDirectory(claim) && !Files.exists(target) && !Files.exists(target.resolveSibling(NAMES.get(1))),
             "retry removed the claim or published a partial generation");
+    }
+
+    private static void independentClaimCopy(Path root) throws Exception {
+        Files.createDirectory(root);
+        Path first = Files.writeString(root.resolve("image.dbg"), "existing sidecar");
+        Path second = Files.writeString(root.resolve("image.dbg.c"), "existing source");
+        Path directory = PublicationJournal.createDirectory(root);
+        try (var journal = new PublicationJournal(directory)) {
+            journal.backup(0, first);
+            journal.backup(1, second);
+            journal.prepare(new Properties(), List.of(first, second));
+            Path claim = PublicationJournal.claimPath(first);
+            Path independent = Files.copy(claim, root.resolve("copied-record"));
+            Files.move(independent, claim, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            try {
+                journal.release();
+                throw new AssertionError("released an independently saved copy of the owner record");
+            }
+            catch (IOException expected) {
+                if (!expected.getMessage().contains("claim changed")) throw expected;
+            }
+            require(Files.isRegularFile(claim) && !Files.isSameFile(claim, directory.resolve(PublicationJournal.OWNER)) &&
+                Files.mismatch(claim, directory.resolve(PublicationJournal.OWNER)) == -1 &&
+                !Files.exists(PublicationJournal.claimPath(second)) &&
+                Files.readString(first).equals("existing sidecar") && Files.readString(second).equals("existing source"),
+                "claim cleanup changed an independent save or the selected outputs");
+        }
     }
 
     private static String refusedLegacyClaim(Path target) throws Exception {

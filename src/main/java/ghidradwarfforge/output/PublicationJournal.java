@@ -31,7 +31,8 @@ final class PublicationJournal implements AutoCloseable {
     private FileChannel lease;
     private final Path directory;
     private final Map<Path, Path> backupDirectories = new HashMap<>();
-    private final List<Path> claims = new ArrayList<>();
+    private record Claim(Path path, Path owner, Path retained) {}
+    private final List<Claim> claims = new ArrayList<>();
 
     PublicationJournal(Path directory) {
         this.directory = directory;
@@ -81,11 +82,13 @@ final class PublicationJournal implements AutoCloseable {
             "Divergent files require inspection.");
         inventory.setProperty("pid", Long.toString(ProcessHandle.current().pid()));
         inventory.setProperty("count", Integer.toString(targets.size()));
-        List<Path> required = new ArrayList<>();
+        var required = new java.util.TreeMap<Path, Claim>();
         for (int index = 0; index < targets.size(); index++) {
             Path claim = claimPath(targets.get(index));
             inventory.setProperty("file." + index + ".claim", claim.toString());
-            required.add(claim);
+            Path backups = backupDirectories.get(claim.getParent());
+            required.putIfAbsent(claim, new Claim(claim, backups.resolve(OWNER),
+                backups.resolve("released-backup-" + index)));
         }
         writeProperties(directory.resolve(INVENTORY), inventory);
         Properties owner = new Properties();
@@ -94,14 +97,14 @@ final class PublicationJournal implements AutoCloseable {
         for (Path backups : backupDirectories.values()) {
             writeProperties(backups.resolve(OWNER), owner);
         }
-        for (Path claim : required.stream().distinct().sorted().toList()) {
+        for (Claim claim : required.values()) {
             try {
-                FileSystemPaths.linkForPublication(claim, backupDirectories.get(claim.getParent()).resolve(OWNER));
+                FileSystemPaths.linkForPublication(claim.path(), claim.owner());
             }
             catch (IOException busy) {
-                if (!Files.exists(claim, LinkOption.NOFOLLOW_LINKS)) throw busy;
+                if (!Files.exists(claim.path(), LinkOption.NOFOLLOW_LINKS)) throw busy;
                 throw new IOException("Another export is publishing here or needs recovery after interruption. " +
-                    recoveryLocation(claim), busy);
+                    recoveryLocation(claim.path()), busy);
             }
             claims.add(claim);
         }
@@ -122,11 +125,9 @@ final class PublicationJournal implements AutoCloseable {
                     Path inventory = sibling.resolve(INVENTORY);
                     if (sibling.equals(directory) || !Files.isDirectory(sibling, LinkOption.NOFOLLOW_LINKS) ||
                             !Files.isRegularFile(inventory, LinkOption.NOFOLLOW_LINKS)) continue;
-                    Properties previous = new Properties();
-                    try (var stream = Files.newInputStream(inventory, LinkOption.NOFOLLOW_LINKS)) {
-                        previous.load(stream);
-                    }
-                    catch (IOException | IllegalArgumentException unreadable) { continue; }
+                    Properties previous;
+                    try { previous = PublicationRecovery.readLegacyInventory(inventory); }
+                    catch (IOException unreadable) { continue; }
                     if (previous.stringPropertyNames().stream().anyMatch(key -> key.matches("file\\.\\d+\\.claim") &&
                             claim.toString().equals(previous.getProperty(key)))) candidates.add(inventory);
                 }
@@ -178,19 +179,9 @@ final class PublicationJournal implements AutoCloseable {
 
     void release() throws IOException {
         IOException failure = null;
-        for (Path claim : claims.reversed()) {
+        for (Claim claim : claims.reversed()) {
             try {
-                Properties record = new Properties();
-                try (var input = Files.newInputStream(claim, LinkOption.NOFOLLOW_LINKS)) {
-                    record.load(input);
-                }
-                catch (IllegalArgumentException malformed) {
-                    throw new IOException("Unreadable publication claim at " + claim, malformed);
-                }
-                if (!directory.resolve(INVENTORY).toString().equals(record.getProperty("inventory"))) {
-                    throw new IOException("Publication claim changed during export: " + claim);
-                }
-                Files.delete(claim);
+                PublicationRecovery.releaseWriterClaim(claim.path(), claim.owner(), claim.retained());
             }
             catch (IOException problem) {
                 if (failure == null) failure = problem;

@@ -32,7 +32,14 @@ public final class PublicationRecovery {
 
     private static Properties read(Path path) throws IOException {
         if (!Files.isRegularFile(path, NOFOLLOW)) throw new IOException("Expected a regular recovery record: " + path);
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            try (var held = WindowsRecoveryAccess.holdOwner(path, false)) { return readBounded(path); }
+        }
         requireRecoveryOwner(path, false);
+        return readBounded(path);
+    }
+
+    private static Properties readBounded(Path path) throws IOException {
         try (var input = Files.newInputStream(path, NOFOLLOW)) {
             byte[] bytes = input.readNBytes(INVENTORY_LIMIT + 1);
             if (bytes.length > INVENTORY_LIMIT) throw new IOException("Oversized recovery record: " + path);
@@ -65,6 +72,18 @@ public final class PublicationRecovery {
         Path pinned = held.pin(directory, throughParent);
         requireRecoveryOwner(pinned, true);
         return pinned;
+    }
+
+    static Properties readLegacyInventory(Path candidate) throws IOException {
+        Path parent = candidate.getParent();
+        try (var held = new RecoveryDirectories()) {
+            Path pinned = privateDirectory(held, parent, parent.getParent());
+            Path inventory = pinned.resolve(PublicationJournal.INVENTORY);
+            if (!Files.isRegularFile(inventory, NOFOLLOW)) throw new IOException("Expected a regular inventory: " + candidate);
+            Properties record = readBounded(inventory);
+            held.verifyNames();
+            return record;
+        }
     }
 
     private static List<Entry> entries(RecoveryDirectories held, Path inventory, Properties record, List<Path> outputs) throws IOException {
@@ -136,33 +155,48 @@ public final class PublicationRecovery {
     private static void release(Entry entry) throws IOException {
         Path retained = entry.backup().resolveSibling("released-" + entry.backup().getFileName());
         Path name = entry.namedBackup().resolveSibling(retained.getFileName());
+        if (!exists(retained) && !sameClaim(entry)) return;
+        releaseClaim(entry.claim(), retained, entry.directoryClaim(), () -> sameClaim(entry, name, retained));
+    }
+
+    static void releaseWriterClaim(Path claim, Path owner, Path retained) throws IOException {
+        if (!exists(retained) && (!Files.isRegularFile(claim, NOFOLLOW) || !Files.isSameFile(owner, claim))) {
+            throw new IOException("Publication claim changed during export: " + claim);
+        }
+        releaseClaim(claim, retained, false, () -> Files.isRegularFile(retained, NOFOLLOW) && Files.isSameFile(owner, retained));
+    }
+
+    @FunctionalInterface
+    private interface CapturedOwner {
+        boolean matches() throws IOException;
+    }
+
+    private static void releaseClaim(Path claim, Path retained, boolean keepDirectory, CapturedOwner captured) throws IOException {
         if (!exists(retained)) {
-            if (!sameClaim(entry)) return;
-            // Move before the final identity check. A public name can change even with a writer lease.
-            Files.move(entry.claim(), retained, StandardCopyOption.ATOMIC_MOVE);
+            // Only unlink the entry whose identity was verified inside the private directory.
+            Files.move(claim, retained, StandardCopyOption.ATOMIC_MOVE);
         }
         boolean owned;
-        try { owned = sameClaim(entry, name, retained); }
+        try { owned = captured.matches(); }
         catch (IOException unreadable) {
-            try { returnClaim(entry, retained); }
+            try { returnClaim(claim, retained); }
             catch (IOException occupied) { unreadable.addSuppressed(occupied); }
             throw unreadable;
         }
         if (owned) {
             // Keep the legacy claim directory and its owner record together for inspection.
-            if (!entry.directoryClaim()) Files.delete(retained);
+            if (!keepDirectory) Files.delete(retained);
             return;
         }
-        // Return a concurrent writer's entry without overwriting any subsequent save at the public name.
-        returnClaim(entry, retained);
-        throw new IOException("Publication claim changed during recovery: " + entry.claim());
+        returnClaim(claim, retained);
+        throw new IOException("Publication claim changed during release: " + claim);
     }
 
-    private static void returnClaim(Entry entry, Path retained) throws IOException {
+    private static void returnClaim(Path claim, Path retained) throws IOException {
         if (System.getProperty("os.name").equals("Linux")) {
-            LinuxAtomicRename.forOutputExchange().publishNew(retained, entry.claim());
+            LinuxAtomicRename.forOutputExchange().publishNew(retained, claim);
         }
-        else Files.move(retained, entry.claim());
+        else Files.move(retained, claim);
     }
 
     private static boolean matches(Properties record, String prefix, CompanionArtifactPublisher.State state)
