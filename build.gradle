@@ -421,6 +421,21 @@ smokePrograms.each { String taskName, String entryPoint, String summary, String 
     }
 }
 
+tasks.register("ciSmokeTests") {
+    group = "verification"
+    description = "Runs the Java smoke tests that do not require an external fixture"
+    // isolated-sidecars.py provides ELF inputs to the first two. The architecture
+    // jobs supply analyzed programs and target-specific inputs to the other five.
+    def fixtureTests = [
+        "minimalDwarfSidecarSmoke", "lexicalScopeSmoke",
+        "emissionEvidenceSmoke", "firmwareExportSmoke", "floatingRegisterSliceSmoke",
+        "indirectStorageSmoke", "sectionlessSidecarSmoke"
+    ] as Set
+    dependsOn tasks.withType(JavaExec).matching { task ->
+        task.name.endsWith("Smoke") && !fixtureTests.contains(task.name)
+    }
+}
+
 tasks.register("portableSmoke") {
     group = "verification"
     description = "Checks address, DWARF, type, and location behavior using in-memory fixtures"
