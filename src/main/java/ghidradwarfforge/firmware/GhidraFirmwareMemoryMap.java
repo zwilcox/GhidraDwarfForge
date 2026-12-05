@@ -47,9 +47,8 @@ public final class GhidraFirmwareMemoryMap {
         monitor.checkCancelled();
         requireTarget(program, target);
         long modification = program.getModificationNumber();
-        if (target.equals(FirmwareTarget.CORTEX_M3)) {
-            ghidradwarfforge.GhidraCortexM3Profile.requireThumbCode(program, monitor);
-        }
+        // Refuse decoded code that the selected profile's core cannot execute.
+        ghidradwarfforge.GhidraCortexMCode.require(program, target, monitor);
         var inputs = new ArrayList<Input>();
         var bound = new HashMap<FileBytes, BoundInput>();
         var digests = new HashMap<String, FileDigests.Result>();
