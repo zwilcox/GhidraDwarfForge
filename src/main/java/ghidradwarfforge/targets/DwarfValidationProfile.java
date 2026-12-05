@@ -10,6 +10,11 @@ public final class DwarfValidationProfile {
 
     public static boolean hasWideFrameAdvance(int machine) { return machine == 8; } // DW_CFA_MIPS_advance_loc8
 
+    /** GNU MIPS CIEs select $sp with DW_CFA_def_cfa_register and an implicit zero offset. */
+    public static boolean startsCfaWithStackRegister(int machine, int register) {
+        return machine == 8 && register == 29;
+    }
+
     public static boolean hasRegisterWindowSave(int machine) {
         return machine == 2 || machine == 18 || machine == 43; // SPARC, SPARC32PLUS and SPARCV9
     }

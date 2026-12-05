@@ -60,7 +60,7 @@ def entries(wide, order, instructions=b'', *, version=1, segment_size=0):
         cie = pack('I', 0) + bytes([4, 0, 8 if wide else 4, segment_size, 1, 0x7c, 31, 0])
     else:
         assert version == 1 and segment_size == 0
-        cie = pack('I', 0) + bytes([1, 0, 1, 0x7c, 31, 0x0d, 29, 0])
+        cie = pack('I', 0) + bytes([1, 0, 1, 0x7c, 31, 0x0c, 29, 0])
     cie = pack('I', len(cie)) + cie
     fde = pack('I' + ('QQ' if wide else 'II'), len(cie) + 4, 0x1000, 4) + instructions
     return cie + pack('I', len(fde)) + fde
@@ -159,7 +159,7 @@ def main():
     # A four-byte prefix cannot introduce an IRIX eight-byte .debug_frame length.
     check('irix-short-debug-frame', framed(True, '>', '.debug_frame', bytes(4)), False)
     # Preserve the historical unmarked eight-byte IRIX .debug_frame format.
-    cie = bytes([255]) * 8 + bytes([1, 0, 1, 0x7c, 31, 0x0d, 29, 0])
+    cie = bytes([255]) * 8 + bytes([1, 0, 1, 0x7c, 31, 0x0c, 29, 0])
     cie = struct.pack('>Q', len(cie)) + cie
     fde = struct.pack('>QQQ', 0, 0x1000, 4)
     irix = framed(True, '>', '.debug_frame', cie + struct.pack('>Q', len(fde)) + fde)

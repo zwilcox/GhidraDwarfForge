@@ -592,7 +592,7 @@ def main():
                         ("truncated-frame", entry[:-1]), ("truncated-extended", bytes([255]) * 4)):
                     check(prefix + mode, frames["framed"](wide, order, ".eh_frame", payload),
                         "end of|unexpected|offset|EOF")
-        cie = bytes([255]) * 8 + bytes([1, 0, 1, 0x7c, 31, 0x0d, 29, 0])
+        cie = bytes([255]) * 8 + bytes([1, 0, 1, 0x7c, 31, 0x0c, 29, 0])
         fde = struct.pack(">QQQ", 0, 0x1000, 4)
         check("irix64be/debug-frame", frames["framed"](True, ">", ".debug_frame",
             struct.pack(">Q", len(cie)) + cie + struct.pack(">Q", len(fde)) + fde))
