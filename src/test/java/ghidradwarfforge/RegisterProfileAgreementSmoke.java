@@ -25,6 +25,14 @@ final class RegisterProfileAgreementSmoke {
         refused(mapped(null, 4, TargetRegisterMap.forTarget("arm")), "unresolved language register must stay unavailable");
         for (String id : List.of("ARM:LE:32:v8", "ARM:LEBE:32:v8LEInstruction")) {
             Language language = language(id);
+            var arm = TargetRegisterMap.forTarget("arm");
+            for (String name : List.of("cpsr", "fpsr")) {
+                Register status = language.getRegister(name);
+                require(status != null && status.getBitLength() == 32, "missing Ghidra status register " + name);
+                var storage = mapped(status, 4, arm);
+                require(storage instanceof UnavailableStorage u && u.reason() == OmissionReason.UNMAPPED_REGISTER,
+                    "status register acquired an FP location: " + name + " " + storage);
+            }
             for (int index : new int[] {0, 1, 31}) slices(language, index);
         }
         for (String endian : List.of("LE", "BE")) {
