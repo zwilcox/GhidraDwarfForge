@@ -1728,7 +1728,7 @@ CONDITIONAL_EFFECT_MUTANTS = [
      'effects.add(new Kill(cell(operation.getOutput())))',
      'effects.add(new Copy(cell(operation.getOutput()), cell(operation.getOutput())))'),
     ('conditional-effects-allow-trailing-machine-effects', "ghidradwarfforge/unwind/GhidraUnwindInstructions.java", CALL_EVIDENCE_TEST,
-     '!conditional && index != operations.length - 1', 'false'),
+     '!internal && index != operations.length - 1', 'false'),
 ]
 
 ANNOTATION_COMPOSITION_TEST = "ghidradwarfforge.source.AnnotatedSourceSmoke"
@@ -2013,6 +2013,8 @@ ARM_COMPOSITE_MUTANTS = [
 ]
 
 UNWIND_CAPTURE_MUTANTS = [
+    ("unwind-capture-applies-fallthrough-write-on-both-edges", UNWIND_CAPTURE, UNWIND_CAPTURE_TEST,
+     "(opcode == PcodeOp.BRANCH || opcode == PcodeOp.CBRANCH) && index != operations.length - 1", "false"),
     ("unwind-capture-ignores-parsed-length", UNWIND_CAPTURE, UNWIND_CAPTURE_TEST,
      "instruction.getLength() != instruction.getParsedLength()", "false"),
     ("unwind-capture-ignores-parsed-byte-count", UNWIND_CAPTURE, UNWIND_CAPTURE_TEST,
