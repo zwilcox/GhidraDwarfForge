@@ -686,7 +686,7 @@ DELAY_CONTRACT_MUTANTS = [
     ("delay-contract-ignores-slot-extent", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
      "delayed.getMaxAddress().getOffset() + 1 != delayed.getAddress().getOffset() + delayed.getLength()", "false"),
     ("delay-contract-ignores-slot-fallthrough", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
-     "if (next == null || !next.equals(delayed.getFallThrough())) return false;", "if (next == null) return false;"),
+     "if (!Objects.equals(next, delayed.getFallThrough())) return false;", ""),
     ("delay-contract-invents-undecoded-tail", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
      "return next.getOffset() == end;", "return true;"),
 ]

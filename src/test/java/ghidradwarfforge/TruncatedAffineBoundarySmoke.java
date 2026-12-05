@@ -15,6 +15,8 @@ import ghidra.framework.HeadlessGhidraApplicationConfiguration;
 import ghidra.program.database.ProgramDB;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.address.GenericAddressSpace;
 import ghidra.program.model.lang.CompilerSpecID;
 import ghidra.program.model.lang.LanguageID;
 import ghidra.program.model.listing.Function;
@@ -40,7 +42,11 @@ public final class TruncatedAffineBoundarySmoke {
 
     static void run() throws Exception {
         for (boolean big : new boolean[] {false, true}) {
-            try (var fixture = new Fixture(big)) { fixture.check(); }
+            try (var fixture = new Fixture(big, 0x1000)) { fixture.check(); }
+            // Place the return delay slot at the very end of the 32-bit code space.
+            try (var fixture = new Fixture(big, 0x1_0000_0000L - 24)) {
+                fixture.checkTopOfAddressSpace();
+            }
         }
         System.out.println("truncated-affine-boundaries=PASS checks=" + checks);
     }
@@ -54,15 +60,15 @@ public final class TruncatedAffineBoundarySmoke {
         final Varnode pointer, temporary, unknown;
         final boolean big;
 
-        Fixture(boolean big) throws Exception {
+        Fixture(boolean big, long entryOffset) throws Exception {
             this.big = big;
             var language = DefaultLanguageService.getLanguageService().getLanguage(new LanguageID(
                 "MIPS:" + (big ? "BE" : "LE") + ":64:64-32addr"));
             program = new ProgramDB("truncated-affine-contract", language,
                 language.getCompilerSpecByID(new CompilerSpecID("n32")), owner);
-            entry = language.getDefaultSpace().getAddress(0x1000);
+            entry = language.getDefaultSpace().getAddress(entryOffset);
             var bytes = ByteBuffer.allocate(24).order(big ? ByteOrder.BIG_ENDIAN : ByteOrder.LITTLE_ENDIAN);
-            bytes.putInt(0).putInt(0).putInt(0).putInt(0).putInt(0x03e00008).putInt(0);
+            bytes.putInt(0x27bdfff0).putInt(0).putInt(0).putInt(0).putInt(0x03e00008).putInt(0);
             int tx = program.startTransaction("raw affine context");
             try {
                 var body = new AddressSet(entry, entry.add(23));
@@ -80,6 +86,32 @@ public final class TruncatedAffineBoundarySmoke {
             require(pointer.getSize() == 8, "N32 fixture requires a wide stack register");
             temporary = new Varnode(program.getAddressFactory().getUniqueSpace().getAddress(0x100), 8);
             unknown = new Varnode(program.getRegister("a0").getAddress(), 8);
+        }
+
+        void checkTopOfAddressSpace() throws Exception {
+            var sp = program.getCompilerSpec().getStackPointer();
+            var last = function.getBody().getMaxAddress();
+            require(last.getOffset() == 0xffff_ffffL, "fixture did not reach the final N32 byte");
+            var depths = TruncatedStackDepth.prove(program, function, sp, TaskMonitor.DUMMY);
+            require(depths.size() == 6 && Integer.valueOf(0).equals(depths.get(entry)) &&
+                Integer.valueOf(-16).equals(depths.get(entry.add(4))), "final N32 function lost its stack depths");
+            var rows = GhidraVariableStorage.stackDepthProfile(program, function, TaskMonitor.DUMMY).intervals();
+            require(rows.getLast().end() == 0x1_0000_0000L, "exclusive end of N32 code space wrapped");
+            require(GhidraVariableStorage.registerPrefixEnd(entry.getOffset(), 0x1_0000_0001L,
+                instructions, sp, TaskMonitor.DUMMY) == entry.getOffset(), "accepted an incorrect final slot extent");
+
+            // A hypothetical wider code view cannot represent 2^64 as its exclusive endpoint.
+            var wideSpace = new GenericAddressSpace("wide", 64, AddressSpace.TYPE_RAM, 71);
+            var wideLast = wideSpace.getMaxAddress();
+            var wideBody = new AddressSet(wideLast.subtract(23), wideLast);
+            var wider = (Function) Proxy.newProxyInstance(Function.class.getClassLoader(), new Class<?>[] {Function.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getEntryPoint" -> wideBody.getMinAddress();
+                    case "getBody" -> wideBody;
+                    default -> method.invoke(function, args);
+                });
+            require(TruncatedStackDepth.prove(program, wider, sp, TaskMonitor.DUMMY).isEmpty(),
+                "an unrepresentable 64-bit endpoint acquired N32 stack depths");
         }
 
         void check() throws Exception {

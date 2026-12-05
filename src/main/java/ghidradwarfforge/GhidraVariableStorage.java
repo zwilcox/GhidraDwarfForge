@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import ghidra.app.cmd.function.CallDepthChangeInfo;
 import ghidra.app.plugin.processors.sleigh.SleighLanguage;
@@ -697,9 +698,12 @@ public final class GhidraVariableStorage {
                 }
             }
             next = delayed.getMaxAddress().next();
-            if (next == null || !next.equals(delayed.getFallThrough())) return false;
+            if (!Objects.equals(next, delayed.getFallThrough())) return false;
         }
-        return next.getOffset() == end;
+        // A final slot at the end of a 32-bit space has no successor Address,
+        // but its exclusive endpoint still fits in the exporter's 64-bit range.
+        long last = instructions.getLast().getMaxAddress().getOffset();
+        return last != -1L && UnsignedAddress.endExclusive(last, 1) == end;
     }
 
     /** Returns one exact stack or provably stable register local. */
