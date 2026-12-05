@@ -1881,7 +1881,7 @@ INHERITANCE_BUDGET_MUTANTS = [
     ('inheritance-ignores-alias-base', "ghidradwarfforge/GhidraInheritanceBindings.java", INHERITANCE_PHYSICAL_TEST,
      'else if (type instanceof TypeDef alias) queue.add(alias.getBaseDataType());', 'else if (type instanceof TypeDef alias) { }'),
     ('inheritance-ignores-pointer-target', "ghidradwarfforge/GhidraInheritanceBindings.java", INHERITANCE_PHYSICAL_TEST,
-     'if (pointer.getDataType() != null) identity(out, pointer.getDataType());', 'if (pointer.getDataType() != null) { }'),
+     'if (pointer.getDataType() != null) budget.identity(out, pointer.getDataType());', 'if (pointer.getDataType() != null) { }'),
     ('inheritance-rejects-exact-byte-cap', INHERITANCE_BUDGET, INHERITANCE_BUDGET_TEST,
      'length > MAX_BYTES - count', 'length >= MAX_BYTES - count'),
     ('inheritance-allows-extra-encoded-byte', INHERITANCE_BUDGET, INHERITANCE_BUDGET_TEST,
