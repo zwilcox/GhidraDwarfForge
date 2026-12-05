@@ -39,6 +39,7 @@ jobs:
           python3 -B support/ci/test-integration-coverage-groups.py
           python3 -B support/ci/test-hosted-groups.py
           python3 -B support/ci/test-numbered-release.py
+          python3 -B support/test-storage-guard.py
 
       - name: Lint GitHub Actions workflows
         env:
