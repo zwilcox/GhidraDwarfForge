@@ -34,8 +34,13 @@ public final class ElfRelocationEffects {
     public static ElfRelocationEffects inspect(ElfImage image, BooleanSupplier cancelled) throws IOException {
         check(cancelled);
         var profile = UnwindRelocationProfile.select(image);
-        int addressBytes = image.is64Bit() ? 8 : 4;
         var inventory = ElfRuntimeRelocations.inspect(image, cancelled);
+        return inspect(image, profile, inventory, cancelled);
+    }
+
+    static ElfRelocationEffects inspect(ElfImage image, UnwindRelocationProfile profile,
+            ElfRuntimeRelocations.Inventory inventory, BooleanSupplier cancelled) throws IOException {
+        int addressBytes = image.is64Bit() ? 8 : 4;
         var tags = new HashMap<Long, Long>();
         for (var tag : inventory.tags()) {
             check(cancelled); profile.requireTag(tag.tag(), tag.value());

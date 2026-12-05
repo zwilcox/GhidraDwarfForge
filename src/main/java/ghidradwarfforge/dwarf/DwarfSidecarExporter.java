@@ -116,6 +116,7 @@ import ghidradwarfforge.dwarf.DwarfLocationExpression.Expression;
 import ghidradwarfforge.locations.VariableStorageModel.VariableKind;
 import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
 import ghidradwarfforge.output.FileSystemPaths;
+import ghidradwarfforge.output.FileDigests;
 import ghidradwarfforge.performance.ExportPhase;
 import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.source.FunctionStaticPolicy;
@@ -178,7 +179,12 @@ public final class DwarfSidecarExporter {
     }
 
     public ExportResult export(Path input, Path output, ExportRequest request) throws IOException {
-        return exportInternal(input, output, request, null);
+        return exportInternal(input, output, request, null, null);
+    }
+
+    /** Write a private stage for a caller that rechecks the observed ELF before publication. */
+    public ExportResult exportStaged(FileDigests.Observation input, Path output, ExportRequest request) throws IOException {
+        return exportInternal(input.path(), output, request, null, input);
     }
 
     /**
@@ -191,13 +197,13 @@ public final class DwarfSidecarExporter {
         Objects.requireNonNull(firmware, "explicit firmware image");
         firmware.requireSafeOutput(output);
         firmware.requireInputsUnchanged(request.cancelled());
-        var result = exportInternal(firmware.witnessPath(), output, request, firmware);
+        var result = exportInternal(firmware.witnessPath(), output, request, firmware, null);
         firmware.requireInputsUnchanged(request.cancelled());
         return result;
     }
 
     private ExportResult exportInternal(Path input, Path output, ExportRequest request,
-            ghidradwarfforge.firmware.FirmwareExportImage firmware) throws IOException {
+            ghidradwarfforge.firmware.FirmwareExportImage firmware, FileDigests.Observation observed) throws IOException {
         var cancelled = request.cancelled();
         var diagnostic = request.diagnostic();
         var typeModel = request.typeModel();
@@ -224,7 +230,7 @@ public final class DwarfSidecarExporter {
         FunctionSymbol.validateDisplayNames(ordered);
         Path destination = FileSystemPaths.resolveLeaf(output, "DWARF sidecar path");
 
-        ElfImage elf = ElfImage.readForExport(source);
+        ElfImage elf = observed == null ? ElfImage.readForExport(source) : ElfImage.readObservedForExport(observed);
         DwarfTarget target = DwarfTarget.fromElf(elf);
         if (typeModel != null && typeModel.classScopes().inheritance().abi() !=
                 ghidradwarfforge.targets.CxxAbiProfile.UNSPECIFIED) {

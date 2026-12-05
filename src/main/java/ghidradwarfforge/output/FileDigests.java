@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
@@ -34,6 +35,38 @@ public final class FileDigests {
     @FunctionalInterface
     interface InputOpener {
         InputStream open(Path path) throws IOException;
+    }
+
+    /** A digest of one named file during an export. Publication still requires a fresh content check. */
+    public static final class Observation {
+        private final Path path;
+        private final BasicFileAttributes identity;
+        private final Result digest;
+
+        private Observation(Path path, BooleanSupplier cancelled) throws IOException {
+            this.path = path.toRealPath();
+            identity = Files.readAttributes(this.path, BasicFileAttributes.class);
+            if (!identity.isRegularFile()) throw new IOException("expected a regular input file: " + path);
+            digest = read(this.path, cancelled);
+            requireIdentity(this.path, Files.readAttributes(this.path, BasicFileAttributes.class));
+        }
+
+        public Path path() { return path; }
+        public Result digest() { return digest; }
+
+        public void requireIdentity(Path canonicalPath, BasicFileAttributes current) throws IOException {
+            if (!path.equals(canonicalPath) || !current.isRegularFile() ||
+                    identity.size() != digest.byteCount() || current.size() != identity.size() ||
+                    !identity.lastModifiedTime().equals(current.lastModifiedTime()) ||
+                    !Objects.equals(identity.fileKey(), current.fileKey())) {
+                throw new IOException("Original input changed after its digest was observed: " + canonicalPath);
+            }
+        }
+    }
+
+    public static Observation observe(Path path, BooleanSupplier cancelled) throws IOException {
+        checkCancelled(cancelled);
+        return new Observation(path, cancelled);
     }
 
     private FileDigests() {
@@ -87,7 +120,8 @@ public final class FileDigests {
         }
     }
 
-    static MessageDigest newSha256() {
+    /** A fresh digest for an independent sequence of observed bytes. */
+    public static MessageDigest newSha256() {
         try { return MessageDigest.getInstance("SHA-256"); }
         catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is unavailable", impossible);

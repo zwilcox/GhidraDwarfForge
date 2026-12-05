@@ -46,7 +46,9 @@ public final class GhidraExportConsistencySmoke {
                 rejected(() -> guard.requireUnchanged(() -> false), "Ghidra program changed");
                 var refreshed = GhidraExportConsistency.capture(program, input, () -> false);
                 refreshed.requireUnchanged(() -> false); checks++;
+                var observedTime = Files.getLastModifiedTime(input);
                 bytes[11] ^= 1; Files.write(input, bytes);
+                Files.setLastModifiedTime(input, observedTime);
                 rejected(() -> refreshed.requireUnchanged(() -> false), "Original ELF changed");
                 bytes[11] ^= 1; Files.write(input, bytes);
                 refreshed.requireUnchanged(() -> false); checks++;

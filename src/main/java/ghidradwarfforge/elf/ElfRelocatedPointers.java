@@ -37,8 +37,8 @@ public final class ElfRelocatedPointers {
         if (profile.fixedWidths().get(profile.relativeType()) != width) {
             throw new IllegalArgumentException("relative relocation width differs from pointer width");
         }
-        var effects = ElfRelocationEffects.inspect(image, cancelled);
         var inventory = ElfRuntimeRelocations.inspect(image, cancelled);
+        var effects = ElfRelocationEffects.inspect(image, profile, inventory, cancelled);
         var result = new ArrayList<Pointer>();
         long comparisons = 0;
         try (var input = FileChannel.open(image.sourcePath(), StandardOpenOption.READ)) {

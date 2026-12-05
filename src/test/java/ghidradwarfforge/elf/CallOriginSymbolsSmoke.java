@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
@@ -11,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import ghidradwarfforge.calls.CallSitePlan;
 import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.output.FileDigests;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 
@@ -35,6 +37,23 @@ public final class CallOriginSymbolsSmoke {
             var symbols = plan(image, FUNCTIONS, Set.of());
             require(symbols.size() == 1, "missing exact entry symbol");
             var symbol = symbols.getFirst();
+            var observed = FileDigests.observe(input, () -> false);
+            var identified = ElfImage.readObservedForExport(observed);
+            require(plan(identified, FUNCTIONS, Set.of()).equals(symbols) &&
+                symbol.name().equals("forge_call_entry_" + observed.digest().sha256() + "_1044"),
+                "captured ELF and standalone reads disagree on exact call-origin identity");
+            var modified = Files.getLastModifiedTime(input);
+            Files.setLastModifiedTime(input, FileTime.fromMillis(modified.toMillis() - 10000));
+            try {
+                ElfImage.readObservedForExport(observed);
+                throw new AssertionError("changed input admitted with its previous call-origin identity");
+            }
+            catch (java.io.IOException expected) {
+                require(expected.getMessage().contains("input changed"), "unrelated failure: " + expected);
+            }
+            finally {
+                Files.setLastModifiedTime(input, modified);
+            }
             require(symbol.value() == CALLEE.address() && symbol.size() == 4 && symbol.sectionIndex() == 1,
                 "symbol must cover only entry range suffix, never padding or pre-entry code");
             require(symbol.name().matches("forge_call_entry_[0-9a-f]{64}_1044"), "unidentified synthetic name");

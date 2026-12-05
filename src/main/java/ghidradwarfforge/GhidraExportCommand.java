@@ -417,7 +417,7 @@ public final class GhidraExportCommand {
                     var exporter = new DwarfSidecarExporter(compression,
                         formatterPlan == null ? Map.of() : formatterPlan.aliases(),
                         sourceBundle == null ? null : sourceBundle.fileLayout(), callSites.plan());
-                    var result = firmware == null ? exporter.export(input, stagedOutput, request)
+                    var result = firmware == null ? exporter.exportStaged(consistency.observedInput(), stagedOutput, request)
                         : exporter.exportFirmware(firmware.image(), stagedOutput, request);
                     if (sourceBundle != null) sourceDependencies.synchronizeSidecarTime(stagedOutput, monitor::isCancelled);
                     if (sourceBundle == null) source.writeAtomically(stagedSource);

@@ -79,6 +79,10 @@ public final class DeclarationBindingEvidenceSmoke {
                 require(read(program, binding).status() == Status.VALID, "roundtrip binding");
                 var options = program.getOptions(GhidraDeclarationBindings.OPTIONS_NAME);
                 String key = "method-" + binding.methodId(), encoded = options.getString(key, null);
+                byte[] oldRecord = Base64.getDecoder().decode(encoded.substring("GDFMD1:".length()));
+                java.nio.ByteBuffer.wrap(oldRecord).putInt(1);
+                options.setString(key, "GDFMD1:" + Base64.getEncoder().encodeToString(oldRecord));
+                require(read(program, binding).status() == Status.VALID, "version one declaration with persistent IDs");
                 GhidraDeclarationBindings.save(program, binding, MONITOR);
                 require(encoded.equals(options.getString(key, null)), "deterministic save");
                 if (target.equals("x86_64") || target.equals("aarch64")) {

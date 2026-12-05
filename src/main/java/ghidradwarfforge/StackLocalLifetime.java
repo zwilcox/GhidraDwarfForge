@@ -31,7 +31,7 @@ final class StackLocalLifetime {
                 !(variable instanceof LocalVariable) || variable.getSource() != SourceType.USER_DEFINED ||
                 variable.getProgram() != program || variable.getFunction() != function ||
                 function.getProgram() != program || variable.getFirstUseOffset() <= 0 ||
-                !variable.isValid() || !variable.hasAssignedStorage() || storage == null ||
+                storage == null || !variable.isValid() || !variable.hasAssignedStorage() ||
                 storage.getProgramArchitecture() != program || !storage.isValid() ||
                 storage.isBadStorage() || storage.isForcedIndirect() || !storage.isStackStorage() ||
                 storage.getVarnodeCount() != 1 || variable.getLength() <= 0 ||
@@ -50,7 +50,7 @@ final class StackLocalLifetime {
             monitor.checkCancelled();
             if (other == variable) { attached = true; continue; }
             var otherStorage = other.getVariableStorage();
-            if (!other.hasAssignedStorage() || otherStorage == null) continue;
+            if (otherStorage == null || !other.hasAssignedStorage()) continue;
             if (!otherStorage.isValid()) return List.of();
             if (!storage.intersects(otherStorage)) continue;
             if (!(other instanceof LocalVariable) || other.getFirstUseOffset() < 0 ||

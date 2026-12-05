@@ -322,7 +322,7 @@ public final class QualifiedFunctionNameSmoke {
         require(modification == program.getModificationNumber(), "function views changed the saved program");
     }
 
-    private static ghidra.program.model.listing.Program functionView(ProgramDB program, Function original,
+    static ghidra.program.model.listing.Program functionView(ProgramDB program, Function original,
             java.util.Map<String, Object> changes) {
         var function = (Function) java.lang.reflect.Proxy.newProxyInstance(Function.class.getClassLoader(),
             new Class<?>[] {Function.class}, (proxy, method, arguments) ->

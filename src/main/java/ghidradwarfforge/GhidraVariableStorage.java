@@ -711,7 +711,7 @@ public final class GhidraVariableStorage {
             Variable variable, TargetRegisterMap registers, TaskMonitor monitor)
             throws CancelledException {
         VariableStorage storage = variable.getVariableStorage();
-        if (!variable.hasAssignedStorage() || storage == null ||
+        if (storage == null || !variable.hasAssignedStorage() ||
                 storage.isUnassignedStorage()) {
             return unavailable(OmissionReason.UNASSIGNED,
                 "Ghidra local has no assigned storage");
@@ -739,7 +739,7 @@ public final class GhidraVariableStorage {
             for (Variable other : function.getAllVariables()) {
                 monitor.checkCancelled();
                 var otherStorage = other.getVariableStorage();
-                if (other != variable && other.hasAssignedStorage() && otherStorage != null &&
+                if (other != variable && otherStorage != null && other.hasAssignedStorage() &&
                         otherStorage.isValid() && storage.intersects(otherStorage)) {
                     return unavailable(OmissionReason.UNKNOWN_LIFETIME,
                         "stack local shares storage with another saved variable; its lifetime is not established");
@@ -777,7 +777,7 @@ public final class GhidraVariableStorage {
                 variable.getSource() != ghidra.program.model.symbol.SourceType.USER_DEFINED ||
                 variable.getProgram() != program || variable.getFunction() != function ||
                 function.getProgram() != program || variable.getFirstUseOffset() <= 0 ||
-                !variable.isValid() || !variable.hasAssignedStorage() || storage == null ||
+                storage == null || !variable.isValid() || !variable.hasAssignedStorage() ||
                 storage.getProgramArchitecture() != program || !storage.isValid() ||
                 storage.isBadStorage() || storage.isForcedIndirect() || !storage.isRegisterStorage() ||
                 storage.getVarnodeCount() != 1 || register == null || variable.getLength() <= 0 ||
