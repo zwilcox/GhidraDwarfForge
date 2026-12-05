@@ -1,13 +1,14 @@
 """Admission checks shared by the GDB and LLDB formatter entry points."""
 import copy
 import hashlib
-import importlib.util
 import os
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+
+from forge_test import load_module
 
 
 SOURCE = Path(__file__).resolve().parents[2] / 'main/resources/ghidradwarfforge/formatters/runtime.py'
@@ -18,9 +19,7 @@ class FormatterRuntime(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        spec = importlib.util.spec_from_file_location('forge_formatter_fixture', SOURCE)
-        self.runtime = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.runtime)
+        self.runtime = load_module('forge_formatter_fixture', SOURCE)
         self.manifest = {'schema': 1, 'rules': [{
             'key': 'flags', 'alias': 'formatter_witness', 'name': 'Flags', 'mode': 'flags', 'size': 1,
             'signed': False, 'flags': [{'name': 'set', 'bits': '80'}], 'peers': []}]}
@@ -30,6 +29,13 @@ class FormatterRuntime(unittest.TestCase):
             path.write_bytes(data)
             self.manifest[role] = {'name': name, 'path': str(path), 'sha256': hashlib.sha256(data).hexdigest()}
         self.runtime.MANIFEST = self.manifest
+
+    def test_fixture_load_isolates_formatter_state(self):
+        self.runtime._states['previous'] = True
+        second = load_module('forge_formatter_fixture', SOURCE)
+        self.assertIsNone(second.MANIFEST)
+        self.assertEqual(second._states, {})
+        self.assertIs(self.runtime.MANIFEST, self.manifest)
 
     def test_file_identity_and_stale_display(self):
         self.runtime._states = self.runtime._verify_files()
