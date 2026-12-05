@@ -3,7 +3,10 @@ package ghidradwarfforge.validation;
 /** Portable checks for the independent Java reader. */
 public final class StrictDwarfReaderSmoke {
     public static void main(String[] args) throws Exception {
-        DwarfArangesSmoke.main(args);
+        for (var order : DwarfArangesCases.byteOrders()) DwarfArangesCases.checkContributionHeaders(order);
+        for (var format : DwarfArangesCases.formats()) DwarfArangesCases.checkTuples(format);
+        DwarfArangesCases.checkLebBoundaries();
+        System.out.println("java-dwarf-aranges=PASS elf32=both-endian elf64=both-endian dwarf32=true dwarf64=true");
         DwarfFrameValidationSmoke.check();
         ghidradwarfforge.elf.ElfCompactRelocationsSmoke.main(args);
         DwarfDieReaderSmoke.main(args);

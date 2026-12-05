@@ -71,7 +71,7 @@ public final class UpperAliasValueFlowSmoke {
                         slices.put("s1", invalid);
                         var wrong = new TargetRegisterMap(map.target(), map.provenance(), map.dwarfNumbers(),
                             map.registerPairs(), slices, map.registerStorageByteOrder());
-                        require(!GhidraVariableStorage.mappedRegister(program.getRegister("s1"), 4, wrong,
+                        require(!GhidraRegisterStorage.map(program.getRegister("s1"), 4, wrong,
                             "contradictory physical alias").available(), "mismatched language slice accepted");
                     }
                 }

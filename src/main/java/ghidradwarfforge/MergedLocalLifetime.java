@@ -70,7 +70,7 @@ final class MergedLocalLifetime {
                         register.getBaseRegister() == program.getCompilerSpec().getStackPointer() ||
                         !GhidraVariableStorage.completeRegisterDefinition(decoded.get(mapping.definition()),
                             register, variable.getLength()) ||
-                        !GhidraVariableStorage.mappedRegister(register, variable.getLength(), registers,
+                        !GhidraRegisterStorage.map(register, variable.getLength(), registers,
                             "saved stack-local assignment").available() ||
                         definitions.put(mapping.definition(), register) != null) return List.of();
             }
@@ -124,7 +124,7 @@ final class MergedLocalLifetime {
                     instruction == null || instruction.getFlowType().isCall() || !members.add(variable) ||
                     !GhidraVariableStorage.completeRegisterDefinition(instruction, register, variable.getLength()) ||
                     definitions.put(mapping.definition(), register.getBaseRegister()) != null) return List.of();
-            Storage storage = GhidraVariableStorage.mappedRegister(register, variable.getLength(), registers, "merged local");
+            Storage storage = GhidraRegisterStorage.map(register, variable.getLength(), registers, "merged local");
             if (!storage.available()) return List.of();
             Storage previous = locations.putIfAbsent(register.getBaseRegister(), storage);
             if (previous != null && !previous.equals(storage)) return List.of();

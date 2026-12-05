@@ -1,12 +1,10 @@
-import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from forge_test import load_module
 
 path = Path(__file__).resolve().parents[1] / 'performance/headless-observations.py'
-spec = importlib.util.spec_from_file_location('headless_observations', path)
-observations = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(observations)
+observations = load_module('headless_observations', path)
 
 
 class HeadlessObservationTest(unittest.TestCase):

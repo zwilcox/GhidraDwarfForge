@@ -4,16 +4,12 @@ import ghidradwarfforge.output.FileDigests;
 import ghidradwarfforge.output.FileSystemPaths;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
@@ -132,6 +128,7 @@ public final class GdbCompanion {
         }
         manifest.append("],\"checks\":[");
         try (FileChannel channel = FileChannel.open(target, StandardOpenOption.READ)) {
+            var rangeDigest = new ElfRangeDigest(channel, () -> checkCancelled(cancelled));
             for (int index = 0; index < probes.size(); index++) {
                 Probe probe = probes.get(index);
                 if (index != 0) {
@@ -139,7 +136,7 @@ public final class GdbCompanion {
                 }
                 manifest.append("{\"address\":").append(Long.toUnsignedString(probe.address()))
                     .append(",\"size\":").append(probe.size()).append(",\"sha256\":")
-                    .append(quote(digest(channel, probe, cancelled))).append('}');
+                    .append(quote(rangeDigest.sha256(probe.offset(), probe.size()))).append('}');
             }
         }
         manifest.append("]}");
@@ -211,30 +208,6 @@ public final class GdbCompanion {
         if (cursor < end) {
             probes.add(new Probe(cursor, address + cursor - offset, end - cursor));
         }
-    }
-
-    private static String digest(FileChannel channel, Probe probe, BooleanSupplier cancelled)
-            throws IOException {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        }
-        catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
-        ByteBuffer buffer = ByteBuffer.allocate(65536);
-        long cursor = 0;
-        while (cursor < probe.size()) {
-            checkCancelled(cancelled);
-            buffer.clear().limit((int) Math.min(buffer.capacity(), probe.size() - cursor));
-            int count = channel.read(buffer, probe.offset() + cursor);
-            if (count <= 0) {
-                throw new IOException("incomplete executable identity read");
-            }
-            digest.update(buffer.array(), 0, count);
-            cursor += count;
-        }
-        return HexFormat.of().formatHex(digest.digest());
     }
 
     private static void artifact(StringBuilder out, String role, Path path, String sha256, boolean portable) {

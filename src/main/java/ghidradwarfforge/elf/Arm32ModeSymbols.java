@@ -5,12 +5,9 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.file.StandardOpenOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -162,7 +159,7 @@ public final class Arm32ModeSymbols {
         boolean hasThumb = false;
         try (FileChannel input = FileChannel.open(image.sourcePath(), StandardOpenOption.READ)) {
             image.requireUnchanged(input);
-            ByteBuffer bytes = ByteBuffer.allocate(65536);
+            var rangeDigest = new ElfRangeDigest(input, () -> checkCancelled(cancelled));
             for (int index = 0; index < ordered.size(); index++) {
                 checkCancelled(cancelled);
                 ElfFunctionModeCue cue = ordered.get(index);
@@ -205,7 +202,7 @@ public final class Arm32ModeSymbols {
                 if (reason == null) {
                     long offset = Math.addExact(selected.offset(),
                         cue.address() - selected.address());
-                    if (!hash(input, offset, cue.size(), bytes, cancelled).equals(cue.codeSha256())) {
+                    if (!rangeDigest.sha256(offset, cue.size()).equals(cue.codeSha256())) {
                         reason = "decoded instruction bytes differ from selected original ELF";
                     }
                 }
@@ -376,29 +373,6 @@ public final class Arm32ModeSymbols {
         Map.Entry<Long, Long> next = ranges.ceilingEntry(start);
         return (previous != null && previous.getValue() > start) ||
             (next != null && next.getKey() < end);
-    }
-
-    private static String hash(FileChannel input, long offset, long size, ByteBuffer buffer,
-            BooleanSupplier cancelled) throws IOException {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        }
-        catch (NoSuchAlgorithmException impossible) {
-            throw new AssertionError(impossible);
-        }
-        long done = 0;
-        while (done < size) {
-            checkCancelled(cancelled);
-            buffer.clear().limit((int) Math.min(buffer.capacity(), size - done));
-            int count = input.read(buffer, offset + done);
-            if (count <= 0) {
-                throw new IOException("original code bytes ended or stopped making progress");
-            }
-            digest.update(buffer.array(), 0, count);
-            done += count;
-        }
-        return HexFormat.of().formatHex(digest.digest());
     }
 
     private static void checkCancelled(BooleanSupplier cancelled) {

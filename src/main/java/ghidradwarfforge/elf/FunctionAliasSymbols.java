@@ -5,13 +5,10 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.StandardOpenOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -107,6 +104,7 @@ public final class FunctionAliasSymbols {
         long codeBytes = 0;
         try (FileChannel input = FileChannel.open(image.sourcePath(), StandardOpenOption.READ)) {
             image.requireUnchanged(input);
+            var rangeDigest = new ElfRangeDigest(input, () -> checkCancelled(cancelled));
             for (ElfFunctionAlias alias : ordered) {
                 checkCancelled(cancelled);
                 try {
@@ -154,8 +152,8 @@ public final class FunctionAliasSymbols {
                             require(range.size() <= 256L * 1024 * 1024 - codeBytes,
                                 "original-code comparison budget exceeded");
                             codeBytes += range.size();
-                            hash = hash(input, Math.addExact(selected.section().offset, range.address() - selected.section().address),
-                                range.size(), cancelled);
+                            hash = rangeDigest.sha256(Math.addExact(selected.section().offset, range.address() - selected.section().address),
+                                range.size());
                             hashes.put(range, hash);
                         }
                         require(hash.equals(evidence.codeSha256()), "program code differs from original ELF");
@@ -238,28 +236,6 @@ public final class FunctionAliasSymbols {
             }
         }
         return names;
-    }
-
-    static String hash(FileChannel input, long offset, long size, BooleanSupplier cancelled) throws IOException {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        }
-        catch (NoSuchAlgorithmException impossible) {
-            throw new AssertionError(impossible);
-        }
-        ByteBuffer bytes = ByteBuffer.allocate(65536);
-        for (long done = 0; done < size;) {
-            checkCancelled(cancelled);
-            bytes.clear().limit((int) Math.min(bytes.capacity(), size - done));
-            int count = input.read(bytes, offset + done);
-            if (count <= 0) {
-                throw new IOException("original alias code bytes ended or stopped making progress");
-            }
-            digest.update(bytes.array(), 0, count);
-            done += count;
-        }
-        return HexFormat.of().formatHex(digest.digest());
     }
 
     private static void require(boolean condition, String message) {

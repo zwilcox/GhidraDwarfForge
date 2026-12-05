@@ -73,7 +73,7 @@ final class RegisterDefinitionFlow {
                 }
             }
         }
-        Storage mapped = GhidraVariableStorage.mappedRegister(register, variable.getLength(), registers, "local");
+        Storage mapped = GhidraRegisterStorage.map(register, variable.getLength(), registers, "local");
         if (!attached || !mapped.available()) return List.of();
         Address definition;
         try {
