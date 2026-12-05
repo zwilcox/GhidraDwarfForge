@@ -64,10 +64,19 @@ fn expression(
     let mut pending = vec![value];
     while let Some(expr) = pending.pop() {
         counts.expressions += 1;
-        let mut operations = expr.operations(encoding);
+        let mut operations = expr.clone().operations(encoding);
         while let Some(operation) = operations.next()? {
-            if let Operation::EntryValue { expression } = operation {
-                pending.push(Expression(expression));
+            match operation {
+                Operation::EntryValue { expression } => pending.push(Expression(expression)),
+                Operation::Bra { target } | Operation::Skip { target } => {
+                    use gimli::Reader as _;
+                    let next = operations.offset_from(&expr);
+                    let destination = next.checked_add_signed(isize::from(target));
+                    if destination.is_none_or(|offset| offset > expr.0.len()) {
+                        return Err("branch outside its DWARF expression".into());
+                    }
+                }
+                _ => {}
             }
         }
     }

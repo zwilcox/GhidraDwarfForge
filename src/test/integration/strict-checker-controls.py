@@ -520,6 +520,20 @@ def main():
                     if locations:
                         sections = list_sections(order, width, True, entries=bytes([5]) + expression)
                         check(prefix + "default-location", frames["with_sections"](wide, order, sections), **totals)
+                        # Signed displacements start just after their operand. End-of-expression is a valid destination.
+                        def branch(op, delta):
+                            return bytes([op]) + struct.pack(order + "h", delta)
+
+                        valid = b"\x30" + branch(0x28, -4) + branch(0x2f, 1) + b"\x96\x31"
+                        for label, ops, error in (
+                                ("conditional-backward", valid, None),
+                                ("skip-to-end", b"\x31" + branch(0x2f, 1) + b"\x96", None),
+                                ("conditional-before-start", b"\x30" + branch(0x28, -5), "branch outside"),
+                                ("skip-past-end", branch(0x2f, 1), "branch outside"),
+                                ("nested-escape", b"\xa3\x03" + branch(0x2f, 1) + b"\x31", "branch outside")):
+                            sections = list_sections(order, width, True, entries=bytes([5, len(ops)]) + ops)
+                            check(prefix + "expression-branch/" + label, frames["with_sections"](wide, order, sections),
+                                error, **({} if error else totals))
                     for indexed in (False, True):
                         faults = [(None, None), ("end", "terminator"), ("next", "terminator"),
                             ("version", "version"), ("width", "address size"), ("empty", "end of|EOF"),
