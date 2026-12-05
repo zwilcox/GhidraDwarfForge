@@ -64,6 +64,21 @@ final class PublicationRecoveryAccessSmoke {
                 if (!Files.readString(record).equals("record from initial directory")) throw expected;
             }
         }
+        try {
+            WindowsRecoveryAccess.requireOwner(directory, false);
+            throw new AssertionError("accepted a directory as a regular recovery record");
+        }
+        catch (IOException expected) {
+            if (!expected.getMessage().contains("Expected a non-reparse file")) throw expected;
+        }
+        Path missing = directory.resolve("absent-record");
+        try {
+            WindowsRecoveryAccess.requireOwner(missing, false);
+            throw new AssertionError("opened a missing recovery record");
+        }
+        catch (IOException expected) {
+            if (!expected.getMessage().contains("Open recovery path") || Files.exists(missing)) throw expected;
+        }
         // Junctions can be created on the hosted Windows runner without symbolic-link privileges.
         Path junction = root.resolve("recovery-access-junction");
         var mklink = new ProcessBuilder("cmd.exe", "/d", "/c", "mklink", "/J",

@@ -39,6 +39,7 @@ public final class PublicationInterruptionSmoke {
         PublicationRecoveryAccessSmoke.directoryHandle(root.toRealPath());
         legacyClaim(root.resolve("legacy-claim"));
         independentClaimCopy(root.resolve("claim-copy"));
+        interruptedWriterRelease(root.resolve("writer-release"));
         splitDirectoryPair(root.resolve("split-pair"));
         interruptedByError(root.resolve("error-before-install"), false);
         interruptedByError(root.resolve("error-after-install"), true);
@@ -406,6 +407,15 @@ public final class PublicationInterruptionSmoke {
         require(properties(inventory).equals(legacy) && properties(unrelated).equals(other) &&
             Files.readString(malformed).equals("file.0.claim=\\uZZZZ"), "retry modified prior recovery evidence");
         Files.delete(inventory);
+        // Legacy discovery also rechecks the record after pinning the generation directory.
+        Files.createDirectory(inventory);
+        try {
+            PublicationRecovery.readLegacyInventory(inventory);
+            throw new AssertionError("accepted a directory as an inventory");
+        }
+        catch (IOException expected) {
+            if (!expected.getMessage().contains("Expected a regular inventory")) throw expected;
+        }
         diagnostic = refusedLegacyClaim(target);
         require(diagnostic.contains("No matching recovery inventory") && diagnostic.contains(claim.toString()),
             "orphan claim lacked preservation instructions: " + diagnostic);
@@ -441,6 +451,54 @@ public final class PublicationInterruptionSmoke {
                 !Files.exists(PublicationJournal.claimPath(second)) &&
                 Files.readString(first).equals("existing sidecar") && Files.readString(second).equals("existing source"),
                 "claim cleanup changed an independent save or the selected outputs");
+        }
+    }
+
+    private static void interruptedWriterRelease(Path parent) throws Exception {
+        Files.createDirectory(parent);
+        for (String state : List.of("missing", "retained-copy", "retained-directory", "changed-pid", "missing-pid")) {
+            Path root = Files.createDirectory(parent.resolve(state)).toRealPath();
+            Path target = Files.writeString(root.resolve("image.dbg"), "keep symbols");
+            Path source = Files.writeString(root.resolve("image.dbg.c"), "keep source");
+            Path directory = PublicationJournal.createDirectory(root);
+            Path owner = directory.resolve(PublicationJournal.OWNER);
+            Path inventory = directory.resolve(PublicationJournal.INVENTORY);
+            Path claim = PublicationJournal.claimPath(target);
+            Path retained = directory.resolve("released-backup-0");
+            try (var journal = new PublicationJournal(directory)) {
+                journal.prepare(new Properties(), List.of(target, source));
+                byte[] before = Files.readAllBytes(inventory);
+                Files.delete(claim);
+                switch (state) {
+                    case "retained-copy" -> Files.copy(owner, retained);
+                    case "retained-directory" -> Files.createDirectory(retained);
+                    case "changed-pid", "missing-pid" -> {
+                        Properties record = properties(owner);
+                        if (state.equals("changed-pid")) record.setProperty("pid", "0");
+                        else record.remove("pid");
+                        try (var out = Files.newOutputStream(owner)) { record.store(out, null); }
+                        Files.createLink(retained, owner);
+                    }
+                }
+                try {
+                    journal.release();
+                    throw new AssertionError("accepted interrupted writer claim: " + state);
+                }
+                catch (IOException expected) {
+                    String diagnostic = state.equals("missing-pid") ? "Missing recovery field pid" : "claim changed";
+                    if (!expected.getMessage().contains(diagnostic)) throw expected;
+                }
+                switch (state) {
+                    case "missing" -> require(!Files.exists(claim), "created a missing public claim");
+                    case "retained-copy" -> require(Files.mismatch(claim, owner) == -1 &&
+                        !Files.isSameFile(claim, owner), "lost the independent record");
+                    case "retained-directory" -> require(Files.isDirectory(claim), "lost the retained directory");
+                    default -> require(Files.isSameFile(claim, owner), "lost the changed owner record");
+                }
+                require(!Files.exists(retained) && java.util.Arrays.equals(before, Files.readAllBytes(inventory)) &&
+                    Files.readString(target).equals("keep symbols") && Files.readString(source).equals("keep source"),
+                    "writer release changed the inventory or outputs: " + state);
+            }
         }
     }
 
