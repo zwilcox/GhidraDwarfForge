@@ -51,6 +51,13 @@ grep -Fxq -- '-analysisTimeoutPerFile' "$argument_log"
 grep -Fxq -- '45' "$argument_log"
 grep -Fxq -- "--input=$input" "$argument_log"
 grep -Fxq -- "--output=$output" "$argument_log"
+run_status 0 SUCCESS 0 --import="$input" --output="$output" --analysis-timeout=2147483647
+grep -Fxq -- '2147483647' "$argument_log"
+for timeout in 0 2147483648 18446744073709551617; do
+    run_status 64 SUCCESS 0 --import="$input" --output="$output" --analysis-timeout="$timeout"
+    grep -Fq -- '--analysis-timeout' "$work/error.txt"
+done
+
 run_status 0 SUCCESS 0 --import="$input" --output="$output" --gdb-loader
 grep -Fxq -- '--gdb-loader' "$argument_log"
 run_status 0 SUCCESS 0 --import="$input" --output="$output" --mmio

@@ -128,6 +128,24 @@ exit /b %FAKE_HEADLESS_EXIT%
     }
     $env:FAKE_REPORT_STATUS = 'PATH_MARKER'
     $null = Invoke-Wrapper 0 $importOptions
+    $literalTemp = Join-Path $work 'temporary[ab]'
+    $null = [IO.Directory]::CreateDirectory($literalTemp)
+    $priorProjectTemp = $env:FORGE_GHIDRA_PROJECT_TMPDIR
+    $priorTmp = $env:TMP
+    $priorTemp = $env:TEMP
+    try {
+        $env:FORGE_GHIDRA_PROJECT_TMPDIR = $literalTemp
+        $env:TMP = $literalTemp
+        $env:TEMP = $literalTemp
+        $null = Invoke-Wrapper 0 $importOptions
+        $leftovers = [IO.Directory]::GetFileSystemEntries($literalTemp, 'ghidra-dwarf-forge-*')
+        Assert-Condition ($leftovers.Length -eq 0) 'wrapper left temporary paths under a literal bracket directory'
+    }
+    finally {
+        $env:FORGE_GHIDRA_PROJECT_TMPDIR = $priorProjectTemp
+        $env:TMP = $priorTmp
+        $env:TEMP = $priorTemp
+    }
     $env:FAKE_REPORT_STATUS = 'FATAL'
     $null = Invoke-Wrapper 10 $projectOptions
     $env:FAKE_REPORT_STATUS = 'CANCELLED'

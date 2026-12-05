@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 param(
     [string] $GhidraDirectory = $env:GHIDRA_INSTALL_DIR,
     [Alias('Input')] [string] $OriginalElf,
@@ -439,10 +440,10 @@ catch {
     exit 12
 }
 finally {
-    if ($null -ne $temporaryRoot -and (Test-Path $temporaryRoot)) {
-        Remove-Item -Recurse -Force $temporaryRoot
+    if ($null -ne $temporaryRoot -and (Test-Path -LiteralPath $temporaryRoot)) {
+        Remove-Item -LiteralPath $temporaryRoot -Recurse -Force
     }
-    if ($temporaryLog -and (Test-Path $Log)) {
-        Remove-Item -Force $Log
+    if ($temporaryLog -and (Test-Path -LiteralPath $Log)) {
+        Remove-Item -LiteralPath $Log -Force
     }
 }
