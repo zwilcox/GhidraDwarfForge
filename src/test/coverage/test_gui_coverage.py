@@ -36,6 +36,23 @@ class GuiProcessBounds(unittest.TestCase):
                 os.environ.copy(), self.root / 'failure.log', timeout=5)
         self.assertEqual((self.root / 'failure.log').read_text(), 'failed\n')
 
+    def test_reported_run_must_belong_to_the_selected_results_directory_and_mode(self):
+        results = self.root / 'alternate results'
+        for mode, directory in [('default', 'gui-script-manager'), ('unwind', 'gui-unwind')]:
+            run = results / directory / 'run.fixture'
+            run.mkdir(parents=True)
+            output = f'gui-script-manager-results={run}\n'
+            with self.subTest(mode=mode):
+                self.assertEqual(gui.oracle_directory(output, results, mode), run)
+                with self.assertRaisesRegex(ValueError, 'outside the owned fixture root'):
+                    gui.oracle_directory(output, self.root, mode)
+                with self.assertRaisesRegex(ValueError, 'exactly one'):
+                    gui.oracle_directory(output * 2, results, mode)
+                redirected = run.parent / 'run.link'
+                redirected.symlink_to(self.root, target_is_directory=True)
+                with self.assertRaisesRegex(ValueError, 'outside the owned fixture root'):
+                    gui.oracle_directory(f'gui-script-manager-results={redirected}\n', results, mode)
+
     def test_flood_stops_at_live_limit_and_reaps_writer(self):
         pid = self.root / 'writer.pid'
         code = 'import os,sys; from pathlib import Path; Path(sys.argv[1]).write_text(str(os.getpid())); '\
