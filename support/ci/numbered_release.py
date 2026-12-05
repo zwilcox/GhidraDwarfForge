@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import tempfile
+from urllib.parse import urlencode
 import zipfile
 
 from numbered_assets import RELEASE_NUMBER, assemble, digest
@@ -77,24 +77,26 @@ class GitHub:
         return next((r["object"] for r in refs if r["ref"] == f"refs/tags/{tag}"), None)
 
     def create_draft(self, tag, sha, notes):
-        with tempfile.TemporaryDirectory() as tmp:
-            body = Path(tmp) / "notes.md"
-            body.write_text(notes)
-            subprocess.run(["gh", "release", "create", tag, "--repo", self.repository, "--draft",
-                            "--target", sha, "--title", f"GhidraDwarfForge {tag}", "--notes-file", body], check=True)
+        fields = {"tag_name": tag, "target_commitish": sha, "name": f"GhidraDwarfForge {tag}",
+                  "body": notes, "draft": True}
+        return json.loads(subprocess.check_output(["gh", "api", "-X", "POST", self.root + "releases",
+                                                   "--input", "-"], input=json.dumps(fields).encode()))
 
     def discard_starter(self, ident):
         subprocess.run(["gh", "api", "-X", "DELETE", self.root + f"releases/assets/{ident}"], check=True)
 
-    def upload(self, tag, path):
-        subprocess.run(["gh", "release", "upload", tag, str(path), "--repo", self.repository], check=True)
+    def upload(self, release_id, path):
+        url = f"https://uploads.github.com/{self.root}releases/{release_id}/assets?" + urlencode({"name": path.name})
+        media = {".zip": "application/zip", ".gz": "application/gzip"}.get(path.suffix, "text/plain")
+        subprocess.run(["gh", "api", "--silent", "-X", "POST", url, "--input", str(path),
+                        "-H", f"Content-Type: {media}", "-H", f"Content-Length: {path.stat().st_size}"], check=True)
 
     def create_tag(self, tag, sha):
         subprocess.run(["gh", "api", "--silent", "-X", "POST", self.root + "git/refs",
                         "-f", f"ref=refs/tags/{tag}", "-f", f"sha={sha}"], check=True)
 
-    def publish_draft(self, tag):
-        subprocess.run(["gh", "release", "edit", tag, "--repo", self.repository, "--draft=false"], check=True)
+    def publish_draft(self, release_id):
+        return json.loads(output("gh", "api", "-X", "PATCH", self.root + f"releases/{release_id}", "-F", "draft=false"))
 
 
 def source_marker(item):
@@ -222,10 +224,16 @@ def publish(github, item, directory):
     if release is None:
         if github.tag(tag):
             raise ValueError(f"tag {tag} already exists without a matching Forge release")
-        github.create_draft(tag, sha, notes)
-        release = github.releases()[tag]
-    if release_source(release) != item or release["target_commitish"] != sha:
-        raise ValueError(f"refusing to change unrelated release {tag}")
+        # The list endpoint can still omit a draft immediately after a successful POST.
+        release = github.create_draft(tag, sha, notes)
+    release_id = release["id"]
+
+    def verify_identity(record):
+        if (record["id"] != release_id or record["tag_name"] != tag or release_source(record) != item
+                or record["target_commitish"] != sha):
+            raise ValueError(f"refusing to change unrelated release {tag}")
+
+    verify_identity(release)
     present = {asset["name"]: asset for asset in release["assets"]}
     if set(present) - files.keys():
         raise ValueError(f"unexpected assets on {tag}")
@@ -238,8 +246,9 @@ def publish(github, item, directory):
         if asset is None:
             if not release["draft"]:
                 raise ValueError(f"missing published asset {name}")
-            github.upload(tag, path)
-    updated = github.releases()[tag]
+            github.upload(release_id, path)
+    updated = github.get(f"releases/{release_id}")
+    verify_identity(updated)
     verify_assets(github, updated, files)
     # Bind the tag before switching the draft to public; never move an existing tag.
     ref = github.tag(tag)
@@ -249,9 +258,8 @@ def publish(github, item, directory):
     if not ref or ref["type"] != "commit" or ref["sha"] != sha:
         raise ValueError(f"tag {tag} is not bound to the validated SHA")
     was_draft = updated["draft"]
-    if was_draft:
-        github.publish_draft(tag)
-    final = github.releases()[tag]
+    final = github.publish_draft(release_id) if was_draft else updated
+    verify_identity(final)
     if github.tag(tag) != ref or final["draft"]:
         raise ValueError(f"release {tag} does not point at {sha}")
     if was_draft:
