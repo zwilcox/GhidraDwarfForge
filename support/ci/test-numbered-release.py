@@ -64,6 +64,8 @@ class Service(releases.GitHub):
 
     def get(self, path):
         ident = int(path.split("/")[-1])
+        if path.startswith("releases/"):
+            return next(record for record in self.records.values() if record["id"] == ident)
         if path.startswith("actions/runs/"):
             return self.runs[f"{ident:040x}"]
         if not path.startswith("actions/artifacts/"):
@@ -86,18 +88,21 @@ class Service(releases.GitHub):
     def create_draft(self, tag, sha, notes):
         if tag in self.records:
             raise AssertionError("duplicate release")
-        self.records[tag] = dict(draft=True, target_commitish=sha, body=notes, assets=[])
+        self.records[tag] = dict(id=len(self.records) + 101, tag_name=tag, draft=True, target_commitish=sha,
+                                 body=notes, assets=[])
+        return self.records[tag]
 
-    def upload(self, tag, path):
+    def upload(self, release_id, path):
+        record = self.get(f"releases/{release_id}")
         ident = len(self.data) + 1
         failed = self.interrupt == path.name
         self.data[ident] = b"" if failed else path.read_bytes()
-        self.records[tag]["assets"].append(dict(id=ident, name=path.name, state="starter" if failed else "uploaded",
+        record["assets"].append(dict(id=ident, name=path.name, state="starter" if failed else "uploaded",
                                                size=len(self.data[ident])))
         if failed:
             self.interrupt = None
             raise ConnectionError("interrupted upload")
-        self.uploads.append((tag, path.name))
+        self.uploads.append((record["tag_name"], path.name))
 
     def discard_starter(self, ident):
         for record in self.records.values():
@@ -109,8 +114,10 @@ class Service(releases.GitHub):
             raise AssertionError("tag overwrite")
         self.tags[tag] = {"sha": sha, "type": "commit"}
 
-    def publish_draft(self, tag):
-        self.records[tag]["draft"] = False
+    def publish_draft(self, release_id):
+        record = self.get(f"releases/{release_id}")
+        record["draft"] = False
+        return record
 
     def pending(self):
         with patch.object(releases, "output", side_effect=lambda *args: self.tags[args[-1].removeprefix("refs/tags/").removesuffix("^{commit}")]["sha"]):
@@ -201,6 +208,19 @@ class NumberedRelease(unittest.TestCase):
             self.assertFalse(record["draft"])
             self.assertIn("sha256sum -c SHA256SUMS", record["body"])
             self.assertIn("Install Extensions", record["body"])
+
+    def test_publish_new_draft_while_release_listing_is_stale(self):
+        gh = Service()
+        sha = gh.add(1, "completed", "success")
+        item, = gh.pending()
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            releases.prepare(gh, item, directory)
+            with patch.object(gh, "releases", return_value={}):
+                releases.publish(gh, item, directory)
+        self.assertEqual(gh.tags["v1.0"]["sha"], sha)
+        self.assertFalse(gh.records["v1.0"]["draft"])
+        self.assertEqual(len(gh.uploads), 3)
 
     def test_plan_starts_at_activation_merge_and_ignores_topic_commits(self):
         gh = Service()
