@@ -110,11 +110,11 @@ class CollectionIntegrity(unittest.TestCase):
     def test_missing_or_additional_execution_is_not_silently_dropped(self):
         extra = self.root / 'execution/extra.exec'
         extra.write_bytes(b'extra')
-        with self.assertRaisesRegex(ValueError, 'unexpected collection files'):
+        with self.assertRaisesRegex(ValueError, r"unexpected \(1\) \['extra\.exec'\]"):
             collector.collect(self.args)
         extra.unlink()
         (self.root / 'execution/firstSmoke.exec').unlink()
-        with self.assertRaisesRegex(ValueError, 'unexpected collection files'):
+        with self.assertRaisesRegex(ValueError, r"missing \(1\) \['firstSmoke\.exec'\]"):
             collector.collect(self.args)
 
     def test_duplicate_session_rejected(self):

@@ -94,8 +94,14 @@ def task_selection(tasks):
 
 
 def exact_files(directory, names):
-    if directory.is_symlink() or not directory.is_dir() or {p.name for p in directory.iterdir()} != set(names):
-        raise ValueError('missing or unexpected collection files: ' + str(directory))
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError('missing or linked collection directory: ' + str(directory))
+    actual = {path.name for path in directory.iterdir()}
+    if actual != names:
+        missing = sorted(names - actual)
+        extra = sorted(actual - names)
+        raise ValueError(f'missing or unexpected collection files in {directory}: '
+            f'missing ({len(missing)}) {missing[:10]!r}, unexpected ({len(extra)}) {extra[:10]!r}')
 
 
 def validate_records(tasks, receipts, executions, expected, production, tests, commit, run):
