@@ -81,6 +81,10 @@ public final class SourceBundleStore {
     /**
      * The protected paths include the original input, sidecar and any mutable companions/logs.
      * The primary index is always protected. Existing hard-link or symbolic-link aliases fail.
+     * Standalone POSIX installation uses the existing index's access policy, or ordinary file
+     * creation defaults for a fresh index. When publishing the index and sidecar together,
+     * use the installer supplied to {@link CompanionArtifactPublisher.GenerationWriter#installSourceFiles(Installer)}
+     * so the parts and index share the publication's chosen permissions.
      */
     public static Installed install(Path index, SourceBundle.Plan plan, List<Path> protectedPaths,
             BooleanSupplier cancelled) throws IOException {
