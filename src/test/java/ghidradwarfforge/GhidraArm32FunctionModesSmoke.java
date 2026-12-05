@@ -75,6 +75,17 @@ public final class GhidraArm32FunctionModesSmoke {
             var messages = new ArrayList<String>();
             var baseline = GhidraArm32FunctionModes.extractAliases(program, aliases, TARGET, 0, TaskMonitor.DUMMY, messages::add);
             require(baseline.size() == 1 && aliases.getFirst().ranges().size() == 2, "split Thumb fixture: " + messages);
+            var alias = aliases.getFirst();
+            var tail = alias.ranges().getLast();
+            require(tail.address() == fragment && tail.size() == 4, "unexpected split tail");
+            for (var staleTail : List.of(
+                    new ElfFunctionAlias.CodeRange(fragment + 4, 4, tail.codeSha256()),
+                    new ElfFunctionAlias.CodeRange(fragment + 1, 3, tail.codeSha256()),
+                    new ElfFunctionAlias.CodeRange(fragment, 2, tail.codeSha256()))) {
+                var stale = new ElfFunctionAlias(alias.name(), alias.owner(), alias.address(),
+                    List.of(alias.ranges().getFirst(), staleTail));
+                aliasOmitted(program, List.of(stale), "alias body changed");
+            }
             program.setImageBase(program.getImageBase().addWrap(delta), true);
             var symbols = GhidraFunctionSymbols.extract(program, TaskMonitor.DUMMY, messages::add, delta);
             var rebasedAliases = GhidraFunctionAliases.extract(program, symbols, delta, TaskMonitor.DUMMY, messages::add);
