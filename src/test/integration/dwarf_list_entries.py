@@ -1,4 +1,5 @@
 """Decode the Forge DWARF 5 range and location lists independently of the writers."""
+import re
 import struct
 from typing import NamedTuple
 
@@ -36,6 +37,28 @@ def section_lists(data, width, order, *, locations):
         start = cursor
         entries, cursor = _read_list(data, start, width, order, locations=locations)
         yield start, entries
+
+
+def readelf_location_rows(text, offset):
+    """Return GNU's decoded rows for the list starting at the DIE's section offset."""
+    _, marker, locations = text.partition('Contents of the .debug_loclists section:')
+    assert marker, 'missing GNU location-list dump'
+    rows, start = [], None
+    for line in locations.partition('\nContents of the ')[0].splitlines():
+        base = re.fullmatch(r'\s*([0-9a-f]+)\s+[0-9a-f]+\s+\(base address\)\s*', line)
+        row = re.fullmatch(r'\s*([0-9a-f]+)\s+([0-9a-f]+)\s+([0-9a-f]+)\s+(\(.*\))\s*', line)
+        if base or row:
+            if start is None:
+                start = int((base or row)[1], 16)
+            if row and start == offset:
+                rows.append((int(row[2], 16), int(row[3], 16), row[4]))
+        elif re.fullmatch(r'\s*[0-9a-f]+\s+<End of list>\s*', line):
+            if start == offset:
+                return rows
+            start = None
+        elif start == offset:
+            raise AssertionError('unexpected location-list row: ' + line)
+    raise AssertionError(f'missing or unterminated location list at {offset:#x}')
 
 
 def _read_list(data, cursor, width, order, *, locations):
