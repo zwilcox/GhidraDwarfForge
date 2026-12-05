@@ -123,20 +123,48 @@ public final class RangeListScopeBoundarySmoke {
         rejectsMutation(() -> result.lexicalOffsets().clear());
     }
 
-    private static List<long[]> decode(byte[] bytes, long offset, int width, ByteOrder order) {
+    static List<long[]> decode(byte[] bytes, long offset, int width, ByteOrder order) {
         ByteBuffer input = ByteBuffer.wrap(bytes).order(order);
         input.position(Math.toIntExact(offset));
         var ranges = new ArrayList<long[]>();
+        Long base = null;
         while (input.hasRemaining()) {
             int opcode = Byte.toUnsignedInt(input.get());
             if (opcode == 0) return ranges;
-            check(opcode == 6, "unsupported range-list opcode");
-            long start = width == 4 ? Integer.toUnsignedLong(input.getInt()) : input.getLong();
-            long end = width == 4 ? Integer.toUnsignedLong(input.getInt()) : input.getLong();
-            check(start < end, "decoded interval must have positive extent");
-            ranges.add(new long[] {start, end});
+            if (opcode == 5) {
+                base = address(input, width);
+                continue;
+            }
+            long start, end;
+            if (opcode == 4) {
+                check(base != null, "offset pair lacks explicit base");
+                start = base + uleb(input);
+                end = base + uleb(input);
+            }
+            else {
+                check(opcode == 6 || opcode == 7, "unsupported range-list opcode");
+                start = address(input, width);
+                end = opcode == 6 ? address(input, width) : start + uleb(input);
+            }
+            check(Long.compareUnsigned(start, end) < 0, "decoded interval must have positive extent");
+            ranges.add(new long[] { start, end });
         }
         throw new AssertionError("unterminated range list");
+    }
+
+    private static long address(ByteBuffer input, int width) {
+        return width == 4 ? Integer.toUnsignedLong(input.getInt()) : input.getLong();
+    }
+
+    private static long uleb(ByteBuffer input) {
+        long value = 0;
+        for (int shift = 0; shift <= 63; shift += 7) {
+            int next = Byte.toUnsignedInt(input.get());
+            check(shift < 63 || next <= 1, "range ULEB exceeds 64 bits");
+            value |= (long) (next & 127) << shift;
+            if (next < 128) return value;
+        }
+        throw new AssertionError("unterminated range ULEB");
     }
 
     private static void rejects(Runnable action, String diagnostic) {

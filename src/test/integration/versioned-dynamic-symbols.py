@@ -43,7 +43,8 @@ def main():
     classes.mkdir()
     probe = repository / 'src/test/java/ghidradwarfforge/elf/LocalSymbolMergeProbe.java'
     preparation = source / 'ghidra_scripts/PrepareVersionedAliases.java'
-    protected = {str(path): digest(path) for path in (jar, probe, preparation, Path(__file__).resolve(), source / 'sectionless-alias-check.py')}
+    protected = {str(path): digest(path) for path in (jar, probe, preparation, Path(__file__).resolve(), source / 'sectionless-alias-check.py',
+        source / 'retained-function-aliases-export.py', source / 'dwarf_list_entries.py')}
     javac = str(Path(os.environ['JAVA_HOME']) / 'bin/javac')
     java = str(Path(os.environ.get('FORGE_JAVA25_HOME', os.environ['JAVA_HOME'])) / 'bin/java')
 

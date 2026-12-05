@@ -54,7 +54,7 @@ final class DwarfOutput extends ByteArrayOutputStream {
         writeUlebBits(out, value);
     }
 
-    private static void writeUlebBits(ByteArrayOutputStream out, long bits) {
+    static void writeUlebBits(ByteArrayOutputStream out, long bits) {
         do {
             int chunk = (int) (bits & 0x7f);
             bits >>>= 7;

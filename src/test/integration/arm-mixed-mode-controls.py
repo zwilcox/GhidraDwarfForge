@@ -48,7 +48,7 @@ def main(ghidra, baseline):
     for path, expected in accepted["protectedHashes"].items():
         if module in Path(path).parents:
             assert reference.digest(Path(path)) == expected, path
-    paths = [Path(__file__), source / "arm-mixed-mode-reference.py", source / "arm-mixed-range-check.py",
+    paths = [Path(__file__), source / "arm-mixed-mode-reference.py", source / "arm-mixed-range-check.py", source / "dwarf_list_entries.py",
         source / "arm-mixed-mode-runtime.sh", source / "arm-mixed-mode-gdb.py",
         source / "ghidra_scripts/AbiDecompilerFailureExport.java", source / "ghidra_scripts/CancelDuringElfCopy.java",
         source / "ghidra_scripts/PrepareArmMixedBody.java", *(module.rglob("*")),

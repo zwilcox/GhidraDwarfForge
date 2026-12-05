@@ -1,7 +1,6 @@
 package ghidradwarfforge.dwarf;
 
 import java.nio.ByteOrder;
-import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -211,21 +210,8 @@ public final class FunctionEntrySmoke {
 
     private static void checkRanges(Dwarf5RangeLists.Result result, long listOffset,
             int width, ByteOrder order, long[][] expected) {
-        ByteBuffer data = ByteBuffer.wrap(result.section()).order(order);
-        data.position(Math.toIntExact(listOffset));
-        for (long[] range : expected) {
-            if (data.get() != 6) {
-                throw new AssertionError("expected DW_RLE_start_end");
-            }
-            long start = width == 8 ? data.getLong() : Integer.toUnsignedLong(data.getInt());
-            long end = width == 8 ? data.getLong() : Integer.toUnsignedLong(data.getInt());
-            if (start != range[0] || end != range[1]) {
-                throw new AssertionError("wrong entry/order/body interval");
-            }
-        }
-        if (data.get() != 0) {
-            throw new AssertionError("unterminated range list");
-        }
+        var actual = RangeListScopeBoundarySmoke.decode(result.section(), listOffset, width, order);
+        require(Arrays.deepEquals(expected, actual.toArray(long[][]::new)), "wrong entry/order/body interval");
     }
 
     private static List<FunctionSymbol> functions(long base) {
