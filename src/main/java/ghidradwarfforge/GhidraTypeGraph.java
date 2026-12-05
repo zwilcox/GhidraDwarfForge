@@ -9,6 +9,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import ghidra.program.model.address.Address;
@@ -92,6 +93,29 @@ import ghidradwarfforge.types.TypeGraph.VoidType;
 /** Extracts Ghidra's curated listing signatures into a cycle-safe type graph. */
 public final class GhidraTypeGraph {
     private GhidraTypeGraph() {
+    }
+
+    /** Target layout and optional storage evidence for a single type extraction. */
+    public record ExtractionOptions(TargetRegisterMap registers, long rebaseDelta,
+            GhidraParameterAllocation allocation, Consumer<GhidraCallParameters.Entry> parameterEntries,
+            GhidraMmioProfile mmio) {
+        public ExtractionOptions {
+            Objects.requireNonNull(registers, "target registers");
+            Objects.requireNonNull(allocation, "parameter allocation");
+        }
+
+        public ExtractionOptions(TargetRegisterMap registers, long rebaseDelta) {
+            this(registers, rebaseDelta, GhidraParameterAllocation.UNCHANGED, null, null);
+        }
+    }
+
+    /** Use the return, parameter and static evidence from the same decompilation pass. */
+    public static ProgramTypeModel extractFromDecompilation(Program program, List<FunctionSymbol> functions,
+            GhidraSyntheticSource.Decompilation decompilation, ExtractionOptions options,
+            TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException {
+        return extract(program, functions, options.registers(), options.rebaseDelta(), monitor, diagnostic,
+            decompilation.recoveredReturns(), decompilation.recoveredParameters(), decompilation.recoveredStatics(),
+            options.allocation(), options.parameterEntries(), options.mmio());
     }
 
     public static ProgramTypeModel extract(Program program,

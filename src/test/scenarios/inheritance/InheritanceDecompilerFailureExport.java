@@ -68,8 +68,9 @@ public class InheritanceDecompilerFailureExport extends GhidraScript {
             throw new AssertionError("native failure was not isolated from later functions");
         }
         var registers = TargetRegisterMap.forElf(target.name(), elf, monitor::isCancelled);
-        var extracted = GhidraTypeGraph.extract(currentProgram, functions, registers, delta, monitor, this::println,
-            decompilation.recoveredReturns(), decompilation.recoveredParameters(), decompilation.recoveredStatics());
+        var extractionOptions = new GhidraTypeGraph.ExtractionOptions(registers, delta);
+        var extracted = GhidraTypeGraph.extractFromDecompilation(currentProgram, functions,
+            decompilation, extractionOptions, monitor, this::println);
         var model = GhidraCompilerCallPolicy.apply(currentProgram, target, elf, extracted, monitor, this::println);
         if (model.classScopes().inheritance().virtualMethods().size() != 15 || model.functionRelations().thunks().size() != 3) {
             throw new AssertionError("saved independent relationships disappeared before emission");

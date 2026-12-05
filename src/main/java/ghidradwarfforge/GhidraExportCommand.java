@@ -293,10 +293,10 @@ public final class GhidraExportCommand {
                 target.name(), originalElf, monitor::isCancelled);
             var callEntries = new ArrayList<ghidradwarfforge.GhidraCallParameters.Entry>();
             var extractedTypeModel = ExportPhase.measure("types-and-storage", () -> {
-                var extractedTypes = GhidraTypeGraph.extract(currentProgram, functions, registers,
-                    rebaseDelta, monitor, diagnostic, decompilation.recoveredReturns(),
-                    decompilation.recoveredParameters(), decompilation.recoveredStatics(),
+                var extractionOptions = new GhidraTypeGraph.ExtractionOptions(registers, rebaseDelta,
                     allocation, callEntries::add, mmioProfile);
+                var extractedTypes = GhidraTypeGraph.extractFromDecompilation(currentProgram, functions,
+                    decompilation, extractionOptions, monitor, diagnostic);
                 return ghidradwarfforge.GhidraCompilerCallPolicy.apply(currentProgram,
                     target, originalElf, extractedTypes, monitor, diagnostic);
             });
