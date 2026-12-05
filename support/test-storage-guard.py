@@ -31,6 +31,8 @@ class StorageGuardTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.repo = Path(self.temporary.name)
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        self.enterContext(mock.patch.dict(os.environ))
+        self.outer_projects = os.environ.pop("FORGE_GHIDRA_PROJECT_TMPDIR", None)
         self.guard = storage.Guard(self.repo, limits={
             "scratch": 128 * 1024, "cache": 128 * 1024, "evidence": 128 * 1024},
             reserve=0, interval=0.02)
@@ -88,6 +90,84 @@ class StorageGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "private, owned directory"):
             self.run_python("raise AssertionError('launched')")
         self.assertEqual(list(root.iterdir()), [])
+
+    def explicit_root(self):
+        parent = self.outer_projects or self.guard.default_project_parent.parent
+        return Path(self.enterContext(tempfile.TemporaryDirectory(prefix="guard-override-", dir=parent)))
+
+    def test_private_override_with_read_only_checkout_ancestor(self):
+        root = self.explicit_root()
+        locked = root / "read-only"
+        repo = locked / ".worktrees" / "forge"
+        repo.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        locked.chmod(0o555)
+        self.addCleanup(locked.chmod, 0o700)
+        preferred = root / "permitted scratch"
+        preferred.mkdir(mode=0o700)
+        sentinel = preferred / "keep"
+        sentinel.write_text("analyst data")
+        with mock.patch.dict(os.environ, FORGE_GHIDRA_PROJECT_TMPDIR=str(preferred)):
+            guard = storage.Guard(repo, limits=self.guard.limits, reserve=0)
+            self.assertIn(str(preferred), guard.snapshot()["roots"]["scratch"])
+            output = repo / "launched"
+            command = [sys.executable, "-c",
+                       'import os, pathlib, sys; '
+                       'pathlib.Path(sys.argv[1]).write_text(os.environ["FORGE_GHIDRA_PROJECT_TMPDIR"])',
+                       str(output)]
+            self.assertEqual(guard.run(command), 0)
+            child = Path(output.read_text())
+            self.assertEqual(child.parent, preferred)
+            self.assertFalse(child.exists())
+            self.assertEqual(list(preferred.iterdir()), [sentinel])
+            self.assertEqual(sentinel.read_text(), "analyst data")
+            sentinel.write_bytes(b"x" * (256 * 1024))
+            output.unlink()
+            self.assertEqual(guard.run(command), 75)
+            self.assertFalse(output.exists())
+        self.assertFalse(guard.default_project_parent.exists())
+        self.assertFalse(list(guard.workspace.glob("external-project-run-*")))
+
+    def test_interrupted_override_is_charged_without_its_environment(self):
+        preferred = self.explicit_root()
+        child = (
+            'import os, pathlib, signal; '
+            'p=pathlib.Path(os.environ["FORGE_GHIDRA_PROJECT_TMPDIR"]); '
+            '(p/"retained").write_bytes(b"x"*262144); '
+            'os.kill(os.getppid(),signal.SIGKILL)')
+        driver = (
+            'import importlib.util, sys; '
+            's=importlib.util.spec_from_file_location("g",sys.argv[1]); '
+            'm=importlib.util.module_from_spec(s); s.loader.exec_module(m); '
+            'sys.exit(m.Guard(sys.argv[2],reserve=0).run([sys.executable,"-c",sys.argv[3]]))')
+        result = subprocess.run([sys.executable, "-B", "-c", driver, str(SCRIPT), str(self.repo), child],
+                                env={**os.environ, "FORGE_GHIDRA_PROJECT_TMPDIR": str(preferred)},
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=10)
+        self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
+        project, = preferred.iterdir()
+        report = self.guard.snapshot()
+        self.assertIn(str(project), report["roots"]["scratch"])
+        self.assertEqual(report["status"], "REFUSED")
+        self.assertEqual(self.run_python("raise AssertionError('launched')"), 75)
+        self.assertEqual((project / "retained").stat().st_size, 262144)
+        (project / "retained").unlink()
+        project.rmdir()
+        self.assertEqual(self.run_python("pass"), 0)
+        self.assertFalse(list(self.guard.workspace.glob("external-project-run-*")))
+
+    def test_invalid_explicit_root_is_refused(self):
+        root = self.explicit_root()
+        hidden = root / ".hidden"
+        hidden.mkdir(mode=0o700)
+        shared = root / "shared"
+        shared.mkdir()
+        shared.chmod(0o755)
+        alias = root / "alias"
+        alias.symlink_to(root, target_is_directory=True)
+        for value in (hidden, shared, alias, Path("relative"), Path("/dev/shm")):
+            with self.subTest(value=value), mock.patch.dict(os.environ, FORGE_GHIDRA_PROJECT_TMPDIR=str(value)):
+                with self.assertRaises(ValueError):
+                    storage.Guard(self.repo)
 
     def test_existing_oversize_refuses_before_launch(self):
         (self.scratch() / "oversize").write_bytes(b"x" * (256 * 1024))

@@ -9,7 +9,7 @@ fi
 repository=$(realpath "$(dirname "$0")/../../../..")
 ghidra=$(realpath "$1")
 fixture=$(realpath "$2")
-root="$repository/build/test-results/debuglink-save-reopen"
+root="${FORGE_GHIDRA_PROJECT_TMPDIR:-$repository/build/test-results}/debuglink-save-reopen"
 mkdir -p "$root"
 work=$(mktemp -d "$root/run.XXXXXXXX")
 mkdir -p "$work/project"

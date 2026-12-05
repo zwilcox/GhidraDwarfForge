@@ -421,6 +421,21 @@ smokePrograms.each { String taskName, String entryPoint, String summary, String 
     }
 }
 
+tasks.register("ciSmokeTests") {
+    group = "verification"
+    description = "Runs the Java smoke tests that do not require an external fixture"
+    // isolated-sidecars.py provides ELF inputs to the first two. The architecture
+    // jobs supply analyzed programs and target-specific inputs to the other five.
+    def fixtureTests = [
+        "minimalDwarfSidecarSmoke", "lexicalScopeSmoke",
+        "emissionEvidenceSmoke", "firmwareExportSmoke", "floatingRegisterSliceSmoke",
+        "indirectStorageSmoke", "sectionlessSidecarSmoke"
+    ] as Set
+    dependsOn tasks.withType(JavaExec).matching { task ->
+        task.name.endsWith("Smoke") && !fixtureTests.contains(task.name)
+    }
+}
+
 tasks.register("portableSmoke") {
     group = "verification"
     description = "Checks address, DWARF, type, and location behavior using in-memory fixtures"
@@ -722,8 +737,7 @@ tasks.register("armHfaParameterAllocationSmoke", JavaExec) {
     description = "Checks computed ARM floating aggregate register members"
     mainClass = "ghidradwarfforge.ArmHfaParameterAllocationSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/arm-hfa-allocation/settings").absolutePath
+    configureGhidraSmoke(delegate, "arm-hfa-allocation")
 }
 
 tasks.register("upperAliasValueFlowSmoke", JavaExec) {
@@ -731,8 +745,7 @@ tasks.register("upperAliasValueFlowSmoke", JavaExec) {
     description = "Checks full logical values in upper register aliases"
     mainClass = "ghidradwarfforge.UpperAliasValueFlowSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/upper-alias-value/settings").absolutePath
+    configureGhidraSmoke(delegate, "upper-alias-value")
 }
 
 tasks.register("terminalStackValueSmoke", JavaExec) {
@@ -740,8 +753,7 @@ tasks.register("terminalStackValueSmoke", JavaExec) {
     description = "Checks stack value states before opaque terminal effects"
     mainClass = "ghidradwarfforge.TerminalStackValueSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/terminal-stack/settings").absolutePath
+    configureGhidraSmoke(delegate, "terminal-stack")
 }
 
 tasks.register("ghidraArmBe8ProfileSmoke", JavaExec) {
@@ -749,8 +761,7 @@ tasks.register("ghidraArmBe8ProfileSmoke", JavaExec) {
     description = "Checks BE8 ELF encoding against real data/instruction endian language descriptions"
     mainClass = "ghidradwarfforge.GhidraArmBe8ProfileSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/be8-profile/settings").absolutePath
+    configureGhidraSmoke(delegate, "be8-profile")
 }
 
 tasks.register("ghidraVariableIdentitySmoke", JavaExec) {
@@ -758,8 +769,7 @@ tasks.register("ghidraVariableIdentitySmoke", JavaExec) {
     description = "Checks database variable identity stability and unsafe undo/fork correspondence"
     mainClass = "ghidradwarfforge.GhidraVariableIdentitySmoke"
     args ghidraInstallDir, file("build/test-results/variable-identity").absolutePath
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/variable-identity/settings").absolutePath
+    configureGhidraSmoke(delegate, "variable-identity")
 }
 
 tasks.register("ghidraInstructionEvidenceSmoke", JavaExec) {
@@ -767,8 +777,7 @@ tasks.register("ghidraInstructionEvidenceSmoke", JavaExec) {
     description = "Checks real decoded instruction inventories, rebasing and unavailable evidence"
     mainClass = "ghidradwarfforge.GhidraInstructionEvidenceSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/instruction-evidence/settings").absolutePath
+    configureGhidraSmoke(delegate, "instruction-evidence")
 }
 
 tasks.register("coverageReportWorkload", JavaExec) {
@@ -1036,8 +1045,7 @@ tasks.register("ghidraFirmwareMemoryMapSmoke", JavaExec) {
     description = "Checks firmware provenance against actual Ghidra memory and FileBytes"
     mainClass = "ghidradwarfforge.firmware.GhidraFirmwareMemoryMapSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/firmware-map/settings").absolutePath
+    configureGhidraSmoke(delegate, "firmware-map")
 }
 
 tasks.register("firmwareExportSmoke", JavaExec) {
@@ -1054,8 +1062,7 @@ tasks.register("ghidraCortexM3ProfileSmoke", JavaExec) {
     description = "Checks Cortex-M3 profile against actual Ghidra language and Thumb contexts"
     mainClass = "ghidradwarfforge.GhidraCortexM3ProfileSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/cortex-m3-profile/settings").absolutePath
+    configureGhidraSmoke(delegate, "cortex-m3-profile")
 }
 
 tasks.register("ghidraMmioEvidenceSmoke", JavaExec) {
@@ -1063,20 +1070,15 @@ tasks.register("ghidraMmioEvidenceSmoke", JavaExec) {
     description = "Checks saved Ghidra MMIO settings, address spaces and alias evidence"
     mainClass = "ghidradwarfforge.GhidraMmioEvidenceSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", file("build/tmp/mmio-evidence/settings").absolutePath
+    configureGhidraSmoke(delegate, "mmio-evidence")
 }
 
 tasks.register("projectOutputProtectionSmoke", JavaExec) {
-    if (System.env.FORGE_GHIDRA_PROJECT_TMPDIR) {
-        systemProperty "java.io.tmpdir", System.env.FORGE_GHIDRA_PROJECT_TMPDIR
-    }
     group = "verification"
     description = "Checks saved-project output aliases, cancellation and file preservation"
     mainClass = "ghidradwarfforge.GhidraProjectOutputProtectionSmoke"
     args ghidraInstallDir
-    systemProperty "java.awt.headless", "true"
-    systemProperty "application.settingsdir", layout.buildDirectory.dir("tmp/project-protection/settings").get().asFile.absolutePath
+    configureGhidraSmoke(delegate, "project-protection")
 }
 
 apply from: "support/test-coverage.gradle"

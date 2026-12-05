@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import struct
 import subprocess
-import sys
 
 source = Path(__file__).resolve().parent
 

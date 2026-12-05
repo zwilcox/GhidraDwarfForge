@@ -37,6 +37,17 @@ def selected_mode(environment):
     return modes[0] if modes else 'default'
 
 
+def oracle_directory(output, results, mode):
+    matches = re.findall(r'^gui-script-manager-results=(.+)$', output, re.MULTILINE)
+    if len(matches) != 1:
+        raise ValueError('GUI oracle did not identify exactly one result directory')
+    work = Path(matches[0]).resolve(strict=True)
+    expected_root = results / ('gui-unwind' if mode == 'unwind' else 'gui-script-manager')
+    if work.parent != expected_root or not work.name.startswith('run.'):
+        raise ValueError('GUI oracle results are outside the owned fixture root')
+    return work
+
+
 def verify_outcome(work, output, mode):
     result = work / 'result.txt'
     if not result.is_file() or result.is_symlink() or result.stat().st_size > 65536:
@@ -131,7 +142,8 @@ def main():
     coverage = Collection(suite, module / 'lib/GhidraDwarfForge.jar', 'native-java')
     if not coverage.enabled:
         raise ValueError('GUI wrapper requires enabled integration measurement')
-    parent = ROOT / 'build/test-results/gui-coverage'
+    results = Path(os.environ.get('FORGE_GUI_RESULTS_ROOT') or ROOT / 'build/test-results').resolve()
+    parent = results / 'gui-coverage'
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix=suite + '-', dir=parent))
     log = root / 'oracle.log'
@@ -151,13 +163,7 @@ def main():
         if log.stat().st_size > 32 * 1024 * 1024:
             raise ValueError('excessive GUI diagnostics')
         output = log.read_text(errors='replace')
-        matches = re.findall(r'^gui-script-manager-results=(.+)$', output, re.MULTILINE)
-        if len(matches) != 1:
-            raise ValueError('GUI oracle did not identify exactly one result directory')
-        work = Path(matches[0]).resolve(strict=True)
-        expected_root = ROOT / 'build/test-results' / ('gui-unwind' if mode == 'unwind' else 'gui-script-manager')
-        if work.parent != expected_root or not work.name.startswith('run.'):
-            raise ValueError('GUI oracle results are outside the owned fixture root')
+        work = oracle_directory(output, results, mode)
         outcome = verify_outcome(work, output, mode)
         if protected != {path: digest(path) for path in protected}:
             raise ValueError('GUI measurement changed a selected input, packaged JAR or oracle source')

@@ -1,9 +1,10 @@
 """Aggregate calls, typed entry values and instruction-level HFA prefixes."""
+import re
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arm_aggregate_pcs_oracle import (
-    gdb, json, os, re, case, variant, profile, names, result, integer, memory,
+    gdb, json, os, case, variant, profile, names, result, integer, memory,
     fields, expected, expected_return, matched, raw_entry)
 
 

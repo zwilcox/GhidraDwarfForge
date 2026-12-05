@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Small trusted-fixture experiment; buffers input, never used by production."""
-from pathlib import Path
 import struct
 
 

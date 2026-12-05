@@ -120,6 +120,28 @@ exit /b %FAKE_HEADLESS_EXIT%
     $projectOptions = @('-ProjectDirectory', $project, '-ProjectName', 'Existing',
         '-Program', '/folder/program', '-OriginalElf', $inputElf)
 
+    $helpText = (Invoke-Wrapper 0 @('-Help')) -join ' '
+    foreach ($option in @('-Import', '-Program', '-AnalysisTimeout', '-CompressDebugSections')) {
+        Assert-Condition ($helpText.Contains($option)) "help omitted $option"
+    }
+    foreach ($invalid in @(
+            @('-CompressDebugSections', 'ZLIB'),
+            @('-SynthesizeUnwind', 'STRICT'),
+            @('-SynthesizeUnwind', 'other'),
+            @('-UnwindRelocatedPointers', 'Fixed'),
+            @('-AnalysisTimeout', '0'),
+            @('-AnalysisTimeout', '2147483648'),
+            @('-AnalysisTimeout', 'invalid'))) {
+        $diagnostic = (Invoke-Wrapper 64 ($importOptions + $invalid)) -join ' '
+        Assert-Condition ($diagnostic.Contains($invalid[0])) "missing diagnostic for $($invalid[0])"
+    }
+    Assert-Condition (-not (Test-Path -LiteralPath $argumentLog)) 'help or invalid options launched Ghidra'
+    foreach ($timeout in @('1', '2147483647')) {
+        $null = Invoke-Wrapper 0 ($importOptions + @('-AnalysisTimeout', $timeout))
+        $record = (Get-Content -LiteralPath $argumentLog -Raw) -replace '["\s]+', ' '
+        Assert-Condition ($record.Contains("-analysisTimeoutPerFile $timeout ")) "timeout $timeout was not forwarded"
+    }
+
     $missingFields = @(Get-ChildItem -LiteralPath (Join-Path $fakeGhidra 'reports') -Filter 'MISSING_*.log')
     Assert-Condition ($missingFields.Count -gt 0) 'missing-field reports were not generated'
     foreach ($invalid in @('TRUNCATED', 'INCOMPLETE', 'MULTIPLE', 'TRAILING_SUCCESS', 'NONE') + $missingFields.BaseName) {
@@ -128,6 +150,26 @@ exit /b %FAKE_HEADLESS_EXIT%
     }
     $env:FAKE_REPORT_STATUS = 'PATH_MARKER'
     $null = Invoke-Wrapper 0 $importOptions
+    $priorProjectTemp = $env:FORGE_GHIDRA_PROJECT_TMPDIR
+    $projectTestRoot = if ($priorProjectTemp) { $priorProjectTemp } else { $work }
+    $literalTemp = Join-Path $projectTestRoot "temporary[ab]-$([guid]::NewGuid())"
+    $null = [IO.Directory]::CreateDirectory($literalTemp)
+    $priorTmp = $env:TMP
+    $priorTemp = $env:TEMP
+    try {
+        $env:FORGE_GHIDRA_PROJECT_TMPDIR = $literalTemp
+        $env:TMP = $literalTemp
+        $env:TEMP = $literalTemp
+        $null = Invoke-Wrapper 0 $importOptions
+        $leftovers = [IO.Directory]::GetFileSystemEntries($literalTemp, 'ghidra-dwarf-forge-*')
+        Assert-Condition ($leftovers.Length -eq 0) 'wrapper left temporary paths under a literal bracket directory'
+    }
+    finally {
+        $env:FORGE_GHIDRA_PROJECT_TMPDIR = $priorProjectTemp
+        $env:TMP = $priorTmp
+        $env:TEMP = $priorTemp
+        [IO.Directory]::Delete($literalTemp, $true)
+    }
     $env:FAKE_REPORT_STATUS = 'FATAL'
     $null = Invoke-Wrapper 10 $projectOptions
     $env:FAKE_REPORT_STATUS = 'CANCELLED'

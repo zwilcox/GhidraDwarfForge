@@ -54,7 +54,9 @@ def main():
     paths = (prepared / 'jacoco-classpath.txt').read_text().strip().split(os.pathsep)
     if {Path(p).resolve() for p in paths} != {(bundle / 'tools' / name).resolve() for name in expected}:
         raise AssertionError('report classpath did not use the bundle')
-    with zipfile.ZipFile(bundle / 'tools/org.jacoco.agent-0.8.16.jar') as archive:
+    version = (REPO / 'support/ci/jacoco.version').read_text(encoding='utf-8').strip()
+    agent_name = f'org.jacoco.agent-{version}.jar'
+    with zipfile.ZipFile(bundle / 'tools' / agent_name) as archive:
         if (prepared / 'jacocoagent.jar').read_bytes() != archive.read('jacocoagent.jar'):
             raise AssertionError('prepared instrumentation agent differs')
     snapshot = {p.relative_to(prepared).as_posix(): digest(p)
@@ -68,7 +70,7 @@ def main():
             record = json.loads((bundle / 'tools.json').read_text())
             env = {}
             reason = 'Coverage tools must come from the same commit/run and JaCoCo version'
-            name = 'org.jacoco.agent-0.8.16.jar'
+            name = agent_name
             if case == 'commit':
                 env['GITHUB_SHA'] = '0' * 40
             elif case == 'run':
