@@ -62,8 +62,9 @@ public final class GhidraUnwindInstructions {
             int opcode = operation.getOpcode();
             if (opcode == PcodeOp.BRANCH || opcode == PcodeOp.CBRANCH) {
                 var target = operation.getInput(0);
-                conditional |= target.isConstant() || target.getAddress().equals(instruction.getDefaultFallThrough());
-                if (!conditional && index != operations.length - 1) {
+                boolean internal = target.isConstant() || target.getAddress().equals(instruction.getDefaultFallThrough());
+                conditional |= internal;
+                if (!internal && index != operations.length - 1) {
                     return List.of(new Opaque("machine branch has trailing effects"));
                 }
             }
@@ -154,10 +155,15 @@ public final class GhidraUnwindInstructions {
             }
             else {
                 var temporaries = new Temporaries(operations, monitor);
-                for (PcodeOp operation : operations) {
+                for (int index = 0; index < operations.length; index++) {
                     monitor.checkCancelled();
+                    PcodeOp operation = operations[index];
                     pcode.add(operation.toString());
                     try {
+                        int opcode = operation.getOpcode();
+                        if ((opcode == PcodeOp.BRANCH || opcode == PcodeOp.CBRANCH) && index != operations.length - 1) {
+                            throw new IllegalArgumentException("branch has trailing p-code effects");
+                        }
                         lower(program, instruction, operation, calls, effects, temporaries);
                     }
                     catch (IllegalArgumentException unsupported) {
