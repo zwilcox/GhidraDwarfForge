@@ -38,7 +38,7 @@ def main():
     parser.add_argument('--java', default='java')
     parser.add_argument('--dwarfdump', required=True)
     parser.add_argument('--jar', type=Path, help='Packaged production classes for coverage measurement')
-    parser.add_argument('--original-encoding', choices=('plain', 'gabi', 'gnu'),
+    parser.add_argument('--original-encoding', choices=('plain', 'gabi', 'gnu', 'zstd'),
         help='Exercise qualified writer composition from an original ELF containing the compiler prefix')
     args = parser.parse_args()
     work = args.output.resolve()
@@ -48,7 +48,10 @@ def main():
     coverage = Collection('cfi-composition-' + (args.original_encoding or 'explicit'), jar, 'native-java',
         test_classes=('ghidradwarfforge.unwind.CallFrameEncoderProbe',))
     production = jar.resolve() if coverage.enabled or args.jar else classes / 'main'
-    classpath = os.pathsep.join(map(str, (production, classes / 'test')))
+    dependencies = [production, classes / 'test']
+    if production == classes / 'main' and args.original_encoding == 'zstd':
+        dependencies.append(classes.parents[1] / 'resources/test/test-runtime/frame-codec.jar')
+    classpath = os.pathsep.join(map(str, dependencies))
     prior = json.loads((args.encoder_results / 'result.json').read_text())
     assert prior['status'] == 'PASS_FRAME_ENCODER'
     outcomes = []
@@ -71,15 +74,28 @@ def main():
         address = int.from_bytes(raw[cie_end + 8:cie_end + 16], 'little')
         size = int.from_bytes(raw[cie_end + 16:cie_end + 24], 'little')
         prefix = case / 'compiler-prefix.frame'
-        prefix.write_bytes(raw[:fde_end])
+        prefix_bytes = bytearray(raw[:fde_end])
+        if args.original_encoding == 'zstd':
+            # objcopy leaves these tiny FDEs uncompressed if a gABI header would cost more.
+            # Add DW_CFA_nop inside the compiler FDE so its rows and address range stay identical.
+            padding = bytes(128)
+            length = int.from_bytes(prefix_bytes[cie_end:cie_end + 4], 'little') + len(padding)
+            prefix_bytes[cie_end:cie_end + 4] = length.to_bytes(4, 'little')
+            prefix_bytes.extend(padding)
+            fde_end = len(prefix_bytes)
+        prefix.write_bytes(prefix_bytes)
         if args.original_encoding:
             decorated = case / 'original'
             objcopy = 'objcopy' if target == 'x86_64' else 'aarch64-linux-gnu-objcopy'
             run([objcopy, '--add-section', '.debug_frame=' + str(prefix), '--set-section-alignment',
                 '.debug_frame=8', '--set-section-flags', '.debug_frame=readonly,debug', original, decorated], case / 'add-original-frame.log')
             if args.original_encoding != 'plain':
-                run([objcopy, '--compress-debug-sections=' + ('zlib-gabi' if args.original_encoding == 'gabi' else 'zlib-gnu'),
-                    decorated], case / 'compress-original-frame.log')
+                encoding = {'gabi': 'zlib-gabi', 'gnu': 'zlib-gnu', 'zstd': 'zstd'}[args.original_encoding]
+                run([objcopy, '--compress-debug-sections=' + encoding, decorated], case / 'compress-original-frame.log')
+                if encoding == 'zstd':
+                    section, = [s for s in metadata(decorated)['sections'] if s['name'] == '.debug_frame']
+                    header = decorated.read_bytes()[section['offset']:section['offset'] + 4]
+                    assert section['flags'] & 0x800 and int.from_bytes(header, 'little') == 2, 'expected Zstandard input'
             original = decorated
             before[str(original)] = digest(original)
         expected = decode((source / 'none.frame').read_bytes(), 8, 'little')

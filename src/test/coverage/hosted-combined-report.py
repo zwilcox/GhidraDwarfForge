@@ -40,7 +40,7 @@ REQUIRED = {
         'equate-constants', 'equate-retained-names', 'bitfield-values',
         'annotation-export', 'failed-source-export', 'class-scopes', 'inheritance-producer',
         'inheritance-names', 'cfi-encoder', 'cfi-composition-explicit',
-        'cfi-composition-plain', 'cfi-composition-gabi', 'cfi-composition-gnu',
+        'cfi-composition-plain', 'cfi-composition-gabi', 'cfi-composition-gnu', 'cfi-composition-zstd',
         'function-entry-export', 'function-entry-alias-export',
         'gui-script-manager', 'gui-script-manager-loader', 'gui-script-manager-compressed',
         'gui-script-manager-unwind', 'lexical-shadow', 'object-parameter', 'object-return', 'formatter-export',
@@ -49,7 +49,7 @@ REQUIRED = {
         'stack-control-flow', 'saved-inheritance', 'external-declarations', 'recovered-returns', 'recovered-parameters',
         'stack-value-transitions', 'producer-failures', 'qualified-type-producer', 'namespace-globals', 'mmio-failure-controls'}),
     'linux_aarch64': ('target-coverage', {'headless', 'native-java'}, {
-        'stack-value-transitions', 'bitfield-values', 'namespace-globals', 'location-width-producer'}),
+        'stack-value-transitions', 'bitfield-values', 'namespace-globals', 'location-width-producer', 'cfi-composition-zstd'}),
     'linux_arm32': ('target-coverage', {'headless', 'native-java'}, {'location-width-producer', 'context-boundaries'}),
     'linux_mips32be': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_mips32le': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),

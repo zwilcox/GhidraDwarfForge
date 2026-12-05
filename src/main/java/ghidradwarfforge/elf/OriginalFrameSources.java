@@ -182,6 +182,7 @@ public final class OriginalFrameSources {
         require(!gnu || !compressed, "mixed GNU and gABI frame compression");
         long size;
         int header;
+        int type = 1; // The GNU encoding always uses zlib.
         if (gnu) {
             header = 12;
             require(stored.length >= header && stored[0] == 'Z' && stored[1] == 'L' &&
@@ -192,7 +193,8 @@ public final class OriginalFrameSources {
             header = wide ? 24 : 12;
             require(stored.length >= header, "truncated compressed frame header");
             var fields = ByteBuffer.wrap(stored).order(order);
-            require(fields.getInt() == 1, "unsupported frame compression type");
+            type = fields.getInt();
+            require(type == 1 || type == 2, "unsupported frame compression type");
             if (wide) require(fields.getInt() == 0, "nonzero reserved frame compression field");
             size = wide ? fields.getLong() : Integer.toUnsignedLong(fields.getInt());
             long alignment = wide ? fields.getLong() : Integer.toUnsignedLong(fields.getInt());
@@ -200,8 +202,33 @@ public final class OriginalFrameSources {
                 "invalid original frame uncompressed alignment");
         }
         budget.decoded(size);
+        if (type == 2) {
+            require(stored.length > header, "missing Zstandard frame");
+            byte[] plain = ZstdFrames.decode(stored, header, Math.toIntExact(size));
+            check(cancelled);
+            return plain;
+        }
         return DebugSectionCompression.inflateZlib(stored, header, Math.toIntExact(size),
             "frame", () -> check(cancelled));
+    }
+
+    /** Only Zstandard input requires the codec bundled with the extension. */
+    private static final class ZstdFrames {
+        static byte[] decode(byte[] stored, int header, int size) {
+            // Both stored and declared lengths have already been charged to the inventory budgets.
+            // A zero-capacity destination would make the codec skip validating the input.
+            byte[] plain = new byte[Math.max(1, size)];
+            int count;
+            try {
+                count = new io.airlift.compress.zstd.ZstdDecompressor().decompress(stored, header,
+                    stored.length - header, plain, 0, plain.length);
+            }
+            catch (io.airlift.compress.MalformedInputException malformed) {
+                throw new IllegalArgumentException("invalid Zstandard frame section", malformed);
+            }
+            require(count == size, "Zstandard frame section size mismatch");
+            return size == 0 ? new byte[0] : plain;
+        }
     }
 
     private static String hash(byte[] bytes, BooleanSupplier cancelled) {

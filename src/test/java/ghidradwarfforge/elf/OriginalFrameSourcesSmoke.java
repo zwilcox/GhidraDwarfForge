@@ -272,9 +272,55 @@ public final class OriginalFrameSourcesSmoke {
         }
     }
 
+    private static byte[] rawZstdFrame(byte[] bytes) {
+        if (bytes.length > 255) throw new AssertionError("fixture exceeds a one-byte content size");
+        // Single-segment frame with one final raw block. Zstandard fields are little-endian.
+        int block = (bytes.length << 3) | 1;
+        return ByteBuffer.allocate(9 + bytes.length).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(0xfd2fb528).put((byte) 0x20).put((byte) bytes.length)
+            .put((byte) block).put((byte) (block >>> 8)).put((byte) (block >>> 16)).put(bytes).array();
+    }
+
+    private static Section zstdSection(boolean wide, ByteOrder order, long size, byte[] payload) {
+        var data = ByteBuffer.allocate((wide ? 24 : 12) + payload.length).order(order).putInt(2);
+        if (wide) data.putInt(0).putLong(size).putLong(8);
+        else data.putInt(Math.toIntExact(size)).putInt(4);
+        return new Section(".debug_frame", 1, 0x800, data.put(payload).array());
+    }
+
+    private static void zstdFrames(Path path, boolean wide, ByteOrder order, byte[] plain) throws Exception {
+        byte[] frame = rawZstdFrame(plain);
+        var original = OriginalFrameSources.inspect(fixture(path, wide, order, List.of(
+            new Section(".debug_frame", 1, 0, plain))), () -> false).sources().getFirst();
+        byte[] empty = rawZstdFrame(new byte[0]);
+        byte[] concatenated = ByteBuffer.allocate(frame.length + empty.length).put(frame).put(empty).array();
+        for (byte[] encoded : List.of(frame, concatenated)) {
+            var image = fixture(path, wide, order, List.of(zstdSection(wide, order, plain.length, encoded)));
+            var inventory = OriginalFrameSources.inspect(image, () -> false);
+            var compressed = inventory.sources().getFirst();
+            require(original.records().equals(compressed.records()) &&
+                original.decodedSha256().equals(compressed.decodedSha256()), "Zstandard changed original frame evidence");
+            require(Arrays.equals(plain, OriginalFrameSources.debugFrameBytes(image, inventory, () -> false)),
+                "Zstandard frame reread differs");
+            cancelEvery(image);
+        }
+        var emptyImage = fixture(path, wide, order, List.of(zstdSection(wide, order, 0, empty)));
+        require(OriginalFrameSources.inspect(emptyImage, () -> false).sources().getFirst().records().frames().isEmpty(),
+            "empty Zstandard frame produced records");
+        for (var invalid : List.of(zstdSection(wide, order, 0, new byte[0]),
+                zstdSection(wide, order, 0, Arrays.copyOf(empty, empty.length + 1)),
+                zstdSection(wide, order, plain.length, Arrays.copyOf(frame, frame.length - 1)),
+                zstdSection(wide, order, plain.length, Arrays.copyOf(frame, frame.length + 1)),
+                zstdSection(wide, order, plain.length - 1, frame), zstdSection(wide, order, plain.length + 1, frame),
+                zstdSection(wide, order, 64L * 1024 * 1024 + 1, frame))) {
+            reject(() -> OriginalFrameSources.inspect(fixture(path, wide, order, List.of(invalid)), () -> false));
+        }
+    }
+
     private static void check(Path path, boolean wide, ByteOrder order) throws Exception {
         compressionMetadata(path, wide, order);
         byte[] plain = plain(wide ? 8 : 4, order);
+        zstdFrames(path, wide, order, plain);
         for (String mode : List.of("plain", "gabi", "gnu")) {
             boolean gnu = mode.equals("gnu"), packed = !mode.equals("plain");
             String name = gnu ? ".zdebug_frame" : ".debug_frame";
