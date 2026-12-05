@@ -384,7 +384,8 @@ else
     )
 fi
 
-"$headless" "${headless_arguments[@]}" 2>&1 | tee -- "$log_path"
+# Ghidra's Unix launcher sets its own umask before starting the export JVM.
+FORGE_EXPORT_UMASK=$(umask) "$headless" "${headless_arguments[@]}" 2>&1 | tee -- "$log_path"
 pipeline_status=("${PIPESTATUS[@]}")
 set -e
 headless_status=${pipeline_status[0]}

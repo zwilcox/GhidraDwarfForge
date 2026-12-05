@@ -45,16 +45,39 @@ record PosixPublicationAccess(Set<PosixFilePermission> mode, UserPrincipal owner
         }
     }
 
+    static PosixPublicationAccess read(Path path) throws IOException {
+        var view = Files.getFileAttributeView(path, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        return view == null ? null : read(path, view.readAttributes());
+    }
+
     static PosixPublicationAccess read(Path path, BasicFileAttributes attributes) throws IOException {
         if (!(attributes instanceof PosixFileAttributes posix) || !attributes.isRegularFile()) return null;
-        String acl = null;
-        if (System.getProperty("os.name").equals("Linux") && path.getFileSystem() == FileSystems.getDefault()) {
-            // Round-trip before addressing the file through libc's native filename encoding.
-            String name = path.toString();
-            if (!path.equals(Path.of(name))) throw new IOException("unrepresentable publication access path: " + path);
-            acl = readAcl(name);
-        }
+        String acl = readAcl(path, ACCESS_ACL);
         return new PosixPublicationAccess(Set.copyOf(posix.permissions()), posix.owner(), posix.group(), acl);
+    }
+
+    static PosixPublicationAccess creationDefaults(Path privateDirectory) throws IOException {
+        Path probe = privateDirectory.resolve("creation-mode");
+        char[] mode = "rw-rw-rw-".toCharArray();
+        String callerMask = System.getenv("FORGE_EXPORT_UMASK");
+        if (callerMask != null) {
+            if (!callerMask.matches("0?[0-7]{3}")) throw new IOException("Invalid headless export umask");
+            // Linux applies the inherited default ACL in place of the umask. Preserve the
+            // access an ordinary data file created by the caller in this directory would get.
+            if (readAcl(privateDirectory, "system.posix_acl_default") == null) {
+                int mask = Integer.parseInt(callerMask, 8);
+                for (int i = 0; i < mode.length; i++) {
+                    if ((mask & (0400 >> i)) != 0) mode[i] = '-';
+                }
+            }
+        }
+        Files.createFile(probe, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(new String(mode))));
+        try {
+            return read(probe);
+        }
+        finally {
+            Files.delete(probe);
+        }
     }
 
     PosixPublicationAccess ownerOnly() {
@@ -62,8 +85,11 @@ record PosixPublicationAccess(Set<PosixFilePermission> mode, UserPrincipal owner
             owner, group, null);
     }
 
-    private static String readAcl(String name) throws IOException {
-        long length = Linux.C.lgetxattr(name, ACCESS_ACL, null, new NativeLong(0)).longValue();
+    private static String readAcl(Path path, String attribute) throws IOException {
+        if (!System.getProperty("os.name").equals("Linux") || path.getFileSystem() != FileSystems.getDefault()) return null;
+        String name = path.toString();
+        if (!path.equals(Path.of(name))) throw new IOException("unrepresentable publication access path: " + path);
+        long length = Linux.C.lgetxattr(name, attribute, null, new NativeLong(0)).longValue();
         if (length < 0) {
             int error = Native.getLastError();
             if (error == 61 || error == 95) return null; // Linux ENODATA or EOPNOTSUPP.
@@ -71,13 +97,23 @@ record PosixPublicationAccess(Set<PosixFilePermission> mode, UserPrincipal owner
         }
         if (length == 0 || length > 65536) throw new IOException("invalid publication access ACL size on " + name);
         byte[] value = new byte[(int) length];
-        if (Linux.C.lgetxattr(name, ACCESS_ACL, value, new NativeLong(length)).longValue() != length) {
+        if (Linux.C.lgetxattr(name, attribute, value, new NativeLong(length)).longValue() != length) {
             throw new IOException("publication access ACL changed while reading " + name);
         }
         return HexFormat.of().formatHex(value);
     }
 
-    void apply(Path stage) throws IOException {
+    void apply(Path stage, Path target) throws IOException {
+        try {
+            applyToStage(stage);
+        }
+        catch (IOException cause) {
+            throw new IOException("Cannot preserve access for " + target + " (owner " + owner.getName() +
+                ", group " + group.getName() + "). Choose a fresh output directory. " + cause.getMessage(), cause);
+        }
+    }
+
+    private void applyToStage(Path stage) throws IOException {
         var view = Files.getFileAttributeView(stage, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         var current = read(stage, view.readAttributes());
         if (current == null) throw new IOException("missing regular publication stage: " + stage);

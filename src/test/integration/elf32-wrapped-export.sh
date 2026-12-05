@@ -77,13 +77,22 @@ sha256sum -c original.sha256
 # Exercise both public wrapper modes with a hidden scratch path. Ordinary
 # scratch remains there while the disposable Ghidra project has a valid path.
 import_example() {
+    local output=${1:-import.dbg}
+    if (($#)); then shift; fi
     TMPDIR="$work/.private-tmp" "$wrapper" --ghidra-dir="$ghidra" --import="$work/example" \
-        --output="$work/${1:-import.dbg}"
+        --output="$work/$output" "$@"
 }
 (umask 027; touch creation-mode; import_example) > import.log 2>&1
 default_mode=$(stat -c %a creation-mode)
 test "$(stat -c %a import.dbg)" = "$default_mode"
 test "$(stat -c %a import.dbg.c)" = "$default_mode"
+(umask 077; import_example private.dbg) > private.log 2>&1
+test "$(stat -c %a private.dbg)" = 600
+test "$(stat -c %a private.dbg.c)" = 600
+(umask 027; import_example private.dbg --source-lines=22) > private-split.log 2>&1
+for file in private.dbg private.dbg.c forge-src-*.json forge-src-*.c; do
+    test "$(stat -c %a "$file")" = 600
+done
 chmod 644 import.dbg
 chmod 640 import.dbg.c
 for group in $(id -G); do

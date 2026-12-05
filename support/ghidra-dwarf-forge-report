@@ -10,7 +10,7 @@ Default output is a summary and per-function TSV rows. Comparisons disclose iden
 Other exit codes are 1 for a report/output error, 2 for incomparable reports, and 64 for usage.
 HELP
 }
-fail() { echo "ghidra-dwarf-forge-report: $1" >&2; exit 64; }
+source "$(dirname -- "${BASH_SOURCE[0]}")/forge-java-runtime.sh"
 ghidra_dir=${GHIDRA_INSTALL_DIR:-}
 extension_dir=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 java_path=
@@ -34,7 +34,6 @@ done
 [[ -n ${seen[--report]:-} ]] || fail '--report is required'
 ghidra_dir=$(realpath -e -- "$ghidra_dir") || fail 'Ghidra installation is missing'
 extension_dir=$(realpath -e -- "$extension_dir") || fail 'extension directory is missing'
-source "$(dirname -- "${BASH_SOURCE[0]}")/forge-java-runtime.sh"
 java_path=$(forge_java "$ghidra_dir" "$java_path")
 classpath=$(forge_classpath "$ghidra_dir" "$extension_dir")
 exec "$java_path" -cp "$classpath" ghidradwarfforge.output.CoverageReportTool "${arguments[@]}"

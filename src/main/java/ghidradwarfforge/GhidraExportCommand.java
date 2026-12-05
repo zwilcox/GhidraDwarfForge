@@ -407,13 +407,15 @@ public final class GhidraExportCommand {
                     }
                 }
 
+                @Override public void installSourceFiles(SourceBundleStore.Installer installer) throws IOException {
+                    if (sourceBundle != null) {
+                        sourceDependencies = installer.install(sourceBundle, sourceProtectedPaths, monitor::isCancelled);
+                    }
+                }
+
                 @Override public void write(List<Path> stages) throws Exception {
                     Path stagedOutput = stages.get(0);
                     Path stagedSource = stages.get(1);
-                    if (sourceBundle != null) {
-                        sourceDependencies = SourceBundleStore.install(
-                            sourceOutput, sourceBundle, sourceProtectedPaths, monitor::isCancelled);
-                    }
                     var exporter = new DwarfSidecarExporter(compression,
                         formatterPlan == null ? Map.of() : formatterPlan.aliases(),
                         sourceBundle == null ? null : sourceBundle.fileLayout(), callSites.plan());
