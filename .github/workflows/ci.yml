@@ -3149,6 +3149,72 @@ jobs:
           retention-days: 14
           include-hidden-files: true
 
+  # RV32GC/ILP32D and RV64GC/LP64D freestanding fixtures, each non-PIE and
+  # static PIE, through the installed package, independent validators and
+  # QEMU user-mode GDB against the compiler's own DWARF observations.
+  riscv-profile:
+    needs: [ release-package, native-linux ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Install RISC-V compiler, user-mode emulator and system debugger
+        run: |
+          bash support/ci/install-target-packages.sh \
+              gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu qemu-user-static gdb-multiarch llvm
+
+      - name: Cache Ghidra 12.2 archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/ghidra-download/${{ env.GHIDRA_ARCHIVE }}
+          key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+
+      - name: Install pinned Ghidra
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ghidra-download" "$RUNNER_TEMP/ghidra"
+          archive="$RUNNER_TEMP/ghidra-download/$GHIDRA_ARCHIVE"
+          if [[ ! -f "$archive" ]]; then
+              curl -fL --retry 3 "$GHIDRA_DOWNLOAD_URL" -o "$archive"
+          fi
+          echo "$GHIDRA_ARCHIVE_SHA256  $archive" | sha256sum -c -
+          unzip -q "$archive" -d "$RUNNER_TEMP/ghidra"
+          echo "GHIDRA_INSTALL_DIR=$RUNNER_TEMP/ghidra/ghidra_12.2_PUBLIC" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ghidra-dwarf-forge-extension
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: forge-dwarf-check-linux
+          path: validation-tool
+
+      - name: Export and debug RV32 and RV64 non-PIE and static-PIE profiles
+        run: |
+          set -euo pipefail
+          (cd validation-tool && sha256sum -c SHA256SUMS)
+          chmod 755 validation-tool/bin/forge-dwarf-check
+          export DWARFDUMP="$PWD/validation-tool/bin/forge-dwarf-check"
+          unzip -q dist/*.zip -d "$GHIDRA_INSTALL_DIR/Ghidra/Extensions"
+          (cd "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge" && \
+              sha256sum -c RELEASE-SHA256SUMS)
+          python3 src/test/integration/riscv-profile.py \
+              --ghidra "$GHIDRA_INSTALL_DIR" --results "$PWD/build/test-results/riscv-profile"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: riscv-profile-diagnostics
+          path: build/test-results/riscv-profile/
+          if-no-files-found: warn
+          retention-days: 14
+
   # Produce the Windows comparison input independently of the long target
   # matrix. The final gate still requires that entire matrix and both hosts.
   linux-x86-export-reference:
@@ -3869,6 +3935,7 @@ jobs:
       - target-group-validation
       - linux-x86-export-reference
       - cortex-m-profile
+      - riscv-profile
       - windows-host
       - windows-export-gdb
       - combined-java-coverage
@@ -3886,6 +3953,7 @@ jobs:
           TARGET_COVERAGE_RESULT: ${{ needs.target-coverage.result }}
           TARGET_GROUP_VALIDATION_RESULT: ${{ needs.target-group-validation.result }}
           CORTEX_M_RESULT: ${{ needs.cortex-m-profile.result }}
+          RISCV_RESULT: ${{ needs.riscv-profile.result }}
           LINUX_REFERENCE_RESULT: ${{ needs.linux-x86-export-reference.result }}
           WINDOWS_HOST_RESULT: ${{ needs.windows-host.result }}
           WINDOWS_EXPORT_GDB_RESULT: ${{ needs.windows-export-gdb.result }}
@@ -3897,7 +3965,7 @@ jobs:
               "$NATIVE_WINDOWS_RESULT" "$EXTENSION_BUILD_RESULT" \
               "$RELEASE_PACKAGE_RESULT" "$TARGET_INTEGRATION_RESULT" "$TARGET_COVERAGE_RESULT" "$TARGET_GROUP_VALIDATION_RESULT" \
               "$LINUX_REFERENCE_RESULT" "$WINDOWS_HOST_RESULT" \
-              "$WINDOWS_EXPORT_GDB_RESULT" "$CORTEX_M_RESULT" \
+              "$WINDOWS_EXPORT_GDB_RESULT" "$CORTEX_M_RESULT" "$RISCV_RESULT" \
               "$COMBINED_COVERAGE_RESULT"; do
             if [[ "$result" != success ]]; then
               failed=1
