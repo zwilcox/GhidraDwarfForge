@@ -38,9 +38,11 @@ def sections(path):
 
 
 def line_sequences(data):
-    # Independent decoder for this fixture's emitted DWARF5 standard opcodes.
+    # Decode the fixture's DWARF 5 line matrix from the parameters in its prologue.
     length, version, width, segment, header_size = struct.unpack_from('<IHBBI', data)
     assert length == len(data) - 4 and (version, width, segment) == (5, 8, 0)
+    instruction_length, max_ops, default_stmt, line_base, line_range, opcode_base = struct.unpack_from('<BBBbBB', data, 12)
+    assert (instruction_length, max_ops, default_stmt) == (1, 1, 1) and line_range > 0
     cursor = 12 + header_size
     address, line, rows, sequences = 0, 1, [], []
 
@@ -75,7 +77,11 @@ def line_sequences(data):
             else:
                 raise AssertionError(('unexpected extended line opcode', extended))
             assert cursor == end
-        elif opcode == 1:
+        elif opcode == 1 or opcode >= opcode_base:
+            if opcode >= opcode_base:
+                pc_advance, line_advance = divmod(opcode - opcode_base, line_range)
+                address += pc_advance
+                line += line_base + line_advance
             assert not rows or address > rows[-1][0]
             rows.append((address, line))
         elif opcode == 2:
