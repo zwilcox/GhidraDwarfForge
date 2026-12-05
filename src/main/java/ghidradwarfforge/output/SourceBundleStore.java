@@ -145,7 +145,7 @@ public final class SourceBundleStore {
                     Files.createFile(stage);
                     write(stage, plan.bytes(name), cancelled);
                     observe(stage, plan.expectedBytes(name), plan.expectedSha256(name), cancelled);
-                    if (access != null) access.apply(stage);
+                    if (access != null) access.apply(stage, target);
                     SourceBundle.check(cancelled);
                     rejectAliases(target, protectedResolved);
                     hook.beforeLink(target);

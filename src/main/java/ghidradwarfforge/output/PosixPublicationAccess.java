@@ -103,7 +103,17 @@ record PosixPublicationAccess(Set<PosixFilePermission> mode, UserPrincipal owner
         return HexFormat.of().formatHex(value);
     }
 
-    void apply(Path stage) throws IOException {
+    void apply(Path stage, Path target) throws IOException {
+        try {
+            applyToStage(stage);
+        }
+        catch (IOException cause) {
+            throw new IOException("Cannot preserve access for " + target + " (owner " + owner.getName() +
+                ", group " + group.getName() + "). Choose a fresh output directory. " + cause.getMessage(), cause);
+        }
+    }
+
+    private void applyToStage(Path stage) throws IOException {
         var view = Files.getFileAttributeView(stage, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         var current = read(stage, view.readAttributes());
         if (current == null) throw new IOException("missing regular publication stage: " + stage);

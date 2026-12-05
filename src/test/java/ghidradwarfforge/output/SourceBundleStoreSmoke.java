@@ -34,6 +34,7 @@ public final class SourceBundleStoreSmoke {
                 Files.delete(reference);
                 checkIndexAccess(root, plan, "rw-------", false);
                 checkIndexAccess(root, plan, "rw-r-----", false);
+                if (System.getProperty("os.name").equals("Linux")) checkForeignOwnership(root);
                 if (System.getProperty("os.name").equals("Linux") && Files.isExecutable(Path.of("/usr/bin/setfacl"))) {
                     checkIndexAccess(root, plan, "rw-r-----", true);
                 }
@@ -92,6 +93,28 @@ public final class SourceBundleStoreSmoke {
         }
     }
 
+    private static void checkForeignOwnership(Path directory) throws IOException {
+        Path stage = Files.writeString(directory.resolve("ownership-stage"), "staged bytes");
+        Path target = Files.writeString(directory.resolve("requested-output"), "previous bytes");
+        var current = PosixPublicationAccess.read(stage);
+        var rootOwner = Files.getOwner(Path.of("/"));
+        if (rootOwner.equals(current.owner())) return;
+        var requested = new PosixPublicationAccess(current.mode(), rootOwner, current.group(), current.acl());
+        try {
+            requested.apply(stage, target);
+            // An account with CAP_CHOWN can perform the requested ownership transfer.
+            require(Files.getOwner(stage).equals(rootOwner), "stage owner after permitted transfer");
+        }
+        catch (IOException expected) {
+            String message = expected.getMessage();
+            require(expected.getCause() instanceof IOException && message.contains(target.toString()) &&
+                message.contains("owner " + rootOwner.getName()) && message.contains("fresh output directory"),
+                "actionable ownership refusal: " + message);
+            require(Files.getOwner(stage).equals(current.owner()), "stage ownership after refusal");
+        }
+        require(Files.readString(target).equals("previous bytes"), "published file after ownership check");
+    }
+
     private static void checkIndexAccess(Path root, SourceBundle.Plan plan, String mode, boolean namedAcl) throws Exception {
         Path dir = Files.createDirectory(root.resolve("access-" + mode + namedAcl));
         Path index = Files.writeString(dir.resolve(plan.manifest().indexName()), "existing private index");
@@ -105,7 +128,7 @@ public final class SourceBundleStoreSmoke {
         }
         // Distinct indexes can refer to the same content-addressed source parts.
         Path peer = Files.writeString(dir.resolve("peer.dbg.c"), "another index");
-        expected.apply(peer);
+        expected.apply(peer, peer);
         var peerPlan = SourceBundle.prepare("a".repeat(64), "peer.dbg.c", SourceBundleSmoke.fixture(), 3, () -> false);
         var shared = SourceBundleStore.install(peer, peerPlan, List.of(), () -> false);
         require(installed.files().getFirst().equals(shared.files().getFirst()), "peer export must share source parts");

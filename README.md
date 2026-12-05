@@ -297,8 +297,13 @@ the output paths, coverage diagnostics, hashes, and final JSON report. If the
 original directory is unwritable, choose a writable directory when prompted;
 Cancel leaves no output pair. The current development build's Linux and Windows
 Script Manager selection, export and cancellation journeys are covered by CI.
+Re-export preserves the owner, group and permissions of an existing regular
+sidecar and source file on Linux. If your account cannot set those on the
+replacement, choose a fresh output directory.
+
 The coverage window shows per-function static source, variable and type evidence,
-with complete report saving and comparison. The read-only CLI supports the same
+with complete report saving and comparison. On POSIX systems, reports saved
+from this window are private to your account. The read-only CLI supports the same
 reports; see [coverage scorecards](docs/COVERAGE-SCORECARDS.md) and their
 [acceptance record](docs/COVERAGE-ACCEPTANCE.md). These percentages describe
 exported knowledge, not execution coverage or confidence in correctness.

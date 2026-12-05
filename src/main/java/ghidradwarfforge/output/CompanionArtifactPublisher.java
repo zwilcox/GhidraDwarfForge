@@ -191,7 +191,7 @@ public final class CompanionArtifactPublisher {
                     Path staged = directory.resolve("stage-" + index);
                     move(stages[index], staged);
                     stages[index] = staged;
-                    access.apply(staged);
+                    access.apply(staged, targets.get(index));
                 }
             }
             Properties inventory = new Properties();
