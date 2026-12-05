@@ -416,8 +416,9 @@ public final class PublicationInterruptionSmoke {
             "retry removed the claim or published a partial generation");
     }
 
-    private static void independentClaimCopy(Path root) throws Exception {
-        Files.createDirectory(root);
+    private static void independentClaimCopy(Path selectedParent) throws Exception {
+        // The public publisher resolves each existing parent before constructing the journal.
+        Path root = Files.createDirectory(selectedParent).toRealPath();
         Path first = Files.writeString(root.resolve("image.dbg"), "existing sidecar");
         Path second = Files.writeString(root.resolve("image.dbg.c"), "existing source");
         Path directory = PublicationJournal.createDirectory(root);
