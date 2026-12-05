@@ -16,37 +16,37 @@ public final class GhidraExportConsistency {
     private final Program program;
     private final long modification;
     private final Path selected;
-    private final Path input;
-    private final FileDigests.Result digest;
+    private final FileDigests.Observation input;
 
-    private GhidraExportConsistency(Program program, long modification, Path selected, Path input, FileDigests.Result digest) {
+    private GhidraExportConsistency(Program program, long modification, Path selected, FileDigests.Observation input) {
         this.program = program;
         this.modification = modification;
         this.selected = selected;
         this.input = input;
-        this.digest = digest;
     }
 
     public static GhidraExportConsistency capture(Program program, Path input, BooleanSupplier cancelled) throws IOException {
         checkCancelled(cancelled);
         if (program.isClosed()) throw new IOException("Ghidra program is closed");
         long modification = program.getModificationNumber();
-        Path original = input.toRealPath();
-        var result = new GhidraExportConsistency(program, modification, input, original, FileDigests.read(original, cancelled));
+        var result = new GhidraExportConsistency(program, modification, input, FileDigests.observe(input, cancelled));
         result.requireProgramUnchanged();
         checkCancelled(cancelled);
         return result;
     }
 
-    public Path inputPath() { return input; }
+    public Path inputPath() { return input.path(); }
 
-    public String inputSha256() { return digest.sha256(); }
+    public String inputSha256() { return input.digest().sha256(); }
+
+    FileDigests.Observation observedInput() { return input; }
 
     /** The ELF loader saves one complete original FileBytes object before applying relocations or analyst edits. */
     public void requireImportedElf(BooleanSupplier cancelled) throws IOException {
         checkCancelled(cancelled);
         requireProgramUnchanged();
         String storedSha = program.getExecutableSHA256();
+        var digest = input.digest();
         if (hasImportDigest(storedSha)) {
             if (!storedSha.equalsIgnoreCase(digest.sha256())) {
                 throw new IOException("selected original ELF does not match Ghidra's imported executable SHA-256: " + selected);
@@ -109,11 +109,11 @@ public final class GhidraExportConsistency {
     public void requireUnchanged(BooleanSupplier cancelled) throws IOException {
         checkCancelled(cancelled);
         requireProgramUnchanged();
-        if (!selected.toRealPath().equals(input)) {
+        if (!selected.toRealPath().equals(input.path())) {
             throw new IOException("Original ELF selection changed during export: " + selected);
         }
-        if (!digest.equals(FileDigests.read(input, cancelled))) {
-            throw new IOException("Original ELF changed during export: " + input);
+        if (!input.digest().equals(FileDigests.read(input.path(), cancelled))) {
+            throw new IOException("Original ELF changed during export: " + input.path());
         }
         requireProgramUnchanged();
         checkCancelled(cancelled);

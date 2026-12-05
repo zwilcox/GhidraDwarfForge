@@ -1,8 +1,6 @@
 package ghidradwarfforge;
 
 import java.io.*;
-import java.security.MessageDigest;
-import java.util.Base64;
 import java.util.function.Consumer;
 
 import ghidra.framework.options.OptionType;
@@ -15,8 +13,8 @@ import ghidra.util.task.TaskMonitor;
 /** Explicit association of an existing addressless method with its canonical class. */
 public final class GhidraDeclarationBindings {
     public static final String OPTIONS_NAME = "GhidraDwarfForge Method Declarations v1";
-    private static final String PREFIX = "GDFMD1:";
-    private static final int MAX_BYTES = 32768;
+    private static final SavedEvidenceFormat FORMAT =
+        new SavedEvidenceFormat("GDFMD1:", "declaration binding", 32768);
     public enum Status { ABSENT, VALID, REJECTED }
     public record Binding(long methodId, long classId, String evidence) {
         public Binding {
@@ -38,20 +36,20 @@ public final class GhidraDeclarationBindings {
     public static void save(Program program, Binding binding, TaskMonitor monitor) throws CancelledException {
         monitor.checkCancelled();
         if (binding == null) throw invalid("missing declaration binding");
-        byte[] signature = GhidraInheritanceBindings.declarationFingerprint(program, binding, monitor);
+        int version = GhidraInheritanceBindings.FINGERPRINT_VERSION;
+        byte[] signature = GhidraInheritanceBindings.declarationFingerprint(program, binding, version, monitor);
         String encoded;
         try {
             var bytes = new ByteArrayOutputStream();
             try (var output = new DataOutputStream(bytes)) {
-                output.writeInt(1);
+                output.writeInt(version);
                 output.writeLong(program.getUniqueProgramID());
                 output.writeUTF(program.getLanguageID().toString());
                 output.writeUTF(program.getCompilerSpec().getCompilerSpecID().toString());
                 output.writeLong(binding.methodId()); output.writeLong(binding.classId());
                 output.writeUTF(binding.evidence()); output.write(signature);
             }
-            if (bytes.size() > MAX_BYTES) throw invalid("declaration binding exceeds bound");
-            encoded = PREFIX + Base64.getEncoder().encodeToString(bytes.toByteArray());
+            encoded = FORMAT.encode(bytes);
         }
         catch (IOException failure) { throw invalid("cannot encode declaration: " + failure.getMessage()); }
         monitor.checkCancelled();
@@ -78,22 +76,18 @@ public final class GhidraDeclarationBindings {
             var options = program.getOptions(OPTIONS_NAME);
             if (options.getType(key) != OptionType.STRING_TYPE) throw invalid("declaration option has incompatible type");
             String encoded = options.getString(key, null);
-            if (encoded == null || !encoded.startsWith(PREFIX) || encoded.length() > PREFIX.length() + (MAX_BYTES + 2) / 3 * 4) {
-                throw invalid("unsupported or oversized declaration binding");
-            }
-            byte[] bytes = Base64.getDecoder().decode(encoded.substring(PREFIX.length()));
-            if (bytes.length > MAX_BYTES) throw invalid("declaration binding exceeds bound");
-            try (var input = new DataInputStream(new ByteArrayInputStream(bytes))) {
-                if (input.readInt() != 1 || input.readLong() != program.getUniqueProgramID() ||
+            try (var input = FORMAT.open(encoded)) {
+                int version = GhidraInheritanceBindings.readFingerprintVersion(input);
+                if (input.readLong() != program.getUniqueProgramID() ||
                         !input.readUTF().equals(program.getLanguageID().toString()) ||
                         !input.readUTF().equals(program.getCompilerSpec().getCompilerSpecID().toString()) ||
                         input.readLong() != methodId) throw invalid("declaration program, target or method identity changed");
                 var binding = new Binding(methodId, input.readLong(), input.readUTF());
                 byte[] expected = input.readNBytes(32);
                 if (expected.length != 32 || input.read() != -1) throw invalid("truncated or trailing declaration binding");
-                if (!MessageDigest.isEqual(expected, GhidraInheritanceBindings.declarationFingerprint(program, binding, monitor))) {
-                    throw invalid("declaration namespace, signature or canonical layout changed");
-                }
+                byte[] actual = GhidraInheritanceBindings.declarationFingerprint(program, binding, version, monitor);
+                GhidraInheritanceBindings.verifyFingerprint(expected, actual, version,
+                    "declaration namespace, signature or canonical layout changed");
                 return new Result(Status.VALID, binding);
             }
         }

@@ -51,8 +51,8 @@ final class MergedLocalLifetime {
             Variable variable = mapping.variable();
             var assigned = variable.getVariableStorage();
             if (variable.getProgram() != program || variable.getFunction() != function ||
-                    variable.getSource() != SourceType.USER_DEFINED || !variable.isValid() ||
-                    !variable.hasAssignedStorage() || assigned == null || !assigned.isValid() ||
+                    variable.getSource() != SourceType.USER_DEFINED || assigned == null || !variable.isValid() ||
+                    !variable.hasAssignedStorage() || !assigned.isValid() ||
                     assigned.getProgramArchitecture() != program || assigned.isForcedIndirect() ||
                     assigned.getVarnodeCount() != 1 || assigned.size() != canonical.getLength() ||
                     !variable.getDataType().equals(canonical.getDataType()) ||
@@ -81,7 +81,7 @@ final class MergedLocalLifetime {
             monitor.checkCancelled();
             if (members.contains(other)) { attached++; continue; }
             var assigned = other.getVariableStorage();
-            if (!other.hasAssignedStorage() || assigned == null) continue;
+            if (assigned == null || !other.hasAssignedStorage()) continue;
             if (!assigned.isValid()) return List.of();
             // Conflicting owners need a separate ownership proof; a saved
             // identity never grants the entire frame to this one variable.
@@ -116,8 +116,8 @@ final class MergedLocalLifetime {
             Register register = mapping.register();
             var instruction = decoded.get(mapping.definition());
             if (variable.getProgram() != program || variable.getFunction() != function ||
-                    variable.getSource() != SourceType.USER_DEFINED || !variable.isValid() ||
-                    !variable.hasAssignedStorage() || variable.getRegister() != register ||
+                    variable.getSource() != SourceType.USER_DEFINED || variable.getVariableStorage() == null ||
+                    !variable.isValid() || !variable.hasAssignedStorage() || variable.getRegister() != register ||
                     !variable.getDataType().equals(group.canonical().getDataType()) ||
                     variable.getLength() != group.canonical().getLength() ||
                     mapping.definition().subtract(function.getEntryPoint()) != variable.getFirstUseOffset() ||
@@ -135,7 +135,7 @@ final class MergedLocalLifetime {
             monitor.checkCancelled();
             if (members.contains(other)) { attached++; continue; }
             var storage = other.getVariableStorage();
-            if (!other.hasAssignedStorage() || storage == null) continue;
+            if (storage == null || !other.hasAssignedStorage()) continue;
             if (!storage.isValid()) return List.of();
             for (var node : storage.getVarnodes()) {
                 for (Register base : locations.keySet()) {

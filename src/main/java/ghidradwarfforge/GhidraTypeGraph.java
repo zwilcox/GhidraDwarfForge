@@ -197,6 +197,7 @@ public final class GhidraTypeGraph {
             Map<Long, GhidraStaticRecovery.Result> recoveredStatics,
             GhidraParameterAllocation allocation,
             Consumer<GhidraCallParameters.Entry> parameterEntries, GhidraMmioProfile mmio) throws CancelledException {
+        monitor.checkCancelled();
         int addressBits = program.getAddressFactory().getDefaultAddressSpace().getSize();
         Extractor extractor = new Extractor(program, diagnostic);
         var classScopes = new GhidraClassScopes(program, monitor, diagnostic);
@@ -368,11 +369,12 @@ public final class GhidraTypeGraph {
                     diagnostic.accept("Skipped unnamed or zero-size local in " + symbol.name());
                     continue;
                 }
+                var localStorage = variable.getVariableStorage();
                 locals.add(new ProgramTypeModel.LocalVariable(localName,
                     variable.getLength(), extractor.reserve(variable.getDataType()),
-                    variable.getFirstUseOffset(), variable.hasAssignedStorage(),
+                    variable.getFirstUseOffset(), localStorage != null && variable.hasAssignedStorage(),
                     variable.getSource().name()));
-                if (variable.getVariableStorage().isMemoryStorage()) {
+                if (localStorage != null && localStorage.isMemoryStorage()) {
                     memoryLocals.put(variable, locals.getLast());
                     continue;
                 }
@@ -446,7 +448,7 @@ public final class GhidraTypeGraph {
                 if (savedSymbol == null || savedSymbol.getSource() == SourceType.DEFAULT ||
                         !(savedSymbol.getParentNamespace() instanceof Function) ||
                         savedSymbol.getParentNamespace().getID() != function.getID() ||
-                        variable.getFirstUseOffset() != 0 || storage.getVarnodeCount() != 1 ||
+                        variable.getFirstUseOffset() != 0 || storage == null || !storage.isMemoryStorage() || storage.getVarnodeCount() != 1 ||
                         (scopeRecorded && !scopeAccepted)) {
                     diagnostic.accept("Omitted memory local " + variable.getName() + ": unsupported identity, first-use or rejected lexical scope");
                     continue;
@@ -454,7 +456,7 @@ public final class GhidraTypeGraph {
                 var memoryAddress = storage.getVarnodes()[0].getAddress();
                 var memoryBlock = program.getMemory().getBlock(memoryAddress);
                 if (memoryBlock == null || !memoryBlock.isLoaded() ||
-                        GhidraStaticBindings.read(program, savedSymbol.getID(), monitor, diagnostic).status() != GhidraStaticBindings.Status.ABSENT) continue;
+                        extractor.staticBindings().read(savedSymbol.getID(), monitor, diagnostic).status() != GhidraStaticBindings.Status.ABSENT) continue;
                 if (memoryBlock.isOverlay() || memoryBlock.isMapped() ||
                         !memoryAddress.getAddressSpace().equals(program.getAddressFactory().getDefaultAddressSpace())) {
                     diagnostic.accept("Omitted memory local " + variable.getName() + ": unsupported memory mapping");
@@ -463,7 +465,7 @@ public final class GhidraTypeGraph {
                 DataType type = variable.getDataType();
                 boolean inferred = Undefined.isUndefined(type);
                 if (inferred) type = GhidraStaticRecovery.accept(program, function, savedSymbol, memoryAddress,
-                    variable.getLength(), recoveredStatic(staticRecovery, savedSymbol.getID()), monitor, diagnostic);
+                    variable.getLength(), recoveredStatic(staticRecovery, savedSymbol.getID()), monitor, diagnostic, extractor.staticBindings());
                 if (type == null || type.getLength() <= 0 || type.getLength() != variable.getLength()) continue;
                 try {
                     if (!memoryBlock.contains(memoryAddress.addNoWrap(type.getLength() - 1L))) continue;
@@ -736,6 +738,7 @@ public final class GhidraTypeGraph {
 
     private static final class Extractor {
         private final Program program;
+        private GhidraStaticBindings.Reader staticBindings;
         private final Consumer<String> diagnostic;
         private final IdentityHashMap<DataType, String> keys = new IdentityHashMap<>();
         private final Map<String, DataType> owners = new LinkedHashMap<>();
@@ -745,6 +748,11 @@ public final class GhidraTypeGraph {
         Extractor(Program program, Consumer<String> diagnostic) {
             this.program = program;
             this.diagnostic = diagnostic;
+        }
+
+        private GhidraStaticBindings.Reader staticBindings() {
+            if (staticBindings == null) staticBindings = new GhidraStaticBindings.Reader(program);
+            return staticBindings;
         }
 
         List<ProgramTypeModel.GlobalVariable> collectDefinedObjects(long rebaseDelta, Map<Address, Long> functionOwners,
@@ -763,7 +771,7 @@ public final class GhidraTypeGraph {
                 monitor.checkCancelled();
                 Symbol symbol = symbols.next();
                 if (symbol.getSymbolType() != SymbolType.LABEL || symbol.getID() <= 0) continue;
-                var staticBinding = GhidraStaticBindings.read(program, symbol.getID(), monitor, diagnostic);
+                var staticBinding = staticBindings().read(symbol.getID(), monitor, diagnostic);
                 if (staticBinding.status() == GhidraStaticBindings.Status.REJECTED) continue;
                 MemoryBlock block = program.getMemory().getBlock(symbol.getAddress());
                 if (symbol.isExternal() || symbol.getSource() == SourceType.DEFAULT ||
@@ -789,7 +797,7 @@ public final class GhidraTypeGraph {
                         continue;
                     }
                     objectType = GhidraStaticRecovery.accept(program, owner, symbol, symbol.getAddress(), 0,
-                        recoveredStatic(recoveredStatics.get(ownerAddress), symbol.getID()), monitor, diagnostic);
+                        recoveredStatic(recoveredStatics.get(ownerAddress), symbol.getID()), monitor, diagnostic, staticBindings());
                 }
                 if (objectType == null) continue;
                 int objectSize = inferredType ? objectType.getLength() : data.getLength();
@@ -916,12 +924,18 @@ public final class GhidraTypeGraph {
             long managerId = type.getDataTypeManager() == null ? -1 :
                 type.getDataTypeManager().getID(type);
             String qualified = base + ":manager-id:" + Long.toUnsignedString(managerId, 16);
-            DataType qualifiedOwner = owners.get(qualified);
-            if (qualifiedOwner != null && !qualifiedOwner.isEquivalent(type)) {
-                throw new IllegalStateException(
-                    "cannot deterministically distinguish Ghidra type " + type.getPathName());
+            String candidate = qualified;
+            for (int variant = 2; ; variant++) {
+                DataType prior = owners.get(candidate);
+                if (prior == null || prior.isEquivalent(type)) return candidate;
+                if (managerId != -1 || !base.startsWith("type:")) {
+                    throw new IllegalStateException(
+                        "cannot deterministically distinguish Ghidra type " + type.getPathName());
+                }
+                // A detached structural type has no persistent ID to contradict. Reserve
+                // distinct layouts in extraction order and reuse each equivalent layout.
+                candidate = qualified + ":variant:" + variant;
             }
-            return qualified;
         }
 
         private TypeNode convert(String key, DataType type) {

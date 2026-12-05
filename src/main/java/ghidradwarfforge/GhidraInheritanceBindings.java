@@ -21,9 +21,11 @@ import ghidradwarfforge.types.InheritanceModel.*;
 public final class GhidraInheritanceBindings {
     public static final String OPTIONS_NAME = "GhidraDwarfForge Inheritance v1";
     public static final String KEY = "relationships";
-    private static final String PREFIX = "GDFIB1:";
     private static final int MAX_BYTES = 1024 * 1024;
+    private static final SavedEvidenceFormat FORMAT =
+        new SavedEvidenceFormat("GDFIB1:", "inheritance record", MAX_BYTES);
     private static final int MAX_RECORDS = 4096;
+    static final int FINGERPRINT_VERSION = 2;
     public enum Status { ABSENT, VALID, REJECTED }
     public record Result(Status status, InheritanceModel model) {
         public Result {
@@ -36,12 +38,12 @@ public final class GhidraInheritanceBindings {
     /** Requires the caller's transaction. Saves metadata only, after complete validation. */
     public static void save(Program program, InheritanceModel model, TaskMonitor monitor) throws CancelledException {
         monitor.checkCancelled();
-        byte[] fingerprint = fingerprint(program, model, monitor);
+        byte[] fingerprint = fingerprint(program, model, FINGERPRINT_VERSION, monitor);
         String encoded;
         try {
             var bytes = new BoundedBytes();
             try (var out = new DataOutputStream(bytes)) {
-                out.writeInt(1);
+                out.writeInt(FINGERPRINT_VERSION);
                 out.writeLong(program.getUniqueProgramID());
                 out.writeUTF(program.getLanguageID().toString());
                 out.writeUTF(program.getCompilerSpec().getCompilerSpecID().toString());
@@ -71,7 +73,7 @@ public final class GhidraInheritanceBindings {
                 }
                 out.write(fingerprint);
             }
-            encoded = PREFIX + Base64.getEncoder().encodeToString(bytes.toByteArray());
+            encoded = FORMAT.encode(bytes);
         }
         catch (IOException failure) { throw invalid("cannot encode inheritance: " + failure.getMessage()); }
         monitor.checkCancelled();
@@ -94,13 +96,9 @@ public final class GhidraInheritanceBindings {
             var options = program.getOptions(OPTIONS_NAME);
             if (options.getType(KEY) != OptionType.STRING_TYPE) throw invalid("inheritance option has incompatible type");
             String text = options.getString(KEY, null);
-            if (text == null || !text.startsWith(PREFIX) || text.length() > PREFIX.length() + (MAX_BYTES + 2) / 3 * 4) {
-                throw invalid("unsupported or oversized inheritance record");
-            }
-            byte[] bytes = Base64.getDecoder().decode(text.substring(PREFIX.length()));
-            if (bytes.length > MAX_BYTES) throw invalid("oversized inheritance record");
-            try (var input = new DataInputStream(new ByteArrayInputStream(bytes))) {
-                if (input.readInt() != 1 || input.readLong() != program.getUniqueProgramID() ||
+            try (var input = FORMAT.open(text)) {
+                int version = readFingerprintVersion(input);
+                if (input.readLong() != program.getUniqueProgramID() ||
                         !input.readUTF().equals(program.getLanguageID().toString()) ||
                         !input.readUTF().equals(program.getCompilerSpec().getCompilerSpecID().toString())) {
                     throw invalid("inheritance version, program or target changed");
@@ -128,9 +126,8 @@ public final class GhidraInheritanceBindings {
                 var model = new InheritanceModel(abi, bases, methods);
                 byte[] expected = input.readNBytes(32);
                 if (expected.length != 32 || input.read() != -1) throw invalid("truncated or trailing inheritance record");
-                if (!MessageDigest.isEqual(expected, fingerprint(program, model, monitor))) {
-                    throw invalid("saved inheritance identity, layout or method snapshot is stale");
-                }
+                verifyFingerprint(expected, fingerprint(program, model, version, monitor), version,
+                    "saved inheritance identity, layout or method snapshot is stale");
                 return new Result(Status.VALID, model);
             }
         }
@@ -145,7 +142,8 @@ public final class GhidraInheritanceBindings {
         if (program.getOptionsNames().contains(OPTIONS_NAME)) program.getOptions(OPTIONS_NAME).removeOption(KEY);
     }
 
-    private static byte[] fingerprint(Program program, InheritanceModel model, TaskMonitor monitor) throws CancelledException {
+    private static byte[] fingerprint(Program program, InheritanceModel model, int version, TaskMonitor monitor)
+            throws CancelledException {
         if (model == null || model.abi() == CxxAbiProfile.UNSPECIFIED) throw invalid("explicit inheritance ABI required");
         count(model.bases().size()); count(model.virtualMethods().size());
         model.abi().requireProgramTarget(program.getLanguage().getProcessor().toString(), program.getDefaultPointerSize(),
@@ -168,7 +166,7 @@ public final class GhidraInheritanceBindings {
         var typeIds = new HashSet<Long>();
         try {
             var digest = MessageDigest.getInstance("SHA-256");
-            var budget = new TraversalBudget();
+            var budget = new TraversalBudget(version);
             try (var out = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
                 out.writeInt(classes.size());
                 for (long id : classes) {
@@ -230,7 +228,7 @@ public final class GhidraInheritanceBindings {
 
     /** Reuse the bounded physical-type snapshot for explicit addressless class membership. */
     static byte[] declarationFingerprint(Program program, GhidraDeclarationBindings.Binding binding,
-            TaskMonitor monitor) throws CancelledException {
+            int version, TaskMonitor monitor) throws CancelledException {
         monitor.checkCancelled();
         var symbol = program.getSymbolTable().getSymbol(binding.methodId());
         if (symbol == null || !(symbol.getObject() instanceof Function function) || !function.isExternal()) {
@@ -241,7 +239,7 @@ public final class GhidraInheritanceBindings {
         var type = result.binding();
         try {
             var digest = MessageDigest.getInstance("SHA-256");
-            var budget = new TraversalBudget();
+            var budget = new TraversalBudget(version);
             try (var out = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
                 out.writeLong(binding.classId()); out.writeLong(type.typeId());
                 out.writeLong(function.getParentNamespace().getID());
@@ -279,7 +277,7 @@ public final class GhidraInheritanceBindings {
             monitor.checkCancelled();
             if (++budget.visits > 65536) throw invalid("inheritance layout traversal exceeds bound");
             var type = queue.get(index);
-            identity(out, type);
+            budget.identity(out, type);
             if (!visited.add(type)) { out.writeBoolean(false); continue; }
             out.writeBoolean(true);
             if (visited.size() > MAX_RECORDS) throw invalid("inheritance layout graph exceeds bound");
@@ -293,7 +291,7 @@ public final class GhidraInheritanceBindings {
                 for (var member : members) {
                     monitor.checkCancelled();
                     out.writeInt(member.getOffset()); out.writeInt(member.getLength());
-                    identity(out, member.getDataType()); queue.add(member.getDataType());
+                    budget.identity(out, member.getDataType()); queue.add(member.getDataType());
                 }
             }
             else if (type instanceof Array array) {
@@ -305,14 +303,25 @@ public final class GhidraInheritanceBindings {
             }
             else if (type instanceof Pointer pointer) {
                 out.writeBoolean(pointer.getDataType() != null);
-                if (pointer.getDataType() != null) identity(out, pointer.getDataType());
+                if (pointer.getDataType() != null) budget.identity(out, pointer.getDataType());
             }
         }
     }
 
-    private static void identity(DataOutputStream out, DataType type) throws IOException {
-        out.writeUTF(type.getClass().getName()); out.writeInt(type.getLength());
-        out.writeLong(type.getUniversalID() == null ? 0 : type.getUniversalID().getValue());
+    static int readFingerprintVersion(DataInputStream input) throws IOException {
+        int version = input.readInt();
+        if (version != 1 && version != FINGERPRINT_VERSION) throw invalid("unsupported saved layout version");
+        return version;
+    }
+
+    static void verifyFingerprint(byte[] expected, byte[] actual, int version, String reason) {
+        if (!MessageDigest.isEqual(expected, actual)) {
+            if (version == 1) {
+                reason += ". Older snapshots can include a session-specific undefined type ID. " +
+                    "Review the saved relationships before reapplying the C++ profile.";
+            }
+            throw invalid(reason);
+        }
     }
 
     private static int count(int value) {
@@ -321,8 +330,21 @@ public final class GhidraInheritanceBindings {
     }
 
     private static final class TraversalBudget {
+        final int version;
         int visits;
         int components;
+
+        TraversalBudget(int version) {
+            this.version = version;
+        }
+
+        void identity(DataOutputStream out, DataType type) throws IOException {
+            out.writeUTF(type.getClass().getName());
+            out.writeInt(type.getLength());
+            // Ghidra creates a new universal ID for its undefined singleton on every JVM launch.
+            var id = version == 1 || type.getClass() != DefaultDataType.class ? type.getUniversalID() : null;
+            out.writeLong(id == null ? 0 : id.getValue());
+        }
     }
 
     private static final class BoundedBytes extends ByteArrayOutputStream {

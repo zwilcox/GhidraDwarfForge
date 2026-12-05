@@ -2,7 +2,6 @@ package ghidradwarfforge.elf;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
@@ -86,15 +85,15 @@ public final class Arm32CallPolicy {
         for (var parameter : parameters) {
             check(cancelled);
             if (parameter.returnStorage()) {
-                var returned = resolve(types, result, cancelled);
-                var carrier = resolve(types, parameter.type(), cancelled);
+                var returned = CallTypeAliases.resolve(types, result, () -> check(cancelled));
+                var carrier = CallTypeAliases.resolve(types, parameter.type(), () -> check(cancelled));
                 var shape = structureShape(types, returned, cancelled);
                 boolean registerResult = shape != null && shape.homogeneousFloating() &&
                     selected == Arm32CallAbi.Pcs.VFP && !variadic;
                 if (++hidden > 1 || shape == null || returned.byteSize() <= 4 || registerResult ||
                         !(carrier instanceof TypeGraph.IndirectionType pointer) || pointer.byteSize() != 4 ||
                         pointer.kind() != TypeGraph.IndirectionKind.POINTER ||
-                        !returned.equals(resolve(types, pointer.target(), cancelled))) {
+                        !returned.equals(CallTypeAliases.resolve(types, pointer.target(), () -> check(cancelled)))) {
                     return "ARM hidden return storage disagrees with the classified aggregate result";
                 }
                 continue;
@@ -104,7 +103,7 @@ public final class Arm32CallPolicy {
         }
         boolean floating = false;
         for (int index = 0; index < references.size(); index++) {
-            var node = resolve(types, references.get(index), cancelled);
+            var node = CallTypeAliases.resolve(types, references.get(index), () -> check(cancelled));
             if (node instanceof TypeGraph.VoidType && index == 0) continue;
             var shape = structureShape(types, node, cancelled);
             if (shape != null) {
@@ -163,7 +162,7 @@ public final class Arm32CallPolicy {
         boolean homogeneous = true;
         for (var member : aggregate.members()) {
             check(cancelled);
-            var field = resolve(types, member.type(), cancelled);
+            var field = CallTypeAliases.resolve(types, member.type(), () -> check(cancelled));
             if (member.bitSize() != 0 || member.byteOffset() != offset ||
                     !(field instanceof TypeGraph.BaseType base) ||
                     (base.byteSize() != 4 && base.byteSize() != 8) ||
@@ -182,19 +181,6 @@ public final class Arm32CallPolicy {
         return offset == aggregate.byteSize() && offset % alignment == 0 ? new StructureShape(homogeneous) : null;
     }
 
-    private static TypeNode resolve(Map<String, TypeNode> types, TypeRef reference, BooleanSupplier cancelled) {
-        var visited = new HashSet<String>();
-        TypeNode node = types.get(reference.key());
-        while (node instanceof TypeGraph.TypedefType || node instanceof TypeGraph.QualifiedType) {
-            check(cancelled);
-            if (!visited.add(node.key()) || visited.size() > 64) return null;
-            TypeNode next = types.get(node instanceof TypeGraph.TypedefType alias ? alias.target().key() :
-                ((TypeGraph.QualifiedType) node).target().key());
-            if (next == null || node.byteSize() != next.byteSize()) return null;
-            node = next;
-        }
-        return node;
-    }
 
     private static String combine(String old, String added) {
         if (added.isEmpty() || old.equals(added) || old.endsWith("; " + added)) return old;
