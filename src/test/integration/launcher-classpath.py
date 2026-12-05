@@ -28,29 +28,32 @@ def main():
         (gson.parent / 'jna-4.0.jar').touch()
         env = dict(os.environ, FORGE_TEST_SDK=str(sdk), FORGE_TEST_MODULE=str(module))
         if args.shell == 'bash':
-            env['FORGE_TEST_RUNTIME'] = str(support / 'forge-java-runtime.sh')
-            command = ['bash', '-eu', '-c', '''
-                fail() { echo "$1" >&2; exit 64; }
-                source "$FORGE_TEST_RUNTIME"
-                forge_classpath "$FORGE_TEST_SDK" "$FORGE_TEST_MODULE"
-            ''']
+            java = root / 'print-classpath'
+            java.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$2"\n', encoding='utf-8')
+            java.chmod(0o755)
+            common = [f'--java={java}', f'--ghidra-dir={sdk}', f'--extension-dir={module}']
+            commands = [[support / 'ghidra-dwarf-forge-report', '--report=fixture.json', *common],
+                        [support / 'ghidra-dwarf-forge-recover-export', '--inventory=fixture.properties', *common]]
         else:
             env['FORGE_TEST_RUNTIME'] = str(support / 'forge-java-runtime.ps1')
-            command = ['pwsh', '-NoProfile', '-NonInteractive', '-Command', '''
+            commands = [['pwsh', '-NoProfile', '-NonInteractive', '-Command', '''
                 $ErrorActionPreference = 'Stop'
                 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
                 . $env:FORGE_TEST_RUNTIME
                 Get-ForgeClasspath $env:FORGE_TEST_SDK $env:FORGE_TEST_MODULE
-            ''']
+            ''']]
 
         def check(error=None):
-            run = subprocess.run(command, env=env, text=True, encoding='utf-8', capture_output=True, timeout=30)
-            if error is None:
-                assert run.returncode == 0, run.stderr
-                assert run.stdout.splitlines() == [os.pathsep.join(map(str, (jar, jna, gson)))], run.stdout
-            else:
-                assert run.returncode != 0 and not run.stdout.strip(), (run.returncode, run.stdout)
-                assert error.lower() in run.stderr.lower(), run.stderr
+            for command in commands:
+                run = subprocess.run(command, env=env, text=True, encoding='utf-8', capture_output=True, timeout=30)
+                if error is None:
+                    assert run.returncode == 0, run.stderr
+                    assert run.stdout.splitlines() == [os.pathsep.join(map(str, (jar, jna, gson)))], run.stdout
+                else:
+                    assert run.returncode != 0 and not run.stdout.strip(), (run.returncode, run.stdout)
+                    assert error.lower() in run.stderr.lower(), run.stderr
+                    if args.shell == 'bash':
+                        assert run.returncode == 64, run.returncode
 
         check()
         for runtime, name in ((jna, 'jna'), (gson, 'gson')):
