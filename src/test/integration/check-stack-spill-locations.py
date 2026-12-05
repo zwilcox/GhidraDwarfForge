@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify register-to-stack intervals, exact SP expressions and unavailable tails."""
 
+from dwarf_list_entries import read_locations
 import json
 from pathlib import Path
 import re
@@ -71,16 +72,11 @@ incoming, stack_pointer = {"x86_64": (5, 7), "aarch64": (0, 31)}[target]
 checked = {}
 for function, start in offsets.items():
     actual = []
-    cursor = start
-    while data[cursor] != 0:
-        assert data[cursor] == 7, "expected an absolute DW_LLE_start_end"
-        low, high = struct.unpack_from("<QQ", data, cursor + 1)
-        cursor += 17
-        length = data[cursor]
-        assert length in (2, 3), "expected a direct register or register-relative memory expression"
-        expression = data[cursor + 1:cursor + 1 + length]
-        actual.append((low, high, expression.hex()))
-        cursor += 1 + length
+    entries, _ = read_locations(data, start, 8, '<')
+    for entry in entries:
+        expression = data[entry.expression_at:entry.following]
+        assert len(expression) in (2, 3), "expected a direct register or register-relative memory expression"
+        actual.append((entry.start, entry.end, expression.hex()))
     record = labels[function]
     stop = record.get("stack_end", record["end"])
     # Offsets are independently derived from this source-built fixture's width

@@ -17,12 +17,6 @@ import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 
 /** Deterministic DWARF 5 range lists with explicit bases and compact address operands. */
 public final class Dwarf5RangeLists {
-    private static final int DW_RLE_END_OF_LIST = 0x00;
-    private static final int DW_RLE_OFFSET_PAIR = 0x04;
-    private static final int DW_RLE_BASE_ADDRESS = 0x05;
-    private static final int DW_RLE_START_END = 0x06;
-    private static final int DW_RLE_START_LENGTH = 0x07;
-
     public record Result(byte[] section, long compilationUnitOffset,
             Map<FunctionSymbol, Long> functionOffsets, Map<LexicalScopeModel.Key, Long> lexicalOffsets) {
         public Result {
@@ -168,53 +162,8 @@ public final class Dwarf5RangeLists {
 
     private static void writeList(ByteArrayOutputStream output,
             List<FunctionRange> ranges, int addressBytes, ByteOrder order) {
-        long base = -1L;
-        for (FunctionRange range : ranges) base = UnsignedAddress.min(base, range.address());
-        long saved = -(1 + addressBytes); // Cost of setting the explicit list base.
-        for (FunctionRange range : ranges) {
-            int absolute = absoluteOperandBytes(range, addressBytes);
-            int relative = offsetOperandBytes(range, base, addressBytes);
-            saved += Math.max(0, absolute - relative);
-        }
-        if (saved > 0) {
-            output.write(DW_RLE_BASE_ADDRESS);
-            writeUnsigned(output, base, addressBytes, order);
-        }
-        for (FunctionRange range : ranges) {
-            int absolute = absoluteOperandBytes(range, addressBytes);
-            if (saved > 0 && offsetOperandBytes(range, base, addressBytes) < absolute) {
-                output.write(DW_RLE_OFFSET_PAIR);
-                DwarfOutput.writeUlebBits(output, range.address() - base);
-                DwarfOutput.writeUlebBits(output, range.endExclusive() - base);
-            }
-            else {
-                boolean length = absolute < 2 * addressBytes ||
-                    addressBytes == 4 && range.endExclusive() == (1L << 32);
-                output.write(length ? DW_RLE_START_LENGTH : DW_RLE_START_END);
-                writeUnsigned(output, range.address(), addressBytes, order);
-                if (length) DwarfOutput.writeUleb(output, range.size());
-                else writeUnsigned(output, range.endExclusive(), addressBytes, order);
-            }
-        }
-        output.write(DW_RLE_END_OF_LIST);
-    }
-
-    private static int absoluteOperandBytes(FunctionRange range, int width) {
-        if (width == 4 && (range.address() >>> 32 != 0 || Long.compareUnsigned(range.endExclusive(), 1L << 32) > 0)) {
-            throw new IllegalArgumentException("range value exceeds serialized width");
-        }
-        int length = ulebSize(range.size());
-        return width + (width == 4 && range.endExclusive() == (1L << 32) ? length : Math.min(width, length));
-    }
-
-    private static int offsetOperandBytes(FunctionRange range, long base, int width) {
-        // Retain start_length for the ELF32 endpoint one past the last representable address.
-        if (width == 4 && range.endExclusive() == (1L << 32)) return Integer.MAX_VALUE;
-        return ulebSize(range.address() - base) + ulebSize(range.endExclusive() - base);
-    }
-
-    private static int ulebSize(long bits) {
-        return Math.max(1, (Long.SIZE - Long.numberOfLeadingZeros(bits) + 6) / 7);
+        DwarfListBounds.RANGES.writeList(output, addressBytes, order, ranges,
+            FunctionRange::address, FunctionRange::endExclusive, () -> { }, ignored -> { });
     }
 
     private static void writeUnsigned(ByteArrayOutputStream output, long value, int width,

@@ -52,7 +52,7 @@ def main():
 
     fixture = source.parent / 'fixtures/composite-value-flow.c'
     files = [fixture, Path(__file__), source / 'composite-value-flow-gdb.py',
-        source / 'composite-value-flow-gdb.sh', source / 'check-composite-value-flow.py',
+        source / 'composite-value-flow-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-composite-value-flow.py',
         source / 'ghidra_scripts/PrepareCompositeValueFlow.java', source / 'ghidra_scripts/RebaseFixtureProgram.java', source / 'qemu-socket.sh',
         source / 'elf-layout-gdb-oracle.sh', source / 'check-dwarfdump.py', source / 'check-stack-first-use.py']
     files += [p for p in module.rglob('*') if p.is_file()]

@@ -1,10 +1,37 @@
-"""Decode Forge range-list entries independently of the production writer."""
+"""Decode the Forge DWARF 5 range and location lists independently of the writers."""
+from typing import NamedTuple
+
+
+class LocationEntry(NamedTuple):
+    start: int
+    end: int
+    opcode: int
+    base_at: int | None
+    start_at: int
+    end_at: int
+    bounds_end: int
+    expression_at: int
+    following: int
+
+
+def read_locations(data, cursor, width, order):
+    return _read_list(data, cursor, width, order, locations=True)
+
+
+def location_values(data, cursor, width, order):
+    entries, _ = read_locations(data, cursor, width, order)
+    return [(entry.start, entry.end, data[entry.expression_at:entry.following]) for entry in entries]
 
 
 def read_ranges(data, cursor, width, order):
+    return _read_list(data, cursor, width, order, locations=False)
+
+
+def _read_list(data, cursor, width, order, *, locations):
     byteorder = {'<': 'little', '>': 'big'}[order]
     assert width in (4, 8) and 0 <= cursor < len(data)
     limit = 1 << (width * 8)
+    set_base, start_end, start_length = (6, 7, 8) if locations else (5, 6, 7)
 
     def address():
         nonlocal cursor
@@ -26,23 +53,53 @@ def read_ranges(data, cursor, width, order):
                 return value
         raise AssertionError("unterminated list ULEB")
 
-    spans = []
-    base = None
+    entries = []
+    base = base_at = None
     while cursor < len(data):
         opcode = data[cursor]
         cursor += 1
         if opcode == 0:
-            return spans, cursor
-        if opcode == 5:
+            return entries, cursor
+        if opcode == set_base:
+            base_at = cursor
             base = address()
             continue
+        start_at = cursor
         if opcode == 4:
-            assert base is not None, "missing explicit range base"
-            low, high = base + uleb(), base + uleb()
+            assert base is not None, "missing explicit list base"
+            low = base + uleb()
+            end_at = cursor
+            high = base + uleb()
         else:
-            assert opcode in (6, 7), f"unexpected range encoding {opcode}"
+            assert opcode in (start_end, start_length), f"unexpected list encoding {opcode}"
             low = address()
-            high = address() if opcode == 6 else low + uleb()
+            end_at = cursor
+            high = address() if opcode == start_end else low + uleb()
         assert 0 <= low < high <= limit
-        spans.append((low, high))
-    raise AssertionError("unterminated range list")
+        if locations:
+            bounds_end = cursor
+            size = uleb()
+            expression_at = cursor
+            cursor += size
+            assert cursor <= len(data), "truncated location expression"
+            entries.append(LocationEntry(low, high, opcode, base_at, start_at, end_at, bounds_end, expression_at, cursor))
+        else:
+            entries.append((low, high))
+    raise AssertionError("unterminated list")
+
+
+def extend_location_end(data, entry, width, order, amount):
+    """Extend a known fixture interval in place, keeping every DIE offset valid."""
+    if entry.opcode == 7:
+        data[entry.end_at:entry.bounds_end] = (entry.end + amount).to_bytes(width, {'<': 'little', '>': 'big'}[order])
+        return
+    # offset_pair and start_length both encode the upper operand as ULEB.
+    original = data[entry.end_at:entry.bounds_end]
+    value = sum((byte & 127) << (7 * index) for index, byte in enumerate(original)) + amount
+    encoded = bytearray()
+    while value >= 128:
+        encoded.append(128 | (value & 127))
+        value >>= 7
+    encoded.append(value)
+    assert len(encoded) == len(original), "fixture mutation would shift subsequent DIE references"
+    data[entry.end_at:entry.bounds_end] = encoded

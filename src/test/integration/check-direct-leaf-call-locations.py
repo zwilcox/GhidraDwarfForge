@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify exact incoming/copy intervals against independently checked call/restore boundaries."""
 
+from dwarf_list_entries import read_locations
 import json
 from pathlib import Path
 import re
@@ -71,18 +72,11 @@ incoming, backup = {"x86_64": (5, 3), "aarch64": (0, 19)}[target]
 checked = {}
 for function, start in offsets.items():
     actual = []
-    cursor = start
-    while data[cursor] != 0:
-        assert data[cursor] == 7, "expected an absolute DW_LLE_start_end"
-        low, high = struct.unpack_from("<QQ", data, cursor + 1)
-        cursor += 17
-        # This fixture requires exactly DW_OP_regx and its one-byte register.
-        # Reject entry-value expressions, extra pieces, or a stale original.
-        assert data[cursor] == 2
-        expression = data[cursor + 1:cursor + 3]
-        assert len(expression) == 2 and expression[0] == 0x90
-        actual.append((low, high, expression[1]))
-        cursor += 3
+    entries, _ = read_locations(data, start, 8, '<')
+    for entry in entries:
+        expression = data[entry.expression_at:entry.following]
+        assert len(expression) == 2 and expression[0] == 0x90, "expected a single DW_OP_regx"
+        actual.append((entry.start, entry.end, expression[1]))
     record = labels[function]
     stop = record.get("unavailable", record["end"])
     expected = [(record["entry"], record["after"], incoming),

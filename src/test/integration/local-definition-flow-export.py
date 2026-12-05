@@ -41,7 +41,7 @@ def main():
 
     fixture = source.parent / 'fixtures' / 'local-definition-flow.c'
     protected = [fixture, Path(__file__).resolve(), source / 'local-definition-flow-gdb.py',
-        source / 'local-definition-flow-gdb.sh', source / 'check-local-definition-flow-locations.py',
+        source / 'local-definition-flow-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-local-definition-flow-locations.py',
         source / 'ghidra_scripts/PrepareLocalDefinitionFlow.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [p for p in module.rglob('*') if p.is_file()]
     before = {str(p): support.digest(p) for p in protected}

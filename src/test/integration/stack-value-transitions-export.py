@@ -48,7 +48,7 @@ def main():
 
     fixture = source.parent / 'fixtures' / 'stack-value-transitions.c'
     protected = [fixture, Path(__file__).resolve(), source / 'stack-value-transitions-gdb.py',
-        source / 'stack-value-transitions-gdb.sh', source / 'check-stack-value-transitions-locations.py',
+        source / 'stack-value-transitions-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-stack-value-transitions-locations.py',
         source / 'ghidra_scripts/PrepareStackValueTransitions.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [source / name for name in ('integration_coverage.py', 'stack_transition_evidence.py',
         'qemu-socket.sh', 'elf-layout-gdb-oracle.sh', 'check-dwarfdump.py')]

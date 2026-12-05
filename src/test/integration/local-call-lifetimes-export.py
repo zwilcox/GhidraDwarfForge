@@ -46,7 +46,7 @@ def main():
         'register': 'local-call-lifetimes.c', 'outgoing': 'call-memory-boundaries.c'}[args.storage]
     protected = [fixture, Path(__file__).resolve(), source / 'local-call-lifetimes-gdb.py',
         source / 'local-call-lifetimes-gdb.sh', source / 'ghidra_scripts/PrepareLocalCallLifetimes.java',
-        source / 'ghidra_scripts/RebaseFixtureProgram.java', source / 'check-local-definition-flow-locations.py']
+        source / 'ghidra_scripts/RebaseFixtureProgram.java', source / 'dwarf_list_entries.py', source / 'check-local-definition-flow-locations.py']
     if args.storage != 'register':
         protected += [source / 'stack-call-offsets.py', source / 'stack-call-offsets.sh', source / 'call-memory-offsets.py']
     protected += [p for p in module.rglob('*') if p.is_file()]

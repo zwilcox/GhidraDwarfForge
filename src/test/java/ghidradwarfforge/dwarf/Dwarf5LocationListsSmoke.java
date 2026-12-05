@@ -38,18 +38,16 @@ public final class Dwarf5LocationListsSmoke {
         Dwarf5LocationLists.Result result = Dwarf5LocationLists.build(List.of(local),
             8, ByteOrder.LITTLE_ENDIAN);
         byte[] section = result.section();
-        if (result.offsets().get(local) != 12L || section.length != 55) {
+        if (result.offsets().get(local) != 12L || section.length != 36) {
             throw new AssertionError("unexpected location-list layout");
         }
         ByteBuffer bytes = ByteBuffer.wrap(section).order(ByteOrder.LITTLE_ENDIAN);
-        if (bytes.getInt(0) != 51 || Short.toUnsignedInt(bytes.getShort(4)) != 5 ||
+        if (bytes.getInt(0) != section.length - 4 || Short.toUnsignedInt(bytes.getShort(4)) != 5 ||
                 Byte.toUnsignedInt(section[6]) != 8 || bytes.getInt(8) != 0 ||
-                Byte.toUnsignedInt(section[12]) != 0x07 || bytes.getLong(13) != 0x1001 ||
-                bytes.getLong(21) != 0x1010 || Byte.toUnsignedInt(section[29]) != 3 ||
-                Byte.toUnsignedInt(section[30]) != DwarfLocationExpression.DW_OP_BREGX ||
-                Byte.toUnsignedInt(section[31]) != 7 || section[32] != 0x7c ||
-                Byte.toUnsignedInt(section[54]) != 0) {
-            throw new AssertionError("location-list bytes are incorrect");
+                section[12] != 6 || bytes.getLong(13) != 0x1001 ||
+                !java.util.Arrays.equals(java.util.Arrays.copyOfRange(section, 21, section.length),
+                    new byte[] {4, 0, 15, 3, (byte)0x92, 7, 0x7c, 4, 15, 16, 3, (byte)0x92, 7, 0x74, 0})) {
+            throw new AssertionError("explicit base, compact intervals, or register expressions differ");
         }
         Dwarf5LocationLists.Result big = Dwarf5LocationLists.build(List.of(local),
             4, ByteOrder.BIG_ENDIAN);

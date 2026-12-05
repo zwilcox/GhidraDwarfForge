@@ -134,7 +134,7 @@ def oracle(record, evidence):
         'stack-flow artifact pair hashes missing')
     required_sources = {'src/test/integration/' + name for name in (
         'stack-control-flow-export.py', 'stack-control-flow-gdb.py', 'stack-control-flow-gdb.sh',
-        'check-stack-control-flow.py', 'check-stack-first-use.py', 'check-dwarfdump.py',
+        'check-stack-control-flow.py', 'check-stack-first-use.py', 'dwarf_list_entries.py', 'check-dwarfdump.py',
         'integration_coverage.py', 'ghidra_scripts/PrepareStackControlFlow.java')}
     require(required_sources <= evidence['harnessSha256'].keys(), 'stack-flow source inventory incomplete')
     initial = -1985229329 if evidence['width'] == 32 else -81985529216486895

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Require GDB to reject structurally valid O32 carrier and lifetime mutations."""
+from dwarf_list_entries import extend_location_end, read_locations
 import ast
 import importlib.util
 import json
@@ -52,9 +53,10 @@ def main(base):
         formal, = candidates
         location = re.search(r'DW_AT_location\s*:\s*(0x[0-9a-f]+) \(location list\)', formal)
         if location:
-            offset = sections['.debug_loclists'][4] + int(location[1], 16)
-            assert image[offset] == 7 and image[offset + 9] < 128
-            return offset + 10, image[offset + 9], offset
+            row = sections['.debug_loclists']
+            entries, _ = read_locations(image[row[4]:row[4] + row[5]], int(location[1], 16), 4, endian)
+            entry = entries[0]
+            return row[4] + entry.expression_at, entry.following - entry.expression_at, entry
         block = re.search(r'<([0-9a-f]+)>\s+DW_AT_location\s*:\s*(\d+) byte block:', formal)
         assert block
         offset = sections['.debug_info'][4] + int(block[1], 16)
@@ -83,9 +85,9 @@ def main(base):
         if location:
             offset, length, entry = location
             if label == 'late-gap':
-                start, end = struct.unpack_from(endian + 'II', data, entry + 1)
-                expected_offset = end - start
-                struct.pack_into(endian + 'I', data, entry + 5, end + 4)
+                expected_offset = entry.end - entry.start
+                row = sections['.debug_loclists']
+                extend_location_end(memoryview(data)[row[4]:row[4] + row[5]], entry, 4, endian, 4)
             else:
                 matches = [index for index in range(offset, offset + length - 1)
                     if data[index:index + 2] == bytes((0x90, old))]

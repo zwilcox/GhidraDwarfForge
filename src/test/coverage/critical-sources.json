@@ -63,6 +63,7 @@
             "ghidradwarfforge/dwarf/DwarfCompilationUnit.java",
             "ghidradwarfforge/dwarf/DwarfOutput.java",
             "ghidradwarfforge/dwarf/Dwarf5LocationLists.java",
+            "ghidradwarfforge/dwarf/DwarfListBounds.java",
             "ghidradwarfforge/dwarf/Dwarf5RangeLists.java",
             "ghidradwarfforge/dwarf/DwarfAddressRanges.java",
             "ghidradwarfforge/dwarf/DwarfDebugFrame.java",

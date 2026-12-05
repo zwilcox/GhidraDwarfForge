@@ -126,7 +126,7 @@ def main():
     protected = {str(path): digest(path) for path in [original, labels, jar, script, seed, Path(__file__),
         harness / 'annotation-placement-gdb.py', harness / 'annotation-placement-gdb.sh',
         curation / 'read1.json', curation.parent / 'reference',
-        curation.parent / 'gdb.stdout', harness / 'emission-evidence.py']}
+        curation.parent / 'gdb.stdout', harness / 'emission-evidence.py', harness / 'dwarf_list_entries.py']}
     assert digest(original) == saved['protectedSha256'][str(original)]
     commands = []
 

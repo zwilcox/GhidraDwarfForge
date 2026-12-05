@@ -45,7 +45,7 @@ def main():
 
     fixture = source.parent / 'fixtures/mutable-stack-mappings.c'
     files = [fixture, Path(__file__), source / 'mutable-stack-mappings-gdb.py',
-        source / 'mutable-stack-mappings-gdb.sh', source / 'check-mutable-stack-mappings.py',
+        source / 'mutable-stack-mappings-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-mutable-stack-mappings.py',
         source / 'ghidra_scripts/PrepareMutableStackMappings.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     files += [p for p in module.rglob('*') if p.is_file()]
     protected = {str(p): support.digest(p) for p in files}

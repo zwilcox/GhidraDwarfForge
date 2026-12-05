@@ -1,4 +1,5 @@
 """Exact compiler/storage/topology, raw location-list and GDB prefix evidence."""
+from dwarf_list_entries import read_locations
 from collections import Counter
 import importlib.util
 import json
@@ -21,21 +22,15 @@ def read(name):
 def check_location_list(raw, offset, start, boundary, end, target):
     assert len(raw) >= 12 and int.from_bytes(raw[:4], 'little') == len(raw) - 4
     assert raw[4:12] == bytes((5, 0, 8, 0, 0, 0, 0, 0))
-    assert 12 <= offset and offset + 27 <= len(raw)
-    assert raw[offset] == 0x07  # DW_LLE_start_end
-    assert int.from_bytes(raw[offset + 1:offset + 9], 'little') == start
-    assert int.from_bytes(raw[offset + 9:offset + 17], 'little') == boundary
-    # Complete object-order pieces, followed by the proved copied-register pair.
+    assert offset >= 12
+    entries, _ = read_locations(raw, offset, 8, '<')
     first, second = (5, 4) if target == 'x86_64' else (0, 1)
-    expression = bytes((0x90, first, 0x93, 8, 0x90, second, 0x93, 8))
-    assert raw[offset + 17:offset + 26] == bytes((len(expression),)) + expression
-    offset += 26
-    assert raw[offset] == 0x07
-    assert int.from_bytes(raw[offset + 1:offset + 9], 'little') == boundary
-    assert int.from_bytes(raw[offset + 9:offset + 17], 'little') == end
     backup = 0 if target == 'x86_64' else 2
-    migrated = bytes((0x90, backup, 0x93, 8, 0x90, second, 0x93, 8))
-    assert raw[offset + 17:offset + 27] == bytes((len(migrated),)) + migrated + b'\x00'
+    def pieces(carrier):
+        return bytes((0x90, carrier, 0x93, 8, 0x90, second, 0x93, 8))
+    assert [(e.start, e.end, raw[e.expression_at:e.following]) for e in entries] == [
+        (start, boundary, pieces(first)), (boundary, end, pieces(backup))]
+
 
 
 reference, original = (facts.facts.elf(case / name) for name in ('prefix.reference', 'prefix.stripped'))
@@ -57,11 +52,11 @@ if stage == 'labels':
     paths += [repository / 'src/test/fixtures/composite-register-prefix.c']
     paths += [source / name for name in (
         'ghidra_scripts/PrepareCompositeRegisterPrefix.java', 'composite-register-prefix-export.sh',
-        'composite-register-prefix-check.py', 'composite-register-prefix-gdb.py',
+        'dwarf_list_entries.py', 'composite-register-prefix-check.py', 'composite-register-prefix-gdb.py',
         'dynamic-composite-storage-check.py', 'dynamic-parameter-storage-check.py',
         'qemu-socket.sh', 'check-dwarfdump.py')]
     paths += [module / 'lib/GhidraDwarfForge.jar', module / 'ghidra_scripts/GhidraDwarfForge.java']
-    assert len(paths) == 13
+    assert len(paths) == 14
     (case / 'protected-before.json').write_text(json.dumps({str(p): facts.facts.snapshot(p) for p in paths}, indent=4) + '\n')
     sys.exit(0)
 labels = read('labels.json')
