@@ -1,4 +1,5 @@
 """Decode the Forge DWARF 5 range and location lists independently of the writers."""
+import struct
 from typing import NamedTuple
 
 
@@ -25,6 +26,16 @@ def location_values(data, cursor, width, order):
 
 def read_ranges(data, cursor, width, order):
     return _read_list(data, cursor, width, order, locations=False)
+
+
+def section_lists(data, width, order, *, locations):
+    """Yield each list's section offset, including any initial base-address opcode."""
+    assert len(data) >= 12 and struct.unpack_from(order + 'IHBBI', data) == (len(data) - 4, 5, width, 0, 0)
+    cursor = 12
+    while cursor < len(data):
+        start = cursor
+        entries, cursor = _read_list(data, start, width, order, locations=locations)
+        yield start, entries
 
 
 def _read_list(data, cursor, width, order, *, locations):

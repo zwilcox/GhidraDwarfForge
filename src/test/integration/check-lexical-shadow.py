@@ -3,26 +3,25 @@
 import json
 from pathlib import Path
 import re
+import runpy
 import sys
+from dwarf_list_entries import section_lists
 
 
-def lists(text):
+def lists(image, contents, name):
+    section, = [item for item in image['sections'] if item['name'] == name]
+    assert section['flags'] == 0, 'lexical control expects uncompressed debug sections'
+    raw = contents[section['offset']:section['offset'] + section['size']]
+    assert len(raw) == section['size']
+    width = 8 if image['wide'] else 4
     result = {}
-    offset = None
-    ranges = []
-    for line in text.splitlines():
-        row = re.fullmatch(r'\s*([0-9a-f]+)\s+([0-9a-f]+)\s+([0-9a-f]+)(?:\s+.*)?', line)
-        if row:
-            current, start, end = [int(value, 16) for value in row.groups()]
-            if offset is None:
-                offset = current
-            assert start < end
-            ranges.append((start, end))
-        elif '<End of list>' in line:
-            assert offset is not None and offset not in result
-            result[offset] = ranges
-            offset, ranges = None, []
-    assert offset is None
+    for start, entries in section_lists(raw, width, image['order'], locations=name == '.debug_loclists'):
+        if name == '.debug_loclists':
+            assert all(row.expression_at < row.following for row in entries)
+            result[start] = [(row.start, row.end) for row in entries]
+        else:
+            result[start] = entries
+        assert result[start], 'expected nonempty lexical fixture list'
     return result
 
 
@@ -83,7 +82,10 @@ def check(text, labels, ranges, locations):
 case = Path(sys.argv[1])
 text = (case / 'info.log').read_text()
 labels = json.loads((case / 'labels.json').read_text())
-ranges, locations = lists((case / 'Ranges.log').read_text()), lists((case / 'loc.log').read_text())
+sidecar = case / 'forge.dbg'
+image = runpy.run_path(str(Path(__file__).with_name('matched-elf-prefix.py')))['metadata'](sidecar)
+contents = sidecar.read_bytes()
+ranges, locations = lists(image, contents, '.debug_rnglists'), lists(image, contents, '.debug_loclists')
 check(text, labels, ranges, locations)
 keys = ['inner_begin', 'inner_end', 'outer_begin', 'outer_end']
 if 'inner_gap_begin' in labels:
