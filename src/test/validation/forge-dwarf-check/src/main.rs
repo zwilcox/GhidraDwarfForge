@@ -1,26 +1,30 @@
 use std::{env, error::Error, ffi::OsStr, fs, path::Path, process::ExitCode};
 
 use gimli::{DwarfSections, EndianSlice, Relocate, RelocateReader, RunTimeEndian};
-use object::{Object, ObjectKind, ObjectSection, ReadCache, RelocationMap};
+use object::{Object, ReadCache};
 
+use contributions::{Contributions, SectionRelocations};
+
+mod contributions;
 mod elf;
 mod frames;
 mod lists;
+mod riscv_differences;
 mod units;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Reader<'a> = RelocateReader<EndianSlice<'a, RunTimeEndian>, DwarfRelocations<'a>>;
 
 #[derive(Debug, Clone, Copy)]
-struct DwarfRelocations<'a>(&'a RelocationMap);
+struct DwarfRelocations<'a>(&'a SectionRelocations);
 
 impl Relocate for DwarfRelocations<'_> {
     fn relocate_address(&self, offset: usize, value: u64) -> gimli::Result<u64> {
-        Ok(self.0.relocate(offset as u64, value))
+        self.0.relocate(offset, value)
     }
 
     fn relocate_offset(&self, offset: usize, value: usize) -> gimli::Result<usize> {
-        usize::try_from(self.0.relocate(offset as u64, value as u64))
+        usize::try_from(self.0.relocate(offset, value as u64)?)
             .map_err(|_| gimli::Error::UnsupportedOffset)
     }
 }
@@ -36,29 +40,15 @@ fn verify(path: &Path, original: bool) -> Result<()> {
     } else {
         RunTimeEndian::Big
     };
-    let sections = DwarfSections::load(|id| -> Result<_> {
-        match file.section_by_name(id.name()) {
-            Some(section) => {
-                let relocations = if file.kind() == ObjectKind::Relocatable {
-                    section.relocation_map()?
-                } else {
-                    RelocationMap::default()
-                };
-                Ok((id, section.uncompressed_data()?, relocations))
-            }
-            None => Ok((
-                id,
-                std::borrow::Cow::Borrowed(&[][..]),
-                RelocationMap::default(),
-            )),
-        }
-    })?;
+    let layout = Contributions::new(&file)?;
+    let sections =
+        DwarfSections::load(|id| -> Result<_> { Ok((id, layout.load(&file, id, endian)?)) })?;
     let mut loc_bytes = None;
     let mut rng_bytes = None;
-    let dwarf = sections.borrow(|(id, bytes, relocations)| {
+    let dwarf = sections.borrow(|(id, section)| {
         let reader = RelocateReader::new(
-            EndianSlice::new(bytes, endian),
-            DwarfRelocations(relocations),
+            EndianSlice::new(&section.bytes, endian),
+            DwarfRelocations(&section.relocations),
         );
         match id {
             gimli::SectionId::DebugLocLists => loc_bytes = Some(reader.clone()),

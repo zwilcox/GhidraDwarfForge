@@ -416,8 +416,26 @@ allows subsequent exports to use the public names again.
 
 ## Verify an exported sidecar by hand
 
+The extension includes a standalone Java checker. With the JDK 25 used by
+Ghidra, run this command after extracting the release or installing the
+extension. Set `extension` to the directory containing `extension.properties`.
+
+```bash
+extension="/path/to/GhidraDwarfForge"
+sidecar="/path/to/program.elf.dbg"
+java -cp "$extension/lib/GhidraDwarfForge.jar" ghidradwarfforge.validation.StrictDwarfChecker --verify-export "$sidecar"
+```
+
+A successful check exits with status zero and prints the number of DWARF units,
+source rows, locations, and frames. Use `--verify-original` to check an ELF
+that still contains compiler-generated DWARF. For extended-length `.eh_frame` records,
+LLVM 18 uses the Linux ABI's four-byte CIE reference and GNU GDB 15.1 reads
+an eight-byte reference. Forge checks both layouts and reports ambiguity when
+the bytes do not establish which unwind rules apply. Check the backtrace in
+the debugger you will use.
+
 You can verify a sidecar outside Ghidra with GNU `readelf`, LLVM
-`llvm-dwarfdump`, and the project's own `forge-dwarf-check`. With Rust and
+`llvm-dwarfdump`, and the project's independent Rust checker, `forge-dwarf-check`. With Rust and
 Cargo installed, build and install the checker from this repository.
 
 ```bash

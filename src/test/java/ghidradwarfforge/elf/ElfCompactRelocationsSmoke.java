@@ -26,6 +26,7 @@ public final class ElfCompactRelocationsSmoke {
                     if (!read(file, wide, order, 0).isEmpty()) throw new AssertionError("nonempty table");
                 }
             }
+            checkBufferLimits(file);
             reject(file, "truncated CREL LEB128");
             reject(file, "truncated CREL relocation table", 16, 0);
             reject(file, "truncated CREL relocation", 16, 1, 1);
@@ -40,6 +41,39 @@ public final class ElfCompactRelocationsSmoke {
         }
         finally {
             Files.delete(file);
+        }
+    }
+
+    private static void checkBufferLimits(Path file) throws IOException {
+        read(file, true, ByteOrder.LITTLE_ENDIAN, 0);
+        var image = ElfImage.read(file);
+        // 512 bytes of DWARF, 72 of symbols, 12 of extended indices and one CREL byte.
+        ElfValidationSections.read(image, 512, 597);
+        rejectLimit(image, 511, 597, ".debug_info exceeds checker section limit");
+        rejectLimit(image, 512, 583, ".symtab exceeds aggregate");
+        rejectLimit(image, 512, 595, ".symtab_shndx exceeds aggregate");
+        rejectLimit(image, 512, 596, ".crel.debug_info exceeds aggregate");
+
+        // A retired entry can retain its old name and metadata. It owns no section contents.
+        var bytes = ByteBuffer.wrap(Files.readAllBytes(file)).order(ByteOrder.LITTLE_ENDIAN);
+        int info = 1200 + 3 * 64;
+        int retired = 1200 + 5 * 64;
+        bytes.putInt(retired, bytes.getInt(info)).putInt(retired + 4, 0);
+        bytes.putLong(retired + 8, 0xa02).putLong(retired + 32, 512);
+        Files.write(file, bytes.array());
+        var contents = ElfValidationSections.read(ElfImage.read(file), 512, 585);
+        if (contents.sections().size() != 1 || contents.sections().get(".debug_info").length != 512) {
+            throw new AssertionError("inactive section interfered with its live namesake");
+        }
+    }
+
+    private static void rejectLimit(ElfImage image, int sectionLimit, int totalLimit, String reason) throws IOException {
+        try {
+            ElfValidationSections.read(image, sectionLimit, totalLimit);
+            throw new AssertionError("accepted input outside buffer limit: " + reason);
+        }
+        catch (IOException expected) {
+            if (!expected.getMessage().contains(reason)) throw new AssertionError("expected " + reason, expected);
         }
     }
 

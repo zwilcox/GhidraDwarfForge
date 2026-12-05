@@ -103,6 +103,19 @@ final class DwarfFrameValidationSmoke {
         }
         for (int sparc : List.of(2, 18, 43)) read(order, sparc, assigned, 0, bytes(0x2d));
         rejected("return-address signing rule", () -> read(order, X86_64, clear, 0, bytes(0x2d)));
+        var undefined = read(order, X86_64, null, 0, bytes());
+        for (byte[] offset : List.of(bytes(0x0e, 16), bytes(0x13, 0x7e))) {
+            rejected("register-and-offset CFA", () -> read(order, X86_64, null, 0, offset));
+            rejected("register-and-offset CFA", () -> read(order, X86_64, undefined, 0, offset));
+            rejected("register-and-offset CFA", () -> read(order, X86_64, undefined, 0,
+                join(bytes(0x0a, 0x0c, 7, 8, 0x0b), offset)));
+            read(order, X86_64, undefined, 0, join(bytes(0x0c, 7, 8), offset));
+        }
+        // GNU MIPS32 starts a CIE by selecting $sp, using an implicit zero offset.
+        var mipsStack = read(order, MIPS, null, 0, bytes(0x0d, 29));
+        read(order, MIPS, mipsStack, 0, bytes(0x0e, 16));
+        rejected("register-and-offset CFA", () -> read(order, MIPS, null, 0, bytes(0x0e, 16)));
+        rejected("register-and-offset CFA", () -> read(order, X86_64, null, 0, bytes(0x0d, 7)));
         byte[] expression = bytes(0x0f, 1, 0x50);
         for (byte[] change : List.of(bytes(0x0d, 7), bytes(0x0e, 16), bytes(0x13, 0x7e))) {
             rejected("register-and-offset CFA", () -> read(order, X86_64, clear, 0, join(expression, change)));

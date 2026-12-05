@@ -9,7 +9,10 @@ import re
 import runpy
 import struct
 import subprocess
+import sys
 import tempfile
+
+import compiler_reader_corpus
 
 HERE = Path(__file__).resolve().parent
 
@@ -134,7 +137,46 @@ def address_table(order, width, cu=0, begin=0x1000, length=4, terminated=True):
     return struct.pack(order + "I", len(body)) + body
 
 
-def gcc_controls(work, checker):
+def relocatable_frames(work, checker):
+    for name, obj, linked in compiler_reader_corpus.frame_objects(work):
+        for image in (obj, linked):
+            before = hashlib.sha256(image.read_bytes()).digest()
+            report = subprocess.run([checker, "--verify-original", image], capture_output=True, text=True)
+            if name == "backward":
+                assert report.returncode == 1 and "goes backward" in report.stderr, report
+            else:
+                assert report.returncode == 0, report
+                view = subprocess.check_output(["readelf", "--debug-dump=frames", image], text=True)
+                records = len(re.findall(r"(?m)^\w+ .*? (?:CIE|FDE)\b", view))
+                assert f" frames={records} " in report.stdout and records >= 2, (report, view)
+                if name == "eh-groups":
+                    assert len(re.findall(r"FDE cie=", view)) == 2, view
+                if name in ("debug", "grouped"):
+                    refs = re.findall(r"FDE cie=([0-9a-f]+)", view)
+                    assert len(refs) == 2 and int(refs[0], 16) == 0, view
+                    assert (int(refs[1], 16) == 0) == (name == "grouped" and image == obj), view
+                else:
+                    pc = int(re.search(r"FDE cie=\w+ pc=([0-9a-f]+)", view)[1], 16)
+                    step = int(re.search(r"DW_CFA_set_loc: (?:0x)?([0-9a-f]+)", view)[1], 16)
+                    assert step == pc + 1, view
+            assert hashlib.sha256(image.read_bytes()).digest() == before
+
+
+def gcc_controls(work, checker, dwarfdump):
+    relocatable_frames(work, checker)
+    for obj in (*compiler_reader_corpus.exception_personality_objects(work), *compiler_reader_corpus.cross_target_frame_objects(work, dwarfdump)):
+        report = subprocess.check_output([checker, "--verify-original", obj], text=True)
+        assert int(re.search(r" frames=(\d+)", report)[1]) >= 2, report
+        if obj.name.endswith(('-debug.o', '-unwind.o')):
+            rows = int(re.search(r' line_rows=(\d+)', report)[1])
+            assert (rows >= 2 if obj.name.endswith('-debug.o') else rows == 0), report
+    for obj, diagnostic in compiler_reader_corpus.riscv_difference_controls(work):
+        result = subprocess.run([checker, "--verify-original", obj], capture_output=True, text=True)
+        if diagnostic:
+            assert result.returncode == 1 and diagnostic in result.stderr, result
+        else:
+            assert result.returncode == 0 and " frames=2 " in result.stdout, result
+    print("relocatable-frame-controls=PASS REL/RELA, two CIEs, PC-relative rows, C++ personalities")
     source = work / "legacy.cpp"
     source.write_text("""struct Point { int x, y; };
 struct Rect { Point a, b; };
@@ -164,8 +206,18 @@ int main(int argc, char **) {
         if version == 4:
             assert int(re.search(r" units=(\d+) ", report).group(1)) >= 3, report
 
+    for _, obj, linked in compiler_reader_corpus.grouped_type_objects(work):
+        for image in (obj, linked):
+            before = hashlib.sha256(image.read_bytes()).digest()
+            report = subprocess.check_output([checker, "--verify-original", image], text=True, timeout=45)
+            assert " units=3 " in report and int(re.search(r" references=(\d+)", report)[1]) > 0, report
+            assert before == hashlib.sha256(image.read_bytes()).digest()
+    ambiguous = compiler_reader_corpus.duplicate_group_member_names(work)
+    result = subprocess.run([checker, "--verify-original", ambiguous], capture_output=True, text=True, timeout=45)
+    assert result.returncode == 1 and "duplicate DWARF section" in result.stderr, result
 
-def rust_last_byte(work, checker):
+
+def rust_last_byte(work, checker, dwarfdump):
     # rustc emits a real data tuple in .debug_aranges; the code is linked separately.
     root = work / "rust-final-byte"
     root.mkdir()
@@ -193,7 +245,7 @@ SECTIONS {
         "-Crelocation-model=static", "-Cdebuginfo=2", "-Copt-level=1", "fixture.rs", "-o", "fixture.o")
     run("ld", "-T", "layout.ld", "fixture.o", "-o", "original")
     original = (root / "original").read_bytes()
-    run("llvm-dwarfdump", "--verify", "original")
+    run(dwarfdump, "--verify", "original")
     run(checker, "--verify-original", "original")
     run("objcopy", "--dump-section", ".debug_aranges=tuples", "original", "dump-copy")
     tuples = (root / "tuples").read_bytes()
@@ -207,10 +259,12 @@ SECTIONS {
     assert (root / "original").read_bytes() == original
 
 
-def check_frame_rows(path, name, expected_frames):
-    dump = subprocess.run(["readelf", "--debug-dump=frames", path], check=True,
+def check_frame_rows(path, name, expected_frames, dwarfdump):
+    # GNU readelf can stop parsing an augmentation string at a zero-sized B/G marker.
+    command = [dwarfdump, "--eh-frame"] if dwarfdump else ["readelf", "--debug-dump=frames"]
+    dump = subprocess.run([*command, path], check=True,
         capture_output=True, text=True)
-    fields = re.findall(r" FDE .*pc=([a-fA-F0-9]+)\.\.([a-fA-F0-9]+)", dump.stdout)
+    fields = re.findall(r" FDE .*pc=([a-fA-F0-9]+)\.{2,3}([a-fA-F0-9]+)", dump.stdout)
     ranges = [(int(begin, 16), int(end, 16)) for begin, end in fields]
     expected = [(0x1000, 0x1002), (0x1002, 0x1004)] if expected_frames == 4 else [(0x1000, 0x1004)]
     assert not dump.stderr and ranges == expected, (name, ranges, dump.stderr)
@@ -242,6 +296,7 @@ def main():
     if args.emit_corpus == bool(args.checker) or (args.emit_corpus and (args.gcc_tests or args.rust_tests or args.gdb_values)):
         parser.error("select a checker or --emit-corpus; external tool comparisons require a checker")
     checker = args.checker.resolve(strict=True) if args.checker else None
+    dwarfdump = compiler_reader_corpus.llvm_dwarfdump() if args.gcc_tests or args.rust_tests or args.gdb_values else None
     args.results.mkdir(parents=True, exist_ok=True)
     evidence = args.results if args.emit_corpus else Path(tempfile.mkdtemp(dir=args.results, prefix="run."))
     cases = []
@@ -257,11 +312,13 @@ def main():
     with tempfile.TemporaryDirectory(dir=evidence) as work:
         path = Path(work) / "fixture.elf"
         if args.gcc_tests:
-            gcc_controls(Path(work), checker)
+            gcc_controls(Path(work), checker, dwarfdump)
+            subprocess.run([sys.executable, "-B", HERE / "linker-gc-original.py", "--rust-checker", checker,
+                "--results", Path(work) / "linker-gc"], check=True)
         if args.rust_tests:
-            rust_last_byte(Path(work), checker)
+            rust_last_byte(Path(work), checker, dwarfdump)
 
-        def check(name, data, diagnostic=None, *, mode="--verify", debugger_value=None, llvm_unit=None, **counts):
+        def check(name, data, diagnostic=None, *, mode="--verify", debugger_value=None, llvm_unit=None, llvm_frames=False, **counts):
             before = hashlib.sha256(data).hexdigest()
             if args.emit_corpus:
                 filename = f"{len(cases)}.elf"
@@ -291,13 +348,13 @@ def main():
                         "type = int", f"$1 = {debugger_value}"], (name, gdb.stdout, gdb.stderr)
                     debugger["gdb"] = gdb.stdout.strip()
                 if (debugger_value is not None or llvm_unit is not None) and args.gdb_values:
-                    llvm = subprocess.run(["llvm-dwarfdump", "--verify", path], capture_output=True, text=True, timeout=30, check=True)
+                    llvm = subprocess.run([dwarfdump, "--verify", path], capture_output=True, text=True, timeout=30, check=True)
                     assert "No errors." in llvm.stdout, (name, llvm.stdout, llvm.stderr)
                     if llvm_unit is not None:
                         assert f'"{llvm_unit}"' in llvm.stdout, (name, llvm.stdout)
                     debugger["llvm"] = llvm.stdout.strip()
                 if "frames" in counts and args.gcc_tests:
-                    check_frame_rows(path, name, counts["frames"])
+                    check_frame_rows(path, name, counts["frames"], dwarfdump if llvm_frames else None)
                 if args.gcc_tests and name.startswith("line/") and name.endswith("/opcodes"):
                     decoded = subprocess.run(["readelf", "--debug-dump=decodedline", path],
                         capture_output=True, text=True, check=True)
@@ -508,6 +565,20 @@ def main():
                     if locations:
                         sections = list_sections(order, width, True, entries=bytes([5]) + expression)
                         check(prefix + "default-location", frames["with_sections"](wide, order, sections), **totals)
+                        # Signed displacements start just after their operand. End-of-expression is a valid destination.
+                        def branch(op, delta):
+                            return bytes([op]) + struct.pack(order + "h", delta)
+
+                        valid = b"\x30" + branch(0x28, -4) + branch(0x2f, 1) + b"\x96\x31"
+                        for label, ops, error in (
+                                ("conditional-backward", valid, None),
+                                ("skip-to-end", b"\x31" + branch(0x2f, 1) + b"\x96", None),
+                                ("conditional-before-start", b"\x30" + branch(0x28, -5), "branch outside"),
+                                ("skip-past-end", branch(0x2f, 1), "branch outside"),
+                                ("nested-escape", b"\xa3\x03" + branch(0x2f, 1) + b"\x31", "branch outside")):
+                            sections = list_sections(order, width, True, entries=bytes([5, len(ops)]) + ops)
+                            check(prefix + "expression-branch/" + label, frames["with_sections"](wide, order, sections),
+                                error, **({} if error else totals))
                     for indexed in (False, True):
                         faults = [(None, None), ("end", "terminator"), ("next", "terminator"),
                             ("version", "version"), ("width", "address size"), ("empty", "end of|EOF"),
@@ -551,10 +622,46 @@ def main():
                         invalid = frames["debug_frame_pairs"](wide, order, offset64, delta)
                         check(label + f"-reference-{delta}", frames["framed"](wide, order, ".debug_frame", invalid),
                             "CIE boundary|no entry")
+                for id_bytes, version in ((4, 1), (8, 1), (8, 4)):
+                    label = prefix + f"extended-eh-id{id_bytes}-v{version}"
+                    for ops, error in ((bytes([0x41, 0x0e, 16]), None), (bytes([0x0b]), "empty stack")):
+                        payload = frames["extended_eh"](wide, order, id_bytes, ops, version)
+                        # LLVM decodes the LSB form. The GNU form is checked in a live GDB
+                        # backtrace on x86-64; GNU readelf and LLVM disagree on its layout.
+                        counts = {"frame_alignment": 0} if error is None else {}
+                        if error is None and id_bytes == 4:
+                            counts["frames"] = 2
+                        check(label + ("-invalid-row" if error else ""),
+                            frames["framed"](wide, order, ".eh_frame", payload), error, llvm_frames=True, **counts)
+                for id_bytes in (4, 8):
+                    payload = frames["extended_eh"](wide, order, id_bytes, bytes([0x41, 0x0e, 16]), ordinary_cie=True)
+                    check(prefix + f"ordinary-cie-extended-fde-{id_bytes}", frames["framed"](wide, order, ".eh_frame", payload),
+                        frame_alignment=0)
+                if not wide and order == "<":
+                    # This FDE has two different, internally consistent address ranges.
+                    cie = struct.pack("<II", 12, 0) + bytes([1, 0, 1, 0x7c, 8, 0x0c, 7, 8])
+                    fde = struct.pack("<IQQII", 0xffffffff, 16, len(cie) + 12, 1, 0)
+                    check(prefix + "ambiguous-extended-eh", frames["framed"](wide, order, ".eh_frame", cie + fde),
+                        "ambiguous extended")
                 for lsda in (False, True):
                     payload = frames["augmented_entries"](wide, order, lsda)
                     check(prefix + f"eh-personality-lsda-{lsda}", frames["framed"](wide, order, ".eh_frame", payload),
                         frames=2, frame_alignment=0)
+                if wide:
+                    for spelling, machine, error in (
+                            (b'zPBLSGR', 183, None), (b'zPLRSB', 183, None), (b'zGPLRS', 183, None),
+                            (b'zPLRSB', 62, 'augmentation|marker'), (b'zPLRSG', 8, 'augmentation|marker'),
+                            (b'zPBBLRS', 183, 'augmentation|marker'), (b'BzPLRS', 183, 'augmentation'),
+                            (b'zPBLRX', 183, 'augmentation')):
+                        payload = frames["augmented_entries"](wide, order, markers=spelling)
+                        image = bytearray(frames["framed"](wide, order, ".eh_frame", payload))
+                        struct.pack_into(order + "H", image, 18, machine)
+                        check(prefix + f"cie-{machine}-{spelling.decode()}", image, error, llvm_frames=True,
+                            **({"frames": 2, "frame_alignment": 0} if error is None else {}))
+                    invalid_cfi = frames["augmented_entries"](wide, order, markers=b'zPBLRSG', fde_ops=bytes([11]))
+                    image = bytearray(frames["framed"](wide, order, ".eh_frame", invalid_cfi))
+                    struct.pack_into(order + "H", image, 18, 183)
+                    check(prefix + "cie-aarch64-markers-invalid-cfi", image, "empty stack")
                 entry = frames["entries"](wide, order)
                 for mode, payload in (("empty", bytes(4)), ("padded", bytes(8)),
                         ("entries", entry + bytes(4)), ("unused-tail", bytes(4) + b"unused")):
@@ -563,7 +670,7 @@ def main():
                         ("truncated-frame", entry[:-1]), ("truncated-extended", bytes([255]) * 4)):
                     check(prefix + mode, frames["framed"](wide, order, ".eh_frame", payload),
                         "end of|unexpected|offset|EOF")
-        cie = bytes([255]) * 8 + bytes([1, 0, 1, 0x7c, 31, 0x0d, 29, 0])
+        cie = bytes([255]) * 8 + bytes([1, 0, 1, 0x7c, 31, 0x0c, 29, 0])
         fde = struct.pack(">QQQ", 0, 0x1000, 4)
         check("irix64be/debug-frame", frames["framed"](True, ">", ".debug_frame",
             struct.pack(">Q", len(cie)) + cie + struct.pack(">Q", len(fde)) + fde))

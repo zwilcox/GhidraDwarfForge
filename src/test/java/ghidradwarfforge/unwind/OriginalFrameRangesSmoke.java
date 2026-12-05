@@ -71,7 +71,7 @@ public final class OriginalFrameRangesSmoke {
         if (version == 4) out.put((byte) width).put((byte) 0);
         out.put((byte) 1).put((byte) 0x78).put((byte) 16);
         int cieAug = out.position();
-        if (!augmentation.isEmpty()) {
+        if (augmentation.startsWith("z")) {
             out.put((byte) 0);
             for (char kind : augmentation.substring(1).toCharArray()) {
                 switch (kind) {
@@ -94,7 +94,7 @@ public final class OriginalFrameRangesSmoke {
         scalar(out, eh && (encoding & 0x70) == 0x10 ? address - (0x5000 + at) : address, scalar, width);
         int range = out.position(); scalar(out, size, scalar, width);
         int fdeAug = out.position();
-        if (!augmentation.isEmpty()) {
+        if (augmentation.startsWith("z")) {
             out.put((byte) 0);
             if (augmentation.indexOf('L') >= 0 && auxiliary.lsda() != 0xff) {
                 scalar(out, 0, auxiliary.lsda() & 15, width);
@@ -175,6 +175,73 @@ public final class OriginalFrameRangesSmoke {
         }
         require(read(f.bytes(), order, width, format).equals(result), "cancelled scan poisoned retry");
     }
+    private static void extendedEhWidths() {
+        for (var order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            for (int idBytes : List.of(4, 8)) for (int addressBytes : List.of(4, 8)) {
+                var out = ByteBuffer.allocate(128).order(order);
+                out.putInt(-1).putLong(0);
+                put(out, 0, idBytes);
+                out.put(new byte[] {1, 'z', 'R', 0, 1, 0x78, 16, 1, 0x1b});
+                finish(out, 0, true, addressBytes);
+                int fde = out.position();
+                out.putInt(-1).putLong(0);
+                put(out, out.position(), idBytes);
+                out.putInt(0x1240 - (0x5000 + out.position())).putInt(9).put((byte) 0);
+                finish(out, fde, true, addressBytes);
+                byte[] records = Arrays.copyOf(out.array(), out.position());
+                require(read(records, order, addressBytes, Format.EH_FRAME).equals(
+                    new Inventory(1, List.of(new Frame(fde, 0, 0x1240, 9, false)))),
+                    "incorrect extended EH reference width or relative address");
+                var invalid = ByteBuffer.wrap(records).order(order);
+                invalid.position(fde + 12);
+                put(invalid, fde + 11, idBytes);
+                reject(() -> read(records, order, addressBytes, Format.EH_FRAME));
+            }
+        }
+        // A DWARF32 CIE followed by an extended FDE can fit both layouts.
+        // Equal declared extents are harmless. Distinct extents cannot prove precedence.
+        var out = ByteBuffer.allocate(80).order(ByteOrder.LITTLE_ENDIAN);
+        header(out, false, 0);
+        out.put(new byte[] {1, 0, 1, 0x7c, 8});
+        finish(out, 0, false, 4);
+        int fde = out.position();
+        out.putInt(-1).putLong(0).putLong(fde + 12L);
+        int location = out.position();
+        out.putInt(0).putInt(0);
+        finish(out, fde, true, 4);
+        byte[] records = Arrays.copyOf(out.array(), out.position());
+        require(read(records, out.order(), 4, Format.EH_FRAME).equals(
+            new Inventory(1, List.of(new Frame(fde, 0, 0, 0, false)))), "equal extended interpretations differ");
+        ByteBuffer.wrap(records).order(out.order()).putInt(location, 1);
+        try {
+            read(records, out.order(), 4, Format.EH_FRAME);
+            throw new AssertionError("accepted conflicting original frame extents");
+        }
+        catch (IllegalArgumentException expected) {
+            require(expected.getMessage().contains("ambiguous extended"), "wrong ambiguity diagnostic");
+        }
+    }
+
+    private static void aarch64FrameMarkers() {
+        for (var order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            for (String spelling : List.of("zPBLGRS", "zRG", "zBR", "G", "BG")) {
+                boolean sized = spelling.startsWith("z");
+                for (Format format : sized ? List.of(Format.EH_FRAME) : List.of(Format.EH_FRAME, Format.DEBUG_FRAME)) {
+                    var fixture = fixture(false, order, 8, format, 3, spelling, sized ? 0x1b : 0, 0x1000, 0x20);
+                    var inventory = OriginalFrameRanges.read(fixture.bytes(), order, 8, format, 0x5000, 183, () -> false);
+                    var frame = inventory.frames().getFirst();
+                    require(frame.address() == 0x1000 && frame.size() == 0x20 && frame.signalFrame() == spelling.contains("S"),
+                        "AArch64 marker changed frame coverage or signal state");
+                    reject(() -> OriginalFrameRanges.read(fixture.bytes(), order, 8, format, 0x5000, 62, () -> false));
+                }
+            }
+            for (String spelling : List.of("zGBGR", "BzR", "zRBX")) {
+                var bad = fixture(false, order, 8, Format.EH_FRAME, 3, spelling, 0x1b, 0x1000, 0x20);
+                reject(() -> OriginalFrameRanges.read(bad.bytes(), order, 8, Format.EH_FRAME, 0x5000, 183, () -> false));
+            }
+        }
+    }
+
     /** LSB 5.0 core, tables 10-5/10-6; aligned encodings are outside this reader's profile. */
     private static void augmentationEncodings() {
         // https://refspecs.linuxfoundation.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic.pdf
@@ -437,6 +504,8 @@ public final class OriginalFrameRangesSmoke {
                 frame.offset(), frame.cieOffset(), frame.address(), frame.size(), frame.signalFrame());
             return;
         }
+        extendedEhWidths();
+        aarch64FrameMarkers();
         augmentationEncodings();
         lebBoundaries();
         parserLimits();

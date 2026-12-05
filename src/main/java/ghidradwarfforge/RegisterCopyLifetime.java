@@ -38,7 +38,7 @@ final class RegisterCopyLifetime {
             TargetRegisterMap registers,
             Map<ghidra.program.model.address.Address, DirectLeafCalls.Leaf> calls,
             TaskMonitor monitor) throws CancelledException {
-        Register original = exactLowRegister(program, incoming);
+        Register original = exactLowRegister(program, incoming, registers);
         if (original == null || bytes <= 0 || incoming.getSize() != bytes) {
             return null;
         }
@@ -94,8 +94,8 @@ final class RegisterCopyLifetime {
                     return null;
                 }
                 Varnode output = operation.getOutput();
-                Register destination = exactLowRegister(program, output);
-                Register source = copySource(program, operation, bytes);
+                Register destination = exactLowRegister(program, output, registers);
+                Register source = copySource(program, operation, bytes, registers);
                 // A listing-only original-register effect has no raw ordering.
                 // Do not source any backup write from an instruction that also
                 // writes the original, even if a candidate already existed.
@@ -127,10 +127,8 @@ final class RegisterCopyLifetime {
                     if (location instanceof RegisterStorage register) {
                         candidate = destination;
                         mapped = register;
-                        long lowOffset = program.getLanguage().isBigEndian()
-                            ? destination.getMinimumByteSize() - bytes : 0;
-                        Varnode slice = new Varnode(destination.getAddress().add(lowOffset), bytes);
-                        copiedBits = exactLowRegister(program, slice) == null ? null : slice;
+                        Varnode slice = new Varnode(RegisterByteSlice.lowAddress(destination, bytes, registers), bytes);
+                        copiedBits = exactLowRegister(program, slice, registers) == null ? null : slice;
                     }
                 }
             }
@@ -157,7 +155,8 @@ final class RegisterCopyLifetime {
         return selected && Long.compareUnsigned(candidateEnd, handoff) > 0 ? new Backup(handoff, candidateEnd, mapped, copiedBits) : null;
     }
 
-    private static Register copySource(Program program, PcodeOp operation, int bytes) {
+    private static Register copySource(Program program, PcodeOp operation, int bytes,
+            TargetRegisterMap registers) {
         if ((operation.getOpcode() != PcodeOp.COPY &&
                 operation.getOpcode() != PcodeOp.INT_ZEXT) ||
                 operation.getNumInputs() != 1 || operation.getInput(0) == null ||
@@ -168,7 +167,7 @@ final class RegisterCopyLifetime {
         if (operation.getOpcode() == PcodeOp.COPY ? outputSize != bytes : outputSize <= bytes) {
             return null;
         }
-        return exactLowRegister(program, operation.getInput(0));
+        return exactLowRegister(program, operation.getInput(0), registers);
     }
 
     private static boolean validCopyShape(PcodeOp operation) {
@@ -186,7 +185,7 @@ final class RegisterCopyLifetime {
         return operation.getOpcode() == PcodeOp.COPY ? input == output : input < output;
     }
 
-    private static Register exactLowRegister(Program program, Varnode varnode) {
+    private static Register exactLowRegister(Program program, Varnode varnode, TargetRegisterMap registers) {
         if (varnode == null || !varnode.isRegister() || varnode.getSize() <= 0) {
             return null;
         }
@@ -194,11 +193,16 @@ final class RegisterCopyLifetime {
         // Ghidra's size map also returns containing registers for smaller
         // unnamed varnodes. Non-null lookup alone does not identify this slice.
         if (register == null || !register.getAddress().equals(varnode.getAddress()) ||
-                register.getBitLength() != (long) varnode.getSize() * 8 ||
-                register.getLeastSignificantBitInBaseRegister() != 0) {
+                register.getBitLength() != (long) varnode.getSize() * 8) {
             return null;
         }
-        return register;
+        if (registers.registerStorageByteOrder() == null) {
+            return register.getLeastSignificantBitInBaseRegister() == 0 ? register : null;
+        }
+        // BE8's Ghidra bit indices follow data endianness. A chain can use
+        // only the physical low bytes of the shared base register.
+        var low = RegisterByteSlice.lowAddress(register.getBaseRegister(), varnode.getSize(), registers);
+        return register.getAddress().equals(low) ? register : null;
     }
 
     private static boolean sameBase(Register first, Register second) {

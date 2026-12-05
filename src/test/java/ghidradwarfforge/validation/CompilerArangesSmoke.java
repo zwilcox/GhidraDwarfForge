@@ -22,7 +22,7 @@ public final class CompilerArangesSmoke {
                 image.byteOrder() == java.nio.ByteOrder.BIG_ENDIAN);
             var table = sections.get(".debug_aranges");
             if (table == null || table.remaining() == 0) throw new AssertionError("compiler fixture contains no aranges");
-            var units = DwarfUnits.read(sections, new DwarfAddressSpace(image.is64Bit() ? 8 : 4, code), false);
+            var units = DwarfUnits.read(sections, new DwarfAddressSpace(image.is64Bit() ? 8 : 4, code), DwarfUnits.Mode.GENERAL);
             if (units.entries() <= units.units() || units.attributes() == 0 || units.references() == 0) {
                 throw new AssertionError("expected child DIEs, attributes and references in compiler fixture");
             }

@@ -14,6 +14,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import ghidradwarfforge.UnsignedAddress;
+import ghidradwarfforge.unwind.OriginalFrameRanges;
 
 /** Exposes original, table-proven unwind records; never creates call-frame instructions. */
 final class SectionlessUnwind {
@@ -98,11 +99,32 @@ final class SectionlessUnwind {
             initialLocations.put(fde, initialLocation);
             require(Long.compareUnsigned(fde, start) >= 0 && Long.compareUnsigned(fde - start, ElfImage.MAX_TABLE_BYTES - 8) <= 0,
                 "unwind FDE outside bounded frame extent");
-            long length = length(reader.bytes(fde, 4).getInt());
-            size = Math.max(size, (fde - start) + 4 + length);
+            size = Math.max(size, (fde - start) + recordSize(reader, fde));
         }
         require(size > 0 && size <= ElfImage.MAX_TABLE_BYTES, "unwind frame extent exceeds budget");
         long offset = reader.locate(start, size);
+        validateRecords(reader, start, size, initialLocations);
+        var result = new ElfImage.Section();
+        result.name = ".eh_frame";
+        result.type = 1;
+        result.flags = 2;
+        result.address = start;
+        result.offset = offset;
+        result.size = size;
+        result.alignment = 1;
+        return new Discovery(result, initialLocations);
+    }
+
+    private static long recordSize(Reader reader, long address) throws IOException {
+        int initialLength = reader.bytes(address, 4).getInt();
+        if (initialLength != -1) return 4 + length(initialLength);
+        long body = reader.bytes(address, 12).getLong(4);
+        require(body >= 4 && body <= ElfImage.MAX_TABLE_BYTES - 12, "invalid extended unwind record length");
+        return 12 + body;
+    }
+
+    private static void validateRecords(Reader reader, long start, long size, Map<Long, Long> initialLocations)
+            throws IOException {
         Set<Long> cies = new HashSet<>();
         Set<Long> fdes = new HashSet<>();
         long position = 0;
@@ -113,7 +135,21 @@ final class SectionlessUnwind {
             require(++records <= MAX_RECORDS, "unwind record count exceeds budget");
             require(size - position >= 8, "truncated unwind record header");
             ByteBuffer record = reader.bytes(cursor, 8);
-            long length = length(record.getInt());
+            int initialLength = record.getInt();
+            if (initialLength == -1) {
+                // Both extended EH layouts must agree with the independent search index.
+                var inventory = OriginalFrameRanges.read(reader.bytes(start, (int) size).array(),
+                    reader.image.byteOrder(), reader.image.is64Bit() ? 8 : 4, OriginalFrameRanges.Format.EH_FRAME,
+                    start, reader.image.machine(), reader.cancelled);
+                require(inventory.frames().size() == initialLocations.size(), "extended unwind search-table count disagrees");
+                for (var frame : inventory.frames()) {
+                    checkCancelled(reader.cancelled);
+                    Long indexed = initialLocations.get(start + frame.offset());
+                    require(indexed != null && indexed == frame.address(), "extended unwind search-table entry disagrees");
+                }
+                return;
+            }
+            long length = length(initialLength);
             require(length <= size - position - 4, "unwind record crosses proven extent");
             long identity = Integer.toUnsignedLong(record.getInt());
             if (identity == 0) {
@@ -131,16 +167,7 @@ final class SectionlessUnwind {
             }
             position += 4 + length;
         }
-        require(position == size && fdes.equals(referenced), "unwind records disagree with search-table boundaries");
-        var result = new ElfImage.Section();
-        result.name = ".eh_frame";
-        result.type = 1;
-        result.flags = 2;
-        result.address = start;
-        result.offset = offset;
-        result.size = size;
-        result.alignment = 1;
-        return new Discovery(result, initialLocations);
+        require(position == size && fdes.equals(initialLocations.keySet()), "unwind records disagree with search-table boundaries");
     }
 
     private static long length(int value) {

@@ -132,7 +132,7 @@ public final class OriginalFrameSources {
                 var format = section.name.equals(".eh_frame") ?
                     OriginalFrameRanges.Format.EH_FRAME : OriginalFrameRanges.Format.DEBUG_FRAME;
                 var records = OriginalFrameRanges.read(plain, image.byteOrder(), image.is64Bit() ? 8 : 4,
-                    format, section.address, cancelled);
+                    format, section.address, image.machine(), cancelled);
                 if (discovery != null && format == OriginalFrameRanges.Format.EH_FRAME) {
                     require(discovery.initialLocations().size() == records.frames().size(),
                         "EH search-table and frame inventory counts disagree");

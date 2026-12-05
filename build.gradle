@@ -24,7 +24,7 @@ task distributeExtension {
     dependsOn ":buildExtension"
 }
 
-// Both the standalone checker and the installed plugin read ELF Zstandard sections.
+// The extension JAR bundles the codec for the standalone checker's Zstandard input.
 repositories { mavenCentral() }
 configurations { checkerCodec }
 def codecFile = providers.environmentVariable("FORGE_CHECKER_CODEC_JAR")
@@ -593,7 +593,7 @@ tasks.register("sectionlessSidecarSmoke", JavaExec) {
 def strictCheckerCorpus = layout.buildDirectory.dir("test-fixtures/strict-checker")
 tasks.register("generateStrictCheckerCorpus", Exec) {
     def fixtures = fileTree("src/test/integration") {
-        include "strict-checker-controls.py", "dwarfdump-*.py"
+        include "strict-checker-controls.py", "compiler_reader_corpus.py", "dwarfdump-*.py"
     }
     inputs.files(fixtures)
     outputs.dir(strictCheckerCorpus)

@@ -14,6 +14,14 @@ import java.util.TreeMap;
 
 /** Decode both unit sections before resolving references between them. */
 final class DwarfUnits {
+    enum Mode {
+        GENERAL, ORIGINAL, EXPORT;
+
+        boolean allowsClearedZero(DwarfAddressSpace code) {
+            return this == ORIGINAL && !code.containsSized(0, 1, true);
+        }
+    }
+
     record Result(long units, long entries, long attributes, long references, long expressions, long ranges, long locations, long lineRows,
             Map<Long, Integer> compilationUnits) {}
 
@@ -36,31 +44,36 @@ final class DwarfUnits {
     private final DwarfLineProgram lines;
     private long units, entries, attributes, expressions, ranges, locations;
 
-    private DwarfUnits(Map<String, DwarfInput> sections, DwarfAddressSpace addresses, boolean original) throws IOException {
+    private DwarfUnits(Map<String, DwarfInput> sections, DwarfAddressSpace addresses, Mode mode) throws IOException {
         this.addresses = addresses;
-        allowClearedZero = original && !addresses.containsSized(0, 1, true);
+        allowClearedZero = mode.allowsClearedZero(addresses);
         rangeLists = new DwarfLists(sections, false);
         locationLists = new DwarfLists(sections, true);
         tables = new DwarfIndexedTables(sections);
-        lines = new DwarfLineProgram(addresses, tables, allowClearedZero);
+        lines = new DwarfLineProgram(addresses, tables, mode);
         var abbrev = sections.get(".debug_abbrev");
         abbreviations = abbrev == null ? null : new DwarfAbbreviations(abbrev);
     }
 
-    static Result read(Map<String, DwarfInput> sections, DwarfAddressSpace addresses, boolean original) throws IOException {
-        var reader = new DwarfUnits(sections, addresses, original);
+    static Result read(Map<String, DwarfInput> sections, DwarfAddressSpace addresses, Mode mode) throws IOException {
+        var reader = new DwarfUnits(sections, addresses, mode);
         for (var section : DwarfReferences.Section.values()) {
             var bytes = sections.get(section.name);
             if (bytes == null) continue;
-            var input = bytes.at(0);
-            while (input.remaining() > 0) {
-                if (reader.abbreviations == null) throw new IOException("missing .debug_abbrev");
-                reader.readUnit(section, DwarfUnitHeader.read(input, section == DwarfReferences.Section.TYPES));
+            for (var input : bytes.fragments()) {
+                while (input.remaining() > 0) {
+                    if (reader.abbreviations == null) throw new IOException("missing .debug_abbrev");
+                    reader.readUnit(section, DwarfUnitHeader.read(input, section == DwarfReferences.Section.TYPES));
+                }
             }
         }
-        if (reader.units == 0 && !original) throw new IOException("missing DWARF compilation unit");
+        if (reader.units == 0 && mode != Mode.ORIGINAL) throw new IOException("missing DWARF compilation unit");
         var aranges = sections.get(".debug_aranges");
-        if (aranges != null) DwarfAranges.verify(aranges.at(0), reader.compilationUnits, addresses, original, reader.discardedFunctions);
+        if (aranges != null) {
+            for (var part : aranges.fragments()) {
+                DwarfAranges.verify(part, reader.compilationUnits, addresses, mode == Mode.ORIGINAL, reader.discardedFunctions);
+            }
+        }
         return new Result(reader.units, reader.entries, reader.attributes, reader.references.verify(),
             reader.expressions, reader.ranges, reader.locations, reader.lines.rows(), Map.copyOf(reader.compilationUnits));
     }

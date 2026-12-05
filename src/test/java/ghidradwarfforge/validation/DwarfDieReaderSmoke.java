@@ -1,9 +1,12 @@
 package ghidradwarfforge.validation;
 
+import ghidradwarfforge.elf.ElfValidationSections.Fragment;
 import java.io.IOException;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.TreeMap;
 
 public final class DwarfDieReaderSmoke {
     private static DwarfInput input(String section, int... bytes) {
@@ -28,7 +31,28 @@ public final class DwarfDieReaderSmoke {
         }
     }
 
+    private static void groupedSectionBoundaries() throws IOException {
+        var parts = new TreeMap<Integer, Fragment>();
+        parts.put(0, new Fragment(9, 2, 0, 3, 0));
+        parts.put(3, new Fragment(11, 3, 3, 6, 0));
+        var strings = new DwarfInput(".debug_str", new byte[] { 'a', 'b', 'c', 'd', 'e', 0 },
+            ByteOrder.LITTLE_ENDIAN, Collections.emptyNavigableMap(), parts);
+        var readers = strings.fragments();
+        if (readers.size() != 2 || readers.get(1).physicalSection().sectionIndex() != 11 ||
+            readers.get(1).physicalSection().groupIndex() != 3 || !strings.at(3).string()) {
+            throw new AssertionError("lost physical DWARF contribution");
+        }
+        try {
+            strings.at(0).string();
+            throw new AssertionError("a string used the next group's terminator");
+        }
+        catch (IOException expected) {
+            if (!expected.getMessage().contains("unexpected end")) throw expected;
+        }
+    }
+
     public static void main(String[] args) throws IOException {
+        groupedSectionBoundaries();
         int[] tree = {1, 0x11, 1, 0, 0, 2, 0x48, 1, 0, 0, 3, 0x49, 0, 0, 0, 0};
         var actual = new ArrayList<Integer>();
         read(input("abbrev", tree), input("info", 1, 2, 3, 0, 0), (offset, depth, tag, values) -> {
