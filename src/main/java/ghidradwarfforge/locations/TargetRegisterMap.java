@@ -150,6 +150,7 @@ public record TargetRegisterMap(String target, String provenance,
             case "aarch64" -> aarch64();
             case "arm", "arm32" -> arm32();
             case "mips", "mipsel", "mips64", "mips64el" -> mips(target);
+            case "riscv32", "riscv64" -> riscv(target);
             default -> throw new IllegalArgumentException(
                 "no audited DWARF register map for target " + target);
         };
@@ -281,6 +282,35 @@ public record TargetRegisterMap(String target, String provenance,
         putRange(result, 32, 32, "f", 0);
         return new TargetRegisterMap(target,
             GHIDRA_MAPPING_ROOT + "Processors/MIPS/data/languages/mips.dwarf", result);
+    }
+
+    /**
+     * RISC-V psABI DWARF numbering: x0-x31 are 0-31 and f0-f31 are 32-63.
+     * Ghidra names the same registers by their ABI mnemonics. Vector and CSR
+     * numbers are deliberately absent until a profile validates them.
+     */
+    private static TargetRegisterMap riscv(String target) {
+        Map<String, Integer> result = new LinkedHashMap<>();
+        String[] fixed = { "zero", "ra", "sp", "gp", "tp" };
+        for (int index = 0; index < fixed.length; index++) {
+            put(result, index, fixed[index]);
+        }
+        putRange(result, 5, 3, "t", 0);
+        put(result, 8, "s0");
+        put(result, 9, "s1");
+        putRange(result, 10, 8, "a", 0);
+        putRange(result, 18, 10, "s", 2);
+        putRange(result, 28, 4, "t", 3);
+        putRange(result, 32, 8, "ft", 0);
+        put(result, 40, "fs0");
+        put(result, 41, "fs1");
+        putRange(result, 42, 8, "fa", 0);
+        putRange(result, 50, 10, "fs", 2);
+        putRange(result, 60, 4, "ft", 8);
+        String resource = target.equals("riscv32") ? "riscv32.dwarf" : "riscv64.dwarf";
+        return new TargetRegisterMap(target,
+            GHIDRA_MAPPING_ROOT + "Processors/RISCV/data/languages/" + resource +
+                "; RISC-V ELF psABI DWARF register numbers", result);
     }
 
     private static void putRange(Map<String, Integer> result, int dwarfStart,

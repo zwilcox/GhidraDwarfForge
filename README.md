@@ -37,6 +37,20 @@ globals, stable registers, changing stack locations, composites, and honest
 unavailable variables. Explicitly rebased Ghidra projects normalize back to
 ELF link-time addresses. [Ghidra 12.2 validation run](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/45915714689)
 
+Development builds also export little-endian RISC-V (`EM_RISCV`) RV32 and
+RV64 ELF files. Integer registers `x0`–`x31` use DWARF numbers 0–31 and
+floating registers `f0`–`f31` use 32–63, matching Ghidra's register maps and
+the RISC-V psABI. The `riscv-profile` CI job builds a freestanding RV32GC/ILP32D
+and RV64GC/LP64D fixture, each as a non-PIE executable and a static PIE. It
+curates names and signatures in the stripped program and exports it twice.
+The synthetic C and the sidecar must be byte-identical, and the original
+must be unchanged. `forge-dwarf-check` and LLVM must accept each sidecar. Under QEMU user mode, GDB stops at
+each recovered function on a line of the synthetic source. It reads integer,
+`float`, `double` and pointer-to-structure values that match the compiler's
+own DWARF. The following remain unvalidated on RISC-V: glibc-linked programs,
+shared objects, sectionless inputs, synthesized unwind, vector registers,
+big-endian RISC-V and debugger-injected calls.
+
 Development builds can export ELF64 code in the upper half of the address
 space. The x86-64 kernel-style fixture places code at `0xffffffff81000000`.
 With the original ELF and its sidecar loaded, the static GDB test resolves a
