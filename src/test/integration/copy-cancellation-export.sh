@@ -11,10 +11,11 @@ ghidra_dir=$(realpath "$1")
 result_root="$repository_dir/build/test-results/copy-cancellation-export"
 mkdir -p "$result_root"
 work=$(mktemp -d "$result_root/run.XXXXXXXX")
-mkdir "$work/projects" "$work/output"
+mkdir "$work/output"
+projects=$(mktemp -d -- "${FORGE_GHIDRA_PROJECT_TMPDIR:-${TMPDIR:-/tmp}}/copy-projects.XXXXXXXX")
 cleanup() {
     rm -f -- "$work/input.elf"
-    rm -rf -- "$work/projects"
+    rm -rf -- "$projects"
     echo "copy-cancellation-export results=$work"
 }
 trap cleanup EXIT
@@ -43,7 +44,7 @@ if [[ "${GHIDRA_GDB_LOADER:-0}" == 1 ]]; then
     loader_options=(--gdb-loader)
 fi
 sha256sum "${previous[@]}" >"$work/prior-output.sha256"
-"$ghidra_dir/support/analyzeHeadless" "$work/projects" CopyCancellation \
+"$ghidra_dir/support/analyzeHeadless" "$projects" CopyCancellation \
     -deleteProject -import "$work/input.elf" -loader ElfLoader \
     -analysisTimeoutPerFile 120 \
     -scriptPath "$repository_dir/src/test/integration/ghidra_scripts" \

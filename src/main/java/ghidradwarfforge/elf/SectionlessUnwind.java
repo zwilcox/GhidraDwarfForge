@@ -88,7 +88,7 @@ final class SectionlessUnwind {
         Set<Long> referenced = new HashSet<>();
         var initialLocations = new LinkedHashMap<Long, Long>();
         long lastPc = 0;
-        long size = 0;
+        long lastFdeOffset = 0;
         for (long index = 0; index < count; index++) {
             checkCancelled(reader.cancelled);
             long initialLocation = encoded(reader, bytes, header.virtualAddress, tableEncoding);
@@ -99,9 +99,13 @@ final class SectionlessUnwind {
             initialLocations.put(fde, initialLocation);
             require(Long.compareUnsigned(fde, start) >= 0 && Long.compareUnsigned(fde - start, ElfImage.MAX_TABLE_BYTES - 8) <= 0,
                 "unwind FDE outside bounded frame extent");
-            size = Math.max(size, (fde - start) + recordSize(reader, fde));
+            lastFdeOffset = Math.max(lastFdeOffset, fde - start);
         }
-        require(size > 0 && size <= ElfImage.MAX_TABLE_BYTES, "unwind frame extent exceeds budget");
+        // Records cannot overlap. The indexed FDE with the greatest address
+        // ends the candidate extent, even when the index lists FDEs out of order.
+        // The walk below must still find every indexed FDE at a record boundary.
+        long size = lastFdeOffset + recordSize(reader, start + lastFdeOffset);
+        require(size <= ElfImage.MAX_TABLE_BYTES, "unwind frame extent exceeds budget");
         long offset = reader.locate(start, size);
         validateRecords(reader, start, size, initialLocations);
         var result = new ElfImage.Section();
@@ -128,14 +132,21 @@ final class SectionlessUnwind {
         Set<Long> cies = new HashSet<>();
         Set<Long> fdes = new HashSet<>();
         long position = 0;
+        long windowStart = 0;
+        ByteBuffer window = ByteBuffer.allocate(0);
         int records = 0;
         while (position < size) {
             long cursor = start + position;
             checkCancelled(reader.cancelled);
             require(++records <= MAX_RECORDS, "unwind record count exceeds budget");
             require(size - position >= 8, "truncated unwind record header");
-            ByteBuffer record = reader.bytes(cursor, 8);
-            int initialLength = record.getInt();
+            // A record needs at most nine header bytes, including the CIE version.
+            if (position + 9 > windowStart + window.limit()) {
+                windowStart = position;
+                window = reader.bytes(cursor, (int) Math.min(size - position, 16 * 1024));
+            }
+            int at = (int) (position - windowStart);
+            int initialLength = window.getInt(at);
             if (initialLength == -1) {
                 // Both extended EH layouts must agree with the independent search index.
                 var inventory = OriginalFrameRanges.read(reader.bytes(start, (int) size).array(),
@@ -151,10 +162,10 @@ final class SectionlessUnwind {
             }
             long length = length(initialLength);
             require(length <= size - position - 4, "unwind record crosses proven extent");
-            long identity = Integer.toUnsignedLong(record.getInt());
+            long identity = Integer.toUnsignedLong(window.getInt(at + 4));
             if (identity == 0) {
                 require(length >= 9, "truncated unwind CIE");
-                int version = Byte.toUnsignedInt(reader.bytes(cursor + 8, 1).get());
+                int version = Byte.toUnsignedInt(window.get(at + 8));
                 require(version == 1 || version == 3 || version == 4, "unsupported unwind CIE version");
                 require(version != 4 || length >= 11, "truncated version-4 unwind CIE");
                 cies.add(cursor);
@@ -254,19 +265,7 @@ final class SectionlessUnwind {
             long offset = locate(address, size);
             require(size <= 128L * 1024 * 1024 - bytesRead, "unwind read budget exceeded");
             bytesRead += size;
-            ByteBuffer result = ByteBuffer.allocate(size).order(image.byteOrder());
-            while (result.hasRemaining()) {
-                checkCancelled(cancelled);
-                int limit = result.limit();
-                result.limit(Math.min(limit, result.position() + 65536));
-                int count = channel.read(result, offset + result.position());
-                result.limit(limit);
-                if (count <= 0) {
-                    throw new IOException("unwind input ended or stopped making progress");
-                }
-            }
-            result.flip();
-            return result;
+            return image.readSourceBuffer(channel, offset, size, () -> checkCancelled(cancelled), "unwind input");
         }
 
         @Override

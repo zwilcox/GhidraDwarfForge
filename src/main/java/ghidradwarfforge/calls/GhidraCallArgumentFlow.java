@@ -110,12 +110,15 @@ public final class GhidraCallArgumentFlow {
         // argument register; the explicit exclusions above retain that distinction.
         var before = new LinkedHashMap<Address, State>();
         before.put(capture.function().entry(), new State(entry));
-        var pending = new ArrayDeque<Address>(); pending.add(capture.function().entry());
+        var pending = new ArrayDeque<Address>();
+        pending.add(capture.function().entry());
+        var queued = new java.util.HashSet<>(pending);
         int steps = 0;
         while (!pending.isEmpty()) {
             monitor.checkCancelled();
             require(++steps <= 1_000_000, "call-value fixed-point budget exceeded");
             Address address = pending.removeFirst();
+            queued.remove(address);
             var instruction = nodes.get(address);
             require(instruction != null, "unresolved graph edge");
             // The switch proof establishes successors, not argument/frame state.
@@ -126,7 +129,10 @@ public final class GhidraCallArgumentFlow {
                 monitor.checkCancelled();
                 State old = before.get(successor);
                 State next = old == null ? after : merge(old, after, null);
-                if (!next.equals(old)) { before.put(successor, next); pending.addLast(successor); }
+                if (!next.equals(old)) {
+                    before.put(successor, next);
+                    if (queued.add(successor)) pending.addLast(successor);
+                }
             }
         }
         var result = new LinkedHashMap<Address, State>();

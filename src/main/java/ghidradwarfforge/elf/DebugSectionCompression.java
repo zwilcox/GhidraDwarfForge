@@ -6,7 +6,9 @@ import java.nio.ByteOrder;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
+import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
+import java.util.zip.Inflater;
 
 /** Optional gABI section compression; DWARF offsets always refer to plain bytes. */
 public enum DebugSectionCompression {
@@ -86,6 +88,41 @@ public enum DebugSectionCompression {
         }
         finally {
             deflater.end();
+        }
+    }
+
+    /** Inflate one zlib stream after the caller validates the header and charges its size budget. */
+    static byte[] inflateZlib(byte[] stored, int offset, int size, String section, Runnable checkCancelled) {
+        Inflater inflater = new Inflater();
+        try {
+            inflater.setInput(stored, offset, stored.length - offset);
+            var plain = new ByteArrayOutputStream(Math.min(size, CHUNK_BYTES));
+            byte[] chunk = new byte[CHUNK_BYTES];
+            while (!inflater.finished()) {
+                checkCancelled.run();
+                int count;
+                try {
+                    count = inflater.inflate(chunk);
+                }
+                catch (DataFormatException malformed) {
+                    throw new IllegalArgumentException("invalid compressed " + section + " stream", malformed);
+                }
+                if (count > size - plain.size()) {
+                    throw new IllegalArgumentException(section + " stream exceeds declared size");
+                }
+                if (count == 0 && !inflater.finished()) {
+                    throw new IllegalArgumentException("truncated, dictionary-dependent or stalled " + section + " stream");
+                }
+                plain.write(chunk, 0, count);
+            }
+            if (plain.size() != size || inflater.getRemaining() != 0) {
+                throw new IllegalArgumentException("compressed " + section + " size mismatch or trailing input");
+            }
+            checkCancelled.run();
+            return plain.toByteArray();
+        }
+        finally {
+            inflater.end();
         }
     }
 

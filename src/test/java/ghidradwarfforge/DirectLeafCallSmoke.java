@@ -59,6 +59,7 @@ public final class DirectLeafCallSmoke {
         var leaf = instructions(f.program(), f.callee());
         Instruction call = caller.stream().filter(i -> i.getFlowType().isCall()).findFirst().orElseThrow();
         directCallContracts(f, call);
+        repeatedPreservation(f, leaf.get(0));
         var evidence = DirectLeafCalls.inspect(f.program(), caller, TaskMonitor.DUMMY);
         require(evidence != null && evidence.size() == 1, "real direct call rejected");
         var saved = f.program().getRegister(f.target().equals("x86_64") ? "RBX" : "x19");
@@ -159,6 +160,54 @@ public final class DirectLeafCallSmoke {
         }
         catch (CancelledException expected) {
             checks++;
+        }
+    }
+
+    private static void repeatedPreservation(Fixture f, Instruction first) throws Exception {
+        boolean x86 = f.target().equals("x86_64");
+        var base = f.program().getRegister(x86 ? "RBX" : "x19");
+        var alias = f.program().getRegister(x86 ? "EBX" : "w19");
+        int transaction = f.program().startTransaction("two direct calls to one target");
+        try {
+            Function twice = function(f.program(), "twice", 0x1200,
+                x86 ? "e8fbfeffffe8f6feffffc3" : "c0ffff97bfffff97c0035fd6");
+            var caller = instructions(f.program(), twice);
+            List<Address> sites = caller.stream().filter(i -> i.getFlowType().isCall())
+                .map(Instruction::getAddress).toList();
+            require(sites.size() == 2, "missing decoded call sites");
+            for (boolean written : List.of(false, true)) {
+                int[] reads = {0};
+                Instruction counted = (Instruction) Proxy.newProxyInstance(Instruction.class.getClassLoader(),
+                    new Class<?>[] { Instruction.class }, (proxy, method, args) -> {
+                        if (method.getName().equals("getResultObjects")) {
+                            reads[0]++;
+                            if (written) return new Object[] {alias};
+                        }
+                        return method.invoke(first, args);
+                    });
+                var summaries = DirectLeafCalls.inspect(replace(f.program(), counted), caller, TaskMonitor.DUMMY);
+                require(summaries != null && summaries.size() == 2, "two direct call sites rejected");
+                int before = reads[0];
+                require(summaries.get(sites.get(0)).preserves(base, TaskMonitor.DUMMY) == !written,
+                    "wrong preservation result for the complete register");
+                require(reads[0] == before + 1, "first preservation query did not inspect the decoded body");
+                require(summaries.get(sites.get(1)).preserves(alias, TaskMonitor.DUMMY) == !written,
+                    "alias query at second call site disagreed");
+                require(reads[0] == before + 1, "second call site re-read the same register effects");
+
+                TaskMonitorAdapter monitor = new TaskMonitorAdapter(true);
+                monitor.cancel();
+                try {
+                    summaries.get(sites.get(0)).preserves(alias, monitor);
+                    throw new AssertionError("cancelled cached query completed");
+                }
+                catch (CancelledException expected) {
+                    checks++;
+                }
+            }
+        }
+        finally {
+            f.program().endTransaction(transaction, false);
         }
     }
 

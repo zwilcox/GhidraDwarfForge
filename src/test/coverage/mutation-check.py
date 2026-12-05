@@ -688,9 +688,9 @@ DELAY_CONTRACT_MUTANTS = [
     ("delay-contract-ignores-slot-extent", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
      "delayed.getMaxAddress().getOffset() + 1 != delayed.getAddress().getOffset() + delayed.getLength()", "false"),
     ("delay-contract-ignores-slot-fallthrough", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
-     "if (next == null || !next.equals(delayed.getFallThrough())) return false;", "if (next == null) return false;"),
+     "if (!Objects.equals(next, delayed.getFallThrough())) return false;", ""),
     ("delay-contract-invents-undecoded-tail", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
-     "return next.getOffset() == end;", "return true;"),
+     "return last != -1L && UnsignedAddress.endExclusive(last, 1) == end;", "return last != -1L;"),
 ]
 
 COPY_CHAIN_CONDITION = 'while (Long.compareUnsigned(boundary, end) < 0 && backup.bits() != null &&\n                    function.getProgram() == program && storage.getProgramArchitecture() == program &&\n                    parameter.getFunction() == function && parameter.getOrdinal() >= 0 &&\n                    function.getParameter(parameter.getOrdinal()) == parameter && parameter.getFirstUseOffset() == 0 &&\n                    storage.isValid() && !storage.isBadStorage() && !storage.isForcedIndirect()) {'
@@ -1728,7 +1728,7 @@ CONDITIONAL_EFFECT_MUTANTS = [
      'effects.add(new Kill(cell(operation.getOutput())))',
      'effects.add(new Copy(cell(operation.getOutput()), cell(operation.getOutput())))'),
     ('conditional-effects-allow-trailing-machine-effects', "ghidradwarfforge/unwind/GhidraUnwindInstructions.java", CALL_EVIDENCE_TEST,
-     '!conditional && index != operations.length - 1', 'false'),
+     '!internal && index != operations.length - 1', 'false'),
 ]
 
 ANNOTATION_COMPOSITION_TEST = "ghidradwarfforge.source.AnnotatedSourceSmoke"
@@ -1746,8 +1746,8 @@ SOURCE_CONTAINER_MUTANTS = [
      'other.type != 0 && other.type != 8 && other.size != 0', 'other.type != 0 && other.size != 0'),
     ('source-container-treats-empty-as-file-payload', "ghidradwarfforge/elf/SyntheticSourceSidecar.java", RELOCATE_TEST,
      'other.type != 0 && other.type != 8 && other.size != 0', 'other.type != 0 && other.type != 8'),
-    ('source-container-allows-trailing-compressed-input', "ghidradwarfforge/elf/SyntheticSourceSidecar.java", RELOCATE_TEST,
-     'inflater.getRemaining() == 0', 'true'),
+    ('source-container-allows-trailing-compressed-input', "ghidradwarfforge/elf/DebugSectionCompression.java", RELOCATE_TEST,
+     'inflater.getRemaining() != 0', 'false'),
     ('source-container-erases-elf32-alignment', "ghidradwarfforge/elf/SyntheticSourceSidecar.java", RELOCATE_TEST,
      'else header.putInt(plain.length).putInt(alignment);', 'else header.putInt(plain.length).putInt(0);'),
     ('source-container-forces-little-endian-header', "ghidradwarfforge/elf/SyntheticSourceSidecar.java", RELOCATE_TEST,
@@ -2013,6 +2013,8 @@ ARM_COMPOSITE_MUTANTS = [
 ]
 
 UNWIND_CAPTURE_MUTANTS = [
+    ("unwind-capture-applies-fallthrough-write-on-both-edges", UNWIND_CAPTURE, UNWIND_CAPTURE_TEST,
+     "(opcode == PcodeOp.BRANCH || opcode == PcodeOp.CBRANCH) && index != operations.length - 1", "false"),
     ("unwind-capture-ignores-parsed-length", UNWIND_CAPTURE, UNWIND_CAPTURE_TEST,
      "instruction.getLength() != instruction.getParsedLength()", "false"),
     ("unwind-capture-ignores-parsed-byte-count", UNWIND_CAPTURE, UNWIND_CAPTURE_TEST,
@@ -2145,6 +2147,9 @@ def main():
     sources = {row[1]: REPO / "src/main/java" / row[1] for row in mutants}
     original = {name: path.read_text() for name, path in sources.items()}
     hashes = {name: digest(path) for name, path in sources.items()}
+    for label, name, _, before, _ in mutants:
+        if original[name].count(before) != 1:
+            raise AssertionError(f"{label}: mutation anchor is not unique; review source change")
     results = []
     peak = 0
     started = time.monotonic()
@@ -2169,6 +2174,11 @@ def main():
                 STACK_TRANSFER_TEST, ARM_ABI_METADATA_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, TARGET_DESCRIPTOR_TEST, TYPE_IDENTITY_TEST, STORAGE_REFINEMENT_TEST, REPORT_LEXICAL_TEST, PROTECT_TEST, UNWIND_REPORT_TEST, MMIO_TEST, CXX_SELECTION_TEST,
                 SOURCE_FILES_TEST, SOURCE_BUNDLE_TEST,
                 REPORT_CLAIMS_TEST, TYPE_CLAIMS_TEST, MIPS_ALLOCATION_TEST, STACK_FLOW_TEST, VTABLE_BINDINGS_TEST, STATIC_RECOVERY_TEST, STATIC_BINDING_TEST, LEXICAL_RECORD_TEST, BOUNDED_SWITCH_TEST, ARM_MODE_INVENTORY_TEST, CURATED_TYPES_TEST, CALL_MEMORY_TEST, CALL_PARAMETERS_TEST, CXX_PROFILE_TEST, CALL_VALUE_TEST, I386_ALLOCATION_TEST, AARCH64_ALLOCATION_TEST, MERGED_LIFETIME_TEST, STACK_CARRIER_TEST, STACK_LOCAL_TEST, INDIRECT_METADATA_TEST, REGISTER_PROFILE_TEST, DYNAMIC_STORAGE_TEST, CALL_EVIDENCE_TEST, ALLOCATION_OVERRIDE_TEST, CLOSED_FLOW_TEST, COMPOSITE_FLOW_TEST, MIXED_PREFIX_TEST, REPORT_TEXT_TEST, STACK_SPILL_TEST, TRUNCATED_DEPTH_TEST, LOCAL_OWNERSHIP_TEST, LOCAL_PREFIX_TEST) else []
+            if test == FRAME_REREAD_TEST:
+                codec = REPO / "build/resources/test/test-runtime/frame-codec.jar"
+                if not codec.is_file():
+                    raise FileNotFoundError("run Gradle testClasses to prepare the original-frame codec")
+                selected_dependencies = [*selected_dependencies, codec]
             compile_jars = [classes, *selected_dependencies]
             if any(jar.name.startswith("gson-") for jar in selected_dependencies):
                 if not args.compiler_annotations.is_file():
@@ -2232,8 +2242,6 @@ def main():
     for index, (name, test) in enumerate(dict.fromkeys((row[1], row[2]) for row in mutants)):
         check(f"baseline-{index}", name, test, original[name], False)
     for label, name, test, before, after in mutants:
-        if original[name].count(before) != 1:
-            raise AssertionError(f"{label}: mutation anchor is not unique; review source change")
         check(label, name, test, original[name].replace(before, after), True)
     if hashes != {name: digest(path) for name, path in sources.items()}:
         raise AssertionError("mutation run changed checkout sources")

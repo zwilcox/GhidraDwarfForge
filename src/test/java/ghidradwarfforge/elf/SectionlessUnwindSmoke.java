@@ -29,6 +29,7 @@ public final class SectionlessUnwindSmoke {
                         positive(root, fixture(wide, order, application | form));
                     }
                 }
+                windowBoundaries(root, wide, order);
                 byte[] valid = fixture(wide, order, 0x3b);
                 if (wide) {
                     for (long base : new long[] {Long.MAX_VALUE - 0x106, 0xffff_ffff_8100_0000L, -0x900L}) {
@@ -198,6 +199,42 @@ public final class SectionlessUnwindSmoke {
         require(MatchedElfAllocations.compare(input, output).status() ==
             MatchedElfAllocations.Status.MATCHING_ALLOCATED_METADATA,
             "allocation observer incorrectly claimed frame-program byte identity");
+    }
+
+    private static void windowBoundaries(Path root, boolean wide, ByteOrder order) throws Exception {
+        var path = root.resolve("two-frame-index");
+        final int start = 0x300;
+        final int firstFde = start + 20;
+        for (int remaining : List.of(0, 1, 8, 9)) {
+            int secondCie = start + 16 * 1024 - remaining;
+            int secondFde = secondCie + 20;
+            byte[] bytes = Arrays.copyOf(fixture(wide, order, 0x3b), secondFde + 20);
+            var b = ByteBuffer.wrap(bytes).order(order);
+            System.arraycopy(bytes, start, bytes, secondCie, 40);
+            b.putInt(firstFde, secondCie - firstFde - 4);
+            b.putInt(firstFde + 8, 0x4110 - (0x4000 + firstFde + 8));
+            b.putInt(secondFde + 8, 0x4100 - (0x4000 + secondFde + 8));
+            segment(b, wide, 0, 1, 0, 0x4000, bytes.length, bytes.length);
+            segment(b, wide, 1, 0x6474e550, 0x200, 0x4200, 28, 28);
+            b.putInt(0x208, 2);
+            b.position(0x20c);
+            // Sorted initial PCs, but the FDE at the greatest address is indexed first.
+            for (long value : new long[] {0x4100, 0x4000 + secondFde, 0x4110, 0x4000 + firstFde}) {
+                encoded(b, wide, 0x3b, value);
+            }
+            Files.write(path, bytes);
+            var found = SectionlessUnwind.inventoryFromProgramHeaders(ElfImage.read(path), () -> false,
+                message -> { throw new AssertionError(message); });
+            require(found.section().offset == start && found.section().size == bytes.length - start &&
+                found.initialLocations().equals(Map.of(0x4000L + firstFde, 0x4110L, 0x4000L + secondFde, 0x4100L)),
+                "frame extent or PC identity lost across a buffered header");
+            // The earlier FDE cannot consume the indexed FDE that determined the extent.
+            b.putInt(firstFde, bytes.length - firstFde - 4);
+            Files.write(path, bytes);
+            var diagnostics = new ArrayList<String>();
+            require(SectionlessUnwind.find(ElfImage.read(path), () -> false, diagnostics::add) == null &&
+                diagnostics.getFirst().contains("search-table boundaries"), "overlapping frame escaped the complete walk");
+        }
     }
 
     private static void positive(Path root, byte[] bytes) throws Exception {

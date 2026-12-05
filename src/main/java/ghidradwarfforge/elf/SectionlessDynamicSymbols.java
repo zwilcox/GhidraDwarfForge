@@ -17,6 +17,7 @@ import ghidradwarfforge.UnsignedAddress;
 /** Bounded PT_DYNAMIC inventory. No count is inferred from adjacent pointers or relocations. */
 final class SectionlessDynamicSymbols {
     private static final int MAX_SYMBOLS = 262144;
+    private static final long MAX_READ_BYTES = 128L * 1024 * 1024;
     private static final long GNU_HASH = 0x6ffffef5L;
     private static final long VERSYM = 0x6ffffff0L;
     private static final long VERDEF = 0x6ffffffcL;
@@ -31,6 +32,77 @@ final class SectionlessDynamicSymbols {
     }
 
     record RawSymbol(long value, long size, int info, int other, int section) { }
+
+    record ExtendedSections(ByteBuffer indices, Long mappedAddress) {
+        boolean defines(ElfImage image, int symbolIndex, RawSymbol symbol) {
+            if (image.sections().isEmpty()) {
+                // The original section numbering survives in the dynamic table;
+                // the caller verifies the COPY destination against the load map.
+                return true;
+            }
+            long index = Integer.toUnsignedLong(indices.getInt(symbolIndex * 4));
+            var section = image.sections().get((int) index);
+            return section.type != 0 && section.isAllocated() && symbol.size() <= section.size &&
+                Long.compareUnsigned(symbol.value(), section.address) >= 0 &&
+                Long.compareUnsigned(symbol.value() - section.address, section.size - symbol.size()) <= 0;
+        }
+    }
+
+    /** Read the companion of this original dynamic symbol table, with or without section headers. */
+    static ExtendedSections extendedSections(ElfImage image, List<RawSymbol> symbols, long symbolAddress,
+            Long taggedAddress, BooleanSupplier cancelled) throws IOException {
+        long size = symbols.size() * 4L;
+        Long mappedAddress = taggedAddress;
+        ElfImage.Section companion = null;
+        if (!image.sections().isEmpty()) {
+            int dynsym = -1;
+            for (var section : image.sections()) {
+                checkCancelled(cancelled);
+                if (section.type == 11 && section.address == symbolAddress) {
+                    require(dynsym < 0, "ambiguous extended dynamic symbol table");
+                    dynsym = section.originalIndex;
+                }
+            }
+            require(dynsym >= 0, "extended dynamic symbols lack their named symbol table");
+            for (var section : image.sections()) {
+                checkCancelled(cancelled);
+                if (section.type == 18 && section.link == dynsym) {
+                    require(companion == null, "duplicate dynamic extended section-index table");
+                    companion = section;
+                }
+            }
+            require(companion != null && companion.entrySize == 4 && companion.size == size &&
+                companion.info == 0 && (companion.flags & 0x800) == 0, "invalid dynamic extended section-index table");
+            if (taggedAddress != null) {
+                require(companion.isAllocated() && companion.address == taggedAddress,
+                    "dynamic extended section-index tag and section disagree");
+            }
+            if (companion.isAllocated()) mappedAddress = companion.address;
+        }
+        require(companion != null || mappedAddress != null, "missing dynamic extended section-index table");
+        ByteBuffer indices;
+        if (mappedAddress != null) {
+            try (Reader reader = new Reader(image, cancelled)) {
+                if (companion != null) {
+                    require(reader.locate(mappedAddress, size) == companion.offset,
+                        "dynamic extended section-index file mapping disagrees");
+                }
+                indices = reader.buffer(mappedAddress, size);
+                reader.verify();
+            }
+        }
+        else {
+            indices = ByteBuffer.wrap(image.sectionData(companion)).order(image.byteOrder());
+        }
+        for (int index = 0; index < symbols.size(); index++) {
+            checkCancelled(cancelled);
+            long escaped = Integer.toUnsignedLong(indices.getInt(index * 4));
+            require(symbols.get(index).section() == 0xffff
+                ? escaped >= 0xff00 && (image.sections().isEmpty() || escaped < image.sections().size())
+                : escaped == 0, "invalid dynamic extended section index for relocation symbol");
+        }
+        return new ExtendedSections(indices, mappedAddress);
+    }
 
     /** Original records for relocation qualification; never remap symbol indices. */
     static List<RawSymbol> originalRecords(ElfImage image, BooleanSupplier cancelled) throws IOException {
@@ -212,7 +284,12 @@ final class SectionlessDynamicSymbols {
             counts.add(mips);
         }
         if (tags.containsKey(GNU_HASH)) {
-            long gnu = gnuCount(reader, tags.get(GNU_HASH));
+            // Variable-length version tables share this reader's I/O budget.
+            // In that path read only proven chain words so unused lookahead
+            // cannot make a previously admissible table exceed the budget.
+            boolean allowLookahead = named || !(tags.containsKey(VERDEF) || tags.containsKey(VERNEED));
+            long independentCount = counts.isEmpty() ? 0 : counts.getFirst();
+            long gnu = gnuCount(reader, tags.get(GNU_HASH), independentCount, allowLookahead);
             if (gnu != 0) {
                 counts.add(gnu);
             }
@@ -226,7 +303,8 @@ final class SectionlessDynamicSymbols {
         return (int) count;
     }
 
-    private static long gnuCount(Reader reader, long address) throws IOException {
+    private static long gnuCount(Reader reader, long address, long independentCount,
+            boolean allowLookahead) throws IOException {
         ByteBuffer header = reader.buffer(address, 16);
         long bucketCount = Integer.toUnsignedLong(header.getInt(0));
         long first = Integer.toUnsignedLong(header.getInt(4));
@@ -253,6 +331,9 @@ final class SectionlessDynamicSymbols {
         }
         starts.sort(Long::compare);
         long cursor = first;
+        long lastStart = starts.getLast();
+        long requiredEnd = Math.max(lastStart + 1, independentCount);
+        ByteBuffer words = ByteBuffer.allocate(0);
         long chains = UnsignedAddress.addOffset(bucketsAddress, bucketCount * 4);
         for (long start : starts) {
             checkCancelled(reader.cancelled);
@@ -260,7 +341,17 @@ final class SectionlessDynamicSymbols {
             while (true) {
                 checkCancelled(reader.cancelled);
                 require(cursor < MAX_SYMBOLS, "PT_DYNAMIC GNU chain exceeds symbol budget");
-                long value = Integer.toUnsignedLong(reader.buffer(UnsignedAddress.addOffset(chains, (cursor - first) * 4), 4).getInt());
+                if (!words.hasRemaining()) {
+                    // A count from another table bounds a valid chain. The
+                    // terminal bits below still determine the GNU count itself.
+                    long wanted = Math.max(1, requiredEnd - cursor);
+                    if (allowLookahead && cursor > lastStart) {
+                        wanted = Math.max(wanted, cursor - lastStart + 1);
+                    }
+                    long wordCount = Math.min(Math.min(wanted, 4096), MAX_SYMBOLS - cursor);
+                    words = reader.chainWindow(UnsignedAddress.addOffset(chains, (cursor - first) * 4), wordCount);
+                }
+                int value = words.getInt();
                 cursor++;
                 if ((value & 1) != 0) {
                     break;
@@ -342,7 +433,15 @@ final class SectionlessDynamicSymbols {
             require(++comparisons <= 16L * 1024 * 1024, "PT_DYNAMIC allocation comparison budget exceeded");
         }
 
+        private record Mapping(long offset, long available) { }
+
         private long locate(long address, long size) {
+            return mapping(address, size, size).offset();
+        }
+
+        // Validate the required bytes and bound optional lookahead at the first
+        // change of mapping. A following load may overlap only the lookahead.
+        private Mapping mapping(long address, long size, long available) {
             require(size <= ElfImage.MAX_TABLE_BYTES && UnsignedAddress.fitsObject(address, size, image.is64Bit() ? 8 : 4),
                 "unsupported PT_DYNAMIC virtual read extent");
             ElfLoadAllocations.Allocation selected = null;
@@ -353,33 +452,36 @@ final class SectionlessDynamicSymbols {
                     require(selected == null, "ambiguous PT_DYNAMIC load mapping");
                     selected = allocation;
                 }
+                else if (available > size && UnsignedAddress.overlaps(address, available, section.address, section.size)) {
+                    available = section.address - address;
+                }
             }
             require(selected != null && UnsignedAddress.contains(selected.section().address, selected.fileSize(), address, size),
                 "PT_DYNAMIC metadata is not uniquely file backed");
-            return add(selected.section().offset, address - selected.section().address);
+            long delta = address - selected.section().address;
+            return new Mapping(add(selected.section().offset, delta), Math.min(available, selected.fileSize() - delta));
         }
 
         private byte[] bytes(long address, long size) throws IOException {
-            long offset = locate(address, size);
-            require(size <= 128L * 1024 * 1024 - bytesRead, "PT_DYNAMIC read budget exceeded");
+            return buffer(address, size).array();
+        }
+
+        private ByteBuffer chainWindow(long address, long wordCount) throws IOException {
+            var mapped = mapping(address, 4, wordCount * 4);
+            long size = Math.min(mapped.available(), MAX_READ_BYTES - bytesRead) / 4 * 4;
+            require(size >= 4, "PT_DYNAMIC read budget exceeded");
+            return readAt(mapped.offset(), size);
+        }
+
+        private ByteBuffer readAt(long offset, long size) throws IOException {
+            require(size <= MAX_READ_BYTES - bytesRead, "PT_DYNAMIC read budget exceeded");
             bytesRead += size;
-            ByteBuffer bytes = ByteBuffer.allocate((int) size);
-            while (bytes.hasRemaining()) {
-                checkCancelled(cancelled);
-                // Bound each I/O operation, including large string/definition reads.
-                int limit = bytes.limit();
-                bytes.limit(Math.min(limit, bytes.position() + 65536));
-                int read = channel.read(bytes, offset + bytes.position());
-                bytes.limit(limit);
-                if (read <= 0) {
-                    throw new IOException("PT_DYNAMIC source ended or stopped making progress");
-                }
-            }
-            return bytes.array();
+            return image.readSourceBuffer(channel, offset, Math.toIntExact(size),
+                () -> checkCancelled(cancelled), "PT_DYNAMIC source");
         }
 
         private ByteBuffer buffer(long address, long size) throws IOException {
-            return ByteBuffer.wrap(bytes(address, size)).order(image.byteOrder());
+            return readAt(locate(address, size), size);
         }
 
         private int definition(long address, long size) {

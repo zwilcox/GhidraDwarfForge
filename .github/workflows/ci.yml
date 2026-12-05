@@ -1014,7 +1014,7 @@ jobs:
             "build/test-results/cfi-encoder/$TARGET" --target "$TARGET" --dwarfdump "$DWARFDUMP"
           python3 src/test/integration/cfi-composition.py build/classes/java \
             "build/test-results/cfi-encoder/$TARGET" "build/test-results/cfi-composition/$TARGET" --dwarfdump "$DWARFDUMP"
-          for encoding in plain gabi gnu; do
+          for encoding in plain gabi gnu zstd; do
             python3 src/test/integration/cfi-composition.py build/classes/java \
               "build/test-results/cfi-encoder/$TARGET" "build/test-results/cfi-writer/$TARGET/$encoding" \
               --original-encoding "$encoding" --dwarfdump "$DWARFDUMP"
@@ -2955,7 +2955,7 @@ jobs:
               --require-suite class-scopes --require-suite inheritance-producer --require-suite inheritance-names \
               --require-suite cfi-encoder \
               --require-suite cfi-composition-explicit --require-suite cfi-composition-plain \
-              --require-suite cfi-composition-gabi --require-suite cfi-composition-gnu \
+              --require-suite cfi-composition-gabi --require-suite cfi-composition-gnu --require-suite cfi-composition-zstd \
               --require-suite gui-script-manager --require-suite gui-script-manager-loader \
               --require-suite gui-script-manager-compressed --require-suite gui-script-manager-unwind \
               --require-suite lexical-shadow --require-suite object-parameter --require-suite object-return \
@@ -2978,7 +2978,7 @@ jobs:
               --collections build/integration-coverage/collections --output build/integration-coverage/report \
               --java "$JAVA_HOME/bin/java" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt \
               --sources src/main/java --commit "$SOURCE_COMMIT" --require-suite stack-value-transitions \
-              --require-suite bitfield-values --require-suite namespace-globals --require-suite location-width-producer
+              --require-suite bitfield-values --require-suite namespace-globals --require-suite location-width-producer --require-suite cfi-composition-zstd
 
       - name: "[target-198] actions/upload-artifact@v7"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
