@@ -94,7 +94,7 @@ end_unit:
             if case != 'oversize':
                 check([llvm, '--verify', '--debug-info', image], name + '.llvm', 'overlapping' if error else None)
             count += 1
-    for obj in compiler_reader_corpus.exception_personality_objects(work):
+    for obj in (*compiler_reader_corpus.exception_personality_objects(work), *compiler_reader_corpus.powerpc_frame_objects(work)):
         report = verify(obj, obj.name)
         assert int(re.search(r' frames=(\d+)', report)[1]) >= 2, report
     frame_controls = 0

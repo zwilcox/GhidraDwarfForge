@@ -156,12 +156,21 @@ pub(super) fn frame_bytes<'a, R: ReadRef<'a>>(
         if relocation.kind() == RelocationKind::None {
             continue;
         }
-        let bits = relocation.size();
-        let relative = relocation.kind() == RelocationKind::Relative;
-        let signed = relative || relocation.encoding() == RelocationEncoding::X86Signed;
-        if !(relative || relocation.kind() == RelocationKind::Absolute)
+        // object 0.41 leaves the ordinary PowerPC REL32 tuple unclassified.
+        let (kind, encoding, bits) = match (file.architecture(), relocation.flags()) {
+            (
+                object::Architecture::PowerPc | object::Architecture::PowerPc64,
+                object::RelocationFlags::Elf {
+                    r_type: object::elf::R_PPC_REL32,
+                },
+            ) => (RelocationKind::Relative, RelocationEncoding::Generic, 32),
+            _ => (relocation.kind(), relocation.encoding(), relocation.size()),
+        };
+        let relative = kind == RelocationKind::Relative;
+        let signed = relative || encoding == RelocationEncoding::X86Signed;
+        if !(relative || kind == RelocationKind::Absolute)
             || !matches!(
-                relocation.encoding(),
+                encoding,
                 RelocationEncoding::Generic | RelocationEncoding::X86Signed
             )
             || relocation.subtractor().is_some()

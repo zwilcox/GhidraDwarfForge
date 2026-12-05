@@ -164,7 +164,7 @@ def relocatable_frames(work, checker):
 
 def gcc_controls(work, checker):
     relocatable_frames(work, checker)
-    for obj in compiler_reader_corpus.exception_personality_objects(work):
+    for obj in (*compiler_reader_corpus.exception_personality_objects(work), *compiler_reader_corpus.powerpc_frame_objects(work)):
         report = subprocess.check_output([checker, "--verify-original", obj], text=True)
         assert int(re.search(r" frames=(\d+)", report)[1]) >= 2, report
     print("relocatable-frame-controls=PASS REL/RELA, two CIEs, PC-relative rows, C++ personalities")

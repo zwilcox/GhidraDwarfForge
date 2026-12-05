@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -125,4 +126,21 @@ def exception_personality_objects(work):
         subprocess.run(["g++", "-gdwarf-5", *flags, "-c", exception, "-o", obj], check=True)
         relocations = subprocess.check_output(["readelf", "-Wr", obj], text=True)
         assert "__gxx_personality_v0" in relocations, relocations
+        yield obj
+
+
+def powerpc_frame_objects(work):
+    clang = shutil.which("clang") or shutil.which("clang-18") or shutil.which("clang-16")
+    if not clang:
+        raise RuntimeError("Clang is required for PowerPC frame relocation controls")
+    source = work / "powerpc.c"
+    source.write_text("int increment(int value) { return value + 1; }\n")
+    for target in ("powerpc-linux-gnu", "powerpc64-linux-gnu", "powerpc64le-linux-gnu"):
+        obj = work / (target + ".o")
+        subprocess.run([clang, "--target=" + target, "-gdwarf-5", "-fasynchronous-unwind-tables",
+            "-c", source, "-o", obj], check=True)
+        table = subprocess.check_output(["readelf", "-Wr", obj], text=True)
+        frame_relocations = re.search(r"Relocation section '\.rela.eh_frame'[^\n]*\n(.*?)(?:\n\n|\Z)", table, re.S)
+        assert frame_relocations and re.search(r"R_PPC(?:64)?_REL32\s+.*\.text", frame_relocations[1]), table
+        subprocess.run(["llvm-dwarfdump", "--verify", obj], stdout=subprocess.DEVNULL, check=True)
         yield obj

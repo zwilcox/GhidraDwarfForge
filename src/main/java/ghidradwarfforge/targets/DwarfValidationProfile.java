@@ -59,6 +59,8 @@ public final class DwarfValidationProfile {
     // Plain signed PC-relative data fields used by ELF unwind tables.
     private static final Map<Integer, Map<Integer, Integer>> FRAME_PC_FIELDS = Map.of(
         3, Map.of(2, 4, 21, 2, 23, 1),              // i386: PC32, PC16, PC8
+        20, Map.of(26, 4),                           // R_PPC_REL32
+        21, Map.of(26, 4),                           // R_PPC64_REL32
         62, Map.of(2, 4, 13, 2, 15, 1, 24, 8),     // x86-64: PC32, PC16, PC8, PC64
         40, Map.of(3, 4, 56, 4),                    // ARM: REL32, REL32_NOI
         183, Map.of(260, 8, 261, 4, 262, 2));       // AArch64: PREL64, PREL32, PREL16

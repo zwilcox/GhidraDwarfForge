@@ -30,7 +30,7 @@ PINS = {
     "source/src/contributions.rs": "2a52b7eddc41107c74aff15bd56613c6a7fe8c38c32b2ed7d48f0b3cf75c5a70",
     "source/src/elf.rs": "134d10e82fbd79962b05a88b666e3c613ccf935c81aaec2b97ae9157f4206f04",
     "source/src/frame_reader.rs": "1bbfde5864e12e349b076d9591d34f294c05c17e028c9dcc6870719de362c80d",
-    "source/src/frame_relocations.rs": "5d4dcaae30773de9e9d008f1b077850ec8eadccf63e6b9b38d431eb94b14909c",
+    "source/src/frame_relocations.rs": "b020b0aba872f11129517610a40a5c053f882b3a8327698b4c2a6959d3916105",
     "source/src/frames.rs": "6a0e862bc6b490de665e0c46cf87b763313e5d8d987607e3684ede36d5e3dac9",
     "source/src/lists.rs": "797aca6869242b1b1f1349e3d7c760642a029e457e3cae2fb21730f71cd18044",
     "source/src/main.rs": "aafd35ed792c1de66ce0a8cd32533c6273cc5b6f5b4cf757fd54322edcd8a5b9",
