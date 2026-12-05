@@ -3415,6 +3415,7 @@ jobs:
           $resultDirectory = $env:FORGE_WINDOWS_TEST_RESULTS
           New-Item -ItemType Directory -Force $resultDirectory | Out-Null
           python -B -m unittest discover -s src/test/python -p test_formatter_runtime.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Formatter runtime controls failed' }
           python -B -m unittest discover -s src/test/python -p test_jfr_phases.py -v
           if ($LASTEXITCODE -ne 0) { throw 'JFR phase summary controls failed' }
           python -B -m unittest discover -s src/test/python -p test_headless_observations.py -v
