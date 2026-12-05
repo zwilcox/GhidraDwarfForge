@@ -28,7 +28,10 @@ public final class GhidraProjectOutputProtectionSmoke {
     public static void main(String[] args) throws Exception {
         Application.initializeApplication(new GhidraApplicationLayout(new File(args[0])),
             new HeadlessGhidraApplicationConfiguration());
-        Path root = Files.createTempDirectory("forge-project-protection-");
+        String configuredRoot = System.getenv("FORGE_GHIDRA_PROJECT_TMPDIR");
+        Path projectRoot = configuredRoot == null || configuredRoot.isBlank() ?
+            Path.of(System.getProperty("java.io.tmpdir")) : Path.of(configuredRoot);
+        Path root = Files.createTempDirectory(projectRoot, "forge-project-protection-");
         try {
             exercise(root);
         }

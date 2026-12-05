@@ -1059,9 +1059,6 @@ tasks.register("ghidraMmioEvidenceSmoke", JavaExec) {
 }
 
 tasks.register("projectOutputProtectionSmoke", JavaExec) {
-    if (System.env.FORGE_GHIDRA_PROJECT_TMPDIR) {
-        systemProperty "java.io.tmpdir", System.env.FORGE_GHIDRA_PROJECT_TMPDIR
-    }
     group = "verification"
     description = "Checks saved-project output aliases, cancellation and file preservation"
     mainClass = "ghidradwarfforge.GhidraProjectOutputProtectionSmoke"
