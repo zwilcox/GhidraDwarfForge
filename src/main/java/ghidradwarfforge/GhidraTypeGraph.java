@@ -900,12 +900,18 @@ public final class GhidraTypeGraph {
             long managerId = type.getDataTypeManager() == null ? -1 :
                 type.getDataTypeManager().getID(type);
             String qualified = base + ":manager-id:" + Long.toUnsignedString(managerId, 16);
-            DataType qualifiedOwner = owners.get(qualified);
-            if (qualifiedOwner != null && !qualifiedOwner.isEquivalent(type)) {
-                throw new IllegalStateException(
-                    "cannot deterministically distinguish Ghidra type " + type.getPathName());
+            String candidate = qualified;
+            for (int variant = 2; ; variant++) {
+                DataType prior = owners.get(candidate);
+                if (prior == null || prior.isEquivalent(type)) return candidate;
+                if (managerId != -1 || !base.startsWith("type:")) {
+                    throw new IllegalStateException(
+                        "cannot deterministically distinguish Ghidra type " + type.getPathName());
+                }
+                // A detached structural type has no persistent ID to contradict. Reserve
+                // distinct layouts in extraction order and reuse each equivalent layout.
+                candidate = qualified + ":variant:" + variant;
             }
-            return qualified;
         }
 
         private TypeNode convert(String key, DataType type) {

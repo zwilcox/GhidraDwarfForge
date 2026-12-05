@@ -1146,7 +1146,7 @@ CURATED_TYPE_MUTANTS = [
     ("type-identity-merges-conflicting-layouts", CURATED_TYPES, TYPE_IDENTITY_TEST,
      "if (owner == null || owner.isEquivalent(type))", "if (true)"),
     ("type-identity-admits-ambiguous-collision", CURATED_TYPES, TYPE_IDENTITY_TEST,
-     "if (qualifiedOwner != null && !qualifiedOwner.isEquivalent(type))", "if (false)"),
+     "if (prior == null || prior.isEquivalent(type)) return candidate;", "if (true) return candidate;"),
     ("types-promote-ai-to-user-evidence", CURATED_TYPES, CURATED_TYPES_TEST,
      'case AI -> Confidence.DECOMPILER;', 'case AI -> Confidence.USER_DEFINED;'),
     ("types-erase-imported-evidence", CURATED_TYPES, CURATED_TYPES_TEST,
