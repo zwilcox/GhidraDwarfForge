@@ -654,9 +654,10 @@ REPORT_TEXT = "ghidradwarfforge/output/ExportReport.java"
 REPORT_TEXT_TEST = "ghidradwarfforge.output.ExportReportSmoke"
 REPORT_TEXT_MUTANTS = [
     ("report-emits-raw-control-character", REPORT_TEXT, REPORT_TEXT_TEST,
-     "if (character < 0x20) {", "if (false) {"),
+     'return output.toString(StandardCharsets.UTF_8);',
+     r'return output.toString(StandardCharsets.UTF_8).replace("\\u001f", Character.toString(31));'),
     ("report-drops-backspace", REPORT_TEXT, REPORT_TEXT_TEST,
-     'case \'\\b\' -> json.append("\\\\b");', "case '\\b' -> { }"),
+     'json.value(value);', r'json.value(value.replace("\b", ""));'),
     ("report-hides-decompilation-failure", REPORT_TEXT, REPORT_TEXT_TEST,
      'failures.isEmpty() &&', ''),
     ("report-hides-skipped-function", REPORT_TEXT, REPORT_TEXT_TEST,
