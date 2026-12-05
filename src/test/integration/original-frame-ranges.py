@@ -99,6 +99,61 @@ def source_variants(case, original, kind, prefix, classpath, args, expected, raw
     return results
 
 
+def extended_eh_ranges(work, classpath, args):
+    case = work / "extended-eh"
+    case.mkdir()
+    script = case / "layout.ld"
+    script.write_text("""PHDRS {
+    code PT_LOAD FLAGS(5);
+    data PT_LOAD FLAGS(4);
+    index 0x6474e550 FLAGS(4);
+}
+SECTIONS {
+    . = 0x401000;
+    .text : { *(.text) } :code
+    . = 0x402000;
+    .eh_frame_hdr : { *(.forge_index) } :data :index
+    .eh_frame : { *(.forge_frames) } :data
+}
+""")
+    source = ROOT / "src/test/scenarios/sectionless-unwind/extended-eh-x86_64.S"
+    for word in ("long", "quad"):
+        obj, elf = case / (word + ".o"), case / (word + ".elf")
+        run(["gcc", "-c", "-DCIE_WORD=." + word, source, "-o", obj], case / (word + ".cc"))
+        run(["ld", "--no-eh-frame-hdr", "-T", script, "-e", "_start", obj, "-o", elf], case / (word + ".ld"))
+        original = digest(elf)
+        symbols = {name: int(address, 16) for address, name in re.findall(
+            r"(?m)^([0-9a-f]+) [Tt] (\w+)$", run(["nm", "-n", elf], case / (word + ".nm")))}
+        start, stop = symbols["unwind_probe"], symbols["probe_end"]
+        before_headers = bytearray(elf.read_bytes())
+        before_headers[40:48] = bytes(8)
+        before_headers[58:64] = bytes(6)
+        sectionless = case / (word + ".sectionless")
+        sectionless.write_bytes(before_headers)
+        for target in (elf, sectionless):
+            before = digest(target)
+            observed = run([args.java, "-cp", classpath, "ghidradwarfforge.elf.OriginalFrameSourcesSmoke", target],
+                case / (target.name + ".inventory"))
+            assert re.search(r"(?m)^source \.eh_frame .* true ", observed), observed
+            intervals = re.findall(r"(?m)^frame [0-9a-f]+ 0 ([0-9a-f]+) ([0-9a-f]+) false$", observed)
+            assert [(int(a, 16), int(n, 16)) for a, n in intervals] == [(start, stop - start)], observed
+            assert digest(target) == before
+        report = run([args.dwarfdump, "--verify-original", elf], case / (word + ".strict"))
+        assert " frames=2 " in report, report
+        if word == "long":
+            dump = run(["llvm-dwarfdump", "--eh-frame", elf], case / (word + ".llvm"))
+            assert [(int(a, 16), int(b, 16)) for a, b in re.findall(
+                r" FDE .*pc=([0-9a-fA-F]+)\.{2,3}([0-9a-fA-F]+)", dump)] == [(start, stop)], dump
+        else:
+            trace = run(["gdb", "-nx", "-batch", "-iex", "set debuginfod enabled off",
+                "-ex", "file " + str(elf), "-ex", "break *checkpoint", "-ex", "run",
+                "-ex", "bt 2", "-ex", "continue"], case / (word + ".gdb"))
+            caller = re.search(r"(?m)^#1\s+(0x[0-9a-f]+) in _start", trace)
+            assert caller and int(caller[1], 16) == symbols["returned"] and "exited normally" in trace, trace
+        assert digest(elf) == original
+    print("extended EH ranges PASS: both CIE widths, named and program-header-only inputs", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("classes", type=Path)
@@ -113,6 +168,8 @@ def main():
     source = ROOT / "src/test/fixtures/synthetic-cfi.c"
     reports = []
     targets = ("x86_64", "aarch64") if args.target == "all" else (args.target,)
+    if "x86_64" in targets:
+        extended_eh_ranges(work, classpath, args)
     for target in targets:
         prefix = "" if target == "x86_64" else "aarch64-linux-gnu-"
         start = source.with_name("synthetic-cfi-start-" + target + ".S")

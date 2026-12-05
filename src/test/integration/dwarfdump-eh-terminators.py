@@ -91,6 +91,24 @@ def debug_frame_pairs(wide, order, offset64, second_target_delta=0):
     return data
 
 
+def extended_eh(wide, order, id_bytes, fde_ops, version=1, *, ordinary_cie=False):
+    width = 8 if wide else 4
+    identity = 'Q' if id_bytes == 8 else 'I'
+
+    def entry(body, extended=True):
+        header = 12 if extended else 4
+        body += bytes(-(header + len(body)) % width)
+        length = struct.pack(order + 'IQ', 0xffffffff, len(body)) if extended else struct.pack(order + 'I', len(body))
+        return length + body
+
+    cie = entry(bytes(4 if ordinary_cie else id_bytes) + bytes([version]) + b'zR\0' +
+        (bytes([width, 0]) if version == 4 else b'') +
+        bytes([1, 0x7c, 8, 1, 0x1b, 0x0c, 7, 8]), not ordinary_cie)
+    cie_pointer = len(cie) + 12
+    return cie + entry(struct.pack(order + identity + 'iI', cie_pointer,
+        0x1000 - cie_pointer - id_bytes, 127 if ordinary_cie else 4) + bytes([0]) + fde_ops)
+
+
 def augmented_entries(wide, order, lsda=True, *, markers=None, fde_ops=bytes([0x41, 0x0e, 16])):
     """A personality routine, an optional LSDA and a PC-relative signed FDE."""
     width = 8 if wide else 4

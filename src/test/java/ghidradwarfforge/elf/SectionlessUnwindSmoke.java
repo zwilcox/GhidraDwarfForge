@@ -56,6 +56,7 @@ public final class SectionlessUnwindSmoke {
                         require(Arrays.equals(Files.readAllBytes(input), high), "upper-half frame lookup changed original");
                     }
                 }
+                extendedFrames(root, wide, order);
                 allocationObservation(root, valid, wide, order);
                 originalFrameView(root, valid, wide, order);
                 for (String mutation : List.of("version", "pointer-form", "table-form", "count-relative",
@@ -237,6 +238,34 @@ public final class SectionlessUnwindSmoke {
                 require(Files.readString(output).equals("previous"), "cancellation replaced prior output");
                 require(Arrays.equals(Files.readAllBytes(input), bytes), "cancel changed input");
             }
+        }
+    }
+
+    private static void extendedFrames(Path root, boolean wide, ByteOrder order) throws Exception {
+        for (int idBytes : List.of(4, 8)) {
+            byte[] elf = fixture(wide, order, 3);
+            var b = ByteBuffer.wrap(elf).order(order);
+            b.position(0x300);
+            b.putInt(-1).putLong(20);
+            if (idBytes == 8) b.putLong(0); else b.putInt(0);
+            b.put(new byte[] {1, 'z', 'R', 0, 1, 0x78, 8, 1, 0x1b});
+            while (b.position() < 0x320) b.put((byte) 0);
+            b.putInt(-1).putLong(20);
+            if (idBytes == 8) b.putLong(44); else b.putInt(44);
+            b.putInt(0x4100 - 0x4000 - b.position()).putInt(16).put((byte) 0);
+            b.putInt(0x210, 0x4320);
+            Path path = root.resolve("extended");
+            Files.write(path, elf);
+            var image = ElfImage.read(path);
+            var source = OriginalFrameSources.inspect(image, () -> false).sources().getFirst();
+            require(source.programHeaders() && source.storedBytes() == 64 && source.records().cies() == 1 &&
+                source.records().frames().getFirst().address() == 0x4100 && source.records().frames().getFirst().size() == 16,
+                "extended indexed unwind ranges changed");
+            b.putInt(0x20c, 0x4110);
+            Files.write(path, elf);
+            var messages = new ArrayList<String>();
+            require(SectionlessUnwind.find(ElfImage.read(path), () -> false, messages::add) == null &&
+                messages.getFirst().contains("entry disagrees"), "extended search index overrode FDE address");
         }
     }
 

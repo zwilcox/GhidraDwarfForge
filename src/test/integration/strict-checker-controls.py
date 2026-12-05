@@ -612,6 +612,27 @@ def main():
                         invalid = frames["debug_frame_pairs"](wide, order, offset64, delta)
                         check(label + f"-reference-{delta}", frames["framed"](wide, order, ".debug_frame", invalid),
                             "CIE boundary|no entry")
+                for id_bytes, version in ((4, 1), (8, 1), (8, 4)):
+                    label = prefix + f"extended-eh-id{id_bytes}-v{version}"
+                    for ops, error in ((bytes([0x41, 0x0e, 16]), None), (bytes([0x0b]), "empty stack")):
+                        payload = frames["extended_eh"](wide, order, id_bytes, ops, version)
+                        # LLVM decodes the LSB form. The GNU form is checked in a live GDB
+                        # backtrace on x86-64; GNU readelf and LLVM disagree on its layout.
+                        counts = {"frame_alignment": 0} if error is None else {}
+                        if error is None and id_bytes == 4:
+                            counts["frames"] = 2
+                        check(label + ("-invalid-row" if error else ""),
+                            frames["framed"](wide, order, ".eh_frame", payload), error, llvm_frames=True, **counts)
+                for id_bytes in (4, 8):
+                    payload = frames["extended_eh"](wide, order, id_bytes, bytes([0x41, 0x0e, 16]), ordinary_cie=True)
+                    check(prefix + f"ordinary-cie-extended-fde-{id_bytes}", frames["framed"](wide, order, ".eh_frame", payload),
+                        frame_alignment=0)
+                if not wide and order == "<":
+                    # This FDE has two different, internally consistent address ranges.
+                    cie = struct.pack("<II", 12, 0) + bytes([1, 0, 1, 0x7c, 8, 0x0c, 7, 8])
+                    fde = struct.pack("<IQQII", 0xffffffff, 16, len(cie) + 12, 1, 0)
+                    check(prefix + "ambiguous-extended-eh", frames["framed"](wide, order, ".eh_frame", cie + fde),
+                        "ambiguous extended")
                 for lsda in (False, True):
                     payload = frames["augmented_entries"](wide, order, lsda)
                     check(prefix + f"eh-personality-lsda-{lsda}", frames["framed"](wide, order, ".eh_frame", payload),

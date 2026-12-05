@@ -49,6 +49,37 @@ final class DwarfFrames {
     }
 
     private void readFragment(String name, boolean eh, DwarfInput input) throws IOException {
+        if (!eh || !hasExtendedRecord(input.at(input.position()))) {
+            readEntries(name, eh, input, 8);
+            return;
+        }
+        // An extended FDE can refer back to a DWARF32 CIE. Discard the
+        // diagnostics of a failed trial and reject two plausible layouts.
+        var standard = new DwarfFrames(sections, addresses, elfWidth, machine, bigEndian);
+        var gnu = new DwarfFrames(sections, addresses, elfWidth, machine, bigEndian);
+        IOException standardFailure = null;
+        try {
+            standard.readEntries(name, eh, input.at(input.position()), 4);
+        }
+        catch (IOException failure) {
+            standardFailure = failure;
+        }
+        DwarfFrames accepted = gnu;
+        try {
+            gnu.readEntries(name, eh, input, 8);
+        }
+        catch (IOException failure) {
+            if (standardFailure != null) throw new IOException(standardFailure.getMessage() +
+                " (GNU interpretation: " + failure.getMessage() + ")", standardFailure);
+            accepted = standard;
+        }
+        input.require(accepted != gnu || standardFailure != null, "ambiguous extended .eh_frame CIE pointer width");
+        input.require(alignment.size() + accepted.alignment.size() <= 65_536, "frame diagnostic count exceeds 65536");
+        count += accepted.count;
+        alignment.addAll(accepted.alignment);
+    }
+
+    private void readEntries(String name, boolean eh, DwarfInput input, int maxIdBytes) throws IOException {
         int fragmentStart = input.position();
         var cies = new HashMap<Long, Cie>();
         Long sectionAddress = eh ? addresses.get(name) : null;
@@ -75,7 +106,7 @@ final class DwarfFrames {
                 offsetWidth = contribution.offsetWidth();
             }
             int pointerAt = body.position();
-            long id = body.relocated(eh ? 4 : offsetWidth);
+            long id = body.relocated(Math.min(maxIdBytes, offsetWidth));
             boolean common = eh ? id == 0 : id == (offsetWidth == 8 ? -1L : 0xffff_ffffL);
             Cie cie;
             if (common) {
@@ -97,6 +128,13 @@ final class DwarfFrames {
             }
             count++;
         }
+    }
+
+    private static boolean hasExtendedRecord(DwarfInput records) throws IOException {
+        while (records.remaining() != 0 && records.at(records.position()).integer(4) != 0) {
+            if (records.contribution().offsetWidth() == 8) return true;
+        }
+        return false;
     }
 
     private Cie cie(DwarfInput body, Bases bases, int offsetWidth) throws IOException {

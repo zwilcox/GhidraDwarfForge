@@ -175,6 +175,53 @@ public final class OriginalFrameRangesSmoke {
         }
         require(read(f.bytes(), order, width, format).equals(result), "cancelled scan poisoned retry");
     }
+    private static void extendedEhWidths() {
+        for (var order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            for (int idBytes : List.of(4, 8)) for (int addressBytes : List.of(4, 8)) {
+                var out = ByteBuffer.allocate(128).order(order);
+                out.putInt(-1).putLong(0);
+                put(out, 0, idBytes);
+                out.put(new byte[] {1, 'z', 'R', 0, 1, 0x78, 16, 1, 0x1b});
+                finish(out, 0, true, addressBytes);
+                int fde = out.position();
+                out.putInt(-1).putLong(0);
+                put(out, out.position(), idBytes);
+                out.putInt(0x1240 - (0x5000 + out.position())).putInt(9).put((byte) 0);
+                finish(out, fde, true, addressBytes);
+                byte[] records = Arrays.copyOf(out.array(), out.position());
+                require(read(records, order, addressBytes, Format.EH_FRAME).equals(
+                    new Inventory(1, List.of(new Frame(fde, 0, 0x1240, 9, false)))),
+                    "incorrect extended EH reference width or relative address");
+                var invalid = ByteBuffer.wrap(records).order(order);
+                invalid.position(fde + 12);
+                put(invalid, fde + 11, idBytes);
+                reject(() -> read(records, order, addressBytes, Format.EH_FRAME));
+            }
+        }
+        // A DWARF32 CIE followed by an extended FDE can fit both layouts.
+        // Equal declared extents are harmless. Distinct extents cannot prove precedence.
+        var out = ByteBuffer.allocate(80).order(ByteOrder.LITTLE_ENDIAN);
+        header(out, false, 0);
+        out.put(new byte[] {1, 0, 1, 0x7c, 8});
+        finish(out, 0, false, 4);
+        int fde = out.position();
+        out.putInt(-1).putLong(0).putLong(fde + 12L);
+        int location = out.position();
+        out.putInt(0).putInt(0);
+        finish(out, fde, true, 4);
+        byte[] records = Arrays.copyOf(out.array(), out.position());
+        require(read(records, out.order(), 4, Format.EH_FRAME).equals(
+            new Inventory(1, List.of(new Frame(fde, 0, 0, 0, false)))), "equal extended interpretations differ");
+        ByteBuffer.wrap(records).order(out.order()).putInt(location, 1);
+        try {
+            read(records, out.order(), 4, Format.EH_FRAME);
+            throw new AssertionError("accepted conflicting original frame extents");
+        }
+        catch (IllegalArgumentException expected) {
+            require(expected.getMessage().contains("ambiguous extended"), "wrong ambiguity diagnostic");
+        }
+    }
+
     private static void aarch64FrameMarkers() {
         for (var order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
             for (String spelling : List.of("zPBLGRS", "zRG", "zBR", "G", "BG")) {
@@ -457,6 +504,7 @@ public final class OriginalFrameRangesSmoke {
                 frame.offset(), frame.cieOffset(), frame.address(), frame.size(), frame.signalFrame());
             return;
         }
+        extendedEhWidths();
         aarch64FrameMarkers();
         augmentationEncodings();
         lebBoundaries();

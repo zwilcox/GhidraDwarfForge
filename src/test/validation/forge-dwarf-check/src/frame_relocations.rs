@@ -18,7 +18,7 @@ fn check_external_personalities(
     let base = EndianSlice::new(bytes, endian);
     let mut input = base;
     while !external.is_empty() && !input.is_empty() {
-        let (length, _) = input.read_initial_length()?;
+        let (length, format) = input.read_initial_length()?;
         if length == 0 {
             break;
         }
@@ -27,8 +27,22 @@ fn check_external_personalities(
             .range(body.offset_from(base)..input.offset_from(base))
             .next()
             .is_none()
-            || body.read_u32()? != 0
         {
+            continue;
+        }
+        // A four-byte zero followed by a valid version identifies the LSB
+        // CIE; an eight-byte zero followed by the version identifies GNU.
+        let mut probe = body;
+        let gnu = format == gimli::Format::Dwarf64
+            && probe.len() >= 9
+            && probe.read_u64()? == 0
+            && matches!(probe.read_u8()?, 1 | 3 | 4);
+        let identity = if gnu {
+            body.read_u64()?
+        } else {
+            u64::from(body.read_u32()?)
+        };
+        if identity != 0 {
             continue;
         }
         let version = body.read_u8()?;
@@ -36,6 +50,15 @@ fn check_external_personalities(
         if !name.slice().starts_with(b"z") || !name.slice().contains(&b'P') {
             continue;
         }
+        let pointer_width = if version == 4 && gnu {
+            let address_size = body.read_u8()?;
+            if body.read_u8()? != 0 {
+                return Err("segmented CFI personality pointer".into());
+            }
+            usize::from(address_size)
+        } else {
+            width
+        };
         body.read_uleb128()?;
         body.read_sleb128()?;
         if version == 1 {
@@ -51,7 +74,7 @@ fn check_external_personalities(
                 b'P' => {
                     let encoding = gimli::DwEhPe(fields.read_u8()?);
                     let size = match encoding.format() {
-                        gimli::DW_EH_PE_absptr => width,
+                        gimli::DW_EH_PE_absptr => pointer_width,
                         gimli::DW_EH_PE_udata2 | gimli::DW_EH_PE_sdata2 => 2,
                         gimli::DW_EH_PE_udata4 | gimli::DW_EH_PE_sdata4 => 4,
                         gimli::DW_EH_PE_udata8 | gimli::DW_EH_PE_sdata8 => 8,
