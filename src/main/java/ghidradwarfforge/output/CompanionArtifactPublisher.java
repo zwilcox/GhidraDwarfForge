@@ -76,6 +76,14 @@ public final class CompanionArtifactPublisher {
                 }
             }
         }
+        // The exporter calls validate before analyzing functions. Fresh outputs only need
+        // exclusive creation, while replacing an existing leaf requires host exchange support.
+        for (Path target : targets) {
+            if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                PublicationExchange.open();
+                break;
+            }
+        }
     }
 
     public static void stageAndPublish(Path input, Path sidecar, Path source, Path companion,
@@ -143,6 +151,7 @@ public final class CompanionArtifactPublisher {
             if (exclusive && before != null) throw new java.nio.file.FileAlreadyExistsException(target.toString());
             previous.add(before);
         }
+        PublicationExchange exchange = previous.stream().anyMatch(Objects::nonNull) ? PublicationExchange.open() : null;
         Path directory = PublicationJournal.createDirectory(targets.get(0).getParent());
         Path[] stages = new Path[targets.size()];
         var journal = new PublicationJournal(directory);
@@ -151,7 +160,6 @@ public final class CompanionArtifactPublisher {
         State[] installed = new State[targets.size()];
         State[] displaced = previous.toArray(State[]::new);
         boolean[] replaced = new boolean[targets.size()];
-        PublicationExchange exchange = null;
         boolean cleanupSafe = true;
         IOException cleanupWarning = null;
         Exception failure = null;
@@ -222,7 +230,6 @@ public final class CompanionArtifactPublisher {
                 pollCancellation.check();
                 Path target = targets.get(index);
                 if (previous.get(index) != null) {
-                    if (exchange == null) exchange = PublicationExchange.open();
                     Path backup = backupCandidates[index];
                     FileSystemPaths.linkForPublication(backup, stages[index]);
                     backups[index] = backup;
