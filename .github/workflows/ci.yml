@@ -167,6 +167,11 @@ jobs:
           if ((Get-FileHash $platform -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'ae4caceb3840730c2537f9b7fb55a01baba580286b4122951488bcee558c2449') {
               throw 'Windows ACL test dependency differs from the selected Ghidra JNA platform bytes'
           }
+          $gson = Join-Path $dependencies 'gson-2.13.2.jar'
+          Invoke-WebRequest 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2.jar' -OutFile $gson
+          if ((Get-FileHash $gson -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'dd0ce1b55a3ed2080cb70f9c655850cda86c206862310009dcb5e5c95265a5e0') {
+              throw 'Source bundle test dependency differs from the selected Ghidra Gson bytes'
+          }
 
       - name: Check Windows companion publication
         shell: pwsh
@@ -175,7 +180,8 @@ jobs:
           $classes = "$results/classes"
           $jna = Join-Path $PWD 'build/test-dependencies/jna-5.14.0.jar'
           $platform = Join-Path $PWD 'build/test-dependencies/jna-platform-5.14.0.jar'
-          $dependencies = $jna, $platform -join [IO.Path]::PathSeparator
+          $gson = Join-Path $PWD 'build/test-dependencies/gson-2.13.2.jar'
+          $dependencies = $jna, $platform, $gson -join [IO.Path]::PathSeparator
           $sourcePath = 'src/main/java', 'src/test/java' -join [IO.Path]::PathSeparator
           New-Item -ItemType Directory -Force $classes | Out-Null
           $suite = 'src/test/java/ghidradwarfforge/output/CompanionArtifactPublisherSmoke.java'
