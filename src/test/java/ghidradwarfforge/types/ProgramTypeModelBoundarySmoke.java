@@ -164,6 +164,12 @@ public final class ProgramTypeModelBoundarySmoke {
             reject("missing function", () -> model(graph, List.of(signature),
                 List.of(location("function", ENTRY + 1, "p", kind, 10, ENTRY, ENTRY + 16)), List.of(), List.of()));
         }
+        var aliasFunction = function("alias_function", ENTRY, INT, List.of(), List.of(local("alias_local", INT, 4)));
+        var aliasLocation = location("alias_function", ENTRY, "alias_local", VariableKind.LOCAL, 4, ENTRY, ENTRY + 16);
+        var sameEntry = model(graph, List.of(signature, aliasFunction), List.of(parameter, aliasLocation), List.of(), List.of());
+        check(sameEntry.variableStorage().variables().size() == 2, "same-entry aliases retain their own variables");
+        reject("has no declaration", () -> model(graph, List.of(signature, aliasFunction),
+            List.of(location("function", ENTRY, "alias_local", VariableKind.LOCAL, 4, ENTRY, ENTRY + 16)), List.of(), List.of()));
         var opaque = function(List.of(new Parameter("p", new TypeRef("opaque"), false)), List.of());
         check(model(graph, List.of(opaque), List.of(parameter), List.of(), List.of())
             .variableStorage().variables().equals(List.of(parameter)), "unknown type size must not invent a contradiction");

@@ -1,11 +1,8 @@
 package ghidradwarfforge;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.util.Base64;
 import java.util.function.Consumer;
 
 import ghidra.framework.options.OptionType;
@@ -20,8 +17,8 @@ import ghidra.util.task.TaskMonitor;
 public final class GhidraClassBindings {
     // Dots delimit nested options; getOptionsNames lists only top-level groups.
     public static final String OPTIONS_NAME = "GhidraDwarfForge Class Bindings v1";
-    private static final String PREFIX = "GDFCB1:";
-    private static final int MAX_BYTES = 32768;
+    private static final SavedEvidenceFormat FORMAT =
+        new SavedEvidenceFormat("GDFCB1:", "class binding", 32768);
     private static final int MAX_EVIDENCE_CHARS = 8192;
 
     public enum Status { ABSENT, VALID, REJECTED }
@@ -72,8 +69,7 @@ public final class GhidraClassBindings {
                 output.writeLong(type.getUniversalID().getValue());
                 output.writeUTF(evidence);
             }
-            if (bytes.size() > MAX_BYTES) throw invalid("class binding exceeds byte bound");
-            encoded = PREFIX + Base64.getEncoder().encodeToString(bytes.toByteArray());
+            encoded = FORMAT.encode(bytes);
         }
         catch (IOException failure) {
             throw invalid("cannot encode class binding: " + failure.getMessage());
@@ -101,14 +97,8 @@ public final class GhidraClassBindings {
         try {
             if (options.getType(key) != OptionType.STRING_TYPE) throw invalid("class binding option has incompatible type");
             String encoded = options.getString(key, null);
-            if (encoded == null || !encoded.startsWith(PREFIX) ||
-                    encoded.length() > PREFIX.length() + ((MAX_BYTES + 2) / 3) * 4) {
-                throw invalid("unsupported or oversized class binding");
-            }
             monitor.checkCancelled();
-            byte[] bytes = Base64.getDecoder().decode(encoded.substring(PREFIX.length()));
-            if (bytes.length > MAX_BYTES) throw invalid("oversized class binding");
-            try (var input = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            try (var input = FORMAT.open(encoded)) {
                 if (input.readInt() != 1 || input.readLong() != classId) throw invalid("version or class identity changed");
                 long typeId = input.readLong();
                 long universalId = input.readLong();

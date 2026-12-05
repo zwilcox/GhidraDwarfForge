@@ -82,6 +82,7 @@ FIRMWARE_MAP = "ghidradwarfforge/firmware/FirmwareMemoryMap.java"
 FIRMWARE_MAP_TEST = "ghidradwarfforge.firmware.FirmwareMemoryMapSmoke"
 MIPS_AGGREGATE = "ghidradwarfforge/elf/MipsAggregateCallPolicy.java"
 MIPS_AGGREGATE_TEST = "ghidradwarfforge.elf.MipsAggregateCallPolicySmoke"
+CALL_TYPE_ALIASES = "ghidradwarfforge/elf/CallTypeAliases.java"
 MIPS_SIGNATURE = "ghidradwarfforge/elf/MipsWideCallPolicy.java"
 MIPS_SIGNATURE_TEST = "ghidradwarfforge.elf.MipsWideSignatureBoundarySmoke"
 ARM_SIGNATURE = "ghidradwarfforge/elf/Arm32CallPolicy.java"
@@ -587,12 +588,12 @@ ARM_MAPPING_MUTANTS = [
 LOCAL_OWNERSHIP = "ghidradwarfforge/RegisterDefinitionFlow.java"
 LOCAL_OWNERSHIP_TEST = "ghidradwarfforge.LocalDefinitionFlowSmoke"
 LOCAL_PREFIX_TEST = "ghidradwarfforge.LaterRegisterLocalSmoke"
-LOCAL_PREFIX_ADMISSION = '        if (!(rejected instanceof UnavailableStorage unavailable) ||\n                unavailable.reason() != OmissionReason.UNKNOWN_LIFETIME ||\n                !(variable instanceof ghidra.program.model.listing.LocalVariable) ||\n                variable.getSource() != ghidra.program.model.symbol.SourceType.USER_DEFINED ||\n                variable.getProgram() != program || variable.getFunction() != function ||\n                function.getProgram() != program || variable.getFirstUseOffset() <= 0 ||\n                !variable.isValid() || !variable.hasAssignedStorage() || storage == null ||\n                storage.getProgramArchitecture() != program || !storage.isValid() ||\n                storage.isBadStorage() || storage.isForcedIndirect() || !storage.isRegisterStorage() ||\n                storage.getVarnodeCount() != 1 || register == null || variable.getLength() <= 0 ||\n                variable.getDataType().getLength() != variable.getLength() ||\n                storage.size() != variable.getLength() ||\n                register.getBitLength() != variable.getLength() * 8L ||\n                !storage.getFirstVarnode().getAddress().equals(register.getAddress()) ||\n                function.getBody().getNumAddressRanges() != 1 ||\n                !function.getEntryPoint().equals(function.getBody().getMinAddress())) {\n'
+LOCAL_PREFIX_ADMISSION = '        if (!(rejected instanceof UnavailableStorage unavailable) ||\n                unavailable.reason() != OmissionReason.UNKNOWN_LIFETIME ||\n                !(variable instanceof ghidra.program.model.listing.LocalVariable) ||\n                variable.getSource() != ghidra.program.model.symbol.SourceType.USER_DEFINED ||\n                variable.getProgram() != program || variable.getFunction() != function ||\n                function.getProgram() != program || variable.getFirstUseOffset() <= 0 ||\n                storage == null || !variable.isValid() || !variable.hasAssignedStorage() ||\n                storage.getProgramArchitecture() != program || !storage.isValid() ||\n                storage.isBadStorage() || storage.isForcedIndirect() || !storage.isRegisterStorage() ||\n                storage.getVarnodeCount() != 1 || register == null || variable.getLength() <= 0 ||\n                variable.getDataType().getLength() != variable.getLength() ||\n                storage.size() != variable.getLength() ||\n                register.getBitLength() != variable.getLength() * 8L ||\n                !storage.getFirstVarnode().getAddress().equals(register.getAddress()) ||\n                function.getBody().getNumAddressRanges() != 1 ||\n                !function.getEntryPoint().equals(function.getBody().getMinAddress())) {\n'
 LOCAL_OWNERSHIP_MUTANTS = [
     ("local-definition-ignores-validity", LOCAL_OWNERSHIP, LOCAL_OWNERSHIP_TEST,
      '!variable.isValid() || ', ""),
     ("local-definition-ignores-assignment", LOCAL_OWNERSHIP, LOCAL_OWNERSHIP_TEST,
-     '!variable.hasAssignedStorage() || ', ""),
+     '!variable.hasAssignedStorage() ||', ""),
     ("local-definition-ignores-type-extent", LOCAL_OWNERSHIP, LOCAL_OWNERSHIP_TEST,
      'variable.getDataType().getLength() != variable.getLength() ||', ""),
     ("local-definition-ignores-foreign-storage", LOCAL_OWNERSHIP, LOCAL_OWNERSHIP_TEST,
@@ -602,7 +603,7 @@ LOCAL_OWNERSHIP_MUTANTS = [
     ("local-prefix-ignores-validity", "ghidradwarfforge/GhidraVariableStorage.java",
      LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('!variable.isValid() || ', "")),
     ("local-prefix-ignores-assignment", "ghidradwarfforge/GhidraVariableStorage.java",
-     LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('!variable.hasAssignedStorage() || ', "")),
+     LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('!variable.hasAssignedStorage() ||', "")),
     ("local-prefix-ignores-type-extent", "ghidradwarfforge/GhidraVariableStorage.java",
      LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('variable.getDataType().getLength() != variable.getLength() ||', "")),
     ("local-prefix-ignores-foreign-storage", "ghidradwarfforge/GhidraVariableStorage.java",
@@ -905,13 +906,11 @@ STACK_CARRIER_MUTANTS = [
 ]
 MERGED_LIFETIME_MUTANTS = [
     ("merged-stack-metadata-ignores-validity", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     '!variable.isValid() ||\n                    !variable.hasAssignedStorage() || assigned == null',
-     '!variable.hasAssignedStorage() || assigned == null'),
+     'assigned == null || !variable.isValid()', 'assigned == null'),
     ("merged-register-metadata-ignores-validity", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     '!variable.isValid() ||\n                    !variable.hasAssignedStorage() || variable.getRegister()',
-     '!variable.hasAssignedStorage() || variable.getRegister()'),
+     '!variable.isValid() || !variable.hasAssignedStorage() || variable.getRegister()', '!variable.hasAssignedStorage() || variable.getRegister()'),
     ("merged-stack-metadata-ignores-assignment", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     '!variable.hasAssignedStorage() || assigned == null', 'assigned == null'),
+     '!variable.hasAssignedStorage() || !assigned.isValid()', '!assigned.isValid()'),
     ("merged-register-metadata-ignores-assignment", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
      '!variable.hasAssignedStorage() || variable.getRegister()', 'variable.getRegister()'),
     ("merged-stack-metadata-admits-foreign-storage", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
@@ -930,9 +929,9 @@ MERGED_LIFETIME_MUTANTS = [
     ("merged-lifetime-allows-register-on-stack-canonical", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
      "if (mapping.register() != null || stackDefinition != null)", "if (stackDefinition != null)"),
     ("merged-stack-ignores-curated-provenance", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     "variable.getSource() != SourceType.USER_DEFINED || !variable.isValid() ||\n                    !variable.hasAssignedStorage() || assigned == null || !assigned.isValid() ||", "!variable.isValid() ||\n                    !variable.hasAssignedStorage() || assigned == null || !assigned.isValid() ||"),
+     'variable.getSource() != SourceType.USER_DEFINED || assigned == null', 'assigned == null'),
     ("merged-register-ignores-curated-provenance", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     "variable.getSource() != SourceType.USER_DEFINED || !variable.isValid() ||\n                    !variable.hasAssignedStorage() || variable.getRegister() != register ||", "!variable.isValid() ||\n                    !variable.hasAssignedStorage() || variable.getRegister() != register ||"),
+     'variable.getSource() != SourceType.USER_DEFINED || variable.getVariableStorage() == null', 'variable.getVariableStorage() == null'),
     ("merged-register-ignores-formal-type", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
      "!variable.getDataType().equals(group.canonical().getDataType()) ||", ""),
     ("merged-stack-ignores-formal-type", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
@@ -1148,7 +1147,7 @@ CURATED_TYPE_MUTANTS = [
     ("type-identity-merges-conflicting-layouts", CURATED_TYPES, TYPE_IDENTITY_TEST,
      "if (owner == null || owner.isEquivalent(type))", "if (true)"),
     ("type-identity-admits-ambiguous-collision", CURATED_TYPES, TYPE_IDENTITY_TEST,
-     "if (qualifiedOwner != null && !qualifiedOwner.isEquivalent(type))", "if (false)"),
+     "if (prior == null || prior.isEquivalent(type)) return candidate;", "if (true) return candidate;"),
     ("types-promote-ai-to-user-evidence", CURATED_TYPES, CURATED_TYPES_TEST,
      'case AI -> Confidence.DECOMPILER;', 'case AI -> Confidence.USER_DEFINED;'),
     ("types-erase-imported-evidence", CURATED_TYPES, CURATED_TYPES_TEST,
@@ -1251,8 +1250,8 @@ STATIC_RECORD_MUTANTS = [
      '!data.getDataType().getPathName().equals(typePath) ||', ''),
     ('static-record-ignores-universal', "ghidradwarfforge/GhidraStaticBindings.java", STATIC_BINDING_TEST,
      '!java.util.Objects.equals(universal, currentUniversal == null ? null : currentUniversal.getValue())', 'false'),
-    ('static-record-ignores-decoded-limit', "ghidradwarfforge/GhidraStaticBindings.java", STATIC_BINDING_TEST,
-     'if (bytes.length > MAX_BYTES) throw invalid("oversized static binding");', ''),
+    ('static-record-ignores-decoded-limit', "ghidradwarfforge/SavedEvidenceFormat.java", STATIC_BINDING_TEST,
+     'checkSize(payload.length);', ''),
 ]
 STATIC_RECOVERY_MUTANTS = [
     ("static-accepts-missing-lexical-block", "ghidradwarfforge/GhidraStaticBindings.java", STATIC_BINDING_TEST,
@@ -1561,7 +1560,7 @@ PROGRAM_TYPE_MUTANTS = [
     ("type-model-leaks-location-outside-block", PROGRAM_TYPES, PROGRAM_TYPES_TEST,
      "? location : scope.restrict(location)", "? location : location"),
     ("type-model-matches-owner-by-name-only", PROGRAM_TYPES, PROGRAM_TYPES_TEST,
-     "candidate.address() == location.functionAddress() &&", "true &&"),
+     "owners.getOrDefault(location.functionAddress(), List.of()).stream()", "functions.stream()"),
     ("type-model-accepts-wrong-value-width", PROGRAM_TYPES, PROGRAM_TYPES_TEST,
      "declaredSize > 0 && declaredSize != location.byteSize()", "false"),
     ("type-model-accepts-ambiguous-static-names", PROGRAM_TYPES, PROGRAM_TYPES_TEST,
@@ -1634,9 +1633,9 @@ MIPS_AGGREGATE_MUTANTS = [
 ]
 
 MIPS_SIGNATURE_MUTANTS = [
-    ('mips-signature-rejects-exact-wrapper-cap', MIPS_SIGNATURE, MIPS_SIGNATURE_TEST,
+    ('mips-signature-rejects-exact-wrapper-cap', CALL_TYPE_ALIASES, MIPS_SIGNATURE_TEST,
      'visited.size() > 64', 'visited.size() >= 64'),
-    ('mips-signature-allows-extra-wrapper', MIPS_SIGNATURE, MIPS_SIGNATURE_TEST,
+    ('mips-signature-allows-extra-wrapper', CALL_TYPE_ALIASES, MIPS_SIGNATURE_TEST,
      'visited.size() > 64', 'visited.size() > 65'),
     ('mips-signature-admits-small-result-carrier', MIPS_SIGNATURE, MIPS_SIGNATURE_TEST,
      'returned.byteSize() <= 16', 'returned.byteSize() < 16'),
@@ -1657,9 +1656,9 @@ ARM_SIGNATURE_MUTANTS = [
      'parameters.size() > 4096', 'parameters.size() >= 4096'),
     ('arm-signature-allows-extra-parameter', ARM_SIGNATURE, ARM_SIGNATURE_TEST,
      'parameters.size() > 4096', 'parameters.size() > 4097'),
-    ('arm-signature-rejects-exact-wrapper-cap', ARM_SIGNATURE, ARM_SIGNATURE_TEST,
+    ('arm-signature-rejects-exact-wrapper-cap', CALL_TYPE_ALIASES, ARM_SIGNATURE_TEST,
      'visited.size() > 64', 'visited.size() >= 64'),
-    ('arm-signature-allows-extra-wrapper', ARM_SIGNATURE, ARM_SIGNATURE_TEST,
+    ('arm-signature-allows-extra-wrapper', CALL_TYPE_ALIASES, ARM_SIGNATURE_TEST,
      'visited.size() > 64', 'visited.size() > 65'),
     ('arm-signature-allows-two-result-pointers', ARM_SIGNATURE, ARM_SIGNATURE_TEST,
      '++hidden > 1', '++hidden > 2'),
@@ -1883,13 +1882,13 @@ INHERITANCE_BUDGET_MUTANTS = [
     ('inheritance-ignores-alias-base', "ghidradwarfforge/GhidraInheritanceBindings.java", INHERITANCE_PHYSICAL_TEST,
      'else if (type instanceof TypeDef alias) queue.add(alias.getBaseDataType());', 'else if (type instanceof TypeDef alias) { }'),
     ('inheritance-ignores-pointer-target', "ghidradwarfforge/GhidraInheritanceBindings.java", INHERITANCE_PHYSICAL_TEST,
-     'if (pointer.getDataType() != null) identity(out, pointer.getDataType());', 'if (pointer.getDataType() != null) { }'),
+     'if (pointer.getDataType() != null) budget.identity(out, pointer.getDataType());', 'if (pointer.getDataType() != null) { }'),
     ('inheritance-rejects-exact-byte-cap', INHERITANCE_BUDGET, INHERITANCE_BUDGET_TEST,
      'length > MAX_BYTES - count', 'length >= MAX_BYTES - count'),
     ('inheritance-allows-extra-encoded-byte', INHERITANCE_BUDGET, INHERITANCE_BUDGET_TEST,
      'length > MAX_BYTES - count', 'length > MAX_BYTES - count + 1'),
-    ('inheritance-trusts-base64-text-limit', INHERITANCE_BUDGET, INHERITANCE_BUDGET_TEST,
-     'if (bytes.length > MAX_BYTES)', 'if (false)'),
+    ('inheritance-trusts-base64-text-limit', "ghidradwarfforge/SavedEvidenceFormat.java", INHERITANCE_BUDGET_TEST,
+     'checkSize(payload.length);', ''),
     ('inheritance-rejects-exact-layout-visits', INHERITANCE_BUDGET, INHERITANCE_BUDGET_TEST,
      '++budget.visits > 65536', '++budget.visits >= 65536'),
     ('inheritance-allows-extra-layout-visit', INHERITANCE_BUDGET, INHERITANCE_BUDGET_TEST,

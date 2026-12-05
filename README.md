@@ -370,6 +370,15 @@ Look for `program.elf.dbg.c` in the source list. You can now use `break` or
 `list` with a recovered function name. This works without a build ID, a
 debug link, or a running Ghidra instance.
 
+On little-endian x86-64 and AArch64 binaries using the Itanium C++ ABI, saved
+class relationships let GDB display inherited members and virtual dispatch.
+Use `ptype struct ClassName` to inspect a recovered layout and
+`info vtbl *base_ptr` to inspect an object's vtable. Earlier Forge versions
+included a session-specific ID when a method used Ghidra's generic undefined
+type. If Forge reports a stale older snapshot after restarting Ghidra, review
+the relationships, reapply the selection with `GhidraDwarfForgeCxxProfile.java`,
+and save the program.
+
 ### Add a GNU debug link to a copy
 
 To have GDB find the sidecar automatically, use GNU `objcopy` for your target

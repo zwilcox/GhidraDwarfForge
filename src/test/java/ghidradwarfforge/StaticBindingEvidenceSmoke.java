@@ -77,6 +77,8 @@ public final class StaticBindingEvidenceSmoke {
                 var diagnostics = new ArrayList<String>();
                 require(GhidraStaticBindings.read(program, symbolId, TaskMonitor.DUMMY, diagnostics::add).status() == Status.ABSENT &&
                     diagnostics.isEmpty(), "namespace spelling does not create binding");
+                require(new GhidraStaticBindings.Reader(program).read(symbolId, TaskMonitor.DUMMY, diagnostics::add).status() == Status.ABSENT,
+                    "extraction sees absent static binding");
                 require(!program.getOptionsNames().contains(GROUP), "read-only absence creates no group");
                 reject(() -> GhidraStaticBindings.save(program, foreignSymbol, owner, "", "hidden", "foreign", TaskMonitor.DUMMY));
                 reject(() -> GhidraStaticBindings.save(program, symbol, foreignOwner, "", "hidden", "foreign", TaskMonitor.DUMMY));
@@ -96,6 +98,13 @@ public final class StaticBindingEvidenceSmoke {
                 GhidraStaticBindings.save(program, symbol, owner, "inner", "shadow", "explicit static ownership", TaskMonitor.DUMMY);
                 var options = program.getOptions(GROUP);
                 String original = options.getString(key, null);
+                var reader = new GhidraStaticBindings.Reader(program);
+                require(reader.read(symbolId, TaskMonitor.DUMMY, diagnostics::add).status() == Status.VALID,
+                    "extraction resolves the saved static binding");
+                options.setString(key, "invalid record");
+                require(reader.read(symbolId, TaskMonitor.DUMMY, diagnostics::add).status() == Status.REJECTED,
+                    "cached option names must not hide a changed record");
+                options.setString(key, original);
                 StaticBindingRecordSmoke.check(program, symbol, owner, original);
                 observe(program, symbolId, ownerId, "inner");
                 GhidraStaticBindings.save(program, symbol, owner, "inner", "shadow", "explicit static ownership", TaskMonitor.DUMMY);
