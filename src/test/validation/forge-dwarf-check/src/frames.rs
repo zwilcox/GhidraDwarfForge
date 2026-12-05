@@ -1,7 +1,10 @@
 #[path = "frame_reader.rs"]
 mod frame_reader;
+#[path = "frame_relocations.rs"]
+mod frame_relocations;
 use crate::Result;
 use frame_reader::FrameReader;
+use frame_relocations::frame_bytes;
 use gimli::{
     BaseAddresses, CieOrFde, DebugFrame, EhFrame, Endianity, RunTimeEndian, UnwindContext,
     UnwindOffset, UnwindSection,
@@ -148,7 +151,7 @@ pub fn verify<'a, R: object::ReadRef<'a>>(
     };
     let width = if file.is_64() { 8 } else { 4 };
     if let Some(section) = file.section_by_name(".eh_frame") {
-        let data = section.uncompressed_data()?;
+        let data = frame_bytes(file, &section, endian)?;
         let mut frame = EhFrame::from(FrameReader::new(
             &data,
             endian,
@@ -165,7 +168,7 @@ pub fn verify<'a, R: object::ReadRef<'a>>(
         )?;
     }
     if let Some(section) = file.section_by_name(".debug_frame") {
-        let bytes = section.uncompressed_data()?;
+        let bytes = frame_bytes(file, &section, endian)?;
         let data = debug_frame_data(&bytes, endian, file.is_64())?;
         let mut frame = DebugFrame::from(FrameReader::new(
             &data,
