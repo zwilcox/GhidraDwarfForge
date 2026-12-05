@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Install the CI-pinned Ghidra SDK from the runner's archive cache."""
+import argparse
 import hashlib
 import os
 from pathlib import Path
@@ -16,6 +17,9 @@ def verify(archive, expected):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--archive-only', action='store_true', help='print the verified archive path for isolated installations')
+    args = parser.parse_args()
     root = Path(os.environ['RUNNER_TEMP'])
     download = root / 'ghidra-download'
     destination = root / 'ghidra'
@@ -32,6 +36,9 @@ def main():
             verify(candidate, expected)
             candidate.replace(archive)
 
+    if args.archive_only:
+        print(archive)
+        return
     destination.mkdir(parents=True, exist_ok=True)
     if os.name == 'nt':
         with zipfile.ZipFile(archive) as sdk:

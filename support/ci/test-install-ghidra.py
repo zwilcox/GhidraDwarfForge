@@ -24,12 +24,12 @@ class InstallGhidra(unittest.TestCase):
                 sdk.writestr(entry, '#!/bin/sh\nexit 0\n')
             expected = hashlib.sha256(archive.read_bytes()).hexdigest()
 
-            def install(case, digest):
+            def install(case, digest, *args):
                 runner = root / case
                 envfile = runner / 'environment'
                 env = dict(os.environ, RUNNER_TEMP=str(runner), GITHUB_ENV=str(envfile),
                     GHIDRA_ARCHIVE='sdk.zip', GHIDRA_DOWNLOAD_URL=archive.as_uri(), GHIDRA_ARCHIVE_SHA256=digest)
-                result = subprocess.run([sys.executable, '-B', str(INSTALLER)], env=env, capture_output=True, text=True)
+                result = subprocess.run([sys.executable, '-B', str(INSTALLER), *args], env=env, capture_output=True, text=True)
                 return runner, envfile, result
 
             runner, envfile, result = install('bad download', '0' * 64)
@@ -37,6 +37,12 @@ class InstallGhidra(unittest.TestCase):
             self.assertIn('SHA-256 mismatch', result.stderr)
             self.assertFalse((runner / 'ghidra-download/sdk.zip').exists())
             self.assertFalse(envfile.exists())
+
+            runner, envfile, result = install('archive only', expected, '--archive-only')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(Path(result.stdout.strip()).read_bytes(), archive.read_bytes())
+            self.assertFalse(envfile.exists())
+            self.assertFalse((runner / 'ghidra').exists())
 
             runner, envfile, result = install('first', expected)
             self.assertEqual(result.returncode, 0, result.stderr)
