@@ -126,6 +126,11 @@ public final class RangeListScopeBoundarySmoke {
     static List<long[]> decode(byte[] bytes, long offset, int width, ByteOrder order) {
         ByteBuffer input = ByteBuffer.wrap(bytes).order(order);
         input.position(Math.toIntExact(offset));
+        return decode(input, width);
+    }
+
+    /** Read one complete DWARF 5 range list, leaving the buffer after its terminator. */
+    public static List<long[]> decode(ByteBuffer input, int width) {
         var ranges = new ArrayList<long[]>();
         Long base = null;
         while (input.hasRemaining()) {
