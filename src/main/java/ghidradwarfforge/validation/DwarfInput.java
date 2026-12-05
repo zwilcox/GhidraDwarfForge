@@ -1,9 +1,12 @@
 package ghidradwarfforge.validation;
 
+import ghidradwarfforge.elf.ElfValidationSections.Fragment;
 import ghidradwarfforge.elf.ElfValidationSections.Relocation;
 import java.io.IOException;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.NavigableMap;
 
 /** A bounded cursor into one DWARF section. Offsets remain section-relative in nested records. */
@@ -16,6 +19,7 @@ final class DwarfInput {
     private final int start;
     private final int end;
     private int at;
+    private final NavigableMap<Integer, Fragment> physicalSections;
     private final NavigableMap<Integer, Relocation> relocations;
 
     DwarfInput(String section, byte[] data, ByteOrder order) {
@@ -23,10 +27,16 @@ final class DwarfInput {
     }
 
     DwarfInput(String section, byte[] data, ByteOrder order, NavigableMap<Integer, Relocation> relocations) {
-        this(section, data, order, 0, data.length, relocations);
+        this(section, data, order, relocations, Collections.emptyNavigableMap());
     }
 
-    private DwarfInput(String section, byte[] data, ByteOrder order, int at, int end, NavigableMap<Integer, Relocation> relocations) {
+    DwarfInput(String section, byte[] data, ByteOrder order, NavigableMap<Integer, Relocation> relocations,
+            NavigableMap<Integer, Fragment> physicalSections) {
+        this(section, data, order, 0, data.length, relocations, physicalSections);
+    }
+
+    private DwarfInput(String section, byte[] data, ByteOrder order, int at, int end, NavigableMap<Integer, Relocation> relocations, NavigableMap<Integer, Fragment> physicalSections) {
+        this.physicalSections = physicalSections;
         this.relocations = relocations;
         this.section = section;
         this.data = data;
@@ -42,7 +52,19 @@ final class DwarfInput {
 
     DwarfInput at(long offset) throws IOException {
         require(offset >= start && offset <= end, "offset outside section or contribution");
-        return new DwarfInput(section, data, order, (int)offset, end, relocations);
+        var physical = physicalSections.floorEntry((int)offset);
+        int limit = physical == null ? end : Math.min(end, physical.getValue().end());
+        return new DwarfInput(section, data, order, (int)offset, limit, relocations, physicalSections);
+    }
+
+    Fragment physicalSection() { return physicalSections.get(start); }
+
+    /** A record may never borrow bytes from a neighboring physical ELF section. */
+    List<DwarfInput> fragments() throws IOException {
+        if (physicalSections.isEmpty()) return List.of(at(start));
+        var parts = new ArrayList<DwarfInput>(physicalSections.size());
+        for (var part : physicalSections.values()) parts.add(at(part.start()));
+        return parts;
     }
 
     boolean string() throws IOException {
@@ -68,7 +90,7 @@ final class DwarfInput {
         require(length >= 0 && length <= remaining(), "record exceeds available bytes (unexpected end of record)");
         int start = at;
         at += (int)length;
-        return new DwarfInput(section, data, order, start, at, relocations);
+        return new DwarfInput(section, data, order, start, at, relocations, physicalSections);
     }
 
     void skip(long length) throws IOException {

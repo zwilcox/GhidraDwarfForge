@@ -11,6 +11,8 @@ import struct
 import subprocess
 import tempfile
 
+import compiler_reader_corpus
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -163,6 +165,16 @@ int main(int argc, char **) {
         assert expected_rows > 0 and f" line_rows={expected_rows} " in report, (image, lines, report)
         if version == 4:
             assert int(re.search(r" units=(\d+) ", report).group(1)) >= 3, report
+
+    for _, obj, linked in compiler_reader_corpus.grouped_type_objects(work):
+        for image in (obj, linked):
+            before = hashlib.sha256(image.read_bytes()).digest()
+            report = subprocess.check_output([checker, "--verify-original", image], text=True, timeout=45)
+            assert " units=3 " in report and int(re.search(r" references=(\d+)", report)[1]) > 0, report
+            assert before == hashlib.sha256(image.read_bytes()).digest()
+    ambiguous = compiler_reader_corpus.duplicate_group_member_names(work)
+    result = subprocess.run([checker, "--verify-original", ambiguous], capture_output=True, text=True, timeout=45)
+    assert result.returncode == 1 and "duplicate DWARF section" in result.stderr, result
 
 
 def rust_last_byte(work, checker):

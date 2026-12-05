@@ -52,15 +52,20 @@ final class DwarfUnits {
         for (var section : DwarfReferences.Section.values()) {
             var bytes = sections.get(section.name);
             if (bytes == null) continue;
-            var input = bytes.at(0);
-            while (input.remaining() > 0) {
-                if (reader.abbreviations == null) throw new IOException("missing .debug_abbrev");
-                reader.readUnit(section, DwarfUnitHeader.read(input, section == DwarfReferences.Section.TYPES));
+            for (var input : bytes.fragments()) {
+                while (input.remaining() > 0) {
+                    if (reader.abbreviations == null) throw new IOException("missing .debug_abbrev");
+                    reader.readUnit(section, DwarfUnitHeader.read(input, section == DwarfReferences.Section.TYPES));
+                }
             }
         }
         if (reader.units == 0 && !original) throw new IOException("missing DWARF compilation unit");
         var aranges = sections.get(".debug_aranges");
-        if (aranges != null) DwarfAranges.verify(aranges.at(0), reader.compilationUnits, addresses, original, reader.discardedFunctions);
+        if (aranges != null) {
+            for (var part : aranges.fragments()) {
+                DwarfAranges.verify(part, reader.compilationUnits, addresses, original, reader.discardedFunctions);
+            }
+        }
         return new Result(reader.units, reader.entries, reader.attributes, reader.references.verify(),
             reader.expressions, reader.ranges, reader.locations, reader.lines.rows(), Map.copyOf(reader.compilationUnits));
     }

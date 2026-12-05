@@ -32,7 +32,8 @@ public final class StrictDwarfChecker {
             var contents = ElfValidationSections.read(image);
             var sections = new HashMap<String, DwarfInput>();
             contents.sections().forEach((name, bytes) -> sections.put(name, new DwarfInput(name, bytes, image.byteOrder(),
-                contents.relocations().getOrDefault(name, Collections.emptyNavigableMap()))));
+                contents.relocations().getOrDefault(name, Collections.emptyNavigableMap()),
+                contents.fragments().getOrDefault(name, Collections.emptyNavigableMap()))));
             if (args[0].equals("--verify-export")) {
                 for (String name : java.util.List.of(".debug_info", ".debug_abbrev", ".debug_line")) {
                     if (!sections.containsKey(name) || sections.get(name).end() == 0) throw new IOException("exported sidecar is missing " + name);

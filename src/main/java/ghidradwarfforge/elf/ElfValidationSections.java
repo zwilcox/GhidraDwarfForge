@@ -8,8 +8,6 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.file.StandardOpenOption;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Set;
@@ -25,32 +23,29 @@ public final class ElfValidationSections {
     private ElfValidationSections() {}
 
     public record Relocation(long value, int symbolSection, int width) {}
-    public record Contents(Map<String, byte[]> sections, Map<String, NavigableMap<Integer, Relocation>> relocations) {}
+    public record Fragment(int sectionIndex, int groupIndex, int start, int end, long address) {}
+    public record Contents(Map<String, byte[]> sections, Map<String, NavigableMap<Integer, Relocation>> relocations,
+            Map<String, NavigableMap<Integer, Fragment>> fragments) {}
 
     public static Contents read(ElfImage image) throws IOException {
         checkHeader(image);
-        var names = new HashSet<String>();
-        var bytes = new HashMap<String, byte[]>();
-        var indices = new HashMap<Integer, String>();
         try (var file = FileChannel.open(image.sourcePath(), StandardOpenOption.READ)) {
             image.requireUnchanged(file);
+            var contributions = new ElfDebugContributions(image, file);
             for (var section : image.sections()) {
                 String name = section.name;
                 boolean gnu = name.startsWith(".zdebug_");
                 if (gnu) name = ".debug_" + name.substring(8);
-                if ((name.startsWith(".debug_") || name.equals(".eh_frame")) && !names.add(name)) {
-                    throw new IOException("duplicate DWARF section " + name);
-                }
+                if (name.startsWith(".debug_") || name.equals(".eh_frame")) contributions.checkName(section.originalIndex, name);
                 if (!CONSUMED.contains(name)) continue;
                 byte[] stored = sectionData(file, section);
                 byte[] plain = decode(image, section, gnu, stored);
-                bytes.put(name, plain);
-                if (name.startsWith(".debug_") && !name.equals(".debug_frame")) indices.put(section.originalIndex, name);
+                contributions.add(section, name, plain);
             }
             Map<String, NavigableMap<Integer, Relocation>> relocations = image.type() == 1 ?
-                ElfDebugRelocations.read(image, file, indices, bytes) : Map.of();
+                ElfDebugRelocations.read(image, file, contributions) : Map.of();
             image.requireUnchanged(file);
-            return new Contents(bytes, relocations);
+            return new Contents(contributions.bytes(), relocations, contributions.fragments());
         }
     }
 

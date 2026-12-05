@@ -31,12 +31,14 @@ def main():
             assert result.returncode == 0, (log, output)
         else:
             assert result.returncode == 1 and error in output, (log, output)
+        return output
 
     reader_cases = []
 
     def verify(image, name, error=None):
-        check([*checker, image], name + '.java', error)
+        output = check([*checker, image], name + '.java', error)
         reader_cases.append(compiler_reader_corpus.fixture(args.results, image, '--verify-original', error))
+        return output
 
     (work / 'funcs.c').write_text(
         '__attribute__((noinline)) int first(int a) { return a + 1; }\n'
@@ -92,6 +94,19 @@ end_unit:
             if case != 'oversize':
                 check([llvm, '--verify', '--debug-info', image], name + '.llvm', 'overlapping' if error else None)
             count += 1
+    for version, obj, linked in compiler_reader_corpus.grouped_type_objects(work):
+        stem = obj.stem
+        groups = check(['readelf', '--section-groups', '--wide', obj], stem + '.groups')
+        unit_section = '.debug_types' if version == 4 else '.debug_info'
+        assert len(re.findall(r'(?m)^\s*\[\s*\d+\]\s+' + re.escape(unit_section) + r'$', groups)) == 2, groups
+        for image in (obj, linked):
+            before = hashlib.sha256(image.read_bytes()).digest()
+            check([llvm, '--verify', image], image.name + '.llvm')
+            report = verify(image, image.name)
+            assert ' units=3 ' in report and int(re.search(r' references=(\d+)', report)[1]) > 0, report
+            assert hashlib.sha256(image.read_bytes()).digest() == before
+    ambiguous = compiler_reader_corpus.duplicate_group_member_names(work)
+    verify(ambiguous, ambiguous.stem, 'duplicate DWARF section')
     body = '__attribute__((noinline)) int NAME(int n) { return n + 1; }\n'
     main = 'int first(int); int second(int); int main(void) { return first(1) + second(2) != 5; }\n'
     for name in ('first', 'second'):
@@ -123,7 +138,7 @@ end_unit:
                                      'error: DIEs have overlapping address ranges:')) for line in errors), output
             assert hashlib.sha256(image.read_bytes()).digest() == before
     compiler_reader_corpus.save(args.results, reader_cases)
-    print(f'relocatable-function-scopes=PASS objects={count} folded-executables=4 results={work}')
+    print(f'relocatable-function-scopes=PASS objects={count} folded-executables=4 grouped-type-controls=4 results={work}')
 
 
 if __name__ == '__main__':

@@ -16,7 +16,7 @@ final class ElfDebugRelocations {
     private static final long SHT_CREL = 0x40000014;
 
     static Map<String, NavigableMap<Integer, ElfValidationSections.Relocation>> read(ElfImage image, FileChannel file,
-            Map<Integer, String> targets, Map<String, byte[]> sections) throws IOException {
+            ElfDebugContributions sections) throws IOException {
         var result = new HashMap<String, NavigableMap<Integer, ElfValidationSections.Relocation>>();
         var symbolTables = new HashMap<Long, ByteBuffer>();
         var extendedSections = new HashMap<Long, ElfImage.Section>();
@@ -29,8 +29,10 @@ final class ElfDebugRelocations {
         boolean wide = image.is64Bit();
         int symbolSize = wide ? 24 : 16;
         for (var rel : image.sections()) {
-            String name = targets.get((int)rel.info);
-            if (name == null || (rel.type != 4 && rel.type != 9 && rel.type != SHT_CREL)) continue;
+            if (rel.type != 4 && rel.type != 9 && rel.type != SHT_CREL) continue;
+            var part = sections.get((int)rel.info);
+            if (part == null || !part.name().startsWith(".debug_") || part.name().equals(".debug_frame")) continue;
+            if (part.group() != sections.groupOf(rel.originalIndex)) throw new IOException("ELF debug relocation belongs to a different group");
             if (rel.link >= image.sections().size()) throw new IOException("invalid ELF debug relocation symbol table index");
             var symbols = image.sections().get((int)rel.link);
             if ((symbols.type != 2 && symbols.type != 11) || symbols.entrySize != symbolSize || symbols.size % symbolSize != 0) {
@@ -49,10 +51,10 @@ final class ElfDebugRelocations {
                 }
             }
             var entries = ByteBuffer.wrap(ElfValidationSections.sectionData(file, rel)).order(image.byteOrder());
-            var map = result.computeIfAbsent(name, unused -> new TreeMap<>());
-            var body = ByteBuffer.wrap(sections.get(name)).order(image.byteOrder());
+            var map = result.computeIfAbsent(part.name(), unused -> new TreeMap<>());
+            var body = ByteBuffer.wrap(part.bytes()).order(image.byteOrder());
             var target = new Target(image.machine(), wide, body, sym, extendedIndices.get(rel.link),
-                image.sections().size(), map);
+                image.sections().size(), part.start(), sections, map);
             if (rel.type == SHT_CREL) {
                 readCompact(entries, target);
             }
@@ -90,7 +92,7 @@ final class ElfDebugRelocations {
     }
 
     private record Target(int machine, boolean wide, ByteBuffer body, ByteBuffer symbols, ByteBuffer extendedIndices, int sectionCount,
-            NavigableMap<Integer, ElfValidationSections.Relocation> values) {
+            int start, ElfDebugContributions contributions, NavigableMap<Integer, ElfValidationSections.Relocation> values) {
         void add(long offset, long symbol, int type, long addend, boolean explicitAddend) throws IOException {
             int width = DwarfValidationProfile.relocationWidth(machine, wide, symbols.order(), type);
             if (width == 0) return;
@@ -115,14 +117,22 @@ final class ElfDebugRelocations {
             if (section >= sectionCount) throw new IOException("relocation symbol section index outside table");
             long value = wide ? symbols.getLong(at + 8) : Integer.toUnsignedLong(symbols.getInt(at + 4));
             boolean implicit = !explicitAddend || DwarfValidationProfile.inPlaceAddend(machine, type);
-            var previous = values.floorEntry((int)offset + width - 1);
-            if (previous != null && previous.getKey() + previous.getValue().width() > offset) {
+            int field = start + (int)offset;
+            var previous = values.floorEntry(field + width - 1);
+            if (previous != null && previous.getKey() + previous.getValue().width() > field) {
                 throw new IOException("multiple ELF debug relocations overlap one field");
             }
             long stored = implicit ? signedField((int)offset, width) : 0;
             long relocated = halfword ? DwarfValidationProfile.relocateSignedLowHalfword(wide, value, addend, stored) :
                 absoluteValue(value, addend, stored, width, type);
-            values.put((int)offset, new ElfValidationSections.Relocation(relocated, section, width));
+            var destination = contributions.get(section);
+            if (destination != null && contributions.hasMultipleParts(destination.name())) {
+                if (Long.compareUnsigned(relocated, destination.bytes().length) >= 0) {
+                    throw new IOException("relocated DWARF offset outside its physical section");
+                }
+                relocated += destination.start();
+            }
+            values.put(field, new ElfValidationSections.Relocation(relocated, section, width));
         }
 
         private long signedField(int offset, int width) {

@@ -41,10 +41,19 @@ final class DwarfFrames {
     private void read(String name, boolean eh) throws IOException {
         var section = sections.get(name);
         if (section == null || section.end() == 0) return;
-        var input = section.at(0);
+        for (var input : section.fragments()) {
+            if (input.remaining() != 0) readFragment(name, eh, input);
+        }
+    }
+
+    private void readFragment(String name, boolean eh, DwarfInput input) throws IOException {
+        int fragmentStart = input.position();
         var cies = new HashMap<Long, Cie>();
-        var bases = new Bases(eh ? addresses.get(name) : null, addresses.get(".text"), addresses.get(".got"));
-        boolean irix = !eh && input.at(0).integer(4) == 0;
+        Long sectionAddress = eh ? addresses.get(name) : null;
+        if (eh && input.physicalSection() != null) sectionAddress = input.physicalSection().address();
+        var bases = new Bases(sectionAddress == null ? null : Long.valueOf(sectionAddress - fragmentStart),
+            addresses.get(".text"), addresses.get(".got"));
+        boolean irix = !eh && input.at(fragmentStart).integer(4) == 0;
         if (irix) input.require(elfWidth == 8 && bigEndian, "zero .debug_frame entry length");
         while (input.remaining() > 0) {
             int start = input.position();
@@ -72,7 +81,7 @@ final class DwarfFrames {
                 cies.put((long)start, cie);
             }
             else {
-                long target = eh ? pointerAt - id : id;
+                long target = eh ? pointerAt - id : fragmentStart + id;
                 cie = cies.get(target);
                 body.require(cie != null, "FDE does not reference a preceding CIE boundary");
                 fde(body, bases, cie);

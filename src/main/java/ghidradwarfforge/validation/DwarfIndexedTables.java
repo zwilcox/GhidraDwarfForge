@@ -16,7 +16,7 @@ final class DwarfIndexedTables {
     DwarfInput section(String name) throws IOException {
         var section = sections.get(name);
         if (section == null) throw new IOException("missing " + name);
-        return section.at(0);
+        return section;
     }
 
     void string(DwarfUnitHeader unit, DwarfValue value, long base) throws IOException {
@@ -56,20 +56,21 @@ final class DwarfIndexedTables {
 
     private Map<Long, Table> readContributions(String name) throws IOException {
         var result = new HashMap<Long, Table>();
-        var input = section(name);
-        while (input.remaining() > 0) {
-            var contribution = input.contribution();
-            var body = contribution.body();
-            body.require(body.integer(2) == 5, "invalid indexed table version");
-            int width = contribution.offsetWidth();
-            if (name.equals(".debug_addr")) {
-                width = body.u8();
-                body.require(width == 1 || width == 2 || width == 4 || width == 8, "invalid address size");
-                body.require(body.u8() == 0, "segmented address tables unsupported");
+        for (var input : section(name).fragments()) {
+            while (input.remaining() > 0) {
+                var contribution = input.contribution();
+                var body = contribution.body();
+                body.require(body.integer(2) == 5, "invalid indexed table version");
+                int width = contribution.offsetWidth();
+                if (name.equals(".debug_addr")) {
+                    width = body.u8();
+                    body.require(width == 1 || width == 2 || width == 4 || width == 8, "invalid address size");
+                    body.require(body.u8() == 0, "segmented address tables unsupported");
+                }
+                else body.require(body.integer(2) == 0, "nonzero string offsets padding");
+                body.require(body.remaining() % width == 0, "truncated indexed table entry");
+                result.put((long)body.position(), new Table(body, width));
             }
-            else body.require(body.integer(2) == 0, "nonzero string offsets padding");
-            body.require(body.remaining() % width == 0, "truncated indexed table entry");
-            result.put((long)body.position(), new Table(body, width));
         }
         return result;
     }
