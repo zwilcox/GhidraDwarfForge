@@ -1599,7 +1599,7 @@ FIRMWARE_TARGET_MUTANTS = [
     ('firmware-target-accepts-nul-identity', "ghidradwarfforge/firmware/FirmwareTarget.java", FIRMWARE_MAP_TEST,
      "value.indexOf('\\0') >= 0", 'false'),
     ('firmware-target-checks-only-profile-name', "ghidradwarfforge/firmware/FirmwareTarget.java", FIRMWARE_MAP_TEST,
-     '!equals(PROFILES.get(profile))', '!PROFILES.containsKey(profile)'),
+     'row == null || !equals(row.target())', 'row == null'),
     ('cortex-m-profile-omits-fp-arch', "ghidradwarfforge/firmware/FirmwareTarget.java", FIRMWARE_MAP_TEST,
      'if (row.fpArch() != 0) tags.put(10, row.fpArch());', ''),
     ('cortex-m-profile-omits-dsp-extension', "ghidradwarfforge/firmware/FirmwareTarget.java", FIRMWARE_MAP_TEST,
