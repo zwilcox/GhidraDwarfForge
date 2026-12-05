@@ -7,7 +7,7 @@ import socket
 import subprocess
 import threading
 
-from experiment import Device, INITIAL, REPOSITORY
+from experiment import Device, INITIAL
 from helper import ProfileTarget, digest, profile
 from layout import PROFILES
 

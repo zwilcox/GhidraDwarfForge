@@ -213,7 +213,7 @@ final class GuiTestSupport {
     }
 
     static Object awaitFileChooser(Dialog dialog) throws Exception {
-        // Ghidra 12.0.3 refreshes the remembered selection asynchronously after
+        // Ghidra 12.2 refreshes the remembered selection asynchronously after
         // showing the dialog. That refresh can overwrite freshly entered text.
         // Keep reflection here so standalone desktop/ACL probes need no Ghidra
         // classes. This reads the pinned chooser's test-facing busy indicator;

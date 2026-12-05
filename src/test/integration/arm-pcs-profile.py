@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+from headless_stderr import matches_java_version
+
 source = Path(__file__).resolve().parent
 repository = source.parents[2]
 
@@ -59,7 +61,7 @@ def main():
     compiler = os.environ.get('ARM32_CC', 'arm-linux-gnueabihf-gcc')
     objcopy = os.environ.get('ARM32_OBJCOPY', 'arm-linux-gnueabihf-objcopy')
     emulator = args.qemu_armeb if args.order == 'big' else args.qemu_arm
-    protected = [Path(__file__), source / 'arm-pcs-profile-gdb.py', source / 'arm-pcs-profile-runtime.sh',
+    protected = [Path(__file__), source / 'headless_stderr.py', source / 'arm-pcs-profile-gdb.py', source / 'arm-pcs-profile-runtime.sh',
         source / 'ghidra_scripts/PrepareArmPcsProfile.java', source / 'qemu-socket.sh',
         source / 'arm-thumb-mode-check.py', source / 'arm-dynamic-pcs-check.py',
         source / 'arm-pcs-call-reference.py', source / 'check-dwarfdump.py',
@@ -89,7 +91,7 @@ def main():
         assert process.returncode == 0, (case, label, process.returncode)
         stderr = (case / (label + '.err')).read_bytes()
         if Path(command[0]).name == 'analyzeHeadless':
-            assert stderr == java_version.stderr, (label, 'unexpected headless stderr')
+            assert matches_java_version(stderr, java_version.stderr), (label, 'unexpected headless stderr')
             assert not re.search(r'(?m)^ERROR (?!GhidraDwarfForge.java> GhidraDwarfForge: )',
                 (case / (label + '.log')).read_text()), label
         else:

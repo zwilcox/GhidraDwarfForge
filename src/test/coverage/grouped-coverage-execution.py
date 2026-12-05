@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Real JVM probe union across groups, using the tiny coverage-control fixture."""
 import importlib.util
-import json
 import os
 from pathlib import Path
 from unittest.mock import patch

@@ -4,7 +4,6 @@ import argparse
 import importlib.util
 import json
 from pathlib import Path
-import re
 import shutil
 import tempfile
 from urllib.parse import unquote, urlsplit

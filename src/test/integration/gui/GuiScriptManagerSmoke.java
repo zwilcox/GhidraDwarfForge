@@ -16,6 +16,7 @@ import docking.widgets.table.GTableFilterPanel;
 import docking.widgets.table.RowObjectTableModel;
 import docking.widgets.tree.GTree;
 import ghidra.GhidraApplicationLayout;
+import ghidra.app.plugin.core.script.GhidraScriptComponentProvider;
 import ghidra.app.script.GhidraScriptUtil;
 import ghidra.app.services.ConsoleService;
 import ghidra.app.services.ProgramManager;
@@ -749,17 +750,12 @@ public final class GuiScriptManagerSmoke {
 
     private static void launchFromTable(ProbeTool tool, String filename, Path screenshot)
             throws Exception {
-        ComponentProvider provider = tool.getComponentProvider("Script Manager");
+        var provider = (GhidraScriptComponentProvider) tool.getComponentProvider("Script Manager");
         GuiTestSupport.require(provider != null, "real Script Manager provider is missing");
         GuiTestSupport.onSwing(() -> { tool.showComponentProvider(provider, true); return null; });
-        JTable table = GuiTestSupport.await("installed Script Manager row " + filename, () -> {
-            Component found = GuiTestSupport.find(provider.getComponent(), component -> {
-                if (!(component instanceof JTable candidate) || !candidate.isShowing()) {
-                    return false;
-                }
-                return findRow(candidate, filename) >= 0;
-            });
-            return (JTable) found;
+        GTable table = GuiTestSupport.await("installed Script Manager row " + filename, () -> {
+            GTable scripts = provider.getTable();
+            return scripts.isShowing() && findRow(scripts, filename) >= 0 ? scripts : null;
         });
         Robot robot = new Robot();
         robot.setAutoDelay(80);
@@ -767,20 +763,18 @@ public final class GuiScriptManagerSmoke {
         // Provider activation intentionally focuses Ghidra's filter field.
         // Mouse dispatch needs the foreground window, not table keyboard focus.
         GuiTestSupport.foregroundWindow(table);
-        GuiTestSupport.require(table instanceof GTable, "Script Manager no longer uses GTable");
-        GTable scriptTable = (GTable) table;
         Object scriptList = readField(provider, "scriptList");
         SwingUpdateManager refresh = (SwingUpdateManager) readField(
             scriptList, "refreshUpdateManager");
-        GTree categories = (GTree) readField(provider, "scriptCategoryTree");
+        GTree categories = provider.getTree();
         SwingUpdateManager treeFilter = (SwingUpdateManager) readField(
             categories, GTree.class, "filterUpdateManager");
         GuiTestSupport.await("Script Manager refresh, categories, filter and sort completion", () ->
             Boolean.TRUE.equals(readField(provider, "hasBeenRefreshed")) &&
                 !refresh.isBusy() && !categories.isBusy() && !treeFilter.isBusy() &&
-                isTableReady(scriptTable) ?
-                    scriptTable : null);
-        awaitTableReady(scriptTable);
+                isTableReady(table) ?
+                    table : null);
+        awaitTableReady(table);
         GuiTestSupport.onSwing(() -> {
             int index = findRow(table, filename);
             GuiTestSupport.require(index >= 0, "Script Manager target row disappeared");
@@ -793,7 +787,7 @@ public final class GuiScriptManagerSmoke {
         int[] cell = GuiTestSupport.onSwing(() -> {
             int index = findRow(table, filename);
             GuiTestSupport.require(index >= 0 && !refresh.isBusy() && !categories.isBusy() &&
-                !treeFilter.isBusy() && isTableReady(scriptTable),
+                !treeFilter.isBusy() && isTableReady(table),
                 "Script Manager model changed before launch");
             return new int[] { index, findNameColumn(table) };
         });
@@ -823,7 +817,7 @@ public final class GuiScriptManagerSmoke {
     }
 
     private static Object readField(Object owner, Class<?> ownerClass, String name) {
-        // Pinned Ghidra 12.0.3 exposes no public filter/ScriptList busy query.
+        // Ghidra 12.2 exposes no public filter/ScriptList busy query.
         // Observe their actual update managers; never flush or change their work.
         try {
             var field = ownerClass.getDeclaredField(name);

@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Reject instruction drift, wider exceptions and stale raw carriers."""
 import importlib.util
+import os
 from pathlib import Path
 import struct
 import unittest
+from unittest.mock import patch
+
+from headless_stderr import matches_java_version
 
 spec = importlib.util.spec_from_file_location('reference', Path(__file__).with_name('arm-stack-aggregates-reference.py'))
 reference = importlib.util.module_from_spec(spec)
@@ -11,6 +15,24 @@ spec.loader.exec_module(reference)
 
 
 class ReferenceTest(unittest.TestCase):
+    @patch.dict(os.environ, {'JDK_JAVA_OPTIONS': '-Xint',
+                             'JAVA_TOOL_OPTIONS': '-Duser.language=en\n-Duser.country=US'}, clear=True)
+    def test_headless_stderr_matches_only_the_measured_jvm_output(self):
+        version = b'openjdk version "25"\nOpenJDK 64-Bit Server VM\n'
+        newline = os.linesep.encode()
+        options = b'Picked up JAVA_TOOL_OPTIONS: -Duser.language=en\n-Duser.country=US' + newline
+        notices = b'NOTE: Picked up JDK_JAVA_OPTIONS: -Xint' + newline + options
+        self.assertTrue(matches_java_version(version, version))
+        self.assertTrue(matches_java_version(notices * 4 + version, notices + version))
+        for extra in (b'warning: startup failed\n', options, notices[:-1],
+                      b'Picked up JAVA_TOOL_OPTIONS: -Duser.language=fr\n'):
+            self.assertFalse(matches_java_version(extra + notices + version, notices + version))
+        self.assertFalse(matches_java_version(options + version, version))
+        self.assertFalse(matches_java_version(options * 2 + version + b'warning\n', options + version))
+        self.assertFalse(matches_java_version(options, options + version))
+        self.assertFalse(matches_java_version(version.replace(b'25', b'21'), version))
+        self.assertFalse(matches_java_version(b'', b''))
+
     def test_pic_double_window_requires_full_address_and_preserves_live_d7(self):
         for order in ('little', 'big'):
             target, entry = 0x40002050, 0x40000500

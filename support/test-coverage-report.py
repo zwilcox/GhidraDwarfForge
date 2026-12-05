@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 
 SCOPE = 'Production Java line coverage from extension-build JavaExec tests'
 LIMIT = 32 * 1024 * 1024
+JACOCO_VERSION = (Path(__file__).resolve().parent / 'ci/jacoco.version').read_text(encoding='utf-8').strip()
 
 
 def counter(node, allow_empty=False):
@@ -83,7 +84,7 @@ def generate(xml_path, tasks_directory, output, repository, commit, run_id):
     percent = percentage(covered, missed)
     summary = {'schema': 1, 'scope': SCOPE, 'repository': repository, 'commit': commit, 'runId': run_id,
         'metric': 'LINE', 'covered': covered, 'missed': missed, 'percent': percent,
-        'jacocoVersion': '0.8.16', 'xmlSha256': hashlib.sha256(payload).hexdigest(),
+        'jacocoVersion': JACOCO_VERSION, 'xmlSha256': hashlib.sha256(payload).hexdigest(),
         'tasks': tasks, 'sources': sorted(rows, key=lambda row: row['source'])}
     output.mkdir(parents=True, exist_ok=True)
     (output / 'summary.json').write_text(json.dumps(summary, indent=4) + '\n')
@@ -101,7 +102,7 @@ def generate(xml_path, tasks_directory, output, repository, commit, run_id):
         f'Source: [{commit}](https://github.com/{repository}/commit/{commit}). [CI run and downloadable JaCoCo HTML report]({run_url}).', '',
         'This measures Java code exercised by the instrumented `JavaExec` tests in the Linux extension-build job. All compiled `src/main/java` classes are in the denominator, including unexecuted classes. It is separate from exported source/type/variable evidence coverage.', '',
         'Native C, Python/shell tests, Ghidra scripts and external libraries are outside this metric. Independently launched headless, native-Java and Windows integration JVMs have separate reports in the CI artifacts named `integration-java-coverage-*`; their results are not added to this badge. All production Java entry points remain in this report\'s denominator, including those exercised only by integration tests. JaCoCo applies its standard generated-bytecode filters. The published report branch holds the last fully validated main result; artifacts from other runs are provisional measurements.', '',
-        f'JaCoCo 0.8.16; XML SHA-256: `{summary["xmlSha256"]}`.', '', '## Measured source files', '',
+        f'JaCoCo {summary["jacocoVersion"]}; XML SHA-256: `{summary["xmlSha256"]}`.', '', '## Measured source files', '',
         '| Source | Covered | Missed | Line coverage |', '| --- | ---: | ---: | ---: |']
     for row in summary['sources']:
         url = f'https://github.com/{repository}/blob/{commit}/src/main/java/{row["source"]}'
