@@ -1,6 +1,5 @@
 package ghidradwarfforge.elf;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -13,8 +12,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
-import java.util.zip.DataFormatException;
-import java.util.zip.Inflater;
 
 import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.unwind.OriginalFrameRanges;
@@ -203,28 +200,8 @@ public final class OriginalFrameSources {
                 "invalid original frame uncompressed alignment");
         }
         budget.decoded(size);
-        Inflater inflater = new Inflater();
-        try {
-            inflater.setInput(stored, header, stored.length - header);
-            var plain = new ByteArrayOutputStream((int) Math.min(size, CHUNK_BYTES));
-            byte[] chunk = new byte[CHUNK_BYTES];
-            while (!inflater.finished()) {
-                check(cancelled);
-                int count;
-                try { count = inflater.inflate(chunk); }
-                catch (DataFormatException malformed) {
-                    throw new IllegalArgumentException("invalid compressed frame stream", malformed);
-                }
-                require(count <= size - plain.size(), "compressed frame exceeds declared size");
-                plain.write(chunk, 0, count);
-                require(count > 0 || inflater.finished(), "truncated, dictionary-dependent or stalled frame stream");
-            }
-            require(plain.size() == size && inflater.getRemaining() == 0,
-                "compressed frame size mismatch or trailing input");
-            check(cancelled);
-            return plain.toByteArray();
-        }
-        finally { inflater.end(); }
+        return DebugSectionCompression.inflateZlib(stored, header, Math.toIntExact(size),
+            "frame", () -> check(cancelled));
     }
 
     private static String hash(byte[] bytes, BooleanSupplier cancelled) {
