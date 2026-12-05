@@ -49,9 +49,30 @@ public final class DwarfTargetSmoke {
         assertTarget(40, 4, ByteOrder.BIG_ENDIAN, "arm", false);
         expectFailure(() -> DwarfTarget.fromMetadata(8, 4, null),
             "ELF byte order is required");
+        riscv();
         descriptorAdmission();
         imageAgreement();
         System.out.println("dwarf-target-smoke=PASS");
+    }
+
+    /** EM_RISCV selects RV32 or RV64 by ELF class; only little-endian is described. */
+    private static void riscv() throws Exception {
+        assertTarget(243, 4, ByteOrder.LITTLE_ENDIAN, "riscv32", true);
+        assertTarget(243, 8, ByteOrder.LITTLE_ENDIAN, "riscv64", true);
+        for (int bytes : new int[] {4, 8}) {
+            var target = DwarfTarget.fromMetadata(243, bytes, ByteOrder.LITTLE_ENDIAN);
+            if (!target.ghidraProcessor().equals("RISCV")) {
+                throw new AssertionError("RISC-V target names the wrong Ghidra processor: " + target);
+            }
+            // No debugger call ABI has been validated for RISC-V; signatures stay, calls do not.
+            if (!target.compilerSpecCallRestriction("RISCV:LE:" + bytes * 8 + ":default", "gcc")
+                    .contains("no validated default debugger ABI mapping")) {
+                throw new AssertionError("RISC-V debugger calls were enabled without a validated profile");
+            }
+            expectFailure(() -> DwarfTarget.fromMetadata(243, bytes, ByteOrder.BIG_ENDIAN),
+                "big-endian producer mode has not been audited");
+        }
+        expectFailure(() -> DwarfTarget.fromMetadata(243, 16, ByteOrder.LITTLE_ENDIAN), "requires ELF32");
     }
 
     private static void descriptorAdmission() throws Exception {

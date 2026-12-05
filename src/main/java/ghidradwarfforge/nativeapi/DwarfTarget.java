@@ -31,6 +31,7 @@ public record DwarfTarget(String name, int addressBytes,
     private static final int EM_ARM = 40;
     private static final int EM_X86_64 = 62;
     private static final int EM_AARCH64 = 183;
+    private static final int EM_RISCV = 243;
     // Ghidra compiler specifications used by the ELF runtime fixtures.
     // Membership preserves the existing policy; it does not certify every
     // signature, language variant or ABI flag combination for injected calls.
@@ -48,7 +49,12 @@ public record DwarfTarget(String name, int addressBytes,
         EM_X86_64, List.of(
             new TargetDescription("x86-64", 8, "x86_64", null, false, "x86")),
         EM_AARCH64, List.of(
-            new TargetDescription("AArch64", 8, "aarch64", null, false, "AARCH64")));
+            new TargetDescription("AArch64", 8, "aarch64", null, false, "AARCH64")),
+        // The SDK's RISC-V languages and the psABI define little-endian
+        // RV32/RV64 only; big-endian RISC-V has no audited description.
+        EM_RISCV, List.of(
+            new TargetDescription("RV32", 4, "riscv32", null, false, "RISCV"),
+            new TargetDescription("RV64", 8, "riscv64", null, false, "RISCV")));
 
     private record TargetDescription(String displayName, int addressBytes,
             String littleEndianName, String bigEndianName,

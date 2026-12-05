@@ -40,7 +40,49 @@ final class RegisterProfileAgreementSmoke {
             for (int first : new int[] {0, 12, 30}) pairs(language, first, endian.equals("BE"));
         }
         oversizedPairChildren();
+        for (String id : List.of("RISCV:LE:32:default", "RISCV:LE:64:default")) riscv(language(id));
         System.out.println("register-profile-agreement=PASS checks=" + checks);
+    }
+
+    /**
+     * Every RISC-V mapping must name the same base register as the SDK's own
+     * DWARF resource, cover all 64 psABI integer and floating numbers, and
+     * keep narrower ABI values in the low bits of the containing register.
+     */
+    private static void riscv(Language language) throws Exception {
+        int xlen = language.getDefaultSpace().getPointerSize() * 8;
+        var map = TargetRegisterMap.forTarget(xlen == 32 ? "riscv32" : "riscv64");
+        var sdk = ghidra.app.util.bin.format.dwarf.DWARFRegisterMappingsManager.readMappingForLang(language);
+        require(map.dwarfNumbers().size() == 64, "RISC-V map must cover x0-x31 and f0-f31");
+        for (var entry : map.dwarfNumbers().entrySet()) {
+            Register register = language.getRegister(entry.getKey());
+            int number = entry.getValue();
+            require(register != null && register == register.getBaseRegister(),
+                "RISC-V mapping names a missing or non-base register: " + entry.getKey());
+            require(sdk.getGhidraReg(number) == register, "RISC-V DWARF " + number + " disagrees with the SDK");
+            require(register.getBitLength() == (number < 32 ? xlen : 64),
+                "RISC-V register width changed: " + register + " bits=" + register.getBitLength());
+        }
+        for (int number = 0; number < 64; number++) {
+            Register register = sdk.getGhidraReg(number);
+            require(register != null && map.dwarfNumbers().get(register.getName()) == number,
+                "SDK DWARF register " + number + " is absent from the RISC-V map");
+        }
+        require(sdk.getDWARFStackPointerRegNum() == map.dwarfNumbers().get("sp"), "RISC-V stack pointer changed");
+        lowBits(mapped(language.getRegister("a0"), 4, map), 10, 32, "int in a0");
+        lowBits(mapped(language.getRegister("a1"), xlen / 8, map), 11, xlen, "XLEN value in a1");
+        lowBits(mapped(language.getRegister("fa0"), 4, map), 42, 32, "float in fa0");
+        lowBits(mapped(language.getRegister("fa1"), 8, map), 43, 64, "double in fa1");
+        lowBits(mapped(language.getRegister("s0"), 4, map), 8, 32, "int in s0");
+        if (xlen == 32) {
+            refused(mapped(language.getRegister("a0"), 8, map), "RV32 a0 cannot hold an eight-byte value");
+        }
+        refused(mapped(language.getRegister("fa0"), 16, map), "a 64-bit FPR cannot hold a quad value");
+    }
+
+    private static void lowBits(Storage storage, int number, int bits, String message) {
+        require(storage instanceof RegisterStorage r && r.register().dwarfNumber() == number &&
+            r.valueBitOffset() == 0 && r.bitSize() == bits, "wrong RISC-V location for " + message + ": " + storage);
     }
 
     private static void oversizedPairChildren() throws Exception {

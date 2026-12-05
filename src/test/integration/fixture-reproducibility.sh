@@ -141,6 +141,8 @@ expected_sources=(
     relocation-effects-main.c
     relocation-effects-provider.c
     retained-function-aliases.cpp
+    riscv-profile.c
+    riscv-start.S
     runtime-relocations.c
     same-name-types.cpp
     second-register-copy.c
