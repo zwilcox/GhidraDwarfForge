@@ -15,6 +15,7 @@ import ghidra.app.decompiler.ClangToken;
 import ghidra.app.decompiler.ClangTokenGroup;
 import ghidra.app.decompiler.component.DecompilerUtils;
 import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.AbstractFloatDataType;
 import ghidra.program.model.data.AbstractIntegerDataType;
@@ -172,7 +173,15 @@ public final class GhidraSyntheticSource {
                 monitor.checkCancelled();
                 Function function = functions.next();
                 if (!function.getEntryPoint().getAddressSpace().equals(program.getAddressFactory().getDefaultAddressSpace())) continue;
-                long address = GhidraImageBase.toElfAddress(function.getEntryPoint(), rebaseDelta);
+                long address;
+                try {
+                    address = GhidraImageBase.toElfAddress(function.getEntryPoint(), rebaseDelta);
+                }
+                catch (ArithmeticException unmappable) {
+                    diagnostic.accept("Skipped source for " + function.getName() + " at " + function.getEntryPoint() +
+                        ": " + unmappable.getMessage());
+                    continue;
+                }
                 FunctionSymbol symbol = selected.remove(address);
                 if (symbol == null) {
                     continue;
@@ -225,7 +234,7 @@ public final class GhidraSyntheticSource {
                         recoverParameters(result.getHighFunction().getFunctionPrototype());
                     var statics = GhidraStaticRecovery.recover(result.getHighFunction(), monitor);
                     texts.add(new FunctionText(symbol.name(), symbol.address(),
-                        c, null, mapTokens(result.getCCodeMarkup(), c, symbol,
+                        c, null, mapTokens(result.getCCodeMarkup(), c, symbol, function.getBody(),
                             rebaseDelta)));
                     if (acceptReturn) {
                         recoveredReturns.put(symbol.address(), recovered);
@@ -285,8 +294,8 @@ public final class GhidraSyntheticSource {
                 type instanceof BooleanDataType || type instanceof Pointer) && type.getLength() > 0;
     }
 
-    private static List<RelativeLine> mapTokens(ClangTokenGroup markup, String c,
-            FunctionSymbol function, long rebaseDelta) {
+    static List<RelativeLine> mapTokens(ClangTokenGroup markup, String c,
+            FunctionSymbol function, AddressSetView body, long rebaseDelta) {
         if (markup == null) {
             return List.of();
         }
@@ -305,7 +314,7 @@ public final class GhidraSyntheticSource {
                 }
                 Address evidence = token.getPcodeOp() == null ? token.getMinAddress()
                         : token.getPcodeOp().getSeqnum().getTarget();
-                if (evidence == null || !evidence.isMemoryAddress()) {
+                if (evidence == null || !evidence.isMemoryAddress() || !body.contains(evidence)) {
                     continue;
                 }
                 long address = GhidraImageBase.toElfAddress(evidence, rebaseDelta);

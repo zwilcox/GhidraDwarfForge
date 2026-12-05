@@ -139,19 +139,33 @@ final class GhidraDecompilerPool implements AutoCloseable {
     private Worker consumeFirst() throws CancelledException {
         var next = pending.removeFirst();
         var worker = next.worker();
-        next.receiver().accept(worker.decompiler(), () -> {
-            try {
-                return await(next.result());
+        Result completed;
+        try {
+            completed = completedResult(next.result());
+        }
+        finally {
+            // An interrupted wait may leave the worker writing until close() joins it.
+            if (next.result().isDone()) {
+                worker.diagnostics().forEach(diagnostic);
+                worker.diagnostics().clear();
             }
-            finally {
-                // A cancelled wait can leave the worker writing until close() joins it.
-                if (next.result().isDone()) {
-                    worker.diagnostics().forEach(diagnostic);
-                    worker.diagnostics().clear();
-                }
-            }
-        });
+        }
+        next.receiver().accept(worker.decompiler(), completed);
         return worker;
+    }
+
+    private Result completedResult(Future<DecompileResults> future) throws CancelledException {
+        try {
+            var result = await(future);
+            return () -> result;
+        }
+        catch (CancellationException cancelled) {
+            throw new CancelledException();
+        }
+        catch (RuntimeException failure) {
+            // Deliver the failed operation to this function's normal symbol-only fallback.
+            return () -> { throw failure; };
+        }
     }
 
     private DecompileResults await(Future<DecompileResults> result) throws CancelledException {

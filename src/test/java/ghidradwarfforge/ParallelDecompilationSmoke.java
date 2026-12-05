@@ -15,12 +15,18 @@ import java.util.concurrent.TimeUnit;
 
 import ghidra.GhidraApplicationLayout;
 import ghidra.app.cmd.disassemble.DisassembleCommand;
+import ghidra.app.decompiler.ClangBreak;
+import ghidra.app.decompiler.ClangToken;
+import ghidra.app.decompiler.ClangTokenGroup;
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileOptions;
 import ghidra.framework.Application;
 import ghidra.framework.HeadlessGhidraApplicationConfiguration;
 import ghidra.program.database.ProgramDB;
+import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.address.GenericAddressSpace;
 import ghidra.program.model.data.LongDoubleDataType;
 import ghidra.program.model.lang.CompilerSpecID;
 import ghidra.program.model.lang.LanguageID;
@@ -32,6 +38,7 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.source.SyntheticSourceFile.RelativeLine;
 import ghidradwarfforge.targets.I386ParameterAllocation;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 
@@ -69,6 +76,7 @@ public final class ParallelDecompilationSmoke {
         var spec = extendedReturn ? language.getCompilerSpecByID(new CompilerSpecID("gcc")) : language.getDefaultCompilerSpec();
         var program = new ProgramDB("worker-controls", language, spec, owner);
         try {
+            checkSourceTokenIdentity(program);
             var symbols = new ArrayList<FunctionSymbol>();
             int tx = program.startTransaction("create eight return functions");
             try {
@@ -93,6 +101,7 @@ public final class ParallelDecompilationSmoke {
             finally {
                 program.endTransaction(tx, true);
             }
+            if (languageId.equals("x86:LE:64:default")) checkSkippedResult(program);
             var serial = mixed(program, symbols, 1);
             var parallel = mixed(program, symbols, 3);
             require(Arrays.equals(serial.source().utf8(), parallel.source().utf8()), "changed synthetic C");
@@ -101,12 +110,93 @@ public final class ParallelDecompilationSmoke {
             require(serial.recoveredReturns().equals(parallel.recoveredReturns()) &&
                 serial.recoveredParameters().equals(parallel.recoveredParameters()) &&
                 serial.recoveredStatics().equals(parallel.recoveredStatics()), "changed type evidence");
-            if (extendedReturn) checkCorrectedAllocation(program, symbols);
+            if (extendedReturn) {
+                checkUnmappableEntries(program, symbols);
+                checkCorrectedAllocation(program, symbols);
+            }
             cancel(program, symbols, true);
             cancel(program, symbols, false);
         }
         finally {
             program.release(owner);
+        }
+    }
+
+    private static void checkSourceTokenIdentity(ProgramDB program) throws Exception {
+        int transaction = program.startTransaction("source token address spaces");
+        try {
+            Address entry = program.getAddressFactory().getDefaultAddressSpace().getAddress(0x1000);
+            var overlay = program.getMemory().createInitializedBlock("token_overlay", entry, 8,
+                (byte) 0, TaskMonitor.DUMMY, true).getStart();
+            require(!entry.equals(overlay) && entry.getOffset() == overlay.getOffset(), "distinct overlay at same offset");
+            var body = new AddressSet(entry, entry.add(7));
+            long delta = -0x100000;
+            long linked = GhidraImageBase.toElfAddress(entry, delta);
+            var symbol = new FunctionSymbol("token_function", linked, 8);
+            var markup = new ClangTokenGroup(null);
+            addToken(markup, "valid", entry);
+            markup.AddTokenGroup(new ClangBreak(markup, 0));
+            addToken(markup, "overlay", overlay);
+            var expected = List.of(new RelativeLine(1, List.of(linked)));
+            require(GhidraSyntheticSource.mapTokens(markup, "valid\noverlay", symbol, body, delta).equals(expected),
+                "overlay token acquired an executable source line at a matching numeric address");
+            var narrow = new GenericAddressSpace("token_other", 16, AddressSpace.TYPE_RAM, 42);
+            markup.AddTokenGroup(new ClangBreak(markup, 0));
+            addToken(markup, "unmapped", narrow.getAddress(0x1000));
+            require(GhidraSyntheticSource.mapTokens(markup, "valid\noverlay\nunmapped", symbol, body, delta).equals(expected),
+                "unmapped token lost valid source lines");
+        }
+        finally { program.endTransaction(transaction, false); }
+    }
+
+    private static void addToken(ClangTokenGroup group, String text, Address address) {
+        group.AddTokenGroup(new ClangToken(group, text) {
+            @Override public Address getMinAddress() { return address; }
+        });
+    }
+
+    private static void checkSkippedResult(ProgramDB program) throws CancelledException {
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var completed = new CountDownLatch(1);
+        var monitor = new TaskMonitorAdapter(true) {
+            @Override public void checkCancelled() throws CancelledException {
+                super.checkCancelled();
+                // Once the worker is running, its owner must wait for it before calling the receiver.
+                if (started.getCount() == 0) release.countDown();
+            }
+        };
+        var function = program.getFunctionManager().getFunctions(true).next();
+        try (var pool = new GhidraDecompilerPool(2, program, monitor, GhidraParameterAllocation.UNCHANGED,
+                ignored -> { }, (owner, current, timeout, task) -> {
+                    started.countDown();
+                    await(release);
+                    completed.countDown();
+                    return null;
+                })) {
+            pool.submit(function, 5, (owner, unused) ->
+                require(completed.getCount() == 0, "receiver acquired an active decompiler"));
+            await(started);
+            try { pool.finish(); }
+            finally { release.countDown(); }
+        }
+    }
+
+    private static void checkUnmappableEntries(ProgramDB program, List<FunctionSymbol> symbols)
+            throws CancelledException {
+        var messages = new ArrayList<String>();
+        var result = GhidraSyntheticSource.decompileDetailed(program, symbols, 1L << 32, TaskMonitor.DUMMY,
+            (owner, function, timeout, monitor) -> { throw new AssertionError("decompiled an unmappable entry"); },
+            GhidraParameterAllocation.UNCHANGED, messages::add, (function, value, monitor) -> { }, 1);
+        require(messages.size() == symbols.size(), "missing address translation diagnostics");
+        var rows = result.source().functions();
+        require(rows.size() == symbols.size() && result.source().mappedLines().isEmpty(), "lost symbol-only fallback");
+        for (int i = 0; i < symbols.size(); i++) {
+            var symbol = symbols.get(i);
+            var row = rows.get(i);
+            require(messages.get(i).contains(symbol.name()) && messages.get(i).contains("target width") &&
+                row.name().equals(symbol.name()) && row.address() == symbol.address() && !row.decompiled() &&
+                row.failureDiagnostic().contains("was not found"), "wrong source fallback for " + symbol.name());
         }
     }
 
