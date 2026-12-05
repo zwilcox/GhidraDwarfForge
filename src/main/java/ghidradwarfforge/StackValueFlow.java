@@ -41,6 +41,7 @@ final class StackValueFlow {
         "no surviving register or stack slot is proven to contain the tracked value");
 
     private final Program program;
+    private final RegisterByteSlice.Containers containers;
     private final Register pointer;
     private final AddressSpace memory;
     private final int bytes;
@@ -55,7 +56,9 @@ final class StackValueFlow {
     private boolean registersBigEndian;
 
 
-    private StackValueFlow(Program program, Register pointer, AddressSpace memory, int bytes) {
+    private StackValueFlow(Program program, Register pointer, AddressSpace memory, int bytes,
+            RegisterByteSlice.Containers containers) {
+        this.containers = containers;
         this.program = program;
         this.pointer = pointer;
         this.memory = memory;
@@ -131,7 +134,8 @@ final class StackValueFlow {
             return List.of();
         }
         Varnode incoming = storage.getFirstVarnode();
-        Register original = RegisterByteSlice.container(program, incoming);
+        var containers = new RegisterByteSlice.Containers(program);
+        Register original = containers.get(incoming);
         // A complete logical register can occupy an upper physical slice.
         // Facts track its exact varnode bytes; overlapping outputs still kill
         // those bytes, while disjoint writes need not discard the value.
@@ -141,7 +145,7 @@ final class StackValueFlow {
         if (decoded.isEmpty()) return List.of();
         var calls = DirectLeafCalls.inspect(program, List.copyOf(decoded.values()), monitor);
         if (calls == null) return List.of();
-        var analysis = new StackValueFlow(program, pointer, memory, bytes);
+        var analysis = new StackValueFlow(program, pointer, memory, bytes, containers);
         analysis.calls = calls;
         if (storage.isStackStorage()) {
             analysis.slots.put((long) storage.getStackOffset(), true);
@@ -261,7 +265,7 @@ final class StackValueFlow {
     }
 
     private StackValueFlow copy(boolean temporaries) {
-        var result = new StackValueFlow(program, pointer, memory, bytes);
+        var result = new StackValueFlow(program, pointer, memory, bytes, containers);
         result.localOffset = localOffset;
         result.calls = calls;
         result.savedAssignments = savedAssignments;
@@ -294,7 +298,7 @@ final class StackValueFlow {
                 memory.getAddressableUnitSize() != 1 || memory.getPointerSize() <= 0 ||
                 memory.getPointerSize() > Long.BYTES || pointer.getBitLength() != memory.getPointerSize() * 8 ||
                 program.getAddressFactory().getAddressSpace(memory.getSpaceID()) != memory) return null;
-        var result = new StackValueFlow(program, pointer, memory, bytes);
+        var result = new StackValueFlow(program, pointer, memory, bytes, new RegisterByteSlice.Containers(program));
         result.localOffset = offset;
         result.facts.put(new Varnode(pointer.getAddress(), pointer.getMinimumByteSize()),
             new Fact(Kind.STACK_ADDRESS, 0));
@@ -307,7 +311,7 @@ final class StackValueFlow {
         if (state == null) return null;
         state.localOffset = null;
         if (incoming.isRegister()) {
-            Register register = RegisterByteSlice.container(program, incoming);
+            Register register = state.containers.get(incoming);
             // A complete logical piece can be an upper physical alias, just
             // like a scalar parameter. Exact varnode overlap controls kills.
             if (register == null || register.getBaseRegister() == state.pointer) return null;
@@ -352,7 +356,7 @@ final class StackValueFlow {
         // reads. Retire their inputs before interpreting this instruction.
         for (Varnode node : new ArrayList<>(facts.keySet())) {
             monitor.checkCancelled();
-            Register register = RegisterByteSlice.container(program, node);
+            Register register = containers.get(node);
             if (node.isRegister() && (register == null ||
                     !RegisterCopyLifetime.resultsCovered(instruction, register.getBaseRegister(), monitor))) {
                 facts.remove(node);
@@ -375,7 +379,7 @@ final class StackValueFlow {
         }
         for (Varnode node : new ArrayList<>(facts.keySet())) {
             monitor.checkCancelled();
-            Register register = RegisterByteSlice.container(program, node);
+            Register register = containers.get(node);
             if (node.isRegister() && (register == null ||
                     !RegisterCopyLifetime.resultsCovered(instruction, register.getBaseRegister(), monitor))) {
                 facts.remove(node);
@@ -499,7 +503,7 @@ final class StackValueFlow {
         }
         for (Varnode node : new ArrayList<>(facts.keySet())) {
             monitor.checkCancelled();
-            Register register = RegisterByteSlice.container(program, node);
+            Register register = containers.get(node);
             if (register == null || !effects.preserves(register, monitor)) facts.remove(node);
         }
         if (returnedSp != null) facts.put(pointerNode, new Fact(Kind.STACK_ADDRESS, returnedSp));

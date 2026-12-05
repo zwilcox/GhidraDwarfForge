@@ -1,7 +1,6 @@
 package ghidradwarfforge.elf;
 
 import java.io.IOException;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
@@ -49,7 +48,10 @@ public final class MipsAggregateCallPolicy {
 
     private static String restriction(Map<String, TypeNode> types, TypeRef result, List<Parameter> parameters,
             boolean variadic, boolean integerProfile, BooleanSupplier cancelled) {
-        TypeNode returned = plain(types, result, cancelled);
+        TypeNode returned = CallTypeAliases.resolve(types, result, () -> checkCancelled(cancelled));
+        if (returned == null) {
+            return "MIPS aggregate-return type aliases cannot be classified within the bounded ABI policy";
+        }
         if (!(returned instanceof TypeGraph.AggregateType)) {
             return "";
         }
@@ -64,7 +66,7 @@ public final class MipsAggregateCallPolicy {
             if (parameter.returnStorage()) {
                 continue;
             }
-            TypeNode node = plain(types, parameter.type(), cancelled);
+            TypeNode node = CallTypeAliases.resolve(types, parameter.type(), () -> checkCancelled(cancelled));
             boolean word = node != null && node.byteSize() > 0 && node.byteSize() <= 4;
             boolean integer = node instanceof TypeGraph.BaseType base &&
                 (base.encoding() == TypeGraph.BaseEncoding.SIGNED ||
@@ -82,20 +84,6 @@ public final class MipsAggregateCallPolicy {
         return "";
     }
 
-    private static TypeNode plain(Map<String, TypeNode> types, TypeRef reference,
-            BooleanSupplier cancelled) {
-        var visited = new HashSet<String>();
-        TypeNode node = types.get(reference.key());
-        while (node instanceof TypeGraph.TypedefType || node instanceof TypeGraph.QualifiedType) {
-            checkCancelled(cancelled);
-            if (!visited.add(node.key()) || visited.size() > 64) {
-                return null;
-            }
-            node = types.get(node instanceof TypeGraph.TypedefType alias ? alias.target().key() :
-                ((TypeGraph.QualifiedType) node).target().key());
-        }
-        return node;
-    }
 
     private static void checkCancelled(BooleanSupplier cancelled) {
         if (cancelled.getAsBoolean()) {

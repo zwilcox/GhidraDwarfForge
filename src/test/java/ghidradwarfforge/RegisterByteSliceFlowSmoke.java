@@ -163,7 +163,7 @@ public final class RegisterByteSliceFlowSmoke {
             require(!RegisterByteSlice.contains(base, invalid), "invalid register span acquired containment");
             require(RegisterByteSlice.mapped(program, invalid, map) == null, "invalid register span acquired a DWARF location");
             if (invalid == null || !invalid.isRegister()) {
-                require(RegisterByteSlice.container(program, invalid) == null, "non-register span acquired a container");
+                require(new RegisterByteSlice.Containers(program).get(invalid) == null, "non-register span acquired a container");
             }
         }
         require(!RegisterByteSlice.contains(null, full), "missing register acquired containment");
@@ -206,6 +206,7 @@ public final class RegisterByteSliceFlowSmoke {
         var destination = new Varnode(program.getRegister("r5").getAddress(), 4);
         var zero = new Varnode(constantSpace.getAddress(0), 4);
         var zeroByte = new Varnode(constantSpace.getAddress(0), 1);
+        repeatedContainerProof(program, template, new Varnode(source.getAddress().add(1), 2));
         for (String shape : List.of("piece-high", "piece-low", "subpiece", "subpiece-drops", "duplicate")) {
             int bytes = shape.equals("duplicate") ? 1 : 3;
             var incoming = new Varnode(source.getAddress().add(shape.equals("subpiece") ? 1 : 0), bytes);
@@ -248,6 +249,37 @@ public final class RegisterByteSliceFlowSmoke {
             else expectRegister(state.location(map), 5, shape.equals("piece-high") || shape.equals("duplicate") ? 8 : 0,
                 bytes, "joined transfer " + shape);
         }
+    }
+
+    private static void repeatedContainerProof(ProgramDB program, ghidra.program.model.listing.Instruction template,
+            Varnode slice) throws Exception {
+        var scans = new java.util.concurrent.atomic.AtomicInteger();
+        var language = (ghidra.program.model.lang.Language) java.lang.reflect.Proxy.newProxyInstance(
+            program.getClass().getClassLoader(), new Class<?>[] {ghidra.program.model.lang.Language.class},
+            (proxy, method, args) -> {
+                if (method.getName().equals("getRegisters") && method.getParameterCount() == 0) scans.incrementAndGet();
+                return method.invoke(program.getLanguage(), args);
+            });
+        var observed = (ghidra.program.model.listing.Program) java.lang.reflect.Proxy.newProxyInstance(
+            program.getClass().getClassLoader(), new Class<?>[] {ghidra.program.model.listing.Program.class},
+            (proxy, method, args) -> {
+                if (method.getName().equals("getLanguage")) return language;
+                if (method.getName().equals("getRegister") && args.length == 1 && slice.equals(args[0])) return null;
+                return method.invoke(program, args);
+            });
+        var instruction = (ghidra.program.model.listing.Instruction) java.lang.reflect.Proxy.newProxyInstance(
+            program.getClass().getClassLoader(), new Class<?>[] {ghidra.program.model.listing.Instruction.class},
+            (proxy, method, args) -> switch (method.getName()) {
+                case "getPcode" -> new ghidra.program.model.pcode.PcodeOp[0];
+                case "getResultObjects" -> new Object[0];
+                default -> method.invoke(template, args);
+            });
+        var state = StackValueFlow.forIncomingPiece(observed, slice);
+        require(state != null, "unnamed partial register must resolve to a containing register");
+        for (int i = 0; i < 16; i++) {
+            require(state.advance(instruction, false, TaskMonitor.DUMMY), "unmodified slice must survive");
+        }
+        require(scans.get() == 1, "same physical slice required " + scans.get() + " full language register scans");
     }
 
     private static void carryFreeJoins(ProgramDB program, ghidra.program.model.listing.Instruction template,
