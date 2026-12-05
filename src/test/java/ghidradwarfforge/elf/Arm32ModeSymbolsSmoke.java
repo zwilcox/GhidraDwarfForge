@@ -236,8 +236,8 @@ public final class Arm32ModeSymbolsSmoke {
         expect(CancellationException.class, () -> Arm32ModeSymbols.plan(streamedImage,
             List.of(streamedCue), () -> {
                 boolean hashing = StackWalker.getInstance().walk(frames -> frames.anyMatch(
-                    frame -> frame.getClassName().equals(Arm32ModeSymbols.class.getName()) &&
-                        frame.getMethodName().equals("hash")));
+                    frame -> frame.getClassName().equals(ElfRangeDigest.class.getName()) &&
+                        frame.getMethodName().equals("sha256")));
                 return hashing && readPolls.incrementAndGet() == 2;
             }, ignored -> { }));
         require(readPolls.get() == 2, "cancel after first hash chunk");

@@ -48,6 +48,7 @@ public final class VtableSymbols {
         long totalBytes = 0;
         try (var input = FileChannel.open(image.sourcePath(), StandardOpenOption.READ)) {
             image.requireUnchanged(input);
+            var rangeDigest = new ElfRangeDigest(input, () -> check(cancelled));
             for (var table : tables) {
                 check(cancelled);
                 try {
@@ -89,7 +90,7 @@ public final class VtableSymbols {
                     require(offset == table.fileOffset(), "original ELF mapping disagrees with saved FileBytes");
                     totalBytes += table.byteSize();
                     require(totalBytes <= 64L * 1024 * 1024, "original byte comparison budget exceeded");
-                    require(table.originalSha256().equals(FunctionAliasSymbols.hash(input, offset, table.byteSize(), cancelled)),
+                    require(table.originalSha256().equals(rangeDigest.sha256(offset, table.byteSize())),
                         "original ELF bytes disagree with saved evidence");
                     candidates.put(table, new ElfLocalObjectSymbol(table.mangledName(), table.address(), table.byteSize(), section.originalIndex));
                 }

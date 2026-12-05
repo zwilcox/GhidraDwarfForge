@@ -93,6 +93,7 @@
             "ghidradwarfforge/elf/ElfLocalMappingSymbol.java",
             "ghidradwarfforge/elf/ElfLocalObjectSymbol.java",
             "ghidradwarfforge/elf/ElfLocalSymbol.java",
+            "ghidradwarfforge/elf/ElfRangeDigest.java",
             "ghidradwarfforge/elf/ElfRelocatedPointers.java",
             "ghidradwarfforge/elf/ElfRelocationEffects.java",
             "ghidradwarfforge/elf/ElfRuntimeRelocations.java",

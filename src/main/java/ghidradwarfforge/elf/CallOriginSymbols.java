@@ -79,6 +79,7 @@ public final class CallOriginSymbols {
         var result = new ArrayList<ElfLocalFunctionSymbol>();
         try (var input = FileChannel.open(image.sourcePath(), StandardOpenOption.READ)) {
             image.requireUnchanged(input);
+            var rangeDigest = new ElfRangeDigest(input, () -> check(cancelled));
             // Image identity prevents ordinary equal function names in other DSOs
             // from satisfying GDB's global minimal-symbol lookup. No path or ASLR
             // address enters the deterministic synthetic name.
@@ -111,7 +112,7 @@ public final class CallOriginSymbols {
                         ": entry range lacks unique file-backed executable ownership");
                     continue;
                 }
-                if (identity == null) identity = FunctionAliasSymbols.hash(input, 0, image.fileSize(), cancelled);
+                if (identity == null) identity = rangeDigest.sha256(0, image.fileSize());
                 String base = "forge_call_entry_" + identity + "_" + Long.toUnsignedString(function.address(), 16);
                 String name = base;
                 long suffix = 0;
