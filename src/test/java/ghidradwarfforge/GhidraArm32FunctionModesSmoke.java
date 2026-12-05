@@ -50,10 +50,53 @@ public final class GhidraArm32FunctionModesSmoke {
         try (Fixture fixture = fixture()) {
             controls(fixture);
             aliasControls(fixture);
+            wrappingRebase(fixture);
             savedEvidenceControls(fixture);
         }
         checks += Arm32AliasEvidenceBoundarySmoke.run();
         System.out.println("ghidra-arm32-function-modes-smoke=PASS checks=" + checks);
+    }
+
+    private static void wrappingRebase(Fixture f) throws Exception {
+        long delta = 0x8000_0000L;
+        long fragment = 0x8100_0000L;
+        var program = f.program();
+        int transaction = program.startTransaction("discontiguous Thumb function with a wrapping image-base change");
+        try {
+            program.getMemory().createInitializedBlock("tail", f.address(fragment), 4, (byte) 0,
+                TaskMonitor.DUMMY, false).setExecute(true);
+            f.bytes(fragment, "02207047");
+            f.decode(fragment, 4, 1);
+            var body = new AddressSet(f.thumb().getBody());
+            body.add(f.address(fragment), f.address(fragment + 3));
+            f.thumb().setBody(body);
+            program.getSymbolTable().createLabel(f.thumb().getEntryPoint(), "thumb_alternate", SourceType.USER_DEFINED);
+            var aliases = aliases(program);
+            var messages = new ArrayList<String>();
+            var baseline = GhidraArm32FunctionModes.extractAliases(program, aliases, TARGET, 0, TaskMonitor.DUMMY, messages::add);
+            require(baseline.size() == 1 && aliases.getFirst().ranges().size() == 2, "split Thumb fixture: " + messages);
+            var alias = aliases.getFirst();
+            var tail = alias.ranges().getLast();
+            require(tail.address() == fragment && tail.size() == 4, "unexpected split tail");
+            for (var staleTail : List.of(
+                    new ElfFunctionAlias.CodeRange(fragment + 4, 4, tail.codeSha256()),
+                    new ElfFunctionAlias.CodeRange(fragment + 1, 3, tail.codeSha256()),
+                    new ElfFunctionAlias.CodeRange(fragment, 2, tail.codeSha256()))) {
+                var stale = new ElfFunctionAlias(alias.name(), alias.owner(), alias.address(),
+                    List.of(alias.ranges().getFirst(), staleTail));
+                aliasOmitted(program, List.of(stale), "alias body changed");
+            }
+            program.setImageBase(program.getImageBase().addWrap(delta), true);
+            var symbols = GhidraFunctionSymbols.extract(program, TaskMonitor.DUMMY, messages::add, delta);
+            var rebasedAliases = GhidraFunctionAliases.extract(program, symbols, delta, TaskMonitor.DUMMY, messages::add);
+            require(aliases.equals(rebasedAliases), "link-time alias changed after rebase: " + messages);
+            var rebased = GhidraArm32FunctionModes.extractAliases(program, rebasedAliases, TARGET, delta,
+                TaskMonitor.DUMMY, messages::add);
+            require(rebased.equals(baseline), "wrapping rebase lost the split Thumb alias: " + messages);
+        }
+        finally {
+            program.endTransaction(transaction, false);
+        }
     }
 
     private static void aliasControls(Fixture f) throws Exception {
