@@ -23,6 +23,7 @@
             "ghidradwarfforge/GhidraCortexM3Profile.java",
             "ghidradwarfforge/GhidraCustomCallStorage.java",
             "ghidradwarfforge/GhidraCxxProfile.java",
+            "ghidradwarfforge/GhidraDataTypes.java",
             "ghidradwarfforge/GhidraDecompilerPool.java",
             "ghidradwarfforge/GhidraEncoderTree.java",
             "ghidradwarfforge/GhidraExportConsistency.java",

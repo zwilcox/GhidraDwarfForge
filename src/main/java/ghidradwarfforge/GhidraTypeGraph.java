@@ -1,11 +1,9 @@
 package ghidradwarfforge;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,28 +13,9 @@ import java.util.function.Consumer;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.data.AbstractFloatDataType;
 import ghidra.program.model.data.AbstractIntegerDataType;
-import ghidra.program.model.data.Array;
-import ghidra.program.model.data.BitFieldDataType;
 import ghidra.program.model.data.BooleanDataType;
-import ghidra.program.model.data.CharDataType;
-import ghidra.program.model.data.Composite;
 import ghidra.program.model.data.DataType;
-import ghidra.program.model.data.DataTypeComponent;
-import ghidra.program.model.data.DefaultDataType;
-import ghidra.program.model.data.Dynamic;
-import ghidra.program.model.data.Enum;
-import ghidra.program.model.data.MutabilitySettingsDefinition;
-import ghidra.program.model.data.FunctionDefinition;
-import ghidra.program.model.data.ParameterDefinition;
-import ghidra.program.model.data.Pointer;
-import ghidra.program.model.data.Structure;
-import ghidra.program.model.data.TypeDef;
 import ghidra.program.model.data.Undefined;
-import ghidra.program.model.data.Union;
-import ghidra.program.model.data.VoidDataType;
-import ghidra.program.model.data.WideChar16DataType;
-import ghidra.program.model.data.WideChar32DataType;
-import ghidra.program.model.data.WideCharDataType;
 import ghidra.program.model.listing.AutoParameterType;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.FunctionIterator;
@@ -45,7 +24,6 @@ import ghidra.program.model.listing.Parameter;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.listing.Variable;
 import ghidra.program.model.mem.MemoryBlock;
-import ghidra.util.UniversalID;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.model.symbol.ExternalLocation;
 import ghidra.program.model.symbol.ExternalLocationIterator;
@@ -73,22 +51,7 @@ import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 import ghidradwarfforge.types.LexicalScopeModel;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
-import ghidradwarfforge.types.TypeGraph.AggregateKind;
-import ghidradwarfforge.types.TypeGraph.AggregateType;
-import ghidradwarfforge.types.TypeGraph.ArrayType;
-import ghidradwarfforge.types.TypeGraph.BaseEncoding;
-import ghidradwarfforge.types.TypeGraph.BaseType;
-import ghidradwarfforge.types.TypeGraph.EnumType;
-import ghidradwarfforge.types.TypeGraph.Enumerator;
-import ghidradwarfforge.types.TypeGraph.IndirectionKind;
-import ghidradwarfforge.types.TypeGraph.IndirectionType;
-import ghidradwarfforge.types.TypeGraph.Member;
-import ghidradwarfforge.types.TypeGraph.OpaqueType;
-import ghidradwarfforge.types.TypeGraph.SubroutineType;
-import ghidradwarfforge.types.TypeGraph.TypeNode;
 import ghidradwarfforge.types.TypeGraph.TypeRef;
-import ghidradwarfforge.types.TypeGraph.TypedefType;
-import ghidradwarfforge.types.TypeGraph.VoidType;
 
 /** Extracts Ghidra's curated listing signatures into a cycle-safe type graph. */
 public final class GhidraTypeGraph {
@@ -199,14 +162,15 @@ public final class GhidraTypeGraph {
             Consumer<GhidraCallParameters.Entry> parameterEntries, GhidraMmioProfile mmio) throws CancelledException {
         monitor.checkCancelled();
         int addressBits = program.getAddressFactory().getDefaultAddressSpace().getSize();
-        Extractor extractor = new Extractor(program, diagnostic);
+        var dataTypes = new GhidraDataTypes(program, diagnostic);
+        var objects = new DefinedObjects(program, dataTypes, diagnostic);
         var classScopes = new GhidraClassScopes(program, monitor, diagnostic);
         List<DataType> favoriteTypes = new ArrayList<>(
             program.getDataTypeManager().getFavorites());
         favoriteTypes.sort(Comparator.comparing(DataType::getPathName)
             .thenComparing(type -> type.getClass().getName()));
         for (DataType favorite : favoriteTypes) {
-            extractor.reserve(favorite);
+            dataTypes.reserve(favorite);
         }
         Map<Long, FunctionSymbol> selected = new HashMap<>();
         for (FunctionSymbol symbol : exportedFunctions) {
@@ -247,7 +211,7 @@ public final class GhidraTypeGraph {
                     symbol.name() + ": " + recoveredReturn.getName() +
                     "; saved DEFAULT undefined signature remains unchanged");
             }
-            TypeRef returnType = extractor.reserve(formalReturn);
+            TypeRef returnType = dataTypes.reserve(formalReturn);
             List<TypeGraph.Parameter> parameters = new ArrayList<>();
             var allocationResult = allocation.resolve(function, monitor, diagnostic);
             var correctedStorage = allocationResult.storage();
@@ -261,7 +225,7 @@ public final class GhidraTypeGraph {
                     : formalType.getLength();
                 String parameterName = safeParameterName(parameter);
                 parameters.add(new TypeGraph.Parameter(parameterName,
-                    extractor.reserve(formalType), parameter.isAutoParameter(),
+                    dataTypes.reserve(formalType), parameter.isAutoParameter(),
                     parameter.getAutoParameterType() == AutoParameterType.RETURN_STORAGE_PTR,
                     parameter.getAutoParameterType() == AutoParameterType.THIS));
                 if (parameterEntries != null) {
@@ -334,7 +298,7 @@ public final class GhidraTypeGraph {
                 else {
                     for (var parameter : recovery.parameters()) {
                         parameters.add(new TypeGraph.Parameter(parameter.name(),
-                            extractor.reserve(parameter.type()), false));
+                            dataTypes.reserve(parameter.type()), false));
                         var storage = new UnavailableStorage(OmissionReason.UNKNOWN_LIFETIME,
                             "decompiler name/type evidence has no validated variable lifetime");
                         var evidence = new Evidence(Confidence.DECOMPILER,
@@ -371,7 +335,7 @@ public final class GhidraTypeGraph {
                 }
                 var localStorage = variable.getVariableStorage();
                 locals.add(new ProgramTypeModel.LocalVariable(localName,
-                    variable.getLength(), extractor.reserve(variable.getDataType()),
+                    variable.getLength(), dataTypes.reserve(variable.getDataType()),
                     variable.getFirstUseOffset(), localStorage != null && variable.hasAssignedStorage(),
                     variable.getSource().name()));
                 if (localStorage != null && localStorage.isMemoryStorage()) {
@@ -456,7 +420,7 @@ public final class GhidraTypeGraph {
                 var memoryAddress = storage.getVarnodes()[0].getAddress();
                 var memoryBlock = program.getMemory().getBlock(memoryAddress);
                 if (memoryBlock == null || !memoryBlock.isLoaded() ||
-                        extractor.staticBindings().read(savedSymbol.getID(), monitor, diagnostic).status() != GhidraStaticBindings.Status.ABSENT) continue;
+                        objects.staticBindings().read(savedSymbol.getID(), monitor, diagnostic).status() != GhidraStaticBindings.Status.ABSENT) continue;
                 if (memoryBlock.isOverlay() || memoryBlock.isMapped() ||
                         !memoryAddress.getAddressSpace().equals(program.getAddressFactory().getDefaultAddressSpace())) {
                     diagnostic.accept("Omitted memory local " + variable.getName() + ": unsupported memory mapping");
@@ -465,7 +429,7 @@ public final class GhidraTypeGraph {
                 DataType type = variable.getDataType();
                 boolean inferred = Undefined.isUndefined(type);
                 if (inferred) type = GhidraStaticRecovery.accept(program, function, savedSymbol, memoryAddress,
-                    variable.getLength(), recoveredStatic(staticRecovery, savedSymbol.getID()), monitor, diagnostic, extractor.staticBindings());
+                    variable.getLength(), recoveredStatic(staticRecovery, savedSymbol.getID()), monitor, diagnostic, objects.staticBindings());
                 if (type == null || type.getLength() <= 0 || type.getLength() != variable.getLength()) continue;
                 try {
                     if (!memoryBlock.contains(memoryAddress.addNoWrap(type.getLength() - 1L))) continue;
@@ -475,7 +439,7 @@ public final class GhidraTypeGraph {
                         .filter(local -> local.variable().equals(variable)).findFirst().orElse(null);
                     functionStatics.add(new ProgramTypeModel.FunctionStaticVariable(
                         binding == null ? variable.getName() : binding.displayName(), memoryOffset, type.getLength(),
-                        extractor.reserve(type), address, (inferred ? "DECOMPILER_INFERRED_TYPE; " : "") +
+                        dataTypes.reserve(type), address, (inferred ? "DECOMPILER_INFERRED_TYPE; " : "") +
                             "SAVED_MEMORY_LOCAL: " + variable.getSource().name(), binding == null ? "" : binding.block()));
                 }
                 catch (ArithmeticException | ghidra.program.model.address.AddressOverflowException invalidAddress) {
@@ -505,7 +469,7 @@ public final class GhidraTypeGraph {
             diagnostic.accept("No Ghidra signature found for exported function " +
                 missing.name());
         }
-        var globals = extractor.collectDefinedObjects(rebaseDelta, functionOwners, lexicalScopes, recoveredStatics,
+        var globals = objects.collect(rebaseDelta, functionOwners, lexicalScopes, recoveredStatics,
             functionStatics, monitor);
         var conflictingStatics = ProgramTypeModel.conflictingStatics(signatures, lexicalScopes, functionStatics);
         for (var variable : conflictingStatics.stream().sorted(Comparator
@@ -518,12 +482,10 @@ public final class GhidraTypeGraph {
                 ": conflicting declaration in the same function/lexical scope");
         }
         functionStatics.removeAll(conflictingStatics);
-        collectExternalGlobals(program, extractor, globals, monitor);
-        var declarations = extractExternalFunctions(program, extractor, classScopes, allocation, monitor, diagnostic);
-        classScopes.prepare(extractor::reserve);
-        if (mmio != null) mmio.contribute(extractor::qualify, extractor.nodes, monitor);
-        extractor.drain(monitor);
-        var graph = new TypeGraph(new ArrayList<>(extractor.nodes.values()));
+        collectExternalGlobals(program, dataTypes, globals, monitor);
+        var declarations = extractExternalFunctions(program, dataTypes, classScopes, allocation, monitor, diagnostic);
+        classScopes.prepare(dataTypes::reserve);
+        var graph = dataTypes.finish(mmio, monitor);
         if (mmio != null) mmio.validateAliases(graph, monitor);
         return new ProgramTypeModel(graph,
             signatures, globals, new VariableStorageModel(variableLocations), functionStatics,
@@ -531,7 +493,7 @@ public final class GhidraTypeGraph {
             GhidraFunctionRelations.extract(program, signatures, declarations, rebaseDelta, monitor, diagnostic));
     }
 
-    private static void collectExternalGlobals(Program program, Extractor extractor,
+    private static void collectExternalGlobals(Program program, GhidraDataTypes dataTypes,
             List<ProgramTypeModel.GlobalVariable> globals, TaskMonitor monitor) throws CancelledException {
         List<String> externalLibraries = new ArrayList<>(List.of(
             program.getExternalManager().getExternalLibraryNames()));
@@ -549,13 +511,13 @@ public final class GhidraTypeGraph {
                     continue;
                 }
                 globals.add(new ProgramTypeModel.GlobalVariable(name, 0, type.getLength(),
-                    extractor.reserve(type), true, location.getSource().name()));
+                    dataTypes.reserve(type), true, location.getSource().name()));
             }
         }
     }
 
     private static List<ProgramTypeModel.FunctionDeclaration> extractExternalFunctions(Program program,
-            Extractor extractor, GhidraClassScopes classScopes, GhidraParameterAllocation allocation,
+            GhidraDataTypes dataTypes, GhidraClassScopes classScopes, GhidraParameterAllocation allocation,
             TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException {
         List<ProgramTypeModel.FunctionDeclaration> declarations = new ArrayList<>();
         FunctionIterator externals = program.getFunctionManager().getExternalFunctions();
@@ -574,7 +536,7 @@ public final class GhidraTypeGraph {
                 }
                 monitor.checkCancelled();
                 parameters.add(new TypeGraph.Parameter(safeParameterName(parameter),
-                    extractor.reserve(parameter.getFormalDataType()), parameter.isAutoParameter(),
+                    dataTypes.reserve(parameter.getFormalDataType()), parameter.isAutoParameter(),
                     parameter.getAutoParameterType() == AutoParameterType.RETURN_STORAGE_PTR,
                     parameter.getAutoParameterType() == AutoParameterType.THIS));
             }
@@ -595,7 +557,7 @@ public final class GhidraTypeGraph {
                     "external:" + Long.toUnsignedString(external.getID())), parameters);
             declarations.add(new ProgramTypeModel.FunctionDeclaration(
                 "external:" + Long.toUnsignedString(external.getID()), external.getName(true),
-                extractor.reserve(external.getReturn().getFormalDataType()), parameters,
+                dataTypes.reserve(external.getReturn().getFormalDataType()), parameters,
                 external.hasVarArgs(), external.hasNoReturn(),
                 external.getCallingConventionName(), external.getSignatureSource().name(),
                 nonDefaultConvention, callRestriction, effectiveCallingConvention(external)));
@@ -736,16 +698,13 @@ public final class GhidraTypeGraph {
         return value == null ? "" : value;
     }
 
-    private static final class Extractor {
+    private static final class DefinedObjects {
         private final Program program;
+        private final GhidraDataTypes dataTypes;
         private GhidraStaticBindings.Reader staticBindings;
         private final Consumer<String> diagnostic;
-        private final IdentityHashMap<DataType, String> keys = new IdentityHashMap<>();
-        private final Map<String, DataType> owners = new LinkedHashMap<>();
-        private final Map<String, TypeNode> nodes = new LinkedHashMap<>();
-        private final ArrayDeque<DataType> pending = new ArrayDeque<>();
-
-        Extractor(Program program, Consumer<String> diagnostic) {
+        DefinedObjects(Program program, GhidraDataTypes dataTypes, Consumer<String> diagnostic) {
+            this.dataTypes = dataTypes;
             this.program = program;
             this.diagnostic = diagnostic;
         }
@@ -755,7 +714,7 @@ public final class GhidraTypeGraph {
             return staticBindings;
         }
 
-        List<ProgramTypeModel.GlobalVariable> collectDefinedObjects(long rebaseDelta, Map<Address, Long> functionOwners,
+        List<ProgramTypeModel.GlobalVariable> collect(long rebaseDelta, Map<Address, Long> functionOwners,
                 List<LexicalScopeModel> lexicalScopes, Map<Long, GhidraStaticRecovery.Result> recoveredStatics,
                 List<ProgramTypeModel.FunctionStaticVariable> functionStatics, TaskMonitor monitor) throws CancelledException {
             List<ProgramTypeModel.GlobalVariable> globals = new ArrayList<>();
@@ -824,7 +783,7 @@ public final class GhidraTypeGraph {
                         continue;
                     }
                     functionStatics.add(new ProgramTypeModel.FunctionStaticVariable(binding.displayName(), address,
-                        objectSize, reserveObject(objectType, inferredType ? null : data), ownerAddress,
+                        objectSize, dataTypes.reserveObject(objectType, inferredType ? null : data), ownerAddress,
                         "EXPLICIT_STATIC_BINDING: " + binding.evidence(), binding.block()));
                     diagnostic.accept("Using explicit static ownership for " + symbol.getName(true) +
                         " in " + binding.owner().getName(true) + "; " + binding.evidence());
@@ -839,259 +798,16 @@ public final class GhidraTypeGraph {
                     }
                     functionStatics.add(new ProgramTypeModel.FunctionStaticVariable(
                         symbol.getName(), address, objectSize,
-                        reserveObject(objectType, inferredType ? null : data), ownerAddress,
+                        dataTypes.reserveObject(objectType, inferredType ? null : data), ownerAddress,
                         (inferredType ? "DECOMPILER_INFERRED_TYPE; " : "") + symbol.getSource().name()));
                     continue;
                 }
                 globals.add(new ProgramTypeModel.GlobalVariable(symbol.getName(), address,
-                    objectSize, reserveObject(objectType, inferredType ? null : data), false,
+                    objectSize, dataTypes.reserveObject(objectType, inferredType ? null : data), false,
                     symbol.getSource().name(),
                     namespacePath(symbol.getParentNamespace())));
             }
             return globals;
-        }
-
-        TypeRef reserve(DataType type) {
-            if (type == null) {
-                type = VoidDataType.dataType;
-            }
-            String existing = keys.get(type);
-            if (existing != null) {
-                return new TypeRef(existing);
-            }
-            String key = uniqueKey(type);
-            keys.put(type, key);
-            owners.putIfAbsent(key, type);
-            pending.addLast(type);
-            return new TypeRef(key);
-        }
-
-        void drain(TaskMonitor monitor) throws CancelledException {
-            while (!pending.isEmpty()) {
-                monitor.checkCancelled();
-                DataType type = pending.removeFirst();
-                String key = keys.get(type);
-                if (!nodes.containsKey(key)) {
-                    nodes.put(key, convert(key, type));
-                }
-            }
-        }
-
-        TypeRef reserveObject(DataType type, Data data) {
-            // Data's supported mutability setting excludes block/processor flags.
-            // Apply it to this object's reference, never mutate the shared base type.
-            TypeGraph.Qualifier qualifier = data == null ? null : data.isConstant()
-                ? TypeGraph.Qualifier.CONST : data.isVolatile() ? TypeGraph.Qualifier.VOLATILE : null;
-            return qualify(type, qualifier);
-        }
-
-        private TypeRef qualify(DataType type, TypeGraph.Qualifier qualifier) {
-            return qualify(type, qualifier == null ? List.of() : List.of(qualifier));
-        }
-
-        private TypeRef qualify(DataType type, List<TypeGraph.Qualifier> qualifiers) {
-            TypeRef base = reserve(type);
-            if (qualifiers.isEmpty()) return base;
-            String key = "qualified:" + String.join(":", qualifiers.stream().map(q -> q.name()).toList()) + ":" + base.key();
-            nodes.putIfAbsent(key, new TypeGraph.QualifiedType(key,
-                String.join(" ", qualifiers.stream().map(q -> q.name().toLowerCase(java.util.Locale.ROOT)).toList()) + " " + displayName(type),
-                nonNegativeSize(type), qualifiers, base));
-            return new TypeRef(key);
-        }
-
-        private TypeRef reserveMember(DataType type, DataTypeComponent component) {
-            boolean supported = java.util.Arrays.stream(component.getDataType().getSettingsDefinitions())
-                .anyMatch(definition -> definition instanceof MutabilitySettingsDefinition);
-            int mode = supported ? MutabilitySettingsDefinition.DEF.getChoice(component.getDefaultSettings())
-                : MutabilitySettingsDefinition.NORMAL;
-            TypeGraph.Qualifier qualifier = switch (mode) {
-                case MutabilitySettingsDefinition.CONSTANT -> TypeGraph.Qualifier.CONST;
-                case MutabilitySettingsDefinition.VOLATILE -> TypeGraph.Qualifier.VOLATILE;
-                default -> null;
-            };
-            return qualify(type, qualifier);
-        }
-
-        private String uniqueKey(DataType type) {
-            String base = stableKey(type);
-            DataType owner = owners.get(base);
-            if (owner == null || owner.isEquivalent(type)) {
-                if (owner != null) {
-                    keys.put(type, base);
-                }
-                return base;
-            }
-            long managerId = type.getDataTypeManager() == null ? -1 :
-                type.getDataTypeManager().getID(type);
-            String qualified = base + ":manager-id:" + Long.toUnsignedString(managerId, 16);
-            String candidate = qualified;
-            for (int variant = 2; ; variant++) {
-                DataType prior = owners.get(candidate);
-                if (prior == null || prior.isEquivalent(type)) return candidate;
-                if (managerId != -1 || !base.startsWith("type:")) {
-                    throw new IllegalStateException(
-                        "cannot deterministically distinguish Ghidra type " + type.getPathName());
-                }
-                // A detached structural type has no persistent ID to contradict. Reserve
-                // distinct layouts in extraction order and reuse each equivalent layout.
-                candidate = qualified + ":variant:" + variant;
-            }
-        }
-
-        private TypeNode convert(String key, DataType type) {
-            String name = displayName(type);
-            if (VoidDataType.isVoidDataType(type)) {
-                return new VoidType(key);
-            }
-            if (type instanceof BooleanDataType) {
-                return new BaseType(key, name, positiveSize(type), BaseEncoding.BOOLEAN);
-            }
-            if (type instanceof CharDataType integer) {
-                return new BaseType(key, name, positiveSize(type), integer.isSigned()
-                    ? BaseEncoding.SIGNED_CHAR : BaseEncoding.UNSIGNED_CHAR);
-            }
-            if (type instanceof WideCharDataType || type instanceof WideChar16DataType ||
-                    type instanceof WideChar32DataType) {
-                return new BaseType(key, name, positiveSize(type), BaseEncoding.UTF);
-            }
-            if (type instanceof AbstractIntegerDataType integer) {
-                return new BaseType(key, name, positiveSize(type), integer.isSigned()
-                    ? BaseEncoding.SIGNED : BaseEncoding.UNSIGNED);
-            }
-            if (type instanceof AbstractFloatDataType) {
-                // Ghidra distinguishes encoded floating payload from compiler
-                // sizeof/array stride. DW_AT_byte_size describes the latter.
-                return new BaseType(key, name, Math.max(1, type.getAlignedLength()), BaseEncoding.FLOAT, positiveSize(type));
-            }
-            if (type instanceof Pointer pointer) {
-                return new IndirectionType(key, name, positiveSize(type),
-                    IndirectionKind.POINTER, reserve(pointer.getDataType()));
-            }
-            if (type instanceof Array array) {
-                return new ArrayType(key, name, nonNegativeSize(type),
-                    reserve(array.getDataType()), array.getNumElements());
-            }
-            if (type instanceof TypeDef typedef) {
-                return new TypedefType(key, name, nonNegativeSize(type),
-                    reserve(typedef.getDataType()));
-            }
-            if (type instanceof Enum enumeration) {
-                List<Enumerator> values = new ArrayList<>();
-                for (String valueName : enumeration.getNames()) {
-                    values.add(new Enumerator(valueName, enumeration.getValue(valueName)));
-                }
-                values.sort(Comparator.comparingLong(Enumerator::value)
-                    .thenComparing(Enumerator::name));
-                return new EnumType(key, name, positiveSize(type), enumeration.isSigned(), values);
-            }
-            if (type instanceof Structure structure) {
-                return aggregate(key, name, structure, AggregateKind.STRUCTURE);
-            }
-            if (type instanceof Union union) {
-                return aggregate(key, name, union, AggregateKind.UNION);
-            }
-            if (type instanceof FunctionDefinition function) {
-                if (function.hasNoReturn()) {
-                    diagnostic.accept("Function type " + type.getPathName() +
-                        " no-return property omitted: DW_AT_noreturn describes subprograms; " +
-                        "no validated subroutine-type mapping");
-                }
-                List<TypeGraph.Parameter> parameters = new ArrayList<>();
-                for (ParameterDefinition parameter : function.getArguments()) {
-                    String parameterName = parameter.getName();
-                    parameters.add(new TypeGraph.Parameter(
-                        parameterName == null ? "" : parameterName,
-                        reserve(parameter.getDataType()), false));
-                }
-                String convention = function.getCallingConventionName();
-                var selected = function.getCallingConvention();
-                var fallback = program.getCompilerSpec().getDefaultCallingConvention();
-                boolean nonDefaultConvention = selected != null && fallback != null &&
-                    !selected.getName().equals(fallback.getName());
-                String restriction = selected == null || fallback == null ?
-                    "function type has no resolved calling convention" : "";
-                if (nonDefaultConvention) {
-                    diagnostic.accept("Calling convention requires target ABI classification for function type " + name +
-                        ": selected Ghidra calling convention " + selected.getName() +
-                        " differs from the program default; no debugger ABI mapping is established");
-                }
-                if (!restriction.isEmpty()) {
-                    diagnostic.accept("Debugger-injected calls disabled for function type " + name + ": " + restriction);
-                }
-                return new SubroutineType(key, name, 0, reserve(function.getReturnType()),
-                    parameters, function.hasVarArgs(), convention == null ? "" : convention, restriction, nonDefaultConvention);
-            }
-            String reason = type instanceof Dynamic ? "dynamic-size Ghidra type" :
-                Undefined.isUndefined(type) ? "undefined Ghidra type" :
-                "unsupported Ghidra type class " + type.getClass().getName();
-            diagnostic.accept("Type " + type.getPathName() + " retained as opaque: " + reason);
-            return new OpaqueType(key, name, nonNegativeSize(type), reason);
-        }
-
-        private AggregateType aggregate(String key, String name, Composite composite,
-                AggregateKind kind) {
-            List<Member> members = new ArrayList<>();
-            for (DataTypeComponent component : composite.getDefinedComponents()) {
-                DataType memberType = component.getDataType();
-                int bitSize = 0;
-                int storageBitOffset = 0;
-                int storageByteSize = 0;
-                if (memberType instanceof BitFieldDataType bitField) {
-                    memberType = bitField.getBaseDataType();
-                    bitSize = bitField.getBitSize();
-                    if (bitSize == 0) {
-                        // A zero-width bit field imposes alignment; it has no
-                        // readable value. Subsequent component offsets retain
-                        // its layout effect without inventing an ordinary member.
-                        continue;
-                    }
-                    storageBitOffset = bitField.getBitOffset();
-                    storageByteSize = bitField.getStorageSize();
-                }
-                String fieldName = component.getFieldName();
-                if (fieldName == null || fieldName.isBlank()) {
-                    fieldName = component.getDefaultFieldName();
-                }
-                members.add(new Member(fieldName, reserveMember(memberType, component), component.getOffset(),
-                    bitSize, storageBitOffset, storageByteSize));
-            }
-            return new AggregateType(key, name, nonNegativeSize(composite), kind, members);
-        }
-
-        private static String stableKey(DataType type) {
-            // Generic undefined and transient ArrayDataType objects inherit IDs
-            // generated by DataTypeImpl in this process. ArrayDB deliberately has
-            // no universal ID. Use the structural fallback for both array forms;
-            // retain the persistent IDs of named analyst/imported types.
-            UniversalID id = type.getClass() == DefaultDataType.class || type instanceof Array ? null :
-                type.getUniversalID();
-            if (id != null) {
-                return "uid:" + Long.toUnsignedString(id.getValue(), 16);
-            }
-            return "type:" + type.getClass().getName() + ":" + type.getPathName() +
-                ":" + type.getLength();
-        }
-
-        private static String displayName(DataType type) {
-            String name = type.getDisplayName();
-            return name == null || name.isBlank() ? type.getClass().getSimpleName() : name;
-        }
-
-        private static long positiveSize(DataType type) {
-            if (type.getLength() <= 0) {
-                throw new IllegalArgumentException("type has no positive size: " +
-                    type.getPathName());
-            }
-            return type.getLength();
-        }
-
-        private static long nonNegativeSize(DataType type) {
-            DataType base = type;
-            var seen = java.util.Collections.newSetFromMap(new IdentityHashMap<DataType, Boolean>());
-            while (base instanceof TypeDef alias && seen.add(base) && seen.size() <= 64) {
-                base = alias.getBaseDataType();
-            }
-            return Math.max(0, base instanceof AbstractFloatDataType ? type.getAlignedLength() : type.getLength());
         }
     }
 }

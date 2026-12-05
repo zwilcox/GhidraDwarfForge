@@ -170,6 +170,7 @@ ARM_SAVED_MODES = "ghidradwarfforge/GhidraArm32FunctionModes.java"
 ARM_SAVED_MODES_TEST = "ghidradwarfforge.GhidraArm32FunctionModesSmoke"
 ARM_SECTION_EVIDENCE = "ghidradwarfforge/GhidraArm32SectionModes.java"
 ARM_SECTION_EVIDENCE_TEST = "ghidradwarfforge.GhidraArm32SectionModesSmoke"
+DATA_TYPES = "ghidradwarfforge/GhidraDataTypes.java"
 CURATED_TYPES = "ghidradwarfforge/GhidraTypeGraph.java"
 CURATED_TYPES_TEST = "ghidradwarfforge.FloatingTypeLayoutSmoke"
 TYPE_IDENTITY_TEST = "ghidradwarfforge.DefaultTypeIdentitySmoke"
@@ -1143,28 +1144,28 @@ CURATED_TYPE_MUTANTS = [
     ("target-descriptor-ignores-call-origin-image", "ghidradwarfforge/nativeapi/DwarfTarget.java", TARGET_DESCRIPTOR_TEST,
      'if (!equals(fromElf(image))) throw new IllegalArgumentException("call-origin target disagrees with ELF");',
      '// call origin image agreement omitted'),
-    ("type-identity-merges-conflicting-layouts", CURATED_TYPES, TYPE_IDENTITY_TEST,
+    ("type-identity-merges-conflicting-layouts", DATA_TYPES, TYPE_IDENTITY_TEST,
      "if (owner == null || owner.isEquivalent(type))", "if (true)"),
-    ("type-identity-admits-ambiguous-collision", CURATED_TYPES, TYPE_IDENTITY_TEST,
+    ("type-identity-admits-ambiguous-collision", DATA_TYPES, TYPE_IDENTITY_TEST,
      "if (prior == null || prior.isEquivalent(type)) return candidate;", "if (true) return candidate;"),
     ("types-promote-ai-to-user-evidence", CURATED_TYPES, CURATED_TYPES_TEST,
      'case AI -> Confidence.DECOMPILER;', 'case AI -> Confidence.USER_DEFINED;'),
     ("types-erase-imported-evidence", CURATED_TYPES, CURATED_TYPES_TEST,
      'case IMPORTED -> Confidence.IMPORTED;', 'case IMPORTED -> Confidence.ANALYSIS;'),
-    ("types-invert-character-signedness", CURATED_TYPES, CURATED_TYPES_TEST,
+    ("types-invert-character-signedness", DATA_TYPES, CURATED_TYPES_TEST,
      '? BaseEncoding.SIGNED_CHAR : BaseEncoding.UNSIGNED_CHAR',
      '? BaseEncoding.UNSIGNED_CHAR : BaseEncoding.SIGNED_CHAR'),
     ("types-hide-missing-signature", CURATED_TYPES, CURATED_TYPES_TEST,
      'diagnostic.accept("No Ghidra signature found for exported function " +\n'
      '                missing.name());', ''),
-    ("curated-type-loses-utf-encoding", CURATED_TYPES, CURATED_TYPES_TEST,
+    ("curated-type-loses-utf-encoding", DATA_TYPES, CURATED_TYPES_TEST,
      "positiveSize(type), BaseEncoding.UTF", "positiveSize(type), BaseEncoding.UNSIGNED"),
-    ("curated-type-changes-member-const", CURATED_TYPES, CURATED_TYPES_TEST,
+    ("curated-type-changes-member-const", DATA_TYPES, CURATED_TYPES_TEST,
      "case MutabilitySettingsDefinition.CONSTANT -> TypeGraph.Qualifier.CONST;",
      "case MutabilitySettingsDefinition.CONSTANT -> TypeGraph.Qualifier.VOLATILE;"),
-    ("curated-type-emits-zero-width-value", CURATED_TYPES, CURATED_TYPES_TEST,
+    ("curated-type-emits-zero-width-value", DATA_TYPES, CURATED_TYPES_TEST,
      "if (bitSize == 0)", "if (false)"),
-    ("curated-type-uses-base-bitfield-storage", CURATED_TYPES, CURATED_TYPES_TEST,
+    ("curated-type-uses-base-bitfield-storage", DATA_TYPES, CURATED_TYPES_TEST,
      "storageByteSize = bitField.getStorageSize();", "storageByteSize = memberType.getLength();"),
 ]
 
