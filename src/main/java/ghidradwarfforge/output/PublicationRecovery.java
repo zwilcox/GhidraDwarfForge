@@ -159,11 +159,12 @@ public final class PublicationRecovery {
         releaseClaim(entry.claim(), retained, entry.directoryClaim(), () -> sameClaim(entry, name, retained));
     }
 
-    static void releaseWriterClaim(Path claim, Path owner, Path retained) throws IOException {
+    static void releaseWriterClaim(Path claim, Path owner, Path retained, Path inventory) throws IOException {
         if (!exists(retained) && (!Files.isRegularFile(claim, NOFOLLOW) || !Files.isSameFile(owner, claim))) {
             throw new IOException("Publication claim changed during export: " + claim);
         }
-        releaseClaim(claim, retained, false, () -> Files.isRegularFile(retained, NOFOLLOW) && Files.isSameFile(owner, retained));
+        releaseClaim(claim, retained, false, () -> Files.isRegularFile(retained, NOFOLLOW) &&
+            Files.isSameFile(owner, retained) && identifies(retained, inventory, Long.toString(ProcessHandle.current().pid())));
     }
 
     @FunctionalInterface

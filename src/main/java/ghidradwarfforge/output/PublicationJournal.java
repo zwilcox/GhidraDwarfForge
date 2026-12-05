@@ -181,7 +181,7 @@ final class PublicationJournal implements AutoCloseable {
         IOException failure = null;
         for (Claim claim : claims.reversed()) {
             try {
-                PublicationRecovery.releaseWriterClaim(claim.path(), claim.owner(), claim.retained());
+                PublicationRecovery.releaseWriterClaim(claim.path(), claim.owner(), claim.retained(), directory.resolve(INVENTORY));
             }
             catch (IOException problem) {
                 if (failure == null) failure = problem;
