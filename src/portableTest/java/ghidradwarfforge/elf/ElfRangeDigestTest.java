@@ -21,6 +21,21 @@ class ElfRangeDigestTest {
     @TempDir Path directory;
 
     @Test
+    void capturedBytesIncludeThePartialLastChunkAndHonorCancellation() {
+        byte[] bytes = new byte[65537];
+        Arrays.fill(bytes, (byte) 'a');
+        var polls = new AtomicInteger();
+        assertThrows(CancellationException.class, () -> ElfRangeDigest.sha256(bytes, () -> {
+            if (polls.incrementAndGet() == 2) throw new CancellationException();
+        }));
+        polls.set(0);
+        assertEquals(A_65537, ElfRangeDigest.sha256(bytes, polls::incrementAndGet));
+        assertEquals(3, polls.get());
+        assertEquals(EMPTY, ElfRangeDigest.sha256(new byte[0], polls::incrementAndGet));
+        assertEquals(3, polls.get());
+    }
+
+    @Test
     void digestsOnlyTheSelectedBytesAfterCancellation() throws Exception {
         byte[] bytes = new byte[65539];
         Arrays.fill(bytes, 1, bytes.length - 1, (byte) 'a');
