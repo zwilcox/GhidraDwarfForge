@@ -425,7 +425,7 @@ public final class ElfImage {
         }
     }
 
-    private byte[] readRange(FileChannel input, long offset, long size, int limit,
+    byte[] readRange(FileChannel input, long offset, long size, int limit,
             String description) throws IOException {
         requireRange(offset, size, description);
         if (size > limit) {
@@ -526,6 +526,7 @@ public final class ElfImage {
         }
 
         public long virtualAddress() { return address; }
+        public boolean isInactive() { return type == SHT_NULL; }
         public boolean isAllocated() { return (flags & 2) != 0; }
         public boolean isExecutableAllocation() { return size != 0 && (flags & 6) == 6; }
 

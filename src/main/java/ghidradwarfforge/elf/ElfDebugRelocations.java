@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.channels.FileChannel;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -15,8 +14,8 @@ import java.util.TreeMap;
 final class ElfDebugRelocations {
     private static final long SHT_CREL = 0x40000014;
 
-    static Map<String, NavigableMap<Integer, ElfValidationSections.Relocation>> read(ElfImage image, FileChannel file,
-            ElfDebugContributions sections) throws IOException {
+    static Map<String, NavigableMap<Integer, ElfValidationSections.Relocation>> read(ElfImage image,
+            ElfValidationSections.SectionBuffers buffers, ElfDebugContributions sections) throws IOException {
         var result = new HashMap<String, NavigableMap<Integer, ElfValidationSections.Relocation>>();
         var symbolTables = new HashMap<Long, ByteBuffer>();
         var extendedSections = new HashMap<Long, ElfImage.Section>();
@@ -40,17 +39,17 @@ final class ElfDebugRelocations {
             }
             var sym = symbolTables.get(rel.link);
             if (sym == null) {
-                sym = ByteBuffer.wrap(ElfValidationSections.sectionData(file, symbols)).order(image.byteOrder());
+                sym = ByteBuffer.wrap(buffers.read(symbols)).order(image.byteOrder());
                 symbolTables.put(rel.link, sym);
                 var extra = extendedSections.get(rel.link);
                 if (extra != null) {
                     if (extra.entrySize != 4 || extra.size != symbols.size / symbolSize * 4) {
                         throw new IOException("invalid extended symbol section index table");
                     }
-                    extendedIndices.put(rel.link, ByteBuffer.wrap(ElfValidationSections.sectionData(file, extra)).order(image.byteOrder()));
+                    extendedIndices.put(rel.link, ByteBuffer.wrap(buffers.read(extra)).order(image.byteOrder()));
                 }
             }
-            var entries = ByteBuffer.wrap(ElfValidationSections.sectionData(file, rel)).order(image.byteOrder());
+            var entries = ByteBuffer.wrap(buffers.read(rel)).order(image.byteOrder());
             var map = result.computeIfAbsent(part.name(), unused -> new TreeMap<>());
             var body = ByteBuffer.wrap(part.bytes()).order(image.byteOrder());
             var target = new Target(image.machine(), wide, body, sym, extendedIndices.get(rel.link),

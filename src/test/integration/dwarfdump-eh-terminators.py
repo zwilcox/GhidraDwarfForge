@@ -33,7 +33,9 @@ def with_sections(wide, order, sections, *, rename=None, flags=None):
         if name in existing:
             existing[name][4:6] = [len(data), len(payload)]
         else:
-            rows.append([len(names), 1, 0, 0, len(data), len(payload), 0, 0, 1, 0])
+            row = [len(names), 1, 0, 0, len(data), len(payload), 0, 0, 1, 0]
+            rows.append(row)
+            existing[name] = row
             names += name.encode() + b'\0'
         data.extend(payload)
     for name, new_name in (rename or {}).items():

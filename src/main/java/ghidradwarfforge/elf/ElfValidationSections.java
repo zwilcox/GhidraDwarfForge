@@ -1,8 +1,7 @@
 package ghidradwarfforge.elf;
 
-import io.airlift.compress.zstd.ZstdInputStream;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
+import io.airlift.compress.MalformedInputException;
+import io.airlift.compress.zstd.ZstdDecompressor;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -14,7 +13,11 @@ import java.util.Set;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
-/** Acquire the ELF sections consumed by the independent checker, retaining target byte order. */
+/**
+ * Acquire sections for the independent checker. Each stored, decoded or joined buffer is
+ * limited to 64 MiB. Together they may consume up to 256 MiB or one quarter of the Java
+ * heap, whichever is smaller. These limits apply to section buffers during one check.
+ */
 public final class ElfValidationSections {
     private static final Set<String> CONSUMED = Set.of(".debug_abbrev", ".debug_addr", ".debug_aranges",
         ".debug_frame", ".debug_info", ".debug_line", ".debug_line_str", ".debug_loc", ".debug_loclists",
@@ -28,22 +31,29 @@ public final class ElfValidationSections {
             Map<String, NavigableMap<Integer, Fragment>> fragments) {}
 
     public static Contents read(ElfImage image) throws IOException {
+        return read(image, ElfImage.MAX_TABLE_BYTES,
+            Math.min(4L * ElfImage.MAX_TABLE_BYTES, Runtime.getRuntime().maxMemory() / 4));
+    }
+
+    static Contents read(ElfImage image, int sectionLimit, long totalLimit) throws IOException {
         checkHeader(image);
         try (var file = FileChannel.open(image.sourcePath(), StandardOpenOption.READ)) {
             image.requireUnchanged(file);
-            var contributions = new ElfDebugContributions(image, file);
+            var buffers = new SectionBuffers(image, file, sectionLimit, totalLimit);
+            var contributions = new ElfDebugContributions(image, buffers);
             for (var section : image.sections()) {
+                if (section.isInactive()) continue;
                 String name = section.name;
                 boolean gnu = name.startsWith(".zdebug_");
                 if (gnu) name = ".debug_" + name.substring(8);
                 if (name.startsWith(".debug_") || name.equals(".eh_frame")) contributions.checkName(section.originalIndex, name);
                 if (!CONSUMED.contains(name)) continue;
-                byte[] stored = sectionData(file, section);
-                byte[] plain = decode(image, section, gnu, stored);
+                byte[] stored = buffers.read(section);
+                byte[] plain = decode(image, section, gnu, stored, buffers);
                 contributions.add(section, name, plain);
             }
             Map<String, NavigableMap<Integer, Relocation>> relocations = image.type() == 1 ?
-                ElfDebugRelocations.read(image, file, contributions) : Map.of();
+                ElfDebugRelocations.read(image, buffers, contributions) : Map.of();
             image.requireUnchanged(file);
             return new Contents(contributions.bytes(), relocations, contributions.fragments());
         }
@@ -75,18 +85,39 @@ public final class ElfValidationSections {
         }
     }
 
-    static byte[] sectionData(FileChannel file, ElfImage.Section section) throws IOException {
-        if (section.type == ElfImage.SHT_NOBITS) return new byte[0];
-        if (section.size > Integer.MAX_VALUE - 8) throw new IOException("ELF section exceeds Java array limit");
-        byte[] bytes = new byte[(int)section.size];
-        var buffer = ByteBuffer.wrap(bytes);
-        while (buffer.hasRemaining()) {
-            if (file.read(buffer, section.offset + buffer.position()) <= 0) throw new IOException("truncated ELF section " + section.name);
+    /** Cumulative stored, decompressed and joined section bytes for a single validation. */
+    static final class SectionBuffers {
+        private final ElfImage image;
+        private final FileChannel file;
+        private final int sectionLimit;
+        private long remaining;
+
+        SectionBuffers(ElfImage image, FileChannel file, int sectionLimit, long totalLimit) {
+            this.image = image;
+            this.file = file;
+            this.sectionLimit = sectionLimit;
+            this.remaining = totalLimit;
         }
-        return bytes;
+
+        int reserve(long size, String description) throws IOException {
+            if (size < 0 || size > sectionLimit) {
+                throw new IOException(description + " exceeds checker section limit of " + sectionLimit + " bytes");
+            }
+            if (size > remaining) throw new IOException(description + " exceeds aggregate checker section buffer limit");
+            remaining -= size;
+            return (int)size;
+        }
+
+        byte[] read(ElfImage.Section section) throws IOException {
+            if (section.isInactive() || section.type == ElfImage.SHT_NOBITS) return new byte[0];
+            String description = "ELF section " + section.name;
+            reserve(section.size, description);
+            return image.readRange(file, section.offset, section.size, sectionLimit, description);
+        }
     }
 
-    private static byte[] decode(ElfImage image, ElfImage.Section section, boolean gnu, byte[] stored) throws IOException {
+    private static byte[] decode(ElfImage image, ElfImage.Section section, boolean gnu, byte[] stored,
+            SectionBuffers buffers) throws IOException {
         boolean compressed = (section.flags & 0x800) != 0;
         if (!compressed && !gnu) return stored;
         if (compressed && gnu) throw new IOException("ambiguous ELF debug section compression");
@@ -107,35 +138,42 @@ public final class ElfValidationSections {
             long alignment = image.is64Bit() ? buffer.getLong() : Integer.toUnsignedLong(buffer.getInt());
             if (alignment < 0 || (alignment & (alignment - 1)) != 0) throw new IOException("invalid compressed section alignment");
         }
-        if (length < 0 || length > Integer.MAX_VALUE - 8) throw new IOException("decoded DWARF section exceeds Java array limit");
-        var output = new ByteArrayOutputStream((int)Math.min(length, 8192));
-        byte[] chunk = new byte[8192];
+        if (type != 1 && type != 2) throw new IOException("unknown ELF compression type " + Integer.toUnsignedString(type));
+        byte[] output = new byte[buffers.reserve(length, "decoded section " + section.name)];
+        int count = 0;
         if (type == 1) {
             var inflater = new Inflater();
             try {
                 inflater.setInput(stored, header, stored.length - header);
+                byte[] overflow = new byte[1];
                 while (!inflater.finished()) {
-                    int count = inflater.inflate(chunk);
-                    if (count == 0 && !inflater.finished()) throw new IOException("incomplete zlib debug section");
-                    append(output, chunk, count, length);
+                    int produced;
+                    if (count == output.length) {
+                        produced = inflater.inflate(overflow);
+                        if (produced != 0) throw new IOException("compressed ELF data exceeds its declared size");
+                    }
+                    else produced = inflater.inflate(output, count, output.length - count);
+                    if (produced == 0 && !inflater.finished()) throw new IOException("incomplete zlib debug section");
+                    count += produced;
                 }
                 if (inflater.getRemaining() != 0) throw new IOException("trailing zlib debug section data");
             }
             catch (DataFormatException ex) { throw new IOException("invalid zlib debug section", ex); }
             finally { inflater.end(); }
         }
-        else if (type == 2) {
-            try (var stream = new ZstdInputStream(new ByteArrayInputStream(stored, header, stored.length - header))) {
-                for (int count; (count = stream.read(chunk)) != -1;) append(output, chunk, count, length);
+        else {
+            if (stored.length == header) throw new IOException("missing zstd debug section frame");
+            // The decoder skips input validation for a zero-capacity output buffer.
+            byte[] destination = output.length == 0 ? new byte[1] : output;
+            try {
+                count = new ZstdDecompressor().decompress(stored, header, stored.length - header,
+                    destination, 0, destination.length);
+            }
+            catch (MalformedInputException ex) {
+                throw new IOException("invalid zstd debug section: " + ex.getMessage(), ex);
             }
         }
-        else throw new IOException("unknown ELF compression type " + Integer.toUnsignedString(type));
-        if (output.size() != length) throw new IOException("compressed ELF section size mismatch");
-        return output.toByteArray();
-    }
-
-    private static void append(ByteArrayOutputStream output, byte[] chunk, int count, long expected) throws IOException {
-        if (count > expected - output.size()) throw new IOException("compressed ELF data exceeds its declared size");
-        output.write(chunk, 0, count);
+        if (count != output.length) throw new IOException("compressed ELF section size mismatch");
+        return output;
     }
 }

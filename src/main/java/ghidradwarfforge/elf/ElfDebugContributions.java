@@ -2,7 +2,6 @@ package ghidradwarfforge.elf;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -21,11 +20,13 @@ final class ElfDebugContributions {
     private record NameInGroup(String name, int group) { }
 
     private final int[] groupByIndex;
+    private final ElfValidationSections.SectionBuffers buffers;
     private final Set<NameInGroup> names = new HashSet<>();
     private final Map<Integer, Part> byIndex = new HashMap<>();
     private final Map<String, List<Part>> byName = new HashMap<>();
 
-    ElfDebugContributions(ElfImage image, FileChannel file) throws IOException {
+    ElfDebugContributions(ElfImage image, ElfValidationSections.SectionBuffers buffers) throws IOException {
+        this.buffers = buffers;
         var sections = image.sections();
         groupByIndex = new int[sections.size()];
         if (image.type() != 1) return;
@@ -41,19 +42,19 @@ final class ElfDebugContributions {
                     symbols.size % symbolSize != 0 || group.info == 0 || group.info >= symbols.size / symbolSize) {
                 throw new IOException("invalid ELF section group signature index");
             }
-            var members = ByteBuffer.wrap(ElfValidationSections.sectionData(file, group)).order(image.byteOrder());
+            var members = ByteBuffer.wrap(buffers.read(group)).order(image.byteOrder());
             members.getInt(); // Group flags do not change the physical identity of a member.
             while (members.hasRemaining()) {
                 int index = members.getInt();
                 if (index <= group.originalIndex || index >= sections.size() || groupByIndex[index] != 0 ||
-                        (sections.get(index).flags & SHF_GROUP) == 0) {
+                        sections.get(index).isInactive() || (sections.get(index).flags & SHF_GROUP) == 0) {
                     throw new IOException("invalid or repeated ELF section group member");
                 }
                 groupByIndex[index] = group.originalIndex;
             }
         }
         for (var section : sections) {
-            if ((section.flags & SHF_GROUP) != 0 && groupByIndex[section.originalIndex] == 0) {
+            if (!section.isInactive() && (section.flags & SHF_GROUP) != 0 && groupByIndex[section.originalIndex] == 0) {
                 throw new IOException("ELF section marked as grouped has no group");
             }
         }
@@ -79,17 +80,19 @@ final class ElfDebugContributions {
     int groupOf(int index) { return groupByIndex[index]; }
     boolean hasMultipleParts(String name) { return byName.get(name).size() > 1; }
 
-    Map<String, byte[]> bytes() {
+    Map<String, byte[]> bytes() throws IOException {
         var result = new HashMap<String, byte[]>();
-        byName.forEach((name, parts) -> {
+        for (var entry : byName.entrySet()) {
+            var name = entry.getKey();
+            var parts = entry.getValue();
             if (parts.size() == 1) result.put(name, parts.getFirst().bytes());
             else {
                 var last = parts.getLast();
-                byte[] data = new byte[last.start() + last.bytes().length];
+                byte[] data = new byte[buffers.reserve((long)last.start() + last.bytes().length, "combined section " + name)];
                 for (var part : parts) System.arraycopy(part.bytes(), 0, data, part.start(), part.bytes().length);
                 result.put(name, data);
             }
-        });
+        }
         return result;
     }
 

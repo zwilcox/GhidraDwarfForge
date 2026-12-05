@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 
-/** Standalone validator entry point shared by the installed supervisor and command-line tests. */
+/** Standalone command-line validator for original ELF files and exported sidecars. */
 public final class StrictDwarfChecker {
     private StrictDwarfChecker() {}
 
@@ -43,12 +43,14 @@ public final class StrictDwarfChecker {
             var allocations = new java.util.ArrayList<DwarfAddressSpace.Section>();
             for (int index = 0; index < image.sections().size(); index++) {
                 var s = image.sections().get(index);
-                if (s.isAllocated()) allocations.add(new DwarfAddressSpace.Section(s.virtualAddress(), s.size(),
+                if (!s.isInactive() && s.isAllocated()) allocations.add(new DwarfAddressSpace.Section(s.virtualAddress(), s.size(),
                     s.isExecutableAllocation(), image.type() == 1 ? index : 0));
             }
             var units = DwarfUnits.read(sections, new DwarfAddressSpace(width, allocations), args[0].equals("--verify-original"));
             var addresses = new HashMap<String, Long>();
-            for (var section : image.sections()) addresses.putIfAbsent(section.name(), section.virtualAddress());
+            for (var section : image.sections()) {
+                if (!section.isInactive()) addresses.putIfAbsent(section.name(), section.virtualAddress());
+            }
             var frames = DwarfFrames.verify(sections, addresses, width, image.machine(), image.byteOrder() == ByteOrder.BIG_ENDIAN);
             ElfValidationSections.requireUnchanged(image);
             frames.alignment().forEach(output::println);
