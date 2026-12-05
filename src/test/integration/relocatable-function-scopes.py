@@ -94,9 +94,14 @@ end_unit:
             if case != 'oversize':
                 check([llvm, '--verify', '--debug-info', image], name + '.llvm', 'overlapping' if error else None)
             count += 1
-    for obj in (*compiler_reader_corpus.exception_personality_objects(work), *compiler_reader_corpus.powerpc_frame_objects(work)):
+    for obj in (*compiler_reader_corpus.exception_personality_objects(work), *compiler_reader_corpus.cross_target_frame_objects(work)):
         report = verify(obj, obj.name)
         assert int(re.search(r' frames=(\d+)', report)[1]) >= 2, report
+        if obj.name.endswith(('-debug.o', '-unwind.o')):
+            rows = int(re.search(r' line_rows=(\d+)', report)[1])
+            assert (rows >= 2 if obj.name.endswith('-debug.o') else rows == 0), report
+    for obj, diagnostic in compiler_reader_corpus.riscv_difference_controls(work):
+        verify(obj, obj.name, diagnostic)
     frame_controls = 0
     for kind, obj, linked in compiler_reader_corpus.frame_objects(work):
         for image in (obj, linked):

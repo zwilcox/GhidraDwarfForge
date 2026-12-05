@@ -9,6 +9,7 @@ mod contributions;
 mod elf;
 mod frames;
 mod lists;
+mod riscv_differences;
 mod units;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;

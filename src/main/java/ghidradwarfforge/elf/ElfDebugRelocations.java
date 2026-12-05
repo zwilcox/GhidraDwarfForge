@@ -54,7 +54,7 @@ final class ElfDebugRelocations {
             var map = result.computeIfAbsent(part.name(), unused -> new TreeMap<>());
             var body = ByteBuffer.wrap(part.bytes()).order(image.byteOrder());
             var target = new Target(image.machine(), wide, body, sym, extendedIndices.get(rel.link),
-                image.sections(), part, sections, map);
+                image.sections(), part, sections, map, image.machine() == 243 ? new RiscvDwarfDifferences() : null);
             if (rel.type == SHT_CREL) {
                 readCompact(entries, target);
             }
@@ -87,16 +87,24 @@ final class ElfDebugRelocations {
                     target.add(offset, symbol, type, addend, rela);
                 }
             }
+            if (target.differences() != null) target.differences().finish();
         }
         return result;
     }
 
     private record Target(int machine, boolean wide, ByteBuffer body, ByteBuffer symbols, ByteBuffer extendedIndices, List<ElfImage.Section> sections,
-            ElfDebugContributions.Part source, ElfDebugContributions contributions, NavigableMap<Integer, ElfValidationSections.Relocation> values) {
+            ElfDebugContributions.Part source, ElfDebugContributions contributions, NavigableMap<Integer, ElfValidationSections.Relocation> values,
+            RiscvDwarfDifferences differences) {
         void add(long offset, long symbol, int type, long addend, boolean explicitAddend) throws IOException {
             boolean frame = source.name().equals(".debug_frame") || source.name().equals(".eh_frame");
             int relativeWidth = frame ? DwarfValidationProfile.frameRelativeWidth(machine, type) : 0;
             int width = relativeWidth != 0 ? relativeWidth : DwarfValidationProfile.relocationWidth(machine, wide, symbols.order(), type);
+            int differenceWidth = 0;
+            if (differences != null) {
+                differences.checkNext(offset, type);
+                differenceWidth = RiscvDwarfDifferences.width(type);
+                if (differenceWidth != 0) width = differenceWidth;
+            }
             if (width == 0) return;
             if (width < 0) {
                 throw new IOException("unsupported ELF debug relocation type " + Integer.toUnsignedString(type) + " on machine " + machine);
@@ -124,6 +132,15 @@ final class ElfDebugRelocations {
             var previous = values.floorEntry(field + width - 1);
             if (previous != null && previous.getKey() + previous.getValue().width() > field) {
                 throw new IOException("multiple ELF debug relocations overlap one field");
+            }
+            if (differenceWidth != 0) {
+                if (!explicitAddend) throw new IOException("RISC-V difference requires explicit addends");
+                if (differences.apply(body, (int)offset, type, section, value + addend)) {
+                    // Apply directly too: line advances and packed CFI opcodes are read as raw bytes.
+                    long raw = signedField((int)offset, width) & (-1L >>> (64 - width * 8));
+                    values.put(field, new ElfValidationSections.Relocation(raw, 0, width));
+                }
+                return;
             }
             long stored = implicit ? signedField((int)offset, width) : 0;
             var destination = contributions.get(section);

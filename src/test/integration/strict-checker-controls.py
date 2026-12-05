@@ -164,9 +164,18 @@ def relocatable_frames(work, checker):
 
 def gcc_controls(work, checker):
     relocatable_frames(work, checker)
-    for obj in (*compiler_reader_corpus.exception_personality_objects(work), *compiler_reader_corpus.powerpc_frame_objects(work)):
+    for obj in (*compiler_reader_corpus.exception_personality_objects(work), *compiler_reader_corpus.cross_target_frame_objects(work)):
         report = subprocess.check_output([checker, "--verify-original", obj], text=True)
         assert int(re.search(r" frames=(\d+)", report)[1]) >= 2, report
+        if obj.name.endswith(('-debug.o', '-unwind.o')):
+            rows = int(re.search(r' line_rows=(\d+)', report)[1])
+            assert (rows >= 2 if obj.name.endswith('-debug.o') else rows == 0), report
+    for obj, diagnostic in compiler_reader_corpus.riscv_difference_controls(work):
+        result = subprocess.run([checker, "--verify-original", obj], capture_output=True, text=True)
+        if diagnostic:
+            assert result.returncode == 1 and diagnostic in result.stderr, result
+        else:
+            assert result.returncode == 0 and " frames=2 " in result.stdout, result
     print("relocatable-frame-controls=PASS REL/RELA, two CIEs, PC-relative rows, C++ personalities")
     source = work / "legacy.cpp"
     source.write_text("""struct Point { int x, y; };

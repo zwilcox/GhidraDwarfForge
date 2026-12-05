@@ -129,18 +129,64 @@ def exception_personality_objects(work):
         yield obj
 
 
-def powerpc_frame_objects(work):
+def cross_target_frame_objects(work):
     clang = shutil.which("clang") or shutil.which("clang-18") or shutil.which("clang-16")
     if not clang:
-        raise RuntimeError("Clang is required for PowerPC frame relocation controls")
-    source = work / "powerpc.c"
+        raise RuntimeError("Clang is required for cross-target frame relocation controls")
+    source = work / "increment.c"
     source.write_text("int increment(int value) { return value + 1; }\n")
-    for target in ("powerpc-linux-gnu", "powerpc64-linux-gnu", "powerpc64le-linux-gnu"):
-        obj = work / (target + ".o")
-        subprocess.run([clang, "--target=" + target, "-gdwarf-5", "-fasynchronous-unwind-tables",
-            "-c", source, "-o", obj], check=True)
-        table = subprocess.check_output(["readelf", "-Wr", obj], text=True)
-        frame_relocations = re.search(r"Relocation section '\.rela.eh_frame'[^\n]*\n(.*?)(?:\n\n|\Z)", table, re.S)
-        assert frame_relocations and re.search(r"R_PPC(?:64)?_REL32\s+.*\.text", frame_relocations[1]), table
-        subprocess.run(["llvm-dwarfdump", "--verify", obj], stdout=subprocess.DEVNULL, check=True)
-        yield obj
+    targets = (("powerpc-linux-gnu", "R_PPC_REL32"), ("powerpc64-linux-gnu", "R_PPC64_REL32"),
+        ("powerpc64le-linux-gnu", "R_PPC64_REL32"), ("s390x-linux-gnu", "R_390_PC32"),
+        ("riscv32-linux-gnu", "R_RISCV_32_PCREL"), ("riscv64-linux-gnu", "R_RISCV_32_PCREL"))
+    for target, relocation in targets:
+        for debug in (False, True):
+            obj = work / (target + ("-debug.o" if debug else "-unwind.o"))
+            flags = ["-gdwarf-5"] if debug else []
+            subprocess.run([clang, "--target=" + target, *flags, "-funwind-tables", "-c", source, "-o", obj], check=True)
+            table = subprocess.check_output(["readelf", "-Wr", obj], text=True)
+            entries = re.search(r"Relocation section '\.rela.eh_frame'[^\n]*\n(.*?)(?:\n\n|\Z)", table, re.S)
+            assert entries and relocation in entries[1], table
+            if not target.startswith("riscv"):
+                assert re.search(relocation + r"\s+.*\.text", entries[1]), table
+            frames = subprocess.check_output(["readelf", "--debug-dump=frames", obj], text=True)
+            pc = re.search(r"FDE cie=\w+ pc=([0-9a-f]+)\.\.([0-9a-f]+)", frames)
+            assert pc and int(pc[1], 16) < int(pc[2], 16), frames
+            subprocess.run(["llvm-dwarfdump", "--verify", obj], stdout=subprocess.DEVNULL, check=True)
+            yield obj
+
+
+def riscv_difference_controls(work):
+    # Explicit .reloc keeps the composition independent of compiler relaxation defaults.
+    clang = shutil.which("clang") or shutil.which("clang-18") or shutil.which("clang-16")
+    source = work / "difference.s"
+    prefix = """.text
+.globl first, last
+first: .zero 2
+last: .zero 6
+.section .debug_frame,"",@progbits
+.balign 8
+.long fde-body
+body: .long -1
+.byte 4,0,8,0,1,0x78,1,0x0c,2,0
+.balign 8
+fde: .long end-fields
+fields: .long 0
+.quad 0
+length: .quad 2
+advance: .byte 0x40,0x0e,8
+.balign 8
+end:
+.reloc length,R_RISCV_ADD64,last
+.reloc length,R_RISCV_SUB64,first
+.reloc advance,R_RISCV_SET6,last+2
+"""
+    for case, instruction, diagnostic in (
+            ("boundary", ".reloc advance,R_RISCV_SUB6,first", None),
+            ("missing", "", "missing matching RISC-V difference"),
+            ("offset", ".reloc advance+1,R_RISCV_SUB6,first", "missing matching RISC-V difference"),
+            ("width", ".reloc advance,R_RISCV_SUB8,first", "missing matching RISC-V difference"),
+            ("sections", ".reloc advance,R_RISCV_SUB6,fde", "difference spans unlinked sections")):
+        source.write_text(prefix + instruction + "\n")
+        obj = work / f"riscv-difference-{case}.o"
+        subprocess.run([clang, "--target=riscv64-linux-gnu", "-c", source, "-o", obj], check=True)
+        yield obj, diagnostic

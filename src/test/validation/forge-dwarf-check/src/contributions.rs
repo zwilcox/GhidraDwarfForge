@@ -165,7 +165,7 @@ impl<'a> Contributions<'a> {
         };
         for &index in indices {
             let section = file.section_by_index(index)?;
-            let bytes = section.uncompressed_data()?;
+            let mut bytes = section.uncompressed_data()?;
             let start = data.bytes.len() as u64;
             if let Some(range) = self.unit_ranges.get(&index) {
                 if range.start != start || bytes.len() as u64 != range.end - range.start {
@@ -179,8 +179,11 @@ impl<'a> Contributions<'a> {
                 }
             }
             if file.kind() == ObjectKind::Relocatable {
+                crate::riscv_differences::apply(file, &section, &mut bytes, endian)?;
                 for (field, relocation) in section.relocations() {
-                    if relocation.kind() == RelocationKind::None {
+                    if relocation.kind() == RelocationKind::None
+                        || crate::riscv_differences::is_difference(file.architecture(), &relocation)
+                    {
                         continue;
                     }
                     let width = u64::from(relocation.size()).div_ceil(8);

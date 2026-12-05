@@ -150,18 +150,27 @@ pub(super) fn frame_bytes<'a, R: ReadRef<'a>>(
     if file.kind() != ObjectKind::Relocatable {
         return Ok(bytes);
     }
+    crate::riscv_differences::apply(file, section, &mut bytes, endian)?;
     let mut external = BTreeMap::new();
     let mut occupied = Vec::new();
     for (offset, relocation) in section.relocations() {
-        if relocation.kind() == RelocationKind::None {
+        if relocation.kind() == RelocationKind::None
+            || crate::riscv_differences::is_difference(file.architecture(), &relocation)
+        {
             continue;
         }
-        // object 0.41 leaves the ordinary PowerPC REL32 tuple unclassified.
+        // object 0.41 leaves the following PC-relative tuples unclassified.
         let (kind, encoding, bits) = match (file.architecture(), relocation.flags()) {
             (
                 object::Architecture::PowerPc | object::Architecture::PowerPc64,
                 object::RelocationFlags::Elf {
                     r_type: object::elf::R_PPC_REL32,
+                },
+            )
+            | (
+                object::Architecture::Riscv32 | object::Architecture::Riscv64,
+                object::RelocationFlags::Elf {
+                    r_type: object::elf::R_RISCV_32_PCREL,
                 },
             ) => (RelocationKind::Relative, RelocationEncoding::Generic, 32),
             _ => (relocation.kind(), relocation.encoding(), relocation.size()),
