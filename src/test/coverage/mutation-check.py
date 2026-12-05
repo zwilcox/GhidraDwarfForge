@@ -688,7 +688,7 @@ DELAY_CONTRACT_MUTANTS = [
     ("delay-contract-ignores-slot-fallthrough", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
      "if (!Objects.equals(next, delayed.getFallThrough())) return false;", ""),
     ("delay-contract-invents-undecoded-tail", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
-     "return next.getOffset() == end;", "return true;"),
+     "return last != -1L && UnsignedAddress.endExclusive(last, 1) == end;", "return last != -1L;"),
 ]
 
 COPY_CHAIN_CONDITION = 'while (Long.compareUnsigned(boundary, end) < 0 && backup.bits() != null &&\n                    function.getProgram() == program && storage.getProgramArchitecture() == program &&\n                    parameter.getFunction() == function && parameter.getOrdinal() >= 0 &&\n                    function.getParameter(parameter.getOrdinal()) == parameter && parameter.getFirstUseOffset() == 0 &&\n                    storage.isValid() && !storage.isBadStorage() && !storage.isForcedIndirect()) {'
