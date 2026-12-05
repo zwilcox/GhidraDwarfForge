@@ -84,15 +84,16 @@ public final class GhidraArm32FunctionModes {
                 require(function != null && !function.isExternal() &&
                     function.getBody().getNumAddressRanges() == alias.ranges().size(),
                     "alias owner or body changed");
-                var actual = function.getBody().getAddressRanges();
+                var body = function.getBody();
                 ElfFunctionAlias.CodeRange selected = null;
                 for (var range : alias.ranges()) {
                     monitor.checkCancelled();
                     require(++comparedRanges <= 16L * 1024 * 1024, "body comparison budget exceeded");
-                    var next = actual.next();
-                    require(next.getMinAddress().getAddressSpace().equals(entry.getAddressSpace()) &&
-                        GhidraImageBase.toElfAddress(next.getMinAddress(), rebaseDelta) == range.address() &&
-                        next.getLength() == range.size(), "alias body changed");
+                    // A wrapping image-base change can reorder discontiguous body fragments.
+                    Address start = GhidraImageBase.toGhidraAddress(entry.getAddressSpace(), range.address(), rebaseDelta);
+                    var actual = body.getRangeContaining(start);
+                    require(actual != null && actual.getMinAddress().equals(start) &&
+                        actual.getLength() == range.size(), "alias body changed");
                     if (range.contains(alias.address())) {
                         selected = range;
                     }
