@@ -110,6 +110,7 @@
             "ghidradwarfforge/elf/MipsWideCallPolicy.java",
             "ghidradwarfforge/elf/OriginalFrameSources.java",
             "ghidradwarfforge/elf/OriginalUnwindCoverage.java",
+            "ghidradwarfforge/elf/RiscvDwarfDifferences.java",
             "ghidradwarfforge/elf/SectionlessDynamicSymbols.java",
             "ghidradwarfforge/elf/SectionlessUnwind.java",
             "ghidradwarfforge/elf/SyntheticSourceSidecar.java",
