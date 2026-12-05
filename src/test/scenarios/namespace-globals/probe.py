@@ -24,7 +24,7 @@ def main():
     text = production.read_text()
     start = text.index('            boolean qualified = globalNames.qualified().contains(global);')
     stop = text.index('            if (global.declaration()) {', start)
-    variable_type = '            addTypeReference(die, global.type(), typeModel.types(), allocatedTypes);\n'
+    variable_type = '            types.addReference(die, global.type());\n'
     namespace = 'namespaceParent(global.namespace(), namespaceDies, unit)'
     qualified = 'GlobalScopeNames.qualifiedName(global)'
     short = 'global.name()'
@@ -56,7 +56,7 @@ def main():
         'root-spec-import': spec + '                if (global.name().equals("unique_value")) {\n' +
             imported('unit', short) + '                }\n' + end,
         'root-spec-type': spec +
-            '                addTypeReference(die, global.type(), typeModel.types(), allocatedTypes);\n' + end,
+            '                types.addReference(die, global.type());\n' + end,
         'root-spec-external': spec + '                die.flag(DW_AT_EXTERNAL, true);\n' + end,
         'root-qualified-import': text[start:stop],
     }

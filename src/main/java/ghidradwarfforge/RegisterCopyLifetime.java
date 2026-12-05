@@ -122,7 +122,7 @@ final class RegisterCopyLifetime {
                 }
                 if (createsCandidate) {
                     attempted = true;
-                    var location = GhidraVariableStorage.mappedRegister(destination, bytes,
+                    var location = GhidraRegisterStorage.map(destination, bytes,
                         registers, "copied parameter");
                     if (location instanceof RegisterStorage register) {
                         candidate = destination;

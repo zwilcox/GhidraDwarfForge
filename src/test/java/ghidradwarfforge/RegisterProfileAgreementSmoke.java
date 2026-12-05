@@ -149,7 +149,7 @@ final class RegisterProfileAgreementSmoke {
     }
 
     private static Storage mapped(Register register, int bytes, TargetRegisterMap map) {
-        return GhidraVariableStorage.mappedRegister(register, bytes, map, "profile agreement fixture");
+        return GhidraRegisterStorage.map(register, bytes, map, "profile agreement fixture");
     }
 
     private static void refused(Storage storage, String message) {

@@ -78,7 +78,7 @@ final class RegisterByteSlice {
             Register candidate = program.getLanguage().getRegister(name);
             if (!contains(candidate, node) || (best != null &&
                     best.container().getBitLength() <= candidate.getBitLength())) continue;
-            var whole = GhidraVariableStorage.mappedRegister(candidate, candidate.getMinimumByteSize(), registers,
+            var whole = GhidraRegisterStorage.map(candidate, candidate.getMinimumByteSize(), registers,
                 "physical register byte span");
             if (!(whole instanceof RegisterStorage register)) continue;
             long delta = node.getAddress().subtract(candidate.getAddress());

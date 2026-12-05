@@ -219,6 +219,7 @@ AARCH64_ALLOCATION_MUTANTS = [
 MERGED_LIFETIME = "ghidradwarfforge/MergedLocalLifetime.java"
 MERGED_LIFETIME_TEST = "ghidradwarfforge.MergedLocalLifetimeSmoke"
 REGISTER_PROFILE = "ghidradwarfforge/GhidraVariableStorage.java"
+REGISTER_MAPPING = "ghidradwarfforge/GhidraRegisterStorage.java"
 REGISTER_PROFILE_TEST = "ghidradwarfforge.RegisterAliasSmoke"
 ALLOCATION_OVERRIDE = "ghidradwarfforge/GhidraAllocationDecompiler.java"
 ALLOCATION_OVERRIDE_TEST = "ghidradwarfforge.AllocationDecompilerSmoke"
@@ -275,7 +276,7 @@ DYNAMIC_STORAGE_MUTANTS = [
     ("parameter-unnamed-slice-ignores-formal-width", REGISTER_PROFILE, DYNAMIC_STORAGE_TEST,
      'node.getSize() == parameter.getLength() &&\n'
      '                    storage.size() == parameter.getLength()', 'true'),
-    ("parameter-named-register-ignores-required-width", REGISTER_PROFILE, DYNAMIC_STORAGE_TEST,
+    ("parameter-named-register-ignores-required-width", REGISTER_MAPPING, DYNAMIC_STORAGE_TEST,
      'requiredBits > register.getBitLength() ||', ''),
     ("parameter-byte-slice-crosses-container", "ghidradwarfforge/RegisterByteSlice.java", DYNAMIC_STORAGE_TEST,
      'offset <= register.getMinimumByteSize() - node.getSize()',
@@ -549,7 +550,7 @@ TRUNCATED_DEPTH_MUTANTS = [
      'node.getAddress().add(program.getLanguage().isBigEndian() ? node.getSize() - addressBytes : 0)',
      'node.getAddress()'),
 ]
-ORIGINAL_OBJECTS = "ghidradwarfforge/elf/MatchedElfSidecarWriter.java"
+ORIGINAL_OBJECTS = "ghidradwarfforge/elf/OriginalSymbolTable.java"
 ORIGINAL_OBJECTS_TEST = "ghidradwarfforge.elf.LocalSymbolMergeSmoke"
 ORIGINAL_OBJECT_MUTANTS = [
     ("symbol-inventory-accepts-oversized-name", ORIGINAL_OBJECTS, ORIGINAL_OBJECTS_TEST,
@@ -810,15 +811,15 @@ FRAME_REREAD_MUTANTS = [
      'require(selected == null, "multiple original debug-frame sources");', ''),
 ]
 REGISTER_PROFILE_MUTANTS = [
-    ("register-pair-admits-incomplete-child-coverage", REGISTER_PROFILE, REGISTER_PROFILE_TEST,
+    ("register-pair-admits-incomplete-child-coverage", REGISTER_MAPPING, REGISTER_PROFILE_TEST,
      "if (bits != requiredBits)", "if (false)"),
-    ("register-slice-ignores-parent-width", REGISTER_PROFILE, REGISTER_PROFILE_TEST,
+    ("register-slice-ignores-parent-width", REGISTER_MAPPING, REGISTER_PROFILE_TEST,
      "parent.getBitLength() != logicalSlice.parentBits() ||", ""),
-    ("register-slice-ignores-physical-offset", REGISTER_PROFILE, REGISTER_PROFILE_TEST,
+    ("register-slice-ignores-physical-offset", REGISTER_MAPPING, REGISTER_PROFILE_TEST,
      "register.getAddress().subtract(parent.getAddress()) != logicalSlice.byteOffset()", "false"),
-    ("register-pair-ignores-child-offset", REGISTER_PROFILE, REGISTER_PROFILE_TEST,
+    ("register-pair-ignores-child-offset", REGISTER_MAPPING, REGISTER_PROFILE_TEST,
      "child.getLeastSignificantBitInBaseRegister() != expected.baseBitOffset() ||", ""),
-    ("register-pair-ignores-child-width", REGISTER_PROFILE, REGISTER_PROFILE_TEST,
+    ("register-pair-ignores-child-width", REGISTER_MAPPING, REGISTER_PROFILE_TEST,
      "child.getBitLength() != expected.bitSize()", "false"),
 ]
 STACK_TRANSFER_MUTANTS = [

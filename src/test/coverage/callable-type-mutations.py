@@ -10,12 +10,15 @@ import sys
 import tempfile
 
 
+EXPORTER = "DwarfSidecarExporter.java"
+TYPES = "DwarfTypeDies.java"
+
 MUTANTS = (
-    ('missing-ellipsis', 'if (subroutine.variadic()) {',
+    ('missing-ellipsis', TYPES, 'if (subroutine.variadic()) {',
         'if (false) {', 'variadic parameter children', 'normal'),
-    ('missing-noreturn', 'if (declaration.noReturn()) {',
+    ('missing-noreturn', EXPORTER, 'if (declaration.noReturn()) {',
         'if (false) {', 'noreturn flag', 'normal'),
-    ('unknown-is-normal', '!callingConvention.equals("unknown")',
+    ('unknown-is-normal', TYPES, '!callingConvention.equals("unknown")',
         'true', 'calling convention', 'unknown'),
 )
 
@@ -44,8 +47,9 @@ def main():
     main_index = command.index('ghidradwarfforge.nativeapi.CallableTypeProducerProbe')
     assert len(command) == main_index + 4
     classpath = command[cp_index]
-    source = repo / 'src/main/java/ghidradwarfforge/dwarf/DwarfSidecarExporter.java'
-    original = source.read_text()
+    package = Path('ghidradwarfforge/dwarf')
+    sources = {name: repo / 'src/main/java' / package / name for name in (EXPORTER, TYPES)}
+    original = {name: path.read_text() for name, path in sources.items()}
     request = json.loads((baseline / 'request.json').read_text())
     symbols = request
     parser_path = repo / 'src/test/integration/check-object-parameters.py'
@@ -53,13 +57,14 @@ def main():
     dies = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(dies)
     outcomes = []
-    for label, before, after, expected, mode in (('baseline', '', '', None, 'normal'), *MUTANTS):
-        assert not before or original.count(before) == 1, label
+    for label, filename, before, after, expected, mode in (('baseline', EXPORTER, '', '', None, 'normal'), *MUTANTS):
+        source_text = original[filename]
+        assert not before or source_text.count(before) == 1, label
         with tempfile.TemporaryDirectory(prefix=label + '-', dir=output) as temp:
             root = Path(temp)
-            changed = root / 'ghidradwarfforge/dwarf/DwarfSidecarExporter.java'
+            changed = root / package / filename
             changed.parent.mkdir(parents=True)
-            changed.write_text(original.replace(before, after) if before else original)
+            changed.write_text(source_text.replace(before, after) if before else source_text)
             compile_path = os.pathsep.join([classpath,
                 *map(str, sorted(args.ghidra.resolve().glob('Ghidra/**/lib/*.jar')))])
             compile_command = [str(args.java_home.resolve() / 'bin/javac'), '-proc:none',
@@ -89,10 +94,11 @@ def main():
                 detection = 'BASELINE_PASS'
             outcomes.append({'name': label, 'status': 'DETECTED' if expected else 'BASELINE_PASS',
                 'detection': detection, 'compileCommand': compile_command, 'command': selected})
-    assert source.read_text() == original
+    assert all(path.read_text() == original[name] for name, path in sources.items())
     assert all(oracle.digest(path) == sha for path, sha in result['protected'].items())
     (output / 'result.json').write_text(json.dumps({'status': 'PASS', 'mutantsDetected': len(MUTANTS),
-        'coverageCollected': False, 'productionSourceSha256': oracle.digest(source),
+        'coverageCollected': False, 'productionSourceSha256': oracle.digest(sources[EXPORTER]),
+        'typeSourceSha256': oracle.digest(sources[TYPES]),
         'baselineResultSha256': oracle.digest(baseline / 'result.json'), 'results': outcomes,
         'scope': 'Three selected callable metadata faults; no repository-wide mutation score'}, indent=4) + '\n')
     print('callable-type-mutations=PASS faults=' + str(len(MUTANTS)))

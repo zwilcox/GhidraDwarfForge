@@ -53,7 +53,7 @@ public final class MipsFp32PairSmoke {
                     () -> false).registerPairs().isEmpty(), "endian mismatch accepted");
                 for (int first = 0; first < 32; first += 2) {
                     var alias = language.getRegister("f" + first + "_" + (first + 1));
-                    var location = GhidraVariableStorage.mappedRegister(alias, 8, mapped, "pair");
+                    var location = GhidraRegisterStorage.map(alias, 8, mapped, "pair");
                     require(location instanceof CompositeStorage, "whole pair not mapped: " + alias);
                     var pieces = ((CompositeStorage) location).pieces();
                     for (int i = 0; i < 2; i++) {
@@ -63,9 +63,9 @@ public final class MipsFp32PairSmoke {
                             r.register().dwarfNumber() == 32 + number && r.valueBitOffset() == 0,
                             "pair not in object-memory order");
                     }
-                    require(!GhidraVariableStorage.mappedRegister(alias, 4, mapped, "partial").available(),
+                    require(!GhidraRegisterStorage.map(alias, 4, mapped, "partial").available(),
                         "partial pair invented a slice");
-                    require(!GhidraVariableStorage.mappedRegister(alias, 8,
+                    require(!GhidraRegisterStorage.map(alias, 8,
                         TargetRegisterMap.forTarget(target), "unclassified").available(),
                         "unclassified target enabled pair");
                 }

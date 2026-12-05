@@ -1,6 +1,5 @@
 """Independent file-offset/address fixtures for the companion loader."""
 
-import importlib.util
 import hashlib
 import json
 import os
@@ -10,14 +9,12 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+from forge_test import load_module
 
 
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = importlib.util.spec_from_file_location("forge_loader",
-    ROOT / "src/main/resources/ghidradwarfforge/gdb/loader.py")
-loader = importlib.util.module_from_spec(SPEC)
 sys.dont_write_bytecode = True
-SPEC.loader.exec_module(loader)
+loader = load_module("forge_loader", ROOT / "src/main/resources/ghidradwarfforge/gdb/loader.py")
 Load = loader.LoadSegment
 Map = loader.Mapping
 
