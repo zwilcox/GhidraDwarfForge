@@ -35,7 +35,9 @@ public final class MipsAggregateCallPolicySmoke {
         new Case("aggregate", "aggregate", false, "", false),
         new Case("aggregate", "char", false, "", true),
         new Case("aggregate", "ref", false, "", false),
-        new Case("aggregate", "pointer64", false, "", false));
+        new Case("aggregate", "pointer64", false, "", false),
+        new Case("wrong_aggregate_size", "i", false, "", false),
+        new Case("aggregate", "wrong_int_size", false, "", false));
 
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("forge-mips-call-");
@@ -207,6 +209,8 @@ public final class MipsAggregateCallPolicySmoke {
             new IndirectionType("hidden", "triple *", 4, IndirectionKind.POINTER, new TypeRef("aggregate")),
             new IndirectionType("pointer64", "int *", 8, IndirectionKind.POINTER, new TypeRef("i")),
             new IndirectionType("ref", "int &", 4, IndirectionKind.LVALUE_REFERENCE, new TypeRef("i")),
+            new TypedefType("wrong_aggregate_size", "bad triple", 8, new TypeRef("aggregate")),
+            new QualifiedType("wrong_int_size", "bad const int", 8, List.of(Qualifier.CONST), new TypeRef("i")),
             new TypedefType("cycle1", "cycle1", 8, new TypeRef("cycle2")),
             new TypedefType("cycle2", "cycle2", 8, new TypeRef("cycle1"))));
         var functions = new ArrayList<FunctionSignature>();

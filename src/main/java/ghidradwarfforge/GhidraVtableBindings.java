@@ -23,8 +23,8 @@ import ghidradwarfforge.targets.CxxAbiProfile;
 /** Explicit complete-object vtable evidence. This snapshot is not ELF export admission. */
 public final class GhidraVtableBindings {
     public static final String OPTIONS_NAME = "GhidraDwarfForge Vtables v1";
-    private static final String PREFIX = "GDFVT1:";
-    private static final int MAX_RECORD_BYTES = 1024 * 1024;
+    private static final SavedEvidenceFormat FORMAT =
+        new SavedEvidenceFormat("GDFVT1:", "vtable record", 1024 * 1024);
     private static final int MAX_TABLE_BYTES = 1024 * 1024;
     private static final int MAX_POINTS = 4096;
     public enum Status { ABSENT, VALID, REJECTED }
@@ -50,7 +50,7 @@ public final class GhidraVtableBindings {
             for (var point : points) {
                 if (point == null) throw invalid("missing vtable address point");
                 encodedBound += 16L + 3L * point.evidence().length();
-                if (encodedBound > MAX_RECORD_BYTES) throw invalid("vtable record exceeds bound");
+                if (encodedBound > FORMAT.byteLimit()) throw invalid("vtable record exceeds bound");
             }
             points = List.copyOf(points);
         }
@@ -81,8 +81,7 @@ public final class GhidraVtableBindings {
                 out.writeUTF(snapshot.abi().name()); out.writeLong(snapshot.originalAddress()); out.writeLong(snapshot.fileOffset());
                 out.writeUTF(snapshot.originalSha256()); out.writeUTF(snapshot.loadedSha256()); out.writeUTF(snapshot.contextSha256());
             }
-            if (bytes.size() > MAX_RECORD_BYTES) throw invalid("vtable record exceeds bound");
-            encoded = PREFIX + Base64.getEncoder().encodeToString(bytes.toByteArray());
+            encoded = FORMAT.encode(bytes);
         }
         catch (IOException failure) { throw invalid("cannot encode vtable: " + failure.getMessage()); }
         monitor.checkCancelled();
@@ -112,12 +111,7 @@ public final class GhidraVtableBindings {
             var options = program.getOptions(OPTIONS_NAME);
             if (options.getType(key) != OptionType.STRING_TYPE) throw invalid("vtable option has incompatible type");
             String value = options.getString(key, null);
-            if (value == null || !value.startsWith(PREFIX) || value.length() > PREFIX.length() + (MAX_RECORD_BYTES + 2) / 3 * 4) {
-                throw invalid("unsupported or oversized vtable record");
-            }
-            byte[] bytes = Base64.getDecoder().decode(value.substring(PREFIX.length()));
-            if (bytes.length > MAX_RECORD_BYTES) throw invalid("oversized vtable record");
-            try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            try (var in = FORMAT.open(value)) {
                 if (in.readInt() != 1) throw invalid("unsupported vtable record version");
                 var request = readRequest(in);
                 if (request.symbolId() != symbolId) throw invalid("vtable record belongs to another symbol");

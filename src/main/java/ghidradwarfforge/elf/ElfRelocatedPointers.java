@@ -30,8 +30,8 @@ public final class ElfRelocatedPointers {
         var profile = UnwindRelocationProfile.select(image);
         int width = image.is64Bit() ? 8 : 4;
         require(profile.fixedWidths().get(profile.relativeType()) == width, "relative relocation width differs from pointer width");
-        var effects = ElfRelocationEffects.inspect(image, cancelled);
         var inventory = ElfRuntimeRelocations.inspect(image, cancelled);
+        var effects = ElfRelocationEffects.inspect(image, profile, inventory, cancelled);
         var result = new ArrayList<Pointer>();
         long comparisons = 0;
         try (var input = FileChannel.open(image.sourcePath(), StandardOpenOption.READ)) {

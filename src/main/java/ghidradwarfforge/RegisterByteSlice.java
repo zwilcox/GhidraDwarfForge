@@ -1,7 +1,10 @@
 package ghidradwarfforge;
 
 import java.nio.ByteOrder;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Optional;
+
 import ghidra.program.model.address.Address;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.Program;
@@ -23,16 +26,35 @@ final class RegisterByteSlice {
         return offset >= 0 && offset <= register.getMinimumByteSize() - node.getSize();
     }
 
-    /** Only for physical write/call-effect guards, independently of DWARF numbering. */
-    static Register container(Program program, Varnode node) {
-        if (node == null || !node.isRegister()) return null;
-        Register direct = program.getRegister(node);
-        if (contains(direct, node)) return direct;
-        Register best = null;
-        for (Register candidate : program.getLanguage().getRegisters()) {
-            if (contains(candidate, node) && (best == null || candidate.getBitLength() < best.getBitLength())) best = candidate;
+    /** Physical write/call-effect lookup shared by the paths of one storage proof. */
+    static final class Containers {
+        private record Slice(Address address, int bytes) { }
+
+        private final Program program;
+        private final LinkedHashMap<Slice, Optional<Register>> unnamed = new LinkedHashMap<>(16, 0.75f, true);
+
+        Containers(Program program) {
+            this.program = program;
         }
-        return best;
+
+        Register get(Varnode node) {
+            if (node == null || !node.isRegister()) return null;
+            Register direct = program.getRegister(node);
+            if (contains(direct, node)) return direct;
+            var slice = new Slice(node.getAddress(), node.getSize());
+            var cached = unnamed.get(slice);
+            if (cached != null) return cached.orElse(null);
+            Register best = null;
+            for (Register candidate : program.getLanguage().getRegisters()) {
+                if (contains(candidate, node) && (best == null || candidate.getBitLength() < best.getBitLength())) {
+                    best = candidate;
+                }
+            }
+            // Retain only recent misses of the direct lookup, including spans with no container.
+            if (unnamed.size() == 1024) unnamed.pollFirstEntry();
+            unnamed.put(slice, Optional.ofNullable(best));
+            return best;
+        }
     }
 
     static Address lowAddress(Register register, int bytes, TargetRegisterMap registers) {

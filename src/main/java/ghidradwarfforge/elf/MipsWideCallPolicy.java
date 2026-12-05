@@ -1,7 +1,6 @@
 package ghidradwarfforge.elf;
 
 import java.io.IOException;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
@@ -82,12 +81,12 @@ public final class MipsWideCallPolicy {
         for (var parameter : parameters) {
             checkCancelled(cancelled);
             if (parameter.returnStorage()) {
-                TypeNode node = plain(types, parameter.type(), cancelled);
-                TypeNode returned = plain(types, result, cancelled);
+                TypeNode node = CallTypeAliases.resolve(types, parameter.type(), () -> checkCancelled(cancelled));
+                TypeNode returned = CallTypeAliases.resolve(types, result, () -> checkCancelled(cancelled));
                 if (++hidden > 1 || !(returned instanceof TypeGraph.AggregateType) || returned.byteSize() <= 16 ||
                         !(node instanceof TypeGraph.IndirectionType pointer) ||
                         pointer.kind() != TypeGraph.IndirectionKind.POINTER || pointer.byteSize() != pointerBytes ||
-                        !returned.equals(plain(types, pointer.target(), cancelled))) {
+                        !returned.equals(CallTypeAliases.resolve(types, pointer.target(), () -> checkCancelled(cancelled)))) {
                     return "MIPS N32/N64 hidden return storage disagrees with the result type";
                 }
                 continue;
@@ -101,7 +100,7 @@ public final class MipsWideCallPolicy {
 
     private static boolean transfer(Map<String, TypeNode> types, TypeRef reference, int pointerBytes,
             boolean result, BooleanSupplier cancelled) {
-        TypeNode node = plain(types, reference, cancelled);
+        TypeNode node = CallTypeAliases.resolve(types, reference, () -> checkCancelled(cancelled));
         if (node instanceof TypeGraph.VoidType) return result;
         if (node instanceof TypeGraph.BaseType base) {
             return integer(base) || (base.encoding() == TypeGraph.BaseEncoding.FLOAT &&
@@ -121,7 +120,7 @@ public final class MipsWideCallPolicy {
         long offset = 0;
         for (var member : aggregate.members()) {
             checkCancelled(cancelled);
-            TypeNode field = plain(types, member.type(), cancelled);
+            TypeNode field = CallTypeAliases.resolve(types, member.type(), () -> checkCancelled(cancelled));
             if (member.bitSize() != 0 || member.byteOffset() != offset ||
                     !(field instanceof TypeGraph.BaseType base) || base.byteSize() != 8 || !integer(base)) return false;
             offset += 8;
@@ -140,20 +139,6 @@ public final class MipsWideCallPolicy {
         return size == 1 || size == 2 || size == 4 || size == 8;
     }
 
-    private static TypeNode plain(Map<String, TypeNode> types, TypeRef reference,
-            BooleanSupplier cancelled) {
-        var visited = new HashSet<String>();
-        TypeNode node = types.get(reference.key());
-        while (node instanceof TypeGraph.TypedefType || node instanceof TypeGraph.QualifiedType) {
-            checkCancelled(cancelled);
-            if (!visited.add(node.key()) || visited.size() > 64) return null;
-            TypeNode next = types.get(node instanceof TypeGraph.TypedefType alias ? alias.target().key() :
-                ((TypeGraph.QualifiedType) node).target().key());
-            if (next == null || node.byteSize() != next.byteSize()) return null;
-            node = next;
-        }
-        return node;
-    }
 
     private static void checkCancelled(BooleanSupplier cancelled) {
         if (cancelled.getAsBoolean()) {
