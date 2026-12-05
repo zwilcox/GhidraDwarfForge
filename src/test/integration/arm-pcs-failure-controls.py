@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 
+from headless_stderr import matches_java_version
+
 source = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('pcs', source / 'arm-pcs-profile.py')
 pcs = importlib.util.module_from_spec(spec)
@@ -49,7 +51,7 @@ def main(baseline):
         assert outcome.returncode == 0, (case, label, outcome.returncode)
         stderr = (case / (label + '.err')).read_bytes()
         if Path(command[0]).name == 'analyzeHeadless':
-            assert stderr == (baseline / 'java-version.stderr').read_bytes()
+            assert matches_java_version(stderr, (baseline / 'java-version.stderr').read_bytes()), label
         else:
             assert not stderr, (label, stderr)
         return (case / (label + '.log')).read_text()

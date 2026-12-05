@@ -17,6 +17,8 @@ import struct
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+from headless_stderr import matches_java_version
+
 source = Path(__file__).resolve().parent
 repository = source.parents[2]
 
@@ -68,7 +70,7 @@ def main():
     objcopy = os.environ.get('ARM32_OBJCOPY', 'arm-linux-gnueabihf-objcopy')
     fixture = repository / 'src/test/fixtures/arm-stack-aggregates.c'
     startup = repository / 'src/test/fixtures/arm-pcs-start.S'
-    protected = [Path(__file__), fixture, startup, source / 'arm-stack-aggregates-gdb.py',
+    protected = [Path(__file__), source / 'headless_stderr.py', fixture, startup, source / 'arm-stack-aggregates-gdb.py',
         source / 'arm-stack-aggregates-reference.py', source / 'arm_stack_aggregate_contract.py',
         source / 'arm_stack_shared_contract.py',
         source / 'arm-stack-aggregates-locations.py', source / 'check-stack-first-use.py',
@@ -108,7 +110,7 @@ def main():
         write('commands.json', commands)
         stderr = (case / (label + '.err')).read_bytes()
         if Path(command[0]).name == 'analyzeHeadless':
-            assert stderr == java.stderr, (label, 'unexpected headless stderr')
+            assert matches_java_version(stderr, java.stderr), (label, 'unexpected headless stderr')
             assert not re.search(r'(?m)^ERROR (?!GhidraDwarfForge.java> GhidraDwarfForge: )',
                 (case / (label + '.log')).read_text()), label
         else:
