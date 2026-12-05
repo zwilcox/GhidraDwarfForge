@@ -1,11 +1,14 @@
 package ghidradwarfforge.nativeapi;
 
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 
 import ghidradwarfforge.dwarf.Dwarf5RangeLists;
+import ghidradwarfforge.dwarf.RangeListScopeBoundarySmoke;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.*;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
@@ -50,9 +53,22 @@ public final class LexicalScopeSmoke {
         for (int width : new int[] { 4, 8 }) {
             for (ByteOrder order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
                 var ranges = Dwarf5RangeLists.build(List.of(function), List.of(scopes), width, order);
+                var innerOffset = ranges.lexicalOffsets().get(new LexicalScopeModel.Key(entry, "inner"));
                 if (ranges.empty() || !ranges.functionOffsets().isEmpty() || ranges.lexicalOffsets().size() != 1 ||
-                        ranges.lexicalOffsets().get(new LexicalScopeModel.Key(entry, "inner")) != 12 + (1 + width * 2 + 1)) {
+                        innerOffset == null) {
                     throw new AssertionError("lexical ranges missing from independent range table");
+                }
+                var bytes = ByteBuffer.wrap(ranges.section()).order(order);
+                bytes.position(Math.toIntExact(ranges.compilationUnitOffset()));
+                var unit = RangeListScopeBoundarySmoke.decode(bytes, width);
+                if (!Arrays.deepEquals(unit.toArray(), new long[][] { { entry, entry + size } }) ||
+                        innerOffset != bytes.position()) {
+                    throw new AssertionError("compilation-unit range or inner scope offset differs");
+                }
+                var block = RangeListScopeBoundarySmoke.decode(bytes, width);
+                if (!Arrays.deepEquals(block.toArray(), new long[][] { { entry + 8, entry + 16 },
+                        { entry + 32, entry + 40 } }) || bytes.hasRemaining()) {
+                    throw new AssertionError("inner lexical scope lost its exact range boundaries");
                 }
             }
         }
