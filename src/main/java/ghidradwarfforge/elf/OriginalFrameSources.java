@@ -1,6 +1,5 @@
 package ghidradwarfforge.elf;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -13,8 +12,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
-import java.util.zip.DataFormatException;
-import java.util.zip.Inflater;
 
 import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.unwind.OriginalFrameRanges;
@@ -132,7 +129,7 @@ public final class OriginalFrameSources {
                 var format = section.name.equals(".eh_frame") ?
                     OriginalFrameRanges.Format.EH_FRAME : OriginalFrameRanges.Format.DEBUG_FRAME;
                 var records = OriginalFrameRanges.read(plain, image.byteOrder(), image.is64Bit() ? 8 : 4,
-                    format, section.address, cancelled);
+                    format, section.address, image.machine(), cancelled);
                 if (discovery != null && format == OriginalFrameRanges.Format.EH_FRAME) {
                     require(discovery.initialLocations().size() == records.frames().size(),
                         "EH search-table and frame inventory counts disagree");
@@ -185,6 +182,7 @@ public final class OriginalFrameSources {
         require(!gnu || !compressed, "mixed GNU and gABI frame compression");
         long size;
         int header;
+        int type = 1; // The GNU encoding always uses zlib.
         if (gnu) {
             header = 12;
             require(stored.length >= header && stored[0] == 'Z' && stored[1] == 'L' &&
@@ -195,7 +193,8 @@ public final class OriginalFrameSources {
             header = wide ? 24 : 12;
             require(stored.length >= header, "truncated compressed frame header");
             var fields = ByteBuffer.wrap(stored).order(order);
-            require(fields.getInt() == 1, "unsupported frame compression type");
+            type = fields.getInt();
+            require(type == 1 || type == 2, "unsupported frame compression type");
             if (wide) require(fields.getInt() == 0, "nonzero reserved frame compression field");
             size = wide ? fields.getLong() : Integer.toUnsignedLong(fields.getInt());
             long alignment = wide ? fields.getLong() : Integer.toUnsignedLong(fields.getInt());
@@ -203,28 +202,33 @@ public final class OriginalFrameSources {
                 "invalid original frame uncompressed alignment");
         }
         budget.decoded(size);
-        Inflater inflater = new Inflater();
-        try {
-            inflater.setInput(stored, header, stored.length - header);
-            var plain = new ByteArrayOutputStream((int) Math.min(size, CHUNK_BYTES));
-            byte[] chunk = new byte[CHUNK_BYTES];
-            while (!inflater.finished()) {
-                check(cancelled);
-                int count;
-                try { count = inflater.inflate(chunk); }
-                catch (DataFormatException malformed) {
-                    throw new IllegalArgumentException("invalid compressed frame stream", malformed);
-                }
-                require(count <= size - plain.size(), "compressed frame exceeds declared size");
-                plain.write(chunk, 0, count);
-                require(count > 0 || inflater.finished(), "truncated, dictionary-dependent or stalled frame stream");
-            }
-            require(plain.size() == size && inflater.getRemaining() == 0,
-                "compressed frame size mismatch or trailing input");
+        if (type == 2) {
+            require(stored.length > header, "missing Zstandard frame");
+            byte[] plain = ZstdFrames.decode(stored, header, Math.toIntExact(size));
             check(cancelled);
-            return plain.toByteArray();
+            return plain;
         }
-        finally { inflater.end(); }
+        return DebugSectionCompression.inflateZlib(stored, header, Math.toIntExact(size),
+            "frame", () -> check(cancelled));
+    }
+
+    /** Only Zstandard input requires the codec bundled with the extension. */
+    private static final class ZstdFrames {
+        static byte[] decode(byte[] stored, int header, int size) {
+            // Both stored and declared lengths have already been charged to the inventory budgets.
+            // A zero-capacity destination would make the codec skip validating the input.
+            byte[] plain = new byte[Math.max(1, size)];
+            int count;
+            try {
+                count = new io.airlift.compress.zstd.ZstdDecompressor().decompress(stored, header,
+                    stored.length - header, plain, 0, plain.length);
+            }
+            catch (io.airlift.compress.MalformedInputException malformed) {
+                throw new IllegalArgumentException("invalid Zstandard frame section", malformed);
+            }
+            require(count == size, "Zstandard frame section size mismatch");
+            return size == 0 ? new byte[0] : plain;
+        }
     }
 
     private static String hash(byte[] bytes, BooleanSupplier cancelled) {

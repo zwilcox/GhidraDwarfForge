@@ -187,6 +187,12 @@ then run `ExportGhidraDwarfForge.java` from **Script Manager**.
 ## Headless entry point
 
 The extension packages Bash and PowerShell headless wrappers under `support/`.
+
+Each function gets 60 seconds to decompile by default. For a large function,
+set `--decompile-timeout=180` (PowerShell `-DecompileTimeout 180`). A timed-out
+function keeps its symbol and a diagnostic in the synthetic source. Export
+continues with the remaining functions. The separate `--analysis-timeout`
+option controls Ghidra's initial analysis when importing a file.
 For a fresh temporary import on Linux:
 
 ```bash
@@ -220,7 +226,9 @@ program: add `--raw-firmware=cortex-m3 --input=/path/to/firmware.bin` in
 existing-project mode (PowerShell `-RawFirmware cortex-m3 -Input ...`). The
 saved memory map supplies runtime addresses; multiple original files require
 an explicit input descriptor. The synthetic ELF is for remote debugger symbols,
-not programming the device. See [raw firmware usage and validation bounds](docs/RAW-FIRMWARE.md).
+not programming the device. The `<sidecar>.firmware.json` manifest records the
+Ghidra project location and the paths of the input files, sidecar, and synthetic
+source. These paths travel with the manifest when you share it.
 
 Development builds offer optional multi-file synthetic source with
 `--source-lines=1000` (PowerShell `-SourceLines 1000`). The value is a positive
@@ -230,7 +238,10 @@ synthetic source file. In multi-file mode, `<sidecar>.c` becomes an index beside
 the `forge-src-*.c` parts and a `forge-src-*.json` manifest. Keep the index,
 manifest and all referenced parts together when moving an export. Explicit logs
 cannot use those generated filenames in the output directory or alias existing
-parts, including parts from an earlier export. See
+parts, including parts from an earlier export. On POSIX systems, new parts and
+the manifest inherit the source index’s owner, group, permissions, and Linux
+access ACL where available. If an existing part has different access, choose a
+separate output directory or explicitly reconcile its permissions before retrying. See
 [multi-file source design and validation status](docs/MULTIFILE-SOURCE.md).
 
 Development builds offer opt-in ELF debug-section compression with
@@ -264,7 +275,9 @@ Formatter development adds `--formatters=<selection.json>` (PowerShell
 `-Formatters`) for explicitly selected flag enums and aggregate summaries in GDB
 and LLDB. It is disabled by default. The companion preserves raw values and
 native fields, rejects stale sidecars, and never interprets analyst labels as
-Python. On POSIX, Forge publishes the loader and formatter scripts with mode
+Python. The generated `forge_formatters_*.py` script includes the absolute
+paths of the original executable and sidecar in its embedded manifest.
+On POSIX, Forge publishes the loader and formatter scripts with mode
 `0600`, owned by the exporting account. Load them from a directory where only
 trusted accounts can replace files. See [formatter choices, loading and acceptance status](docs/DEBUGGER-FORMATTERS.md).
 
@@ -290,8 +303,13 @@ the output paths, coverage diagnostics, hashes, and final JSON report. If the
 original directory is unwritable, choose a writable directory when prompted;
 Cancel leaves no output pair. The current development build's Linux and Windows
 Script Manager selection, export and cancellation journeys are covered by CI.
+Re-export preserves the owner, group and permissions of an existing regular
+sidecar and source file on Linux. If your account cannot set those on the
+replacement, choose a fresh output directory.
+
 The coverage window shows per-function static source, variable and type evidence,
-with complete report saving and comparison. The read-only CLI supports the same
+with complete report saving and comparison. On POSIX systems, reports saved
+from this window are private to your account. The read-only CLI supports the same
 reports; see [coverage scorecards](docs/COVERAGE-SCORECARDS.md) and their
 [acceptance record](docs/COVERAGE-ACCEPTANCE.md). These percentages describe
 exported knowledge, not execution coverage or confidence in correctness.
@@ -323,6 +341,7 @@ for GUI export. The underlying script's opt-in export accepts:
 --compress-debug-sections=none|zlib
 --source-context=off|assembly|pcode|both
 --source-lines=<positive-integer>
+--decompile-timeout=<seconds-per-function>
 ```
 
 The installed wrappers select the Java exporter automatically.
@@ -416,8 +435,26 @@ allows subsequent exports to use the public names again.
 
 ## Verify an exported sidecar by hand
 
+The extension includes a standalone Java checker. With the JDK 25 used by
+Ghidra, run this command after extracting the release or installing the
+extension. Set `extension` to the directory containing `extension.properties`.
+
+```bash
+extension="/path/to/GhidraDwarfForge"
+sidecar="/path/to/program.elf.dbg"
+java -cp "$extension/lib/GhidraDwarfForge.jar" ghidradwarfforge.validation.StrictDwarfChecker --verify-export "$sidecar"
+```
+
+A successful check exits with status zero and prints the number of DWARF units,
+source rows, locations, and frames. Use `--verify-original` to check an ELF
+that still contains compiler-generated DWARF. For extended-length `.eh_frame` records,
+LLVM 18 uses the Linux ABI's four-byte CIE reference and GNU GDB 15.1 reads
+an eight-byte reference. Forge checks both layouts and reports ambiguity when
+the bytes do not establish which unwind rules apply. Check the backtrace in
+the debugger you will use.
+
 You can verify a sidecar outside Ghidra with GNU `readelf`, LLVM
-`llvm-dwarfdump`, and the project's own `forge-dwarf-check`. With Rust and
+`llvm-dwarfdump`, and the project's independent Rust checker, `forge-dwarf-check`. With Rust and
 Cargo installed, build and install the checker from this repository.
 
 ```bash

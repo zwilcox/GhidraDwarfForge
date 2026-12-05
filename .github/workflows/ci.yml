@@ -16,6 +16,7 @@ concurrency:
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
   GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
   GHIDRA_ARCHIVE_SHA256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
   GHIDRA_DOWNLOAD_URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
@@ -27,31 +28,38 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Check integration inventory and grouped admission controls
         run: |
-          python3 -m pip install --disable-pip-version-check PyYAML==6.0.2
+          python3 -m venv "$RUNNER_TEMP/forge-workflow-lint"
+          source "$RUNNER_TEMP/forge-workflow-lint/bin/activate"
+          python3 -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes \
+              -r support/ci/workflow-lint-requirements.txt
           python3 -B support/ci/integration-plan.py --baseline-workflow .github/workflows/ci.yml \
               --output build/test-results/workflow-lint/proposed-integration-matrix.json
           python3 -B support/ci/test-integration-plan.py
           python3 -B support/ci/test-install-target-packages.py
+          python3 -B support/ci/test-install-ghidra.py
           python3 -B support/ci/test-workflow-timing.py
           python3 -B support/ci/test-integration-coverage-groups.py
           python3 -B support/ci/test-hosted-groups.py
           python3 -B support/ci/test-numbered-release.py
+          python3 -B support/test-storage-guard.py
+          python3 -OB support/validation/test-build-arm-qemu.py
 
       - name: Lint GitHub Actions workflows
         env:
           ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
           set -euo pipefail
           mkdir -p build/test-results/workflow-lint
           archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
           release_url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
           curl -fL --retry 3 "$release_url/$archive" -o "$archive"
-          curl -fL --retry 3 "$release_url/actionlint_${ACTIONLINT_VERSION}_checksums.txt" \
-            -o actionlint-checksums.txt
-          grep "  $archive$" actionlint-checksums.txt | sha256sum -c -
+          echo "$ACTIONLINT_SHA256  $archive" | sha256sum -c -
           tar -xzf "$archive" actionlint
           {
             ./actionlint -version
@@ -73,6 +81,8 @@ jobs:
       SOURCE_DATE_EPOCH: 1783382400
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install native build dependencies
         run: |
@@ -142,6 +152,8 @@ jobs:
         shell: msys2 {0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Select a local NTFS volume for Windows validation
         id: ntfs
         shell: pwsh
@@ -167,6 +179,17 @@ jobs:
           if ((Get-FileHash $platform -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'ae4caceb3840730c2537f9b7fb55a01baba580286b4122951488bcee558c2449') {
               throw 'Windows ACL test dependency differs from the selected Ghidra JNA platform bytes'
           }
+          $gson = Join-Path $dependencies 'gson-2.13.2.jar'
+          Invoke-WebRequest 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2.jar' -OutFile $gson
+          if ((Get-FileHash $gson -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'dd0ce1b55a3ed2080cb70f9c655850cda86c206862310009dcb5e5c95265a5e0') {
+              throw 'Source bundle test dependency differs from the selected Ghidra Gson bytes'
+          }
+          $codecHash, $codecPath = (Get-Content -Raw -LiteralPath 'support/ci/checker-codec.sha256').Trim() -split '\s+'
+          $codec = Join-Path $dependencies 'checker-codec.jar'
+          Invoke-WebRequest "https://repo.maven.apache.org/maven2/$codecPath" -OutFile $codec
+          if ((Get-FileHash $codec -Algorithm SHA256).Hash -ne $codecHash) {
+              throw 'Frame codec test dependency differs from the pinned SHA-256'
+          }
 
       - name: Check Windows companion publication
         shell: pwsh
@@ -175,7 +198,9 @@ jobs:
           $classes = "$results/classes"
           $jna = Join-Path $PWD 'build/test-dependencies/jna-5.14.0.jar'
           $platform = Join-Path $PWD 'build/test-dependencies/jna-platform-5.14.0.jar'
-          $dependencies = $jna, $platform -join [IO.Path]::PathSeparator
+          $gson = Join-Path $PWD 'build/test-dependencies/gson-2.13.2.jar'
+          $codec = Join-Path $PWD 'build/test-dependencies/checker-codec.jar'
+          $dependencies = $jna, $platform, $gson, $codec -join [IO.Path]::PathSeparator
           $sourcePath = 'src/main/java', 'src/test/java' -join [IO.Path]::PathSeparator
           New-Item -ItemType Directory -Force $classes | Out-Null
           $suite = 'src/test/java/ghidradwarfforge/output/CompanionArtifactPublisherSmoke.java'
@@ -270,6 +295,8 @@ jobs:
     timeout-minutes: 210
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -283,16 +310,7 @@ jobs:
           key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
 
       - name: Install pinned Ghidra
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/ghidra-download" "$RUNNER_TEMP/ghidra"
-          archive="$RUNNER_TEMP/ghidra-download/$GHIDRA_ARCHIVE"
-          if [[ ! -f "$archive" ]]; then
-            curl -fL --retry 3 "$GHIDRA_DOWNLOAD_URL" -o "$archive"
-          fi
-          echo "$GHIDRA_ARCHIVE_SHA256  $archive" | sha256sum -c -
-          unzip -q "$archive" -d "$RUNNER_TEMP/ghidra"
-          echo "GHIDRA_INSTALL_DIR=$RUNNER_TEMP/ghidra/ghidra_12.2_PUBLIC" >> "$GITHUB_ENV"
+        run: python3 -B support/ci/install-ghidra.py
 
       - name: Fetch pinned Java coverage tools, JUnit and checker codec
         run: |
@@ -325,6 +343,8 @@ jobs:
           {
             ./gradlew --no-daemon --offline prepareIntegrationCoverage
             ./gradlew --no-daemon --offline jar compileGhidraScripts test
+            python3 -B src/test/integration/isolated-sidecars.py --jar build/libs/GhidraDwarfForge.jar \
+              --results build/test-results/extension-build/isolated-sidecars
             python3 -B src/test/integration/linker-gc-original.py --jar build/libs/GhidraDwarfForge.jar \
               --results build/test-results/extension-build/linker-gc-original
             python3 -B src/test/integration/relocatable-function-scopes.py --jar build/libs/GhidraDwarfForge.jar \
@@ -334,6 +354,7 @@ jobs:
             src/test/integration/architecture-neutrality.sh
             python3 src/test/integration/architecture-neutrality-smoke.py
             python3 -B -m unittest discover -s src/test/python -p test_gdb_loader.py -v
+            python3 -B -m unittest discover -s src/test/python -p test_formatter_runtime.py -v
             python3 -B -m unittest discover -s src/test/python -p test_jfr_phases.py -v
             python3 -B -m unittest discover -s src/test/python -p test_headless_observations.py -v
             python3 -B -m unittest discover -s src/test/python -p test_call_origin_inventory.py -v
@@ -344,24 +365,7 @@ jobs:
             python3 -B src/test/integration/build-mips-gdb-test.py
             cc -std=c11 -Wall -Wextra -Werror src/test/native/linux-rename-contract.c -o build/linux-rename-contract
             build/linux-rename-contract
-            ./gradlew formatterPlanSmoke exportPhaseSmoke addressNormalizerSmoke elfImageBaseSmoke dwarfTargetSmoke \
-              ghidraTargetAgreementSmoke outputPathPolicySmoke pathTraversalSmoke companionArtifactPublisherSmoke strictDwarfReaderSmoke \
-              exportReportSmoke exportReportClaimsSmoke exportArtifactHashBindingSmoke exportReportDetailsSmoke \
-              fileDigestsSmoke elfBuildIdSmoke \
-              debugCompressionSmoke matchedElfPrefixSmoke matchedElfAllocationsSmoke executableProgramBytesSmoke \
-              syntheticSourceSmoke sourcePartitionSmoke sourceBundleSmoke sourceBundleStoreSmoke sourceBundleFilesSmoke annotationTextSmoke annotatedSourceSmoke typeGraphSmoke defaultTypeIdentitySmoke \
-              ghidraVariableIdentitySmoke ghidraInstructionEvidenceSmoke sourceCoverageSmoke sourceCoverageInventorySmoke coverageComparisonPresentationSmoke coverageVariableComparisonSmoke coverageTypeEvidenceSmoke typeGraphEvidenceSmoke typeCoverageSmoke locationEmissionPlanSmoke locationCoverageSmoke variableCoverageInventorySmoke exportCoverageSmoke coverageComparisonSmoke coveragePresentationSmoke coverageReportJsonSmoke reportValueReaderSmoke coverageReportClaimsSmoke exportReportCoverageSmoke \
-              variableStorageSmoke registerPrefixSmoke registerAliasSmoke registerCopySmoke secondRegisterCopySmoke registerCopyChainSmoke laterRegisterLocalSmoke definedRegisterLocalSmoke localDefinitionFlowSmoke localCallLifetimeSmoke callMemoryEffectsSmoke localMappingsSmoke mutableStackMappingsSmoke compositeValueFlowSmoke lexicalScopeEvidenceSmoke lexicalScopeModelSmoke objectParameterSmoke classScopeSmoke classScopeNamesSmoke globalScopeNamesSmoke classScopeModelSmoke inheritanceModelSmoke inheritanceBindingEvidenceSmoke declarationBindingEvidenceSmoke cxxProfileSmoke vtableBindingEvidenceSmoke vtableSymbolsSmoke classBindingEvidenceSmoke staticBindingEvidenceSmoke staticScopeExtractionSmoke staticRecoverySmoke classScopeExtractionSmoke mergedLocalLifetimeSmoke stackValueFlowSmoke intraInstructionFlowSmoke registerByteSliceFlowSmoke armCompositeParameterAllocationSmoke armHfaParameterAllocationSmoke upperAliasValueFlowSmoke terminalStackValueSmoke stackLocalIdentitySmoke stackLocalLifetimeSmoke stackControlFlowSmoke stackSpillSmoke directLeafCallSmoke inspectedCallsSmoke compositeRegisterPrefixSmoke \
-              stackFirstUseSmoke \
-              opaqueRegisterEffectsSmoke registerBodyCoverageSmoke outsideBodyFlowSmoke mixedParameterPrefixSmoke mipsAbiFlagsSmoke arm32CallPolicySmoke cortexM3ProfileSmoke ghidraCortexM3ProfileSmoke firmwareMemoryMapSmoke ghidraFirmwareMemoryMapSmoke ghidraMmioEvidenceSmoke firmwareInputsSmoke mipsFp32PairSmoke qualifiedFunctionNameSmoke externalFunctionInventorySmoke \
-              callOriginSymbolsSmoke functionAliasSymbolsSmoke dynamicSymbolMirrorSmoke sectionlessDynamicSymbolsSmoke sectionlessUnwindSmoke mipsFunctionAliasSymbolsSmoke arm32FunctionAliasSymbolsSmoke ghidraFunctionAliasesSmoke localSymbolMergeSmoke arm32ModeSymbolsSmoke ghidraArm32FunctionModesSmoke arm32SectionModesSmoke ghidraArm32SectionModesSmoke ghidraArmBe8ProfileSmoke dynamicParameterStorageSmoke indirectParameterStorageSmoke curatedThunkSmoke parallelDecompilationSmoke functionRelationsSmoke functionRelationExtractionSmoke callingConventionPolicySmoke functionPointerCallPolicySmoke customCallStorageSmoke compilerCallPolicySmoke i386AbiSelectionSmoke aarch64AbiSelectionSmoke aarch64ParameterAllocationSmoke i386ParameterAllocationSmoke allocationDecompilerSmoke floatingTypeLayoutSmoke mipsN32ParameterAllocationSmoke delayedReturnPrefixSmoke truncatedStackDepthSmoke mipsFloatingCallPolicySmoke mipsAggregateCallPolicySmoke mipsWideCallPolicySmoke formalFunctionReturnSmoke recoveredReturnSmoke recoveredParameterSmoke dynamicCompositeOrderSmoke truncatedSpaceStoreSmoke \
-              dwarfCompilationUnitSmoke sourceRelocationBoundarySmoke companionPublicationFailureSmoke dwarfLineTableSmoke dwarfRangeListsSmoke functionEntrySmoke \
-              dwarfAddressRangesSmoke \
-              dwarfLocationListsSmoke artifactPairPublisherSmoke \
-              existingDebugSidecarSmoke callFrameEncoderSmoke unwindFlowSmoke ghidraUnwindInstructionsSmoke unwindAbiProfileSmoke \
-              unwindCallsSmoke unwindStackSeparationSmoke unwindOptionsSmoke elfRelocatedPointersSmoke ghidraUnwindCallsSmoke callSiteEvidenceSmoke callSitePlanSmoke tailStateProofSmoke callEntryContractSmoke callValueSmoke callArgumentFlowSmoke boundedSwitchProofSmoke unwindFrameRowsSmoke unwindEvidenceJsonSmoke elfCodeBytesSmoke originalFrameRangesSmoke originalFrameSourcesSmoke elfRuntimeRelocationsSmoke elfRelocationEffectsSmoke \
-              extendedSectionNumberingSmoke elfImageReaderSmoke \
-              elfCopyCancellationSmoke ghidraImageBaseSmoke exportConsistencySmoke projectOutputProtectionSmoke firmwareImageLifecycleSmoke buildExtension
+            ./gradlew --no-daemon --offline ciSmokeTests buildExtension
             python3 -B src/test/coverage/mutation-check.py \
                 --classes build/classes/java/main --tests build/classes/java/test \
                 --java-home "$JAVA_HOME" --ghidra "$GHIDRA_INSTALL_DIR" \
@@ -455,6 +459,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -517,6 +523,8 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Generate complete architecture group matrix
         id: plan
         run: |
@@ -540,6 +548,8 @@ jobs:
       - name: "[target-001] actions/checkout@v7"
         if: contains(fromJSON(matrix.steps), 'target-001')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: "[target-002] actions/download-artifact@v8"
         if: contains(fromJSON(matrix.steps), 'target-002')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -653,16 +663,7 @@ jobs:
 
       - name: "[target-012] Install pinned Ghidra"
         if: contains(fromJSON(matrix.steps), 'target-012')
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/ghidra-download" "$RUNNER_TEMP/ghidra"
-          archive="$RUNNER_TEMP/ghidra-download/$GHIDRA_ARCHIVE"
-          if [[ ! -f "$archive" ]]; then
-            curl -fL --retry 3 "$GHIDRA_DOWNLOAD_URL" -o "$archive"
-          fi
-          echo "$GHIDRA_ARCHIVE_SHA256  $archive" | sha256sum -c -
-          unzip -q "$archive" -d "$RUNNER_TEMP/ghidra"
-          echo "GHIDRA_INSTALL_DIR=$RUNNER_TEMP/ghidra/ghidra_12.2_PUBLIC" >> "$GITHUB_ENV"
+        run: python3 -B support/ci/install-ghidra.py
 
       - name: "[target-013] actions/download-artifact@v8"
         if: contains(fromJSON(matrix.steps), 'target-013')
@@ -1020,7 +1021,7 @@ jobs:
             "build/test-results/cfi-encoder/$TARGET" --target "$TARGET" --dwarfdump "$DWARFDUMP"
           python3 src/test/integration/cfi-composition.py build/classes/java \
             "build/test-results/cfi-encoder/$TARGET" "build/test-results/cfi-composition/$TARGET" --dwarfdump "$DWARFDUMP"
-          for encoding in plain gabi gnu; do
+          for encoding in plain gabi gnu zstd; do
             python3 src/test/integration/cfi-composition.py build/classes/java \
               "build/test-results/cfi-encoder/$TARGET" "build/test-results/cfi-writer/$TARGET/$encoding" \
               --original-encoding "$encoding" --dwarfdump "$DWARFDUMP"
@@ -2890,6 +2891,8 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Require every assigned group and test to pass
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2915,6 +2918,8 @@ jobs:
         target: [ x86_64, aarch64, arm32, mips32be, mips32le ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
@@ -2957,7 +2962,7 @@ jobs:
               --require-suite class-scopes --require-suite inheritance-producer --require-suite inheritance-names \
               --require-suite cfi-encoder \
               --require-suite cfi-composition-explicit --require-suite cfi-composition-plain \
-              --require-suite cfi-composition-gabi --require-suite cfi-composition-gnu \
+              --require-suite cfi-composition-gabi --require-suite cfi-composition-gnu --require-suite cfi-composition-zstd \
               --require-suite gui-script-manager --require-suite gui-script-manager-loader \
               --require-suite gui-script-manager-compressed --require-suite gui-script-manager-unwind \
               --require-suite lexical-shadow --require-suite object-parameter --require-suite object-return \
@@ -2980,7 +2985,7 @@ jobs:
               --collections build/integration-coverage/collections --output build/integration-coverage/report \
               --java "$JAVA_HOME/bin/java" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt \
               --sources src/main/java --commit "$SOURCE_COMMIT" --require-suite stack-value-transitions \
-              --require-suite bitfield-values --require-suite namespace-globals --require-suite location-width-producer
+              --require-suite bitfield-values --require-suite namespace-globals --require-suite location-width-producer --require-suite cfi-composition-zstd
 
       - name: "[target-198] actions/upload-artifact@v7"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -3056,6 +3061,8 @@ jobs:
       FORGE_CHECKER_CODEC_JAR: ${{ github.workspace }}/build/coverage-tools-input/checker-codec.jar
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: combined-javaexec-input
@@ -3078,16 +3085,7 @@ jobs:
           key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
 
       - name: Install pinned Ghidra
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/ghidra-download" "$RUNNER_TEMP/ghidra"
-          archive="$RUNNER_TEMP/ghidra-download/$GHIDRA_ARCHIVE"
-          if [[ ! -f "$archive" ]]; then
-              curl -fL --retry 3 "$GHIDRA_DOWNLOAD_URL" -o "$archive"
-          fi
-          echo "$GHIDRA_ARCHIVE_SHA256  $archive" | sha256sum -c -
-          unzip -q "$archive" -d "$RUNNER_TEMP/ghidra"
-          echo "GHIDRA_INSTALL_DIR=$RUNNER_TEMP/ghidra/ghidra_12.2_PUBLIC" >> "$GITHUB_ENV"
+        run: python3 -B support/ci/install-ghidra.py
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -3160,6 +3158,8 @@ jobs:
       FORGE_CHECKER_CODEC_JAR: ${{ github.workspace }}/build/coverage-tools-input/checker-codec.jar
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: combined-javaexec-input
@@ -3180,16 +3180,7 @@ jobs:
           key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
 
       - name: Install pinned Ghidra
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/ghidra-download" "$RUNNER_TEMP/ghidra"
-          archive="$RUNNER_TEMP/ghidra-download/$GHIDRA_ARCHIVE"
-          if [[ ! -f "$archive" ]]; then
-              curl -fL --retry 3 "$GHIDRA_DOWNLOAD_URL" -o "$archive"
-          fi
-          echo "$GHIDRA_ARCHIVE_SHA256  $archive" | sha256sum -c -
-          unzip -q "$archive" -d "$RUNNER_TEMP/ghidra"
-          echo "GHIDRA_INSTALL_DIR=$RUNNER_TEMP/ghidra/ghidra_12.2_PUBLIC" >> "$GITHUB_ENV"
+        run: python3 -B support/ci/install-ghidra.py
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -3293,6 +3284,8 @@ jobs:
       FORGE_CHECKER_CODEC_JAR: ${{ github.workspace }}/build/coverage-tools-input/checker-codec.jar
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Select a local NTFS volume for Windows validation
         id: ntfs
         shell: pwsh
@@ -3327,21 +3320,7 @@ jobs:
 
       - name: Install pinned Ghidra
         shell: pwsh
-        run: |
-          $downloadDirectory = Join-Path $env:RUNNER_TEMP 'ghidra-download'
-          $installDirectory = Join-Path $env:RUNNER_TEMP 'ghidra'
-          New-Item -ItemType Directory -Force $downloadDirectory, $installDirectory | Out-Null
-          $archive = Join-Path $downloadDirectory $env:GHIDRA_ARCHIVE
-          if (-not (Test-Path $archive)) {
-            Invoke-WebRequest -Uri $env:GHIDRA_DOWNLOAD_URL -OutFile $archive
-          }
-          $actual = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
-          if ($actual -ne $env:GHIDRA_ARCHIVE_SHA256) {
-            throw "Ghidra SHA-256 mismatch: $actual"
-          }
-          Expand-Archive -Path $archive -DestinationPath $installDirectory -Force
-          $ghidra = Join-Path $installDirectory 'ghidra_12.2_PUBLIC'
-          "GHIDRA_INSTALL_DIR=$ghidra" | Out-File -FilePath $env:GITHUB_ENV -Append
+        run: python -B support/ci/install-ghidra.py
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -3407,6 +3386,8 @@ jobs:
         run: |
           $resultDirectory = $env:FORGE_WINDOWS_TEST_RESULTS
           New-Item -ItemType Directory -Force $resultDirectory | Out-Null
+          python -B -m unittest discover -s src/test/python -p test_formatter_runtime.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Formatter runtime controls failed' }
           python -B -m unittest discover -s src/test/python -p test_jfr_phases.py -v
           if ($LASTEXITCODE -ne 0) { throw 'JFR phase summary controls failed' }
           python -B -m unittest discover -s src/test/python -p test_headless_observations.py -v
@@ -3729,6 +3710,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: windows-host-validation
@@ -3784,6 +3767,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:

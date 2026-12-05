@@ -41,7 +41,7 @@ def main():
 
     fixture = source.parent / 'fixtures' / 'merged-local-mappings.c'
     protected = [fixture, Path(__file__).resolve(), source / 'merged-local-mappings-gdb.py',
-        source / 'merged-local-mappings-gdb.sh', source / 'check-merged-local-mappings-locations.py',
+        source / 'merged-local-mappings-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-merged-local-mappings-locations.py',
         source / 'ghidra_scripts/PrepareMergedLocalMappings.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [p for p in module.rglob('*') if p.is_file()]
     before = {str(p): support.digest(p) for p in protected}

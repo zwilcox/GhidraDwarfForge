@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read raw local locations and require the independent machine marker boundaries."""
+from dwarf_list_entries import read_locations
 import importlib.util
 import json
 from pathlib import Path
@@ -68,11 +69,10 @@ locations = {}
 for name, cursor in offsets.items():
     row = labels['functions'][name]
     intervals = []
-    while data[cursor]:
-        assert data[cursor] == 7
-        low, high = struct.unpack_from('<QQ', data, cursor + 1)
-        length, cursor = leb(cursor + 17)
-        end = cursor + length
+    entries, _ = read_locations(data, cursor, 8, '<')
+    for entry in entries:
+        low, high = entry.start, entry.end
+        cursor, end = entry.expression_at, entry.following
         opcode = data[cursor]
         register, cursor = leb(cursor + 1)
         interval = {'start': low, 'end': high, 'register': register}

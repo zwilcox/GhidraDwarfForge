@@ -32,7 +32,6 @@ import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_BIT_SIZE;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_BYTE_SIZE;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_CALLING_CONVENTION;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_CONST_VALUE;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_COUNT;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_DATA_BIT_OFFSET;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_DATA_MEMBER_LOCATION;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_ENCODING;
@@ -49,36 +48,16 @@ import static ghidradwarfforge.nativeapi.DwarfConstants.DW_AT_TRAMPOLINE;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_IMPORTED_DECLARATION;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_LANG_C11;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_SUBPROGRAM;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_ARRAY_TYPE;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_ATOMIC_TYPE;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_BASE_TYPE;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_CONST_TYPE;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_ENUMERATION_TYPE;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_ENUMERATOR;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_FORMAL_PARAMETER;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_MEMBER;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_NAMESPACE;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_POINTER_TYPE;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_REFERENCE_TYPE;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_RESTRICT_TYPE;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_RVALUE_REFERENCE_TYPE;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_STRUCTURE_TYPE;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_SUBRANGE_TYPE;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_SUBROUTINE_TYPE;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_TYPEDEF;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_UNION_TYPE;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_UNSPECIFIED_PARAMETERS;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_UNSPECIFIED_TYPE;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_VOLATILE_TYPE;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_TAG_VARIABLE;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_ATE_ADDRESS;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_ATE_BOOLEAN;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_ATE_FLOAT;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_ATE_SIGNED;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_ATE_SIGNED_CHAR;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_ATE_UNSIGNED;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_ATE_UNSIGNED_CHAR;
-import static ghidradwarfforge.nativeapi.DwarfConstants.DW_ATE_UTF;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_CC_NORMAL;
 import static ghidradwarfforge.nativeapi.DwarfConstants.DW_CC_NOCALL;
 
@@ -126,18 +105,7 @@ import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.ClassScopeModel;
 import ghidradwarfforge.types.GlobalScopeNames;
 import ghidradwarfforge.types.TypeGraph;
-import ghidradwarfforge.types.TypeGraph.AggregateType;
-import ghidradwarfforge.types.TypeGraph.ArrayType;
-import ghidradwarfforge.types.TypeGraph.BaseType;
-import ghidradwarfforge.types.TypeGraph.EnumType;
-import ghidradwarfforge.types.TypeGraph.IndirectionType;
-import ghidradwarfforge.types.TypeGraph.OpaqueType;
-import ghidradwarfforge.types.TypeGraph.QualifiedType;
-import ghidradwarfforge.types.TypeGraph.SubroutineType;
-import ghidradwarfforge.types.TypeGraph.TypeNode;
 import ghidradwarfforge.types.TypeGraph.TypeRef;
-import ghidradwarfforge.types.TypeGraph.TypedefType;
-import ghidradwarfforge.types.TypeGraph.VoidType;
 
 import ghidradwarfforge.nativeapi.DwarfTarget;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.ExportRequest;
@@ -151,9 +119,6 @@ public final class DwarfSidecarExporter {
 
     private record ProductionResult(Map<String, byte[]> sections,
             ExportEmission emission) {
-    }
-
-    private record AllocatedType(Die primary, List<Die> related) {
     }
 
     private record VariableKey(long functionAddress, VariableKind kind, String name) {
@@ -417,18 +382,10 @@ public final class DwarfSidecarExporter {
         Map<List<String>, Die> namespaceDies = allocateNamespaces(unit, typeModel);
         ClassAllocation classes = allocateClassScopes(unit,
             typeModel, namespaceDies);
-        Map<String, AllocatedType> allocatedTypes = allocateTypes(unit, typeModel, classes.types());
-        var typeReferences = populateTypes(typeModel, allocatedTypes, byteOrder, cancelled);
-        for (var witness : formatterAliases.entrySet()) {
-            checkCancelled(cancelled);
-            var canonical = allocatedTypes.get(witness.getKey());
-            if (canonical == null) {
-                throw new IllegalArgumentException("missing or conflicting formatter canonical type witness");
-            }
-            Die alias = unit.child(DW_TAG_TYPEDEF);
-            alias.string(DW_AT_NAME, witness.getValue());
-            alias.reference(DW_AT_TYPE, canonical.primary());
-        }
+        TypeGraph graph = typeModel == null ? new TypeGraph(List.of()) : typeModel.types();
+        var types = new DwarfTypeDies(unit, graph, classes.types());
+        var typeReferences = types.populate(byteOrder, () -> checkCancelled(cancelled));
+        types.emitFormatterAliases(unit, formatterAliases, () -> checkCancelled(cancelled));
         Map<FunctionKey, FunctionLines> sourceFunctions = sourceFunctions(syntheticSource);
         var declarationLines = declarationLines(syntheticSource, cancelled);
         var scopesByAddress = new HashMap<Long, LexicalScopeModel>();
@@ -441,7 +398,7 @@ public final class DwarfSidecarExporter {
         Map<FunctionKey, ProgramTypeModel.FunctionSignature> signatures =
             emittedFunctionSignatures(functions, typeModel, syntheticSource);
         Map<ClassScopeModel.FunctionReference, Die> methodDeclarations = allocateMethodDeclarations(
-            typeModel, classes.scopes(), allocatedTypes, signatures);
+            typeModel, classes.scopes(), types, signatures);
         emitInheritance(typeModel, classes.scopes(), methodDeclarations, cancelled);
         Map<VariableKey, VariableLocation> variableLocations =
             variableLocations(typeModel);
@@ -495,19 +452,18 @@ public final class DwarfSidecarExporter {
                 if (!signature.signatureSource().equals("DEFAULT")) {
                     die.flag(DW_AT_PROTOTYPED, true);
                 }
-                if (knownCallingConvention(signature.callingConvention()) || signature.debuggerCallsDisabled()) {
+                if (DwarfTypeDies.knownCallingConvention(signature.callingConvention()) || signature.debuggerCallsDisabled()) {
                     die.constant(DW_AT_CALLING_CONVENTION, signature.debuggerCallsDisabled()
                             ? DW_CC_NOCALL : DW_CC_NORMAL);
                 }
-                addTypeReference(die,
-                    signature.returnType(), typeModel.types(), allocatedTypes);
+                types.addReference(die, signature.returnType());
                 if (signature.noReturn()) {
                     die.flag(DW_AT_NORETURN, true);
                 }
                 for (int ordinal = 0; ordinal < signature.parameters().size(); ordinal++) {
                     checkCancelled(cancelled);
                     TypeGraph.Parameter parameter = signature.parameters().get(ordinal);
-                    Die parameterDie = emitCallableParameter(die, parameter, typeModel.types(), allocatedTypes);
+                    Die parameterDie = emitCallableParameter(die, parameter, types);
                     if (!parameter.returnStorage()) {
                         formalDies.computeIfAbsent(function.address(), ignored -> new HashMap<>()).put(ordinal, parameterDie);
                     }
@@ -529,8 +485,7 @@ public final class DwarfSidecarExporter {
                     Die parent = binding == null ? die : Objects.requireNonNull(lexicalDies.get(binding.block()));
                     Die localDie = parent.child(DW_TAG_VARIABLE);
                     localDie.string(DW_AT_NAME, binding == null ? local.name() : binding.displayName());
-                    addTypeReference(localDie, local.type(),
-                        typeModel.types(), allocatedTypes);
+                    types.addReference(localDie, local.type());
                     Location location = addVariableLocation(localDie,
                         variableLocations.get(new VariableKey(function.address(),
                             VariableKind.LOCAL, local.name())), locationLists, target.addressBytes(), byteOrder, cancelled);
@@ -541,7 +496,7 @@ public final class DwarfSidecarExporter {
             }
         }
         if (typeModel != null) {
-            emitFunctionDeclarations(unit, typeModel, allocatedTypes, methodDeclarations, relatedFunctions);
+            emitFunctionDeclarations(unit, typeModel, types, methodDeclarations, relatedFunctions);
             for (ProgramTypeModel.FunctionStaticVariable variable :
                     functionStatics) {
                 checkCancelled(cancelled);
@@ -553,8 +508,7 @@ public final class DwarfSidecarExporter {
                 }
                 Die die = owner.child(DW_TAG_VARIABLE);
                 die.string(DW_AT_NAME, variable.name());
-                addTypeReference(die, variable.type(),
-                    typeModel.types(), allocatedTypes);
+                types.addReference(die, variable.type());
                 addAddressLocation(die, variable.address(), target.addressBytes(), byteOrder, cancelled);
                 emittedVariables.get(Objects.requireNonNull(emittedOwners.get(variable.ownerAddress())))
                     .add(new VariableEmission(Kind.FUNCTION_STATIC, -1, variable.name(),
@@ -568,7 +522,7 @@ public final class DwarfSidecarExporter {
                     origin.reference(DW_AT_TRAMPOLINE, destination);
                 }
             }
-            emitGlobals(unit, typeModel, allocatedTypes, namespaceDies, globalNames,
+            emitGlobals(unit, typeModel, types, namespaceDies, globalNames,
                 target.addressBytes(), byteOrder, cancelled);
         }
         for (var alias : aliases) {
@@ -598,7 +552,7 @@ public final class DwarfSidecarExporter {
                 emittedVariables.get(FunctionKey.of(function))));
         }
         return new ProductionResult(result, new ExportEmission(
-            typeModel == null ? new TypeGraph(List.of()) : typeModel.types(), typeReferences,
+            graph, typeReferences,
             linePlan, emittedFunctions));
     }
 
@@ -665,19 +619,19 @@ public final class DwarfSidecarExporter {
     }
 
     private static Die emitCallableParameter(Die owner, TypeGraph.Parameter parameter,
-            TypeGraph graph, Map<String, AllocatedType> allocatedTypes) {
+            DwarfTypeDies types) {
         // GDB derives return-buffer transport from the return type. An artificial scoped
         // variable preserves the carrier without shifting the arguments of an injected call.
         Die child = owner.child(parameter.returnStorage() ? DW_TAG_VARIABLE : DW_TAG_FORMAL_PARAMETER);
         if (!parameter.name().isBlank()) child.string(DW_AT_NAME, parameter.name());
-        addTypeReference(child, parameter.type(), graph, allocatedTypes);
+        types.addReference(child, parameter.type());
         if (parameter.artificial()) child.flag(DW_AT_ARTIFICIAL, true);
         if (parameter.objectPointer()) owner.reference(DW_AT_OBJECT_POINTER, child);
         return child;
     }
 
     private static void emitFunctionDeclarations(Die unit, ProgramTypeModel typeModel,
-            Map<String, AllocatedType> allocatedTypes, Map<ClassScopeModel.FunctionReference, Die> methodDeclarations,
+            DwarfTypeDies types, Map<ClassScopeModel.FunctionReference, Die> methodDeclarations,
             Map<ClassScopeModel.FunctionReference, Die> relatedFunctions) {
         for (ProgramTypeModel.FunctionDeclaration declaration : typeModel.functionDeclarations()) {
             var reference = ClassScopeModel.FunctionReference.declaration(declaration.name(), declaration.key());
@@ -691,9 +645,8 @@ public final class DwarfSidecarExporter {
             die.flag(DW_AT_DECLARATION, true);
             die.flag(DW_AT_EXTERNAL, true);
             die.flag(DW_AT_PROTOTYPED, true);
-            addTypeReference(die,
-                declaration.returnType(), typeModel.types(), allocatedTypes);
-            if (knownCallingConvention(declaration.callingConvention()) || declaration.debuggerCallsDisabled()) {
+            types.addReference(die, declaration.returnType());
+            if (DwarfTypeDies.knownCallingConvention(declaration.callingConvention()) || declaration.debuggerCallsDisabled()) {
                 die.constant(DW_AT_CALLING_CONVENTION, declaration.debuggerCallsDisabled()
                         ? DW_CC_NOCALL : DW_CC_NORMAL);
             }
@@ -701,7 +654,7 @@ public final class DwarfSidecarExporter {
                 die.flag(DW_AT_NORETURN, true);
             }
             for (TypeGraph.Parameter parameter : declaration.parameters()) {
-                emitCallableParameter(die, parameter, typeModel.types(), allocatedTypes);
+                emitCallableParameter(die, parameter, types);
             }
             if (declaration.variadic()) {
                 die.child(DW_TAG_UNSPECIFIED_PARAMETERS);
@@ -709,7 +662,7 @@ public final class DwarfSidecarExporter {
         }
     }
 
-    private static void emitGlobals(Die unit, ProgramTypeModel typeModel, Map<String, AllocatedType> allocatedTypes,
+    private static void emitGlobals(Die unit, ProgramTypeModel typeModel, DwarfTypeDies types,
             Map<List<String>, Die> namespaceDies, GlobalScopeNames.Plan globalNames, int addressBytes,
             ByteOrder byteOrder, BooleanSupplier cancelled) {
         for (ProgramTypeModel.GlobalVariable global : typeModel.globals()) {
@@ -723,8 +676,7 @@ public final class DwarfSidecarExporter {
                 if (globalNames.shortAliases().contains(global)) association.string(DW_AT_NAME, global.name());
                 association.reference(DW_AT_IMPORT, die);
             }
-            addTypeReference(die, global.type(),
-                typeModel.types(), allocatedTypes);
+            types.addReference(die, global.type());
             if (global.declaration()) {
                 die.flag(DW_AT_DECLARATION, true);
                 die.flag(DW_AT_EXTERNAL, true);
@@ -847,7 +799,7 @@ public final class DwarfSidecarExporter {
 
     private static Map<ClassScopeModel.FunctionReference, Die> allocateMethodDeclarations(
             ProgramTypeModel model,
-            Map<Long, Die> scopes, Map<String, AllocatedType> types,
+            Map<Long, Die> scopes, DwarfTypeDies types,
             Map<FunctionKey, ProgramTypeModel.FunctionSignature> emitted) {
         var result = new LinkedHashMap<ClassScopeModel.FunctionReference, Die>();
         if (model == null) return result;
@@ -875,13 +827,13 @@ public final class DwarfSidecarExporter {
             if (definition == null || !definition.signatureSource().equals("DEFAULT")) {
                 die.flag(DW_AT_PROTOTYPED, true);
             }
-            addTypeReference(die, returnType, model.types(), types);
-            if (knownCallingConvention(convention) || disabled) {
+            types.addReference(die, returnType);
+            if (DwarfTypeDies.knownCallingConvention(convention) || disabled) {
                 die.constant(DW_AT_CALLING_CONVENTION, disabled ? DW_CC_NOCALL : DW_CC_NORMAL);
             }
             if (noReturn) die.flag(DW_AT_NORETURN, true);
             for (var parameter : parameters) {
-                emitCallableParameter(die, parameter, model.types(), types);
+                emitCallableParameter(die, parameter, types);
             }
             if (variadic) die.child(DW_TAG_UNSPECIFIED_PARAMETERS);
             result.put(target, die);
@@ -1015,265 +967,6 @@ public final class DwarfSidecarExporter {
             }
         }
         return result;
-    }
-
-    private static Map<String, AllocatedType> allocateTypes(Die unit, ProgramTypeModel model,
-            Map<String, Die> classTypes) {
-        if (model == null) {
-            return Map.of();
-        }
-        Map<String, AllocatedType> result = new LinkedHashMap<>();
-        for (TypeNode node : model.types().nodes()) {
-            if (node instanceof VoidType) {
-                continue;
-            }
-            List<Die> related = new ArrayList<>();
-            Die primary;
-            if (node instanceof QualifiedType qualified) {
-                for (TypeGraph.Qualifier qualifier : qualified.qualifiers()) {
-                    related.add(unit.child(qualifierTag(qualifier)));
-                }
-                primary = related.get(0);
-            }
-            else {
-                primary = classTypes.get(node.key());
-                if (primary == null) primary = unit.child(typeTag(node));
-                if (node instanceof ArrayType) {
-                    related.add(primary.child(DW_TAG_SUBRANGE_TYPE));
-                }
-                else if (node instanceof EnumType enumeration) {
-                    for (int index = 0; index < enumeration.values().size(); index++) {
-                        related.add(primary.child(DW_TAG_ENUMERATOR));
-                    }
-                }
-                else if (node instanceof AggregateType aggregate) {
-                    for (int index = 0; index < aggregate.members().size(); index++) {
-                        related.add(primary.child(DW_TAG_MEMBER));
-                    }
-                }
-                else if (node instanceof SubroutineType subroutine) {
-                    for (int index = 0; index < subroutine.parameters().size(); index++) {
-                        related.add(primary.child(DW_TAG_FORMAL_PARAMETER));
-                    }
-                    if (subroutine.variadic()) {
-                        related.add(primary.child(DW_TAG_UNSPECIFIED_PARAMETERS));
-                    }
-                }
-            }
-            result.put(node.key(), new AllocatedType(primary, List.copyOf(related)));
-        }
-        return result;
-    }
-
-    private static Map<String, List<TypeGraph.TypeRef>> populateTypes(ProgramTypeModel model,
-            Map<String, AllocatedType> allocated, ByteOrder byteOrder, BooleanSupplier cancelled) {
-        if (model == null) {
-            return Map.of();
-        }
-        Map<String, List<TypeGraph.TypeRef>> represented = new LinkedHashMap<>();
-        for (TypeNode node : model.types().nodes()) {
-            checkCancelled(cancelled);
-            if (node instanceof VoidType) {
-                // Void is represented by deliberately absent DW_AT_type, never a DIE.
-                represented.put(node.key(), List.of());
-                continue;
-            }
-            AllocatedType allocation = Objects.requireNonNull(allocated.get(node.key()),
-                "allocated type " + node.key());
-            Die die = allocation.primary();
-            if (node instanceof BaseType base) {
-                die.string(DW_AT_NAME, base.name());
-                die.constant(DW_AT_BYTE_SIZE, base.byteSize());
-                die.constant(DW_AT_ENCODING, baseEncoding(base.encoding()));
-            }
-            else if (node instanceof IndirectionType indirection) {
-                die.constant(DW_AT_BYTE_SIZE, indirection.byteSize());
-                addTypeReference(die, indirection.target(),
-                    model.types(), allocated);
-            }
-            else if (node instanceof QualifiedType qualified) {
-                for (int index = 0; index < allocation.related().size(); index++) {
-                    Die target = index + 1 < allocation.related().size()
-                        ? allocation.related().get(index + 1) : typeDie(qualified.target(),
-                            model.types(), allocated);
-                    if (target != null) {
-                        allocation.related().get(index).reference(DW_AT_TYPE, target);
-                    }
-                }
-            }
-            else if (node instanceof ArrayType array) {
-                addTypeReference(die, array.element(),
-                    model.types(), allocated);
-                if (array.byteSize() > 0) {
-                    die.constant(DW_AT_BYTE_SIZE, array.byteSize());
-                }
-                allocation.related().get(0).constant(DW_AT_COUNT, array.elementCount());
-            }
-            else if (node instanceof TypedefType typedef) {
-                die.string(DW_AT_NAME, typedef.name());
-                addTypeReference(die, typedef.target(),
-                    model.types(), allocated);
-            }
-            else if (node instanceof EnumType enumeration) {
-                die.string(DW_AT_NAME, enumeration.name());
-                die.constant(DW_AT_BYTE_SIZE, enumeration.byteSize());
-                die.constant(DW_AT_ENCODING, enumeration.signed() ? DW_ATE_SIGNED : DW_ATE_UNSIGNED);
-                for (int index = 0; index < enumeration.values().size(); index++) {
-                    TypeGraph.Enumerator value = enumeration.values().get(index);
-                    Die valueDie = allocation.related().get(index);
-                    valueDie.string(DW_AT_NAME, value.name());
-                    if (enumeration.signed()) {
-                        valueDie.sleb(DW_AT_CONST_VALUE, value.value());
-                    }
-                    else {
-                        valueDie.constant(DW_AT_CONST_VALUE, value.value());
-                    }
-                }
-            }
-            else if (node instanceof AggregateType aggregate) {
-                die.string(DW_AT_NAME, aggregate.name());
-                if (aggregate.byteSize() > 0) {
-                    die.constant(DW_AT_BYTE_SIZE, aggregate.byteSize());
-                }
-                for (int index = 0; index < aggregate.members().size(); index++) {
-                    TypeGraph.Member member = aggregate.members().get(index);
-                    Die memberDie = allocation.related().get(index);
-                    memberDie.string(DW_AT_NAME, member.name());
-                    addTypeReference(memberDie, member.type(),
-                        model.types(), allocated);
-                    if (member.bitSize() > 0) {
-                        memberDie.constant(DW_AT_BIT_SIZE, member.bitSize());
-                        memberDie.uleb(DW_AT_DATA_BIT_OFFSET, dataBitOffset(member, byteOrder));
-                    }
-                    else {
-                        memberDie.constant(DW_AT_DATA_MEMBER_LOCATION, member.byteOffset());
-                    }
-                }
-            }
-            else if (node instanceof SubroutineType subroutine) {
-                die.string(DW_AT_NAME, subroutine.name());
-                if (knownCallingConvention(subroutine.callingConvention()) || subroutine.debuggerCallsDisabled()) {
-                    die.constant(DW_AT_CALLING_CONVENTION, subroutine.debuggerCallsDisabled() ? DW_CC_NOCALL : DW_CC_NORMAL);
-                }
-                die.flag(DW_AT_PROTOTYPED, true);
-                addTypeReference(die, subroutine.returnType(),
-                    model.types(), allocated);
-                for (int index = 0; index < subroutine.parameters().size(); index++) {
-                    TypeGraph.Parameter parameter = subroutine.parameters().get(index);
-                    Die parameterDie = allocation.related().get(index);
-                    if (!parameter.name().isBlank()) {
-                        parameterDie.string(DW_AT_NAME, parameter.name());
-                    }
-                    addTypeReference(parameterDie,
-                        parameter.type(), model.types(), allocated);
-                }
-            }
-            else if (node instanceof OpaqueType opaque) {
-                die.string(DW_AT_NAME, opaque.name());
-            }
-            // All semantic edges in this node's branch have succeeded, including
-            // implicit void edges. Preserve repeated member/parameter references.
-            represented.put(node.key(), node.references());
-        }
-        return represented;
-    }
-
-    private static long typeTag(TypeNode node) {
-        if (node instanceof BaseType) {
-            return DW_TAG_BASE_TYPE;
-        }
-        if (node instanceof IndirectionType indirection) {
-            return switch (indirection.kind()) {
-                case POINTER -> DW_TAG_POINTER_TYPE;
-                case LVALUE_REFERENCE -> DW_TAG_REFERENCE_TYPE;
-                case RVALUE_REFERENCE -> DW_TAG_RVALUE_REFERENCE_TYPE;
-            };
-        }
-        if (node instanceof ArrayType) {
-            return DW_TAG_ARRAY_TYPE;
-        }
-        if (node instanceof TypedefType) {
-            return DW_TAG_TYPEDEF;
-        }
-        if (node instanceof EnumType) {
-            return DW_TAG_ENUMERATION_TYPE;
-        }
-        if (node instanceof AggregateType aggregate) {
-            return aggregate.kind() == TypeGraph.AggregateKind.STRUCTURE
-                ? DW_TAG_STRUCTURE_TYPE : DW_TAG_UNION_TYPE;
-        }
-        if (node instanceof SubroutineType) {
-            return DW_TAG_SUBROUTINE_TYPE;
-        }
-        if (node instanceof OpaqueType) {
-            return DW_TAG_UNSPECIFIED_TYPE;
-        }
-        throw new IllegalArgumentException("unsupported type node " + node.getClass());
-    }
-
-    private static long qualifierTag(TypeGraph.Qualifier qualifier) {
-        return switch (qualifier) {
-            case ATOMIC -> DW_TAG_ATOMIC_TYPE;
-            case CONST -> DW_TAG_CONST_TYPE;
-            case RESTRICT -> DW_TAG_RESTRICT_TYPE;
-            case VOLATILE -> DW_TAG_VOLATILE_TYPE;
-        };
-    }
-
-    private static long baseEncoding(TypeGraph.BaseEncoding encoding) {
-        return switch (encoding) {
-            case ADDRESS -> DW_ATE_ADDRESS;
-            case BOOLEAN -> DW_ATE_BOOLEAN;
-            case FLOAT -> DW_ATE_FLOAT;
-            case SIGNED -> DW_ATE_SIGNED;
-            case SIGNED_CHAR -> DW_ATE_SIGNED_CHAR;
-            case UNSIGNED -> DW_ATE_UNSIGNED;
-            case UNSIGNED_CHAR -> DW_ATE_UNSIGNED_CHAR;
-            case UTF -> DW_ATE_UTF;
-        };
-    }
-
-    private static boolean knownCallingConvention(String callingConvention) {
-        return callingConvention != null && !callingConvention.isBlank() &&
-            !callingConvention.equals("unknown");
-    }
-
-    private static long dataBitOffset(TypeGraph.Member member,
-            ByteOrder byteOrder) {
-        long memberStart = Math.multiplyExact(member.byteOffset(), 8L);
-        if (byteOrder == ByteOrder.LITTLE_ENDIAN) {
-            return Math.addExact(memberStart, member.storageBitOffset());
-        }
-        long storageBits = Math.multiplyExact(member.storageByteSize(), 8L);
-        long fromHighEnd = Math.addExact(member.storageBitOffset(), member.bitSize());
-        if (fromHighEnd > storageBits) {
-            throw new IllegalArgumentException("bit field exceeds its component storage");
-        }
-        return Math.addExact(memberStart, storageBits - fromHighEnd);
-    }
-
-    private static void addTypeReference(Die owner, TypeRef reference,
-            TypeGraph graph, Map<String, AllocatedType> allocated) {
-        Die target = typeDie(reference, graph, allocated);
-        if (target != null) {
-            owner.reference(DW_AT_TYPE, target);
-        }
-    }
-
-    private static Die typeDie(TypeRef reference, TypeGraph graph,
-            Map<String, AllocatedType> allocated) {
-        TypeNode targetNode = graph.lookup(reference.key());
-        if (targetNode == null) {
-            throw new IllegalArgumentException("missing referenced type " + reference.key());
-        }
-        if (targetNode instanceof VoidType) {
-            return null;
-        }
-        AllocatedType target = allocated.get(reference.key());
-        if (target == null) {
-            throw new IllegalArgumentException("unallocated referenced type " + reference.key());
-        }
-        return target.primary();
     }
 
     private record FunctionKey(String name, long address) {

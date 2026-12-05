@@ -99,6 +99,7 @@ def inherited_controls(original, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ghidra", type=Path)
+    parser.add_argument("--results", type=Path, help="Directory for fixtures and saved Ghidra projects")
     parser.add_argument("--production", action="store_true", help="require unmodified production sidecar to pass")
     parser.add_argument("--role", choices=("exec", "pie", "pie-rebased", "shared", "shared-rebased"), default="exec")
     parser.add_argument("--with-controls", action="store_true")
@@ -125,7 +126,7 @@ def main():
         parser.error("context/conflict controls require a stripped split production fixture")
     expected = fixture(args.split)
     ghidra = args.ghidra.resolve(strict=True)
-    root = repository / "build/test-results/arm-mixed-reference"
+    root = (args.results or repository / "build/test-results/arm-mixed-reference").resolve()
     root.mkdir(parents=True, exist_ok=True)
     case = Path(tempfile.mkdtemp(prefix=args.role + (".split" if args.split else "") +
         (".retained" if args.retain_symbols else "") +
@@ -151,7 +152,8 @@ def main():
         source / "arm-mixed-context-controls.py", source / "ghidra_scripts/ExportArmMixedContext.java",
         source / "ghidra_scripts/PrepareArmMixedConflict.java",
         source / "arm-mixed-live-export.py", source / "ghidra_scripts/RepeatLiveAbiExport.java",
-        source / "arm-thumb-mode-check.py", source / "arm-mixed-mode-runtime.sh", source / "qemu-socket.sh",
+        source / "arm-thumb-mode-check.py", source / "dwarf_list_entries.py",
+        source / "arm-mixed-mode-runtime.sh", source / "qemu-socket.sh",
         source / "ghidra_scripts/PrepareArmMixedBody.java",
         repository / "src/test/fixtures/arm-mixed-body.S", repository / "src/test/fixtures/arm-mixed-body-driver.c"]
     protected += [p for p in (ghidra / "Ghidra/Extensions/GhidraDwarfForge").rglob("*") if p.is_file()]

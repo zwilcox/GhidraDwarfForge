@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import importlib.util
 import json
-import os
 from pathlib import Path
 import shutil
 import struct
@@ -105,7 +104,7 @@ def main():
             source / 'local-symbol-merge-gdb.sh', source / 'retained-function-aliases-gdb.py',
             source / 'retained-function-aliases-gdb.sh', source / 'qemu-socket.sh', source / 'elf-layout-gdb-oracle.sh',
             source / 'check-dwarfdump.py', source / 'sectionless-alias-check.py',
-            source / 'retained-function-aliases-export.py')})
+            source / 'retained-function-aliases-export.py', source / 'dwarf_list_entries.py')})
         binary = case / 'aliases.input'
         data = bytearray((base / 'aliases.input').read_bytes())
         wide, order = data[4] == 2, '<' if data[5] == 1 else '>'

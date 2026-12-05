@@ -10,10 +10,9 @@ import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
 /**
- * Bounded lexical guard for the current report schema, not a JSON parser.
- * Gson handles document grammar. Its supplied 2.9 reader accepts some invalid
- * string escapes/controls, unpaired surrogates, mixed-case null and an initial
- * BOM even in nonlenient mode; reject these before delivering characters.
+ * Bounds the report's tokens before Gson reads them. The schema also requires
+ * valid string escapes, control-character escaping, paired surrogates, lowercase
+ * null and UTF-8 without an initial BOM.
  * The current schema has only nonnegative integers and null outside strings.
  */
 final class ReportJsonReader extends Reader {

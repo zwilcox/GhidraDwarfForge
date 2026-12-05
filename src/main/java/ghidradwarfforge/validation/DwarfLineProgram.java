@@ -23,11 +23,13 @@ final class DwarfLineProgram {
     private final DwarfAddressSpace code;
     private final DwarfIndexedTables tables;
     private final boolean allowClearedZero;
+    private final boolean exported;
 
-    DwarfLineProgram(DwarfAddressSpace code, DwarfIndexedTables tables, boolean allowClearedZero) {
+    DwarfLineProgram(DwarfAddressSpace code, DwarfIndexedTables tables, DwarfUnits.Mode mode) {
         this.code = code;
         this.tables = tables;
-        this.allowClearedZero = allowClearedZero;
+        this.allowClearedZero = mode.allowsClearedZero(code);
+        this.exported = mode == DwarfUnits.Mode.EXPORT;
     }
 
     long rows() { return rows; }
@@ -180,6 +182,7 @@ final class DwarfLineProgram {
                 throw new IOException("line address decreases within a sequence");
             }
             discarded = !clearedSequence && !live && (value.compareTo(address) < 0 || value.compareTo(limit.subtract(BigInteger.TWO)) >= 0);
+            if (discarded && exported) throw new IOException("exported line program selects a discarded line address");
             if (!discarded) {
                 section = selected.section();
                 address = value;

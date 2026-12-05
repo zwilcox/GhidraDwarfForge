@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Independently check actual local DIEs, raw loclists and every GDB boundary."""
+from dwarf_list_entries import read_locations
 import importlib.util
 import json
 from pathlib import Path
@@ -64,12 +65,10 @@ def leb(data, index, signed=False):
 actual = {}
 for name, cursor in offsets.items():
     intervals = []
-    while data[cursor]:
-        assert data[cursor] == 7
-        low, high = struct.unpack_from('<QQ', data, cursor + 1)
-        length, cursor = leb(data, cursor + 17)
-        expression = data[cursor:cursor + length]
-        cursor += length
+    entries, _ = read_locations(data, cursor, 8, '<')
+    for entry in entries:
+        low, high = entry.start, entry.end
+        expression = data[entry.expression_at:entry.following]
         if expression[0] == 0x92:
             register, pos = leb(expression, 1)
             displacement, pos = leb(expression, pos, True)

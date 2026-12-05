@@ -248,14 +248,14 @@ public final class LocalSymbolMergeSmoke {
 
     /** Compare exact identities in independently encoded ELF32/64 symbol records. */
     private static void checkOriginalObjects(Path root, boolean wide, ByteOrder order) throws Exception {
-        var match = MatchedElfSidecarWriter.OriginalObjectMatch.MATCH;
-        var conflict = MatchedElfSidecarWriter.OriginalObjectMatch.CONFLICT;
-        var absent = MatchedElfSidecarWriter.OriginalObjectMatch.ABSENT;
+        var match = OriginalSymbolTable.OriginalObjectMatch.MATCH;
+        var conflict = OriginalSymbolTable.OriginalObjectMatch.CONFLICT;
+        var absent = OriginalSymbolTable.OriginalObjectMatch.ABSENT;
         byte[] original = fixture(wide, order, false, false);
         setObject(original, 2, 11, 0x1010, 4, 1);
         var requested = List.of(new ElfLocalObjectSymbol("old_global", 0x1010, 4, 1),
             new ElfLocalObjectSymbol("absent_object", 0x1010, 4, 1));
-        Map<String, MatchedElfSidecarWriter.OriginalObjectMatch> wanted = Map.of("old_global", match, "absent_object", absent);
+        Map<String, OriginalSymbolTable.OriginalObjectMatch> wanted = Map.of("old_global", match, "absent_object", absent);
         checkObjectMatch(root, original, requested, wanted);
         for (String field : List.of("type", "value", "size", "section")) {
             byte[] changed = original.clone();
@@ -308,31 +308,31 @@ public final class LocalSymbolMergeSmoke {
         var objects = List.of(new ElfLocalObjectSymbol(longName, 0x1010, 4, 1));
         var expected = Map.of(longName, match);
         AtomicInteger count = new AtomicInteger();
-        require(MatchedElfSidecarWriter.originalObjectMatches(image, objects, () -> { count.incrementAndGet(); return false; })
+        require(OriginalSymbolTable.originalObjectMatches(image, objects, () -> { count.incrementAndGet(); return false; })
             .equals(expected), "long repeated object name did not match");
         for (int boundary = 1; boundary <= count.get(); boundary++) {
             int stop = boundary;
             AtomicInteger calls = new AtomicInteger();
             try {
-                MatchedElfSidecarWriter.originalObjectMatches(image, objects, () -> calls.incrementAndGet() == stop);
+                OriginalSymbolTable.originalObjectMatches(image, objects, () -> calls.incrementAndGet() == stop);
                 throw new AssertionError("object matching ignored cancellation at " + stop);
             }
             catch (CancellationException expectedCancellation) {
                 require(calls.get() == stop, "object matching passed cancellation boundary");
             }
             require(Arrays.equals(Files.readAllBytes(input), longTable), "cancelled matching changed input");
-            require(MatchedElfSidecarWriter.originalObjectMatches(image, objects, () -> false).equals(expected),
+            require(OriginalSymbolTable.originalObjectMatches(image, objects, () -> false).equals(expected),
                 "cancelled matching corrupted a fresh retry");
         }
         try (var files = Files.list(dir)) { require(files.count() == 1, "object matching created unexpected files"); }
     }
 
     private static void checkObjectMatch(Path root, byte[] inputBytes, List<ElfLocalObjectSymbol> requested,
-            Map<String, MatchedElfSidecarWriter.OriginalObjectMatch> expected) throws Exception {
+            Map<String, OriginalSymbolTable.OriginalObjectMatch> expected) throws Exception {
         Path dir = Files.createTempDirectory(root, "object-match-");
         Path input = dir.resolve("input");
         Files.write(input, inputBytes);
-        require(MatchedElfSidecarWriter.originalObjectMatches(ElfImage.read(input), requested, () -> false).equals(expected),
+        require(OriginalSymbolTable.originalObjectMatches(ElfImage.read(input), requested, () -> false).equals(expected),
             "wrong original object identities: " + expected);
         require(Arrays.equals(Files.readAllBytes(input), inputBytes), "object matching changed input");
         try (var files = Files.list(dir)) { require(files.count() == 1, "object matching wrote an artifact"); }

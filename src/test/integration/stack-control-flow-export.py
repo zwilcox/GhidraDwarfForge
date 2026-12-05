@@ -61,7 +61,7 @@ def main():
 
     fixture = source.parent / 'fixtures/stack-control-flow.c'
     files = [fixture, Path(__file__), source / 'stack-control-flow-gdb.py',
-        source / 'stack-control-flow-gdb.sh', source / 'check-stack-control-flow.py',
+        source / 'stack-control-flow-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-stack-control-flow.py',
         source / 'ghidra_scripts/PrepareStackControlFlow.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     files += [source / 'integration_coverage.py', source / 'qemu-socket.sh',
         source / 'elf-layout-gdb-oracle.sh', source / 'check-stack-first-use.py',

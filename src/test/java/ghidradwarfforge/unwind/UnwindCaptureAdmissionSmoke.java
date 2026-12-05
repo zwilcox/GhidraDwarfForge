@@ -22,6 +22,7 @@ import ghidra.program.model.listing.Listing;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.mem.MemoryAccessException;
+import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
@@ -45,6 +46,7 @@ public final class UnwindCaptureAdmissionSmoke {
         checks = 0;
         savedOverrides();
         metadataConsistency();
+        branchWithTrailingWrite();
         try (var fixture = new Fixture("x86:LE:64:default", HexFormat.of().parseHex("ffe0"))) {
             require(fixture.program.getListing().getInstructionAt(fixture.entry).getFlowType().isComputed(),
                 "actual computed-jump premise");
@@ -160,18 +162,7 @@ public final class UnwindCaptureAdmissionSmoke {
                             fault.equals("wrong-fallthrough") ? first.getFallThrough().add(1) : DELEGATE;
                         default -> DELEGATE;
                     });
-                    var listing = view(Listing.class, fixture.program.getListing(), (method, args) -> {
-                        if (!method.equals("getInstructions")) return DELEGATE;
-                        var iterator = fixture.program.getListing().getInstructions(fixture.function.getBody(), true);
-                        return new InstructionIterator() {
-                            @Override public java.util.Iterator<Instruction> iterator() { return this; }
-                            @Override public boolean hasNext() { return iterator.hasNext(); }
-                            @Override public Instruction next() {
-                                Instruction next = iterator.next();
-                                return next.getAddress().equals(fixture.entry) ? altered : next;
-                            }
-                        };
-                    });
+                    var listing = withEntry(fixture, altered);
                     var memory = view(Memory.class, fixture.program.getMemory(), (method, args) -> {
                         if (!method.equals("getBytes") || !args[0].equals(fixture.entry)) return DELEGATE;
                         if (fault.equals("unreadable")) throw new MemoryAccessException("controlled read failure");
@@ -213,6 +204,48 @@ public final class UnwindCaptureAdmissionSmoke {
                     require(accepted(fixture).equals(baseline), label + " poisoned ordinary retry");
                 }
             }
+        }
+    }
+
+    private static Listing withEntry(Fixture fixture, Instruction altered) {
+        return view(Listing.class, fixture.program.getListing(), (method, args) -> {
+            if (!method.equals("getInstructions")) return DELEGATE;
+            var iterator = fixture.program.getListing().getInstructions(fixture.function.getBody(), true);
+            return new InstructionIterator() {
+                @Override public java.util.Iterator<Instruction> iterator() { return this; }
+                @Override public boolean hasNext() { return iterator.hasNext(); }
+                @Override public Instruction next() {
+                    Instruction next = iterator.next();
+                    return next.getAddress().equals(fixture.entry) ? altered : next;
+                }
+            };
+        });
+    }
+
+    private static void branchWithTrailingWrite() throws Exception {
+        // jnz over mov eax,1 to ret. Append the real fallthrough write to the branch p-code.
+        try (var fixture = new Fixture("x86:LE:64:default", HexFormat.of().parseHex("7505b801000000c3"))) {
+            var first = fixture.program.getListing().getInstructionAt(fixture.entry);
+            var raw = first.getPcode();
+            var fallthrough = fixture.program.getListing().getInstructionAt(first.getFallThrough());
+            require(raw[raw.length - 1].getOpcode() == PcodeOp.CBRANCH && first.getFlows().length == 1,
+                "decoded jump must end in an external CBRANCH");
+            var alteredOps = Arrays.copyOf(raw, raw.length + 1);
+            alteredOps[raw.length] = fallthrough.getPcode()[0];
+            require(alteredOps[raw.length].getOutput() != null, "fallthrough has a register write");
+            Instruction altered = view(Instruction.class, first, (method, args) ->
+                method.equals("getPcode") ? alteredOps : DELEGATE);
+            var listing = withEntry(fixture, altered);
+            var program = view(Program.class, fixture.program, (method, args) ->
+                method.equals("getListing") ? listing : DELEGATE);
+            var captured = GhidraUnwindInstructions.capture(program, fixture.function, RAW, ignored -> null, TaskMonitor.DUMMY);
+            require(captured.graph().get(fixture.entry).effects().equals(
+                List.of(new UnwindFlow.Opaque("branch has trailing p-code effects"))),
+                "conditional write gained an unconditional unwind effect");
+            require(captured.observations().get(fixture.entry).omissions().contains("branch has trailing p-code effects"),
+                "missing diagnostic for conditional write");
+            require(!accepted(fixture).graph().get(fixture.entry).effects().stream().anyMatch(UnwindFlow.Opaque.class::isInstance),
+                "ordinary decoded jump must stay usable");
         }
     }
 

@@ -17,7 +17,7 @@ final class WindowsRecoveryAccess {
         Security API = Native.load("advapi32", Security.class);
         int ConvertStringSecurityDescriptorToSecurityDescriptorW(WString sddl, int revision,
             PointerByReference descriptor, Pointer size);
-        int GetNamedSecurityInfoW(WString path, int objectType, int fields, PointerByReference owner,
+        int GetSecurityInfo(Pointer handle, int objectType, int fields, PointerByReference owner,
             Pointer group, PointerByReference dacl, Pointer sacl, PointerByReference descriptor);
         int ConvertSidToStringSidW(Pointer sid, PointerByReference result);
         int IsValidAcl(Pointer acl);
@@ -67,13 +67,25 @@ final class WindowsRecoveryAccess {
     }
 
     static Closeable pinDirectory(Path path) throws IOException {
-        Pointer handle = Kernel.API.CreateFileW(PublicationExchange.WindowsExchange.wide(path),
-            0x81, 3, null, 3, 0x02200000, null); // LIST_DIRECTORY | READ_ATTRIBUTES, share read/write, OPEN_REPARSE_POINT | BACKUP_SEMANTICS.
-        if (handle == null || Pointer.nativeValue(handle) == -1) throw error("Open recovery directory", path);
+        return open(path, true, 0x81); // LIST_DIRECTORY | READ_ATTRIBUTES
+    }
+
+    private record Held(Pointer handle) implements Closeable {
+        @Override
+        public void close() { Kernel.API.CloseHandle(handle); }
+    }
+
+    private static Held open(Path path, boolean directory, int access) throws IOException {
+        // Share read/write, deny deletion, and open the reparse point itself.
+        Pointer handle = Kernel.API.CreateFileW(PublicationExchange.WindowsExchange.wide(path), access, 3, null,
+            3, 0x02200000, null); // OPEN_EXISTING, OPEN_REPARSE_POINT | BACKUP_SEMANTICS
+        if (handle == null || Pointer.nativeValue(handle) == -1) throw error("Open recovery path", path);
         try (var tag = new Memory(8)) {
-            if (Kernel.API.GetFileInformationByHandleEx(handle, 9, tag, 8) == 0) throw error("Identify recovery directory", path);
-            if ((tag.getInt(0) & (0x400 | 0x10)) != 0x10) throw new IOException("Expected a non-reparse directory: " + path);
-            return () -> Kernel.API.CloseHandle(handle);
+            if (Kernel.API.GetFileInformationByHandleEx(handle, 9, tag, 8) == 0) throw error("Identify recovery path", path);
+            if ((tag.getInt(0) & (0x400 | 0x10)) != (directory ? 0x10 : 0)) {
+                throw new IOException("Expected a non-reparse " + (directory ? "directory: " : "file: ") + path);
+            }
+            return new Held(handle);
         }
         catch (IOException | RuntimeException | Error failure) {
             Kernel.API.CloseHandle(handle);
@@ -82,10 +94,28 @@ final class WindowsRecoveryAccess {
     }
 
     static void requireOwner(Path path, boolean directory) throws IOException {
+        try (var ignored = holdOwner(path, directory)) { }
+    }
+
+    static Closeable holdOwner(Path path, boolean directory) throws IOException {
+        // Win32 excludes attribute-only and security-only opens from share checks.
+        // FILE_READ_DATA (FILE_LIST_DIRECTORY for directories) makes the no-delete share effective.
+        Held held = open(path, directory, 0x20081); // READ_CONTROL | FILE_READ_ATTRIBUTES | FILE_READ_DATA
+        try {
+            checkOwner(held.handle(), path, directory);
+            return held;
+        }
+        catch (IOException | RuntimeException | Error failure) {
+            held.close();
+            throw failure;
+        }
+    }
+
+    private static void checkOwner(Pointer handle, Path path, boolean directory) throws IOException {
         var owner = new PointerByReference();
         var acl = new PointerByReference();
         var descriptor = new PointerByReference();
-        int code = Security.API.GetNamedSecurityInfoW(PublicationExchange.WindowsExchange.wide(path), 1, 5,
+        int code = Security.API.GetSecurityInfo(handle, 1, 5,
             owner, null, acl, null, descriptor); // SE_FILE_OBJECT, OWNER | DACL
         if (code != 0) throw new IOException("Cannot read recovery access on " + path + " (Win32 " + code + ")");
         try {

@@ -8,6 +8,9 @@ import ghidradwarfforge.GhidraAnnotationInventory.EquateValue;
 import ghidradwarfforge.GhidraAnnotationInventory.EquateReference;
 import ghidradwarfforge.GhidraEquateEvidence;
 import ghidradwarfforge.GhidraEquateEvidence.Status;
+import ghidradwarfforge.GhidraEquateSource;
+import ghidradwarfforge.annotations.EquateCatalog;
+import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.GhidraFunctionSymbols;
 import ghidradwarfforge.GhidraSyntheticSource;
 import com.google.gson.GsonBuilder;
@@ -37,8 +40,33 @@ public class VerifyEquateEvidence extends GhidraScript {
         if (found.enumeration().status() != expected) throw new AssertionError(value.storedName() + ": " + found.enumeration());
     }
 
+    private void equateByteBudget() throws Exception {
+        var source = new SyntheticSourceFile(new byte[0], List.of(), List.of());
+        String name = "界".repeat(1000) + "😀";
+        var stored = new EquateValue(name, 1, List.of());
+        var evidence = new GhidraEquateEvidence.Evidence(stored,
+            new GhidraEquateEvidence.EnumEvidence(Status.NOT_ENUM, null, List.of(), null), List.of());
+        var catalog = new EquateCatalog(List.of(new EquateCatalog.Entry(evidence, List.of(), "catalog only")));
+        var rendered = GhidraEquateSource.compose(source, catalog, 8192, monitor).utf8();
+        var exact = GhidraEquateSource.compose(source, catalog, rendered.length, monitor).utf8();
+        if (!java.util.Arrays.equals(rendered, exact) ||
+                !new String(rendered, java.nio.charset.StandardCharsets.UTF_8).contains(name)) {
+            throw new AssertionError("exact UTF-8 budget changed the equate catalog");
+        }
+        try {
+            GhidraEquateSource.compose(source, catalog, 2048, monitor);
+            throw new AssertionError("multibyte equate exceeds the catalog budget");
+        }
+        catch (IllegalArgumentException expected) {
+            if (!expected.getMessage().contains("equate catalog exceeds source byte budget")) {
+                throw new AssertionError("multibyte equate escaped the early catalog check", expected);
+            }
+        }
+    }
+
     @Override
     public void run() throws Exception {
+        equateByteBudget();
         var inventory = GhidraAnnotationInventory.read(currentProgram,
             new GhidraAnnotationInventory.Limits(10000, 1000000), monitor);
         var collector = new GhidraEquateEvidence.DynamicCollector(currentProgram, inventory, monitor);

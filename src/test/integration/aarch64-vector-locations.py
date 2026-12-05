@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Bind actual lane types and raw DWARF expressions to the SIMD runtime oracle."""
+from dwarf_list_entries import read_locations
 import importlib.util
 import json
 from pathlib import Path
@@ -99,12 +100,10 @@ def main(case, failed=None):
         expressions = []
         if match:
             cursor = int(match[1], 16)
-            while data[cursor]:
-                assert data[cursor] == 7
-                start, end = struct.unpack_from("<QQ", data, cursor + 1)
-                length, cursor = leb(data, cursor + 17)
-                expressions.append((start, end, data[cursor : cursor + length]))
-                cursor += length
+            entries, _ = read_locations(data, cursor, 8, '<')
+            for entry in entries:
+                start, end = entry.start, entry.end
+                expressions.append((start, end, data[entry.expression_at:entry.following]))
         else:
             block = re.search(r"(\d+) byte block: ([0-9a-f ]+)\s+\(DW_OP_", text)
             assert block and name == "vector_stack_arg", (name, text)
@@ -142,14 +141,9 @@ def main(case, failed=None):
         assert failed_range
         cursor = 12
         while cursor < len(data):
-            if data[cursor] == 0:
-                cursor += 1
-                continue
-            assert data[cursor] == 7
-            start, end = struct.unpack_from("<QQ", data, cursor + 1)
-            assert end <= failed_range[0] or start >= failed_range[1]
-            length, cursor = leb(data, cursor + 17)
-            cursor += length
+            entries, cursor = read_locations(data, cursor, 8, '<')
+            for entry in entries:
+                assert entry.end <= failed_range[0] or entry.start >= failed_range[1], "orphan failed-owner location"
         assert cursor == len(data)
     (case / "vector-locations.json").write_text(json.dumps(locations, indent=4) + "\n")
     print("aarch64-vector-locations=PASS functions=" + str(len(locations)))

@@ -97,6 +97,7 @@ expected_sources=(
     function_entry_ranges.c
     gdb-loader-lifecycle.c
     gdb-loader-shared-driver.c
+    grouped-type-units.cpp
     i386-abi-matrix.c
     i386-alias-entry.cpp
     i386-extended-return.c

@@ -3,12 +3,12 @@
 import argparse
 import importlib.util
 import json
-import os
 from pathlib import Path
 import re
 import shutil
 import tempfile
 from urllib.parse import unquote, urlsplit
+from dwarf_list_entries import readelf_location_rows
 
 source = Path(__file__).resolve().parent
 repository = source.parents[2]
@@ -22,21 +22,13 @@ def check_entry_location(parameter, locations, entry, target):
     match = re.fullmatch(r'(0x[0-9a-f]+) \(location list\)', parameter['attrs'].get('DW_AT_location', ''))
     assert match, 'missing bounded thunk entry location'
     offset = int(match[1], 16)
-    rows = []
-    for line in locations.splitlines():
-        row = re.fullmatch(r'\s*([0-9a-f]+)\s+([0-9a-f]+)\s+([0-9a-f]+)\s+(\(.*\))\s*', line)
-        end = re.fullmatch(r'\s*([0-9a-f]+)\s+<End of list>\s*', line)
-        if row:
-            rows.append((int(row[1], 16), int(row[2], 16), int(row[3], 16), row[4]))
-        elif end:
-            rows.append((int(end[1], 16),))
-    index, = [i for i, row in enumerate(rows) if row[0] == offset]
-    row = rows[index]
+    rows = readelf_location_rows(locations, offset)
+    assert len(rows) == 1, 'unexpected later thunk locations'
+    low, high, expression = rows[0]
     register = 5 if target == 'x86_64' else 0
-    assert len(row) == 4 and row[1:3] == (entry, entry + 1), 'borrowed or extended thunk location'
-    assert re.fullmatch(r'\(DW_OP_regx: ' + str(register) + r'(?: \([^()]+\))?\)', row[3]), \
+    assert (low, high) == (entry, entry + 1), 'borrowed or extended thunk location'
+    assert re.fullmatch(r'\(DW_OP_regx: ' + str(register) + r'(?: \([^()]+\))?\)', expression), \
         'incorrect thunk entry argument register'
-    assert index + 1 < len(rows) and len(rows[index + 1]) == 1, 'unexpected later thunk locations'
 
 
 def main():
@@ -63,7 +55,7 @@ def main():
         return result
 
     fixture = source.parent / 'fixtures/curated-thunk.c'
-    protected = [fixture, Path(__file__).resolve(), source / 'curated-thunk-gdb.py',
+    protected = [fixture, Path(__file__).resolve(), source / 'curated-thunk-gdb.py', source / 'dwarf_list_entries.py',
         source / 'ghidra_scripts/PrepareCuratedThunk.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [p for p in module.rglob('*') if p.is_file()]
     before = {str(p): support.digest(p) for p in protected}

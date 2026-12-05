@@ -163,6 +163,7 @@ public final class ExportReportSmoke {
             unresolved.toAbsolutePath().toString().replace("\\", "\\\\") + "\"");
         publicationWarnings(clean, first, fatal);
         textRoundTrips(cleanModel, cleanSource);
+        malformedDiagnosticText();
         terminalMessages();
         ExportReportContractSmoke.check();
         System.out.println("export-report-smoke=PASS");
@@ -249,6 +250,24 @@ public final class ExportReportSmoke {
             throw new AssertionError("failed export reported committed artifacts needing cleanup");
         }
         catch (IllegalStateException expected) { }
+    }
+
+    private static void malformedDiagnosticText() throws java.io.IOException {
+        String diagnostic = "first\ud800 then \udc00 and intact 😀";
+        var report = ExportReport.terminal(ExportReport.Status.FATAL, new IllegalArgumentException(diagnostic));
+        var json = report.toJson();
+        if (!java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(json) ||
+                !decoded(json).getAsJsonObject("failure").get("message").getAsString()
+                    .equals("first\ufffd then \ufffd and intact 😀")) {
+            throw new AssertionError("terminal diagnostic did not produce valid UTF-8 text");
+        }
+        try {
+            report.toJsonWithCoverage(null, () -> false);
+            throw new AssertionError("coverage report preserved an unpaired surrogate");
+        }
+        catch (java.io.IOException expected) {
+            if (!expected.getMessage().contains("surrogate")) throw expected;
+        }
     }
 
     private static void terminalMessages() {

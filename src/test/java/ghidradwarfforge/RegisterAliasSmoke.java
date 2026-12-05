@@ -46,7 +46,7 @@ public final class RegisterAliasSmoke {
             String target = endian.equals("BE") ? "mips" : "mipsel";
             check(id, target, "f12", 4, "f12", 44, 0);
             var language = language(id);
-            if (!(GhidraVariableStorage.mappedRegister(language.getRegister("f12_13"), 8,
+            if (!(GhidraRegisterStorage.map(language.getRegister("f12_13"), 8,
                     TargetRegisterMap.forTarget(target), "parameter") instanceof
                     UnavailableStorage)) {
                 throw new AssertionError("unproven paired floating register was mapped");
@@ -62,7 +62,7 @@ public final class RegisterAliasSmoke {
 
     private static void unavailable(String id, String target, String name, int bytes)
             throws Exception {
-        if (!(GhidraVariableStorage.mappedRegister(language(id).getRegister(name), bytes,
+        if (!(GhidraRegisterStorage.map(language(id).getRegister(name), bytes,
                 TargetRegisterMap.forTarget(target), "parameter") instanceof UnavailableStorage)) {
             throw new AssertionError("unproven broad register was mapped: " + id + " " + name);
         }
@@ -72,7 +72,7 @@ public final class RegisterAliasSmoke {
             String mappedName, int number, int offset) throws Exception {
         var language = language(id);
         var register = language.getRegister(name);
-        var storage = GhidraVariableStorage.mappedRegister(register, bytes,
+        var storage = GhidraRegisterStorage.map(register, bytes,
             TargetRegisterMap.forTarget(target), "parameter");
         if (!(storage instanceof RegisterStorage mapped) ||
                 !mapped.register().ghidraName().equals(mappedName) ||

@@ -50,7 +50,7 @@ public final class VariableStorageSmoke {
         TargetRegisterMap mipsBe = TargetRegisterMap.forTarget("mips");
         TargetRegisterMap mipsLe = TargetRegisterMap.forTarget("mipsel");
         if (x86.dwarfNumbers().size() != 59 || arm.dwarfNumbers().size() != 64 ||
-                arm32.dwarfNumbers().size() != 50 ||
+                arm32.dwarfNumbers().size() != 48 ||
                 mipsBe.dwarfNumbers().size() != 64 ||
                 !mipsBe.dwarfNumbers().equals(mipsLe.dwarfNumbers())) {
             throw new AssertionError("target mapping table is incomplete");

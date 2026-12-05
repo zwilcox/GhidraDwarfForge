@@ -23,6 +23,7 @@ import java.util.Map;
 import ghidradwarfforge.output.SourceBundle;
 import ghidradwarfforge.output.SourceBundleStore;
 import ghidradwarfforge.output.ArtifactPairPublisher;
+import ghidradwarfforge.output.CompanionArtifactPublisher;
 import ghidradwarfforge.output.FileDigests;
 import ghidradwarfforge.elf.DebugSectionCompression;
 import java.util.TreeMap;
@@ -80,23 +81,47 @@ public class ExportFailedSourceContext extends GhidraScript {
             var bundle = sourceLines == 0 ? null : SourceBundle.prepare(
                 FileDigests.read(Path.of(args[1])).sha256(), source.getFileName().toString(),
                 annotated.source(), sourceLines, monitor::isCancelled);
-            var installed = new SourceBundleStore.Installed[1];
-            var produced = new MinimalDwarfSidecarExporter.ExportResult[1];
-            ArtifactPairPublisher.stageAndPublish(output, source, staged -> {
-                if (bundle != null) installed[0] = SourceBundleStore.install(source, bundle,
-                    List.of(Path.of(args[1]), output, source), monitor::isCancelled);
-                produced[0] = new MinimalDwarfSidecarExporter(DebugSectionCompression.NONE, Map.of(),
-                    bundle == null ? null : bundle.fileLayout()).export(Path.of(args[1]), staged, functions, annotated.source(), types,
-                        source.getFileName().toString(), monitor::isCancelled);
-                if (bundle != null) installed[0].synchronizeSidecarTime(staged, monitor::isCancelled);
-            }, staged -> {
-                if (bundle == null) annotated.source().writeAtomically(staged);
-                else Files.write(staged, bundle.indexBytes(monitor::isCancelled));
-            }, () -> {
-                monitor.checkCancelled();
-                if (installed[0] != null) installed[0].verify(monitor::isCancelled);
-            });
-            var emitted = produced[0];
+            Path original = Path.of(args[1]);
+            class Generation implements CompanionArtifactPublisher.GenerationWriter {
+                private SourceBundleStore.Installed installed;
+                private MinimalDwarfSidecarExporter.ExportResult result;
+
+                @Override public void installSourceFiles(SourceBundleStore.Installer installer) throws Exception {
+                    if (bundle != null) {
+                        installed = installer.install(bundle, List.of(original, output, source), monitor::isCancelled);
+                    }
+                }
+
+                @Override public void write(List<Path> stages) throws Exception {
+                    Path sidecarStage = stages.get(0);
+                    result = new MinimalDwarfSidecarExporter(DebugSectionCompression.NONE, Map.of(),
+                        bundle == null ? null : bundle.fileLayout()).export(original, sidecarStage, functions,
+                            annotated.source(), types, source.getFileName().toString(), monitor::isCancelled);
+                    if (installed == null) {
+                        annotated.source().writeAtomically(stages.get(1));
+                    }
+                    else {
+                        Files.write(stages.get(1), bundle.indexBytes(monitor::isCancelled));
+                        installed.synchronizeSidecarTime(sidecarStage, monitor::isCancelled);
+                    }
+                }
+
+                void verify() throws Exception {
+                    monitor.checkCancelled();
+                    if (installed != null) installed.verify(monitor::isCancelled);
+                }
+            }
+            var generation = new Generation();
+            CompanionArtifactPublisher.stageAndPublish(original, List.of(output, source), generation, generation::verify);
+            if (generation.installed != null && source.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                var expected = Files.getPosixFilePermissions(source);
+                for (Path dependency : generation.installed.files()) {
+                    if (!Files.getPosixFilePermissions(dependency).equals(expected)) {
+                        throw new AssertionError("source dependency mode differs from published index: " + dependency);
+                    }
+                }
+            }
+            var emitted = generation.result;
             if (mode.equals("empty")) {
                 // Empty source is valid with known symbols. An empty symbol selection
                 // remains an explicit native-export refusal, with no published change.
@@ -126,7 +151,7 @@ public class ExportFailedSourceContext extends GhidraScript {
                             throw new AssertionError("empty selection left staging files");
                     }
                 }
-                if (installed[0] != null) installed[0].verify(monitor::isCancelled);
+                generation.verify();
             }
             if (!emitted.sectionNames().contains(".debug_line")) throw new AssertionError("source-file table is missing");
             var receipt = new TreeMap<String, Object>();

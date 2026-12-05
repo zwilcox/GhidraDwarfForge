@@ -170,6 +170,7 @@ ARM_SAVED_MODES = "ghidradwarfforge/GhidraArm32FunctionModes.java"
 ARM_SAVED_MODES_TEST = "ghidradwarfforge.GhidraArm32FunctionModesSmoke"
 ARM_SECTION_EVIDENCE = "ghidradwarfforge/GhidraArm32SectionModes.java"
 ARM_SECTION_EVIDENCE_TEST = "ghidradwarfforge.GhidraArm32SectionModesSmoke"
+DATA_TYPES = "ghidradwarfforge/GhidraDataTypes.java"
 CURATED_TYPES = "ghidradwarfforge/GhidraTypeGraph.java"
 CURATED_TYPES_TEST = "ghidradwarfforge.FloatingTypeLayoutSmoke"
 TYPE_IDENTITY_TEST = "ghidradwarfforge.DefaultTypeIdentitySmoke"
@@ -218,6 +219,7 @@ AARCH64_ALLOCATION_MUTANTS = [
 MERGED_LIFETIME = "ghidradwarfforge/MergedLocalLifetime.java"
 MERGED_LIFETIME_TEST = "ghidradwarfforge.MergedLocalLifetimeSmoke"
 REGISTER_PROFILE = "ghidradwarfforge/GhidraVariableStorage.java"
+REGISTER_MAPPING = "ghidradwarfforge/GhidraRegisterStorage.java"
 REGISTER_PROFILE_TEST = "ghidradwarfforge.RegisterAliasSmoke"
 ALLOCATION_OVERRIDE = "ghidradwarfforge/GhidraAllocationDecompiler.java"
 ALLOCATION_OVERRIDE_TEST = "ghidradwarfforge.AllocationDecompilerSmoke"
@@ -274,7 +276,7 @@ DYNAMIC_STORAGE_MUTANTS = [
     ("parameter-unnamed-slice-ignores-formal-width", REGISTER_PROFILE, DYNAMIC_STORAGE_TEST,
      'node.getSize() == parameter.getLength() &&\n'
      '                    storage.size() == parameter.getLength()', 'true'),
-    ("parameter-named-register-ignores-required-width", REGISTER_PROFILE, DYNAMIC_STORAGE_TEST,
+    ("parameter-named-register-ignores-required-width", REGISTER_MAPPING, DYNAMIC_STORAGE_TEST,
      'requiredBits > register.getBitLength() ||', ''),
     ("parameter-byte-slice-crosses-container", "ghidradwarfforge/RegisterByteSlice.java", DYNAMIC_STORAGE_TEST,
      'offset <= register.getMinimumByteSize() - node.getSize()',
@@ -548,7 +550,7 @@ TRUNCATED_DEPTH_MUTANTS = [
      'node.getAddress().add(program.getLanguage().isBigEndian() ? node.getSize() - addressBytes : 0)',
      'node.getAddress()'),
 ]
-ORIGINAL_OBJECTS = "ghidradwarfforge/elf/MatchedElfSidecarWriter.java"
+ORIGINAL_OBJECTS = "ghidradwarfforge/elf/OriginalSymbolTable.java"
 ORIGINAL_OBJECTS_TEST = "ghidradwarfforge.elf.LocalSymbolMergeSmoke"
 ORIGINAL_OBJECT_MUTANTS = [
     ("symbol-inventory-accepts-oversized-name", ORIGINAL_OBJECTS, ORIGINAL_OBJECTS_TEST,
@@ -655,9 +657,10 @@ REPORT_TEXT = "ghidradwarfforge/output/ExportReport.java"
 REPORT_TEXT_TEST = "ghidradwarfforge.output.ExportReportSmoke"
 REPORT_TEXT_MUTANTS = [
     ("report-emits-raw-control-character", REPORT_TEXT, REPORT_TEXT_TEST,
-     "if (character < 0x20) {", "if (false) {"),
+     'return output.toString(StandardCharsets.UTF_8);',
+     r'return output.toString(StandardCharsets.UTF_8).replace("\\u001f", Character.toString(31));'),
     ("report-drops-backspace", REPORT_TEXT, REPORT_TEXT_TEST,
-     'case \'\\b\' -> json.append("\\\\b");', "case '\\b' -> { }"),
+     'json.value(value);', r'json.value(value.replace("\b", ""));'),
     ("report-hides-decompilation-failure", REPORT_TEXT, REPORT_TEXT_TEST,
      'failures.isEmpty() &&', ''),
     ("report-hides-skipped-function", REPORT_TEXT, REPORT_TEXT_TEST,
@@ -687,9 +690,9 @@ DELAY_CONTRACT_MUTANTS = [
     ("delay-contract-ignores-slot-extent", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
      "delayed.getMaxAddress().getOffset() + 1 != delayed.getAddress().getOffset() + delayed.getLength()", "false"),
     ("delay-contract-ignores-slot-fallthrough", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
-     "if (next == null || !next.equals(delayed.getFallThrough())) return false;", "if (next == null) return false;"),
+     "if (!Objects.equals(next, delayed.getFallThrough())) return false;", ""),
     ("delay-contract-invents-undecoded-tail", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
-     "return next.getOffset() == end;", "return true;"),
+     "return last != -1L && UnsignedAddress.endExclusive(last, 1) == end;", "return last != -1L;"),
 ]
 
 COPY_CHAIN_CONDITION = 'while (Long.compareUnsigned(boundary, end) < 0 && backup.bits() != null &&\n                    function.getProgram() == program && storage.getProgramArchitecture() == program &&\n                    parameter.getFunction() == function && parameter.getOrdinal() >= 0 &&\n                    function.getParameter(parameter.getOrdinal()) == parameter && parameter.getFirstUseOffset() == 0 &&\n                    storage.isValid() && !storage.isBadStorage() && !storage.isForcedIndirect()) {'
@@ -808,15 +811,15 @@ FRAME_REREAD_MUTANTS = [
      'require(selected == null, "multiple original debug-frame sources");', ''),
 ]
 REGISTER_PROFILE_MUTANTS = [
-    ("register-pair-admits-incomplete-child-coverage", REGISTER_PROFILE, REGISTER_PROFILE_TEST,
+    ("register-pair-admits-incomplete-child-coverage", REGISTER_MAPPING, REGISTER_PROFILE_TEST,
      "if (bits != requiredBits)", "if (false)"),
-    ("register-slice-ignores-parent-width", REGISTER_PROFILE, REGISTER_PROFILE_TEST,
+    ("register-slice-ignores-parent-width", REGISTER_MAPPING, REGISTER_PROFILE_TEST,
      "parent.getBitLength() != logicalSlice.parentBits() ||", ""),
-    ("register-slice-ignores-physical-offset", REGISTER_PROFILE, REGISTER_PROFILE_TEST,
+    ("register-slice-ignores-physical-offset", REGISTER_MAPPING, REGISTER_PROFILE_TEST,
      "register.getAddress().subtract(parent.getAddress()) != logicalSlice.byteOffset()", "false"),
-    ("register-pair-ignores-child-offset", REGISTER_PROFILE, REGISTER_PROFILE_TEST,
+    ("register-pair-ignores-child-offset", REGISTER_MAPPING, REGISTER_PROFILE_TEST,
      "child.getLeastSignificantBitInBaseRegister() != expected.baseBitOffset() ||", ""),
-    ("register-pair-ignores-child-width", REGISTER_PROFILE, REGISTER_PROFILE_TEST,
+    ("register-pair-ignores-child-width", REGISTER_MAPPING, REGISTER_PROFILE_TEST,
      "child.getBitLength() != expected.bitSize()", "false"),
 ]
 STACK_TRANSFER_MUTANTS = [
@@ -1143,28 +1146,28 @@ CURATED_TYPE_MUTANTS = [
     ("target-descriptor-ignores-call-origin-image", "ghidradwarfforge/nativeapi/DwarfTarget.java", TARGET_DESCRIPTOR_TEST,
      'if (!equals(fromElf(image))) throw new IllegalArgumentException("call-origin target disagrees with ELF");',
      '// call origin image agreement omitted'),
-    ("type-identity-merges-conflicting-layouts", CURATED_TYPES, TYPE_IDENTITY_TEST,
+    ("type-identity-merges-conflicting-layouts", DATA_TYPES, TYPE_IDENTITY_TEST,
      "if (owner == null || owner.isEquivalent(type))", "if (true)"),
-    ("type-identity-admits-ambiguous-collision", CURATED_TYPES, TYPE_IDENTITY_TEST,
+    ("type-identity-admits-ambiguous-collision", DATA_TYPES, TYPE_IDENTITY_TEST,
      "if (prior == null || prior.isEquivalent(type)) return candidate;", "if (true) return candidate;"),
     ("types-promote-ai-to-user-evidence", CURATED_TYPES, CURATED_TYPES_TEST,
      'case AI -> Confidence.DECOMPILER;', 'case AI -> Confidence.USER_DEFINED;'),
     ("types-erase-imported-evidence", CURATED_TYPES, CURATED_TYPES_TEST,
      'case IMPORTED -> Confidence.IMPORTED;', 'case IMPORTED -> Confidence.ANALYSIS;'),
-    ("types-invert-character-signedness", CURATED_TYPES, CURATED_TYPES_TEST,
+    ("types-invert-character-signedness", DATA_TYPES, CURATED_TYPES_TEST,
      '? BaseEncoding.SIGNED_CHAR : BaseEncoding.UNSIGNED_CHAR',
      '? BaseEncoding.UNSIGNED_CHAR : BaseEncoding.SIGNED_CHAR'),
     ("types-hide-missing-signature", CURATED_TYPES, CURATED_TYPES_TEST,
      'diagnostic.accept("No Ghidra signature found for exported function " +\n'
      '                missing.name());', ''),
-    ("curated-type-loses-utf-encoding", CURATED_TYPES, CURATED_TYPES_TEST,
+    ("curated-type-loses-utf-encoding", DATA_TYPES, CURATED_TYPES_TEST,
      "positiveSize(type), BaseEncoding.UTF", "positiveSize(type), BaseEncoding.UNSIGNED"),
-    ("curated-type-changes-member-const", CURATED_TYPES, CURATED_TYPES_TEST,
+    ("curated-type-changes-member-const", DATA_TYPES, CURATED_TYPES_TEST,
      "case MutabilitySettingsDefinition.CONSTANT -> TypeGraph.Qualifier.CONST;",
      "case MutabilitySettingsDefinition.CONSTANT -> TypeGraph.Qualifier.VOLATILE;"),
-    ("curated-type-emits-zero-width-value", CURATED_TYPES, CURATED_TYPES_TEST,
+    ("curated-type-emits-zero-width-value", DATA_TYPES, CURATED_TYPES_TEST,
      "if (bitSize == 0)", "if (false)"),
-    ("curated-type-uses-base-bitfield-storage", CURATED_TYPES, CURATED_TYPES_TEST,
+    ("curated-type-uses-base-bitfield-storage", DATA_TYPES, CURATED_TYPES_TEST,
      "storageByteSize = bitField.getStorageSize();", "storageByteSize = memberType.getLength();"),
 ]
 
@@ -1423,7 +1426,7 @@ MUTANTS = [
     ("inheritance-loses-subobject-offset", INHERITANCE, INHERITANCE_TEST,
      "if (base.vptrOffset() != 0)", "if (false)"),
     ("inheritance-loses-signed-slot", INHERITANCE, INHERITANCE_TEST,
-     "value >>= 7;", "value >>>= 7;"),
+     "Leb128.writeSleb(out, base.slotOffset());", "Leb128.writeUlebBits(out, base.slotOffset());"),
     ("inheritance-accepts-excessive-slot", INHERITANCE, INHERITANCE_TEST,
      "slot >= 65536", "slot > 65536"),
     ("unit-offset-truncation", DWARF_OUTPUT, UNIT_TEST,
@@ -1727,7 +1730,7 @@ CONDITIONAL_EFFECT_MUTANTS = [
      'effects.add(new Kill(cell(operation.getOutput())))',
      'effects.add(new Copy(cell(operation.getOutput()), cell(operation.getOutput())))'),
     ('conditional-effects-allow-trailing-machine-effects', "ghidradwarfforge/unwind/GhidraUnwindInstructions.java", CALL_EVIDENCE_TEST,
-     '!conditional && index != operations.length - 1', 'false'),
+     '!internal && index != operations.length - 1', 'false'),
 ]
 
 ANNOTATION_COMPOSITION_TEST = "ghidradwarfforge.source.AnnotatedSourceSmoke"
@@ -1745,8 +1748,8 @@ SOURCE_CONTAINER_MUTANTS = [
      'other.type != 0 && other.type != 8 && other.size != 0', 'other.type != 0 && other.size != 0'),
     ('source-container-treats-empty-as-file-payload', "ghidradwarfforge/elf/SyntheticSourceSidecar.java", RELOCATE_TEST,
      'other.type != 0 && other.type != 8 && other.size != 0', 'other.type != 0 && other.type != 8'),
-    ('source-container-allows-trailing-compressed-input', "ghidradwarfforge/elf/SyntheticSourceSidecar.java", RELOCATE_TEST,
-     'inflater.getRemaining() == 0', 'true'),
+    ('source-container-allows-trailing-compressed-input', "ghidradwarfforge/elf/DebugSectionCompression.java", RELOCATE_TEST,
+     'inflater.getRemaining() != 0', 'false'),
     ('source-container-erases-elf32-alignment', "ghidradwarfforge/elf/SyntheticSourceSidecar.java", RELOCATE_TEST,
      'else header.putInt(plain.length).putInt(alignment);', 'else header.putInt(plain.length).putInt(0);'),
     ('source-container-forces-little-endian-header', "ghidradwarfforge/elf/SyntheticSourceSidecar.java", RELOCATE_TEST,
@@ -2012,6 +2015,8 @@ ARM_COMPOSITE_MUTANTS = [
 ]
 
 UNWIND_CAPTURE_MUTANTS = [
+    ("unwind-capture-applies-fallthrough-write-on-both-edges", UNWIND_CAPTURE, UNWIND_CAPTURE_TEST,
+     "(opcode == PcodeOp.BRANCH || opcode == PcodeOp.CBRANCH) && index != operations.length - 1", "false"),
     ("unwind-capture-ignores-parsed-length", UNWIND_CAPTURE, UNWIND_CAPTURE_TEST,
      "instruction.getLength() != instruction.getParsedLength()", "false"),
     ("unwind-capture-ignores-parsed-byte-count", UNWIND_CAPTURE, UNWIND_CAPTURE_TEST,
@@ -2144,6 +2149,9 @@ def main():
     sources = {row[1]: REPO / "src/main/java" / row[1] for row in mutants}
     original = {name: path.read_text() for name, path in sources.items()}
     hashes = {name: digest(path) for name, path in sources.items()}
+    for label, name, _, before, _ in mutants:
+        if original[name].count(before) != 1:
+            raise AssertionError(f"{label}: mutation anchor is not unique; review source change")
     results = []
     peak = 0
     started = time.monotonic()
@@ -2168,6 +2176,11 @@ def main():
                 STACK_TRANSFER_TEST, ARM_ABI_METADATA_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, TARGET_DESCRIPTOR_TEST, TYPE_IDENTITY_TEST, STORAGE_REFINEMENT_TEST, REPORT_LEXICAL_TEST, PROTECT_TEST, UNWIND_REPORT_TEST, MMIO_TEST, CXX_SELECTION_TEST,
                 SOURCE_FILES_TEST, SOURCE_BUNDLE_TEST,
                 REPORT_CLAIMS_TEST, TYPE_CLAIMS_TEST, MIPS_ALLOCATION_TEST, STACK_FLOW_TEST, VTABLE_BINDINGS_TEST, STATIC_RECOVERY_TEST, STATIC_BINDING_TEST, LEXICAL_RECORD_TEST, BOUNDED_SWITCH_TEST, ARM_MODE_INVENTORY_TEST, CURATED_TYPES_TEST, CALL_MEMORY_TEST, CALL_PARAMETERS_TEST, CXX_PROFILE_TEST, CALL_VALUE_TEST, I386_ALLOCATION_TEST, AARCH64_ALLOCATION_TEST, MERGED_LIFETIME_TEST, STACK_CARRIER_TEST, STACK_LOCAL_TEST, INDIRECT_METADATA_TEST, REGISTER_PROFILE_TEST, DYNAMIC_STORAGE_TEST, CALL_EVIDENCE_TEST, ALLOCATION_OVERRIDE_TEST, CLOSED_FLOW_TEST, COMPOSITE_FLOW_TEST, MIXED_PREFIX_TEST, REPORT_TEXT_TEST, STACK_SPILL_TEST, TRUNCATED_DEPTH_TEST, LOCAL_OWNERSHIP_TEST, LOCAL_PREFIX_TEST) else []
+            if test == FRAME_REREAD_TEST:
+                codec = REPO / "build/resources/test/test-runtime/frame-codec.jar"
+                if not codec.is_file():
+                    raise FileNotFoundError("run Gradle testClasses to prepare the original-frame codec")
+                selected_dependencies = [*selected_dependencies, codec]
             compile_jars = [classes, *selected_dependencies]
             if any(jar.name.startswith("gson-") for jar in selected_dependencies):
                 if not args.compiler_annotations.is_file():
@@ -2231,8 +2244,6 @@ def main():
     for index, (name, test) in enumerate(dict.fromkeys((row[1], row[2]) for row in mutants)):
         check(f"baseline-{index}", name, test, original[name], False)
     for label, name, test, before, after in mutants:
-        if original[name].count(before) != 1:
-            raise AssertionError(f"{label}: mutation anchor is not unique; review source change")
         check(label, name, test, original[name].replace(before, after), True)
     if hashes != {name: digest(path) for name, path in sources.items()}:
         raise AssertionError("mutation run changed checkout sources")

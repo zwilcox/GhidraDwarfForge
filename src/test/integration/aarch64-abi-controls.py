@@ -63,7 +63,7 @@ def main(baseline, ghidra):
         shutil.copyfile(source / 'ghidra_scripts' / name, scripts / name)
     protected = {str(path): support.digest(path) for path in [
         Path(__file__), source / 'aarch64-abi.py', source / 'aarch64-abi-gdb.py',
-        source / 'aarch64-abi-locations.py', source / 'aarch64-abi-oracle.py',
+        source / 'dwarf_list_entries.py', source / 'aarch64-abi-locations.py', source / 'aarch64-abi-oracle.py',
         source / 'aarch64-abi-gdb.sh', source / 'qemu-socket.sh', source / 'elf-layout-gdb-oracle.sh',
         *(source / 'ghidra_scripts' / name for name in script_names),
         *(module.rglob('*')), *(case.iterdir()), *(scripts.iterdir()), *(baseline / name for name in

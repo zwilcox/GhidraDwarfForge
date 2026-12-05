@@ -44,7 +44,7 @@ def main():
 
     fixture = source.parent / 'fixtures/stack-local-effects.c'
     files = [fixture, Path(__file__), source / 'stack-local-effects-gdb.py',
-        source / 'stack-local-effects-gdb.sh', source / 'check-stack-local-effects.py',
+        source / 'stack-local-effects-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-stack-local-effects.py',
         source / 'ghidra_scripts/PrepareStackLocalEffects.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     files += [p for p in module.rglob('*') if p.is_file()]
     protected = {str(p): support.digest(p) for p in files}

@@ -26,6 +26,7 @@ import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.types.TypeGraph;
 
 /** Saved memory-local extraction; explicit recovery candidates do not claim decompiler execution. */
@@ -196,12 +197,18 @@ final class MemoryLocalExtractionSmoke {
                         "Omitted memory local saved_memory: unsupported memory mapping")),
                         "unsupported memory mapping was not diagnosed");
                 }
-                require(model.equals(GhidraTypeGraph.extract(program, symbols, registers, delta, TaskMonitor.DUMMY,
-                    ignored -> { }, Map.of(), Map.of(), recovery)), "memory-local extraction is not deterministic");
+                var pass = new GhidraSyntheticSource.Decompilation(
+                    SyntheticSourceFile.build(program.getName(), profile[0], List.of()), Map.of(), Map.of(), recovery);
+                var options = new GhidraTypeGraph.ExtractionOptions(registers, delta);
+                var repeatedDiagnostics = new ArrayList<String>();
+                var repeated = GhidraTypeGraph.extractFromDecompilation(program, symbols, pass, options,
+                    TaskMonitor.DUMMY, repeatedDiagnostics::add);
+                require(model.equals(repeated) && diagnostics.equals(repeatedDiagnostics),
+                    "decompilation and explicit-map extraction disagree for " + mode);
                 var cancelled = new TaskMonitorAdapter(true);
                 cancelled.cancel();
                 try {
-                    GhidraTypeGraph.extract(program, symbols, registers, delta, cancelled, ignored -> { }, Map.of(), Map.of(), recovery);
+                    GhidraTypeGraph.extractFromDecompilation(program, symbols, pass, options, cancelled, ignored -> { });
                     throw new AssertionError("memory-local cancellation ignored");
                 }
                 catch (CancelledException expected) { checks++; }

@@ -60,10 +60,27 @@ def require_validated_run(request, base, commit, run_id):
             or run.get('head_sha') != commit or run.get('head_branch') != 'main'
             or run.get('event') != 'push' or not isinstance(run.get('run_attempt'), int)):
         raise ValueError('coverage publication requires this main CI run')
-    jobs = request(base + '/actions/runs/' + str(run_id) + '/jobs?filter=latest&per_page=100')
-    rows = jobs.get('jobs', [])
-    gates = [row for row in rows if row.get('name') == 'required-validation']
-    if (not rows or len(rows) != jobs.get('total_count') or len(gates) != 1
+    endpoint = f'{base}/actions/runs/{run_id}/jobs?filter=latest&per_page=100'
+    page = request(endpoint)
+    total = page.get('total_count')
+    if type(total) is not int or total <= 0:
+        raise ValueError('missing CI job inventory for coverage publication')
+    seen = set()
+    gates = []
+    for offset in range(0, total, 100):
+        if offset:
+            page = request(f'{endpoint}&page={1 + offset // 100}')
+        rows = page.get('jobs')
+        if page.get('total_count') != total or not isinstance(rows, list) or len(rows) != min(100, total - offset):
+            raise ValueError('incomplete or changing CI job inventory for coverage publication')
+        for row in rows:
+            job_id = row.get('id')
+            if type(job_id) is not int or job_id <= 0 or job_id in seen:
+                raise ValueError('missing or repeated CI job identity in coverage publication')
+            seen.add(job_id)
+            if row.get('name') == 'required-validation':
+                gates.append(row)
+    if (len(gates) != 1
             or gates[0].get('head_sha') != commit or gates[0].get('run_attempt') != run['run_attempt']
             or gates[0].get('status') != 'completed' or gates[0].get('conclusion') != 'success'):
         raise ValueError('current protected validation gate has not passed')

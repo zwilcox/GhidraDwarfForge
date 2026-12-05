@@ -1,5 +1,6 @@
 package ghidradwarfforge.calls;
 
+import ghidradwarfforge.encoding.Leb128;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteOrder;
 import java.util.Objects;
@@ -162,8 +163,11 @@ public sealed interface CallValue {
         if (value instanceof Literal literal) constant(out, literal.value());
         else if (value instanceof Incoming incoming) {
             var register = new ByteArrayOutputStream();
-            register.write(0x90); uleb(register, incoming.register()); // DW_OP_regx
-            out.write(0xa3); uleb(out, register.size()); out.writeBytes(register.toByteArray());
+            register.write(0x90); // DW_OP_regx
+            Leb128.writeUlebBits(register, incoming.register());
+            out.write(0xa3); // DW_OP_entry_value
+            Leb128.writeUlebBits(out, register.size());
+            out.writeBytes(register.toByteArray());
         }
         else if (value instanceof Slice slice) {
             emit(slice.source(), addressBytes, order, out);
@@ -211,13 +215,11 @@ public sealed interface CallValue {
         out.write(order == ByteOrder.LITTLE_ENDIAN ? value : value >>> 8);
         out.write(order == ByteOrder.LITTLE_ENDIAN ? value >>> 8 : value);
     }
-    private static void constant(ByteArrayOutputStream out, long value) { out.write(0x10); uleb(out, value); }
-    private static void uleb(ByteArrayOutputStream out, long value) {
-        do {
-            int next = (int) (value & 0x7f); value >>>= 7;
-            out.write(next | (value == 0 ? 0 : 0x80));
-        } while (value != 0);
+    private static void constant(ByteArrayOutputStream out, long value) {
+        out.write(0x10); // DW_OP_constu
+        Leb128.writeUlebBits(out, value);
     }
+
     private static long signExtend(long value, int bytes) { return bytes == 8 ? value : value << (64 - bytes * 8) >> (64 - bytes * 8); }
     private static long mask(int bytes) { return bytes == 8 ? -1L : (1L << (bytes * 8)) - 1; }
     private static void width(int bytes) {

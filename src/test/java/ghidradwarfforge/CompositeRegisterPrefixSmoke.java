@@ -3,6 +3,7 @@ package ghidradwarfforge;
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import ghidradwarfforge.dwarf.LocationListReader;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
@@ -195,12 +196,14 @@ public final class CompositeRegisterPrefixSmoke {
         byte[] data = encoded.section();
         int offset = Math.toIntExact(encoded.offsets().get(location));
         var buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
-        require(data[offset] == 7 && buffer.getLong(offset + 1) == 0x1000 &&
-            buffer.getLong(offset + 9) == 0x1000 + target.boundary(), "location-list address range changed");
+        buffer.position(offset);
+        var entries = LocationListReader.read(buffer, 8);
+        require(entries.size() == 1 && entries.getFirst().start() == 0x1000 &&
+            entries.getFirst().end() == 0x1000 + target.boundary(), "location-list address range changed");
         byte[] expression = { (byte) 0x90, map.dwarfNumbers().get(target.first()).byteValue(), (byte) 0x93, 8,
             (byte) 0x90, map.dwarfNumbers().get(target.second()).byteValue(), (byte) 0x93, 8 };
-        require(data[offset + 17] == 8 && Arrays.equals(expression, Arrays.copyOfRange(data, offset + 18, offset + 26)) &&
-            data[offset + 26] == 0 && data.length == offset + 27, "not one complete object-order expression plus unavailable tail");
+        require(Arrays.equals(expression, entries.getFirst().expression()) && !buffer.hasRemaining(),
+            "expected one complete object-order expression plus unavailable tail");
     }
 
     private static void checkIntervals(List<StorageInterval> intervals, long start, long boundary, long end,

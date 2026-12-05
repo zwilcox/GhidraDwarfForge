@@ -81,6 +81,7 @@ public final class ElfRelocationEffects {
         var symbols = needsSymbols ? SectionlessDynamicSymbols.originalRecords(image, cancelled) :
             List.<SectionlessDynamicSymbols.RawSymbol>of();
         if (needsSymbols) metadata.add(new Region(tags.get(6L), (long) symbols.size() * (image.is64Bit() ? 24 : 16), false));
+        SectionlessDynamicSymbols.ExtendedSections extended = null;
         var pending = new ArrayList<Pending>();
         var loadBounds = ElfLoadAllocations.read(image, cancelled);
         long comparisons = 0;
@@ -108,8 +109,19 @@ public final class ElfRelocationEffects {
                         image.segments().stream().anyMatch(segment -> segment.type == 3));
                 require(executable && symbol != 0, "COPY relocation is outside the audited executable contract");
                 var entry = symbols.get((int) symbol);
+                boolean defined = entry.section() > 0 && entry.section() < 0xff00;
+                if (entry.section() == 0xffff) {
+                    if (extended == null) {
+                        extended = SectionlessDynamicSymbols.extendedSections(image, symbols, tags.get(6L),
+                            tags.get(34L), cancelled);
+                        if (extended.mappedAddress() != null) {
+                            metadata.add(new Region(extended.mappedAddress(), symbols.size() * 4L, false));
+                        }
+                    }
+                    defined = extended.defines(image, (int) symbol, entry);
+                }
                 require((entry.info() & 15) <= 1 && (entry.info() >>> 4 == 1 || entry.info() >>> 4 == 2) &&
-                    entry.section() > 0 && entry.section() < 0xff00 && entry.value() == row.address(),
+                    defined && entry.value() == row.address(),
                     "COPY relocation lacks a matching ordinary defined object");
                 size = entry.size();
             }

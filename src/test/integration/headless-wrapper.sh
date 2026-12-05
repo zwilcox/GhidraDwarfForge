@@ -51,6 +51,13 @@ grep -Fxq -- '-analysisTimeoutPerFile' "$argument_log"
 grep -Fxq -- '45' "$argument_log"
 grep -Fxq -- "--input=$input" "$argument_log"
 grep -Fxq -- "--output=$output" "$argument_log"
+run_status 0 SUCCESS 0 --import="$input" --output="$output" --analysis-timeout=2147483647
+grep -Fxq -- '2147483647' "$argument_log"
+for timeout in 0 2147483648 18446744073709551617; do
+    run_status 64 SUCCESS 0 --import="$input" --output="$output" --analysis-timeout="$timeout"
+    grep -Fq -- '--analysis-timeout' "$work/error.txt"
+done
+
 run_status 0 SUCCESS 0 --import="$input" --output="$output" --gdb-loader
 grep -Fxq -- '--gdb-loader' "$argument_log"
 run_status 0 SUCCESS 0 --import="$input" --output="$output" --mmio
@@ -83,6 +90,16 @@ if grep -Fq -- '--source-context=' "$argument_log"; then
     exit 1
 fi
 run_status 64 SUCCESS 0 --import="$input" --source-context=invalid
+for seconds in 1 37 2147483; do
+    run_status 0 SUCCESS 0 --import="$input" --decompile-timeout="$seconds"
+    grep -Fxq -- "--decompile-timeout=$seconds" "$argument_log"
+done
+for seconds in 0 2147484 999999999999; do
+    rm -f -- "$argument_log"
+    run_status 64 SUCCESS 0 --import="$input" --decompile-timeout="$seconds"
+    test ! -e "$argument_log"
+    grep -Fq -- '--decompile-timeout must be' "$work/error.txt"
+done
 for target in 1 8 1000 2147483647; do
     run_status 0 SUCCESS 0 --import="$input" --output="$output" --source-lines="$target"
     grep -Fxq -- "--source-lines=$target" "$argument_log"
@@ -108,6 +125,12 @@ run_status 0 SUCCESS 0 --import="$input" --synthesize-unwind=conditioned \
     --unwind-stack-separation=100:107 --unwind-relocated-pointers=fixed
 for option in --synthesize-unwind=conditioned --unwind-stack-separation=100:107 --unwind-relocated-pointers=fixed; do
     grep -Fxq -- "$option" "$argument_log"
+done
+rm -f -- "$argument_log"
+for option in --synthesize-unwind=STRICT --synthesize-unwind=other --unwind-relocated-pointers=Fixed; do
+    run_status 64 SUCCESS 0 --import="$input" "$option"
+    grep -Fq -- "${option%%=*}" "$work/error.txt"
+    test ! -e "$argument_log"
 done
 
 run_status 0 PARTIAL 0 --import="$input"

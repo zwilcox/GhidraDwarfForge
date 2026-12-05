@@ -53,7 +53,7 @@ def main():
         Path(__file__),
         source / "aarch64-vector-gdb.py",
         source / "aarch64-vector-gdb.sh",
-        source / "aarch64-vector-locations.py",
+        source / "dwarf_list_entries.py", source / "aarch64-vector-locations.py",
         source / "aarch64-vector-reference.py",
         source / "aarch64-vector-lldb.py",
         source / "aarch64-vector-lldb-observe.py",

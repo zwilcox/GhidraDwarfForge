@@ -77,13 +77,15 @@ test "$(sha256sum "$backup" | cut -d' ' -f1)" == "$input_hash"
 sha256sum -c "$work/fixture.sha256" > "$work/fixture-preservation.txt"
 gdb -q -nx -batch -ex 'set debuginfod enabled off' -ex 'set auto-solib-add off' \
     -ex "set debug-file-directory $work/empty-debug-root" -ex "file $input" \
+    -ex 'python shape=gdb.lookup_type("struct debuglink_analyst_state"); assert [(f.name, f.bitpos) for f in shape.fields()] == [("debuglink_analyst_member", 0)]; print("CURATED_TYPE=PASS")' \
     -ex 'info functions debuglink_analyst_entry' \
     -ex 'python symbol=gdb.lookup_global_symbol("debuglink_analyst_entry") or gdb.lookup_static_symbol("debuglink_analyst_entry"); assert symbol is not None; print("OBJFILE="+symbol.symtab.objfile.filename)' \
     > "$work/gdb.txt" 2> "$work/gdb.stderr"
 test ! -s "$work/gdb.stderr"
 grep -Fxq "OBJFILE=$output" "$work/gdb.txt"
+grep -Fxq 'CURATED_TYPE=PASS' "$work/gdb.txt"
 printf '%s\n' 'mutated-original-imported-hash-rejected=PASS' \
-    'explicit-backup-reexport=PASS' 'curated-program-name-preserved=PASS' \
+    'explicit-backup-reexport=PASS' 'curated-program-name-preserved=PASS' 'curated-member-layout-preserved=PASS' \
     'reopened-program-byte-identical-rerun=PASS' 'fixture-and-backup-preserved=PASS' \
     'structural-validators=PASS' 'automatic-debuglink-lookup=PASS' > "$work/result.txt"
 echo debuglink-backup-reexport=PASS

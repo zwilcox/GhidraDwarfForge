@@ -124,8 +124,8 @@ for inherited in os third_party native; do
     reject_package "$candidate/base.zip" "base ZIP already contains $inherited"
 done
 
-TMPDIR="$assembly_scratch" "$assembler" "$work/base.zip" "$work/first.zip"
-"$assembler" "$work/base.zip" "$work/second.zip"
+(umask 022; TMPDIR="$assembly_scratch" "$assembler" "$work/base.zip" "$work/first.zip")
+(umask 077; "$assembler" "$work/base.zip" "$work/second.zip")
 cmp "$work/first.zip" "$work/second.zip"
 unzip -q "$work/first.zip" -d "$work/unpacked"
 module="$work/unpacked/GhidraDwarfForge"

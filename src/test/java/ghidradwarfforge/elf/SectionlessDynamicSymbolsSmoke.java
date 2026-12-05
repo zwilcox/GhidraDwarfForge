@@ -50,6 +50,7 @@ public final class SectionlessDynamicSymbolsSmoke {
                 recordAndBoundaryCases(root, wide, order);
                 namedRecordCases(root, wide, order);
                 metadataExtentCases(root, wide, order);
+                gnuChainWindows(root, wide, order);
                 requirementsCases(root, wide, order);
                 for (int hashes : List.of(1, 2, 3)) {
                     for (boolean versioned : List.of(false, true)) {
@@ -397,6 +398,55 @@ public final class SectionlessDynamicSymbolsSmoke {
             b.putInt((int) flags).putInt((int) address).putInt((int) offset).putInt((int) size)
                 .putInt(type == 11 ? 2 : 0).putInt(type == 11 ? 2 : 0).putInt(1).putInt((int) entrySize);
         }
+    }
+
+    private static void gnuChainWindows(Path root, boolean wide, ByteOrder order) throws Exception {
+        Path input = root.resolve("gnu-chain-windows");
+        byte[] small = fixture(wide, order, 2, false, false);
+        int chain = wide ? 0xc1c : 0xc18;
+        long address = 0x8000 + chain - 0x800;
+        // The terminal word fits exactly in the load. The rest of a possible
+        // window can be BSS or have an ambiguous mapping without invalidating it.
+        segment(small, 1, 1, 6, 0x800, 0x8000, chain + 8 - 0x800, 0x900);
+        segment(small, 3, 1, 4, 0xe40, address + 8, 8, 8);
+        Files.write(input, small);
+        require(SectionlessDynamicSymbols.originalRecords(ElfImage.read(input), () -> false).size() == 4,
+            "unused bytes after a GNU terminator required backing");
+        // Continue in the next virtual load at a different physical offset.
+        segment(small, 1, 1, 6, 0x800, 0x8000, chain + 4 - 0x800, chain + 4 - 0x800);
+        segment(small, 3, 1, 4, 0xe40, address + 4, 4, 4);
+        bytes(small).putInt(chain + 4, 0).putInt(0xe40, 0x101);
+        Files.write(input, small);
+        require(SectionlessDynamicSymbols.originalRecords(ElfImage.read(input), () -> false).size() == 4,
+            "GNU chain did not follow the next load");
+        bytes(small).putInt(0xe40, 0x100);
+        rejectRaw(input, small, "unterminated GNU chain at file boundary", "file backed");
+        bytes(small).putInt(0xe40, 0x101);
+        segment(small, 1, 1, 6, 0x800, 0x8000, chain + 8 - 0x800, chain + 8 - 0x800);
+        rejectRaw(input, small, "ambiguous terminal GNU word", "ambiguous");
+
+        // Bucket order differs from symbol order. The final bucket extends
+        // beyond the first window and its end is known only from its low bit.
+        final int count = 5200;
+        final int symbols = 0x6800;
+        int width = wide ? 24 : 16;
+        byte[] large = Arrays.copyOf(fixture(wide, order, 2, false, false), symbols + count * width);
+        segment(large, 1, 1, 6, 0x800, 0x8000, large.length - 0x800, large.length - 0x800);
+        tag(large, 6, 0x8000 + symbols - 0x800);
+        var b = bytes(large);
+        b.putInt(0xc00, 3);
+        int buckets = wide ? 0xc18 : 0xc14;
+        b.position(buckets);
+        b.putInt(4200).putInt(2).putInt(111);
+        for (int index = 2; index < count; index++) {
+            b.putInt(index == 110 || index == 4199 || index == count - 1 ? 1 : 0);
+        }
+        b.put(symbols + (count - 1) * width + (wide ? 4 : 12), (byte) 0x12);
+        Files.write(input, large);
+        var records = SectionlessDynamicSymbols.originalRecords(ElfImage.read(input), () -> false);
+        require(records.size() == count && records.getLast().info() == 0x12, "lost GNU chain or final symbol");
+        b.putInt(buckets + 12 + (4199 - 2) * 4, 0);
+        rejectRaw(input, large, "missing intermediate GNU bucket terminator", "overlap or leave a gap");
     }
 
     private static void metadataExtentCases(Path root, boolean wide, ByteOrder order) throws Exception {

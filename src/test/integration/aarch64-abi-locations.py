@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Decode the actual indirect-argument DWARF bytes for the runtime carrier oracle."""
+from dwarf_list_entries import read_locations
 import importlib.util
 import json
 from pathlib import Path
@@ -83,12 +84,10 @@ def main(case, failed=None):
         cursor = int(match[1], 16)
         assert 12 <= cursor < len(data)
         intervals = []
-        while data[cursor]:
-            assert data[cursor] == 7, 'expected DW_LLE_start_end'
-            start, end = struct.unpack_from('<QQ', data, cursor + 1)
-            length, cursor = leb(data, cursor + 17)
-            expression = data[cursor:cursor + length]
-            cursor += length
+        entries, _ = read_locations(data, cursor, 8, '<')
+        for entry in entries:
+            start, end = entry.start, entry.end
+            expression = data[entry.expression_at:entry.following]
             assert expression[0] == 0x92, 'formal object must have an address'
             register, position = leb(expression, 1)
             displacement, position = leb(expression, position, signed=True)
@@ -107,14 +106,9 @@ def main(case, failed=None):
         # Check every physical list, including anything no DIE references.
         cursor = 12
         while cursor < len(data):
-            if data[cursor] == 0:
-                cursor += 1
-                continue
-            assert data[cursor] == 7
-            start, end = struct.unpack_from('<QQ', data, cursor + 1)
-            assert end <= failed_range[0] or start >= failed_range[1], 'orphan failed-owner location'
-            length, cursor = leb(data, cursor + 17)
-            cursor += length
+            entries, cursor = read_locations(data, cursor, 8, '<')
+            for entry in entries:
+                assert entry.end <= failed_range[0] or entry.start >= failed_range[1], "orphan failed-owner location"
         assert cursor == len(data)
     expected_slots = {
         'abi_narrow_stack': {'low': (0, 1, 5), 'high': (8, 2, 7), 'middle': (16, 4, 5), 'wide': (24, 8, 5)},

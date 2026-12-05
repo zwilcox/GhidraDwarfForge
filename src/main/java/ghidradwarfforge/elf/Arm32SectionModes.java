@@ -97,6 +97,7 @@ public final class Arm32SectionModes {
         long comparedBytes = 0;
         try (var input = FileChannel.open(image.sourcePath(), StandardOpenOption.READ)) {
             image.requireUnchanged(input);
+            var rangeDigest = new ElfRangeDigest(input, () -> check(cancelled));
             for (var item : evidence.stream().sorted(Comparator.comparingInt(Evidence::sectionIndex)).toList()) {
                 check(cancelled);
                 try {
@@ -114,7 +115,7 @@ public final class Arm32SectionModes {
                     }
                     require(item.size() <= 256L * 1024 * 1024 - comparedBytes, "mapping byte budget exceeded");
                     comparedBytes += item.size();
-                    require(FunctionAliasSymbols.hash(input, allocation.fileOffset(), item.size(), cancelled)
+                    require(rangeDigest.sha256(allocation.fileOffset(), item.size())
                         .equals(item.sha256()), "listing bytes differ from original ELF");
                     var modes = new TreeMap<Long, Integer>();
                     for (int i = 0; i < item.boundaries().size(); i++) {

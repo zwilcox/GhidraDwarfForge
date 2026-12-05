@@ -105,13 +105,19 @@ public final class SourceCoverageSmoke {
         System.out.println("source-coverage-smoke=PASS widths=2 byte-orders=2 raw-line-byte-oracle=PASS");
     }
 
-    /** Only the encoder's documented standard opcodes; unknown bytes fail closed. */
+    /** Decode the matrix independently using its line-machine prologue. */
     private static List<Row> decode(byte[] section, int width, ByteOrder order) {
         ByteBuffer bytes = ByteBuffer.wrap(section).order(order);
         require(bytes.getInt() == section.length - 4, "line unit length");
         require(bytes.getShort() == 5 && bytes.get() == width && bytes.get() == 0, "DWARF5 target header");
         int headerSize = bytes.getInt();
-        bytes.position(bytes.position() + headerSize);
+        int programStart = bytes.position() + headerSize;
+        require(bytes.get() == 1 && bytes.get() == 1 && bytes.get() == 1, "line machine parameters");
+        int lineBase = bytes.get();
+        int lineRange = Byte.toUnsignedInt(bytes.get());
+        int opcodeBase = Byte.toUnsignedInt(bytes.get());
+        require(lineRange > 0 && opcodeBase > 4, "line opcode parameters");
+        bytes.position(programStart);
         long address = 0;
         long line = 1;
         List<Row> rows = new ArrayList<>();
@@ -135,7 +141,13 @@ public final class SourceCoverageSmoke {
                 case 2 -> address += uleb(bytes);
                 case 3 -> line += sleb(bytes);
                 case 4 -> require(uleb(bytes) == 0, "synthetic file index");
-                default -> throw new AssertionError("unexpected standard opcode");
+                default -> {
+                    require(opcode >= opcodeBase, "unexpected standard opcode " + opcode);
+                    int adjusted = opcode - opcodeBase;
+                    address += adjusted / lineRange;
+                    line += lineBase + adjusted % lineRange;
+                    rows.add(new Row(address, line, false));
+                }
             }
         }
         return rows;

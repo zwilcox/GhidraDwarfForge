@@ -40,7 +40,10 @@ def allocated(paths):
         seen.add(key)
         total += info.st_blocks * 512
         if stat.S_ISDIR(info.st_mode):
-            pending.extend(path.iterdir())
+            try:
+                pending.extend(path.iterdir())
+            except FileNotFoundError:
+                continue
     return total
 
 
@@ -62,22 +65,52 @@ class Guard:
         self.reserve = reserve
         self.interval = interval
         self.config = self.workspace / "config.json"
-        self.project_parent = self.repo / "build" / "ghidra-projects"
+        self.default_project_parent = self.repo / "build" / "ghidra-projects"
         hidden = next((path for path in reversed((self.repo, *self.repo.parents))
                        if path.name.startswith(".")), None)
-        self.external_projects = hidden is not None
         if hidden:
             # Ghidra checks every path component even when TMPDIR itself is valid.
             # A stable root lets a later status account for an interrupted run.
             identity = hashlib.sha256(os.fsencode(self.repo)).hexdigest()[:24]
-            self.project_parent = hidden.parent / f"forge-ghidra-projects-{os.getuid()}-{identity}"
+            self.default_project_parent = hidden.parent / f"forge-ghidra-projects-{os.getuid()}-{identity}"
+        supplied = os.environ.get("FORGE_GHIDRA_PROJECT_TMPDIR")
+        self.project_parent = Path(supplied) if supplied else self.default_project_parent
+        self.supplied_projects = bool(supplied)
+        self.external_projects = hidden is not None or self.supplied_projects
+        if self.supplied_projects:
+            self.check_project_directory(self.project_parent)
+
+    def check_project_directory(self, path):
+        if not path.is_absolute() or path.resolve() != path or any(part.startswith(".") for part in path.parts):
+            raise ValueError("Ghidra project scratch must have an absolute, visible, non-symlink path")
+        if path.is_relative_to("/dev/shm"):
+            raise ValueError("Project storage in /dev/shm is forbidden")
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError("visible Ghidra project scratch must be a private, owned directory")
+        if info.st_dev != self.repo.stat().st_dev:
+            raise ValueError("visible Ghidra project scratch must share the checkout filesystem")
+        if not os.access(path, os.R_OK | os.W_OK | os.X_OK):
+            raise ValueError("visible Ghidra project scratch must be readable and writable")
 
     def roots(self):
         groups = {name: [self.workspace / name] for name in self.limits}
         groups["scratch"] += [self.repo / name for name in (
             "build", "dist", ".gradle", ".ghidra-test", "jna-wrapper/target", "src/temp")]
         if self.external_projects:
+            groups["scratch"].append(self.default_project_parent)
+        if self.supplied_projects:
+            self.check_project_directory(self.project_parent)
             groups["scratch"].append(self.project_parent)
+        # An independent status invocation may have a different environment. Account
+        # for the exact private child of any interrupted or still-running override.
+        for marker in self.workspace.glob("external-project-run-*"):
+            try:
+                project = marker.readlink()
+                self.check_project_directory(project)
+            except FileNotFoundError:
+                continue
+            groups["scratch"].append(project)
         config = json.loads(self.config.read_text()) if self.config.exists() else {}
         if not isinstance(config, dict) or set(config) - {"legacy_roots", "deferred_evidence"}:
             raise ValueError("Unknown storage configuration field; limits are not configurable here")
@@ -199,6 +232,14 @@ class Guard:
             except BlockingIOError:
                 print("REFUSED: another guarded command is active", file=sys.stderr)
                 return 75
+            # The exclusive lock lets us retire just our bookkeeping once a
+            # previously interrupted run's scratch has been removed by its owner.
+            for marker in self.workspace.glob("external-project-run-*"):
+                if marker.is_symlink() and not marker.exists():
+                    target = marker.readlink()
+                    identity = hashlib.sha256(os.fsencode(target)).hexdigest()
+                    if marker.name == f"external-project-run-{identity}":
+                        marker.unlink()
             before = self.report()
             if before["problems"]:
                 return 75
@@ -227,7 +268,9 @@ class Guard:
             if project_parent.resolve() != project_parent:
                 raise ValueError("Ghidra project scratch must have a canonical, non-symlink path")
             created_parent = False
-            if self.external_projects:
+            if self.supplied_projects:
+                self.check_project_directory(project_parent)
+            elif self.external_projects:
                 if existing_parent(project_parent).stat().st_dev != self.repo.stat().st_dev:
                     raise ValueError("visible Ghidra project scratch must share the checkout filesystem")
                 try:
@@ -241,10 +284,16 @@ class Guard:
                 project_parent.mkdir(parents=True, exist_ok=True)
             temporary = None
             projects = None
+            marker = None
             previous = signal.signal(signal.SIGTERM, interrupt)
             try:
                 temporary = tempfile.TemporaryDirectory(prefix="run-", dir=scratch)
                 projects = tempfile.TemporaryDirectory(prefix="run-", dir=project_parent)
+                if self.supplied_projects:
+                    identity = hashlib.sha256(os.fsencode(projects.name)).hexdigest()
+                    registration = self.workspace / f"external-project-run-{identity}"
+                    registration.symlink_to(projects.name, target_is_directory=True)
+                    marker = registration
                 env["FORGE_GHIDRA_PROJECT_TMPDIR"] = projects.name
                 env.update({key: temporary.name for key in ("TMPDIR", "TMP", "TEMP")})
                 process = subprocess.Popen(command, cwd=destination, env=env,
@@ -270,6 +319,8 @@ class Guard:
                     stop_group(process)
                 if projects is not None:
                     projects.cleanup()
+                if marker is not None:
+                    marker.unlink(missing_ok=True)
                 if temporary is not None:
                     temporary.cleanup()
                 signal.signal(signal.SIGTERM, previous)

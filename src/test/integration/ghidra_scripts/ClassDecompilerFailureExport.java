@@ -54,8 +54,9 @@ public class ClassDecompilerFailureExport extends GhidraScript {
             throw new AssertionError("decompiler failure was not isolated");
         }
         var registers = TargetRegisterMap.forElf(target.name(), elf, monitor::isCancelled);
-        var extracted = GhidraTypeGraph.extract(currentProgram, functions, registers, delta, monitor, this::println,
-            decompilation.recoveredReturns(), decompilation.recoveredParameters(), decompilation.recoveredStatics());
+        var extractionOptions = new GhidraTypeGraph.ExtractionOptions(registers, delta);
+        var extracted = GhidraTypeGraph.extractFromDecompilation(currentProgram, functions,
+            decompilation, extractionOptions, monitor, this::println);
         var model = GhidraCompilerCallPolicy.apply(currentProgram, target, elf, extracted, monitor, this::println);
         if (model.classScopes().methods().stream().noneMatch(method ->
                 method.function().name().equals("inspect_object"))) {

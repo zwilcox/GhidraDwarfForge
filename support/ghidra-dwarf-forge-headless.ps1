@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 param(
     [string] $GhidraDirectory = $env:GHIDRA_INSTALL_DIR,
     [Alias('Input')] [string] $OriginalElf,
@@ -8,12 +9,13 @@ param(
     [string] $CompressDebugSections = 'none',
     [string] $SourceContext = 'off',
     [string] $SourceLines,
+    [string] $DecompileTimeout,
     [string] $TargetProfile,
     [string] $RawFirmware,
     [string] $FirmwareInputs,
-    [ValidateSet('off', 'strict', 'conditioned')] [string] $SynthesizeUnwind = 'off',
+    [ArgumentCompletions('off', 'strict', 'conditioned')] [string] $SynthesizeUnwind = 'off',
     [string] $UnwindStackSeparation,
-    [ValidateSet('off', 'fixed')] [string] $UnwindRelocatedPointers = 'off',
+    [ArgumentCompletions('off', 'fixed')] [string] $UnwindRelocatedPointers = 'off',
     [string] $AnnotationRecordLimit,
     [string] $AnnotationTextLimit,
     [string] $AnnotationSourceLimit,
@@ -22,7 +24,8 @@ param(
     [string] $ProjectName,
     [string] $Program,
     [string] $Log,
-    [ValidateRange(1, 2147483647)] [int] $AnalysisTimeout = 120
+    [string] $AnalysisTimeout = '120',
+    [switch] $Help
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,8 +35,22 @@ function Exit-Usage([string] $Message) {
     exit 64
 }
 
-if ($CompressDebugSections -notin @('none', 'zlib')) {
+if ($Help) {
+    Write-Output 'Import an ELF with -Import <file>, or reopen a saved program with -ProjectDirectory <dir> -ProjectName <name> -Program <path>.'
+    Write-Output "$($MyInvocation.MyCommand.Name) $($MyInvocation.MyCommand.ParameterSets[0])"
+    exit 0
+}
+if ($CompressDebugSections -cnotin @('none', 'zlib')) {
     Exit-Usage '-CompressDebugSections must be none or zlib'
+}
+if ($SynthesizeUnwind -cnotin @('off', 'strict', 'conditioned')) {
+    Exit-Usage '-SynthesizeUnwind must be off, strict or conditioned'
+}
+if ($UnwindRelocatedPointers -cnotin @('off', 'fixed')) {
+    Exit-Usage '-UnwindRelocatedPointers must be off or fixed'
+}
+if ($AnalysisTimeout -cnotmatch '\A[1-9][0-9]{0,9}\z' -or [long] $AnalysisTimeout -gt 2147483647) {
+    Exit-Usage '-AnalysisTimeout must be an integer from 1 to 2147483647'
 }
 if ($SourceContext -cnotin @('off', 'assembly', 'pcode', 'both')) {
     Exit-Usage '-SourceContext must be off, assembly, pcode or both'
@@ -46,6 +63,11 @@ if ($PSBoundParameters.ContainsKey('RawFirmware') -and $RawFirmware -cne 'cortex
 }
 if ($PSBoundParameters.ContainsKey('FirmwareInputs') -and [string]::IsNullOrWhiteSpace($FirmwareInputs)) {
     Exit-Usage '-FirmwareInputs requires a selection file'
+}
+if ($PSBoundParameters.ContainsKey('DecompileTimeout')) {
+    if ($DecompileTimeout -cnotmatch '\A[1-9][0-9]{0,6}\z' -or [int] $DecompileTimeout -gt 2147483) {
+        Exit-Usage '-DecompileTimeout must be an integer from 1 to 2147483'
+    }
 }
 if ($PSBoundParameters.ContainsKey('SourceLines')) {
     $sourceLineValue = 0
@@ -326,6 +348,9 @@ try {
     if ($SourceContext -cne 'off') {
         $exportOptions += @("--source-context=$SourceContext")
     }
+    if ($PSBoundParameters.ContainsKey('DecompileTimeout')) {
+        $exportOptions += @("--decompile-timeout=$DecompileTimeout")
+    }
     if ($PSBoundParameters.ContainsKey('SourceLines')) {
         $exportOptions += @("--source-lines=$SourceLines")
     }
@@ -439,10 +464,10 @@ catch {
     exit 12
 }
 finally {
-    if ($null -ne $temporaryRoot -and (Test-Path $temporaryRoot)) {
-        Remove-Item -Recurse -Force $temporaryRoot
+    if ($null -ne $temporaryRoot -and (Test-Path -LiteralPath $temporaryRoot)) {
+        Remove-Item -LiteralPath $temporaryRoot -Recurse -Force
     }
-    if ($temporaryLog -and (Test-Path $Log)) {
-        Remove-Item -Force $Log
+    if ($temporaryLog -and (Test-Path -LiteralPath $Log)) {
+        Remove-Item -LiteralPath $Log -Force
     }
 }

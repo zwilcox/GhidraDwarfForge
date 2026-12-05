@@ -303,7 +303,7 @@ class CombinedPublication(unittest.TestCase):
                 return {'id': 7, 'path': '.github/workflows/ci.yml', 'head_sha': self.commit,
                     'head_branch': 'main', 'event': 'push', 'run_attempt': 2}
             if '/jobs?' in endpoint:
-                return {'total_count': 1, 'jobs': [{'name': 'required-validation', 'status': 'completed',
+                return {'total_count': 1, 'jobs': [{'id': 14, 'name': 'required-validation', 'status': 'completed',
                     'conclusion': 'success', 'head_sha': self.commit, 'run_attempt': 2}]}
             if endpoint.endswith('/git/ref/heads/reports/test-coverage'):
                 return {'object': {'sha': 'previous-report'}}
@@ -335,7 +335,7 @@ class GateAdmission(unittest.TestCase):
         sha = 'a' * 40
         run = {'id': 7, 'path': '.github/workflows/ci.yml', 'head_sha': sha,
             'head_branch': 'main', 'event': 'push', 'run_attempt': 2}
-        gate = {'name': 'required-validation', 'head_sha': sha, 'run_attempt': 2,
+        gate = {'id': 14, 'name': 'required-validation', 'head_sha': sha, 'run_attempt': 2,
             'status': 'completed', 'conclusion': 'success'}
         jobs = {'total_count': 1, 'jobs': [gate]}
         def request(endpoint):
@@ -349,6 +349,25 @@ class GateAdmission(unittest.TestCase):
             record[key] = value
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 publish.require_validated_run(request, 'repos/fixture/repo', sha, 7)
+            record[key] = original
+
+    def test_gate_on_later_job_page(self):
+        sha = 'f' * 40
+        run = {'id': 7, 'path': '.github/workflows/ci.yml', 'head_sha': sha, 'head_branch': 'main',
+            'event': 'push', 'run_attempt': 3}
+        first = {'total_count': 101, 'jobs': [{'id': i, 'name': 'matrix'} for i in range(1, 101)]}
+        gate = {'id': 101, 'name': 'required-validation', 'head_sha': sha, 'run_attempt': 3,
+            'status': 'completed', 'conclusion': 'success'}
+        last = {'total_count': 101, 'jobs': [gate]}
+        pages = {'/actions/runs/7': run, '/actions/runs/7/jobs?filter=latest&per_page=100': first,
+            '/actions/runs/7/jobs?filter=latest&per_page=100&page=2': last}
+        publish.require_validated_run(pages.__getitem__, '', sha, 7)
+        for record, key, value in ((last, 'total_count', 100), (last, 'jobs', []), (gate, 'id', 100),
+                (first['jobs'][0], 'name', 'required-validation')):
+            original = record[key]
+            record[key] = value
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                publish.require_validated_run(pages.__getitem__, '', sha, 7)
             record[key] = original
 
 

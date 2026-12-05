@@ -1,5 +1,7 @@
 package ghidradwarfforge.unwind;
 
+import ghidradwarfforge.targets.DwarfValidationProfile;
+
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -23,7 +25,12 @@ public final class OriginalFrameRanges {
     public record Inventory(int cies, List<Frame> frames) {
         public Inventory { frames = List.copyOf(frames); }
     }
-    private record Record(int start, int body, int end, int offsetBytes, long identity) { }
+    private record Record(int start, int field, int end, int offsetBytes) {
+        long readIdentity(Reader reader, int maxWidth) {
+            reader.window(field, end);
+            return reader.integer(Math.min(maxWidth, offsetBytes));
+        }
+    }
     private record Cie(int addressBytes, int encoding, boolean augmented, boolean signalFrame) { }
     private static final int MAX_BYTES = 64 * 1024 * 1024;
     private static final int MAX_RECORDS = 262144;
@@ -31,6 +38,11 @@ public final class OriginalFrameRanges {
 
     public static Inventory read(byte[] data, ByteOrder order, int addressBytes,
             Format format, long sectionAddress, BooleanSupplier cancelled) {
+        return read(data, order, addressBytes, format, sectionAddress, 0, cancelled);
+    }
+
+    public static Inventory read(byte[] data, ByteOrder order, int addressBytes,
+            Format format, long sectionAddress, int machine, BooleanSupplier cancelled) {
         Objects.requireNonNull(data);
         Objects.requireNonNull(order);
         Objects.requireNonNull(format);
@@ -42,6 +54,7 @@ public final class OriginalFrameRanges {
             "frame section address exceeds supported domain");
         var reader = new Reader(data, order, cancelled);
         var records = new ArrayList<Record>();
+        boolean extendedEh = false;
         while (reader.position() < data.length) {
             check(cancelled);
             require(records.size() < MAX_RECORDS, "frame record budget exceeded");
@@ -58,21 +71,52 @@ public final class OriginalFrameRanges {
             if (length == 0xffff_ffffL) {
                 length = reader.integer(8);
                 offsetBytes = 8;
+                extendedEh = format == Format.EH_FRAME;
             }
             else require(length < 0xffff_fff0L, "reserved frame initial length");
-            require(length >= offsetBytes && length <= data.length - reader.position(),
+            require(length >= (format == Format.EH_FRAME ? 4 : offsetBytes) && length <= data.length - reader.position(),
                 "truncated or excessive frame record");
             int end = reader.position() + (int) length;
-            long identity = reader.integer(offsetBytes);
-            records.add(new Record(start, reader.position(), end, offsetBytes, identity));
+            records.add(new Record(start, reader.position(), end, offsetBytes));
             reader.position(end);
         }
+        if (!extendedEh) return inventory(reader, records, format, addressBytes, sectionAddress, machine, 8);
+
+        // The LSB keeps a four-byte CIE identity after an extended length. GNU GDB
+        // uses the DWARF offset width. Only admit extents supported by one layout
+        // or identical across both interpretations of the complete section.
+        Inventory standard;
+        try {
+            standard = inventory(reader, records, format, addressBytes, sectionAddress, machine, 4);
+        }
+        catch (IllegalArgumentException lsbFailure) {
+            try {
+                return inventory(reader, records, format, addressBytes, sectionAddress, machine, 8);
+            }
+            catch (IllegalArgumentException gnuFailure) {
+                throw new IllegalArgumentException("invalid extended .eh_frame (LSB: " + lsbFailure.getMessage() +
+                    ", GNU: " + gnuFailure.getMessage() + ")", lsbFailure);
+            }
+        }
+        Inventory gnu;
+        try {
+            gnu = inventory(reader, records, format, addressBytes, sectionAddress, machine, 8);
+        }
+        catch (IllegalArgumentException unsupported) {
+            return standard;
+        }
+        require(standard.equals(gnu), "ambiguous extended .eh_frame CIE pointer width");
+        return standard;
+    }
+
+    private static Inventory inventory(Reader reader, List<Record> records, Format format, int addressBytes,
+            long sectionAddress, int machine, int maxIdentityBytes) {
+        var cancelled = reader.cancelled;
         var cies = new HashMap<Integer, Cie>();
         for (Record record : records) {
             check(cancelled);
             long marker = format == Format.EH_FRAME ? 0 : record.offsetBytes() == 8 ? -1L : 0xffff_ffffL;
-            if (record.identity() == marker) {
-                reader.window(record.body(), record.end());
+            if (record.readIdentity(reader, maxIdentityBytes) == marker) {
                 int version = (int) reader.integer(1);
                 require(version == 1 || version == 3 || version == 4, "unsupported CIE version");
                 String augmentation = reader.string();
@@ -83,12 +127,19 @@ public final class OriginalFrameRanges {
                 reader.leb(true);
                 if (version == 1) reader.integer(1);
                 else reader.leb(false);
-                boolean augmented = !augmentation.isEmpty();
+                boolean augmented = augmentation.startsWith("z");
+                if (!augmented && !augmentation.isEmpty()) {
+                    boolean markerOnly = switch (augmentation) {
+                        case "B", "G", "BG", "GB" -> true;
+                        default -> false;
+                    };
+                    require(markerOnly && DwarfValidationProfile.hasAarch64FrameMarkers(machine),
+                        "unsupported CIE augmentation");
+                }
                 int encoding = 0;
                 boolean signal = false;
                 if (augmented) {
-                    require(format == Format.EH_FRAME && augmentation.charAt(0) == 'z',
-                        "unsupported CIE augmentation");
+                    require(format == Format.EH_FRAME, "unsupported CIE augmentation");
                     long bytes = reader.leb(false);
                     require(bytes >= 0 && bytes <= reader.remaining(), "CIE augmentation crosses record");
                     int augmentationEnd = reader.position() + (int) bytes;
@@ -115,6 +166,8 @@ public final class OriginalFrameRanges {
                                 reader.scalar(personality & 15, width);
                             }
                             case 'S' -> signal = true;
+                            case 'B', 'G' -> require(DwarfValidationProfile.hasAarch64FrameMarkers(machine),
+                                "unsupported CIE augmentation " + kind);
                             default -> throw new IllegalArgumentException("unsupported CIE augmentation " + kind);
                         }
                     }
@@ -127,20 +180,20 @@ public final class OriginalFrameRanges {
         for (Record record : records) {
             check(cancelled);
             if (cies.containsKey(record.start())) continue;
-            long reference = record.identity();
+            long reference = record.readIdentity(reader, maxIdentityBytes);
             if (format == Format.EH_FRAME) {
-                int field = record.body() - record.offsetBytes();
+                int field = record.field();
                 require(reference > 0 && reference <= field, "invalid relative CIE reference");
                 reference = field - reference;
             }
             require(reference >= 0 && reference <= Integer.MAX_VALUE, "CIE reference outside section");
             Cie cie = cies.get((int) reference);
             require(cie != null, "FDE does not reference a complete CIE");
-            reader.window(record.body(), record.end());
+            int addressField = reader.position();
             long address = reader.scalar(cie.encoding() & 15, cie.addressBytes());
             boolean signed = (cie.encoding() & 8) != 0;
             if ((cie.encoding() & 0x70) == 0x10) {
-                address = UnsignedAddress.addDisplacement(sectionAddress + record.body(), address, signed);
+                address = UnsignedAddress.addDisplacement(sectionAddress + addressField, address, signed);
             }
             else if (signed && addressBytes == 4 && address < 0 && address >= Integer.MIN_VALUE) {
                 address = Integer.toUnsignedLong((int) address);

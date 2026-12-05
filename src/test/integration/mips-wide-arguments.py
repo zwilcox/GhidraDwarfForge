@@ -94,7 +94,7 @@ def main():
         source / 'qemu-socket.sh', source / 'elf-layout-gdb-oracle.sh', source / 'check-dwarfdump.py',
         source / 'ghidra_scripts/ProbeMipsWideArguments.java', source / 'ghidra_scripts/RebaseFixtureProgram.java',
         source / 'mips-wide-arguments-oracle.py', source / 'mips-o32-arguments-oracle.py', source / 'ghidra_scripts/AbiDecompilerFailureExport.java',
-        source / 'mips-o32-arguments-negative.py',
+        source / 'dwarf_list_entries.py', source / 'mips-o32-arguments-negative.py',
         source / 'ghidra_scripts/CancelDuringElfCopy.java',
         source.parent / 'performance/export-benchmark.py']
     protected += [path for path in module.rglob('*') if path.is_file()]

@@ -368,7 +368,7 @@ def _verify_ranges(manifest, bias, read_digest):
     limit = 1 << manifest["address_bits"]
     if type(bias) is not int:
         raise LoaderError("load bias must be an integer")
-    for offset, address, file_size, memory_size in manifest["segments"]:
+    for _file_offset, address, _file_size, memory_size in manifest["segments"]:
         if not 0 <= address + bias < limit or address + bias + memory_size > limit:
             raise LoaderError("relocated LOAD range exceeds target address width")
     for check in manifest["checks"]:

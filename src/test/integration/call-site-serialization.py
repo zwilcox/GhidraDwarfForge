@@ -2,7 +2,6 @@
 """Exercise the production serializer with compiler-derived controls, not Ghidra extraction."""
 import argparse
 import json
-import os
 from pathlib import Path
 import re
 import runpy

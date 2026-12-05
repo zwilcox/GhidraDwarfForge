@@ -33,7 +33,9 @@ def with_sections(wide, order, sections, *, rename=None, flags=None):
         if name in existing:
             existing[name][4:6] = [len(data), len(payload)]
         else:
-            rows.append([len(names), 1, 0, 0, len(data), len(payload), 0, 0, 1, 0])
+            row = [len(names), 1, 0, 0, len(data), len(payload), 0, 0, 1, 0]
+            rows.append(row)
+            existing[name] = row
             names += name.encode() + b'\0'
         data.extend(payload)
     for name, new_name in (rename or {}).items():
@@ -58,7 +60,7 @@ def entries(wide, order, instructions=b'', *, version=1, segment_size=0):
         cie = pack('I', 0) + bytes([4, 0, 8 if wide else 4, segment_size, 1, 0x7c, 31, 0])
     else:
         assert version == 1 and segment_size == 0
-        cie = pack('I', 0) + bytes([1, 0, 1, 0x7c, 31, 0x0d, 29, 0])
+        cie = pack('I', 0) + bytes([1, 0, 1, 0x7c, 31, 0x0c, 29, 0])
     cie = pack('I', len(cie)) + cie
     fde = pack('I' + ('QQ' if wide else 'II'), len(cie) + 4, 0x1000, 4) + instructions
     return cie + pack('I', len(fde)) + fde
@@ -89,7 +91,25 @@ def debug_frame_pairs(wide, order, offset64, second_target_delta=0):
     return data
 
 
-def augmented_entries(wide, order, lsda=True):
+def extended_eh(wide, order, id_bytes, fde_ops, version=1, *, ordinary_cie=False):
+    width = 8 if wide else 4
+    identity = 'Q' if id_bytes == 8 else 'I'
+
+    def entry(body, extended=True):
+        header = 12 if extended else 4
+        body += bytes(-(header + len(body)) % width)
+        length = struct.pack(order + 'IQ', 0xffffffff, len(body)) if extended else struct.pack(order + 'I', len(body))
+        return length + body
+
+    cie = entry(bytes(4 if ordinary_cie else id_bytes) + bytes([version]) + b'zR\0' +
+        (bytes([width, 0]) if version == 4 else b'') +
+        bytes([1, 0x7c, 8, 1, 0x1b, 0x0c, 7, 8]), not ordinary_cie)
+    cie_pointer = len(cie) + 12
+    return cie + entry(struct.pack(order + identity + 'iI', cie_pointer,
+        0x1000 - cie_pointer - id_bytes, 127 if ordinary_cie else 4) + bytes([0]) + fde_ops)
+
+
+def augmented_entries(wide, order, lsda=True, *, markers=None, fde_ops=bytes([0x41, 0x0e, 16])):
     """A personality routine, an optional LSDA and a PC-relative signed FDE."""
     width = 8 if wide else 4
 
@@ -97,16 +117,18 @@ def augmented_entries(wide, order, lsda=True):
         body += bytes(-(4 + len(body)) % width)
         return struct.pack(order + 'I', len(body)) + body
 
-    # P is an absolute unsigned 32-bit personality, L is function-relative
-    # unsigned 16-bit, R is PC-relative signed 32-bit, S is a signal frame.
-    augmentation = b'zPLRS\0' if lsda else b'zPRS\0'
-    extra = bytes([3]) + struct.pack(order + 'I', 0x1000) + (bytes([0x42]) if lsda else b'') + bytes([0x1b])
+    # P is an absolute 32-bit personality, R is a PC-relative 32-bit FDE.
+    # The marker fixtures use an absolute LSDA so LLVM can decode their rows.
+    # The unmarked fixtures exercise the function-relative LSDA in GNU readelf.
+    lsda_encoding = 0x02 if markers is not None else 0x42
+    augmentation = (markers if markers is not None else (b'zPLRS' if lsda else b'zPRS')) + b'\0'
+    extra = bytes([3]) + struct.pack(order + 'I', 0x1000) + (bytes([lsda_encoding]) if lsda else b'') + bytes([0x1b])
     cie = entry(bytes(4) + bytes([3]) + augmentation + bytes([1, 0x78, 16, len(extra)]) + extra +
         bytes([0x0c, 7, 8]))
     field_at = len(cie) + 8  # The fixture maps .eh_frame at zero.
-    aug = struct.pack(order + 'H', 2) if lsda else b''
+    aug = struct.pack(order + 'H', 0x1002 if markers is not None else 2) if lsda else b''
     return cie + entry(struct.pack(order + 'Iii', len(cie) + 4, 0x1000 - field_at, 4) +
-        bytes([len(aug)]) + aug + bytes([0x41, 0x0e, 16]))
+        bytes([len(aug)]) + aug + fde_ops)
 
 
 def main():
@@ -157,7 +179,7 @@ def main():
     # A four-byte prefix cannot introduce an IRIX eight-byte .debug_frame length.
     check('irix-short-debug-frame', framed(True, '>', '.debug_frame', bytes(4)), False)
     # Preserve the historical unmarked eight-byte IRIX .debug_frame format.
-    cie = bytes([255]) * 8 + bytes([1, 0, 1, 0x7c, 31, 0x0d, 29, 0])
+    cie = bytes([255]) * 8 + bytes([1, 0, 1, 0x7c, 31, 0x0c, 29, 0])
     cie = struct.pack('>Q', len(cie)) + cie
     fde = struct.pack('>QQQ', 0, 0x1000, 4)
     irix = framed(True, '>', '.debug_frame', cie + struct.pack('>Q', len(fde)) + fde)
