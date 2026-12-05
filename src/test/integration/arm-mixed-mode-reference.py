@@ -152,7 +152,8 @@ def main():
         source / "arm-mixed-context-controls.py", source / "ghidra_scripts/ExportArmMixedContext.java",
         source / "ghidra_scripts/PrepareArmMixedConflict.java",
         source / "arm-mixed-live-export.py", source / "ghidra_scripts/RepeatLiveAbiExport.java",
-        source / "arm-thumb-mode-check.py", source / "arm-mixed-mode-runtime.sh", source / "qemu-socket.sh",
+        source / "arm-thumb-mode-check.py", source / "dwarf_list_entries.py",
+        source / "arm-mixed-mode-runtime.sh", source / "qemu-socket.sh",
         source / "ghidra_scripts/PrepareArmMixedBody.java",
         repository / "src/test/fixtures/arm-mixed-body.S", repository / "src/test/fixtures/arm-mixed-body-driver.c"]
     protected += [p for p in (ghidra / "Ghidra/Extensions/GhidraDwarfForge").rglob("*") if p.is_file()]
