@@ -1,6 +1,8 @@
 package ghidradwarfforge;
 
-import java.math.BigInteger;
+import static ghidradwarfforge.GhidraArm32Mode.mode;
+import static ghidradwarfforge.GhidraArm32Mode.require;
+
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -14,7 +16,6 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressOverflowException;
 import ghidra.program.model.address.AddressOutOfBoundsException;
 import ghidra.program.model.lang.Register;
-import ghidra.program.model.lang.RegisterValue;
 import ghidra.program.model.listing.Data;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.Program;
@@ -23,7 +24,9 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.elf.Arm32SectionModes;
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.GhidraArm32Mode.Omitted;
 import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.output.FileDigests;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 
 /** Mapping evidence for allocations containing selected mixed-mode function bodies. */
@@ -38,8 +41,8 @@ public final class GhidraArm32SectionModes {
             TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException {
         monitor.checkCancelled();
         if (!target.name().equals("arm") || target.addressBytes() != 4 || !target.littleEndian()) return List.of();
-        Register register = program.getRegister("TMode");
-        if (register == null || !register.isProcessorContext() || register.getBitLength() != 1) return List.of();
+        Register register = GhidraArm32Mode.register(program);
+        if (register == null) return List.of();
         var allocations = Arm32SectionModes.allocations(image, monitor::isCancelled);
         if ((long) functions.size() * allocations.size() > 16L * 1024 * 1024) {
             diagnostic.accept("Omitted ARM32 section mappings: selection comparison budget exceeded");
@@ -101,15 +104,13 @@ public final class GhidraArm32SectionModes {
 
     private static Arm32SectionModes.Evidence prove(Program program, Arm32SectionModes.Allocation allocation,
             long delta, Register register, TaskMonitor monitor, long[] units)
-            throws CancelledException, AddressOverflowException, MemoryAccessException {
+            throws CancelledException, AddressOverflowException, MemoryAccessException, Omitted {
         var start = address(program, AddressNormalizer.toGhidraAddress(allocation.address(), delta, Integer.SIZE));
         var end = start.addNoWrap(allocation.size() - 1);
         require(program.getMemory().getLoadedAndInitializedAddressSet().contains(start, end),
             "allocation has unmapped or uninitialized bytes");
         var boundaries = new ArrayList<Arm32SectionModes.Boundary>();
-        MessageDigest digest;
-        try { digest = MessageDigest.getInstance("SHA-256"); }
-        catch (java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+        MessageDigest digest = FileDigests.newSha256();
         long offset = 0;
         int previousMode = -1;
         while (offset < allocation.size()) {
@@ -167,22 +168,8 @@ public final class GhidraArm32SectionModes {
             HexFormat.of().formatHex(digest.digest()), boundaries);
     }
 
-    private static Address address(Program program, long offset) {
+    private static Address address(Program program, long offset) throws Omitted {
         require(offset >= 0 && offset <= 0xffff_ffffL, "analysis address exceeds ARM32");
         return program.getAddressFactory().getDefaultAddressSpace().getAddress(offset);
-    }
-
-    private static int mode(RegisterValue value) {
-        if (value == null || !value.hasValue()) return -1;
-        BigInteger integer = value.getUnsignedValue();
-        return BigInteger.ZERO.equals(integer) ? 0 : BigInteger.ONE.equals(integer) ? 1 : -1;
-    }
-
-    private static final class Omitted extends RuntimeException {
-        Omitted(String message) { super(message); }
-    }
-
-    private static void require(boolean condition, String message) {
-        if (!condition) throw new Omitted(message);
     }
 }

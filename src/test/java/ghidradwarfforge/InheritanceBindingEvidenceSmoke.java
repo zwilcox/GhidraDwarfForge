@@ -99,6 +99,11 @@ public final class InheritanceBindingEvidenceSmoke {
                 var options = program.getOptions(GROUP);
                 encoded = options.getString(KEY, null);
                 require(read(program).model().equals(model), "saved relationship round trip");
+                byte[] oldRecord = Base64.getDecoder().decode(encoded.substring("GDFIB1:".length()));
+                ByteBuffer.wrap(oldRecord).putInt(1);
+                options.setString(KEY, "GDFIB1:" + Base64.getEncoder().encodeToString(oldRecord));
+                require(read(program).model().equals(model), "version one relationships with persistent IDs");
+                options.setString(KEY, encoded);
                 require(extract(program, abi, true, new ArrayList<>(), MONITOR).classScopes().inheritance().equals(model),
                     "production extraction lost saved relationships");
                 var partialMessages = new ArrayList<String>();

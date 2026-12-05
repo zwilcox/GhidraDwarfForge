@@ -1,8 +1,9 @@
 package ghidradwarfforge;
 
-import java.math.BigInteger;
+import static ghidradwarfforge.GhidraArm32Mode.mode;
+import static ghidradwarfforge.GhidraArm32Mode.require;
+
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -27,7 +28,9 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.elf.ElfFunctionModeCue;
 import ghidradwarfforge.elf.ElfFunctionAlias;
+import ghidradwarfforge.GhidraArm32Mode.Omitted;
 import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.output.FileDigests;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 
 /**
@@ -58,9 +61,8 @@ public final class GhidraArm32FunctionModes {
                 target.addressBytes() != 4 || !target.littleEndian()) {
             return List.of();
         }
-        Register modeRegister = program.getRegister("TMode");
-        if (modeRegister == null || !modeRegister.isProcessorContext() ||
-                modeRegister.getBitLength() != 1 || aliases.size() > 65536) {
+        Register modeRegister = GhidraArm32Mode.register(program);
+        if (modeRegister == null || aliases.size() > 65536) {
             diagnostic.accept("Omitted ARM32 alias mode evidence: missing TMode or excessive alias count");
             return List.of();
         }
@@ -143,9 +145,8 @@ public final class GhidraArm32FunctionModes {
                 !target.littleEndian()) {
             return List.of();
         }
-        Register modeRegister = program.getRegister("TMode");
-        if (modeRegister == null || !modeRegister.isProcessorContext() ||
-                modeRegister.getBitLength() != 1) {
+        Register modeRegister = GhidraArm32Mode.register(program);
+        if (modeRegister == null) {
             return List.of();
         }
         List<Selected> selected = new ArrayList<>();
@@ -228,7 +229,7 @@ public final class GhidraArm32FunctionModes {
             Address entry, long size, Register modeRegister, int entryMode, TaskMonitor monitor)
             throws Omitted, AddressOverflowException, MemoryAccessException, CancelledException {
         Register baseContext = modeRegister.getBaseRegister();
-        MessageDigest digest = sha256();
+        MessageDigest digest = FileDigests.newSha256();
         long remaining = size;
         Address cursor = entry;
         var instructions = program.getListing().getInstructions(body, true);
@@ -276,35 +277,6 @@ public final class GhidraArm32FunctionModes {
         require(remaining == 0, "body has bytes without decoded instructions");
         monitor.checkCancelled();
         return HexFormat.of().formatHex(digest.digest());
-    }
-
-    private static int mode(RegisterValue value) {
-        if (value == null || !value.hasValue()) {
-            return -1;
-        }
-        BigInteger unsigned = value.getUnsignedValue();
-        return BigInteger.ZERO.equals(unsigned) ? 0 : BigInteger.ONE.equals(unsigned) ? 1 : -1;
-    }
-
-    private static MessageDigest sha256() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        }
-        catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is unavailable", impossible);
-        }
-    }
-
-    private static void require(boolean condition, String message) throws Omitted {
-        if (!condition) {
-            throw new Omitted(message);
-        }
-    }
-
-    private static final class Omitted extends Exception {
-        Omitted(String message) {
-            super(message);
-        }
     }
 
     private record Selected(FunctionSymbol symbol, Address entry, int mode, String issue) {

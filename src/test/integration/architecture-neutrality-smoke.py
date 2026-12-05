@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix='forge-architecture-check-') as temporar
     run(False, 'src/main/java/other/MipsAbiFlags.java:1:')
     outside.unlink()
     for relative in ('ghidradwarfforge/GhidraCortexM3Profile.java', 'ghidradwarfforge/elf/CortexM3Profile.java',
-            'ghidradwarfforge/firmware/FirmwareTarget.java'):
+            'ghidradwarfforge/firmware/FirmwareTarget.java', 'ghidradwarfforge/GhidraArm32Mode.java'):
         audited = source / relative
         audited.parent.mkdir(parents=True, exist_ok=True)
         audited.write_text('class Profile { String value = "TMode Thumb"; }\n')
@@ -58,4 +58,4 @@ with tempfile.TemporaryDirectory(prefix='forge-architecture-check-') as temporar
         shutil.copyfile(audited, outside)
         run(False, 'src/main/java/other/' + audited.name + ':1:')
         outside.unlink()
-print('architecture-neutrality-smoke=PASS checks=13')
+print('architecture-neutrality-smoke=PASS checks=15')

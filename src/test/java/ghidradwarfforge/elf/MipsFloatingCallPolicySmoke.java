@@ -26,7 +26,8 @@ public final class MipsFloatingCallPolicySmoke {
         new Case("f", true, false, ""), new Case("d", false, false, ""),
         new Case("q", true, false, "prior custom restriction"),
         new Case("wide", false, false, ""), new Case("i", true, true, ""),
-        new Case("cycle1", false, false, ""));
+        new Case("cycle1", false, false, ""),
+        new Case("wrong_float_size", true, false, ""), new Case("wrong_float_size", false, false, ""));
 
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("forge-mips-call-");
@@ -44,7 +45,7 @@ public final class MipsFloatingCallPolicySmoke {
                     int blocked = 0;
                     for (int index = 0; index < CASES.size(); index++) {
                         var selected = CASES.get(index);
-                        boolean restriction = selected.type().equals("wide") || selected.type().equals("cycle1") ||
+                        boolean restriction = List.of("wide", "cycle1", "wrong_float_size").contains(selected.type()) ||
                             (!fp32 && (selected.variadic() || List.of("f", "d", "q").contains(selected.type())));
                         var before = model.functions().get(index);
                         var after = output.functions().get(index);
@@ -120,6 +121,7 @@ public final class MipsFloatingCallPolicySmoke {
             new BaseType("wide", "long double", 16, BaseEncoding.FLOAT), new TypedefType("alias", "alias", 8, new TypeRef("d")),
             new QualifiedType("q", "const alias", 8, List.of(Qualifier.CONST), new TypeRef("alias")),
             new IndirectionType("p", "double *", 4, IndirectionKind.POINTER, new TypeRef("d")),
+            new QualifiedType("wrong_float_size", "bad const double", 4, List.of(Qualifier.CONST), new TypeRef("q")),
             new TypedefType("cycle1", "cycle1", 8, new TypeRef("cycle2")),
             new TypedefType("cycle2", "cycle2", 8, new TypeRef("cycle1"))));
         var functions = new ArrayList<FunctionSignature>();
