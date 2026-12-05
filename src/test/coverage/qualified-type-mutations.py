@@ -10,22 +10,25 @@ import sys
 import tempfile
 
 
+EXPORTER = "DwarfSidecarExporter.java"
+TYPES = "DwarfTypeDies.java"
+
 MUTANTS = (
-    ('flexible-array-invents-byte-size', 'if (array.byteSize() > 0) {',
+    ('flexible-array-invents-byte-size', TYPES, 'if (array.byteSize() > 0) {',
         'if (true) {', ('incomplete-types', 'array-size')),
-    ('flexible-array-invents-element', 'array.elementCount());',
+    ('flexible-array-invents-element', TYPES, 'array.elementCount());',
         'array.elementCount() + 1);', ('incomplete-types', 'count')),
-    ('incomplete-structure-invents-size', 'if (aggregate.byteSize() > 0) {',
+    ('incomplete-structure-invents-size', TYPES, 'if (aggregate.byteSize() > 0) {',
         'if (true) {', ('incomplete-types', 'incomplete-size')),
-    ('atomic-as-const', 'case ATOMIC -> DW_TAG_ATOMIC_TYPE;',
+    ('atomic-as-const', TYPES, 'case ATOMIC -> DW_TAG_ATOMIC_TYPE;',
         'case ATOMIC -> DW_TAG_CONST_TYPE;', ('forge_atomic', 'type tag', 'DW_TAG_const_type')),
-    ('utf-as-unsigned', 'case UTF -> DW_ATE_UTF;',
+    ('utf-as-unsigned', TYPES, 'case UTF -> DW_ATE_UTF;',
         'case UTF -> DW_ATE_UNSIGNED;', ('forge_utf16', 'base encoding')),
-    ('signed-char-as-unsigned', 'case SIGNED_CHAR -> DW_ATE_SIGNED_CHAR;',
+    ('signed-char-as-unsigned', TYPES, 'case SIGNED_CHAR -> DW_ATE_SIGNED_CHAR;',
         'case SIGNED_CHAR -> DW_ATE_UNSIGNED_CHAR;', ('forge_schar', 'base encoding')),
-    ('untyped-high-pc-off-by-one', 'DW_AT_HIGH_PC, function.size());',
+    ('untyped-high-pc-off-by-one', EXPORTER, 'DW_AT_HIGH_PC, function.size());',
         'DW_AT_HIGH_PC, function.size() + 1);', ('untyped', 'high-pc')),
-    ('untyped-invents-prototype',
+    ('untyped-invents-prototype', EXPORTER,
         'if (sourceFailed) sourceFailedFunctions.add(function.address());',
         'if (signature == null) die.flag(DW_AT_PROTOTYPED, true);\n'
         '                if (sourceFailed) sourceFailedFunctions.add(function.address());',
@@ -56,19 +59,21 @@ def main():
     main_index = command.index('ghidradwarfforge.nativeapi.QualifiedTypeProducerProbe')
     assert len(command) == main_index + 4
     classpath = command[cp_index]
-    source = repo / 'src/main/java/ghidradwarfforge/dwarf/DwarfSidecarExporter.java'
-    original = source.read_text()
+    package = Path('ghidradwarfforge/dwarf')
+    sources = {name: repo / 'src/main/java' / package / name for name in (EXPORTER, TYPES)}
+    original = {name: path.read_text() for name, path in sources.items()}
     request = json.loads((baseline / 'request.json').read_text())
     symbols = {row['name']: row for row in request['globals']}
     parser_path = repo / 'src/test/integration/check-object-parameters.py'
     outcomes = []
-    for label, before, after, expected in (('baseline', '', '', None), *MUTANTS):
-        assert not before or original.count(before) == 1, label
+    for label, filename, before, after, expected in (('baseline', EXPORTER, '', '', None), *MUTANTS):
+        source_text = original[filename]
+        assert not before or source_text.count(before) == 1, label
         with tempfile.TemporaryDirectory(prefix=label + '-', dir=output) as temp:
             root = Path(temp)
-            changed = root / 'ghidradwarfforge/dwarf/DwarfSidecarExporter.java'
+            changed = root / package / filename
             changed.parent.mkdir(parents=True)
-            changed.write_text(original.replace(before, after) if before else original)
+            changed.write_text(source_text.replace(before, after) if before else source_text)
             compile_path = os.pathsep.join([classpath,
                 *map(str, sorted(args.ghidra.resolve().glob('Ghidra/**/lib/*.jar')))])
             compile_command = [str(args.java_home.resolve() / 'bin/javac'), '-proc:none',
@@ -102,10 +107,11 @@ def main():
                 detection = 'BASELINE_PASS'
             outcomes.append({'name': label, 'status': 'DETECTED' if expected else 'BASELINE_PASS',
                 'detection': detection, 'compileCommand': compile_command, 'command': selected})
-    assert source.read_text() == original
+    assert all(path.read_text() == original[name] for name, path in sources.items())
     assert all(oracle.digest(path) == sha for path, sha in result['protected'].items())
     (output / 'result.json').write_text(json.dumps({'status': 'PASS', 'mutantsDetected': len(MUTANTS),
-        'coverageCollected': False, 'productionSourceSha256': oracle.digest(source),
+        'coverageCollected': False, 'productionSourceSha256': oracle.digest(sources[EXPORTER]),
+        'typeSourceSha256': oracle.digest(sources[TYPES]),
         'baselineResultSha256': oracle.digest(baseline / 'result.json'), 'results': outcomes,
         'scope': 'Selected incomplete-type/modifier/encoding/untyped-symbol faults; no repository-wide mutation score'}, indent=4) + '\n')
     print('qualified-type-mutations=PASS faults=' + str(len(MUTANTS)))
