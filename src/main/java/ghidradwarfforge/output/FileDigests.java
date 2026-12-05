@@ -120,7 +120,8 @@ public final class FileDigests {
         }
     }
 
-    static MessageDigest newSha256() {
+    /** A fresh digest for an independent sequence of observed bytes. */
+    public static MessageDigest newSha256() {
         try { return MessageDigest.getInstance("SHA-256"); }
         catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is unavailable", impossible);

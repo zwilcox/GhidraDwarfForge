@@ -16,6 +16,7 @@
             "ghidradwarfforge/DirectLeafCalls.java",
             "ghidradwarfforge/GhidraAllocationDecompiler.java",
             "ghidradwarfforge/GhidraArm32FunctionModes.java",
+            "ghidradwarfforge/GhidraArm32Mode.java",
             "ghidradwarfforge/GhidraArm32SectionModes.java",
             "ghidradwarfforge/GhidraCallParameters.java",
             "ghidradwarfforge/GhidraCompilerCallPolicy.java",
