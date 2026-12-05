@@ -230,7 +230,10 @@ synthetic source file. In multi-file mode, `<sidecar>.c` becomes an index beside
 the `forge-src-*.c` parts and a `forge-src-*.json` manifest. Keep the index,
 manifest and all referenced parts together when moving an export. Explicit logs
 cannot use those generated filenames in the output directory or alias existing
-parts, including parts from an earlier export. See
+parts, including parts from an earlier export. On POSIX systems, new parts and
+the manifest inherit the source index’s owner, group, permissions, and Linux
+access ACL where available. If an existing part has different access, choose a
+separate output directory or explicitly reconcile its permissions before retrying. See
 [multi-file source design and validation status](docs/MULTIFILE-SOURCE.md).
 
 Development builds offer opt-in ELF debug-section compression with

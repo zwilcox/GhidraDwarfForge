@@ -26,6 +26,8 @@ public final class CompanionArtifactPublisher {
     @FunctionalInterface
     public interface GenerationWriter {
         void write(List<Path> stages) throws Exception;
+
+        default void installSourceFiles(SourceBundleStore.Installer installer) throws Exception { }
     }
 
     @FunctionalInterface
@@ -154,6 +156,12 @@ public final class CompanionArtifactPublisher {
         IOException cleanupWarning = null;
         Exception failure = null;
         try {
+            var defaults = permissions == StagePermissions.EXPORT && Files.getFileAttributeView(directory, PosixFileAttributeView.class) != null
+                ? PosixPublicationAccess.creationDefaults(directory) : null;
+            State source = previous.get(1);
+            var indexAccess = source == null || source.link() != null ? defaults : source.access();
+            writer.installSourceFiles((plan, protectedPaths, cancelled) ->
+                SourceBundleStore.install(targets.get(1), plan, protectedPaths, cancelled, (n, p) -> { }, indexAccess));
             for (int index = 0; index < stages.length; index++) {
                 // The existing line-table writer derives its source directory
                 // from the stage parent. Keep stages beside the final files.
@@ -172,13 +180,7 @@ public final class CompanionArtifactPublisher {
             if (Files.getLastModifiedTime(stages[0]).compareTo(sourceTime) < 0) {
                 Files.setLastModifiedTime(stages[0], sourceTime);
             }
-            if (permissions == StagePermissions.EXPORT && Files.getFileAttributeView(directory, PosixFileAttributeView.class) != null) {
-                // Only complete bytes enter the private transaction directory. An ordinary
-                // file there inherits the output directory's defaults, including the umask.
-                Path probe = Files.createFile(directory.resolve("creation-mode"));
-                PosixPublicationAccess defaults;
-                try { defaults = PosixPublicationAccess.read(probe, readAttributes(probe)); }
-                finally { Files.delete(probe); }
+            if (defaults != null) {
                 for (int index = 0; index < stages.length; index++) {
                     State old = previous.get(index);
                     var access = old == null || old.link() != null ? defaults : old.access();
