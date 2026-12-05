@@ -9,7 +9,10 @@ from dwarf_list_entries import section_lists
 
 
 def lists(image, contents, name):
-    section, = [item for item in image['sections'] if item['name'] == name]
+    sections = [item for item in image['sections'] if item['name'] == name]
+    if not sections and name == '.debug_rnglists':
+        return {}
+    section, = sections
     assert section['flags'] == 0, 'lexical control expects uncompressed debug sections'
     raw = contents[section['offset']:section['offset'] + section['size']]
     assert len(raw) == section['size']
@@ -50,7 +53,9 @@ def check(text, labels, ranges, locations):
             offsets = re.findall(r'DW_AT_ranges\s+: (0x[0-9a-f]+)', entry)
             if offsets:
                 assert len(offsets) == 1 and not low and not high
-                node['ranges'] = ranges[int(offsets[0], 16)]
+                range_offset = int(offsets[0], 16)
+                assert range_offset in ranges, 'lexical block references a missing range list'
+                node['ranges'] = ranges[range_offset]
             else:
                 assert len(low) == len(high) == 1
                 start = int(low[0], 16)
