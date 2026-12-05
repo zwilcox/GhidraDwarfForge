@@ -179,15 +179,15 @@ public final class GhidraVariableStorage {
                 }
                 Register pieceRegister = program.getRegister(node);
                 // Big-endian low slices need not start at the full register's
-                // address. Require the language's exact address/size lookup;
-                // mappedRegister preserves its LSB-relative slice semantics.
+                // address. Require the language's exact address/size lookup
+                // before mapping the slice relative to the least significant bit.
                 if (pieceRegister == null || pieceRegister != program.getLanguage()
                         .getRegister(node.getAddress(), node.getSize())) {
                     return List.of();
                 }
-                Storage piece = mappedRegister(pieceRegister, node.getSize(), registers,
+                Storage piece = GhidraRegisterStorage.map(pieceRegister, node.getSize(), registers,
                     "parameter piece");
-                if (!appendRegisterPieces(pieces, piece, Math.multiplyExact(node.getSize(), 8),
+                if (!GhidraRegisterStorage.appendPieces(pieces, piece, Math.multiplyExact(node.getSize(), 8),
                         program.getLanguage().isBigEndian())) {
                     return List.of();
                 }
@@ -220,7 +220,7 @@ public final class GhidraVariableStorage {
             mapped = new CompositeStorage(program.getLanguage().isBigEndian() ? pieces : pieces.reversed());
         }
         else {
-            mapped = mappedRegister(register, parameter.getLength(), registers, "parameter");
+            mapped = GhidraRegisterStorage.map(register, parameter.getLength(), registers, "parameter");
             if (!mapped.available()) {
                 return List.of();
             }
@@ -369,7 +369,7 @@ public final class GhidraVariableStorage {
                         .getRegister(node.getAddress(), node.getSize())) {
                     return List.of();
                 }
-                piece = mappedRegister(register, node.getSize(), registers, "incoming mixed piece");
+                piece = GhidraRegisterStorage.map(register, node.getSize(), registers, "incoming mixed piece");
                 if (!(piece instanceof RegisterStorage)) {
                     return List.of();
                 }
@@ -808,7 +808,7 @@ public final class GhidraVariableStorage {
                 }
             }
         }
-        Storage mapped = mappedRegister(register, variable.getLength(), registers, "local");
+        Storage mapped = GhidraRegisterStorage.map(register, variable.getLength(), registers, "local");
         if (!attached || !mapped.available()) {
             return List.of();
         }
@@ -906,7 +906,7 @@ public final class GhidraVariableStorage {
     private static Storage stableRegister(Program program, Function function,
             Register register, int byteSize, TargetRegisterMap registers,
             TaskMonitor monitor, String description) throws CancelledException {
-        Storage mapped = mappedRegister(register, byteSize, registers, description);
+        Storage mapped = GhidraRegisterStorage.map(register, byteSize, registers, description);
         return stableRegister(program, function, register, mapped, monitor, description);
     }
 
@@ -1218,89 +1218,6 @@ public final class GhidraVariableStorage {
         return true;
     }
 
-    static Storage mappedRegister(Register register, int byteSize,
-            TargetRegisterMap registers, String description) {
-        if (register == null) {
-            return unavailable(OmissionReason.UNSUPPORTED_STORAGE,
-                "Ghidra did not resolve the " + description + " register");
-        }
-        Register base = register.getBaseRegister();
-        long requiredBits = Math.multiplyExact((long) byteSize, 8L);
-        if (requiredBits <= 0 || requiredBits > register.getBitLength() ||
-                requiredBits > Integer.MAX_VALUE) {
-            return unavailable(OmissionReason.UNSUPPORTED_STORAGE,
-                description + " size does not fit its Ghidra register");
-        }
-        var logicalSlice = registers.registerSlices().get(register.getName());
-        if (logicalSlice != null) {
-            for (Register parent = register.getParentRegister(); parent != null; parent = parent.getParentRegister()) {
-                if (!parent.getName().equals(logicalSlice.parent())) continue;
-                if (register.getBitLength() != logicalSlice.bitSize() || requiredBits != logicalSlice.bitSize() ||
-                        parent.getBitLength() != logicalSlice.parentBits() || parent.getBaseRegister() != base ||
-                        !parent.getAddress().getAddressSpace().equals(register.getAddress().getAddressSpace()) ||
-                        register.getAddress().subtract(parent.getAddress()) != logicalSlice.byteOffset()) {
-                    break;
-                }
-                return registers.register(parent.getName(), logicalSlice.valueBitOffset(), Math.toIntExact(requiredBits));
-            }
-            return unavailable(OmissionReason.UNSUPPORTED_STORAGE,
-                description + " logical register slice disagrees with the loaded language");
-        }
-        var pair = registers.registerPairs().get(register.getName());
-        if (pair != null) {
-            // The isolated target description supplies the ABI meaning. The
-            // loaded language must independently agree on both physical slices.
-            if (register != base || requiredBits != register.getBitLength()) {
-                return unavailable(OmissionReason.UNSUPPORTED_STORAGE,
-                    description + " is not the complete paired register");
-            }
-            List<Piece> pieces = new ArrayList<>();
-            long bits = 0;
-            for (var expected : pair) {
-                Register child = null;
-                for (Register candidate : register.getChildRegisters()) {
-                    if (candidate.getName().equals(expected.registerName())) {
-                        child = candidate;
-                        break;
-                    }
-                }
-                if (child == null || child.getBaseRegister() != base ||
-                        child.getLeastSignificantBitInBaseRegister() != expected.baseBitOffset() ||
-                        child.getBitLength() != expected.bitSize()) {
-                    return unavailable(OmissionReason.UNSUPPORTED_STORAGE,
-                        description + " paired register disagrees with the loaded language");
-                }
-                pieces.add(new Piece(registers.register(child.getName(), 0, expected.bitSize()),
-                    expected.bitSize()));
-                bits += expected.bitSize();
-            }
-            if (bits != requiredBits) {
-                return unavailable(OmissionReason.UNSUPPORTED_STORAGE,
-                    description + " paired pieces do not cover its size");
-            }
-            return new CompositeStorage(pieces);
-        }
-        // The physical base may be a wider, unmapped vector or paired register.
-        // Describe the value through a mapped logical register that contains it;
-        // write detection still checks the entire base alias in the caller.
-        for (Register candidate = register; candidate != null;
-                candidate = candidate.getParentRegister()) {
-            if (registers.dwarfNumbers().containsKey(candidate.getName())) {
-                int offset = Math.subtractExact(register.getLeastSignificantBitInBaseRegister(),
-                    candidate.getLeastSignificantBitInBaseRegister());
-                if (offset < 0 || Math.addExact((long) offset, requiredBits) >
-                        candidate.getBitLength()) {
-                    return unavailable(OmissionReason.UNSUPPORTED_STORAGE,
-                        description + " does not fit its mapped enclosing register");
-                }
-                return registers.register(candidate.getName(), offset,
-                    Math.toIntExact(requiredBits));
-            }
-        }
-        return registers.register(base.getName(),
-            register.getLeastSignificantBitInBaseRegister(), Math.toIntExact(requiredBits));
-    }
-
     private static Storage stableComposite(Program program, Function function,
             VariableStorage storage, int byteSize, TargetRegisterMap registers,
             TaskMonitor monitor, String description) throws CancelledException {
@@ -1322,7 +1239,7 @@ public final class GhidraVariableStorage {
             if (!piece.available()) {
                 return piece;
             }
-            if (!appendRegisterPieces(pieces, piece, Math.multiplyExact(varnode.getSize(), 8),
+            if (!GhidraRegisterStorage.appendPieces(pieces, piece, Math.multiplyExact(varnode.getSize(), 8),
                     program.getLanguage().isBigEndian())) {
                 return unavailable(OmissionReason.UNSUPPORTED_STORAGE,
                     description + " register pieces do not cover the complete varnode");
@@ -1331,20 +1248,6 @@ public final class GhidraVariableStorage {
         // DWARF concatenates pieces in object memory order. Normalize only
         // the completed list; each register's LSB-relative slice is unchanged.
         return new CompositeStorage(program.getLanguage().isBigEndian() ? pieces : pieces.reversed());
-    }
-
-    private static boolean appendRegisterPieces(List<Piece> pieces, Storage storage, int bits, boolean bigEndian) {
-        if (storage instanceof RegisterStorage register && register.bitSize() == bits) {
-            pieces.add(new Piece(register, bits));
-            return true;
-        }
-        if (storage instanceof CompositeStorage group && group.totalBitSize() == bits) {
-            // A register pair is already in memory order. Accumulate the Ghidra
-            // join most-significant first until every varnode has been checked.
-            pieces.addAll(bigEndian ? group.pieces() : group.pieces().reversed());
-            return true;
-        }
-        return false;
     }
 
     private static Storage stackStorage(VariableStorage storage, int expectedSize,

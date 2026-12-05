@@ -36,6 +36,7 @@
             "ghidradwarfforge/GhidraLocalMappings.java",
             "ghidradwarfforge/GhidraMmioProfile.java",
             "ghidradwarfforge/GhidraParameterAllocation.java",
+            "ghidradwarfforge/GhidraRegisterStorage.java",
             "ghidradwarfforge/GhidraStaticBindings.java",
             "ghidradwarfforge/GhidraStaticRecovery.java",
             "ghidradwarfforge/GhidraSyntheticSource.java",
