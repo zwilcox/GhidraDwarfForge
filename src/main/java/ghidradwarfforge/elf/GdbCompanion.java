@@ -192,9 +192,8 @@ public final class GdbCompanion {
 
     private static void addProbes(List<Probe> probes, ElfImage image,
             long offset, long address, long size) {
-        // Attachment changes only section-table fields in a mapped ELF header.
-        // Exclude those fields from memory matching; retained executable bytes,
-        // other header identity and program headers remain authoritative.
+        // External tools can move the file's section table without changing its loads.
+        // Exclude the section-table fields from probes that overlap the ELF header.
         long[][] ignored = image.is64Bit() ? new long[][] {{40, 48}, {58, 64}}
             : new long[][] {{32, 36}, {46, 52}};
         long cursor = offset;

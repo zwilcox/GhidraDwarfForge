@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -31,6 +32,12 @@ public final class SourceBundleStoreSmoke {
                     require(Files.getPosixFilePermissions(part).equals(defaults), "part/manifest creation permissions");
                 }
                 Files.delete(reference);
+                checkIndexAccess(root, plan, "rw-------", false);
+                checkIndexAccess(root, plan, "rw-r-----", false);
+                if (System.getProperty("os.name").equals("Linux")) checkForeignOwnership(root);
+                if (System.getProperty("os.name").equals("Linux") && Files.isExecutable(Path.of("/usr/bin/setfacl"))) {
+                    checkIndexAccess(root, plan, "rw-r-----", true);
+                }
             }
             require(!Files.exists(index), "store must not publish mutable index before sidecar");
             var keys = installed.files().stream().map(path -> {
@@ -84,6 +91,61 @@ public final class SourceBundleStoreSmoke {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
         }
+    }
+
+    private static void checkForeignOwnership(Path directory) throws IOException {
+        Path stage = Files.writeString(directory.resolve("ownership-stage"), "staged bytes");
+        Path target = Files.writeString(directory.resolve("requested-output"), "previous bytes");
+        var current = PosixPublicationAccess.read(stage);
+        var rootOwner = Files.getOwner(Path.of("/"));
+        if (rootOwner.equals(current.owner())) return;
+        var requested = new PosixPublicationAccess(current.mode(), rootOwner, current.group(), current.acl());
+        try {
+            requested.apply(stage, target);
+            // An account with CAP_CHOWN can perform the requested ownership transfer.
+            require(Files.getOwner(stage).equals(rootOwner), "stage owner after permitted transfer");
+        }
+        catch (IOException expected) {
+            String message = expected.getMessage();
+            require(expected.getCause() instanceof IOException && message.contains(target.toString()) &&
+                message.contains("owner " + rootOwner.getName()) && message.contains("fresh output directory"),
+                "actionable ownership refusal: " + message);
+            require(Files.getOwner(stage).equals(current.owner()), "stage ownership after refusal");
+        }
+        require(Files.readString(target).equals("previous bytes"), "published file after ownership check");
+    }
+
+    private static void checkIndexAccess(Path root, SourceBundle.Plan plan, String mode, boolean namedAcl) throws Exception {
+        Path dir = Files.createDirectory(root.resolve("access-" + mode + namedAcl));
+        Path index = Files.writeString(dir.resolve(plan.manifest().indexName()), "existing private index");
+        Files.setPosixFilePermissions(index, PosixFilePermissions.fromString(mode));
+        if (namedAcl && new ProcessBuilder("setfacl", "-m", "u:65533:r--", index.toString())
+                .inheritIO().start().waitFor() != 0) throw new AssertionError("cannot set source index ACL");
+        var expected = PosixPublicationAccess.read(index);
+        var installed = SourceBundleStore.install(index, plan, List.of(), () -> false);
+        for (Path member : installed.files()) {
+            require(expected.equals(PosixPublicationAccess.read(member)), "split source access: " + member);
+        }
+        // Distinct indexes can refer to the same content-addressed source parts.
+        Path peer = Files.writeString(dir.resolve("peer.dbg.c"), "another index");
+        expected.apply(peer, peer);
+        var peerPlan = SourceBundle.prepare("a".repeat(64), "peer.dbg.c", SourceBundleSmoke.fixture(), 3, () -> false);
+        var shared = SourceBundleStore.install(peer, peerPlan, List.of(), () -> false);
+        require(installed.files().getFirst().equals(shared.files().getFirst()), "peer export must share source parts");
+        installed.verify(() -> false);
+        Path member = installed.files().getFirst();
+        if (namedAcl) {
+            if (new ProcessBuilder("setfacl", "-m", "u:65534:r--", member.toString())
+                    .inheritIO().start().waitFor() != 0) throw new AssertionError("cannot change source part ACL");
+        }
+        else Files.setPosixFilePermissions(member, PosixFilePermissions.fromString("rw-r--r--"));
+        var broader = PosixPublicationAccess.read(member);
+        reject(() -> installed.verify(() -> false));
+        Path manifest = installed.files().getLast();
+        Files.delete(manifest);
+        reject(() -> SourceBundleStore.install(index, plan, List.of(), () -> false));
+        require(!Files.exists(manifest) && Files.readString(index).equals("existing private index"), "incompatible reuse replaced outputs");
+        require(broader.equals(PosixPublicationAccess.read(member)), "changed shared source permissions");
     }
 
     private static void checkDigestCost(Path root, boolean existing) throws Exception {

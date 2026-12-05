@@ -1,7 +1,11 @@
 package ghidradwarfforge.output;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -19,7 +23,7 @@ import ghidradwarfforge.source.FunctionStaticPolicy;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph.OpaqueType;
 
-/** Deterministic, dependency-free JSON summary for one export attempt. */
+/** Deterministic JSON summary for one export attempt. */
 public final class ExportReport {
     public static final int SCHEMA_VERSION = 3;
     public static final int COVERAGE_SCHEMA_VERSION = 4;
@@ -285,92 +289,7 @@ public final class ExportReport {
         }
         var output = new CoverageReportJson.BoundedWriter(limits.bytes(), cancelled);
         try (var json = new JsonWriter(output)) {
-            json.setSerializeNulls(true);
-            json.beginObject();
-            json.name("schemaVersion").value(COVERAGE_SCHEMA_VERSION);
-            json.name("status").value(status.name());
-            json.name("target");
-            if (target == null) json.nullValue();
-            else {
-                json.beginObject();
-                json.name("architecture").value(target.architecture());
-                json.name("addressBits").value(target.addressBits());
-                json.name("byteOrder").value(target.byteOrder());
-                json.endObject();
-            }
-            json.name("artifacts");
-            if (artifacts == null) json.nullValue();
-            else {
-                json.beginObject();
-                json.name("inputPath").value(artifacts.inputPath());
-                json.name("inputSha256").value(artifacts.inputSha256());
-                json.name("outputPath").value(artifacts.outputPath());
-                json.name("outputSha256").value(artifacts.outputSha256());
-                json.name("sourcePath").value(artifacts.sourcePath());
-                json.name("sourceSha256").value(artifacts.sourceSha256());
-                json.endObject();
-            }
-            json.name("counts");
-            if (counts == null) json.nullValue();
-            else {
-                json.beginObject();
-                json.name("functionsExported").value(counts.functionsExported());
-                json.name("functionsDecompiled").value(counts.functionsDecompiled());
-                json.name("functionsFailed").value(counts.functionsFailed());
-                json.name("functionsSkipped").value(counts.functionsSkipped());
-                json.name("functionSignatures").value(counts.functionSignatures());
-                json.name("parameters").value(counts.parameters());
-                json.name("localVariables").value(counts.localVariables());
-                json.name("globalVariables").value(counts.globalVariables());
-                json.name("functionStaticVariables").value(counts.functionStaticVariables());
-                json.name("canonicalTypes").value(counts.canonicalTypes());
-                json.name("defensibleVariableLocations").value(counts.defensibleVariableLocations());
-                json.name("omittedLocationRanges").value(counts.omittedLocationRanges());
-                json.name("mappedSourceLines").value(counts.mappedSourceLines());
-                json.name("unsupportedConstructs").value(counts.unsupportedConstructs());
-                json.name("diagnostics").value(counts.diagnostics());
-                json.endObject();
-            }
-            json.name("sections");
-            strings(json, sections, cancelled);
-            json.name("failedFunctions");
-            objects(json, failedFunctions, cancelled, function -> {
-                json.name("name").value(function.name());
-                json.name("address").value(hex(function.address()));
-                json.name("diagnostic").value(function.diagnostic());
-            });
-            json.name("skippedFunctions");
-            objects(json, skippedFunctions, cancelled, function -> {
-                json.name("name").value(function.name());
-                json.name("reason").value(function.reason());
-            });
-            json.name("omittedLocations");
-            objects(json, omittedLocations, cancelled, location -> {
-                json.name("function").value(location.function());
-                json.name("variable").value(location.variable());
-                json.name("kind").value(location.kind());
-                json.name("startAddress").value(hex(location.startAddress()));
-                json.name("endAddress").value(hex(location.endAddress()));
-                json.name("reason").value(location.reason());
-                json.name("diagnostic").value(location.diagnostic());
-            });
-            json.name("unsupportedConstructs");
-            objects(json, unsupportedConstructs, cancelled, construct -> {
-                json.name("kind").value(construct.kind());
-                json.name("name").value(construct.name());
-                json.name("diagnostic").value(construct.diagnostic());
-            });
-            json.name("diagnostics");
-            strings(json, diagnostics, cancelled);
-            json.name("validation").beginObject().name("status").value(validationStatus.name()).endObject();
-            json.name("producer").value(producer);
-            json.name("failure");
-            if (failure == null) json.nullValue();
-            else json.beginObject().name("type").value(failure.type()).name("message").value(failure.message()).endObject();
-            json.name("coverage");
-            if (coverage == null) json.nullValue();
-            else CoverageReportJson.writeTo(json, coverage, cancelled);
-            json.endObject();
+            writeJson(json, COVERAGE_SCHEMA_VERSION, coverage, cancelled);
         }
         String text = output.result();
         ReportJsonReader.checkCancelled(cancelled);
@@ -384,6 +303,98 @@ public final class ExportReport {
         }
         ReportJsonReader.checkCancelled(cancelled);
         return text;
+    }
+
+    private void writeJson(JsonWriter json, int version, CoverageReportClaims coverage,
+            BooleanSupplier cancelled) throws IOException {
+        json.setSerializeNulls(true);
+        json.beginObject();
+        json.name("schemaVersion").value(version);
+        json.name("status").value(status.name());
+        json.name("target");
+        if (target == null) json.nullValue();
+        else {
+            json.beginObject();
+            json.name("architecture").value(target.architecture());
+            json.name("addressBits").value(target.addressBits());
+            json.name("byteOrder").value(target.byteOrder());
+            json.endObject();
+        }
+        json.name("artifacts");
+        if (artifacts == null) json.nullValue();
+        else {
+            json.beginObject();
+            json.name("inputPath").value(artifacts.inputPath());
+            json.name("inputSha256").value(artifacts.inputSha256());
+            json.name("outputPath").value(artifacts.outputPath());
+            json.name("outputSha256").value(artifacts.outputSha256());
+            json.name("sourcePath").value(artifacts.sourcePath());
+            json.name("sourceSha256").value(artifacts.sourceSha256());
+            json.endObject();
+        }
+        json.name("counts");
+        if (counts == null) json.nullValue();
+        else {
+            json.beginObject();
+            json.name("functionsExported").value(counts.functionsExported());
+            json.name("functionsDecompiled").value(counts.functionsDecompiled());
+            json.name("functionsFailed").value(counts.functionsFailed());
+            json.name("functionsSkipped").value(counts.functionsSkipped());
+            json.name("functionSignatures").value(counts.functionSignatures());
+            json.name("parameters").value(counts.parameters());
+            json.name("localVariables").value(counts.localVariables());
+            json.name("globalVariables").value(counts.globalVariables());
+            json.name("functionStaticVariables").value(counts.functionStaticVariables());
+            json.name("canonicalTypes").value(counts.canonicalTypes());
+            json.name("defensibleVariableLocations").value(counts.defensibleVariableLocations());
+            json.name("omittedLocationRanges").value(counts.omittedLocationRanges());
+            json.name("mappedSourceLines").value(counts.mappedSourceLines());
+            json.name("unsupportedConstructs").value(counts.unsupportedConstructs());
+            json.name("diagnostics").value(counts.diagnostics());
+            json.endObject();
+        }
+        json.name("sections");
+        strings(json, sections, cancelled);
+        json.name("failedFunctions");
+        objects(json, failedFunctions, cancelled, function -> {
+            json.name("name").value(function.name());
+            json.name("address").value(hex(function.address()));
+            json.name("diagnostic").value(function.diagnostic());
+        });
+        json.name("skippedFunctions");
+        objects(json, skippedFunctions, cancelled, function -> {
+            json.name("name").value(function.name());
+            json.name("reason").value(function.reason());
+        });
+        json.name("omittedLocations");
+        objects(json, omittedLocations, cancelled, location -> {
+            json.name("function").value(location.function());
+            json.name("variable").value(location.variable());
+            json.name("kind").value(location.kind());
+            json.name("startAddress").value(hex(location.startAddress()));
+            json.name("endAddress").value(hex(location.endAddress()));
+            json.name("reason").value(location.reason());
+            json.name("diagnostic").value(location.diagnostic());
+        });
+        json.name("unsupportedConstructs");
+        objects(json, unsupportedConstructs, cancelled, construct -> {
+            json.name("kind").value(construct.kind());
+            json.name("name").value(construct.name());
+            json.name("diagnostic").value(construct.diagnostic());
+        });
+        json.name("diagnostics");
+        strings(json, diagnostics, cancelled);
+        json.name("validation").beginObject().name("status").value(validationStatus.name()).endObject();
+        json.name("producer").value(producer);
+        json.name("failure");
+        if (failure == null) json.nullValue();
+        else json.beginObject().name("type").value(failure.type()).name("message").value(failure.message()).endObject();
+        if (version == COVERAGE_SCHEMA_VERSION) {
+            json.name("coverage");
+            if (coverage == null) json.nullValue();
+            else CoverageReportJson.writeTo(json, coverage, cancelled);
+        }
+        json.endObject();
     }
 
     private static void strings(JsonWriter json, List<String> values, BooleanSupplier cancelled) throws IOException {
@@ -411,191 +422,17 @@ public final class ExportReport {
     private interface JsonObjectWriter<T> { void write(T value) throws IOException; }
 
     public String toJson() {
-        StringBuilder json = new StringBuilder(1024);
-        json.append('{');
-        numberField(json, "schemaVersion", SCHEMA_VERSION);
-        stringField(json, "status", status.name());
-        json.append(",\"target\":");
-        if (target == null) {
-            json.append("null");
+        var output = new ByteArrayOutputStream(1024);
+        // Even a failure message containing invalid UTF-16 must be printable as UTF-8.
+        var encoder = StandardCharsets.UTF_8.newEncoder().onMalformedInput(CodingErrorAction.REPLACE)
+            .replaceWith("\ufffd".getBytes(StandardCharsets.UTF_8));
+        try (var json = new JsonWriter(new OutputStreamWriter(output, encoder))) {
+            writeJson(json, SCHEMA_VERSION, null, () -> false);
         }
-        else {
-            json.append('{');
-            stringField(json, "architecture", target.architecture());
-            numberField(json, "addressBits", target.addressBits());
-            stringField(json, "byteOrder", target.byteOrder());
-            json.append('}');
+        catch (IOException failure) {
+            throw new UncheckedIOException(failure);
         }
-        json.append(",\"artifacts\":");
-        appendArtifacts(json);
-        json.append(",\"counts\":");
-        appendCounts(json);
-        json.append(",\"sections\":");
-        stringArray(json, sections);
-        json.append(",\"failedFunctions\":");
-        objectArray(json, failedFunctions, (out, function) -> {
-            out.append('{');
-            stringField(out, "name", function.name());
-            stringField(out, "address", hex(function.address()));
-            stringField(out, "diagnostic", function.diagnostic());
-            out.append('}');
-        });
-        json.append(",\"skippedFunctions\":");
-        objectArray(json, skippedFunctions, (out, function) -> {
-            out.append('{');
-            stringField(out, "name", function.name());
-            stringField(out, "reason", function.reason());
-            out.append('}');
-        });
-        json.append(",\"omittedLocations\":");
-        objectArray(json, omittedLocations, (out, location) -> {
-            out.append('{');
-            stringField(out, "function", location.function());
-            stringField(out, "variable", location.variable());
-            stringField(out, "kind", location.kind());
-            stringField(out, "startAddress", hex(location.startAddress()));
-            stringField(out, "endAddress", hex(location.endAddress()));
-            stringField(out, "reason", location.reason());
-            stringField(out, "diagnostic", location.diagnostic());
-            out.append('}');
-        });
-        json.append(",\"unsupportedConstructs\":");
-        objectArray(json, unsupportedConstructs, (out, construct) -> {
-            out.append('{');
-            stringField(out, "kind", construct.kind());
-            stringField(out, "name", construct.name());
-            stringField(out, "diagnostic", construct.diagnostic());
-            out.append('}');
-        });
-        json.append(",\"diagnostics\":");
-        stringArray(json, diagnostics);
-        json.append(",\"validation\":{");
-        stringField(json, "status", validationStatus.name());
-        json.append('}');
-        nullableStringField(json, "producer", producer);
-        json.append(",\"failure\":");
-        if (failure == null) {
-            json.append("null");
-        }
-        else {
-            json.append('{');
-            stringField(json, "type", failure.type());
-            stringField(json, "message", failure.message());
-            json.append('}');
-        }
-        return json.append('}').toString();
-    }
-
-    private void appendArtifacts(StringBuilder json) {
-        if (artifacts == null) {
-            json.append("null");
-            return;
-        }
-        json.append('{');
-        stringField(json, "inputPath", artifacts.inputPath());
-        stringField(json, "inputSha256", artifacts.inputSha256());
-        stringField(json, "outputPath", artifacts.outputPath());
-        stringField(json, "outputSha256", artifacts.outputSha256());
-        stringField(json, "sourcePath", artifacts.sourcePath());
-        stringField(json, "sourceSha256", artifacts.sourceSha256());
-        json.append('}');
-    }
-
-    private void appendCounts(StringBuilder json) {
-        if (counts == null) {
-            json.append("null");
-            return;
-        }
-        json.append('{');
-        numberField(json, "functionsExported", counts.functionsExported());
-        numberField(json, "functionsDecompiled", counts.functionsDecompiled());
-        numberField(json, "functionsFailed", counts.functionsFailed());
-        numberField(json, "functionsSkipped", counts.functionsSkipped());
-        numberField(json, "functionSignatures", counts.functionSignatures());
-        numberField(json, "parameters", counts.parameters());
-        numberField(json, "localVariables", counts.localVariables());
-        numberField(json, "globalVariables", counts.globalVariables());
-        numberField(json, "functionStaticVariables", counts.functionStaticVariables());
-        numberField(json, "canonicalTypes", counts.canonicalTypes());
-        numberField(json, "defensibleVariableLocations", counts.defensibleVariableLocations());
-        numberField(json, "omittedLocationRanges", counts.omittedLocationRanges());
-        numberField(json, "mappedSourceLines", counts.mappedSourceLines());
-        numberField(json, "unsupportedConstructs", counts.unsupportedConstructs());
-        numberField(json, "diagnostics", counts.diagnostics());
-        json.append('}');
-    }
-
-    private static <T> void objectArray(StringBuilder json, List<T> values,
-            ObjectWriter<T> writer) {
-        json.append('[');
-        for (int index = 0; index < values.size(); index++) {
-            if (index != 0) {
-                json.append(',');
-            }
-            writer.write(json, values.get(index));
-        }
-        json.append(']');
-    }
-
-    private static void stringArray(StringBuilder json, List<String> values) {
-        objectArray(json, values, ExportReport::appendString);
-    }
-
-    private static void numberField(StringBuilder json, String name, long value) {
-        fieldSeparator(json);
-        appendString(json, name);
-        json.append(':').append(value);
-    }
-
-    private static void stringField(StringBuilder json, String name, String value) {
-        fieldSeparator(json);
-        appendString(json, name);
-        json.append(':');
-        appendString(json, value);
-    }
-
-    private static void nullableStringField(StringBuilder json, String name, String value) {
-        fieldSeparator(json);
-        appendString(json, name);
-        json.append(':');
-        if (value == null) {
-            json.append("null");
-        }
-        else {
-            appendString(json, value);
-        }
-    }
-
-    private static void fieldSeparator(StringBuilder json) {
-        char last = json.charAt(json.length() - 1);
-        if (last != '{') {
-            json.append(',');
-        }
-    }
-
-    private static void appendString(StringBuilder json, String value) {
-        json.append('"');
-        for (int index = 0; index < value.length(); index++) {
-            char character = value.charAt(index);
-            switch (character) {
-                case '"' -> json.append("\\\"");
-                case '\\' -> json.append("\\\\");
-                case '\b' -> json.append("\\b");
-                case '\f' -> json.append("\\f");
-                case '\n' -> json.append("\\n");
-                case '\r' -> json.append("\\r");
-                case '\t' -> json.append("\\t");
-                default -> {
-                    if (character < 0x20) {
-                        json.append("\\u").append(String.format("%04x", (int) character));
-                    }
-                    else {
-                        json.append(character);
-                    }
-                }
-            }
-        }
-        json.append('"');
+        return output.toString(StandardCharsets.UTF_8);
     }
 
     private static String hex(long value) {
@@ -619,10 +456,5 @@ public final class ExportReport {
         if (value == null || !value.matches("[0-9a-fA-F]{64}")) {
             throw new IllegalArgumentException(description + " is invalid");
         }
-    }
-
-    @FunctionalInterface
-    private interface ObjectWriter<T> {
-        void write(StringBuilder json, T value);
     }
 }

@@ -27,6 +27,7 @@ public final class CompanionArtifactPublisherSmoke {
             multipleFiles(root, 5);
             rejectAliases(root);
             if (System.getProperty("os.name").equals("Linux")) {
+                unsupportedExchangeHost(root);
                 Path actual = Files.createDirectory(root.resolve("physical-parent"));
                 Path alias = Files.createSymbolicLink(root.resolve("selected-parent"), actual);
                 exercise(alias, false, -1);
@@ -42,6 +43,42 @@ public final class CompanionArtifactPublisherSmoke {
                     Files.delete(path);
                 }
             }
+        }
+    }
+
+    private static void unsupportedExchangeHost(Path root) throws Exception {
+        Path directory = Files.createDirectory(root.resolve("unsupported-host"));
+        Path input = Files.writeString(directory.resolve("input"), "original");
+        var targets = List.of(directory.resolve("debug"), directory.resolve("source"));
+        String host = System.getProperty("os.name");
+        try {
+            System.setProperty("os.name", "Mac OS X");
+            CompanionArtifactPublisher.validate(input, targets);
+            Files.writeString(targets.getFirst(), "previous output");
+            try {
+                CompanionArtifactPublisher.validate(input, targets);
+                throw new AssertionError("existing output passed exchange preflight");
+            }
+            catch (IOException expected) {
+                if (!expected.getMessage().contains("No atomic file exchange")) throw expected;
+            }
+            try {
+                CompanionArtifactPublisher.stageAndPublish(input, targets,
+                    stages -> { throw new AssertionError("writer was called before checking host support"); }, () -> { });
+                throw new AssertionError("unsupported replacement succeeded");
+            }
+            catch (IOException expected) {
+                if (!expected.getMessage().contains("No atomic file exchange")) throw expected;
+            }
+            try (var files = Files.list(directory)) {
+                if (files.count() != 2 || !Files.readString(input).equals("original") ||
+                        !Files.readString(targets.getFirst()).equals("previous output")) {
+                    throw new AssertionError("unsupported replacement changed the output directory");
+                }
+            }
+        }
+        finally {
+            System.setProperty("os.name", host);
         }
     }
 
