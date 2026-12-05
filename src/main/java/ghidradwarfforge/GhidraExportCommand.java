@@ -149,17 +149,7 @@ public final class GhidraExportCommand {
         if (rawTarget != null && targetProfile != null) {
             throw new IllegalArgumentException("select the raw target with --raw-firmware, without --target-profile");
         }
-        int sourceLineTarget = 0;
-        if (options.containsKey("source-lines")) {
-            String selected = options.get("source-lines");
-            if (!selected.matches("[1-9][0-9]{0,9}")) {
-                throw new IllegalArgumentException("--source-lines requires a positive integer");
-            }
-            try { sourceLineTarget = Integer.parseInt(selected); }
-            catch (NumberFormatException invalid) {
-                throw new IllegalArgumentException("--source-lines exceeds the supported integer range", invalid);
-            }
-        }
+        int sourceLineTarget = parseSourceLineTarget(options.get("source-lines"));
         int decompileTimeout = GhidraSyntheticSource.timeoutSeconds(options.get("decompile-timeout"));
         var unwindOptions = ghidradwarfforge.unwind.UnwindOptions.parse(options);
         boolean synthesizeUnwind = unwindOptions.mode() != ghidradwarfforge.unwind.UnwindOptions.Mode.OFF;
@@ -191,35 +181,7 @@ public final class GhidraExportCommand {
         Path requestedInput = hostPath(executablePath);
         Path requestedOutput = options.containsKey("output")
                 ? hostPath(options.get("output")) : null;
-        OutputPathPolicy.ExportPaths paths;
-        boolean guiFallback = false;
-        try {
-            paths = OutputPathPolicy.resolve(requestedInput, requestedOutput);
-        }
-        catch (IOException defaultFailure) {
-            if (requestedOutput != null || script.isRunningHeadless() ||
-                    !Files.isRegularFile(requestedInput) ||
-                    !Files.isReadable(requestedInput)) {
-                String hint = script.isRunningHeadless() && requestedOutput == null &&
-                        Files.isRegularFile(requestedInput) && Files.isReadable(requestedInput)
-                        ? "; supply --output=<writable-sidecar-path>" : "";
-                throw new IOException(defaultFailure.getMessage() + hint, defaultFailure);
-            }
-            // Ghidra 12.2 also feeds script arguments into GUI prompts. Forge has
-            // already parsed these flags, so the analyst must choose the directory.
-            Path selectedDirectory;
-            script.setScriptArgs(null);
-            try {
-                selectedDirectory = script.askDirectory("Select GhidraDwarfForge output directory", "Select").toPath();
-            }
-            finally {
-                script.setScriptArgs(arguments);
-            }
-            Path selectedOutput = selectedDirectory.resolve(
-                requestedInput.getFileName() + ".dbg");
-            paths = OutputPathPolicy.resolve(requestedInput, selectedOutput);
-            guiFallback = true;
-        }
+        var paths = selectOutputPaths(requestedInput, requestedOutput, arguments);
         var consistency = ghidradwarfforge.GhidraExportConsistency.capture(
             currentProgram, requestedInput, monitor::isCancelled);
         Path input = consistency.inputPath();
@@ -238,19 +200,7 @@ public final class GhidraExportCommand {
         if (gdbLoader) generation.add(companionOutput);
         if (formatterSelection != null) generation.add(formatterOutput);
         if (mmioProfile != null) generation.add(mmioOutput);
-        var protectedInputs = new ArrayList<>(List.of(reportedInput));
-        String importedPath = currentProgram.getExecutablePath();
-        if (importedPath != null && !importedPath.isBlank()) {
-            try {
-                Path imported = hostPath(importedPath);
-                if (Files.isRegularFile(imported)) protectedInputs.add(imported);
-            }
-            catch (java.nio.file.InvalidPathException staleForeignPath) {
-                // The saved import name can belong to another operating system.
-            }
-        }
-        if (formatterSelectionPath != null) protectedInputs.add(formatterSelectionPath);
-        if (firmwareInputs != null) protectedInputs.add(firmwareInputs);
+        var protectedInputs = collectProtectedInputs(reportedInput, formatterSelectionPath, firmwareInputs);
         ghidradwarfforge.GhidraProjectOutputProtection.requireSafeOutputs(currentProgram, generation, monitor);
         String inputHash = consistency.inputSha256();
         String importedHash = currentProgram.getExecutableSHA256();
@@ -263,8 +213,9 @@ public final class GhidraExportCommand {
                 "imported executable SHA-256: " + input);
         }
         script.println("  input: " + reportedInput);
-        script.println("  output policy: " + (guiFallback ? "GUI fallback" :
-            (paths.defaultOutput() ? "default beside executable" : "explicit")));
+        String outputPolicy = paths.defaultOutput() ? "default beside executable" :
+            requestedOutput == null ? "GUI fallback" : "explicit";
+        script.println("  output policy: " + outputPolicy);
 
         try (var firmware = rawTarget == null ? null :
                 ghidradwarfforge.firmware.GhidraFirmwareSession.open(currentProgram, rawTarget,
@@ -518,19 +469,81 @@ public final class GhidraExportCommand {
                 script.println("  This export preserved the existing GDB companion at " + companionOutput + "." + action);
             }
             if (synthesizeUnwind) script.println("  unwind evidence: " + unwindOutput + " (recovered rules, independent validation NOT_RUN)");
-            var counts = prepared.report().counts();
-            script.println("  decompiled functions: " + counts.functionsDecompiled());
-            script.println("  mapped source lines: " + counts.mappedSourceLines());
-            script.println("  function signatures: " + counts.functionSignatures());
-            script.println("  local variables: " + counts.localVariables());
-            script.println("  defensible variable locations: " + counts.defensibleVariableLocations());
-            script.println("  omitted variable locations: " +
-                (typeModel.variableStorage().variables().size() - counts.defensibleVariableLocations()));
-            script.println("  canonical types: " + counts.canonicalTypes());
-            script.println("  global variables: " + counts.globalVariables());
-            script.println("  function-owned static variables: " + counts.functionStaticVariables());
-
+            printExportCounts(prepared.report().counts(), typeModel.variableStorage().variables().size());
         }
+    }
+
+    private OutputPathPolicy.ExportPaths selectOutputPaths(Path requestedInput, Path requestedOutput,
+            String[] arguments) throws IOException, CancelledException {
+        try {
+            return OutputPathPolicy.resolve(requestedInput, requestedOutput);
+        }
+        catch (IOException defaultFailure) {
+            if (requestedOutput != null || script.isRunningHeadless() ||
+                    !Files.isRegularFile(requestedInput) ||
+                    !Files.isReadable(requestedInput)) {
+                String hint = script.isRunningHeadless() && requestedOutput == null &&
+                        Files.isRegularFile(requestedInput) && Files.isReadable(requestedInput)
+                        ? "; supply --output=<writable-sidecar-path>" : "";
+                throw new IOException(defaultFailure.getMessage() + hint, defaultFailure);
+            }
+            // Ghidra 12.2 also feeds script arguments into GUI prompts. Forge has
+            // already parsed these flags, so the analyst must choose the directory.
+            Path selectedDirectory;
+            script.setScriptArgs(null);
+            try {
+                selectedDirectory = script.askDirectory("Select GhidraDwarfForge output directory", "Select").toPath();
+            }
+            finally {
+                script.setScriptArgs(arguments);
+            }
+            Path selectedOutput = selectedDirectory.resolve(
+                requestedInput.getFileName() + ".dbg");
+            return OutputPathPolicy.resolve(requestedInput, selectedOutput);
+        }
+    }
+
+    private List<Path> collectProtectedInputs(Path reportedInput, Path formatterSelectionPath, Path firmwareInputs) {
+        var protectedInputs = new ArrayList<>(List.of(reportedInput));
+        String importedPath = currentProgram.getExecutablePath();
+        if (importedPath != null && !importedPath.isBlank()) {
+            try {
+                Path imported = hostPath(importedPath);
+                if (Files.isRegularFile(imported)) protectedInputs.add(imported);
+            }
+            catch (java.nio.file.InvalidPathException staleForeignPath) {
+                // The saved import name can belong to another operating system.
+            }
+        }
+        if (formatterSelectionPath != null) protectedInputs.add(formatterSelectionPath);
+        if (firmwareInputs != null) protectedInputs.add(firmwareInputs);
+        return protectedInputs;
+    }
+
+    private static int parseSourceLineTarget(String selected) {
+        if (selected == null) return 0;
+        if (!selected.matches("[1-9][0-9]{0,9}")) {
+            throw new IllegalArgumentException("--source-lines requires a positive integer");
+        }
+        try {
+            return Integer.parseInt(selected);
+        }
+        catch (NumberFormatException invalid) {
+            throw new IllegalArgumentException("--source-lines exceeds the supported integer range", invalid);
+        }
+    }
+
+    private void printExportCounts(ExportReport.Counts counts, int totalVariables) {
+        script.println("  decompiled functions: " + counts.functionsDecompiled());
+        script.println("  mapped source lines: " + counts.mappedSourceLines());
+        script.println("  function signatures: " + counts.functionSignatures());
+        script.println("  local variables: " + counts.localVariables());
+        script.println("  defensible variable locations: " + counts.defensibleVariableLocations());
+        script.println("  omitted variable locations: " +
+            (totalVariables - counts.defensibleVariableLocations()));
+        script.println("  canonical types: " + counts.canonicalTypes());
+        script.println("  global variables: " + counts.globalVariables());
+        script.println("  function-owned static variables: " + counts.functionStaticVariables());
     }
 
     private record PreparedSource(ghidradwarfforge.source.SyntheticSourceFile source,
