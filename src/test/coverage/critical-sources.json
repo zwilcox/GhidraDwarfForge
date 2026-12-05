@@ -76,6 +76,7 @@
             "ghidradwarfforge/elf/Arm32SectionModes.java",
             "ghidradwarfforge/elf/Arm32SymbolValues.java",
             "ghidradwarfforge/elf/CallOriginSymbols.java",
+            "ghidradwarfforge/elf/CallTypeAliases.java",
             "ghidradwarfforge/elf/CortexM3Profile.java",
             "ghidradwarfforge/elf/DebugSectionCompression.java",
             "ghidradwarfforge/elf/DynamicSymbolMirror.java",
