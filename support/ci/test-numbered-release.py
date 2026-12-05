@@ -2,6 +2,7 @@
 """Exercise main CI ordering, artifact promotion and partial GitHub Releases offline."""
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import stat
@@ -117,6 +118,28 @@ class Service(releases.GitHub):
 
 
 class NumberedRelease(unittest.TestCase):
+    def test_publish_command_uses_download_artifact_layout(self):
+        # A retry may still download an already published tag alongside the planned one.
+        for planned, downloaded in ((1, 1), (2, 2), (1, 2)):
+            with self.subTest(planned=planned, downloaded=downloaded), tempfile.TemporaryDirectory() as tmp, chdir(tmp):
+                gh = Service()
+                for index in range(1, downloaded + 1):
+                    gh.add(index, "completed", "success")
+                candidates = gh.pending()
+                for item in candidates:
+                    directory = Path("verified")
+                    if downloaded > 1:
+                        directory /= item["tag"]
+                    directory.mkdir(parents=True)
+                    releases.prepare(gh, item, directory)
+                selected = candidates[-planned:]
+                env = {"GITHUB_REPOSITORY": gh.repository, "RELEASES": json.dumps(selected)}
+                with patch.dict(os.environ, env), patch("sys.argv", ["numbered_release.py", "publish"]), \
+                        patch.object(releases, "GitHub", return_value=gh):
+                    releases.main()
+                self.assertEqual(list(gh.tags), [item["tag"] for item in selected])
+                self.assertTrue(all(not record["draft"] for record in gh.records.values()))
+
     def test_order_retry_and_installation_payload(self):
         gh = Service()
         first = gh.add(1, "in_progress")
