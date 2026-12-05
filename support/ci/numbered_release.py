@@ -274,8 +274,14 @@ def main():
         directory.mkdir()
         prepare(github, json.loads(os.environ["CANDIDATE"]), directory)
     else:
-        for item in json.loads(os.environ["RELEASES"]):
-            publish(github, item, Path("verified") / item["tag"])
+        items = json.loads(os.environ["RELEASES"])
+        root = Path("verified")
+        for item in items:
+            directory = root / item["tag"]
+            # download-artifact extracts a single match directly into its destination.
+            if len(items) == 1 and not directory.is_dir():
+                directory = root
+            publish(github, item, directory)
 
 
 if __name__ == "__main__":
