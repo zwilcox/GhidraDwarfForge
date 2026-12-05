@@ -304,6 +304,29 @@ public final class OriginalFrameSourcesSmoke {
                 catch (CancellationException expected) { checks++; }
             }
             require(OriginalFrameSources.inspect(image, () -> false).equals(result), "cancelled inventory poisoned retry");
+            var mips = new Section(name, 0x7000001e, flags, stored);
+            var mipsImage = fixture(path, wide, order, List.of(mips));
+            if (wide) {
+                reject(() -> OriginalFrameSources.inspect(mipsImage, () -> false));
+                byte[] mips64 = Files.readAllBytes(path);
+                ByteBuffer.wrap(mips64).order(order).putShort(18, (short) 8);
+                Files.write(path, mips64);
+                reject(() -> OriginalFrameSources.inspect(ElfImage.read(path), () -> false));
+            }
+            else {
+                var typed = OriginalFrameSources.inspect(mipsImage, () -> false).sources().getFirst();
+                require(typed.records().equals(source.records()) &&
+                    typed.decodedSha256().equals(source.decodedSha256()), "MIPS typed frame differs from PROGBITS");
+                byte[] foreign = Files.readAllBytes(path);
+                ByteBuffer.wrap(foreign).order(order).putShort(18, (short) 40);
+                Files.write(path, foreign);
+                reject(() -> OriginalFrameSources.inspect(ElfImage.read(path), () -> false));
+                reject(() -> OriginalFrameSources.inspect(fixture(path, false, order, List.of(
+                    new Section(".eh_frame", mips.type(), 0, plain))), () -> false));
+                var otherDebug = fixture(path, false, order, List.of(new Section(".debug_info", mips.type(), 0, plain)));
+                require(OriginalFrameSources.inspect(otherDebug, () -> false).sources().isEmpty(),
+                    "a MIPS debug-info section was treated as a frame source");
+            }
             for (var invalid : List.of(
                     new Section(name, 8, flags, stored),
                     new Section(name, 0x70000001, flags, stored),
