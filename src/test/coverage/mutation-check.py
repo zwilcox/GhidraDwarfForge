@@ -587,12 +587,12 @@ ARM_MAPPING_MUTANTS = [
 LOCAL_OWNERSHIP = "ghidradwarfforge/RegisterDefinitionFlow.java"
 LOCAL_OWNERSHIP_TEST = "ghidradwarfforge.LocalDefinitionFlowSmoke"
 LOCAL_PREFIX_TEST = "ghidradwarfforge.LaterRegisterLocalSmoke"
-LOCAL_PREFIX_ADMISSION = '        if (!(rejected instanceof UnavailableStorage unavailable) ||\n                unavailable.reason() != OmissionReason.UNKNOWN_LIFETIME ||\n                !(variable instanceof ghidra.program.model.listing.LocalVariable) ||\n                variable.getSource() != ghidra.program.model.symbol.SourceType.USER_DEFINED ||\n                variable.getProgram() != program || variable.getFunction() != function ||\n                function.getProgram() != program || variable.getFirstUseOffset() <= 0 ||\n                !variable.isValid() || !variable.hasAssignedStorage() || storage == null ||\n                storage.getProgramArchitecture() != program || !storage.isValid() ||\n                storage.isBadStorage() || storage.isForcedIndirect() || !storage.isRegisterStorage() ||\n                storage.getVarnodeCount() != 1 || register == null || variable.getLength() <= 0 ||\n                variable.getDataType().getLength() != variable.getLength() ||\n                storage.size() != variable.getLength() ||\n                register.getBitLength() != variable.getLength() * 8L ||\n                !storage.getFirstVarnode().getAddress().equals(register.getAddress()) ||\n                function.getBody().getNumAddressRanges() != 1 ||\n                !function.getEntryPoint().equals(function.getBody().getMinAddress())) {\n'
+LOCAL_PREFIX_ADMISSION = '        if (!(rejected instanceof UnavailableStorage unavailable) ||\n                unavailable.reason() != OmissionReason.UNKNOWN_LIFETIME ||\n                !(variable instanceof ghidra.program.model.listing.LocalVariable) ||\n                variable.getSource() != ghidra.program.model.symbol.SourceType.USER_DEFINED ||\n                variable.getProgram() != program || variable.getFunction() != function ||\n                function.getProgram() != program || variable.getFirstUseOffset() <= 0 ||\n                storage == null || !variable.isValid() || !variable.hasAssignedStorage() ||\n                storage.getProgramArchitecture() != program || !storage.isValid() ||\n                storage.isBadStorage() || storage.isForcedIndirect() || !storage.isRegisterStorage() ||\n                storage.getVarnodeCount() != 1 || register == null || variable.getLength() <= 0 ||\n                variable.getDataType().getLength() != variable.getLength() ||\n                storage.size() != variable.getLength() ||\n                register.getBitLength() != variable.getLength() * 8L ||\n                !storage.getFirstVarnode().getAddress().equals(register.getAddress()) ||\n                function.getBody().getNumAddressRanges() != 1 ||\n                !function.getEntryPoint().equals(function.getBody().getMinAddress())) {\n'
 LOCAL_OWNERSHIP_MUTANTS = [
     ("local-definition-ignores-validity", LOCAL_OWNERSHIP, LOCAL_OWNERSHIP_TEST,
      '!variable.isValid() || ', ""),
     ("local-definition-ignores-assignment", LOCAL_OWNERSHIP, LOCAL_OWNERSHIP_TEST,
-     '!variable.hasAssignedStorage() || ', ""),
+     '!variable.hasAssignedStorage() ||', ""),
     ("local-definition-ignores-type-extent", LOCAL_OWNERSHIP, LOCAL_OWNERSHIP_TEST,
      'variable.getDataType().getLength() != variable.getLength() ||', ""),
     ("local-definition-ignores-foreign-storage", LOCAL_OWNERSHIP, LOCAL_OWNERSHIP_TEST,
@@ -602,7 +602,7 @@ LOCAL_OWNERSHIP_MUTANTS = [
     ("local-prefix-ignores-validity", "ghidradwarfforge/GhidraVariableStorage.java",
      LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('!variable.isValid() || ', "")),
     ("local-prefix-ignores-assignment", "ghidradwarfforge/GhidraVariableStorage.java",
-     LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('!variable.hasAssignedStorage() || ', "")),
+     LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('!variable.hasAssignedStorage() ||', "")),
     ("local-prefix-ignores-type-extent", "ghidradwarfforge/GhidraVariableStorage.java",
      LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('variable.getDataType().getLength() != variable.getLength() ||', "")),
     ("local-prefix-ignores-foreign-storage", "ghidradwarfforge/GhidraVariableStorage.java",
@@ -904,13 +904,11 @@ STACK_CARRIER_MUTANTS = [
 ]
 MERGED_LIFETIME_MUTANTS = [
     ("merged-stack-metadata-ignores-validity", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     '!variable.isValid() ||\n                    !variable.hasAssignedStorage() || assigned == null',
-     '!variable.hasAssignedStorage() || assigned == null'),
+     'assigned == null || !variable.isValid()', 'assigned == null'),
     ("merged-register-metadata-ignores-validity", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     '!variable.isValid() ||\n                    !variable.hasAssignedStorage() || variable.getRegister()',
-     '!variable.hasAssignedStorage() || variable.getRegister()'),
+     '!variable.isValid() || !variable.hasAssignedStorage() || variable.getRegister()', '!variable.hasAssignedStorage() || variable.getRegister()'),
     ("merged-stack-metadata-ignores-assignment", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     '!variable.hasAssignedStorage() || assigned == null', 'assigned == null'),
+     '!variable.hasAssignedStorage() || !assigned.isValid()', '!assigned.isValid()'),
     ("merged-register-metadata-ignores-assignment", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
      '!variable.hasAssignedStorage() || variable.getRegister()', 'variable.getRegister()'),
     ("merged-stack-metadata-admits-foreign-storage", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
@@ -929,9 +927,9 @@ MERGED_LIFETIME_MUTANTS = [
     ("merged-lifetime-allows-register-on-stack-canonical", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
      "if (mapping.register() != null || stackDefinition != null)", "if (stackDefinition != null)"),
     ("merged-stack-ignores-curated-provenance", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     "variable.getSource() != SourceType.USER_DEFINED || !variable.isValid() ||\n                    !variable.hasAssignedStorage() || assigned == null || !assigned.isValid() ||", "!variable.isValid() ||\n                    !variable.hasAssignedStorage() || assigned == null || !assigned.isValid() ||"),
+     'variable.getSource() != SourceType.USER_DEFINED || assigned == null', 'assigned == null'),
     ("merged-register-ignores-curated-provenance", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     "variable.getSource() != SourceType.USER_DEFINED || !variable.isValid() ||\n                    !variable.hasAssignedStorage() || variable.getRegister() != register ||", "!variable.isValid() ||\n                    !variable.hasAssignedStorage() || variable.getRegister() != register ||"),
+     'variable.getSource() != SourceType.USER_DEFINED || variable.getVariableStorage() == null', 'variable.getVariableStorage() == null'),
     ("merged-register-ignores-formal-type", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
      "!variable.getDataType().equals(group.canonical().getDataType()) ||", ""),
     ("merged-stack-ignores-formal-type", MERGED_LIFETIME, MERGED_LIFETIME_TEST,

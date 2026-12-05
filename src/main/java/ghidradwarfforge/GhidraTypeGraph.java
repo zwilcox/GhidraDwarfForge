@@ -345,11 +345,12 @@ public final class GhidraTypeGraph {
                     diagnostic.accept("Skipped unnamed or zero-size local in " + symbol.name());
                     continue;
                 }
+                var localStorage = variable.getVariableStorage();
                 locals.add(new ProgramTypeModel.LocalVariable(localName,
                     variable.getLength(), extractor.reserve(variable.getDataType()),
-                    variable.getFirstUseOffset(), variable.hasAssignedStorage(),
+                    variable.getFirstUseOffset(), localStorage != null && variable.hasAssignedStorage(),
                     variable.getSource().name()));
-                if (variable.getVariableStorage().isMemoryStorage()) {
+                if (localStorage != null && localStorage.isMemoryStorage()) {
                     memoryLocals.put(variable, locals.getLast());
                     continue;
                 }
@@ -423,7 +424,7 @@ public final class GhidraTypeGraph {
                 if (savedSymbol == null || savedSymbol.getSource() == SourceType.DEFAULT ||
                         !(savedSymbol.getParentNamespace() instanceof Function) ||
                         savedSymbol.getParentNamespace().getID() != function.getID() ||
-                        variable.getFirstUseOffset() != 0 || storage.getVarnodeCount() != 1 ||
+                        variable.getFirstUseOffset() != 0 || storage == null || !storage.isMemoryStorage() || storage.getVarnodeCount() != 1 ||
                         (scopeRecorded && !scopeAccepted)) {
                     diagnostic.accept("Omitted memory local " + variable.getName() + ": unsupported identity, first-use or rejected lexical scope");
                     continue;
