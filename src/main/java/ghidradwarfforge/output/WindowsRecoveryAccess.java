@@ -98,7 +98,9 @@ final class WindowsRecoveryAccess {
     }
 
     static Closeable holdOwner(Path path, boolean directory) throws IOException {
-        Held held = open(path, directory, 0x20080); // READ_CONTROL | FILE_READ_ATTRIBUTES
+        // Win32 excludes attribute-only and security-only opens from share checks.
+        // FILE_READ_DATA (FILE_LIST_DIRECTORY for directories) makes the no-delete share effective.
+        Held held = open(path, directory, 0x20081); // READ_CONTROL | FILE_READ_ATTRIBUTES | FILE_READ_DATA
         try {
             checkOwner(held.handle(), path, directory);
             return held;
