@@ -96,6 +96,7 @@ def task_selection(tasks):
 def exact_files(directory, names):
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError('missing or linked collection directory: ' + str(directory))
+    names = set(names)
     actual = {path.name for path in directory.iterdir()}
     if actual != names:
         missing = sorted(names - actual)
