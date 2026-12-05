@@ -112,6 +112,7 @@
             "ghidradwarfforge/elf/MipsFunctionAliasSymbols.java",
             "ghidradwarfforge/elf/MipsWideCallPolicy.java",
             "ghidradwarfforge/elf/OriginalFrameSources.java",
+            "ghidradwarfforge/elf/OriginalSymbolTable.java",
             "ghidradwarfforge/elf/OriginalUnwindCoverage.java",
             "ghidradwarfforge/elf/SectionlessDynamicSymbols.java",
             "ghidradwarfforge/elf/SectionlessUnwind.java",

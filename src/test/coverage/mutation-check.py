@@ -548,7 +548,7 @@ TRUNCATED_DEPTH_MUTANTS = [
      'node.getAddress().add(program.getLanguage().isBigEndian() ? node.getSize() - addressBytes : 0)',
      'node.getAddress()'),
 ]
-ORIGINAL_OBJECTS = "ghidradwarfforge/elf/MatchedElfSidecarWriter.java"
+ORIGINAL_OBJECTS = "ghidradwarfforge/elf/OriginalSymbolTable.java"
 ORIGINAL_OBJECTS_TEST = "ghidradwarfforge.elf.LocalSymbolMergeSmoke"
 ORIGINAL_OBJECT_MUTANTS = [
     ("symbol-inventory-accepts-oversized-name", ORIGINAL_OBJECTS, ORIGINAL_OBJECTS_TEST,

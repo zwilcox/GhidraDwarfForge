@@ -100,9 +100,9 @@ public final class VtableSymbols {
             }
             image.requireUnchanged(input);
         }
-        final Map<String, MatchedElfSidecarWriter.OriginalObjectMatch> originals;
+        final Map<String, OriginalSymbolTable.OriginalObjectMatch> originals;
         try {
-            originals = MatchedElfSidecarWriter.originalObjectMatches(image, List.copyOf(candidates.values()), cancelled);
+            originals = OriginalSymbolTable.originalObjectMatches(image, List.copyOf(candidates.values()), cancelled);
         }
         catch (IllegalArgumentException invalid) {
             diagnostic.accept("Omitted explicit vtables: original symbol identity cannot be established: " + invalid.getMessage());
@@ -113,12 +113,12 @@ public final class VtableSymbols {
         for (var entry : candidates.entrySet()) {
             check(cancelled);
             var state = originals.get(entry.getValue().name());
-            if (state == MatchedElfSidecarWriter.OriginalObjectMatch.CONFLICT) {
+            if (state == OriginalSymbolTable.OriginalObjectMatch.CONFLICT) {
                 diagnostic.accept("Omitted explicit vtable " + entry.getKey().symbolId() + ": original ELF symbol has another identity");
                 continue;
             }
             accepted.add(entry.getKey());
-            if (state == MatchedElfSidecarWriter.OriginalObjectMatch.ABSENT) symbols.add(entry.getValue());
+            if (state == OriginalSymbolTable.OriginalObjectMatch.ABSENT) symbols.add(entry.getValue());
         }
         return new Plan(withTables(model, accepted), symbols);
     }

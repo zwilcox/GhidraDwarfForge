@@ -31,11 +31,13 @@ import ghidradwarfforge.output.FileDigests;
  */
 public final class ElfImage {
     private static final int SHT_NULL = 0;
-    private static final int SHT_STRTAB = 3;
+    static final int SHT_SYMTAB = 2;
+    static final int SHT_STRTAB = 3;
     static final int SHT_NOBITS = 8;
+    static final int SHT_SYMTAB_SHNDX = 18;
     private static final long PT_LOAD = 1;
-    private static final int SHN_LORESERVE = 0xff00;
-    private static final int SHN_XINDEX = 0xffff;
+    static final int SHN_LORESERVE = 0xff00;
+    static final int SHN_XINDEX = 0xffff;
     private static final int PN_XNUM = 0xffff;
     static final int MAX_HEADER_COUNT = 262144;
     static final int MAX_TABLE_BYTES = 64 * 1024 * 1024;
