@@ -1,13 +1,11 @@
 """Reject partial/mixed recordings rather than publishing misleading phase totals."""
 import copy
-import importlib.util
 from pathlib import Path
 import unittest
+from forge_test import load_module
 
 path = Path(__file__).resolve().parents[1] / 'performance/jfr-phases.py'
-spec = importlib.util.spec_from_file_location('jfr_phases', path)
-phases = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(phases)
+phases = load_module('jfr_phases', path)
 
 
 class PhaseSummaryTest(unittest.TestCase):

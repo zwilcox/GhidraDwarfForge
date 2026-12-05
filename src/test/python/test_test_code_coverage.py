@@ -1,24 +1,17 @@
 """Coverage accuracy and publication controls; no live GitHub writes."""
-import importlib.util
 import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from forge_test import load_module
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def load(name, filename):
-    spec = importlib.util.spec_from_file_location(name, ROOT / 'support' / filename)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-report = load('coverage_report_test', 'test-coverage-report.py')
-publisher = load('coverage_publish_test', 'publish-test-coverage.py')
+report = load_module('coverage_report_test', ROOT / 'support/test-coverage-report.py')
+publisher = load_module('coverage_publish_test', ROOT / 'support/publish-test-coverage.py')
 REPO = 'zwilcox/GhidraDwarfForge'
 SHA = 'a' * 40
 
