@@ -87,7 +87,7 @@ final class SectionlessUnwind {
         Set<Long> referenced = new HashSet<>();
         var initialLocations = new LinkedHashMap<Long, Long>();
         long lastPc = 0;
-        long size = 0;
+        long lastFdeOffset = 0;
         for (long index = 0; index < count; index++) {
             checkCancelled(reader.cancelled);
             long initialLocation = encoded(reader, bytes, header.virtualAddress, tableEncoding);
@@ -98,27 +98,37 @@ final class SectionlessUnwind {
             initialLocations.put(fde, initialLocation);
             require(Long.compareUnsigned(fde, start) >= 0 && Long.compareUnsigned(fde - start, ElfImage.MAX_TABLE_BYTES - 8) <= 0,
                 "unwind FDE outside bounded frame extent");
-            long length = length(reader.bytes(fde, 4).getInt());
-            size = Math.max(size, (fde - start) + 4 + length);
+            lastFdeOffset = Math.max(lastFdeOffset, fde - start);
         }
-        require(size > 0 && size <= ElfImage.MAX_TABLE_BYTES, "unwind frame extent exceeds budget");
+        // Records cannot overlap. The indexed FDE with the greatest address
+        // ends the candidate extent, even when the index lists FDEs out of order.
+        // The walk below must still find every indexed FDE at a record boundary.
+        long size = lastFdeOffset + 4 + length(reader.bytes(start + lastFdeOffset, 4).getInt());
+        require(size <= ElfImage.MAX_TABLE_BYTES, "unwind frame extent exceeds budget");
         long offset = reader.locate(start, size);
         Set<Long> cies = new HashSet<>();
         Set<Long> fdes = new HashSet<>();
         long position = 0;
+        long windowStart = 0;
+        ByteBuffer window = ByteBuffer.allocate(0);
         int records = 0;
         while (position < size) {
             long cursor = start + position;
             checkCancelled(reader.cancelled);
             require(++records <= MAX_RECORDS, "unwind record count exceeds budget");
             require(size - position >= 8, "truncated unwind record header");
-            ByteBuffer record = reader.bytes(cursor, 8);
-            long length = length(record.getInt());
+            // A record needs at most nine header bytes, including the CIE version.
+            if (position + 9 > windowStart + window.limit()) {
+                windowStart = position;
+                window = reader.bytes(cursor, (int) Math.min(size - position, 16 * 1024));
+            }
+            int at = (int) (position - windowStart);
+            long length = length(window.getInt(at));
             require(length <= size - position - 4, "unwind record crosses proven extent");
-            long identity = Integer.toUnsignedLong(record.getInt());
+            long identity = Integer.toUnsignedLong(window.getInt(at + 4));
             if (identity == 0) {
                 require(length >= 9, "truncated unwind CIE");
-                int version = Byte.toUnsignedInt(reader.bytes(cursor + 8, 1).get());
+                int version = Byte.toUnsignedInt(window.get(at + 8));
                 require(version == 1 || version == 3 || version == 4, "unsupported unwind CIE version");
                 require(version != 4 || length >= 11, "truncated version-4 unwind CIE");
                 cies.add(cursor);
