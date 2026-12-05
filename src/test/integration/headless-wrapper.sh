@@ -116,6 +116,12 @@ run_status 0 SUCCESS 0 --import="$input" --synthesize-unwind=conditioned \
 for option in --synthesize-unwind=conditioned --unwind-stack-separation=100:107 --unwind-relocated-pointers=fixed; do
     grep -Fxq -- "$option" "$argument_log"
 done
+rm -f -- "$argument_log"
+for option in --synthesize-unwind=STRICT --synthesize-unwind=other --unwind-relocated-pointers=Fixed; do
+    run_status 64 SUCCESS 0 --import="$input" "$option"
+    grep -Fq -- "${option%%=*}" "$work/error.txt"
+    test ! -e "$argument_log"
+done
 
 run_status 0 PARTIAL 0 --import="$input"
 run_status 0 PATH_MARKER 0 --import="$input"

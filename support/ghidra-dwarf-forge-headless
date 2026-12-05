@@ -237,8 +237,11 @@ for argument in "$@"; do
             firmware_inputs=${argument#*=}
             [[ -n "$firmware_inputs" ]] || die_usage "--firmware-inputs requires a selection file"
             ;;
-        --synthesize-unwind=*|--unwind-stack-separation=*|--unwind-relocated-pointers=*)
+        --synthesize-unwind=off|--synthesize-unwind=strict|--synthesize-unwind=conditioned|\
+        --unwind-relocated-pointers=off|--unwind-relocated-pointers=fixed|--unwind-stack-separation=*)
             unwind_options+=("$argument") ;;
+        --synthesize-unwind=*) die_usage "--synthesize-unwind must be off, strict or conditioned" ;;
+        --unwind-relocated-pointers=*) die_usage "--unwind-relocated-pointers must be off or fixed" ;;
         --annotation-record-limit=*|--annotation-text-limit=*|--annotation-source-limit=*)
             annotation_options+=("$argument") ;;
         --import=*) import_path=${argument#*=} ;;
