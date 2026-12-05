@@ -25,6 +25,7 @@ final class PublicationRecoveryAccessSmoke {
             Path held = scope.pin(journal, journal);
             if (System.getProperty("os.name").startsWith("Windows")) {
                 WindowsRecoveryAccess.requireOwner(held, true);
+                checkWindowsRecord(root, journal, held.resolve("record"));
                 try {
                     Files.move(journal, renamed);
                     throw new AssertionError("Windows renamed the held recovery directory");
@@ -51,6 +52,50 @@ final class PublicationRecoveryAccessSmoke {
             }
         }
         if (!Files.exists(renamed)) Files.move(journal, renamed);
+    }
+
+    private static void checkWindowsRecord(Path root, Path directory, Path record) throws Exception {
+        try (var held = WindowsRecoveryAccess.holdOwner(record, false)) {
+            try {
+                Files.move(record, directory.resolve("renamed-record"));
+                throw new AssertionError("Windows renamed a file while its checked owner was held");
+            }
+            catch (java.nio.file.FileSystemException expected) {
+                if (!Files.readString(record).equals("record from initial directory")) throw expected;
+            }
+        }
+        try {
+            WindowsRecoveryAccess.requireOwner(directory, false);
+            throw new AssertionError("accepted a directory as a regular recovery record");
+        }
+        catch (IOException expected) {
+            if (!expected.getMessage().contains("Expected a non-reparse file")) throw expected;
+        }
+        Path missing = directory.resolve("absent-record");
+        try {
+            WindowsRecoveryAccess.requireOwner(missing, false);
+            throw new AssertionError("opened a missing recovery record");
+        }
+        catch (IOException expected) {
+            if (!expected.getMessage().contains("Open recovery path") || Files.exists(missing)) throw expected;
+        }
+        // Junctions can be created on the hosted Windows runner without symbolic-link privileges.
+        Path junction = root.resolve("recovery-access-junction");
+        var mklink = new ProcessBuilder("cmd.exe", "/d", "/c", "mklink", "/J",
+            junction.getFileName().toString(), directory.getFileName().toString())
+            .directory(root.toFile()).redirectErrorStream(true).start();
+        String output = new String(mklink.getInputStream().readAllBytes(), java.nio.charset.Charset.defaultCharset());
+        if (mklink.waitFor() != 0) throw new AssertionError("Could not prepare directory junction: " + output);
+        try {
+            try {
+                WindowsRecoveryAccess.requireOwner(junction, true);
+                throw new AssertionError("accepted the target's ownership through a directory junction");
+            }
+            catch (IOException expected) {
+                if (!expected.getMessage().contains("non-reparse directory")) throw expected;
+            }
+        }
+        finally { Files.delete(junction); }
     }
 
     static void interrupted(Path inventory, List<Path> targets, Path original, Path claim, Path otherClaim) throws Exception {
