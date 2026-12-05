@@ -1,12 +1,9 @@
 package ghidradwarfforge;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,11 +28,11 @@ import ghidradwarfforge.types.ProgramTypeModel;
 /** Explicit saved lexical knowledge; never a proof of a variable's machine location. */
 public final class GhidraLexicalScopes {
     public static final String PROPERTY_NAME = "GhidraDwarfForge.LexicalScopes.v1";
-    private static final String PREFIX = "GDFLS1:";
     private static final int MAX_BLOCKS = 4096;
     private static final int MAX_BINDINGS = 16384;
     private static final int MAX_RANGES = 65536;
-    private static final int MAX_BYTES = 8 * 1024 * 1024;
+    private static final SavedEvidenceFormat FORMAT =
+        new SavedEvidenceFormat("GDFLS1:", "lexical evidence", 8 * 1024 * 1024);
 
     /** Empty parent means the owning function. Bounds are inclusive Ghidra addresses. */
     public record Block(String id, String parent, AddressSetView body) {
@@ -300,7 +297,7 @@ public final class GhidraLexicalScopes {
                     monitor.checkCancelled();
                     output.writeLong(offset(function, range.getMinAddress()));
                     output.writeLong(offset(function, range.getMaxAddress()));
-                    if (bytes.size() > MAX_BYTES) throw invalid("lexical evidence exceeds byte bound");
+                    if (bytes.size() > FORMAT.byteLimit()) throw invalid("lexical evidence exceeds byte bound");
                 }
             }
             output.writeInt(snapshot.locals().size());
@@ -316,21 +313,15 @@ public final class GhidraLexicalScopes {
                 output.writeUTF(variable.getVariableStorage().getSerializationString());
                 output.writeUTF(local.block());
                 output.writeUTF(local.displayName());
-                if (bytes.size() > MAX_BYTES) throw invalid("lexical evidence exceeds byte bound");
+                if (bytes.size() > FORMAT.byteLimit()) throw invalid("lexical evidence exceeds byte bound");
             }
         }
-        if (bytes.size() > MAX_BYTES) throw invalid("lexical evidence exceeds byte bound");
-        return PREFIX + Base64.getEncoder().encodeToString(bytes.toByteArray());
+        return FORMAT.encode(bytes);
     }
 
     private static Snapshot decode(Function function, String encoded, TaskMonitor monitor)
             throws IOException, CancelledException {
-        if (!encoded.startsWith(PREFIX) || encoded.length() > PREFIX.length() + ((MAX_BYTES + 2) / 3) * 4) {
-            throw invalid("unsupported or oversized lexical evidence");
-        }
-        byte[] bytes = Base64.getDecoder().decode(encoded.substring(PREFIX.length()));
-        if (bytes.length > MAX_BYTES) throw invalid("oversized lexical evidence");
-        try (var input = new DataInputStream(new ByteArrayInputStream(bytes))) {
+        try (var input = FORMAT.open(encoded)) {
             if (input.readInt() != 1 || input.readLong() != function.getSymbol().getID()) {
                 throw invalid("version or function identity changed");
             }

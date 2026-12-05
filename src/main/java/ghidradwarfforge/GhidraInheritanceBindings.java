@@ -21,8 +21,9 @@ import ghidradwarfforge.types.InheritanceModel.*;
 public final class GhidraInheritanceBindings {
     public static final String OPTIONS_NAME = "GhidraDwarfForge Inheritance v1";
     public static final String KEY = "relationships";
-    private static final String PREFIX = "GDFIB1:";
     private static final int MAX_BYTES = 1024 * 1024;
+    private static final SavedEvidenceFormat FORMAT =
+        new SavedEvidenceFormat("GDFIB1:", "inheritance record", MAX_BYTES);
     private static final int MAX_RECORDS = 4096;
     public enum Status { ABSENT, VALID, REJECTED }
     public record Result(Status status, InheritanceModel model) {
@@ -71,7 +72,7 @@ public final class GhidraInheritanceBindings {
                 }
                 out.write(fingerprint);
             }
-            encoded = PREFIX + Base64.getEncoder().encodeToString(bytes.toByteArray());
+            encoded = FORMAT.encode(bytes);
         }
         catch (IOException failure) { throw invalid("cannot encode inheritance: " + failure.getMessage()); }
         monitor.checkCancelled();
@@ -94,12 +95,7 @@ public final class GhidraInheritanceBindings {
             var options = program.getOptions(OPTIONS_NAME);
             if (options.getType(KEY) != OptionType.STRING_TYPE) throw invalid("inheritance option has incompatible type");
             String text = options.getString(KEY, null);
-            if (text == null || !text.startsWith(PREFIX) || text.length() > PREFIX.length() + (MAX_BYTES + 2) / 3 * 4) {
-                throw invalid("unsupported or oversized inheritance record");
-            }
-            byte[] bytes = Base64.getDecoder().decode(text.substring(PREFIX.length()));
-            if (bytes.length > MAX_BYTES) throw invalid("oversized inheritance record");
-            try (var input = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            try (var input = FORMAT.open(text)) {
                 if (input.readInt() != 1 || input.readLong() != program.getUniqueProgramID() ||
                         !input.readUTF().equals(program.getLanguageID().toString()) ||
                         !input.readUTF().equals(program.getCompilerSpec().getCompilerSpecID().toString())) {

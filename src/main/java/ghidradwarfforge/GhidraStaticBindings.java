@@ -1,14 +1,11 @@
 package ghidradwarfforge;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -27,8 +24,8 @@ import ghidra.util.task.TaskMonitor;
 /** Explicit memory-object ownership; a namespace spelling alone never establishes a static local. */
 public final class GhidraStaticBindings {
     public static final String OPTIONS_NAME = "GhidraDwarfForge Static Bindings v1";
-    private static final String PREFIX = "GDFSB1:";
-    private static final int MAX_BYTES = 65536;
+    private static final SavedEvidenceFormat FORMAT =
+        new SavedEvidenceFormat("GDFSB1:", "static binding", 65536);
 
     public enum Status { ABSENT, VALID, REJECTED }
 
@@ -72,8 +69,7 @@ public final class GhidraStaticBindings {
                 output.writeUTF(displayName);
                 output.writeUTF(evidence);
             }
-            if (bytes.size() > MAX_BYTES) throw invalid("oversized static binding");
-            encoded = PREFIX + Base64.getEncoder().encodeToString(bytes.toByteArray());
+            encoded = FORMAT.encode(bytes);
         }
         catch (IOException failure) {
             throw invalid("cannot encode static binding: " + failure.getMessage());
@@ -126,14 +122,8 @@ public final class GhidraStaticBindings {
         try {
             if (options.getType(key) != OptionType.STRING_TYPE) throw invalid("static binding option has incompatible type");
             String encoded = options.getString(key, null);
-            if (encoded == null || !encoded.startsWith(PREFIX) ||
-                    encoded.length() > PREFIX.length() + ((MAX_BYTES + 2) / 3) * 4) {
-                throw invalid("unsupported or oversized static binding");
-            }
             monitor.checkCancelled();
-            byte[] bytes = Base64.getDecoder().decode(encoded.substring(PREFIX.length()));
-            if (bytes.length > MAX_BYTES) throw invalid("oversized static binding");
-            try (var input = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            try (var input = FORMAT.open(encoded)) {
                 if (input.readInt() != 1 || input.readLong() != symbolId) throw invalid("version or static identity changed");
                 var ownerSymbol = program.getSymbolTable().getSymbol(input.readLong());
                 if (ownerSymbol == null || !(ownerSymbol.getObject() instanceof Function owner)) {

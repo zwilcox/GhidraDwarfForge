@@ -1249,8 +1249,8 @@ STATIC_RECORD_MUTANTS = [
      '!data.getDataType().getPathName().equals(typePath) ||', ''),
     ('static-record-ignores-universal', "ghidradwarfforge/GhidraStaticBindings.java", STATIC_BINDING_TEST,
      '!java.util.Objects.equals(universal, currentUniversal == null ? null : currentUniversal.getValue())', 'false'),
-    ('static-record-ignores-decoded-limit', "ghidradwarfforge/GhidraStaticBindings.java", STATIC_BINDING_TEST,
-     'if (bytes.length > MAX_BYTES) throw invalid("oversized static binding");', ''),
+    ('static-record-ignores-decoded-limit', "ghidradwarfforge/SavedEvidenceFormat.java", STATIC_BINDING_TEST,
+     'checkSize(payload.length);', ''),
 ]
 STATIC_RECOVERY_MUTANTS = [
     ("static-accepts-missing-lexical-block", "ghidradwarfforge/GhidraStaticBindings.java", STATIC_BINDING_TEST,
@@ -1886,8 +1886,8 @@ INHERITANCE_BUDGET_MUTANTS = [
      'length > MAX_BYTES - count', 'length >= MAX_BYTES - count'),
     ('inheritance-allows-extra-encoded-byte', INHERITANCE_BUDGET, INHERITANCE_BUDGET_TEST,
      'length > MAX_BYTES - count', 'length > MAX_BYTES - count + 1'),
-    ('inheritance-trusts-base64-text-limit', INHERITANCE_BUDGET, INHERITANCE_BUDGET_TEST,
-     'if (bytes.length > MAX_BYTES)', 'if (false)'),
+    ('inheritance-trusts-base64-text-limit', "ghidradwarfforge/SavedEvidenceFormat.java", INHERITANCE_BUDGET_TEST,
+     'checkSize(payload.length);', ''),
     ('inheritance-rejects-exact-layout-visits', INHERITANCE_BUDGET, INHERITANCE_BUDGET_TEST,
      '++budget.visits > 65536', '++budget.visits >= 65536'),
     ('inheritance-allows-extra-layout-visit', INHERITANCE_BUDGET, INHERITANCE_BUDGET_TEST,

@@ -2,7 +2,6 @@ package ghidradwarfforge;
 
 import java.io.*;
 import java.security.MessageDigest;
-import java.util.Base64;
 import java.util.function.Consumer;
 
 import ghidra.framework.options.OptionType;
@@ -15,8 +14,8 @@ import ghidra.util.task.TaskMonitor;
 /** Explicit association of an existing addressless method with its canonical class. */
 public final class GhidraDeclarationBindings {
     public static final String OPTIONS_NAME = "GhidraDwarfForge Method Declarations v1";
-    private static final String PREFIX = "GDFMD1:";
-    private static final int MAX_BYTES = 32768;
+    private static final SavedEvidenceFormat FORMAT =
+        new SavedEvidenceFormat("GDFMD1:", "declaration binding", 32768);
     public enum Status { ABSENT, VALID, REJECTED }
     public record Binding(long methodId, long classId, String evidence) {
         public Binding {
@@ -50,8 +49,7 @@ public final class GhidraDeclarationBindings {
                 output.writeLong(binding.methodId()); output.writeLong(binding.classId());
                 output.writeUTF(binding.evidence()); output.write(signature);
             }
-            if (bytes.size() > MAX_BYTES) throw invalid("declaration binding exceeds bound");
-            encoded = PREFIX + Base64.getEncoder().encodeToString(bytes.toByteArray());
+            encoded = FORMAT.encode(bytes);
         }
         catch (IOException failure) { throw invalid("cannot encode declaration: " + failure.getMessage()); }
         monitor.checkCancelled();
@@ -78,12 +76,7 @@ public final class GhidraDeclarationBindings {
             var options = program.getOptions(OPTIONS_NAME);
             if (options.getType(key) != OptionType.STRING_TYPE) throw invalid("declaration option has incompatible type");
             String encoded = options.getString(key, null);
-            if (encoded == null || !encoded.startsWith(PREFIX) || encoded.length() > PREFIX.length() + (MAX_BYTES + 2) / 3 * 4) {
-                throw invalid("unsupported or oversized declaration binding");
-            }
-            byte[] bytes = Base64.getDecoder().decode(encoded.substring(PREFIX.length()));
-            if (bytes.length > MAX_BYTES) throw invalid("declaration binding exceeds bound");
-            try (var input = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            try (var input = FORMAT.open(encoded)) {
                 if (input.readInt() != 1 || input.readLong() != program.getUniqueProgramID() ||
                         !input.readUTF().equals(program.getLanguageID().toString()) ||
                         !input.readUTF().equals(program.getCompilerSpec().getCompilerSpecID().toString()) ||
