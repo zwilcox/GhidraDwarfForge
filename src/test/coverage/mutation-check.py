@@ -82,6 +82,7 @@ FIRMWARE_MAP = "ghidradwarfforge/firmware/FirmwareMemoryMap.java"
 FIRMWARE_MAP_TEST = "ghidradwarfforge.firmware.FirmwareMemoryMapSmoke"
 MIPS_AGGREGATE = "ghidradwarfforge/elf/MipsAggregateCallPolicy.java"
 MIPS_AGGREGATE_TEST = "ghidradwarfforge.elf.MipsAggregateCallPolicySmoke"
+CALL_TYPE_ALIASES = "ghidradwarfforge/elf/CallTypeAliases.java"
 MIPS_SIGNATURE = "ghidradwarfforge/elf/MipsWideCallPolicy.java"
 MIPS_SIGNATURE_TEST = "ghidradwarfforge.elf.MipsWideSignatureBoundarySmoke"
 ARM_SIGNATURE = "ghidradwarfforge/elf/Arm32CallPolicy.java"
@@ -1631,9 +1632,9 @@ MIPS_AGGREGATE_MUTANTS = [
 ]
 
 MIPS_SIGNATURE_MUTANTS = [
-    ('mips-signature-rejects-exact-wrapper-cap', MIPS_SIGNATURE, MIPS_SIGNATURE_TEST,
+    ('mips-signature-rejects-exact-wrapper-cap', CALL_TYPE_ALIASES, MIPS_SIGNATURE_TEST,
      'visited.size() > 64', 'visited.size() >= 64'),
-    ('mips-signature-allows-extra-wrapper', MIPS_SIGNATURE, MIPS_SIGNATURE_TEST,
+    ('mips-signature-allows-extra-wrapper', CALL_TYPE_ALIASES, MIPS_SIGNATURE_TEST,
      'visited.size() > 64', 'visited.size() > 65'),
     ('mips-signature-admits-small-result-carrier', MIPS_SIGNATURE, MIPS_SIGNATURE_TEST,
      'returned.byteSize() <= 16', 'returned.byteSize() < 16'),
@@ -1654,9 +1655,9 @@ ARM_SIGNATURE_MUTANTS = [
      'parameters.size() > 4096', 'parameters.size() >= 4096'),
     ('arm-signature-allows-extra-parameter', ARM_SIGNATURE, ARM_SIGNATURE_TEST,
      'parameters.size() > 4096', 'parameters.size() > 4097'),
-    ('arm-signature-rejects-exact-wrapper-cap', ARM_SIGNATURE, ARM_SIGNATURE_TEST,
+    ('arm-signature-rejects-exact-wrapper-cap', CALL_TYPE_ALIASES, ARM_SIGNATURE_TEST,
      'visited.size() > 64', 'visited.size() >= 64'),
-    ('arm-signature-allows-extra-wrapper', ARM_SIGNATURE, ARM_SIGNATURE_TEST,
+    ('arm-signature-allows-extra-wrapper', CALL_TYPE_ALIASES, ARM_SIGNATURE_TEST,
      'visited.size() > 64', 'visited.size() > 65'),
     ('arm-signature-allows-two-result-pointers', ARM_SIGNATURE, ARM_SIGNATURE_TEST,
      '++hidden > 1', '++hidden > 2'),
