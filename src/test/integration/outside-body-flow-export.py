@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Preserve unavailable locations when execution leaves a curated function body."""
+from dwarf_list_entries import read_locations
 import argparse
 import importlib.util
 import json
@@ -41,7 +42,7 @@ def main():
         return result
 
     fixture = source.parent / 'fixtures/outside-body-flow.c'
-    protected = [fixture, Path(__file__).resolve(), source / 'outside-body-flow-gdb.py',
+    protected = [fixture, Path(__file__).resolve(), source / 'dwarf_list_entries.py', source / 'outside-body-flow-gdb.py',
         source / 'outside-body-flow-gdb.sh', source / 'ghidra_scripts/PrepareOutsideBodyFlow.java',
         source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [p for p in module.rglob('*') if p.is_file()]
@@ -173,12 +174,11 @@ def main():
                 assert struct.unpack_from('<IHBBI', data) == (size - 4, 5, 8, 0, 0)
                 cursor = int(match[1], 16)
                 intervals = []
-                while data[cursor] != 0:
-                    assert data[cursor] == 7  # DW_LLE_start_end
-                    start, end = struct.unpack_from('<QQ', data, cursor + 1)
-                    assert data[cursor + 17:cursor + 19] == bytes([2, 0x90])  # DW_OP_regx
-                    intervals.append([start, end, data[cursor + 19]])
-                    cursor += 20
+                entries, _ = read_locations(data, cursor, 8, '<')
+                for entry in entries:
+                    expression = data[entry.expression_at:entry.following]
+                    assert len(expression) == 2 and expression[0] == 0x90
+                    intervals.append([entry.start, entry.end, expression[1]])
                 arithmetic, = [row for row in evidence['complete']['model']['instructions'] if row['address'] == symbols['probe_after']]
                 expected = [[symbols['boundary'], symbols['boundary'] + 1, 4 if args.target == 'x86_64' else 1]] if variant == 'excluded' else [
                     [symbols['boundary'], symbols['probe_copy_done'], 4 if args.target == 'x86_64' else 1],

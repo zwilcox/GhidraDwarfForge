@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fixture-specific independent ELF/symbol/report oracle; no target support inference."""
+from dwarf_list_entries import location_values
 import argparse
 from collections import Counter
 from copy import deepcopy
@@ -169,7 +170,7 @@ def main():
                   ("arm-thumb-caller.c", "arm-thumb-leaf.c", "arm-thumb-after.c")]
         paths += [args.repository / "src/test/integration" / name for name in
                   ("arm-thumb-mode-export.sh", "arm-thumb-mode-gdb.py", "arm-thumb-mode-check.py",
-                   "arm-thumb-mode-negative.py", "arm-thumb-shared-location-controls.py",
+                   "dwarf_list_entries.py", "arm-thumb-mode-negative.py", "arm-thumb-shared-location-controls.py",
                    "ghidra_scripts/PrepareArmThumbMode.java")]
         (directory / "protected-before.json").write_text(json.dumps(
             {str(path): snapshot(path) for path in paths}, indent=4) + "\n")
@@ -299,11 +300,11 @@ def main():
                         ranges = [(0, 34, b"\x90\x00"), (34, 44, b"\x90\x01")] if parameter == "left" else [
                             (0, 16, b"\x90\x01"), (16, 18, b"\x92\x0d\x00"),
                             (18, 20, b"\x90\x03"), (20, 30, b"\x92\x0d\x00")]
-                        expected = b"".join(b"\x07" + struct.pack("<II", start + low, start + high) +
-                            bytes([len(expression)]) + expression for low, high, expression in ranges) + b"\x00"
+                        expected = [(start + low, start + high, expression) for low, high, expression in ranges]
                     else:
-                        expected = b"\x07" + struct.pack("<II", labels["thumb_add"]["code"], end) + bytes([2, 0x90, register, 0])
-                    assert section(output, ".debug_loclists")["data"][offset:offset + len(expected)] == expected
+                        expected = [(labels["thumb_add"]["code"], end, bytes([0x90, register]))]
+                    payload = section(output, ".debug_loclists")["data"]
+                    assert location_values(payload, offset, 4, "<") == expected
             records.append(result)
         assert warnings[0] == warnings[1]
     protected = json.loads((directory / "protected-before.json").read_text())

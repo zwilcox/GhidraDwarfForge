@@ -18,6 +18,7 @@ def module(name, filename):
     return result
 
 
+list_entries = module('list_entries', 'dwarf_list_entries.py')
 elf = module('split_elf_facts', 'arm-thumb-mode-check.py')
 dies = module('split_die_facts', 'dynamic-parameter-storage-check.py')
 
@@ -32,13 +33,8 @@ def check_ranges(raw, offset, start):
     length, version, address_size, segment_size, entries = struct.unpack_from('<IHBBI', raw)
     assert (length, version, address_size, segment_size, entries) == (len(raw) - 4, 5, 4, 0, 0)
     assert 12 <= offset < len(raw)
-    ranges = []
-    while raw[offset] != 0:
-        assert raw[offset] == 6, 'fixture requires DW_RLE_start_end'
-        begin, end = struct.unpack_from('<II', raw, offset + 1)
-        ranges.append((begin - start, end - start))
-        offset += 9
-        assert len(ranges) <= 2
+    spans, _ = list_entries.read_ranges(raw, offset, address_size, '<')
+    ranges = [(begin - start, end - start) for begin, end in spans]
     assert ranges == [(0, 4), (8, 48)], ranges
     return ranges
 
@@ -80,11 +76,23 @@ def main(case, entry_only=False):
     ranges = check_ranges(raw, offset, start)
     rows = check_lines(texts['decodedline'], start, entry_only)
     rejected = []
-    for name, at, value in (('cover-data-hole', offset + 10, start + 4),
-            ('drop-entry-instruction', offset + 1, start + 1),
-            ('include-trailing-literal', offset + 14, start + 52)):
-        altered = bytearray(raw)
-        struct.pack_into('<I', altered, at, value)
+    # Use the observed intervals for the corruption controls. Their independent
+    # fixed-address encoding keeps each negative focused on the changed endpoint.
+    def control(spans):
+        altered = bytearray(raw[:offset])
+        for low, high in spans:
+            altered.extend(struct.pack('<BII', 6, start + low, start + high))
+        altered.append(0)
+        struct.pack_into('<I', altered, 0, len(altered) - 4)
+        return altered
+
+    assert check_ranges(control(ranges), offset, start) == ranges
+    for name, index, low, high in (('cover-data-hole', 1, 4, ranges[1][1]),
+            ('drop-entry-instruction', 0, 1, ranges[0][1]),
+            ('include-trailing-literal', 1, ranges[1][0], 52)):
+        spans = ranges.copy()
+        spans[index] = low, high
+        altered = control(spans)
         try:
             check_ranges(altered, offset, start)
         except AssertionError:

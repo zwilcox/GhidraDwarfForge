@@ -54,7 +54,7 @@ def main():
         source / 'arm-aggregate-pcs-gdb.py', source / 'arm_aggregate_pcs_oracle.py',
         source / 'arm-aggregate-pcs-reference.py', source / 'arm-pcs-profile-runtime.sh',
         source / 'qemu-socket.sh', source / 'arm-thumb-mode-check.py',
-        source / 'arm-dynamic-pcs-check.py', source / 'arm-pcs-call-reference.py',
+        source / 'arm-dynamic-pcs-check.py', source / 'dwarf_list_entries.py', source / 'arm-pcs-call-reference.py',
         source / 'check-dwarfdump.py', source / 'ghidra_scripts/PrepareArmAggregatePcs.java',
         repository / 'src/test/fixtures/arm-aggregate-pcs.c',
         repository / 'src/test/fixtures/arm-pcs-start.S', args.gdb, args.qemu]

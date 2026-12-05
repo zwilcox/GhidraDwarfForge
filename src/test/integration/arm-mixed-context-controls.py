@@ -85,7 +85,7 @@ def main():
         source / 'ghidra_scripts/PrepareArmMixedConflict.java', source / 'ghidra_scripts/PrepareArmMixedBody.java',
         source / 'ghidra_scripts/RepeatLiveAbiExport.java', source / 'arm-mixed-mode-reference.py',
         source / 'arm-mixed-mode-gdb.py', source / 'arm-mixed-mode-runtime.sh', source / 'qemu-socket.sh',
-        source / 'arm-mixed-range-check.py', source / 'arm-thumb-mode-check.py',
+        source / 'arm-mixed-range-check.py', source / 'dwarf_list_entries.py', source / 'arm-thumb-mode-check.py',
         source / 'check-dwarfdump.py', source / 'dynamic-parameter-storage-check.py',
         *module.rglob('*'), *(baseline / name for name in ('mixed.stripped', 'mixed.reference', 'mixed.driver',
             'labels.json', 'result.json', 'curated.dbg', 'curated.dbg.c', 'compiler-gdb.json', 'compiler-gdb.stderr')),

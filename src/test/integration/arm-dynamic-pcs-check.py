@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exact mixed-PCS fixture: computed storage, emitted locations, and honest omissions."""
+from dwarf_list_entries import location_values
 import argparse
 from collections import Counter
 import importlib.util
@@ -7,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import struct
 import shutil
 from urllib.parse import unquote, urlsplit
 
@@ -71,7 +71,7 @@ def main():
                  args.repository / "src/test/fixtures/arm-pcs-start.S",
                  args.module / "lib/GhidraDwarfForge.jar", args.module / "ghidra_scripts/GhidraDwarfForge.java"]
         paths += [args.repository / "src/test/integration" / leaf for leaf in (
-            "arm-dynamic-pcs-export.sh", "arm-dynamic-pcs-check.py", "arm-dynamic-pcs-gdb.py",
+            "arm-dynamic-pcs-export.sh", "arm-dynamic-pcs-check.py", "dwarf_list_entries.py", "arm-dynamic-pcs-gdb.py",
             "arm-thumb-mode-check.py", "ghidra_scripts/PrepareArmDynamicPcs.java")]
         paths += [p for p in args.module.rglob('*') if p.is_file()]
         paths.append(Path(shutil.which(os.environ.get('FORGE_PCS_GDB', 'gdb-multiarch'))).resolve())
@@ -163,11 +163,10 @@ def main():
                     location = re.fullmatch(r"(0x[0-9a-f]+) \(location list\)", attrs["DW_AT_location"])
                     assert location
                     offset = int(location[1], 16)
-                    expected = (b"\x07" + struct.pack(endian + "II", labels[symbol]["raw"], lifetime["end"]) +
-                        bytes.fromhex("03 90 80 02") + b"\x07" +
-                        struct.pack(endian + "II", lifetime["end"], labels[symbol]["raw"] + labels[symbol]["size"]) +
-                        bytes.fromhex("03 90 87 02 00"))
-                    assert model.section(output, ".debug_loclists")["data"][offset:offset + len(expected)] == expected
+                    expected = [(labels[symbol]["raw"], lifetime["end"], bytes.fromhex("90 80 02")),
+                        (lifetime["end"], labels[symbol]["raw"] + labels[symbol]["size"], bytes.fromhex("90 87 02"))]
+                    payload = model.section(output, ".debug_loclists")["data"]
+                    assert location_values(payload, offset, 4, endian) == expected
                 else:
                     block = re.match(r"(\d+) byte block: ((?:[0-9a-f]{1,2}\s+)+)\(", attrs["DW_AT_location"])
                     assert block and bytes(int(token, 16) for token in block[2].split()) == bytes.fromhex("90 80 02 9d 20 20")

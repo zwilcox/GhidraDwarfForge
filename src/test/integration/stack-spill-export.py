@@ -41,7 +41,7 @@ def main():
 
     fixture = source.parent / 'fixtures/stack-spill.c'
     protected = [fixture, Path(__file__).resolve(), source / 'stack-spill-gdb.py',
-        source / 'stack-spill-gdb.sh', source / 'check-stack-spill-locations.py',
+        source / 'stack-spill-gdb.sh', source / 'dwarf_list_entries.py', source / 'register_copy_locations.py', source / 'check-stack-spill-locations.py',
         source / 'ghidra_scripts/ObserveStackSpill.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [p for p in module.rglob('*') if p.is_file()]
     before = {str(p): support.digest(p) for p in protected}

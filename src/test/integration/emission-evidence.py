@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compare actual producer evidence with independent ELF/DIE/location reads and GDB."""
+from dwarf_list_entries import read_locations
 import argparse
 from collections import Counter
 import hashlib
@@ -38,9 +39,11 @@ def sections(path):
 
 
 def line_sequences(data):
-    # Independent decoder for this fixture's emitted DWARF5 standard opcodes.
+    # Decode the fixture's DWARF 5 line matrix from the parameters in its prologue.
     length, version, width, segment, header_size = struct.unpack_from('<IHBBI', data)
     assert length == len(data) - 4 and (version, width, segment) == (5, 8, 0)
+    instruction_length, max_ops, default_stmt, line_base, line_range, opcode_base = struct.unpack_from('<BBBbBB', data, 12)
+    assert (instruction_length, max_ops, default_stmt) == (1, 1, 1) and line_range > 0
     cursor = 12 + header_size
     address, line, rows, sequences = 0, 1, [], []
 
@@ -75,7 +78,11 @@ def line_sequences(data):
             else:
                 raise AssertionError(('unexpected extended line opcode', extended))
             assert cursor == end
-        elif opcode == 1:
+        elif opcode == 1 or opcode >= opcode_base:
+            if opcode >= opcode_base:
+                pc_advance, line_advance = divmod(opcode - opcode_base, line_range)
+                address += pc_advance
+                line += line_base + line_advance
             assert not rows or address > rows[-1][0]
             rows.append((address, line))
         elif opcode == 2:
@@ -181,16 +188,14 @@ def inspect(case):
                 assert content[4:12] == bytes([5, 0, 8, 0, 0, 0, 0, 0])
                 cursor = location['offset']
                 assert len(location['ranges']) == (1 if child['name'] == 'late' else 2)
-                start_offset = cursor
-                for item in location['ranges']:
-                    assert content[cursor] == 7
-                    start, end = struct.unpack_from('<QQ', content, cursor + 1)
-                    assert (start, end) == (item['range']['start'], item['range']['end'])
-                    assert content[cursor + 17:cursor + 19] == b'\x02\x90'
-                    assert item['expression']['operations'] == [{'opcode': 0x90, 'operand1': content[cursor + 19], 'operand2': 0}]
-                    cursor += 20
-                assert content[cursor] == 0
-                consumed_lists.append((start_offset, cursor + 1))
+                location_entries, following = read_locations(content, cursor, 8, '<')
+                assert len(location_entries) == len(location['ranges'])
+                for entry, item in zip(location_entries, location['ranges']):
+                    assert (entry.start, entry.end) == (item['range']['start'], item['range']['end'])
+                    payload = content[entry.expression_at:entry.following]
+                    assert len(payload) == 2 and payload[0] == 0x90
+                    assert item['expression']['operations'] == [{'opcode': 0x90, 'operand1': payload[1], 'operand2': 0}]
+                consumed_lists.append((cursor, following))
             else:
                 block = re.match(r'(\d+) byte block: ([0-9a-f ]+)\s+\(', child['attributes']['location'])
                 assert block

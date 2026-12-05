@@ -90,6 +90,16 @@ if grep -Fq -- '--source-context=' "$argument_log"; then
     exit 1
 fi
 run_status 64 SUCCESS 0 --import="$input" --source-context=invalid
+for seconds in 1 37 2147483; do
+    run_status 0 SUCCESS 0 --import="$input" --decompile-timeout="$seconds"
+    grep -Fxq -- "--decompile-timeout=$seconds" "$argument_log"
+done
+for seconds in 0 2147484 999999999999; do
+    rm -f -- "$argument_log"
+    run_status 64 SUCCESS 0 --import="$input" --decompile-timeout="$seconds"
+    test ! -e "$argument_log"
+    grep -Fq -- '--decompile-timeout must be' "$work/error.txt"
+done
 for target in 1 8 1000 2147483647; do
     run_status 0 SUCCESS 0 --import="$input" --output="$output" --source-lines="$target"
     grep -Fxq -- "--source-lines=$target" "$argument_log"

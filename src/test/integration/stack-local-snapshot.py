@@ -10,7 +10,7 @@ assert phase in ('before', 'after')
 source = Path(__file__).resolve().parent
 fixture = source.parent / 'fixtures/stack-local-definitions.c'
 files = [fixture, Path(__file__), source / 'stack-local-definitions-export.sh',
-    source / 'stack-local-definitions-gdb.py', source / 'check-stack-local-definitions.py',
+    source / 'stack-local-definitions-gdb.py', source / 'dwarf_list_entries.py', source / 'check-stack-local-definitions.py',
     source / 'ghidra_scripts/PrepareStackLocalDefinitions.java',
     source / 'ghidra_scripts/RebaseFixtureProgram.java', case / 'stack.reference', case / 'stack.stripped']
 files += [p for p in (ghidra / 'Ghidra/Extensions/GhidraDwarfForge').rglob('*') if p.is_file()]

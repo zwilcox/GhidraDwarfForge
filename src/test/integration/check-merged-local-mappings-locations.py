@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify exact must-analysis local intervals, including unavailable joins and body holes."""
 
+from dwarf_list_entries import read_locations
 import json
 from pathlib import Path
 import re
@@ -70,16 +71,11 @@ assert (length, version, width, segment, table) == (size - 4, 5, 8, 0, 0)
 checked = {}
 for function, start in offsets.items():
     actual = []
-    cursor = start
-    while data[cursor] != 0:
-        assert data[cursor] == 7, "expected an absolute DW_LLE_start_end"
-        low, high = struct.unpack_from("<QQ", data, cursor + 1)
-        cursor += 17
-        length = data[cursor]
-        assert length in (2, 3), "expected a direct register or register-relative memory expression"
-        expression = data[cursor + 1:cursor + 1 + length]
-        actual.append((low, high, expression.hex()))
-        cursor += 1 + length
+    entries, _ = read_locations(data, start, 8, '<')
+    for entry in entries:
+        expression = data[entry.expression_at:entry.following]
+        assert len(expression) in (2, 3), "expected a direct register or register-relative memory expression"
+        actual.append((entry.start, entry.end, expression.hex()))
     record = labels[function]
     expected = [(low, high, bytes([0x90, register]).hex()) for low, high, register in record["intervals"]]
     assert actual == expected, (function, actual, expected)

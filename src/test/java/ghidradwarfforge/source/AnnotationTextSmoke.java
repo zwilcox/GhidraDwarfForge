@@ -24,7 +24,8 @@ public final class AnnotationTextSmoke {
             throw new AssertionError("unsafe physical comment line");
         }
         int bytes = encoded.getBytes(StandardCharsets.UTF_8).length;
-        if (!AnnotationText.encode(original, bytes, () -> false).equals(encoded)) {
+        if (AnnotationText.encodedLength(original, bytes, () -> false) != bytes ||
+                !AnnotationText.encode(original, bytes, () -> false).equals(encoded)) {
             throw new AssertionError("exact byte budget failed");
         }
         if (bytes > 0) {

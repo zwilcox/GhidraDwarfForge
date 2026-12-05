@@ -15,12 +15,8 @@ import ghidradwarfforge.types.LexicalScopeModel;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 
-/** Deterministic DWARF 5 range-list table using absolute start/end entries. */
+/** Deterministic DWARF 5 range lists with explicit bases and compact address operands. */
 public final class Dwarf5RangeLists {
-    private static final int DW_RLE_END_OF_LIST = 0x00;
-    private static final int DW_RLE_START_END = 0x06;
-    private static final int DW_RLE_START_LENGTH = 0x07;
-
     public record Result(byte[] section, long compilationUnitOffset,
             Map<FunctionSymbol, Long> functionOffsets, Map<LexicalScopeModel.Key, Long> lexicalOffsets) {
         public Result {
@@ -166,14 +162,8 @@ public final class Dwarf5RangeLists {
 
     private static void writeList(ByteArrayOutputStream output,
             List<FunctionRange> ranges, int addressBytes, ByteOrder order) {
-        for (FunctionRange range : ranges) {
-            boolean endsAfterLastAddress = addressBytes == 4 && range.endExclusive() == (1L << 32);
-            output.write(endsAfterLastAddress ? DW_RLE_START_LENGTH : DW_RLE_START_END);
-            writeUnsigned(output, range.address(), addressBytes, order);
-            if (endsAfterLastAddress) DwarfOutput.writeUleb(output, range.size());
-            else writeUnsigned(output, range.endExclusive(), addressBytes, order);
-        }
-        output.write(DW_RLE_END_OF_LIST);
+        DwarfListBounds.RANGES.writeList(output, addressBytes, order, ranges,
+            FunctionRange::address, FunctionRange::endExclusive, () -> { }, ignored -> { });
     }
 
     private static void writeUnsigned(ByteArrayOutputStream output, long value, int width,

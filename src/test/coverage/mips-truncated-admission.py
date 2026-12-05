@@ -6,6 +6,7 @@ SOURCES = {
     'src/test/integration/mips-truncated-space.py',
     'src/test/integration/mips-truncated-space-export.sh',
     'src/test/integration/mips-truncated-space-check.py',
+    'src/test/integration/dwarf_list_entries.py',
     'src/test/integration/mips-truncated-space-gdb.py',
     'src/test/integration/dynamic-parameter-storage-check.py',
     'src/test/integration/ghidra_scripts/PrepareMipsTruncatedSpace.java',

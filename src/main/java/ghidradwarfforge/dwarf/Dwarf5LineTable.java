@@ -1,8 +1,8 @@
 package ghidradwarfforge.dwarf;
 
 import static ghidradwarfforge.dwarf.DwarfOutput.writeFixed;
-import static ghidradwarfforge.dwarf.DwarfOutput.writeSleb;
 import static ghidradwarfforge.dwarf.DwarfOutput.writeUleb;
+import static ghidradwarfforge.encoding.Leb128.writeSleb;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteOrder;
@@ -107,7 +107,9 @@ public final class Dwarf5LineTable {
     private static final int DW_FORM_UDATA = 0x0f;
     private static final int DW_LNCT_PATH = 0x01;
     private static final int DW_LNCT_DIRECTORY_INDEX = 0x02;
-    private static final int DW_LNS_COPY = 0x01;
+    private static final int LINE_BASE = -5;
+    private static final int LINE_RANGE = 14;
+    private static final int OPCODE_BASE = 13;
     private static final int DW_LNS_ADVANCE_PC = 0x02;
     private static final int DW_LNS_ADVANCE_LINE = 0x03;
     private static final int DW_LNS_SET_FILE = 0x04;
@@ -170,16 +172,8 @@ public final class Dwarf5LineTable {
                     currentFile = position.file();
                 }
                 long addressDelta = UnsignedAddress.distance(currentAddress, row.address());
-                if (addressDelta != 0) {
-                    program.write(DW_LNS_ADVANCE_PC);
-                    writeUleb(program, addressDelta);
-                }
-                long lineDelta = Math.subtractExact((long) position.line(), currentLine);
-                if (lineDelta != 0) {
-                    program.write(DW_LNS_ADVANCE_LINE);
-                    writeSleb(program, lineDelta);
-                }
-                program.write(DW_LNS_COPY);
+                long lineDelta = (long) position.line() - currentLine;
+                writeRow(program, addressDelta, lineDelta);
                 currentAddress = row.address();
                 currentLine = position.line();
             }
@@ -202,9 +196,9 @@ public final class Dwarf5LineTable {
         header.write(1); // minimum_instruction_length
         header.write(1); // maximum_operations_per_instruction
         header.write(1); // default_is_stmt
-        header.write(0xfb); // line_base = -5
-        header.write(14); // line_range
-        header.write(13); // opcode_base
+        header.write(LINE_BASE);
+        header.write(LINE_RANGE);
+        header.write(OPCODE_BASE);
         byte[] standardOpcodeLengths = { 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1 };
         header.writeBytes(standardOpcodeLengths);
         header.write(1); // directory_entry_format_count
@@ -276,6 +270,23 @@ public final class Dwarf5LineTable {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         writeFixed(output, value, width, order);
         return output.toByteArray();
+    }
+
+    private static void writeRow(ByteArrayOutputStream program, long addressDelta, long lineDelta) {
+        // Minimum instruction length and maximum operations per instruction are both one.
+        // A special opcode advances the address and line, then emits the matrix row.
+        if (lineDelta < LINE_BASE || lineDelta >= LINE_BASE + LINE_RANGE) {
+            program.write(DW_LNS_ADVANCE_LINE);
+            writeSleb(program, lineDelta);
+            lineDelta = 0;
+        }
+        int opcode = OPCODE_BASE + (int) lineDelta - LINE_BASE;
+        if (addressDelta > (0xff - opcode) / LINE_RANGE) {
+            program.write(DW_LNS_ADVANCE_PC);
+            writeUleb(program, addressDelta);
+            addressDelta = 0;
+        }
+        program.write(opcode + (int) addressDelta * LINE_RANGE);
     }
 
     private static void writeExtended(ByteArrayOutputStream output, int opcode,

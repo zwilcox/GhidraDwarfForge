@@ -5,6 +5,7 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import runpy
 import shutil
 import struct
 import tempfile
@@ -77,6 +78,7 @@ def arm_mode_inventory(original, emitted, compiler_symbols, functions):
 
 def call_origin_expectations(original, emitted, identity, dies):
     """Derive x86-64 alias extents from DIEs and original instructions, not symbols."""
+    read_ranges = runpy.run_path(str(source / "dwarf_list_entries.py"))["read_ranges"]
     declarations = {}
     for die in dies:
         attrs = die['attrs']
@@ -102,13 +104,7 @@ def call_origin_expectations(original, emitted, identity, dies):
             if die['tag'] != 'DW_TAG_subprogram' or 'DW_AT_ranges' not in die['attrs']:
                 continue
             cursor = int(die['attrs']['DW_AT_ranges'], 16)
-            spans = []
-            while ranges[cursor] != 0:
-                assert ranges[cursor] == 6  # DW_RLE_start_end, ELF64 fixture.
-                low, high = struct.unpack_from('<QQ', ranges, cursor + 1)
-                assert low < high
-                spans.append((low, high))
-                cursor += 17
+            spans, _ = read_ranges(ranges, cursor, 8, '<')
             assert spans
             entry = (int(die['attrs']['DW_AT_entry_pc'], 16)
                 if 'DW_AT_entry_pc' in die['attrs'] else min(low for low, _ in spans))
@@ -221,7 +217,7 @@ def main():
     protected = [fixture, Path(__file__).resolve(), source / 'retained-function-aliases-gdb.py',
         source / 'retained-function-aliases-gdb.sh', source / 'qemu-socket.sh',
         source / 'elf-layout-gdb-oracle.sh', source / 'dynamic-composite-storage-check.py',
-        source / 'dynamic-parameter-storage-check.py', source / 'check-dwarfdump.py',
+        source / 'dynamic-parameter-storage-check.py', source / 'dwarf_list_entries.py', source / 'check-dwarfdump.py',
         source.parent / 'performance/export-benchmark.py',
         source / 'ghidra_scripts/PrepareRetainedAliases.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [p for p in module.rglob('*') if p.is_file()]

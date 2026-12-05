@@ -71,7 +71,7 @@ def main():
         protected += [p for p in module.rglob('*') if p.is_file()]
         protected += [probe, Path(__file__).resolve(), source / 'alias_relationships.py', source / 'local-symbol-merge-gdb.py',
             source / 'local-symbol-merge-gdb.sh', source / 'ghidra_scripts/PrepareLocalSymbolMerge.java',
-            source / 'retained-function-aliases-export.py', source / 'qemu-socket.sh',
+            source / 'retained-function-aliases-export.py', source / 'dwarf_list_entries.py', source / 'qemu-socket.sh',
             source / 'elf-layout-gdb-oracle.sh', source / 'check-dwarfdump.py',
             source.parent / 'performance/export-benchmark.py']
         protected += list(compilation.rglob('*.class'))

@@ -86,7 +86,8 @@ def main():
     harness = repository / 'src/test/integration'
     files = [source, module, Path(__file__), *harness.glob('lexical-shadow*'),
         harness / 'integration_coverage.py', harness / 'check-multifile-semantics.py',
-        harness / 'check-lexical-shadow.py', harness / 'ghidra_scripts/PrepareLexicalShadow.java',
+        harness / 'check-lexical-shadow.py', harness / 'dwarf_list_entries.py',
+        harness / 'matched-elf-prefix.py', harness / 'ghidra_scripts/PrepareLexicalShadow.java',
         harness / 'ghidra_scripts/LexicalDecompilerFailureExport.java',
         harness / 'ghidra_scripts/CancelDuringElfCopy.java']
     protected = {str(p): digest(p) for p in files if p.is_file()}

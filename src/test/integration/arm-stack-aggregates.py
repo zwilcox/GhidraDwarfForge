@@ -73,7 +73,7 @@ def main():
     protected = [Path(__file__), source / 'headless_stderr.py', fixture, startup, source / 'arm-stack-aggregates-gdb.py',
         source / 'arm-stack-aggregates-reference.py', source / 'arm_stack_aggregate_contract.py',
         source / 'arm_stack_shared_contract.py',
-        source / 'arm-stack-aggregates-locations.py', source / 'check-stack-first-use.py',
+        source / 'dwarf_list_entries.py', source / 'arm-stack-aggregates-locations.py', source / 'check-stack-first-use.py',
         source / 'arm-pcs-profile-runtime.sh',
         source / 'qemu-socket.sh', source / 'arm-thumb-mode-check.py', source / 'arm-pcs-call-reference.py',
         source / 'check-dwarfdump.py', source / 'ghidra_scripts/PrepareArmStackAggregates.java',

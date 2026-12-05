@@ -243,6 +243,16 @@ exit /b %FAKE_HEADLESS_EXIT%
         Assert-Condition (($transcript -join ' ') -match 'SourceLines must be') 'missing source target diagnostic'
         Assert-Preserved
     }
+    foreach ($seconds in @('1', '37', '2147483')) {
+        $null = Invoke-Wrapper 0 ($importOptions + @('-DecompileTimeout', $seconds))
+        Assert-Condition ((Get-Content -LiteralPath $argumentLog -Raw).Contains("--decompile-timeout=$seconds")) 'decompiler timeout was not forwarded'
+    }
+    foreach ($seconds in @('0', '2147484', '999999999999')) {
+        Remove-Item -LiteralPath $argumentLog -Force -ErrorAction SilentlyContinue
+        $transcript = Invoke-Wrapper 64 ($importOptions + @('-DecompileTimeout', $seconds))
+        Assert-Condition (-not (Test-Path -LiteralPath $argumentLog)) 'invalid timeout launched Ghidra'
+        Assert-Condition (($transcript -join ' ') -match 'DecompileTimeout must be') 'missing decompiler timeout diagnostic'
+    }
     $null = Invoke-Wrapper 0 ($importOptions + @('-Formatters', $selection))
     $launchedArguments = Get-Content -LiteralPath $argumentLog -Raw
     Assert-Condition ($launchedArguments.Contains("--formatters=$selection")) 'formatter selection was not forwarded'
