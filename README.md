@@ -329,6 +329,7 @@ for GUI export. The underlying script's opt-in export accepts:
 --compress-debug-sections=none|zlib
 --source-context=off|assembly|pcode|both
 --source-lines=<positive-integer>
+--decompile-timeout=<seconds-per-function>
 ```
 
 The installed wrappers select the Java exporter automatically.

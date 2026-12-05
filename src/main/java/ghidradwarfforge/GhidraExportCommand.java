@@ -29,11 +29,19 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
 /** One export invocation from the Ghidra Script Manager or headless analyzer. */
 public final class GhidraExportCommand {
+    private static final Set<String> FLAGS = Set.of("export", "packaged-natives", "gdb-loader", "mmio");
+    private static final Set<String> VALUE_OPTIONS = Set.of(
+        "input", "output", "formatters", "target-profile", "raw-firmware", "firmware-inputs",
+        "compress-debug-sections", "source-context", "source-lines", "decompile-timeout",
+        "synthesize-unwind", "unwind-stack-separation", "unwind-relocated-pointers",
+        "annotation-record-limit", "annotation-text-limit", "annotation-source-limit");
+
     private final GhidraScript script;
     private final GhidraState state;
     private final Program currentProgram;
@@ -553,7 +561,7 @@ public final class GhidraExportCommand {
             }
             else {
                 name = argument.substring(2);
-                if (name.equals("export") || name.equals("packaged-natives") || name.equals("gdb-loader") || name.equals("mmio")) {
+                if (FLAGS.contains(name)) {
                     value = "true";
                 }
                 else {
@@ -568,19 +576,10 @@ public final class GhidraExportCommand {
             }
         }
         for (String name : result.keySet()) {
-            if (!name.equals("export") && !name.equals("input") && !name.equals("output") && !name.equals("formatters") && !name.equals("mmio") &&
-                    !name.equals("target-profile") && !name.equals("raw-firmware") && !name.equals("firmware-inputs") &&
-                    !name.equals("packaged-natives") && !name.equals("gdb-loader") &&
-                    !name.equals("compress-debug-sections") && !name.equals("source-context") && !name.equals("source-lines") &&
-                    !name.equals("decompile-timeout") &&
-                    !name.equals("synthesize-unwind") && !name.equals("unwind-stack-separation") &&
-                    !name.equals("unwind-relocated-pointers") &&
-                    !name.equals("annotation-record-limit") && !name.equals("annotation-text-limit") &&
-                    !name.equals("annotation-source-limit")) {
+            if (!FLAGS.contains(name) && !VALUE_OPTIONS.contains(name)) {
                 throw new IllegalArgumentException("unknown option --" + name);
             }
-            if ((name.equals("export") || name.equals("packaged-natives") || name.equals("gdb-loader") || name.equals("mmio")) &&
-                    !result.get(name).equals("true")) {
+            if (FLAGS.contains(name) && !result.get(name).equals("true")) {
                 throw new IllegalArgumentException("--" + name + " does not take a value");
             }
         }
