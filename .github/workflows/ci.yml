@@ -327,6 +327,8 @@ jobs:
           {
             ./gradlew --no-daemon --offline prepareIntegrationCoverage
             ./gradlew --no-daemon --offline jar compileGhidraScripts test
+            python3 -B src/test/integration/isolated-sidecars.py --jar build/libs/GhidraDwarfForge.jar \
+              --results build/test-results/extension-build/isolated-sidecars
             python3 -B src/test/integration/linker-gc-original.py --jar build/libs/GhidraDwarfForge.jar \
               --results build/test-results/extension-build/linker-gc-original
             python3 -B src/test/integration/relocatable-function-scopes.py --jar build/libs/GhidraDwarfForge.jar \

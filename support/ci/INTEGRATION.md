@@ -9,18 +9,18 @@ require their own validation.
 
 The baseline is main `9326d3acfcc07d880accdefea6d118aa0c4bb2dc`, successful
 run [44376883886](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/44376883886).
-The inventory retains all 207 workflow steps, their exact command/action hashes,
-and explicit architecture applicability. Counts below count assigned workflow
-steps, including their associated evidence retention actions, **not individual
-behavioral test cases**. Nested cases remain in their original scripts.
+The inventory retains the baseline workflow steps, their command and action hashes,
+and their architecture assignments. Retired entries carry a reason and are
+excluded from the current matrix. To see the number of active steps and the
+groups assigned to each architecture, run the same generator that CI uses.
 
-| Target | Assigned steps | Groups |
-| --- | ---: | --- |
-| x86-64 | 149 | primary, unwind, types, registers, stack, source, i386-mmio, performance |
-| AArch64 | 98 | primary, unwind, types, registers, stack, source |
-| ARM32 | 51 | primary, modes, calls, aggregate |
-| MIPS32BE | 55 | primary, abi32, abi64 |
-| MIPS32LE | 55 | primary, abi32, abi64 |
+```bash
+python3 support/ci/integration-plan.py |
+    jq '.include | group_by(.target)[] | {target: .[0].target, steps: (map(.tests | length) | add), groups: map(.group)}'
+```
+
+Each count includes the group's evidence retention actions. A single step can
+run several behavioral tests.
 
 The smaller targets use fewer groups because their test distribution differs.
 ARM's mixed ARM/Thumb cases and aggregate-call cases each take tens of minutes;
