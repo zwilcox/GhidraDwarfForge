@@ -82,8 +82,9 @@ class FormatterRuntime(unittest.TestCase):
         for role in ('original', 'sidecar'):
             self.manifest[role]['path'] = 'X:\\exported\\' + self.manifest[role]['name']
         self.runtime.bind_files(self.root / 'companion.py')
+        directory = self.root.resolve(strict=True)
         self.assertEqual(set(self.runtime._verify_files()),
-            {str(self.root / 'input'), str(self.root / 'input.dbg')})
+            {str(directory / 'input'), str(directory / 'input.dbg')})
 
     def test_manifest_rejects_inconsistent_bindings_and_rule_widths(self):
         for fields, value in [
