@@ -35,7 +35,9 @@ public final class GhidraTargetAgreementSmoke {
                     new Profile(8, 4, true, "MIPS", "MIPS:LE:32:default", "default"),
                     new Profile(8, 4, false, "MIPS", "MIPS:BE:32:default", "default"),
                     new Profile(8, 8, false, "MIPS", "MIPS:BE:64:default", "default"),
-                    new Profile(8, 8, true, "MIPS", "MIPS:LE:64:default", "default"))) {
+                    new Profile(8, 8, true, "MIPS", "MIPS:LE:64:default", "default"),
+                    new Profile(243, 4, true, "RISCV", "RISCV:LE:32:default", "gcc"),
+                    new Profile(243, 8, true, "RISCV", "RISCV:LE:64:default", "gcc"))) {
                 byte[] original = image(profile.machine(), profile.bytes(), profile.little());
                 Files.write(input, original);
                 ElfImage elf = ElfImage.read(input);
@@ -61,6 +63,20 @@ public final class GhidraTargetAgreementSmoke {
                     "analyst:custom:64-registers:32-addresses", "nondefault-compiler")), elf);
                 if (!Arrays.equals(original, Files.readAllBytes(input))) {
                     throw new AssertionError("agreement check changed the original ELF");
+                }
+            }
+            // Neither the SDK nor the psABI describes big-endian RISC-V.
+            for (int bytes : new int[] {4, 8}) {
+                Files.write(input, image(243, bytes, false));
+                try {
+                    GhidraTargetAgreement.requireAgreement(program(new Profile(243, bytes, false,
+                        "RISCV", "RISCV:BE:" + bytes * 8 + ":custom", "gcc")), ElfImage.read(input));
+                    throw new AssertionError("big-endian RISC-V ELF was accepted");
+                }
+                catch (IllegalArgumentException expected) {
+                    if (!expected.getMessage().contains("big-endian producer mode has not been audited")) {
+                        throw expected;
+                    }
                 }
             }
             Files.write(input, image(0xffff, 8, true));
