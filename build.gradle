@@ -24,7 +24,7 @@ task distributeExtension {
     dependsOn ":buildExtension"
 }
 
-// Both the standalone checker and the installed plugin read ELF Zstandard sections.
+// The extension JAR bundles the codec for the standalone checker's Zstandard input.
 repositories { mavenCentral() }
 configurations { checkerCodec }
 def codecFile = providers.environmentVariable("FORGE_CHECKER_CODEC_JAR")
