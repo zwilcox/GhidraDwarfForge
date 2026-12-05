@@ -62,7 +62,7 @@ REQUIRED = {
 def tools_classpath(bundle):
     metadata = files.read(bundle / 'tools.json')
     libraries = metadata.get('files', {})
-    if (metadata.get('schema') != 1 or metadata.get('jacocoVersion') != '0.8.16'
+    if (metadata.get('schema') != 1 or metadata.get('jacocoVersion') != files.JACOCO_VERSION
             or not isinstance(libraries, dict) or not 0 < len(libraries) <= 16):
         raise ValueError('invalid JaCoCo report dependency manifest')
     files.exact_files(bundle / 'tools', libraries)

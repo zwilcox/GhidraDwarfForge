@@ -42,7 +42,7 @@ class CollectionIntegrity(unittest.TestCase):
             collector.save(self.root / 'sessions' / (task + '.json'), {
                 'schema': 1, 'task': task, 'session': 'forge-javaexec-' + str(index) * 32,
                 'complete': True, 'commit': self.commit, 'run': self.run, 'host': 'Linux',
-                'jacocoVersion': '0.8.16', 'productionFingerprint': self.independent_fingerprint(self.production),
+                'jacocoVersion': collector.JACOCO_VERSION, 'productionFingerprint': self.independent_fingerprint(self.production),
                 'testFingerprint': self.independent_fingerprint(self.tests),
                 'executionSha256': hashlib.sha256(execution.read_bytes()).hexdigest()})
         self.args = argparse.Namespace(jar=self.jar, main_classes=[self.root / 'main'],

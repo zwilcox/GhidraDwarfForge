@@ -13,6 +13,7 @@ import shutil
 from zipfile import ZipFile, ZipInfo
 
 
+JACOCO_VERSION = (Path(__file__).resolve().parents[3] / 'support/ci/jacoco.version').read_text(encoding='utf-8').strip()
 MAX_EXEC = 16 * 1024 * 1024
 MAX_COLLECTION = 64 * 1024 * 1024
 MAX_CLASSES = 64 * 1024 * 1024
@@ -119,7 +120,7 @@ def validate_records(tasks, receipts, executions, expected, production, tests, c
             raise ValueError('JavaExec behavioral task did not complete: ' + task)
         if (set(receipt) != required_keys or receipt['schema'] != 1 or receipt['complete'] is not True
                 or receipt['task'] != task or receipt['commit'] != commit or receipt['run'] != run
-                or receipt['jacocoVersion'] != '0.8.16'
+                or receipt['jacocoVersion'] != JACOCO_VERSION
                 or receipt['productionFingerprint'] != production_id or receipt['testFingerprint'] != test_id
                 or not isinstance(receipt['host'], str) or not receipt['host'].strip()
                 or not re.fullmatch(r'forge-javaexec-[0-9a-f]{32}', receipt['session'])):
@@ -145,7 +146,7 @@ def validate_collection(root, jar, expected, commit, run):
     rows = validate_records(root / 'tasks', root / 'sessions', root / 'execution',
         expected, production, tests, commit, run)
     wanted = {'schema': 1, 'status': 'COLLECTED', 'layer': 'javaexec', 'commit': commit,
-        'run': run, 'jacocoVersion': '0.8.16', 'productionJarSha256': digest(jar),
+        'run': run, 'jacocoVersion': JACOCO_VERSION, 'productionJarSha256': digest(jar),
         'productionFingerprint': fingerprint(production), 'productionClasses': len(production),
         'testJarSha256': digest(root / 'test-classes.jar'), 'testFingerprint': fingerprint(tests),
         'testClasses': len(tests), 'sessions': rows}
@@ -178,7 +179,7 @@ def collect(args):
         for task in sorted(task_selection(expected)):
             shutil.copyfile(source / (task + suffix), folder / (task + suffix))
     save(args.output / 'manifest.json', {'schema': 1, 'status': 'COLLECTED', 'layer': 'javaexec',
-        'commit': args.commit, 'run': args.run_id, 'jacocoVersion': '0.8.16',
+        'commit': args.commit, 'run': args.run_id, 'jacocoVersion': JACOCO_VERSION,
         'productionJarSha256': digest(args.jar), 'productionFingerprint': fingerprint(production),
         'productionClasses': len(production), 'testJarSha256': digest(args.output / 'test-classes.jar'),
         'testFingerprint': fingerprint(tests), 'testClasses': len(tests), 'sessions': rows})

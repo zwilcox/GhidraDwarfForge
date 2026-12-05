@@ -507,7 +507,7 @@ class ReportDependencies(unittest.TestCase):
             (root / 'tools').mkdir()
             tool = root / 'tools/tool.jar'
             tool.write_bytes(b'fixture, actual Java compilation verifies the dependency APIs')
-            hosted.files.save(root / 'tools.json', {'schema': 1, 'jacocoVersion': '0.8.16',
+            hosted.files.save(root / 'tools.json', {'schema': 1, 'jacocoVersion': hosted.files.JACOCO_VERSION,
                 'files': {'tool.jar': hosted.files.digest(tool)}})
             self.assertEqual(hosted.tools_classpath(root), str(tool.resolve()))
             tool.write_bytes(b'changed')

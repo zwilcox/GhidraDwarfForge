@@ -11,7 +11,7 @@ repositories {
 }
 
 jacoco {
-    toolVersion = "0.8.16"
+    toolVersion = file("support/ci/jacoco.version").getText("UTF-8").trim()
 }
 
 def coverageDirectory = layout.buildDirectory.dir("test-coverage")
