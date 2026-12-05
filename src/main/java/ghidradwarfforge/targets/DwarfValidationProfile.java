@@ -8,6 +8,9 @@ import java.util.Map;
 public final class DwarfValidationProfile {
     private DwarfValidationProfile() {}
 
+    /** AADWARF64 call-frame augmentations B (return-address B-key) and G (tagged stack). */
+    public static boolean hasAarch64FrameMarkers(int machine) { return machine == 183; }
+
     public static boolean hasWideFrameAdvance(int machine) { return machine == 8; } // DW_CFA_MIPS_advance_loc8
 
     /** GNU MIPS CIEs select $sp with DW_CFA_def_cfa_register and an implicit zero offset. */

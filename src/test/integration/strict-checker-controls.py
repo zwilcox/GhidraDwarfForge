@@ -584,6 +584,21 @@ def main():
                     payload = frames["augmented_entries"](wide, order, lsda)
                     check(prefix + f"eh-personality-lsda-{lsda}", frames["framed"](wide, order, ".eh_frame", payload),
                         frames=2, frame_alignment=0)
+                if wide:
+                    for spelling, machine, error in (
+                            (b'zPBLSGR', 183, None), (b'zPLRSB', 183, None), (b'zGPLRS', 183, None),
+                            (b'zPLRSB', 62, 'augmentation|marker'), (b'zPLRSG', 8, 'augmentation|marker'),
+                            (b'zPBBLRS', 183, 'augmentation|marker'), (b'BzPLRS', 183, 'augmentation'),
+                            (b'zPBLRX', 183, 'augmentation')):
+                        payload = frames["augmented_entries"](wide, order, markers=spelling)
+                        image = bytearray(frames["framed"](wide, order, ".eh_frame", payload))
+                        struct.pack_into(order + "H", image, 18, machine)
+                        check(prefix + f"cie-{machine}-{spelling.decode()}", image, error,
+                            **({"frames": 2, "frame_alignment": 0} if error is None else {}))
+                    invalid_cfi = frames["augmented_entries"](wide, order, markers=b'zPBLRSG', fde_ops=bytes([11]))
+                    image = bytearray(frames["framed"](wide, order, ".eh_frame", invalid_cfi))
+                    struct.pack_into(order + "H", image, 18, 183)
+                    check(prefix + "cie-aarch64-markers-invalid-cfi", image, "empty stack")
                 entry = frames["entries"](wide, order)
                 for mode, payload in (("empty", bytes(4)), ("padded", bytes(8)),
                         ("entries", entry + bytes(4)), ("unused-tail", bytes(4) + b"unused")):

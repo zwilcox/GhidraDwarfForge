@@ -1,5 +1,7 @@
 package ghidradwarfforge.unwind;
 
+import ghidradwarfforge.targets.DwarfValidationProfile;
+
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -31,6 +33,11 @@ public final class OriginalFrameRanges {
 
     public static Inventory read(byte[] data, ByteOrder order, int addressBytes,
             Format format, long sectionAddress, BooleanSupplier cancelled) {
+        return read(data, order, addressBytes, format, sectionAddress, 0, cancelled);
+    }
+
+    public static Inventory read(byte[] data, ByteOrder order, int addressBytes,
+            Format format, long sectionAddress, int machine, BooleanSupplier cancelled) {
         Objects.requireNonNull(data);
         Objects.requireNonNull(order);
         Objects.requireNonNull(format);
@@ -83,12 +90,19 @@ public final class OriginalFrameRanges {
                 reader.leb(true);
                 if (version == 1) reader.integer(1);
                 else reader.leb(false);
-                boolean augmented = !augmentation.isEmpty();
+                boolean augmented = augmentation.startsWith("z");
+                if (!augmented && !augmentation.isEmpty()) {
+                    boolean markerOnly = switch (augmentation) {
+                        case "B", "G", "BG", "GB" -> true;
+                        default -> false;
+                    };
+                    require(markerOnly && DwarfValidationProfile.hasAarch64FrameMarkers(machine),
+                        "unsupported CIE augmentation");
+                }
                 int encoding = 0;
                 boolean signal = false;
                 if (augmented) {
-                    require(format == Format.EH_FRAME && augmentation.charAt(0) == 'z',
-                        "unsupported CIE augmentation");
+                    require(format == Format.EH_FRAME, "unsupported CIE augmentation");
                     long bytes = reader.leb(false);
                     require(bytes >= 0 && bytes <= reader.remaining(), "CIE augmentation crosses record");
                     int augmentationEnd = reader.position() + (int) bytes;
@@ -115,6 +129,8 @@ public final class OriginalFrameRanges {
                                 reader.scalar(personality & 15, width);
                             }
                             case 'S' -> signal = true;
+                            case 'B', 'G' -> require(DwarfValidationProfile.hasAarch64FrameMarkers(machine),
+                                "unsupported CIE augmentation " + kind);
                             default -> throw new IllegalArgumentException("unsupported CIE augmentation " + kind);
                         }
                     }

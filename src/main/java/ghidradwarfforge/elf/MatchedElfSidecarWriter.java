@@ -127,7 +127,7 @@ public final class MatchedElfSidecarWriter {
             coverage.effects().requireUnchanged(frame.address(), frame.size(), cancelled);
         }
         byte[] original = OriginalFrameSources.debugFrameBytes(image, coverage.sources(), cancelled);
-        byte[] composed = ghidradwarfforge.dwarf.DwarfDebugFrame.append(original, plan, cancelled);
+        byte[] composed = ghidradwarfforge.dwarf.DwarfDebugFrame.append(original, plan, image.machine(), cancelled);
         var sections = new LinkedHashMap<>(debugSections);
         sections.put(".debug_frame", composed);
         write(image, output, sections, symbols, cancelled, diagnostic, true);

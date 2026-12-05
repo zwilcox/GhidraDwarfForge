@@ -71,7 +71,7 @@ public final class OriginalFrameRangesSmoke {
         if (version == 4) out.put((byte) width).put((byte) 0);
         out.put((byte) 1).put((byte) 0x78).put((byte) 16);
         int cieAug = out.position();
-        if (!augmentation.isEmpty()) {
+        if (augmentation.startsWith("z")) {
             out.put((byte) 0);
             for (char kind : augmentation.substring(1).toCharArray()) {
                 switch (kind) {
@@ -94,7 +94,7 @@ public final class OriginalFrameRangesSmoke {
         scalar(out, eh && (encoding & 0x70) == 0x10 ? address - (0x5000 + at) : address, scalar, width);
         int range = out.position(); scalar(out, size, scalar, width);
         int fdeAug = out.position();
-        if (!augmentation.isEmpty()) {
+        if (augmentation.startsWith("z")) {
             out.put((byte) 0);
             if (augmentation.indexOf('L') >= 0 && auxiliary.lsda() != 0xff) {
                 scalar(out, 0, auxiliary.lsda() & 15, width);
@@ -175,6 +175,26 @@ public final class OriginalFrameRangesSmoke {
         }
         require(read(f.bytes(), order, width, format).equals(result), "cancelled scan poisoned retry");
     }
+    private static void aarch64FrameMarkers() {
+        for (var order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            for (String spelling : List.of("zPBLGRS", "zRG", "zBR", "G", "BG")) {
+                boolean sized = spelling.startsWith("z");
+                for (Format format : sized ? List.of(Format.EH_FRAME) : List.of(Format.EH_FRAME, Format.DEBUG_FRAME)) {
+                    var fixture = fixture(false, order, 8, format, 3, spelling, sized ? 0x1b : 0, 0x1000, 0x20);
+                    var inventory = OriginalFrameRanges.read(fixture.bytes(), order, 8, format, 0x5000, 183, () -> false);
+                    var frame = inventory.frames().getFirst();
+                    require(frame.address() == 0x1000 && frame.size() == 0x20 && frame.signalFrame() == spelling.contains("S"),
+                        "AArch64 marker changed frame coverage or signal state");
+                    reject(() -> OriginalFrameRanges.read(fixture.bytes(), order, 8, format, 0x5000, 62, () -> false));
+                }
+            }
+            for (String spelling : List.of("zGBGR", "BzR", "zRBX")) {
+                var bad = fixture(false, order, 8, Format.EH_FRAME, 3, spelling, 0x1b, 0x1000, 0x20);
+                reject(() -> OriginalFrameRanges.read(bad.bytes(), order, 8, Format.EH_FRAME, 0x5000, 183, () -> false));
+            }
+        }
+    }
+
     /** LSB 5.0 core, tables 10-5/10-6; aligned encodings are outside this reader's profile. */
     private static void augmentationEncodings() {
         // https://refspecs.linuxfoundation.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic.pdf
@@ -437,6 +457,7 @@ public final class OriginalFrameRangesSmoke {
                 frame.offset(), frame.cieOffset(), frame.address(), frame.size(), frame.signalFrame());
             return;
         }
+        aarch64FrameMarkers();
         augmentationEncodings();
         lebBoundaries();
         parserLimits();

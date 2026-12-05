@@ -91,7 +91,7 @@ def debug_frame_pairs(wide, order, offset64, second_target_delta=0):
     return data
 
 
-def augmented_entries(wide, order, lsda=True):
+def augmented_entries(wide, order, lsda=True, *, markers=None, fde_ops=bytes([0x41, 0x0e, 16])):
     """A personality routine, an optional LSDA and a PC-relative signed FDE."""
     width = 8 if wide else 4
 
@@ -101,14 +101,14 @@ def augmented_entries(wide, order, lsda=True):
 
     # P is an absolute unsigned 32-bit personality, L is function-relative
     # unsigned 16-bit, R is PC-relative signed 32-bit, S is a signal frame.
-    augmentation = b'zPLRS\0' if lsda else b'zPRS\0'
+    augmentation = (markers if markers is not None else (b'zPLRS' if lsda else b'zPRS')) + b'\0'
     extra = bytes([3]) + struct.pack(order + 'I', 0x1000) + (bytes([0x42]) if lsda else b'') + bytes([0x1b])
     cie = entry(bytes(4) + bytes([3]) + augmentation + bytes([1, 0x78, 16, len(extra)]) + extra +
         bytes([0x0c, 7, 8]))
     field_at = len(cie) + 8  # The fixture maps .eh_frame at zero.
     aug = struct.pack(order + 'H', 2) if lsda else b''
     return cie + entry(struct.pack(order + 'Iii', len(cie) + 4, 0x1000 - field_at, 4) +
-        bytes([len(aug)]) + aug + bytes([0x41, 0x0e, 16]))
+        bytes([len(aug)]) + aug + fde_ops)
 
 
 def main():

@@ -1,4 +1,7 @@
+#[path = "frame_reader.rs"]
+mod frame_reader;
 use crate::Result;
+use frame_reader::FrameReader;
 use gimli::{
     BaseAddresses, CieOrFde, DebugFrame, EhFrame, Endianity, RunTimeEndian, UnwindContext,
     UnwindOffset, UnwindSection,
@@ -12,7 +15,7 @@ pub struct Frames {
 }
 
 impl Frames {
-    fn entries<'a, S: UnwindSection<gimli::EndianSlice<'a, RunTimeEndian>>>(
+    fn entries<'a, S: UnwindSection<FrameReader<'a>>>(
         &mut self,
         section: &S,
         bases: &BaseAddresses,
@@ -146,7 +149,11 @@ pub fn verify<'a, R: object::ReadRef<'a>>(
     let width = if file.is_64() { 8 } else { 4 };
     if let Some(section) = file.section_by_name(".eh_frame") {
         let data = section.uncompressed_data()?;
-        let mut frame = EhFrame::new(&data, endian);
+        let mut frame = EhFrame::from(FrameReader::new(
+            &data,
+            endian,
+            vendor == gimli::Vendor::AArch64,
+        ));
         frame.set_address_size(width);
         frame.set_vendor(vendor);
         frames.entries(
@@ -160,7 +167,11 @@ pub fn verify<'a, R: object::ReadRef<'a>>(
     if let Some(section) = file.section_by_name(".debug_frame") {
         let bytes = section.uncompressed_data()?;
         let data = debug_frame_data(&bytes, endian, file.is_64())?;
-        let mut frame = DebugFrame::new(&data, endian);
+        let mut frame = DebugFrame::from(FrameReader::new(
+            &data,
+            endian,
+            vendor == gimli::Vendor::AArch64,
+        ));
         frame.set_address_size(width);
         frame.set_vendor(vendor);
         frames.entries(&frame, &bases, &data, endian, false)?;

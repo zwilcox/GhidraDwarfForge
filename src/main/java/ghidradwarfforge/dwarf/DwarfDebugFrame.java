@@ -31,6 +31,10 @@ public final class DwarfDebugFrame {
      * remains the caller's responsibility; this is not a writer collision bypass.
      */
     public static byte[] append(byte[] original, CallFramePlan plan, BooleanSupplier cancelled) {
+        return append(original, plan, 0, cancelled);
+    }
+
+    public static byte[] append(byte[] original, CallFramePlan plan, int machine, BooleanSupplier cancelled) {
         Objects.requireNonNull(original, "original frame bytes");
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(cancelled, "cancelled");
@@ -40,7 +44,7 @@ public final class DwarfDebugFrame {
             throw new IllegalArgumentException("original frame prefix exceeds size or alignment bounds");
         }
         var inventory = OriginalFrameRanges.read(original, plan.order(), plan.addressBytes(),
-            OriginalFrameRanges.Format.DEBUG_FRAME, 0, cancelled);
+            OriginalFrameRanges.Format.DEBUG_FRAME, 0, machine, cancelled);
         var sorted = new ArrayList<>(inventory.frames());
         sorted.sort((left, right) -> Long.compareUnsigned(left.address(), right.address()));
         var intervals = new java.util.TreeMap<Long, Long>(Long::compareUnsigned);

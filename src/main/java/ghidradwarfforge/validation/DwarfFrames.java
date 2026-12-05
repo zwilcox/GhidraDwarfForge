@@ -1,5 +1,7 @@
 package ghidradwarfforge.validation;
 
+import ghidradwarfforge.targets.DwarfValidationProfile;
+
 import java.io.IOException;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -114,6 +116,7 @@ final class DwarfFrames {
         if (version == 1) body.u8(); else DwarfFrameInstructions.register(body);
         int fde = 0, lsda = 0xff;
         DwarfInput extra = null;
+        boolean bKey = false, tagged = false;
         for (int at = augmentation.position(), ch = augmentation.u8(); ch != 0; ch = augmentation.u8()) {
             switch (ch) {
                 case 'z' -> {
@@ -121,6 +124,14 @@ final class DwarfFrames {
                     extra = body.take(body.leb(false));
                 }
                 case 'S' -> { /* Signal trampoline. */ }
+                case 'B' -> {
+                    body.require(DwarfValidationProfile.hasAarch64FrameMarkers(machine) && !bKey, "unexpected AArch64 B-key frame marker");
+                    bKey = true;
+                }
+                case 'G' -> {
+                    body.require(DwarfValidationProfile.hasAarch64FrameMarkers(machine) && !tagged, "unexpected AArch64 tagged-frame marker");
+                    tagged = true;
+                }
                 case 'P', 'L', 'R' -> {
                     body.require(extra != null, "CIE augmentation missing z data");
                     int encoding = extra.u8();
