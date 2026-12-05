@@ -42,7 +42,7 @@ def main():
     fixtures = [source.parent / 'fixtures' / name for name in
         ('direct-leaf-call.c', 'direct-leaf-callee.c')]
     protected = fixtures + [Path(__file__).resolve(), source / 'direct-leaf-call-gdb.py',
-        source / 'direct-leaf-call-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-direct-leaf-call-locations.py',
+        source / 'direct-leaf-call-gdb.sh', source / 'dwarf_list_entries.py', source / 'register_copy_locations.py', source / 'check-direct-leaf-call-locations.py',
         source / 'ghidra_scripts/ObserveDirectLeafCall.java',
         source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [p for p in module.rglob('*') if p.is_file()]

@@ -1,5 +1,5 @@
-"""Decode the register-copy fixtures' single typed parameter and its DWARF 5 location list."""
-from dwarf_list_entries import read_locations
+"""Read the typed parameter and DWARF 5 location list in the register and spill fixtures."""
+from dwarf_list_entries import location_values
 import re
 import struct
 import subprocess
@@ -15,7 +15,7 @@ def name(record):
     return record["attrs"].get("DW_AT_name", "").rsplit(": ", 1)[-1]
 
 
-def parameter_offsets(artifact, labels):
+def parameter_offsets(artifact, labels, calling_convention):
     records = []
     for line in command("readelf", "--debug-dump=info", artifact).splitlines():
         header = re.match(r"^\s*<(\d+)><[0-9a-f]+>: Abbrev Number: \d+(?: \((DW_TAG_\w+)\))?", line)
@@ -32,7 +32,8 @@ def parameter_offsets(artifact, labels):
             continue
         function = name(record)
         assert function not in offsets
-        assert int(record["attrs"].get("DW_AT_calling_convention", "-1").split()[0]) == 1, record
+        if calling_convention is not None:
+            assert int(record["attrs"].get("DW_AT_calling_convention", "-1").split()[0]) == calling_convention, record
         parameters = []
         for child in records[index + 1:]:
             if child["depth"] <= record["depth"]:
@@ -67,16 +68,18 @@ def location_section(artifact):
     return data
 
 
-def register_locations(artifact, labels):
-    offsets = parameter_offsets(artifact, labels)
+def parameter_locations(artifact, labels, *, calling_convention=None):
+    offsets = parameter_offsets(artifact, labels, calling_convention)
     data = location_section(artifact)
+    return {name: location_values(data, start, 8, "<") for name, start in offsets.items()}
+
+
+def register_locations(artifact, labels, *, calling_convention=1):
     locations = {}
-    for function, start in offsets.items():
-        actual = []
-        entries, _ = read_locations(data, start, 8, '<')
-        for entry in entries:
-            expression = data[entry.expression_at:entry.following]
+    for name, rows in parameter_locations(artifact, labels, calling_convention=calling_convention).items():
+        registers = []
+        for low, high, expression in rows:
             assert len(expression) == 2 and expression[0] == 0x90, "expected a single DW_OP_regx"
-            actual.append((entry.start, entry.end, expression[1]))
-        locations[function] = actual
+            registers.append((low, high, expression[1]))
+        locations[name] = registers
     return locations
