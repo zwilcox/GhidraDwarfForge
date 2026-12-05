@@ -13,6 +13,9 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Independent ELF fixtures for file-backed metadata, overflow counts and limits. */
 public final class ElfImageReaderSmoke {
@@ -41,6 +44,7 @@ public final class ElfImageReaderSmoke {
                 checkUpperHalfAddresses(directory.resolve("high-address.elf"), order);
             }
             checkLimits(directory.resolve("limits.elf"));
+            checkSourceBuffer(directory.resolve("buffer.elf"));
             checkChangedSource(directory.resolve("changed.elf"));
             checkSymlinkTraversal(directory.resolve("paths"));
         }
@@ -278,6 +282,40 @@ public final class ElfImageReaderSmoke {
             "uncovered note bytes changed");
         require(Arrays.equals(original, Files.readAllBytes(input)), "partial-note input changed");
         Files.delete(output);
+    }
+
+    private static void checkSourceBuffer(Path input) throws Exception {
+        create(input, false, ByteOrder.BIG_ENDIAN, 2, 3, true, 0, 0, 0, NAMES.length);
+        long offset = Files.size(input);
+        byte[] payload = new byte[65537];
+        new Random(27).nextBytes(payload);
+        Files.write(input, payload, StandardOpenOption.APPEND);
+        try (var channel = FileChannel.open(input, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+            // Sparse padding makes an in-file, over-budget request observable before allocation.
+            channel.write(ByteBuffer.wrap(new byte[1]), offset + ElfImage.MAX_TABLE_BYTES);
+            ElfImage image = ElfImage.read(input);
+            var polls = new AtomicInteger();
+            var result = image.readSourceBuffer(channel, offset, payload.length, polls::incrementAndGet, "table");
+            require(Arrays.equals(result.array(), payload) && result.position() == 0 &&
+                result.remaining() == payload.length && result.order() == ByteOrder.BIG_ENDIAN,
+                "chunked read lost its offset, bytes or target order");
+            require(polls.get() > 1, "large metadata reads must poll cancellation between chunks");
+            polls.set(0);
+            try {
+                image.readSourceBuffer(channel, offset, payload.length, () -> {
+                    if (polls.incrementAndGet() == 2) throw new CancellationException();
+                }, "table");
+                throw new AssertionError("metadata read ignored cancellation between chunks");
+            }
+            catch (CancellationException expected) {
+                require(polls.get() == 2, "read continued after cancellation");
+            }
+            expectFailure(() -> image.readSourceBuffer(channel, offset, ElfImage.MAX_TABLE_BYTES + 1,
+                () -> {}, "table"), "exceeds safety limit");
+            channel.truncate(offset + 1);
+            expectFailure(() -> image.readSourceBuffer(channel, offset, payload.length, () -> {}, "table"),
+                "table ended or stopped making progress");
+        }
     }
 
     private static void checkLimits(Path input) throws Exception {

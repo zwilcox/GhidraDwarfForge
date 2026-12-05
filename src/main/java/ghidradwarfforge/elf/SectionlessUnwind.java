@@ -237,19 +237,7 @@ final class SectionlessUnwind {
             long offset = locate(address, size);
             require(size <= 128L * 1024 * 1024 - bytesRead, "unwind read budget exceeded");
             bytesRead += size;
-            ByteBuffer result = ByteBuffer.allocate(size).order(image.byteOrder());
-            while (result.hasRemaining()) {
-                checkCancelled(cancelled);
-                int limit = result.limit();
-                result.limit(Math.min(limit, result.position() + 65536));
-                int count = channel.read(result, offset + result.position());
-                result.limit(limit);
-                if (count <= 0) {
-                    throw new IOException("unwind input ended or stopped making progress");
-                }
-            }
-            result.flip();
-            return result;
+            return image.readSourceBuffer(channel, offset, size, () -> checkCancelled(cancelled), "unwind input");
         }
 
         @Override

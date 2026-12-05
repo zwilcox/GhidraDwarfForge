@@ -463,36 +463,25 @@ final class SectionlessDynamicSymbols {
         }
 
         private byte[] bytes(long address, long size) throws IOException {
-            return readAt(locate(address, size), size);
+            return buffer(address, size).array();
         }
 
         private ByteBuffer chainWindow(long address, long wordCount) throws IOException {
             var mapped = mapping(address, 4, wordCount * 4);
             long size = Math.min(mapped.available(), MAX_READ_BYTES - bytesRead) / 4 * 4;
             require(size >= 4, "PT_DYNAMIC read budget exceeded");
-            return ByteBuffer.wrap(readAt(mapped.offset(), size)).order(image.byteOrder());
+            return readAt(mapped.offset(), size);
         }
 
-        private byte[] readAt(long offset, long size) throws IOException {
+        private ByteBuffer readAt(long offset, long size) throws IOException {
             require(size <= MAX_READ_BYTES - bytesRead, "PT_DYNAMIC read budget exceeded");
             bytesRead += size;
-            ByteBuffer bytes = ByteBuffer.allocate((int) size);
-            while (bytes.hasRemaining()) {
-                checkCancelled(cancelled);
-                // Bound each I/O operation, including large string/definition reads.
-                int limit = bytes.limit();
-                bytes.limit(Math.min(limit, bytes.position() + 65536));
-                int read = channel.read(bytes, offset + bytes.position());
-                bytes.limit(limit);
-                if (read <= 0) {
-                    throw new IOException("PT_DYNAMIC source ended or stopped making progress");
-                }
-            }
-            return bytes.array();
+            return image.readSourceBuffer(channel, offset, Math.toIntExact(size),
+                () -> checkCancelled(cancelled), "PT_DYNAMIC source");
         }
 
         private ByteBuffer buffer(long address, long size) throws IOException {
-            return ByteBuffer.wrap(bytes(address, size)).order(image.byteOrder());
+            return readAt(locate(address, size), size);
         }
 
         private int definition(long address, long size) {
