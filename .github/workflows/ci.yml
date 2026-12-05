@@ -184,6 +184,12 @@ jobs:
           if ((Get-FileHash $gson -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'dd0ce1b55a3ed2080cb70f9c655850cda86c206862310009dcb5e5c95265a5e0') {
               throw 'Source bundle test dependency differs from the selected Ghidra Gson bytes'
           }
+          $codecHash, $codecPath = (Get-Content -Raw -LiteralPath 'support/ci/checker-codec.sha256').Trim() -split '\s+'
+          $codec = Join-Path $dependencies 'checker-codec.jar'
+          Invoke-WebRequest "https://repo.maven.apache.org/maven2/$codecPath" -OutFile $codec
+          if ((Get-FileHash $codec -Algorithm SHA256).Hash -ne $codecHash) {
+              throw 'Frame codec test dependency differs from the pinned SHA-256'
+          }
 
       - name: Check Windows companion publication
         shell: pwsh
@@ -193,7 +199,8 @@ jobs:
           $jna = Join-Path $PWD 'build/test-dependencies/jna-5.14.0.jar'
           $platform = Join-Path $PWD 'build/test-dependencies/jna-platform-5.14.0.jar'
           $gson = Join-Path $PWD 'build/test-dependencies/gson-2.13.2.jar'
-          $dependencies = $jna, $platform, $gson -join [IO.Path]::PathSeparator
+          $codec = Join-Path $PWD 'build/test-dependencies/checker-codec.jar'
+          $dependencies = $jna, $platform, $gson, $codec -join [IO.Path]::PathSeparator
           $sourcePath = 'src/main/java', 'src/test/java' -join [IO.Path]::PathSeparator
           New-Item -ItemType Directory -Force $classes | Out-Null
           $suite = 'src/test/java/ghidradwarfforge/output/CompanionArtifactPublisherSmoke.java'
