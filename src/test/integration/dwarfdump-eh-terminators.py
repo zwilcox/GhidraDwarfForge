@@ -99,14 +99,16 @@ def augmented_entries(wide, order, lsda=True, *, markers=None, fde_ops=bytes([0x
         body += bytes(-(4 + len(body)) % width)
         return struct.pack(order + 'I', len(body)) + body
 
-    # P is an absolute unsigned 32-bit personality, L is function-relative
-    # unsigned 16-bit, R is PC-relative signed 32-bit, S is a signal frame.
+    # P is an absolute 32-bit personality, R is a PC-relative 32-bit FDE.
+    # The marker fixtures use an absolute LSDA so LLVM can decode their rows.
+    # The unmarked fixtures exercise the function-relative LSDA in GNU readelf.
+    lsda_encoding = 0x02 if markers is not None else 0x42
     augmentation = (markers if markers is not None else (b'zPLRS' if lsda else b'zPRS')) + b'\0'
-    extra = bytes([3]) + struct.pack(order + 'I', 0x1000) + (bytes([0x42]) if lsda else b'') + bytes([0x1b])
+    extra = bytes([3]) + struct.pack(order + 'I', 0x1000) + (bytes([lsda_encoding]) if lsda else b'') + bytes([0x1b])
     cie = entry(bytes(4) + bytes([3]) + augmentation + bytes([1, 0x78, 16, len(extra)]) + extra +
         bytes([0x0c, 7, 8]))
     field_at = len(cie) + 8  # The fixture maps .eh_frame at zero.
-    aug = struct.pack(order + 'H', 2) if lsda else b''
+    aug = struct.pack(order + 'H', 0x1002 if markers is not None else 2) if lsda else b''
     return cie + entry(struct.pack(order + 'Iii', len(cie) + 4, 0x1000 - field_at, 4) +
         bytes([len(aug)]) + aug + fde_ops)
 

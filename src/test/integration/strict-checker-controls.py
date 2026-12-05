@@ -220,10 +220,12 @@ SECTIONS {
     assert (root / "original").read_bytes() == original
 
 
-def check_frame_rows(path, name, expected_frames):
-    dump = subprocess.run(["readelf", "--debug-dump=frames", path], check=True,
+def check_frame_rows(path, name, expected_frames, llvm):
+    # GNU readelf can stop parsing an augmentation string at a zero-sized B/G marker.
+    command = ["llvm-dwarfdump", "--eh-frame"] if llvm else ["readelf", "--debug-dump=frames"]
+    dump = subprocess.run([*command, path], check=True,
         capture_output=True, text=True)
-    fields = re.findall(r" FDE .*pc=([a-fA-F0-9]+)\.\.([a-fA-F0-9]+)", dump.stdout)
+    fields = re.findall(r" FDE .*pc=([a-fA-F0-9]+)\.{2,3}([a-fA-F0-9]+)", dump.stdout)
     ranges = [(int(begin, 16), int(end, 16)) for begin, end in fields]
     expected = [(0x1000, 0x1002), (0x1002, 0x1004)] if expected_frames == 4 else [(0x1000, 0x1004)]
     assert not dump.stderr and ranges == expected, (name, ranges, dump.stderr)
@@ -276,7 +278,7 @@ def main():
         if args.rust_tests:
             rust_last_byte(Path(work), checker)
 
-        def check(name, data, diagnostic=None, *, mode="--verify", debugger_value=None, llvm_unit=None, **counts):
+        def check(name, data, diagnostic=None, *, mode="--verify", debugger_value=None, llvm_unit=None, llvm_frames=False, **counts):
             before = hashlib.sha256(data).hexdigest()
             if args.emit_corpus:
                 filename = f"{len(cases)}.elf"
@@ -312,7 +314,7 @@ def main():
                         assert f'"{llvm_unit}"' in llvm.stdout, (name, llvm.stdout)
                     debugger["llvm"] = llvm.stdout.strip()
                 if "frames" in counts and args.gcc_tests:
-                    check_frame_rows(path, name, counts["frames"])
+                    check_frame_rows(path, name, counts["frames"], llvm_frames)
                 if args.gcc_tests and name.startswith("line/") and name.endswith("/opcodes"):
                     decoded = subprocess.run(["readelf", "--debug-dump=decodedline", path],
                         capture_output=True, text=True, check=True)
@@ -593,7 +595,7 @@ def main():
                         payload = frames["augmented_entries"](wide, order, markers=spelling)
                         image = bytearray(frames["framed"](wide, order, ".eh_frame", payload))
                         struct.pack_into(order + "H", image, 18, machine)
-                        check(prefix + f"cie-{machine}-{spelling.decode()}", image, error,
+                        check(prefix + f"cie-{machine}-{spelling.decode()}", image, error, llvm_frames=True,
                             **({"frames": 2, "frame_alignment": 0} if error is None else {}))
                     invalid_cfi = frames["augmented_entries"](wide, order, markers=b'zPBLRSG', fde_ops=bytes([11]))
                     image = bytearray(frames["framed"](wide, order, ".eh_frame", invalid_cfi))

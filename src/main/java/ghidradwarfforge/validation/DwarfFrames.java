@@ -125,11 +125,11 @@ final class DwarfFrames {
                 }
                 case 'S' -> { /* Signal trampoline. */ }
                 case 'B' -> {
-                    body.require(DwarfValidationProfile.hasAarch64FrameMarkers(machine) && !bKey, "unexpected AArch64 B-key frame marker");
+                    body.require(DwarfValidationProfile.hasAarch64FrameMarkers(machine) && !bKey, "unexpected B-key frame marker for target");
                     bKey = true;
                 }
                 case 'G' -> {
-                    body.require(DwarfValidationProfile.hasAarch64FrameMarkers(machine) && !tagged, "unexpected AArch64 tagged-frame marker");
+                    body.require(DwarfValidationProfile.hasAarch64FrameMarkers(machine) && !tagged, "unexpected tagged-frame marker for target");
                     tagged = true;
                 }
                 case 'P', 'L', 'R' -> {
