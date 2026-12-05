@@ -33,6 +33,77 @@ final class SectionlessDynamicSymbols {
 
     record RawSymbol(long value, long size, int info, int other, int section) { }
 
+    record ExtendedSections(ByteBuffer indices, Long mappedAddress) {
+        boolean defines(ElfImage image, int symbolIndex, RawSymbol symbol) {
+            if (image.sections().isEmpty()) {
+                // The original section numbering survives in the dynamic table;
+                // the caller verifies the COPY destination against the load map.
+                return true;
+            }
+            long index = Integer.toUnsignedLong(indices.getInt(symbolIndex * 4));
+            var section = image.sections().get((int) index);
+            return section.type != 0 && section.isAllocated() && symbol.size() <= section.size &&
+                Long.compareUnsigned(symbol.value(), section.address) >= 0 &&
+                Long.compareUnsigned(symbol.value() - section.address, section.size - symbol.size()) <= 0;
+        }
+    }
+
+    /** Read the companion of this original dynamic symbol table, with or without section headers. */
+    static ExtendedSections extendedSections(ElfImage image, List<RawSymbol> symbols, long symbolAddress,
+            Long taggedAddress, BooleanSupplier cancelled) throws IOException {
+        long size = symbols.size() * 4L;
+        Long mappedAddress = taggedAddress;
+        ElfImage.Section companion = null;
+        if (!image.sections().isEmpty()) {
+            int dynsym = -1;
+            for (var section : image.sections()) {
+                checkCancelled(cancelled);
+                if (section.type == 11 && section.address == symbolAddress) {
+                    require(dynsym < 0, "ambiguous extended dynamic symbol table");
+                    dynsym = section.originalIndex;
+                }
+            }
+            require(dynsym >= 0, "extended dynamic symbols lack their named symbol table");
+            for (var section : image.sections()) {
+                checkCancelled(cancelled);
+                if (section.type == 18 && section.link == dynsym) {
+                    require(companion == null, "duplicate dynamic extended section-index table");
+                    companion = section;
+                }
+            }
+            require(companion != null && companion.entrySize == 4 && companion.size == size &&
+                companion.info == 0 && (companion.flags & 0x800) == 0, "invalid dynamic extended section-index table");
+            if (taggedAddress != null) {
+                require(companion.isAllocated() && companion.address == taggedAddress,
+                    "dynamic extended section-index tag and section disagree");
+            }
+            if (companion.isAllocated()) mappedAddress = companion.address;
+        }
+        require(companion != null || mappedAddress != null, "missing dynamic extended section-index table");
+        ByteBuffer indices;
+        if (mappedAddress != null) {
+            try (Reader reader = new Reader(image, cancelled)) {
+                if (companion != null) {
+                    require(reader.locate(mappedAddress, size) == companion.offset,
+                        "dynamic extended section-index file mapping disagrees");
+                }
+                indices = reader.buffer(mappedAddress, size);
+                reader.verify();
+            }
+        }
+        else {
+            indices = ByteBuffer.wrap(image.sectionData(companion)).order(image.byteOrder());
+        }
+        for (int index = 0; index < symbols.size(); index++) {
+            checkCancelled(cancelled);
+            long escaped = Integer.toUnsignedLong(indices.getInt(index * 4));
+            require(symbols.get(index).section() == 0xffff
+                ? escaped >= 0xff00 && (image.sections().isEmpty() || escaped < image.sections().size())
+                : escaped == 0, "invalid dynamic extended section index for relocation symbol");
+        }
+        return new ExtendedSections(indices, mappedAddress);
+    }
+
     /** Original records for relocation qualification; never remap symbol indices. */
     static List<RawSymbol> originalRecords(ElfImage image, BooleanSupplier cancelled) throws IOException {
         ElfImage.Segment dynamic = null;
