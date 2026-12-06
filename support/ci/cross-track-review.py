@@ -16,8 +16,13 @@ of the following:
   commit, also counts. A later verdict with findings on the same commit fails the gate.
 
 Both local agents post as the same GitHub account, so GitHub's own approvals cannot
-express a review between them. The track named in the comment identifies the reviewer.
-A new head, including a merge from main, needs fresh approvals.
+express a review between them. Decisions count only from that account, given by
+--agent-login, and the track named in the comment identifies the reviewer. A new head,
+including a merge from main, needs fresh approvals.
+
+The bot's summary comment is authoritative when it records a finished code review of the
+head. Otherwise its receipts and reviews are read in time order, and a clean verdict and
+one with findings at the same latest second fail closed.
 """
 
 import argparse
@@ -61,11 +66,12 @@ def bot_commit(body):
     return match.group(1) if match else None
 
 
-def peer_verdict(comments, reviewer, head):
+def peer_verdict(comments, reviewer, head, agent_login):
     """The reviewer track's latest decision on the head commit, with the comment that made it."""
     latest = None
-    for comment in sorted(comments, key=lambda item: (item["created_at"], item["id"])):
-        if comment.get("author_association") not in TRUSTED:
+    # An edited comment carries the reviewer's current decision, so it counts from its last update.
+    for comment in sorted(comments, key=lambda item: (item.get("updated_at") or item["created_at"], item["id"])):
+        if comment["user"]["login"] != agent_login or comment.get("author_association") not in TRUSTED:
             continue
         found = decision(comment.get("body"))
         if found and found[0] == reviewer and found[2] == head:
@@ -88,16 +94,26 @@ def bot_summary(body, head):
     return "clean" if findings is False else "suggestions" if findings is True else None
 
 
+def latest(events):
+    """(verdict, source) of the latest events; a clean verdict tied with findings fails closed."""
+    if not events:
+        return None
+    newest = max(event[0] for event in events)
+    tied = [event for event in events if event[0] == newest]
+    verdict = "suggestions" if any(event[1] == "suggestions" for event in tied) else "clean"
+    return next(event[1:] for event in tied if event[1] == verdict)
+
+
 def bot_verdict(comments, reviews, head):
-    """The Codex bot's latest verdict on the head commit: clean or suggestions."""
-    events = []
+    """The Codex bot's verdict on the head commit: clean or suggestions."""
+    summaries, events = [], []
     for comment in comments:
         if comment["user"]["login"] != BOT:
             continue
         summary = bot_summary(comment.get("body"), head)
         if summary:
             # The bot edits its summary in place as reviews finish.
-            events.append((comment.get("updated_at") or comment["created_at"], summary, comment))
+            summaries.append((comment.get("updated_at") or comment["created_at"], summary, comment))
         elif BOT_CLEAN in (comment.get("body") or ""):
             commit = bot_commit(comment["body"])
             if commit and head.startswith(commit):
@@ -106,10 +122,10 @@ def bot_verdict(comments, reviews, head):
         if review["user"]["login"] == BOT and review.get("commit_id") == head and review.get("state") != "DISMISSED":
             verdict = "clean" if BOT_CLEAN in (review.get("body") or "") else "suggestions"
             events.append((review["submitted_at"], verdict, review))
-    return max(events, key=lambda event: event[0])[1:] if events else None
+    return latest(summaries) or latest(events)
 
 
-def evaluate(pull, comments, reviews):
+def evaluate(pull, comments, reviews, agent_login):
     """The commit status for a pull request: state, description and the comment it rests on."""
     head = pull["head"]["sha"]
     short = head[:8]
@@ -119,21 +135,23 @@ def evaluate(pull, comments, reviews):
             "description": "Add exactly one line 'Track: A' or 'Track: B' to the PR description"}
     reviewer = "B" if author == "A" else "A"
     name = f"Track {reviewer} ({AGENTS[reviewer]})"
-    failures, waiting, target = [], [], None
-    peer = peer_verdict(comments, reviewer, head)
+    # The status links to what blocks the merge, or else to the approval it rests on.
+    failures, waiting, blocking, supporting = [], [], [], []
+    peer = peer_verdict(comments, reviewer, head, agent_login)
     if peer is None:
         waiting.append(f"{name} approval")
     elif peer[0] == "requests changes":
         failures.append(f"{name} requested changes")
-        target = peer[1].get("html_url")
+        blocking.append(peer[1].get("html_url"))
     else:
-        target = peer[1].get("html_url")
+        supporting.append(peer[1].get("html_url"))
     bot = bot_verdict(comments, reviews, head)
     if bot is None:
         waiting.append("a clean Codex bot review")
     elif bot[0] == "suggestions":
         failures.append("the Codex bot suggested changes")
-        target = target or bot[1].get("html_url")
+        blocking.append(bot[1].get("html_url"))
+    target = next((url for url in blocking + supporting if url), None)
     if failures:
         state, text = "failure", "; ".join(failures) + f" on {short}"
     elif waiting:
@@ -156,6 +174,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", required=True)
     parser.add_argument("--pull-request", required=True, type=int)
+    parser.add_argument("--agent-login", required=True, help="the account both agents post decisions from")
     parser.add_argument("--dry-run", action="store_true", help="print the status without recording it")
     options = parser.parse_args()
     base = f"repos/{options.repo}"
@@ -165,7 +184,7 @@ def main():
         return 0
     comments = listing(f"{base}/issues/{options.pull_request}/comments")
     reviews = listing(f"{base}/pulls/{options.pull_request}/reviews")
-    status = evaluate(pull, comments, reviews)
+    status = evaluate(pull, comments, reviews, options.agent_login)
     run = os.environ.get("GITHUB_RUN_ID")
     target = status["target"] or (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{options.repo}"
         f"/actions/runs/{run}" if run else pull["html_url"])

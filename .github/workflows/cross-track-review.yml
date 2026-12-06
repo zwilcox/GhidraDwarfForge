@@ -45,4 +45,8 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
                   NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.number }}
-              run: python3 -B support/ci/cross-track-review.py --repo "$GITHUB_REPOSITORY" --pull-request "$NUMBER"
+                  # Both agents post their review decisions from this account.
+                  AGENT_LOGIN: zwilcox
+              run: |
+                  python3 -B support/ci/cross-track-review.py --repo "$GITHUB_REPOSITORY" --pull-request "$NUMBER" \
+                      --agent-login "$AGENT_LOGIN"
