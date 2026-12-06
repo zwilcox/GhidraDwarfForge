@@ -16,14 +16,17 @@ import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 import ghidradwarfforge.locations.VariableStorageModel.VariableKind;
 import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
 import ghidradwarfforge.locations.TargetRegisterMap;
+import org.junit.jupiter.api.Test;
 
 /** Native-free byte-level checks for DWARF 5 location lists. */
-public final class Dwarf5LocationListsSmoke {
-    private Dwarf5LocationListsSmoke() {
+class Dwarf5LocationListsTest {
+    @Test
+    void boundaries() {
+        LocationListBoundarySmoke.main(new String[0]);
     }
 
-    public static void main(String[] args) {
-        LocationListBoundarySmoke.main(args);
+    @Test
+    void locationLists() {
         Evidence analysis = new Evidence(Confidence.ANALYSIS, "fixture stack depth");
         TargetRegisterMap registers = TargetRegisterMap.forTarget("x86_64");
         VariableLocation local = new VariableLocation("function", 0x1000, "local",
@@ -91,7 +94,6 @@ public final class Dwarf5LocationListsSmoke {
                 7, 0x70, DwarfLocationExpression.DW_OP_DEREF, 0 })) {
             throw new AssertionError("indirect location-list expression must have an operand-free dereference");
         }
-        System.out.println("dwarf5-location-lists-smoke=PASS");
     }
 
     private static boolean contains(byte[] data, byte[] expected) {

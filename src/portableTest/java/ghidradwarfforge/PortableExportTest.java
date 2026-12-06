@@ -1,8 +1,6 @@
 package ghidradwarfforge;
 
 import ghidradwarfforge.coverage.LocationEmissionPlanSmoke;
-import ghidradwarfforge.dwarf.Dwarf5LineTableSmoke;
-import ghidradwarfforge.dwarf.Dwarf5LocationListsSmoke;
 import ghidradwarfforge.dwarf.DwarfCompilationUnitSmoke;
 import ghidradwarfforge.types.TypeGraphSmoke;
 import java.util.List;
@@ -26,16 +24,6 @@ class PortableExportTest {
     static List<String> profiles() {
         String selected = System.getProperty("forge.targetProfile");
         return selected == null ? DwarfCompilationUnitSmoke.DEFAULT_PROFILES : List.of(selected);
-    }
-
-    @Test
-    void lineTable() {
-        Dwarf5LineTableSmoke.main(new String[0]);
-    }
-
-    @Test
-    void locationLists() {
-        Dwarf5LocationListsSmoke.main(new String[0]);
     }
 
     @Test

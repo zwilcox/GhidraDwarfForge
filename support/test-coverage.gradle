@@ -116,6 +116,15 @@ def coverageClassFingerprint = { directories ->
     return digest.digest().encodeHex().toString()
 }
 
+// The agent's ghidradwarfforge.* include also records executed test classes,
+// so the test population is both test source sets. The tasks whose receipts are
+// published wait for both, so every receipt in one build sees the same population.
+def coverageTestClasses = sourceSets.test.output.classesDirs + sourceSets.portableTest.output.classesDirs
+def coverageTasks = new groovy.json.JsonSlurper().parse(file("src/test/coverage/javaexec-tasks.json")) as Set
+tasks.withType(JavaExec).matching { it.name in coverageTasks }.configureEach {
+    dependsOn "testClasses", "portableTestClasses"
+}
+
 tasks.withType(JavaExec).configureEach { task ->
     project.extensions.getByType(org.gradle.testing.jacoco.plugins.JacocoPluginExtension).applyTo(task)
     def agent = task.extensions.getByType(org.gradle.testing.jacoco.plugins.JacocoTaskExtension)
@@ -133,7 +142,7 @@ tasks.withType(JavaExec).configureEach { task ->
             commit: coverageCommit.get(), run: coverageRun.get(),
             host: System.getProperty("os.name"), jacocoVersion: coverageVersion,
             productionFingerprint: coverageClassFingerprint(sourceSets.main.output.classesDirs),
-            testFingerprint: coverageClassFingerprint(sourceSets.test.output.classesDirs)
+            testFingerprint: coverageClassFingerprint(coverageTestClasses)
         ]) + "\n"
     }
     doLast {
@@ -144,7 +153,7 @@ tasks.withType(JavaExec).configureEach { task ->
                 java.nio.file.Files.isSymbolicLink(data.toPath()) ||
                 data.length() == 0 || data.length() > 16 * 1024 * 1024 ||
                 record.productionFingerprint != coverageClassFingerprint(sourceSets.main.output.classesDirs) ||
-                record.testFingerprint != coverageClassFingerprint(sourceSets.test.output.classesDirs)) {
+                record.testFingerprint != coverageClassFingerprint(coverageTestClasses)) {
             throw new GradleException("Incomplete or changed JavaExec coverage invocation: ${task.name}")
         }
         record.complete = true
@@ -173,7 +182,7 @@ tasks.register("testCoverageReport", org.gradle.testing.jacoco.tasks.JacocoRepor
 
 // A separate prerequisite runs even when JacocoReport would skip missing data.
 tasks.register("validateTestCoverageSessions") {
-    dependsOn classes, testClasses
+    dependsOn classes, testClasses, "portableTestClasses"
     doLast {
         def markers = fileTree(coverageDirectory.map { it.dir("tasks") }) { include "*.json" }.files
         if (markers.empty) {
@@ -210,7 +219,7 @@ tasks.register("validateTestCoverageSessions") {
             throw new GradleException("Coverage receipts do not match the recorded test sessions")
         }
         def productionFingerprint = coverageClassFingerprint(sourceSets.main.output.classesDirs)
-        def testFingerprint = coverageClassFingerprint(sourceSets.test.output.classesDirs)
+        def testFingerprint = coverageClassFingerprint(coverageTestClasses)
         receipts.each { receipt ->
             def session = new groovy.json.JsonSlurper().parse(receipt)
             if (session.productionFingerprint != productionFingerprint || session.testFingerprint != testFingerprint) {

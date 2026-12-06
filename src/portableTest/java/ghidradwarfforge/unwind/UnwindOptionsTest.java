@@ -3,9 +3,11 @@ package ghidradwarfforge.unwind;
 import java.util.List;
 import java.util.Map;
 import ghidradwarfforge.elf.ElfRelocatedPointers;
+import org.junit.jupiter.api.Test;
 
-public final class UnwindOptionsSmoke {
-    public static void main(String[] args) {
+class UnwindOptionsTest {
+    @Test
+    void parsing() {
         optionBounds();
         require(UnwindOptions.parse(Map.of()).mode() == UnwindOptions.Mode.OFF);
         require(UnwindOptions.parse(Map.of("synthesize-unwind", "strict")).condition(8, 0, List.of()).equals(UnwindStackSeparation.NONE));
@@ -34,7 +36,6 @@ public final class UnwindOptionsSmoke {
         var large = UnwindOptions.parse(Map.of("synthesize-unwind", "conditioned", "unwind-stack-separation", "ffffffff:100000001"));
         reject(() -> large.condition(4, 0, List.of()));
         for (int width : List.of(4, 8)) checkBoundaryRebase(width);
-        System.out.println("unwind-options-smoke=PASS");
     }
 
     private static void require(boolean value) { if (!value) throw new AssertionError(); }

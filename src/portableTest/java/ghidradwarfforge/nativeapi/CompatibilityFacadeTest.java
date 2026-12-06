@@ -10,28 +10,17 @@ import java.util.function.Supplier;
 
 import ghidradwarfforge.elf.ElfFunctionAlias;
 import ghidradwarfforge.elf.ElfFunctionModeCue;
+import org.junit.jupiter.api.Test;
 
 /**
  * The compatibility facade must accept, reject and describe exactly what the internal model does,
  * and must convert losslessly in both directions.
  */
-public final class CompatibilityFacadeSmoke {
+class CompatibilityFacadeTest {
     private static final long BASE = 0x1000;
-    private static int checks;
 
-    private CompatibilityFacadeSmoke() {
-    }
-
-    public static void main(String[] arguments) {
-        constants();
-        ranges();
-        symbols();
-        targets();
-        requestsAndResults();
-        System.out.println("nativeapi-compatibility=PASS checks=" + checks);
-    }
-
-    private static void constants() {
+    @Test
+    void constants() {
         int count = 0;
         for (Field field : DwarfConstants.class.getDeclaredFields()) {
             int modifiers = field.getModifiers();
@@ -52,7 +41,8 @@ public final class CompatibilityFacadeSmoke {
         require(count > 80, "compatibility constants were dropped: " + count);
     }
 
-    private static void ranges() {
+    @Test
+    void ranges() {
         long[][] cases = { { BASE, 8 }, { -2, 1 }, { -1, 1 }, { -1, 2 }, { 0, 0 }, { 0, -1 }, { 0x7fffffffffffffffL, 1 } };
         for (long[] values : cases) {
             var facade = outcome(() -> new MinimalDwarfSidecarExporter.FunctionRange(values[0], values[1]));
@@ -71,7 +61,8 @@ public final class CompatibilityFacadeSmoke {
         }
     }
 
-    private static void symbols() {
+    @Test
+    void symbols() {
         var first = new ghidradwarfforge.model.FunctionRange(BASE, 8);
         var second = new ghidradwarfforge.model.FunctionRange(BASE + 0x20, 8);
         var overlap = new ghidradwarfforge.model.FunctionRange(BASE + 7, 8);
@@ -149,7 +140,8 @@ public final class CompatibilityFacadeSmoke {
         }
     }
 
-    private static void targets() {
+    @Test
+    void targets() {
         String[] names = { "x86_64", "i386", "", null };
         for (String name : names) {
             for (int width : new int[] { 4, 8, 2, 0 }) {
@@ -172,7 +164,8 @@ public final class CompatibilityFacadeSmoke {
         }
     }
 
-    private static void requestsAndResults() {
+    @Test
+    void requestsAndResults() {
         var function = new MinimalDwarfSidecarExporter.FunctionSymbol("f", BASE, 8);
         var functions = new ArrayList<>(List.of(function));
         var modes = new ArrayList<ElfFunctionModeCue>();
@@ -202,7 +195,6 @@ public final class CompatibilityFacadeSmoke {
         var facadeResult = MinimalDwarfSidecarExporter.ExportResult.of(result);
         require(facadeResult.equals(new MinimalDwarfSidecarExporter.ExportResult(DwarfTarget.of(target), 1,
             List.of(".debug_info"), "producer", null)), "result conversion is lossy");
-        checks++;
     }
 
     private record Outcome(Object value, Class<?> failure, String message) {
@@ -221,7 +213,6 @@ public final class CompatibilityFacadeSmoke {
         require(Objects.equals(facade.failure(), model.failure()) && Objects.equals(facade.message(), model.message()),
             subject + ": compatibility facade " + describe(facade) + " but model " + describe(model));
         require((facade.value() == null) == (model.value() == null), subject + ": acceptance differs");
-        checks++;
     }
 
     private static String describe(Outcome outcome) {

@@ -11,13 +11,12 @@ import ghidradwarfforge.dwarf.Dwarf5LineTable.LineSequence;
 import ghidradwarfforge.model.FunctionRange;
 import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.source.SyntheticSourceFile.SourceLine;
+import org.junit.jupiter.api.Test;
 
 /** Native-free overlap and discontiguous-range checks for line-table planning. */
-public final class Dwarf5LineTableSmoke {
-    private Dwarf5LineTableSmoke() {
-    }
-
-    public static void main(String[] args) {
+class Dwarf5LineTableTest {
+    @Test
+    void lineSequences() {
         FunctionSymbol later = new FunctionSymbol("later", 0x3000, 0x10);
         FunctionSymbol split = new FunctionSymbol("split", 0x1000, List.of(
             new FunctionRange(0x1000, 0x10), new FunctionRange(0x2000, 0x10)));
@@ -113,7 +112,6 @@ public final class Dwarf5LineTableSmoke {
             }
         }
         Dwarf5MultiFileSmoke.run();
-        System.out.println("dwarf-line-table-smoke=PASS");
     }
 
     private static String readString(ByteBuffer buffer) {

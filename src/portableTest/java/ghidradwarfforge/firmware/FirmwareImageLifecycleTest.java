@@ -14,12 +14,12 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
 
 /** Actual files and temporary carriers; no native producer or filesystem mocks. */
-public final class FirmwareImageLifecycleSmoke {
-    private static int checks;
-
-    public static void main(String[] args) throws Exception {
+class FirmwareImageLifecycleTest {
+    @Test
+    void lifecycle() throws Exception {
         Path root = Files.createTempDirectory("forge-firmware-lifecycle-");
         try {
             exercise(root);
@@ -29,7 +29,6 @@ public final class FirmwareImageLifecycleSmoke {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
         }
-        System.out.println("firmware-image-lifecycle=PASS checks=" + checks);
     }
 
     private static void exercise(Path root) throws Exception {
@@ -118,7 +117,6 @@ public final class FirmwareImageLifecycleSmoke {
 
     private static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
-        checks++;
     }
 
     private interface Attempt { void run() throws Exception; }
