@@ -34,6 +34,19 @@ def bot_review(number, commit, minute, body=BOT_SUGGESTIONS, state='COMMENTED'):
         'html_url': f'https://example.invalid/review/{number}'}
 
 
+def bot_summary(number, commit, created, updated, status='completed', findings=False, code_review=True):
+    import json
+    review = {'commit_sha': commit, 'has_any_findings': findings, 'has_unresolved_findings': findings, 'status': status}
+    state = {'security_review': {'commit_sha': commit, 'has_any_findings': None, 'status': 'running'}}
+    if code_review:
+        state['code_review'] = review
+    body = ('<!-- codex-pull-request-review-summary -->\n'
+        f'<!-- codex-review-state:v1 {json.dumps(state)} -->\n<details>\n<summary><strong>Codex Review Summary</strong>')
+    result = comment(number, body, created, user=gate.BOT, association='NONE')
+    result['updated_at'] = f'2026-12-06T20:{updated:02d}:00Z'
+    return result
+
+
 def approval(number, minute, track='B', agent='Codex', sha=HEAD, verdict='approves'):
     return comment(number, f'**Track {track} ({agent}) {verdict} `{sha}`.**\n\nChecked the driver and tests.', minute)
 
@@ -42,6 +55,10 @@ class AuthorTrackTests(unittest.TestCase):
     def test_reads_one_track_line(self):
         self.assertEqual('A', gate.author_track('Summary\n\nTrack: A\n'))
         self.assertEqual('B', gate.author_track('Track: B'))
+
+    def test_accepts_crlf_descriptions(self):
+        self.assertEqual('A', gate.author_track('Summary\r\n\r\nTrack: A\r\n'))
+        self.assertEqual('B', gate.author_track('Track: B\r'))
 
     def test_rejects_missing_or_conflicting_lines(self):
         for body in (None, '', 'Track A (Claude) wrote this', 'Track: C', 'Track: A\nTrack: B', 'Track: a'):
@@ -139,6 +156,28 @@ class GateTests(unittest.TestCase):
         security = comment(1, '<!-- codex-review-receipt:v1 -->\n\n### 🛡️ Codex Security Review\n\nSecurity review '
             f'completed. No security issues were found.\n\n**Reviewed commit:** `{HEAD[:10]}`', 1, user=gate.BOT)
         self.assertEqual('pending', gate.evaluate(pull(), [security, approval(2, 2)], [])['state'])
+
+    def test_completed_summary_without_findings_is_clean(self):
+        status = gate.evaluate(pull(), [bot_summary(1, HEAD, 1, 3), approval(2, 2)], [])
+        self.assertEqual('success', status['state'])
+
+    def test_completed_summary_with_findings_fails(self):
+        status = gate.evaluate(pull(), [bot_summary(1, HEAD, 1, 3, findings=True), approval(2, 2)],
+            [bot_review(3, HEAD, 3)])
+        self.assertEqual('failure', status['state'])
+        self.assertIn('Codex bot suggested changes', status['description'])
+
+    def test_unfinished_or_unrelated_summaries_decide_nothing(self):
+        for summary in (bot_summary(1, HEAD, 1, 3, status='running', findings=None),
+                bot_summary(1, OLD, 1, 3), bot_summary(1, HEAD, 1, 3, code_review=False),
+                dict(bot_summary(1, HEAD, 1, 3), body='<!-- codex-review-state:v1 {not json} -->')):
+            with self.subTest(body=summary['body'][:120]):
+                self.assertEqual('pending', gate.evaluate(pull(), [summary, approval(2, 2)], [])['state'])
+
+    def test_summary_updated_after_a_suggestions_review_decides(self):
+        reviews = [bot_review(3, HEAD, 3)]
+        self.assertEqual('success', gate.evaluate(pull(), [bot_summary(1, HEAD, 1, 9), approval(2, 2)], reviews)['state'])
+        self.assertEqual('failure', gate.evaluate(pull(), [bot_summary(1, HEAD, 1, 2), approval(2, 2)], reviews)['state'])
 
     def test_description_fits_the_status_limit(self):
         status = gate.evaluate(pull(), [approval(1, 1, verdict='requests changes on')], [bot_review(2, HEAD, 2)])

@@ -2,13 +2,14 @@ name: Cross-track review
 
 # Main requires the `cross-track-review` commit status. It passes when a pull request's
 # head commit has the other track's approval and a clean Codex bot review; see
-# support/ci/INTEGRATION.md. Every event runs main's copy of the script, so a pull
-# request cannot change how its own reviews are judged.
+# support/ci/INTEGRATION.md. Only events that run main's workflow with a write token
+# trigger it, and it runs main's copy of the script, so a pull request cannot change how
+# its own reviews are judged. The bot records its verdicts by editing its review summary
+# comment, which arrives as an issue_comment event; pull_request_review is deliberately
+# absent, because it runs the pull request's own copy of this workflow.
 on:
     pull_request_target:
         types: [opened, reopened, synchronize, edited, ready_for_review]
-    pull_request_review:
-        types: [submitted, edited, dismissed]
     issue_comment:
         types: [created, edited, deleted]
     workflow_dispatch:

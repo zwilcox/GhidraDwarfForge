@@ -10,9 +10,10 @@ of the following:
   `Track B (Codex) approves <full head SHA>`, or `Track A (Claude) approves <SHA>` for
   a Track B pull request. A later `requests changes on <SHA>` from that track for the
   same commit withdraws it.
-- A clean review from the GitHub Codex bot. This is its "Didn't find any major issues"
-  receipt naming the head commit, with no later review from the bot that suggests
-  changes to that commit.
+- A clean review from the GitHub Codex bot. The bot's review summary comment, which it
+  edits as reviews finish, must record a completed code review of the head commit with no
+  findings. The bot's older receipt, "Didn't find any major issues" naming the head
+  commit, also counts. A later verdict with findings on the same commit fails the gate.
 
 Both local agents post as the same GitHub account, so GitHub's own approvals cannot
 express a review between them. The track named in the comment identifies the reviewer.
@@ -34,12 +35,13 @@ TRACK_LINE = re.compile(r"^[ \t]*Track:[ \t]*([AB])[ \t]*$", re.MULTILINE)
 DECISION = re.compile(r"^Track ([AB]) \((Claude|Codex)\) (approves|requests changes on)\s+`?([0-9a-f]{40})`?(?:[.:,;]|\s|$)")
 BOT_CLEAN = "Codex Review: Didn't find any major issues"
 BOT_COMMIT = re.compile(r"Reviewed commit:\**\s*`([0-9a-f]{7,40})`")
+BOT_STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
 DESCRIPTION_LIMIT = 140
 
 
 def author_track(body):
     """The track a pull request's description names, or None if it names none or both."""
-    tracks = set(TRACK_LINE.findall(body or ""))
+    tracks = set(TRACK_LINE.findall((body or "").replace("\r\n", "\n").replace("\r", "\n")))
     return tracks.pop() if len(tracks) == 1 else None
 
 
@@ -71,11 +73,32 @@ def peer_verdict(comments, reviewer, head):
     return latest
 
 
+def bot_summary(body, head):
+    """clean or suggestions from the bot's review summary, if it records a finished code review of head."""
+    match = BOT_STATE.search(body or "")
+    if not match:
+        return None
+    try:
+        review = json.loads(match.group(1)).get("code_review") or {}
+    except (ValueError, AttributeError):
+        return None
+    if review.get("commit_sha") != head or review.get("status") != "completed":
+        return None
+    findings = review.get("has_any_findings")
+    return "clean" if findings is False else "suggestions" if findings is True else None
+
+
 def bot_verdict(comments, reviews, head):
     """The Codex bot's latest verdict on the head commit: clean or suggestions."""
     events = []
     for comment in comments:
-        if comment["user"]["login"] == BOT and BOT_CLEAN in (comment.get("body") or ""):
+        if comment["user"]["login"] != BOT:
+            continue
+        summary = bot_summary(comment.get("body"), head)
+        if summary:
+            # The bot edits its summary in place as reviews finish.
+            events.append((comment.get("updated_at") or comment["created_at"], summary, comment))
+        elif BOT_CLEAN in (comment.get("body") or ""):
             commit = bot_commit(comment["body"])
             if commit and head.startswith(commit):
                 events.append((comment["created_at"], "clean", comment))

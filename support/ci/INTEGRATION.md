@@ -219,16 +219,20 @@ outcome as the commit status `cross-track-review` instead.
   `Track A (Claude) requests changes on <SHA>`. Bold markers and backticks are allowed.
   That track's latest decision on the head counts. A quoted or later-line decision
   does not count, and neither does one from an account without write access.
-- **Bot review.** The Codex bot's latest verdict on the head must be its
-  "Didn't find any major issues" receipt. A later suggestions review on the same commit
-  fails the gate until the bot clears it again. The automatic security receipt is not a
-  code review.
+- **Bot review.** The Codex bot's latest verdict on the head must be clean. The bot edits
+  one review summary comment as its reviews finish. Its `codex-review-state` record must
+  show a completed code review of the head with no findings. The bot's older "Didn't find
+  any major issues" receipt for the head also counts. Findings on the same commit fail the
+  gate until the bot clears it again. The security review is not a code review.
 - **New heads.** A new head, including a merge from main, starts again at pending.
   Main requires branches to be up to date, so each merge from main needs fresh reviews.
 
-The workflow runs on pull request, review and comment events. It always runs main's copy
-of [`cross-track-review.py`](cross-track-review.py), so a pull request cannot change its
-own verdict. The status is `pending` while a review is missing, `failure` on a change
+The workflow runs on `pull_request_target` and `issue_comment` events. Both run main's
+copy of the workflow with a write token, and the job checks out main's copy of
+[`cross-track-review.py`](cross-track-review.py), so a pull request cannot change its own
+verdict. `pull_request_review` is deliberately not a trigger, because it runs the pull
+request's own copy of the workflow. The bot's verdicts still arrive, as edits to its
+summary comment. A review the bot posts without touching a comment is read at the next event. The status is `pending` while a review is missing, `failure` on a change
 request, on bot suggestions or on a missing track line, and `success` otherwise. Its link
 points to the deciding comment. To re-evaluate a pull request by hand, run the workflow
 from main with its number. The gate shows what was recorded; it cannot prove which agent
