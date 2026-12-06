@@ -176,7 +176,7 @@ public final class RegisterCopyChainSmoke {
                         case "getVariableStorage" -> storage;
                         default -> method.invoke(saved, arguments);
                     });
-                var actual = GhidraVariableStorage.parameterPrefix(program, binding[0], subject[0], storage,
+                var actual = ParameterPrefixes.parameterPrefix(program, binding[0], subject[0], storage,
                     registers, rejected, TaskMonitor.DUMMY);
                 if (mode.equals("coherent")) {
                     require(actual.equals(expected), "consistent views retain the entire proven copy chain");

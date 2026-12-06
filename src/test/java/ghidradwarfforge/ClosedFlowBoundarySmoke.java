@@ -88,9 +88,9 @@ public final class ClosedFlowBoundarySmoke {
             require(call || flow.isTerminal(), name + ": expected a return");
             var decoded = decoded(program, body);
             require(decoded.size() == 3, name + ": complete body");
-            require(GhidraVariableStorage.closedRegisterFlow(program, function, decoded, true, TaskMonitor.DUMMY)
+            require(RegisterStability.closedRegisterFlow(program, function, decoded, true, TaskMonitor.DUMMY)
                 == closedWithCalls, name + ": direct-call shape policy");
-            require(GhidraVariableStorage.closedRegisterFlow(program, function, decoded, false, TaskMonitor.DUMMY)
+            require(RegisterStability.closedRegisterFlow(program, function, decoded, false, TaskMonitor.DUMMY)
                 == available, name + ": call-free shape policy");
             var parameter = new ParameterImpl("incoming", IntegerDataType.dataType, program.getRegister("r1"), program);
             require(GhidraVariableStorage.stableParameter(program, function, parameter,
@@ -101,9 +101,9 @@ public final class ClosedFlowBoundarySmoke {
                 // missing-owner and slot checks.
                 var invalid = new LinkedHashMap<>(decoded);
                 invalid.put(entry, view(Instruction.class, firstInstruction, Map.of("getDelaySlotDepth", -1)));
-                require(!GhidraVariableStorage.closedRegisterFlow(program, function, invalid, false, TaskMonitor.DUMMY),
+                require(!RegisterStability.closedRegisterFlow(program, function, invalid, false, TaskMonitor.DUMMY),
                     "negative delay depth accepted on a non-delayed return");
-                require(GhidraVariableStorage.closedRegisterFlow(program, function, decoded, false, TaskMonitor.DUMMY),
+                require(RegisterStability.closedRegisterFlow(program, function, decoded, false, TaskMonitor.DUMMY),
                     "invalid delay depth poisoned ordinary ARM return");
             }
         }
@@ -140,7 +140,7 @@ public final class ClosedFlowBoundarySmoke {
             boolean expected = reference == null || !reference.isFlow();
             var decoded = decoded(program, body);
             require(decoded.size() == 2, name + ": complete return and slot");
-            require(GhidraVariableStorage.closedRegisterFlow(program, function, decoded, true, TaskMonitor.DUMMY)
+            require(RegisterStability.closedRegisterFlow(program, function, decoded, true, TaskMonitor.DUMMY)
                 == expected, name + ": saved slot flow must be accounted for");
             var parameter = new ParameterImpl("incoming", IntegerDataType.dataType, program.getRegister("a1"), program);
             require(GhidraVariableStorage.stableParameter(program, function, parameter,
@@ -149,7 +149,7 @@ public final class ClosedFlowBoundarySmoke {
             if (reference == null) delayOwnership(program, function, decoded, bytes);
             if (reference != null) {
                 program.getReferenceManager().removeAllReferencesFrom(slot.getAddress());
-                require(GhidraVariableStorage.closedRegisterFlow(program, function, decoded, true, TaskMonitor.DUMMY),
+                require(RegisterStability.closedRegisterFlow(program, function, decoded, true, TaskMonitor.DUMMY),
                     name + ": restored listing must recover its proof");
             }
         }
@@ -215,7 +215,7 @@ public final class ClosedFlowBoundarySmoke {
             boolean expected = fault.equals("control") || fault.equals("null-slot-targets");
             var snapshot = Map.copyOf(changed);
             for (boolean calls : List.of(false, true)) {
-                require(GhidraVariableStorage.closedRegisterFlow(program, observed, changed, calls, TaskMonitor.DUMMY)
+                require(RegisterStability.closedRegisterFlow(program, observed, changed, calls, TaskMonitor.DUMMY)
                     == expected, "delay ownership " + fault + " / calls=" + calls);
             }
             require(changed.keySet().equals(snapshot.keySet()) && snapshot.entrySet().stream()
@@ -225,7 +225,7 @@ public final class ClosedFlowBoundarySmoke {
             byte[] actual = new byte[bytes.length];
             require(program.getMemory().getBytes(entry, actual) == actual.length && java.util.Arrays.equals(bytes, actual),
                 "delay ownership check changed code bytes");
-            require(GhidraVariableStorage.closedRegisterFlow(program, function, original, false, TaskMonitor.DUMMY),
+            require(RegisterStability.closedRegisterFlow(program, function, original, false, TaskMonitor.DUMMY),
                 "delay ownership refusal poisoned valid retry");
         }
     }

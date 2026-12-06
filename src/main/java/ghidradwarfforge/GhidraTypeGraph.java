@@ -241,7 +241,7 @@ public final class GhidraTypeGraph {
                         parameter.getVariableStorage().isForcedIndirect();
                     var prefix = indirect
                         ? StackValueFlow.proveIndirect(program, function, parameter, physical, registerMap, monitor)
-                        : GhidraVariableStorage.parameterPrefix(program, function,
+                        : ParameterPrefixes.parameterPrefix(program, function,
                             parameter, physical, registerMap, storage, monitor);
                     if (prefix.isEmpty() && storage instanceof UnavailableStorage) {
                         prefix = StackValueFlow.prove(program, function, parameter, physical, registerMap, monitor);
@@ -262,7 +262,7 @@ public final class GhidraTypeGraph {
                     if (storage instanceof UnavailableStorage unavailable) {
                         diagnostic.accept((prefix.isEmpty() ? "Omitted location for " :
                             indirect ? "Limited location to proven indirect-parameter carrier lifetime for " :
-                            GhidraVariableStorage.hasStackPiece(parameter.getVariableStorage())
+                            ParameterPrefixes.hasStackPiece(parameter.getVariableStorage())
                                 ? "Limited location to proven incoming mixed-storage lifetime for " :
                             prefix.stream().anyMatch(interval -> interval.storage() instanceof
                                 ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage)

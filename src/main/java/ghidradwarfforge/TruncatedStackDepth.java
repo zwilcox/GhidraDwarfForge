@@ -32,13 +32,13 @@ final class TruncatedStackDepth {
         if (function.getProgram() != program || pointer != pointer.getBaseRegister() ||
                 memory == null || memory.getAddressableUnitSize() != 1 ||
                 memory.getPointerSize() > Integer.BYTES ||
-                !GhidraVariableStorage.declaredTruncatedMemory(program, memory, pointer.getMinimumByteSize()) ||
+                !InstructionEffects.declaredTruncatedMemory(program, memory, pointer.getMinimumByteSize()) ||
                 function.getBody().getNumAddressRanges() != 1 ||
                 !function.getBody().getMinAddress().equals(function.getEntryPoint())) return Map.of();
         long last = function.getBody().getMaxAddress().getOffset();
         if (last == -1L) return Map.of();
-        List<Instruction> instructions = GhidraVariableStorage.prefixInstructions(program, function, monitor);
-        if (instructions == null || GhidraVariableStorage.registerPrefixEnd(
+        List<Instruction> instructions = RegisterPrefixEnds.prefixInstructions(program, function, monitor);
+        if (instructions == null || RegisterPrefixEnds.registerPrefixEnd(
                 function.getEntryPoint().getOffset(), UnsignedAddress.endExclusive(last, 1),
                 instructions, List.of(pointer), true, monitor) == function.getEntryPoint().getOffset()) return Map.of();
         var state = new TruncatedStackDepth(program, memory.getPointerSize());

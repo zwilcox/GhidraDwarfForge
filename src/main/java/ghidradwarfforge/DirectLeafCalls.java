@@ -62,7 +62,7 @@ final class DirectLeafCalls {
             }
             for (Instruction instruction : instructions) {
                 monitor.checkCancelled();
-                if (GhidraVariableStorage.writesRegister(instruction, base)) {
+                if (InstructionEffects.writesRegister(instruction, base)) {
                     return false;
                 }
             }
@@ -82,7 +82,7 @@ final class DirectLeafCalls {
             boolean rawCall = false;
             for (PcodeOp operation : instruction.getPcode()) {
                 monitor.checkCancelled();
-                if (GhidraVariableStorage.unprovenStore(program, operation) ||
+                if (InstructionEffects.unprovenStore(program, operation) ||
                         operation.getOpcode() == PcodeOp.CALLIND) return null;
                 rawCall |= operation.getOpcode() == PcodeOp.CALL;
             }

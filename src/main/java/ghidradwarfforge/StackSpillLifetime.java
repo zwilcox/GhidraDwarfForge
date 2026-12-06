@@ -44,7 +44,7 @@ final class StackSpillLifetime {
                 original.getBaseRegister() == pointer) {
             return null;
         }
-        long handoff = GhidraVariableStorage.registerPrefixEnd(start, end, instructions,
+        long handoff = RegisterPrefixEnds.registerPrefixEnd(start, end, instructions,
             original.getBaseRegister(), monitor);
         if (handoff == start || Long.compareUnsigned(handoff, end) >= 0) {
             return null;
@@ -67,8 +67,8 @@ final class StackSpillLifetime {
                     instruction.getFlowType().isConditional() || instruction.getFlowType().isOverride()) {
                 return null;
             }
-            boolean writesOriginal = GhidraVariableStorage.writesRegister(instruction, original.getBaseRegister());
-            boolean writesPointer = GhidraVariableStorage.writesRegister(instruction, pointer);
+            boolean writesOriginal = InstructionEffects.writesRegister(instruction, original.getBaseRegister());
+            boolean writesPointer = InstructionEffects.writesRegister(instruction, pointer);
             PcodeOp[] operations = instruction.getPcode();
             int stores = 0;
             boolean otherMemoryWrite = false;
@@ -81,7 +81,7 @@ final class StackSpillLifetime {
             for (int index = 0; index < operations.length; index++) {
                 monitor.checkCancelled();
                 PcodeOp operation = operations[index];
-                if (GhidraVariableStorage.unprovenStore(program, operation)) {
+                if (InstructionEffects.unprovenStore(program, operation)) {
                     return null;
                 }
                 if (operation.getOpcode() == PcodeOp.STORE) {

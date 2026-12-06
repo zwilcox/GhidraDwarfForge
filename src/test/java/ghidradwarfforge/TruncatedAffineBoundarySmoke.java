@@ -97,7 +97,7 @@ public final class TruncatedAffineBoundarySmoke {
                 Integer.valueOf(-16).equals(depths.get(entry.add(4))), "final N32 function lost its stack depths");
             var rows = GhidraVariableStorage.stackDepthProfile(program, function, TaskMonitor.DUMMY).intervals();
             require(rows.getLast().end() == 0x1_0000_0000L, "exclusive end of N32 code space wrapped");
-            require(GhidraVariableStorage.registerPrefixEnd(entry.getOffset(), 0x1_0000_0001L,
+            require(RegisterPrefixEnds.registerPrefixEnd(entry.getOffset(), 0x1_0000_0001L,
                 instructions, sp, TaskMonitor.DUMMY) == entry.getOffset(), "accepted an incorrect final slot extent");
 
             // A hypothetical wider code view cannot represent 2^64 as its exclusive endpoint.

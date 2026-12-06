@@ -85,7 +85,7 @@ final class RegisterDefinitionFlow {
         LocalBody inspected = inspectBody(program, function, monitor);
         Map<Address, Instruction> decoded = inspected.instructions();
         if (!decoded.containsKey(definition) || decoded.get(definition).getFlowType().isCall() ||
-                !GhidraVariableStorage.completeRegisterDefinition(decoded.get(definition), register, variable.getLength())) {
+                !RegisterStability.completeRegisterDefinition(decoded.get(definition), register, variable.getLength())) {
             return List.of();
         }
         Map<Address, Set<Address>> successors = new LinkedHashMap<>();
@@ -183,7 +183,7 @@ final class RegisterDefinitionFlow {
     /** A physical write or a callee lacking either ABI or instruction proof retires the carrier. */
     static boolean preserves(Instruction instruction, Register register,
             Map<Address, DirectLeafCalls.Leaf> calls, TaskMonitor monitor) throws CancelledException {
-        if (GhidraVariableStorage.writesRegister(instruction, register)) return false;
+        if (InstructionEffects.writesRegister(instruction, register)) return false;
         if (!instruction.getFlowType().isCall()) return true;
         var callee = calls.get(instruction.getAddress());
         return callee != null && callee.preserves(register, monitor);
@@ -217,7 +217,7 @@ final class RegisterDefinitionFlow {
                     !instruction.getAddress().getAddressSpace().equals(function.getEntryPoint().getAddressSpace()) ||
                     !body.contains(instruction.getAddress(), instruction.getMaxAddress()) ||
                     !uncovered.contains(instruction.getAddress(), instruction.getMaxAddress()) ||
-                    GhidraVariableStorage.hasOpaqueRegisterEffects(program, instruction) ||
+                    InstructionEffects.hasOpaqueRegisterEffects(program, instruction) ||
                     !(orderedControl(instruction, directCalls) || terminalInputs && opaqueTerminalBoundary(instruction) ||
                     internalBranches && IntraInstructionFlow.targets(instruction, monitor) != null)) {
                 return Map.of();
@@ -226,13 +226,13 @@ final class RegisterDefinitionFlow {
             decoded.put(instruction.getAddress(), instruction);
         }
         if (!uncovered.isEmpty() ||
-                !GhidraVariableStorage.closedRegisterFlow(program, function, decoded, directCalls, monitor)) return Map.of();
+                !RegisterStability.closedRegisterFlow(program, function, decoded, directCalls, monitor)) return Map.of();
         return java.util.Collections.unmodifiableMap(decoded);
     }
 
     static boolean opaqueTerminalBoundary(Instruction instruction) {
         PcodeOp[] operations = instruction.getPcode();
-        if (!GhidraVariableStorage.ordinaryTerminalReturn(instruction, operations)) return false;
+        if (!InstructionEffects.ordinaryTerminalReturn(instruction, operations)) return false;
         for (Address[] flows : new Address[][] {instruction.getDefaultFlows(), instruction.getFlows()}) {
             if (flows != null && flows.length != 0) return false;
         }
