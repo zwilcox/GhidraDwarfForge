@@ -54,6 +54,8 @@ BOT_COMMIT = re.compile(r"Reviewed commit:\**\s*`([0-9a-f]{7,40})`")
 BOT_SECURITY = "Codex Security Review"
 BOT_STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
 DESCRIPTION_LIMIT = 140
+# The account that statuses written with the workflow's token appear under.
+WRITER = "github-actions[bot]"
 
 
 def author_track(body):
@@ -240,6 +242,18 @@ def combine(results):
     return number, status
 
 
+def unchanged(statuses, status, target):
+    """Whether the newest cross-track-review status on a commit, written by this workflow, already says this.
+
+    GitHub keeps at most 1,000 statuses per commit and context, so a run writes only when
+    the state, description or target would change.
+    """
+    latest = next((item for item in statuses if item.get("context") == CONTEXT), None)
+    return (latest is not None and (latest.get("creator") or {}).get("login") == WRITER
+        and latest.get("state") == status["state"] and latest.get("description") == status["description"]
+        and latest.get("target_url") == target)
+
+
 def record(options, base, head, numbers):
     results = []
     for number in numbers:
@@ -253,11 +267,12 @@ def record(options, base, head, numbers):
     if not results:
         return
     number, status = combine(results)
-    run = os.environ.get("GITHUB_RUN_ID")
-    target = status["target"] or (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{options.repo}"
-        f"/actions/runs/{run}" if run else f"https://github.com/{options.repo}/pull/{number}")
-    print(json.dumps({"pull_requests": [item[0] for item in results], "head": head, **status, "target": target}))
-    if not options.dry_run:
+    # A stable link when no comment decides, so an unchanged verdict needs no new status.
+    target = status["target"] or f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{options.repo}/pull/{number}"
+    same = unchanged(listing(f"{base}/commits/{head}/statuses?per_page=100"), status, target)
+    print(json.dumps({"pull_requests": [item[0] for item in results], "head": head, **status, "target": target,
+        "unchanged": same}))
+    if not options.dry_run and not same:
         api("-X", "POST", f"{base}/statuses/{head}", "-f", f"state={status['state']}",
             "-f", f"context={CONTEXT}", "-f", f"description={status['description']}", "-f", f"target_url={target}")
 

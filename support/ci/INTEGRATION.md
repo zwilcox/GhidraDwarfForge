@@ -255,6 +255,9 @@ status per head commit. One concurrency group serializes the runs, and a newly q
 replaces an older queued one, so the last run to write has read the latest reviews. The
 status is `pending` while a review is missing, `failure` on a change request, on bot
 suggestions or on a missing track line, and `success` otherwise. Its link points to the
-deciding comment. To re-evaluate by hand, run the workflow from main.
+deciding comment, or to the pull request when no comment decides. GitHub keeps at most
+1,000 statuses per commit and context, so a run writes only when the newest status the
+workflow wrote differs in state, description or link. To re-evaluate by hand, run the
+workflow from main.
 The gate shows what was recorded; it cannot prove which agent
 wrote a comment, because both use the same account.

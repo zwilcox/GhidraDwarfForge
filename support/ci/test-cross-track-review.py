@@ -298,6 +298,30 @@ class GateTests(unittest.TestCase):
         number, status = gate.combine([(3, passing), (5, passing)])
         self.assertEqual((3, 'success'), (number, status['state']))
 
+    def test_an_unchanged_verdict_writes_no_new_status(self):
+        status = evaluate(pull(), [bot_summary(1, HEAD, 1, 3), approval(2, 2)], [])
+        target = status['target']
+
+        def written(state, description, url, login=gate.WRITER, context=gate.CONTEXT):
+            return {'context': context, 'state': state, 'description': description, 'target_url': url,
+                'creator': {'login': login}}
+
+        same = written(status['state'], status['description'], target)
+        self.assertTrue(gate.unchanged([same], status, target))
+        self.assertTrue(gate.unchanged([written('failure', 'x', 'y', context='other'), same], status, target))
+        self.assertFalse(gate.unchanged([], status, target))
+        # Only the newest status for the context counts; a matching older one does not.
+        withdrawn = evaluate(pull(), [bot_summary(1, HEAD, 1, 3), approval(2, 2), approval(3, 4,
+            verdict='requests changes on')], [])
+        self.assertEqual('failure', withdrawn['state'])
+        self.assertFalse(gate.unchanged([same], withdrawn, withdrawn['target']))
+        self.assertFalse(gate.unchanged([written('failure', withdrawn['description'], withdrawn['target']), same],
+            status, target))
+        # A matching status someone else wrote is written again under the workflow's name.
+        self.assertFalse(gate.unchanged([written(status['state'], status['description'], target, login='zwilcox')],
+            status, target))
+        self.assertFalse(gate.unchanged([written(status['state'], status['description'], 'elsewhere')], status, target))
+
     def test_description_fits_the_status_limit(self):
         status = evaluate(pull(), [approval(1, 1, verdict='requests changes on')], [bot_review(2, HEAD, 2)])
         self.assertEqual('failure', status['state'])
