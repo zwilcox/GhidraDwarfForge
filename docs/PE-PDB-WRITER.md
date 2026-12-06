@@ -91,7 +91,7 @@ Two overloads serve the exporter:
 - the processor name for every machine the contract lists;
 - repeated writes, cancellation points and the ownership stream.
 
-The `pdb-prototype` workflow compiles the writer. It writes a PDB for the prototype's matched x64 and ARM64 images from the procedures, variables and publics in lld's PDB. Its required `forge-writer-names` scenario loads that PDB in cdb and checks four things: `x` lists `entry`, `scale` and `global_counter`; `ln` names `scale`; a breakpoint set by that name stops there; and `k` names it in the top frame. `test_windbg_checks.py` grades a recorded transcript the same way.
+The `pdb-prototype` workflow compiles the writer. It writes a PDB for the prototype's matched x64 and ARM64 images from the procedures, variables and publics in lld's PDB. Its required `forge-writer-names` scenario loads that PDB in cdb and checks four things: `x` lists `entry`, `scale` and `global_counter`; `ln` names `scale`; a breakpoint set by that name stops there; and `k` names it in the top frame. `test_windbg_checks.py` grades a recorded transcript the same way. **CONFIRMED** in [run 47716642143](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47716642143): cdb loaded the writer's PDB with private PDB symbols on x64 and ARM64, and the scenario passed on both. `k` also showed `entry` below `scale`.
 
 Eleven more sources are classified, and `mutation-check.py` has 56 PDB mutants, each detected by a JUnit assertion.
 
