@@ -1,7 +1,7 @@
 {
     "schema": 1,
     "productionJarSha256": "a2334aa9057d30332bf2fb7b88abccb4335595bde63286a71ec4a095c64e7ee9",
-    "xmlSha256": "1bc6d6719c69b8a84217061e716e759fc08492120945b5cea38b818c4c36241d",
+    "xmlSha256": "c263c1a4f2a243957fedf339def2ddd2afac53a706352820490bed60de256cc4",
     "meaning": "Unexecuted lines or decision outcomes in this measurement. This alone does not establish missing tests or missing assertions. JaCoCo excludes exception-handler edges.",
     "groups": {
         "binaryAndLocationCorrectness": {
@@ -7560,30 +7560,6 @@
                 },
                 {
                     "line": 29,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 0
-                },
-                {
-                    "line": 41,
-                    "lineCovered": true,
-                    "coveredBranches": 3,
-                    "missedBranches": 3
-                },
-                {
-                    "line": 42,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 0
-                },
-                {
-                    "line": 50,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 51,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
