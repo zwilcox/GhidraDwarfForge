@@ -408,8 +408,12 @@ def build(arch, tools, out):
     scenarios = []
 
     def scenario(name, image, pdb, source, reload, expect, question, symopt=None, required=False,
-            record_runtime_path=False, pdb_name="fixture.pdb"):
-        """A source of None places fixture.dbg.c beside the image and sets no source path."""
+            record_runtime_path=False, pdb_name="fixture.pdb", module="fixture"):
+        """A source of None places fixture.dbg.c beside the image and sets no source path.
+
+        The debugger names a module after the PDB recorded in its CodeView record, so the
+        renamed images load as module "renamed".
+        """
         directory = out / "scenarios" / name
         directory.mkdir(parents=True)
         (directory / "fixture.exe").write_bytes(variants[image].data)
@@ -419,7 +423,7 @@ def build(arch, tools, out):
         scenarios.append({"name": name, "image": image, "pdb": pdb, "directory": f"scenarios/{name}",
             "sources": None if source is None else f"sources/{source}", "reload": reload, "symopt": symopt,
             "expect": expect, "required": required, "question": question,
-            "record_runtime_path": record_runtime_path, "pdb_name": pdb_name})
+            "record_runtime_path": record_runtime_path, "pdb_name": pdb_name, "module": module})
 
     reference_expect = {"file": "fixture.c", "line": BREAK_FIXTURE_LINE, "text": reference_text}
     synthetic_expect = {"file": "fixture.dbg.c", "line": synthetic_line, "text": synthetic_text}
@@ -445,18 +449,20 @@ def build(arch, tools, out):
         "Negative control: an NB10 image with a PDB whose signature differs")
     scenario("rsds-recorded-name", "matched-renamed", "patched", "synthetic", "/f", synthetic_expect,
         f"The RSDS record names {RENAMED_PDB}, and only {RENAMED_PDB} is on the symbol path",
-        pdb_name=RENAMED_PDB)
+        pdb_name=RENAMED_PDB, module="renamed")
     scenario("rsds-module-name", "matched-renamed", "patched", "synthetic", "/f", None,
-        f"The RSDS record names {RENAMED_PDB}, and only fixture.pdb is on the symbol path")
+        f"The RSDS record names {RENAMED_PDB}, and only fixture.pdb is on the symbol path", module="renamed")
     scenario("nb10-recorded-name", "nb10-renamed", "patched-nb10", "synthetic", "/f", synthetic_expect,
         f"The NB10 record names {RENAMED_PDB}, and only {RENAMED_PDB} is on the symbol path",
-        pdb_name=RENAMED_PDB)
+        pdb_name=RENAMED_PDB, module="renamed")
     scenario("nb10-module-name", "nb10-renamed", "patched-nb10", "synthetic", "/f", None,
-        f"The NB10 record names {RENAMED_PDB}, and only fixture.pdb is on the symbol path")
+        f"The NB10 record names {RENAMED_PDB}, and only fixture.pdb is on the symbol path", module="renamed")
     scenario("source-beside-linux-path", "matched", "patched", None, "/f", synthetic_expect,
         "No source path: the PDB records the Linux build path, the source is beside the PDB")
     scenario("source-beside-relative-name", "matched", "patched-relative", None, "/f", synthetic_expect,
         "No source path: the PDB records only fixture.dbg.c, the source is beside the PDB")
+    scenario("source-path-relative-name", "matched", "patched-relative", "synthetic", "/f", synthetic_expect,
+        "The PDB records only fixture.dbg.c, and the source path names its directory")
     scenario("source-beside-recorded-windows-path", "matched", "patched-placeholder", None, "/f", synthetic_expect,
         "No source path: the PDB records the source's real Windows path", record_runtime_path=True)
 

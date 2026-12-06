@@ -27,7 +27,9 @@ TIMEOUT_SECONDS = 180
 LN_SOURCE = re.compile(r"^(?P<path>[^\s(].*?)\((?P<line>\d+)\)\s*$", re.MULTILINE)
 STACK_SOURCE = re.compile(r"\[(?P<path>[^\[\]]+?) @ (?P<line>\d+)\]")
 CURRENT_LINE = re.compile(r"^>\s*(?P<line>\d+):\s?(?P<text>.*)$", re.MULTILINE)
-MODULE_STATE = re.compile(r"\bfixture\s+(?:[A-Z]\s+)?\((?P<state>[^)]*)\)")
+
+def module_state(module):
+    return re.compile(rf"\b{re.escape(module)}\s+(?:[A-Z]\s+)?\((?P<state>[^)]*)\)")
 
 
 def find_cdb(explicit, arch):
@@ -56,6 +58,7 @@ def record_runtime_path(root, scenario, placeholder):
 
 
 def commands(scenario, root, break_rva):
+    module = scenario.get("module", "fixture")
     directory = (root / scenario["directory"]).resolve()
     sources = source_path(root, scenario)
     lines = [".echo FORGE-BEGIN", "!sym noisy"]
@@ -69,16 +72,16 @@ def commands(scenario, root, break_rva):
         ".srcpath",
         "l+t",
         "l+s",
-        f".reload {scenario['reload']} fixture.exe",
+        f".reload {scenario['reload']} {module}.exe",
         ".echo FORGE-LM",
-        "lm v m fixture",
+        f"lm v m {module}",
         ".echo FORGE-LN",
-        f"ln fixture+{break_rva}",
+        f"ln {module}+{break_rva}",
         ".echo FORGE-X",
-        "x fixture!*",
+        f"x {module}!*",
         ".echo FORGE-BP",
-        f'bp fixture+{break_rva} ".echo FORGE-HIT;ln @$ip;.echo FORGE-LSA;lsa @$ip;.echo FORGE-STACK;k;'
-        f'.echo FORGE-LOCALS;dv /t /v;.echo FORGE-TYPE;dt fixture!point;.echo FORGE-END;q"',
+        f'bp {module}+{break_rva} ".echo FORGE-HIT;ln @$ip;.echo FORGE-LSA;lsa @$ip;.echo FORGE-STACK;k;'
+        f'.echo FORGE-LOCALS;dv /t /v;.echo FORGE-TYPE;dt {module}!point;.echo FORGE-END;q"',
         "g",
     ]
     return "\n".join(lines) + "\n"
@@ -102,7 +105,7 @@ def section(log, start, end):
 
 def observe(log, scenario):
     module = section(log, "FORGE-LM", "FORGE-LN")
-    state = MODULE_STATE.search(module)
+    state = module_state(scenario.get("module", "fixture")).search(module)
     hit = section(log, "FORGE-HIT", "FORGE-END")
     at = LN_SOURCE.search(section(hit, "", "FORGE-LSA"))
     frame = STACK_SOURCE.search(section(hit, "FORGE-STACK", "FORGE-LOCALS"))
