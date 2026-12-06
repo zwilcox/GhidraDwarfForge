@@ -35,6 +35,12 @@ final class TypeLayouts {
         "- LF_MEMBER \\[name = `(.*?)`, Type = 0x([0-9A-F]+).*?, offset = (\\d+), attrs = \\w+\\]");
     private static final Pattern ENUMERATE = Pattern.compile("- LF_ENUMERATE \\[(.*?) = (-?\\d+)\\]");
     private static final Pattern CONTINUATION = Pattern.compile("- LF_INDEX continuation = 0x([0-9A-F]+)");
+    /**
+     * An argument list row: a type index, annotated with the type's name when it is a
+     * primitive, as in {@code 0x0074 (int): `int`}; or {@code <no type>}, which ends a
+     * variadic list.
+     */
+    private static final Pattern ARGUMENT = Pattern.compile("^(?:0x([0-9A-F]+)(?: \\([^)]*\\))?|<no type>): `.*`$");
     private static final Pattern UDT = Pattern.compile("S_UDT \\[size = \\d+\\] `(.*?)`\\s+original type = 0x([0-9A-F]+)");
 
     private record Record(String kind, String name, String hash, String text) {
@@ -202,9 +208,13 @@ final class TypeLayouts {
             case "LF_PROCEDURE" -> {
                 List<String> arguments = new ArrayList<>();
                 Record list = records.get(Integer.parseInt(field(record.text, "param list = 0x([0-9A-F]+)"), 16));
-                for (String line : list.text.split("\n")) {
-                    Matcher argument = Pattern.compile("^0x([0-9A-F]+):").matcher(line);
-                    arguments.add(argument.find() ? describe(Integer.parseInt(argument.group(1), 16)) : "...");
+                // An empty list has no rows.
+                for (String line : list.text.lines().filter(line -> !line.isBlank()).toList()) {
+                    Matcher argument = ARGUMENT.matcher(line);
+                    if (!argument.matches()) {
+                        throw new AssertionError("unknown argument row: " + line);
+                    }
+                    arguments.add(argument.group(1) == null ? "..." : describe(Integer.parseInt(argument.group(1), 16)));
                 }
                 yield "fn(" + String.join(", ", arguments) + ") " + field(record.text, "calling conv = (\\w+)") + " -> "
                     + describe(Integer.parseInt(field(record.text, "return type = 0x([0-9A-F]+)"), 16));

@@ -3,6 +3,7 @@ package ghidradwarfforge.pdb;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -521,6 +522,55 @@ class PdbTypesTest {
         String longest = "n".repeat(TypeRecords.MAX_RECORD - 23);
         var fits = new PdbTypes(List.of(new PdbTypes.Aggregate(longest, longest, 0, false, false, List.of())));
         assertTrue(typeRecords(write(fits, 0x8664)).stream().anyMatch(record -> record.length == TypeRecords.MAX_RECORD));
+    }
+
+    @Test
+    void layoutReaderNamesEveryArgument() {
+        // Rows as llvm-pdbutil 18 prints them: primitives carry their name, and <no type> ends a variadic list.
+        String dump = String.join("\n",
+            "  0x1000 | LF_ARGLIST [size = 8]",
+            "  0x1001 | LF_PROCEDURE [size = 16]",
+            "           return type = 0x0074 (int), # args = 0, param list = 0x1000",
+            "           calling conv = cdecl, options = None",
+            "  0x1002 | LF_ARGLIST [size = 16]",
+            "           <no type>: ``",
+            "  0x1003 | LF_PROCEDURE [size = 16]",
+            "           return type = 0x0003 (void), # args = 1, param list = 0x1002",
+            "           calling conv = cdecl, options = None",
+            "  0x1004 | LF_POINTER [size = 12]",
+            "           referent = 0x0074, mode = pointer, opts = None, kind = ptr64",
+            "  0x1005 | LF_ARGLIST [size = 28]",
+            "           0x0074 (int): `int`",
+            "           0x0041 (double): `double`",
+            "           0x1004: `int*`",
+            "           0x0603 (void*): `void*`",
+            "           <no type>: ``",
+            "  0x1006 | LF_PROCEDURE [size = 16]",
+            "           return type = 0x0041 (double), # args = 5, param list = 0x1005",
+            "           calling conv = cdecl, options = None",
+            "  0x1007 | LF_ARGLIST [size = 12]",
+            "           0x0074 (int): `int`",
+            "           0x0074 (int): `int`",
+            "  0x1008 | LF_PROCEDURE [size = 16]",
+            "           return type = 0x0074 (int), # args = 2, param list = 0x1007",
+            "           calling conv = cdecl, options = None",
+            "  0x1009 | LF_ARGLIST [size = 12]",
+            "           0x0074 (int): `int`",
+            "           0x0041 (double): `double`",
+            "  0x100A | LF_PROCEDURE [size = 16]",
+            "           return type = 0x0074 (int), # args = 2, param list = 0x1009",
+            "           calling conv = cdecl, options = None",
+            "  0x100B | LF_ARGLIST [size = 8]",
+            "           something else",
+            "  0x100C | LF_PROCEDURE [size = 16]",
+            "           return type = 0x0074 (int), # args = 1, param list = 0x100B",
+            "           calling conv = cdecl, options = None");
+        var layouts = new TypeLayouts(dump);
+        assertEquals("fn() cdecl -> t74", layouts.describe(0x1001));
+        assertEquals("fn(...) cdecl -> t03", layouts.describe(0x1003));
+        assertEquals("fn(t74, t41, * t74, *t03, ...) cdecl -> t41", layouts.describe(0x1006));
+        assertNotEquals(layouts.describe(0x1008), layouts.describe(0x100A), "int and double arguments differ");
+        assertThrows(AssertionError.class, () -> layouts.describe(0x100C));
     }
 
     @Test
