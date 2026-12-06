@@ -74,6 +74,11 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         public Procedure {
             requireName(name, "procedure");
         }
+
+        /** A function with no type. */
+        public Procedure(String name, boolean global, long address, long length) {
+            this(name, global, address, length, null);
+        }
     }
 
     /**
@@ -87,6 +92,11 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
     public record Data(String name, boolean global, long address, String type) {
         public Data {
             requireName(name, "variable");
+        }
+
+        /** A variable with no type. */
+        public Data(String name, boolean global, long address) {
+            this(name, global, address, null);
         }
     }
 
