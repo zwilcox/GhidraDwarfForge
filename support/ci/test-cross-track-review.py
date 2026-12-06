@@ -9,6 +9,8 @@ gate = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(gate)
 HEAD = '80d27eff66da0a0f1ee0e1cec03b706fca0bd3ea'
 OLD = '52d0e7946566ad999f7975da30f9b6a287a11b8e'
+# A different commit whose ten-digit prefix, the length the bot's receipts show, matches HEAD's.
+TWIN = HEAD[:10] + '0123456789abcdef0123456789abcd'
 BOT_CLEAN = ("<!-- codex-review-receipt:v1 -->\n\nCodex Review: Didn't find any major issues. Hooray!\n\n"
     "**Reviewed commit:** `{}`\n")
 BOT_SUGGESTIONS = ("<!-- codex-review-receipt:v1 -->\n\n### 💡 Codex Review\n\nHere are some automated review "
@@ -28,8 +30,9 @@ def comment(number, body, minute, user='zwilcox', association='OWNER'):
         'author_association': association, 'html_url': f'https://example.invalid/comment/{number}'}
 
 
-def bot_comment(number, commit, minute):
-    return comment(number, BOT_CLEAN.format(commit[:10]), minute, user=gate.BOT, association='NONE')
+def bot_comment(number, commit, minute, digits=40):
+    """A clean receipt naming the commit's first `digits` hex digits. The bot's own receipts show ten."""
+    return comment(number, BOT_CLEAN.format(commit[:digits]), minute, user=gate.BOT, association='NONE')
 
 
 def bot_review(number, commit, minute, body=BOT_SUGGESTIONS, state='COMMENTED'):
@@ -38,10 +41,14 @@ def bot_review(number, commit, minute, body=BOT_SUGGESTIONS, state='COMMENTED'):
         'html_url': f'https://example.invalid/review/{number}'}
 
 
-def bot_summary(number, commit, created, updated, status='completed', findings=False, code_review=True):
+def bot_summary(number, commit, created, updated, status='completed', findings=False, code_review=True,
+        security=None, security_commit=None):
+    """The bot's summary. security: None (finished, nothing found), 'running' or 'findings'."""
     import json
     review = {'commit_sha': commit, 'has_any_findings': findings, 'has_unresolved_findings': findings, 'status': status}
-    state = {'security_review': {'commit_sha': commit, 'has_any_findings': None, 'status': 'running'}}
+    found = True if security == 'findings' else None
+    state = {'security_review': {'commit_sha': security_commit or commit, 'has_any_findings': found,
+        'has_unresolved_findings': found, 'status': 'running' if security == 'running' else 'completed'}}
     if code_review:
         state['code_review'] = review
     body = ('<!-- codex-pull-request-review-summary -->\n'
@@ -219,6 +226,31 @@ class GateTests(unittest.TestCase):
         self.assertEqual('https://example.invalid/review/3', status['target'])
         comments.append(bot_comment(4, HEAD, 4))
         self.assertEqual('success', evaluate(pull(), comments, [bot_review(3, HEAD, 3)])['state'])
+
+    def test_receipts_count_only_with_the_full_head_commit(self):
+        for receipt in (bot_comment(1, HEAD, 1, digits=10), bot_comment(1, TWIN, 1), bot_comment(1, TWIN, 1, digits=10)):
+            with self.subTest(receipt=receipt['body'][60:120]):
+                self.assertEqual('pending', evaluate(pull(), [receipt, approval(2, 2)], [])['state'])
+        self.assertEqual('success', evaluate(pull(), [bot_comment(1, HEAD, 1), approval(2, 2)], [])['state'])
+
+    def test_review_of_a_commit_sharing_the_heads_prefix_does_not_count(self):
+        comments = [bot_summary(1, TWIN, 1, 3), bot_comment(4, TWIN, 4, digits=10), approval(2, 2)]
+        self.assertEqual('pending', evaluate(pull(), comments, [bot_review(3, TWIN, 3, body=BOT_CLEAN)])['state'])
+
+    def test_security_findings_on_the_head_fail(self):
+        status = evaluate(pull(), [bot_summary(1, HEAD, 1, 3, security='findings'), approval(2, 2)], [])
+        self.assertEqual('failure', status['state'])
+        self.assertEqual('https://example.invalid/comment/1', status['target'])
+
+    def test_running_security_review_of_the_head_waits(self):
+        status = evaluate(pull(), [bot_summary(1, HEAD, 1, 3, security='running'), approval(2, 2)], [])
+        self.assertEqual('pending', status['state'])
+
+    def test_security_review_of_another_commit_decides_nothing(self):
+        for security in ('findings', 'running'):
+            with self.subTest(security=security):
+                summary = bot_summary(1, HEAD, 1, 3, security=security, security_commit=OLD)
+                self.assertEqual('success', evaluate(pull(), [summary, approval(2, 2)], [])['state'])
 
     def test_tied_summaries_with_different_verdicts_fail_closed(self):
         comments = [bot_summary(1, HEAD, 1, 5), bot_summary(2, HEAD, 1, 5, findings=True), approval(3, 3)]

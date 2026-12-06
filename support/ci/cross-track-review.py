@@ -11,9 +11,11 @@ of the following:
   a Track B pull request. A later `requests changes on <SHA>` from that track for the
   same commit withdraws it.
 - A clean review from the GitHub Codex bot. The bot's review summary comment, which it
-  edits as reviews finish, must record a completed code review of the head commit with no
-  findings. The bot's older receipt, "Didn't find any major issues" naming the head
-  commit, also counts. A later verdict with findings on the same commit fails the gate.
+  edits as reviews finish, must record a completed code review of the full head commit ID
+  with no findings. A security review of the head that the summary records must also have
+  finished with no findings. A receipt reading "Didn't find any major issues" counts only
+  when it names the full head commit ID; the bot's receipts name only a prefix, and another
+  commit can share a prefix. A later verdict with findings on the same commit fails the gate.
 
 Both local agents post as the same GitHub account, so GitHub's own approvals cannot
 express a review between them. Decisions count only from that account, given by
@@ -41,6 +43,7 @@ TRACK_LINE = re.compile(r"^[ \t]*Track:[ \t]*([AB])[ \t]*$", re.MULTILINE)
 DECISION = re.compile(r"^Track ([AB]) \((Claude|Codex)\) (approves|requests changes on)\s+`?([0-9a-f]{40})`?(?:[.:,;]|\s|$)")
 BOT_CLEAN = "Codex Review: Didn't find any major issues"
 BOT_COMMIT = re.compile(r"Reviewed commit:\**\s*`([0-9a-f]{7,40})`")
+BOT_REVIEWS = ("code_review", "security_review")
 BOT_STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
 DESCRIPTION_LIMIT = 140
 
@@ -81,19 +84,31 @@ def peer_verdict(comments, reviewer, head, agent_login):
 
 
 def bot_summary(body, head):
-    """clean or suggestions from the bot's review summary, if it records a finished code review of head."""
+    """clean or suggestions from the bot's review summary of head, or None while it decides nothing.
+
+    The summary holds a code review and a security review, each naming the full commit it
+    covers. Findings in either review of head are suggestions. The summary is clean only when
+    the code review of head finished without findings and no security review of head is still
+    running.
+    """
     match = BOT_STATE.search(body or "")
     if not match:
         return None
     try:
-        review = json.loads(match.group(1)).get("code_review") or {}
+        state = json.loads(match.group(1))
+        reviews = {name: state.get(name) for name in BOT_REVIEWS}
     except (ValueError, AttributeError):
         return None
-    if review.get("commit_sha") != head or review.get("status") != "completed":
-        return None
-    if review.get("has_any_findings") is True or review.get("has_unresolved_findings") is True:
+    current = {name: review for name, review in reviews.items()
+        if isinstance(review, dict) and review.get("commit_sha") == head}
+    if any(review.get("status") == "completed"
+            and (review.get("has_any_findings") is True or review.get("has_unresolved_findings") is True)
+            for review in current.values()):
         return "suggestions"
-    return "clean" if review.get("has_any_findings") is False else None
+    if any(review.get("status") != "completed" for review in current.values()):
+        return None
+    code = current.get("code_review")
+    return "clean" if code and code.get("has_any_findings") is False else None
 
 
 def latest(events):
@@ -116,10 +131,9 @@ def bot_verdict(comments, reviews, head):
         if summary:
             # The bot edits its summary in place as reviews finish.
             events.append((comment.get("updated_at") or comment["created_at"], summary, comment))
-        elif BOT_CLEAN in (comment.get("body") or ""):
-            commit = bot_commit(comment["body"])
-            if commit and head.startswith(commit):
-                events.append((comment["created_at"], "clean", comment))
+        elif BOT_CLEAN in (comment.get("body") or "") and bot_commit(comment["body"]) == head:
+            # Only the full commit ID binds a receipt to this head.
+            events.append((comment["created_at"], "clean", comment))
     for review in reviews:
         if review["user"]["login"] == BOT and review.get("commit_id") == head and review.get("state") != "DISMISSED":
             verdict = "clean" if BOT_CLEAN in (review.get("body") or "") else "suggestions"
