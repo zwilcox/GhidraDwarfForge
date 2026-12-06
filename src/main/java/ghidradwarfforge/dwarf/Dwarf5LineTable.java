@@ -13,8 +13,8 @@ import java.util.List;
 import java.util.TreeMap;
 
 import ghidradwarfforge.UnsignedAddress;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
 import ghidradwarfforge.source.SyntheticSourceFile.SourceLine;
 import ghidradwarfforge.source.SourcePartitionPlan;
 

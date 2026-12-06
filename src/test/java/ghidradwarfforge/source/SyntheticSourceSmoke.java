@@ -5,7 +5,7 @@ import java.nio.ByteOrder;
 import ghidradwarfforge.coverage.SourceCoverage;
 import ghidradwarfforge.coverage.SourceCoverageIndex;
 import ghidradwarfforge.dwarf.Dwarf5LineTable;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import java.util.Arrays;
 import java.util.List;
 

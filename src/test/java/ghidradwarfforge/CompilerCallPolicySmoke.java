@@ -14,7 +14,7 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.locations.VariableStorageModel;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.ProgramTypeModel.FunctionDeclaration;
 import ghidradwarfforge.types.ProgramTypeModel.FunctionSignature;

@@ -11,8 +11,8 @@ import ghidra.program.model.listing.Program;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.coverage.DecodedInstructions;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Captures actual listing starts using the same ELF normalization as functions. */
 public final class GhidraInstructionEvidence {

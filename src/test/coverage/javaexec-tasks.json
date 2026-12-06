@@ -29,6 +29,7 @@
     "classScopeSmoke",
     "companionArtifactPublisherSmoke",
     "companionPublicationFailureSmoke",
+    "compatibilityFacadeSmoke",
     "compilerCallPolicySmoke",
     "compositeRegisterPrefixSmoke",
     "compositeValueFlowSmoke",

@@ -27,7 +27,7 @@ import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.dwarf.DwarfLocationExpression;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
 

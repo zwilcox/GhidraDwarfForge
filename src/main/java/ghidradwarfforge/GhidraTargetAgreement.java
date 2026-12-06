@@ -5,7 +5,7 @@ import ghidra.program.model.lang.Endian;
 import ghidra.program.model.lang.Language;
 import ghidra.program.model.listing.Program;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 
 /** Rejects definite target contradictions before extracting a Program's knowledge. */
 public final class GhidraTargetAgreement {

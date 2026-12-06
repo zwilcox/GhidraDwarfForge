@@ -29,8 +29,8 @@ import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.GhidraLexicalScopes.Block;
 import ghidradwarfforge.GhidraLexicalScopes.Local;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.ProgramTypeModel.LocalVariable;
 import ghidradwarfforge.types.TypeGraph.TypeRef;
 

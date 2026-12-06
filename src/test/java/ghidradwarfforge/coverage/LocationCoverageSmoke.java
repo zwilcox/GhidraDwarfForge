@@ -13,7 +13,7 @@ import ghidradwarfforge.dwarf.Dwarf5LocationLists;
 import ghidradwarfforge.dwarf.Dwarf5LocationLists.PlannedRange;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.*;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionRange;
 
 public final class LocationCoverageSmoke {
     private static int checks;

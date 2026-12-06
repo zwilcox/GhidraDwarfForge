@@ -9,7 +9,7 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.elf.MipsWideCallPolicy;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.types.DebuggerCallRestrictions;
 import ghidradwarfforge.types.ProgramTypeModel;
 

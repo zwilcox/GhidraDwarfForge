@@ -11,7 +11,7 @@ import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
 import ghidradwarfforge.dwarf.Dwarf5LineTable;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.source.SyntheticSourceFile.FunctionLines;
 import ghidradwarfforge.source.SyntheticSourceFile.FunctionTokens;

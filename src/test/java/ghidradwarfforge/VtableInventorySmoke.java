@@ -35,7 +35,7 @@ final class VtableInventorySmoke {
         String target = expected.abi() == CxxAbiProfile.ITANIUM_X86_64 ? "x86_64" : "aarch64";
         var function = program.getFunctionManager().getFunctions(true).next();
         long delta = program.getImageBase().getOffset() - GhidraImageBase.originalImageBase(program);
-        var functions = List.of(new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol(
+        var functions = List.of(new ghidradwarfforge.model.FunctionSymbol(
             function.getName(), function.getEntryPoint().getOffset() - delta, 4));
         var classes = GhidraTypeGraph.extract(program, functions, target, delta, MONITOR, ignored -> { }).classScopes();
         var messages = new ArrayList<String>();

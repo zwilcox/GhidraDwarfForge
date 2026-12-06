@@ -11,7 +11,8 @@ import java.util.Arrays;
 import ghidradwarfforge.*;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.locations.TargetRegisterMap;
-import ghidradwarfforge.nativeapi.*;
+import ghidradwarfforge.elf.DwarfTarget;
+import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.output.ArtifactPairPublisher;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -78,7 +79,7 @@ public class InheritanceDecompilerFailureExport extends GhidraScript {
         Path sourceOutput = Path.of(output + ".c");
         ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
             staged -> new MinimalDwarfSidecarExporter().export(input, staged,
-                functions, source, model, sourceOutput.getFileName().toString(), monitor::isCancelled, List.of(), this::println),
+                MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model, sourceOutput.getFileName().toString(), monitor::isCancelled, List.of(), this::println),
             source::writeAtomically, monitor::checkCancelled);
         failures.forEach(message -> println("native-decompiler-failure=" + message));
         println("inheritance-decompiler-failure=PASS");

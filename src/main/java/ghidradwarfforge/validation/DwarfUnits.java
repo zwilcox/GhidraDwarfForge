@@ -1,6 +1,6 @@
 package ghidradwarfforge.validation;
 
-import static ghidradwarfforge.nativeapi.DwarfConstants.*;
+import static ghidradwarfforge.encoding.DwarfConstants.*;
 
 import java.io.IOException;
 import java.math.BigInteger;

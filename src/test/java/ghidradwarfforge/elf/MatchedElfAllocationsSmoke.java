@@ -18,7 +18,7 @@ import ghidradwarfforge.elf.MatchedElfAllocations.Result;
 import ghidradwarfforge.elf.MatchedElfAllocations.Status;
 import ghidradwarfforge.elf.MatchedElfAllocationsFixtures.Pair;
 import ghidradwarfforge.elf.MatchedElfPrefixFixtures.Shape;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Native-free controls for the conservative relationship, not a DWARF test. */
 public final class MatchedElfAllocationsSmoke {

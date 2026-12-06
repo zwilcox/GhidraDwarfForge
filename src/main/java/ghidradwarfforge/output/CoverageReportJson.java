@@ -17,7 +17,7 @@ import ghidradwarfforge.coverage.SourceCoverageInventory;
 import ghidradwarfforge.coverage.TypeCoverage;
 import ghidradwarfforge.coverage.VariableCoverageInventory;
 import ghidradwarfforge.coverage.VariableCoverageTotals;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionRange;
 
 /**
  * Metric definitions one and two for report schema two. Counts are exact

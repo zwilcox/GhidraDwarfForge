@@ -10,8 +10,8 @@ import java.util.List;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.elf.FixtureTextRange;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.source.SyntheticSourceFile.SourceLine;
 
 /** Native-free model checks, optionally followed by an isolated real producer. */
@@ -55,7 +55,8 @@ public final class FunctionEntrySmoke {
             ElfImage elf = ElfImage.read(input);
             // The last synthetic function spans [base + 0x80, base + 0x88).
             long base = FixtureTextRange.start(elf, 0x88);
-            var result = new MinimalDwarfSidecarExporter().export(input, output, functions(base));
+            var result = new MinimalDwarfSidecarExporter().export(input, output,
+                MinimalDwarfSidecarExporter.FunctionSymbol.of(functions(base)));
             System.out.printf("entry-producer=PASS target=%s split-entry=0x%x " +
                 "middle-entry=0x%x middle-low=0x%x%n", result.target().name(),
                 base + 0x22, base + 0x44, base + 0x40);

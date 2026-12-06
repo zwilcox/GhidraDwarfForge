@@ -6,7 +6,7 @@ import ghidradwarfforge.coverage.ExportEmission.Kind;
 import ghidradwarfforge.coverage.VariableCoverageInventory.FunctionInventory;
 import ghidradwarfforge.coverage.VariableCoverageInventory.StorageEvidence;
 import ghidradwarfforge.coverage.VariableCoverageInventory.Variable;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionRange;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;

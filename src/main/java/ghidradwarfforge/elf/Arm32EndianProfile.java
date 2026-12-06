@@ -1,7 +1,6 @@
-package ghidradwarfforge.nativeapi;
+package ghidradwarfforge.elf;
 
 import java.nio.ByteOrder;
-import ghidradwarfforge.elf.ElfImage;
 
 /** ARM ELF data/instruction encoding, separate from a function's call ABI. */
 final class Arm32EndianProfile {

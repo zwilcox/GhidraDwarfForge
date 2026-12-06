@@ -334,7 +334,7 @@ public final class Arm32ModeSymbolsSmoke {
         Path file = root.resolve("recovered-cue-admission");
         Files.write(file, bytes);
         var image = ElfImage.read(file);
-        var owner = new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol(
+        var owner = new ghidradwarfforge.model.FunctionSymbol(
             thumb.displayName(), thumb.address(), thumb.size());
         var messages = new ArrayList<String>();
         var result = Arm32ModeSymbols.planRecovered(image, List.of(thumb), List.of(owner),
@@ -353,7 +353,7 @@ public final class Arm32ModeSymbolsSmoke {
                 s.contains("synthetic name conflicts with owner")), "analyst name is not reused as a synthetic alias");
         messages.clear();
         var arm = cue(bytes, 32, 16, false);
-        var armOwner = new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol(
+        var armOwner = new ghidradwarfforge.model.FunctionSymbol(
             arm.displayName(), arm.address(), arm.size());
         var wrongThumb = new ElfFunctionModeCue(thumb.displayName(), TEXT, 16, TEXT + 1, "0".repeat(64));
         require(Arm32ModeSymbols.planRecovered(image, List.of(arm, wrongThumb), List.of(owner, armOwner),

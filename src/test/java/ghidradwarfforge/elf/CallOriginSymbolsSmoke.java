@@ -11,10 +11,9 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import ghidradwarfforge.calls.CallSitePlan;
-import ghidradwarfforge.nativeapi.DwarfTarget;
 import ghidradwarfforge.output.FileDigests;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Exact entry, lossless body, collision and admission controls without native code. */
 public final class CallOriginSymbolsSmoke {

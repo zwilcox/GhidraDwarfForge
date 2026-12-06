@@ -19,7 +19,7 @@ import ghidradwarfforge.coverage.ExportCoverage;
 import ghidradwarfforge.coverage.ExportEmission;
 import ghidradwarfforge.coverage.ExportEmission.*;
 import ghidradwarfforge.dwarf.Dwarf5LineTable;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.ProgramTypeModel.*;
 import ghidradwarfforge.types.TypeGraph;

@@ -8,8 +8,8 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Native-free, independent address-table decoding and boundary checks. */
 public final class DwarfAddressRangesSmoke {

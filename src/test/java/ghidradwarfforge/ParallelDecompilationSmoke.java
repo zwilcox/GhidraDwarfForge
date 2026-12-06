@@ -43,7 +43,7 @@ import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.source.SyntheticSourceFile.RelativeLine;
 import ghidradwarfforge.targets.I386ParameterAllocation;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 
 public final class ParallelDecompilationSmoke {
     public static void main(String[] args) throws Exception {

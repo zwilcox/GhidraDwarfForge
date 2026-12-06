@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
-import static ghidradwarfforge.nativeapi.DwarfConstants.*;
+import static ghidradwarfforge.encoding.DwarfConstants.*;
 
 /** Checks production unit ownership, references and failure isolation at every target width and order. */
 public final class DwarfCompilationUnitSmoke {

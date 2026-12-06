@@ -20,7 +20,7 @@ import ghidra.util.task.TaskMonitor;
 import ghidra.xml.XmlPullParserFactory;
 import ghidradwarfforge.GhidraParameterAllocation;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 import org.xml.sax.helpers.DefaultHandler;
 
 /** AAPCS64 C.12-C.15: a composite that does not fit in registers goes wholly to the stack. */

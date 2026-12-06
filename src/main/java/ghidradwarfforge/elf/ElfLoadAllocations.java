@@ -1,7 +1,7 @@
 package ghidradwarfforge.elf;
 
 import ghidradwarfforge.UnsignedAddress;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;

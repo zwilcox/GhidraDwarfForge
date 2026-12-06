@@ -17,8 +17,8 @@ import ghidra.program.model.symbol.SourceType;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
 
 /** Extracts the narrow, evidence-backed function model used by the P0 milestone. */
 public final class GhidraFunctionSymbols {

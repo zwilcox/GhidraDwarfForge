@@ -95,6 +95,7 @@ INHERITANCE_BUDGET = "ghidradwarfforge/GhidraInheritanceBindings.java"
 INHERITANCE_BUDGET_TEST = "ghidradwarfforge.InheritanceBudgetSmoke"
 UNWIND_PROFILE_METADATA_TEST = "ghidradwarfforge.unwind.UnwindAbiProfileSmoke"
 FUNCTION_MODEL_TEST = "ghidradwarfforge.dwarf.FunctionEntrySmoke"
+COMPATIBILITY_FACADE_TEST = "ghidradwarfforge.nativeapi.CompatibilityFacadeSmoke"
 INHERITANCE_PHYSICAL_TEST = "ghidradwarfforge.InheritanceBindingEvidenceSmoke"
 OMISSION_AUTHORITY_TEST = "ghidradwarfforge.AllocationOmissionAuthoritySmoke"
 INTRA_RAW_TEST = "ghidradwarfforge.IntraInstructionBoundarySmoke"
@@ -176,7 +177,7 @@ DATA_TYPES = "ghidradwarfforge/GhidraDataTypes.java"
 CURATED_TYPES = "ghidradwarfforge/GhidraTypeGraph.java"
 CURATED_TYPES_TEST = "ghidradwarfforge.FloatingTypeLayoutSmoke"
 TYPE_IDENTITY_TEST = "ghidradwarfforge.DefaultTypeIdentitySmoke"
-TARGET_DESCRIPTOR_TEST = "ghidradwarfforge.nativeapi.DwarfTargetSmoke"
+TARGET_DESCRIPTOR_TEST = "ghidradwarfforge.elf.DwarfTargetSmoke"
 CALL_MEMORY = "ghidradwarfforge/CallMemoryEffects.java"
 CALL_MEMORY_TEST = "ghidradwarfforge.CallMemoryEffectsSmoke"
 CALL_PARAMETERS = "ghidradwarfforge/GhidraCallParameters.java"
@@ -1146,15 +1147,15 @@ CALL_MEMORY_MUTANTS = [
 ]
 
 CURATED_TYPE_MUTANTS = [
-    ("target-descriptor-allows-empty-processor", "ghidradwarfforge/nativeapi/DwarfTarget.java", TARGET_DESCRIPTOR_TEST,
+    ("target-descriptor-allows-empty-processor", "ghidradwarfforge/elf/DwarfTarget.java", TARGET_DESCRIPTOR_TEST,
      "ghidraProcessor == null || ghidraProcessor.isBlank()", "false"),
-    ("target-descriptor-ignores-instruction-image", "ghidradwarfforge/nativeapi/DwarfTarget.java", TARGET_DESCRIPTOR_TEST,
+    ("target-descriptor-ignores-instruction-image", "ghidradwarfforge/elf/DwarfTarget.java", TARGET_DESCRIPTOR_TEST,
      'if (!equals(fromElf(elf))) throw new IllegalArgumentException("instruction target disagrees with ELF");',
      '// instruction image agreement omitted'),
-    ("target-descriptor-ignores-call-origin-image", "ghidradwarfforge/nativeapi/DwarfTarget.java", TARGET_DESCRIPTOR_TEST,
+    ("target-descriptor-ignores-call-origin-image", "ghidradwarfforge/elf/DwarfTarget.java", TARGET_DESCRIPTOR_TEST,
      'if (!equals(fromElf(image))) throw new IllegalArgumentException("call-origin target disagrees with ELF");',
      '// call origin image agreement omitted'),
-    ("target-descriptor-swaps-riscv-classes", "ghidradwarfforge/nativeapi/DwarfTarget.java", TARGET_DESCRIPTOR_TEST,
+    ("target-descriptor-swaps-riscv-classes", "ghidradwarfforge/elf/DwarfTarget.java", TARGET_DESCRIPTOR_TEST,
      'new TargetDescription("RV32", 4, "riscv32"', 'new TargetDescription("RV32", 4, "riscv64"'),
     ("type-identity-merges-conflicting-layouts", DATA_TYPES, TYPE_IDENTITY_TEST,
      "if (owner == null || owner.isEquivalent(type))", "if (true)"),
@@ -1896,14 +1897,37 @@ POLICY_ALIAS_MUTANTS = [
 ]
 
 FUNCTION_MODEL_MUTANTS = [
-    ('function-model-aliases-body', "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java", FUNCTION_MODEL_TEST,
+    ('function-model-aliases-body', "ghidradwarfforge/model/FunctionSymbol.java", FUNCTION_MODEL_TEST,
      'ranges = List.copyOf(ranges);', 'ranges = ranges;'),
-    ('function-model-aliases-namespace', "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java", FUNCTION_MODEL_TEST,
+    ('function-model-aliases-namespace', "ghidradwarfforge/model/FunctionSymbol.java", FUNCTION_MODEL_TEST,
      'namespacePath = List.copyOf(namespacePath);', 'namespacePath = namespacePath;'),
-    ('function-model-accepts-overlap', "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java", FUNCTION_MODEL_TEST,
+    ('function-model-accepts-overlap', "ghidradwarfforge/model/FunctionSymbol.java", FUNCTION_MODEL_TEST,
      'if (Long.compareUnsigned(range.address(), previousEnd) < 0)', 'if (false)'),
-    ('function-model-exclusive-end-inclusive', "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java", FUNCTION_MODEL_TEST,
+    ('function-model-exclusive-end-inclusive', "ghidradwarfforge/model/FunctionRange.java", FUNCTION_MODEL_TEST,
      'Long.compareUnsigned(candidate - address, size) < 0', 'Long.compareUnsigned(candidate - address, size) <= 0'),
+]
+
+# The nativeapi package is a compatibility facade over the internal model.
+# Each fault makes it accept, describe or convert differently from that model.
+NATIVEAPI_FACADE_MUTANTS = [
+    ('nativeapi-facade-aliases-body', "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java", COMPATIBILITY_FACADE_TEST,
+     'ranges = List.copyOf(ranges);', 'ranges = ranges;'),
+    ('nativeapi-facade-aliases-namespace', "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java", COMPATIBILITY_FACADE_TEST,
+     'namespacePath = internal(name, address, ranges, namespacePath).namespacePath();',
+     'internal(name, address, ranges, namespacePath);'),
+    ('nativeapi-facade-range-end-shifted', "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java", COMPATIBILITY_FACADE_TEST,
+     'return internal().endExclusive();', 'return internal().endExclusive() - 1;'),
+    ('nativeapi-facade-result-drops-target', "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java", COMPATIBILITY_FACADE_TEST,
+     'return new ExportResult(DwarfTarget.of(result.target()), result.functionCount(),',
+     'return new ExportResult(null, result.functionCount(),'),
+    ('nativeapi-facade-request-drops-functions', "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java", COMPATIBILITY_FACADE_TEST,
+     'return new ghidradwarfforge.dwarf.ExportRequest(FunctionSymbol.internal(functions),',
+     'return new ghidradwarfforge.dwarf.ExportRequest(List.of(),'),
+    ('nativeapi-facade-target-skips-validation', "ghidradwarfforge/nativeapi/DwarfTarget.java", COMPATIBILITY_FACADE_TEST,
+     'public DwarfTarget {\n        internal(name, addressBytes, littleEndian, ghidraProcessor);', 'public DwarfTarget {'),
+    ('nativeapi-facade-constant-drift', "ghidradwarfforge/nativeapi/DwarfConstants.java", COMPATIBILITY_FACADE_TEST,
+     'DW_TAG_SUBPROGRAM = ghidradwarfforge.encoding.DwarfConstants.DW_TAG_SUBPROGRAM;',
+     'DW_TAG_SUBPROGRAM = ghidradwarfforge.encoding.DwarfConstants.DW_TAG_SUBPROGRAM + 1;'),
 ]
 
 INHERITANCE_BUDGET_MUTANTS = [
@@ -2163,7 +2187,7 @@ def main():
         raise ValueError("compiled production and test directories are required")
     output.mkdir(parents=True, exist_ok=False)
     java, javac = args.java_home.resolve() / "bin/java", args.java_home.resolve() / "bin/javac"
-    mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + ELF_BUILD_ID_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + CORTEX_M_CODE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + REPORT_TEXT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS if args.ghidra else [])
+    mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + NATIVEAPI_FACADE_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + ELF_BUILD_ID_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + CORTEX_M_CODE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + REPORT_TEXT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS if args.ghidra else [])
     if args.only:
         selected = set(args.only)
         unknown = selected - {row[0] for row in mutants}

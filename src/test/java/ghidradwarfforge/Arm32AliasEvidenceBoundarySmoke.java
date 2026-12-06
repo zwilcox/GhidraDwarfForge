@@ -15,8 +15,8 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.elf.ElfFunctionAlias;
 import ghidradwarfforge.elf.ElfFunctionModeCue;
-import ghidradwarfforge.nativeapi.DwarfTarget;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.elf.DwarfTarget;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Actual saved ARM/Thumb code: address boundaries and stale alias evidence. */
 final class Arm32AliasEvidenceBoundarySmoke {

@@ -13,7 +13,7 @@ import ghidradwarfforge.GhidraSyntheticSource;
 import ghidradwarfforge.GhidraTypeGraph;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.locations.TargetRegisterMap;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.output.ArtifactPairPublisher;
 
@@ -65,7 +65,7 @@ public class StaticDecompilerFailureExport extends GhidraScript {
         Path sourceOutput = Path.of(output + ".c");
         ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
             staged -> new MinimalDwarfSidecarExporter().export(input, staged,
-                functions, source, model, sourceOutput.getFileName().toString()),
+                MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model, sourceOutput.getFileName().toString()),
             source::writeAtomically, monitor::checkCancelled);
         failures.forEach(message -> println("native-decompiler-failure=" + message));
         println("static-decompiler-failure=PASS");

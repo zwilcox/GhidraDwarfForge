@@ -32,8 +32,8 @@ import ghidradwarfforge.GhidraCallParameters;
 import ghidradwarfforge.GhidraTypeGraph;
 import ghidradwarfforge.GhidraParameterAllocation;
 import ghidradwarfforge.locations.VariableStorageModel.VariableKind;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
 
 /** Ordinary outgoing calls must not seed entry values at a split-frame label. */
 public final class CallEntryContractSmoke {

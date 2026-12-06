@@ -12,8 +12,8 @@ import java.util.function.BooleanSupplier;
 
 import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.dwarf.Dwarf5LineTable;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.source.SyntheticSourceFile.SourceLine;
 
 /** One index per emitted line table; reused for all primary function scorecards. */

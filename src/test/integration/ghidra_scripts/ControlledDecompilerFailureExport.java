@@ -8,7 +8,7 @@ import ghidradwarfforge.AddressNormalizer;
 import ghidradwarfforge.GhidraSyntheticSource;
 import ghidradwarfforge.GhidraTypeGraph;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.output.ArtifactPairPublisher;
 import ghidradwarfforge.output.ExportReport;
@@ -78,11 +78,11 @@ public class ControlledDecompilerFailureExport extends GhidraScript {
         var resultHolder = new MinimalDwarfSidecarExporter.ExportResult[1];
         ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
             stagedOutput -> resultHolder[0] = new MinimalDwarfSidecarExporter().export(
-                input, stagedOutput, functions, source, typeModel,
+                input, stagedOutput, MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, typeModel,
                 sourceOutput.getFileName().toString()),
             source::writeAtomically, monitor::checkCancelled);
         var result = resultHolder[0];
-        var report = ExportReport.completed(result.target(), result.producer(), input,
+        var report = ExportReport.completed(internal(result.target()), result.producer(), input,
             sha256(input), output, sha256(output), sourceOutput, sha256(sourceOutput),
             result.functionCount(), result.sectionNames(), source, typeModel,
             extraction.skippedFunctions(), diagnostics);
@@ -109,5 +109,11 @@ public class ControlledDecompilerFailureExport extends GhidraScript {
             }
         }
         return HexFormat.of().formatHex(digest.digest());
+    }
+
+    /** Report code takes the internal target; the facade result carries the compatible one. */
+    private static ghidradwarfforge.elf.DwarfTarget internal(ghidradwarfforge.nativeapi.DwarfTarget target) {
+        return new ghidradwarfforge.elf.DwarfTarget(target.name(), target.addressBytes(),
+            target.littleEndian(), target.ghidraProcessor());
     }
 }

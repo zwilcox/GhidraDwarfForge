@@ -5,7 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import ghidradwarfforge.locations.VariableStorageModel.*;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionRange;
 
 /** Independent pointwise visibility oracle plus malformed saved-ownership controls. */
 public final class LexicalScopeBoundarySmoke {

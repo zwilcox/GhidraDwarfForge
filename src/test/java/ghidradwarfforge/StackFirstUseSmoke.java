@@ -36,7 +36,7 @@ import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.StackStorage;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Real pinned stack-variable APIs and extraction; no native producer or guessed ranges. */
 public final class StackFirstUseSmoke {

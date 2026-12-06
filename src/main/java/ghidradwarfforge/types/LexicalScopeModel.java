@@ -14,7 +14,7 @@ import ghidradwarfforge.locations.VariableStorageModel.LocationRange;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionRange;
 
 /** Lexical visibility normalized to ELF addresses; deliberately separate from location proof. */
 public record LexicalScopeModel(long functionAddress, List<FunctionRange> body,

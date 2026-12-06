@@ -34,7 +34,7 @@ import ghidradwarfforge.GhidraParameterAllocation;
 import ghidradwarfforge.GhidraTypeGraph;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.*;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.unwind.UnwindFlow.Bank;
 import ghidradwarfforge.unwind.UnwindFlow.Cell;
 

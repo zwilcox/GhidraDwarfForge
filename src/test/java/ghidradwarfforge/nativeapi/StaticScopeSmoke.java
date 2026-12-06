@@ -7,8 +7,8 @@ import java.util.List;
 
 import com.google.gson.JsonParser;
 import ghidradwarfforge.locations.VariableStorageModel;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.LexicalScopeModel;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
@@ -47,7 +47,8 @@ public final class StaticScopeSmoke {
         var model = new ProgramTypeModel(graph, signatures,
             List.of(new ProgramTypeModel.GlobalVariable("shadow", objects.get("global").getAsLong(), 4, type, false, "USER_DEFINED")),
             new VariableStorageModel(List.of()), statics, List.of(), List.of(scopes));
-        new MinimalDwarfSidecarExporter().export(Path.of(args[0]), Path.of(args[1]), functions, null, model);
+        new MinimalDwarfSidecarExporter().export(Path.of(args[0]), Path.of(args[1]),
+            MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), null, model);
         System.out.println("static-scope-native=PASS");
     }
 }

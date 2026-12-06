@@ -12,8 +12,8 @@ import java.util.Map;
 
 import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.types.LexicalScopeModel;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Deterministic DWARF 5 range lists with explicit bases and compact address operands. */
 public final class Dwarf5RangeLists {

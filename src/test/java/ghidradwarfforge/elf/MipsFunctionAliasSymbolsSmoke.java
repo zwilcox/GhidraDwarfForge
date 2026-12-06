@@ -12,9 +12,8 @@ import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import ghidradwarfforge.nativeapi.DwarfTarget;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
 
 /** Independent ELF32 carriers and contradictory instruction-mode controls. */
 public final class MipsFunctionAliasSymbolsSmoke {

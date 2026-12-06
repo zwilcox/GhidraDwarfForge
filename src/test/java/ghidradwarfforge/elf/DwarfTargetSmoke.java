@@ -1,4 +1,4 @@
-package ghidradwarfforge.nativeapi;
+package ghidradwarfforge.elf;
 
 
 import java.nio.ByteOrder;

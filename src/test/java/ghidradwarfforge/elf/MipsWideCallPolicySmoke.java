@@ -20,7 +20,6 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.GhidraCompilerCallPolicy;
 import ghidradwarfforge.locations.VariableStorageModel;
-import ghidradwarfforge.nativeapi.DwarfTarget;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.ProgramTypeModel.FunctionDeclaration;
 import ghidradwarfforge.types.ProgramTypeModel.FunctionSignature;

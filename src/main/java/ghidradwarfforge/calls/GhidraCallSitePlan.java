@@ -17,7 +17,7 @@ import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.GhidraCallParameters;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.locations.TargetRegisterMap;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.targets.UnwindAbiProfile;
 import ghidradwarfforge.types.ProgramTypeModel;
 

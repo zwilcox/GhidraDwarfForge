@@ -2,8 +2,8 @@ package evaluation;
 
 import static evaluation.JavaUnitWriter.Field.*;
 import static ghidradwarfforge.locations.VariableStorageModel.*;
-import static ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
 import static ghidradwarfforge.types.TypeGraph.*;
 import evaluation.JavaUnitWriter.Die;
 import evaluation.JavaUnitWriter.Field;
@@ -175,10 +175,12 @@ record EvaluationFixture(String function, long start, long size, long split, lon
                     var model = productionModel(elf.is64Bit() ? 8 : 4);
                     var name = paths.source().getFileName().toString();
                     if (frame == null) {
-                        exporter.export(paths.input(), stage, List.of(symbol()), source, model, name, cancelled);
+                        exporter.export(paths.input(), stage,
+                            MinimalDwarfSidecarExporter.FunctionSymbol.of(List.of(symbol())), source, model, name, cancelled);
                     }
                     else {
-                        exporter.exportWithFrames(paths.input(), stage, List.of(symbol()), source, model,
+                        exporter.exportWithFrames(paths.input(), stage,
+                            MinimalDwarfSidecarExporter.FunctionSymbol.of(List.of(symbol())), source, model,
                             name, cancelled, List.of(), List.of(), List.of(), List.of(), System.err::println, frame);
                     }
                 }

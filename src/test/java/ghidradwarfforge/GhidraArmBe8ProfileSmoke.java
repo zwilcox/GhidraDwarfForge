@@ -14,7 +14,7 @@ import ghidra.program.database.ProgramDB;
 import ghidra.program.model.lang.LanguageID;
 import ghidra.program.util.DefaultLanguageService;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 
 /** Real language descriptions distinguish BE8 instruction order from data order. */
 public final class GhidraArmBe8ProfileSmoke {

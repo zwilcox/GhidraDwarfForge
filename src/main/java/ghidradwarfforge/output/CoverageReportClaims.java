@@ -28,8 +28,8 @@ import ghidradwarfforge.coverage.TypeCoverage;
 import ghidradwarfforge.coverage.TypeGraphEvidence;
 import ghidradwarfforge.coverage.VariableCoverageInventory;
 import ghidradwarfforge.coverage.VariableCoverageTotals;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.ProgramTypeModel.GlobalVariable;
 import ghidradwarfforge.types.TypeGraph.TypeRef;
 

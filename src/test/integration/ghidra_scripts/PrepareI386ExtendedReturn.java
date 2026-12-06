@@ -4,7 +4,7 @@ import ghidra.program.model.data.*;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.symbol.SourceType;
 import ghidradwarfforge.GhidraImageBase;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 import java.nio.file.*;
 import java.util.*;
 import com.google.gson.GsonBuilder;

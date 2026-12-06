@@ -14,7 +14,7 @@ import java.util.function.Consumer;
 
 import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.calls.CallSitePlan;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
 
