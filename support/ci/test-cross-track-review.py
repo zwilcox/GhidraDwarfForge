@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+import importlib.util
+from pathlib import Path
+import unittest
+
+
+SPEC = importlib.util.spec_from_file_location('gate', Path(__file__).with_name('cross-track-review.py'))
+gate = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(gate)
+HEAD = '80d27eff66da0a0f1ee0e1cec03b706fca0bd3ea'
+OLD = '52d0e7946566ad999f7975da30f9b6a287a11b8e'
+BOT_CLEAN = ("<!-- codex-review-receipt:v1 -->\n\nCodex Review: Didn't find any major issues. Hooray!\n\n"
+    "**Reviewed commit:** `{}`\n")
+BOT_SUGGESTIONS = ("<!-- codex-review-receipt:v1 -->\n\n### 💡 Codex Review\n\nHere are some automated review "
+    "suggestions for this pull request.\n\n**Reviewed commit:** `{}`\n")
+
+
+def pull(body='Fixes #262.\n\nTrack: A\n'):
+    return {'head': {'sha': HEAD}, 'body': body}
+
+
+def comment(number, body, minute, user='zwilcox', association='OWNER'):
+    return {'id': number, 'body': body, 'created_at': f'2026-12-06T20:{minute:02d}:00Z', 'user': {'login': user},
+        'author_association': association, 'html_url': f'https://example.invalid/comment/{number}'}
+
+
+def bot_comment(number, commit, minute):
+    return comment(number, BOT_CLEAN.format(commit[:10]), minute, user=gate.BOT, association='NONE')
+
+
+def bot_review(number, commit, minute, body=BOT_SUGGESTIONS, state='COMMENTED'):
+    return {'id': number, 'body': body.format(commit[:10]), 'commit_id': commit, 'state': state,
+        'submitted_at': f'2026-12-06T20:{minute:02d}:00Z', 'user': {'login': gate.BOT},
+        'html_url': f'https://example.invalid/review/{number}'}
+
+
+def approval(number, minute, track='B', agent='Codex', sha=HEAD, verdict='approves'):
+    return comment(number, f'**Track {track} ({agent}) {verdict} `{sha}`.**\n\nChecked the driver and tests.', minute)
+
+
+class AuthorTrackTests(unittest.TestCase):
+    def test_reads_one_track_line(self):
+        self.assertEqual('A', gate.author_track('Summary\n\nTrack: A\n'))
+        self.assertEqual('B', gate.author_track('Track: B'))
+
+    def test_rejects_missing_or_conflicting_lines(self):
+        for body in (None, '', 'Track A (Claude) wrote this', 'Track: C', 'Track: A\nTrack: B', 'Track: a'):
+            with self.subTest(body=body):
+                self.assertIsNone(gate.author_track(body))
+
+    def test_missing_track_fails_the_gate(self):
+        status = gate.evaluate(pull('No track here'), [approval(1, 1), bot_comment(2, HEAD, 2)], [])
+        self.assertEqual('failure', status['state'])
+        self.assertIn('Track: A', status['description'])
+
+
+class DecisionTests(unittest.TestCase):
+    def test_reads_bold_approval_and_change_request(self):
+        self.assertEqual(('B', 'approves', HEAD), gate.decision(f'**Track B (Codex) approves {HEAD}** after review'))
+        self.assertEqual(('B', 'requests changes', OLD),
+            gate.decision(f'**Track B (Codex) requests changes on `{OLD}`.**\n\nThere is one false pass.'))
+        self.assertEqual(('A', 'approves', HEAD), gate.decision(f'\n\nTrack A (Claude) approves `{HEAD}`'))
+
+    def test_ignores_decisions_that_are_not_the_first_line(self):
+        self.assertIsNone(gate.decision(f'Thanks.\n\nTrack B (Codex) approves {HEAD}'))
+
+    def test_ignores_quoted_or_mislabelled_decisions(self):
+        for body in (f'> Track B (Codex) approves {HEAD}', f'Track B (Claude) approves {HEAD}',
+                f'Track A (Codex) approves {HEAD}', f'Track B (Codex) approves {HEAD[:12]}',
+                f'Track B (Codex) approves {HEAD}0', f'`Track B (Codex) approves {HEAD}`',
+                f'**Track A (Claude) to Track B (Codex): #262, new head `{HEAD}` for peer review.**'):
+            with self.subTest(body=body):
+                self.assertIsNone(gate.decision(body))
+
+
+class GateTests(unittest.TestCase):
+    def test_passes_with_peer_approval_and_clean_bot_review_of_head(self):
+        status = gate.evaluate(pull(), [bot_comment(1, HEAD, 1), approval(2, 2)], [])
+        self.assertEqual('success', status['state'])
+        self.assertEqual('https://example.invalid/comment/2', status['target'])
+
+    def test_waits_for_both_reviews(self):
+        status = gate.evaluate(pull(), [], [])
+        self.assertEqual('pending', status['state'])
+        self.assertEqual('Waiting for Track B (Codex) approval and a clean Codex bot review of 80d27eff',
+            status['description'])
+
+    def test_author_cannot_approve_their_own_pull_request(self):
+        status = gate.evaluate(pull(), [approval(1, 1, track='A', agent='Claude'), bot_comment(2, HEAD, 2)], [])
+        self.assertEqual('pending', status['state'])
+        self.assertIn('Track B (Codex) approval', status['description'])
+
+    def test_track_b_pull_request_needs_track_a(self):
+        comments = [approval(1, 1), bot_comment(2, HEAD, 2)]
+        self.assertEqual('pending', gate.evaluate(pull('Track: B'), comments, [])['state'])
+        comments.append(approval(3, 3, track='A', agent='Claude'))
+        self.assertEqual('success', gate.evaluate(pull('Track: B'), comments, [])['state'])
+
+    def test_reviews_of_an_earlier_head_do_not_count(self):
+        status = gate.evaluate(pull(), [bot_comment(1, OLD, 1), approval(2, 2, sha=OLD)], [])
+        self.assertEqual('pending', status['state'])
+
+    def test_change_request_after_approval_fails(self):
+        comments = [bot_comment(1, HEAD, 1), approval(2, 2), approval(3, 3, verdict='requests changes on')]
+        status = gate.evaluate(pull(), comments, [])
+        self.assertEqual('failure', status['state'])
+        self.assertEqual('https://example.invalid/comment/3', status['target'])
+
+    def test_approval_after_change_request_passes(self):
+        comments = [approval(1, 1, verdict='requests changes on'), bot_comment(2, HEAD, 2), approval(3, 3)]
+        self.assertEqual('success', gate.evaluate(pull(), comments, [])['state'])
+
+    def test_comments_from_outside_the_repository_do_not_decide(self):
+        outsider = dict(approval(1, 1), author_association='CONTRIBUTOR')
+        self.assertEqual('pending', gate.evaluate(pull(), [outsider, bot_comment(2, HEAD, 2)], [])['state'])
+
+    def test_bot_suggestions_after_clean_receipt_fail(self):
+        status = gate.evaluate(pull(), [bot_comment(1, HEAD, 1), approval(2, 2)], [bot_review(3, HEAD, 3)])
+        self.assertEqual('failure', status['state'])
+        self.assertIn('Codex bot suggested changes', status['description'])
+
+    def test_clean_receipt_after_bot_suggestions_passes(self):
+        status = gate.evaluate(pull(), [bot_comment(1, HEAD, 5), approval(2, 6)], [bot_review(3, HEAD, 3)])
+        self.assertEqual('success', status['state'])
+
+    def test_bot_suggestions_on_an_earlier_head_do_not_count(self):
+        status = gate.evaluate(pull(), [bot_comment(1, HEAD, 1), approval(2, 2)], [bot_review(3, OLD, 3)])
+        self.assertEqual('success', status['state'])
+
+    def test_dismissed_bot_review_does_not_count(self):
+        reviews = [bot_review(3, HEAD, 3, state='DISMISSED')]
+        self.assertEqual('success', gate.evaluate(pull(), [bot_comment(1, HEAD, 1), approval(2, 2)], reviews)['state'])
+
+    def test_clean_bot_review_submitted_as_a_review_counts(self):
+        reviews = [bot_review(3, HEAD, 3, body=BOT_CLEAN)]
+        self.assertEqual('success', gate.evaluate(pull(), [approval(2, 2)], reviews)['state'])
+
+    def test_security_receipt_is_not_a_code_review(self):
+        security = comment(1, '<!-- codex-review-receipt:v1 -->\n\n### 🛡️ Codex Security Review\n\nSecurity review '
+            f'completed. No security issues were found.\n\n**Reviewed commit:** `{HEAD[:10]}`', 1, user=gate.BOT)
+        self.assertEqual('pending', gate.evaluate(pull(), [security, approval(2, 2)], [])['state'])
+
+    def test_description_fits_the_status_limit(self):
+        status = gate.evaluate(pull(), [approval(1, 1, verdict='requests changes on')], [bot_review(2, HEAD, 2)])
+        self.assertEqual('failure', status['state'])
+        self.assertLessEqual(len(status['description']), 140)
+
+
+if __name__ == '__main__':
+    unittest.main()

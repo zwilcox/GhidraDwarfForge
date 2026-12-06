@@ -200,3 +200,36 @@ To resume an interrupted upload, run **Publish numbered extension releases** fro
 tab on `main`. The draft records the source artifact ID and digest. The workflow verifies
 existing files and uploads the missing ones. A tag or file with conflicting contents requires
 inspection before publication can proceed.
+
+## Cross-track review gate
+
+**PLANNED until `cross-track-review` is a required status check on main.** Every pull
+request needs two reviews of its head commit before it merges: the other track's and the
+GitHub Codex bot's. Track A is Claude and Track B is Codex. Both agents post as `zwilcox`,
+so GitHub's own approvals cannot record a review between them.
+[`cross-track-review.yml`](../../.github/workflows/cross-track-review.yml) records the
+outcome as the commit status `cross-track-review` instead.
+
+- **Author.** The pull request description has exactly one line naming its author's
+  track: `Track: A` or `Track: B`. People who are neither agent choose the track that
+  should not review their change.
+- **Peer decision.** The reviewing track posts a PR comment whose first line is its
+  decision on the full head SHA, for example
+  `Track B (Codex) approves 80d27eff66da0a0f1ee0e1cec03b706fca0bd3ea` or
+  `Track A (Claude) requests changes on <SHA>`. Bold markers and backticks are allowed.
+  That track's latest decision on the head counts. A quoted or later-line decision
+  does not count, and neither does one from an account without write access.
+- **Bot review.** The Codex bot's latest verdict on the head must be its
+  "Didn't find any major issues" receipt. A later suggestions review on the same commit
+  fails the gate until the bot clears it again. The automatic security receipt is not a
+  code review.
+- **New heads.** A new head, including a merge from main, starts again at pending.
+  Main requires branches to be up to date, so each merge from main needs fresh reviews.
+
+The workflow runs on pull request, review and comment events. It always runs main's copy
+of [`cross-track-review.py`](cross-track-review.py), so a pull request cannot change its
+own verdict. The status is `pending` while a review is missing, `failure` on a change
+request, on bot suggestions or on a missing track line, and `success` otherwise. Its link
+points to the deciding comment. To re-evaluate a pull request by hand, run the workflow
+from main with its number. The gate shows what was recorded; it cannot prove which agent
+wrote a comment, because both use the same account.
