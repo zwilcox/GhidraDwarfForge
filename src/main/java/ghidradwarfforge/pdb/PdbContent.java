@@ -1,6 +1,9 @@
 package ghidradwarfforge.pdb;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
@@ -8,7 +11,7 @@ import java.util.Map;
  * Everything the writer puts in a PDB. Addresses are preferred virtual addresses: the
  * writer subtracts the preferred image base and places each one in the original section
  * table. Construction fails if an address is in no section, or a function runs past the
- * end of its section.
+ * end of its section. Line records are checked as {@link Module} describes.
  *
  * @param identity the GUID, age and signature the image's CodeView record is matched by
  * @param machine the COFF machine number
@@ -38,17 +41,113 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         }
     }
 
+    /** How a source file's checksum was computed, with the CodeView kind and digest length. */
+    public enum ChecksumKind {
+        NONE(0, 0), MD5(1, 16), SHA1(2, 20), SHA256(3, 32);
+
+        final int code;
+        final int length;
+
+        ChecksumKind(int code, int length) {
+            this.code = code;
+            this.length = length;
+        }
+    }
+
+    /**
+     * A source file that a module's lines refer to. It is listed in the module's file
+     * checksums and in the DBI file list, and its name goes in the {@code /names} table.
+     *
+     * @param name the name a debugger looks for, written exactly as given
+     * @param kind how the checksum was computed
+     * @param checksum the digest, as many bytes as the kind has
+     */
+    public record SourceFile(String name, ChecksumKind kind, byte[] checksum) {
+        public SourceFile {
+            requireName(name, "source file");
+            if (kind == null) {
+                throw new IllegalArgumentException("a source file needs a checksum kind; use NONE for none");
+            }
+            checksum = checksum.clone();
+            if (checksum.length != kind.length) {
+                throw new IllegalArgumentException(String.format("a %s checksum has %d bytes, not %d", kind,
+                    kind.length, checksum.length));
+            }
+        }
+
+        @Override
+        public byte[] checksum() {
+            return checksum.clone();
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof SourceFile file && name.equals(file.name) && kind == file.kind
+                && Arrays.equals(checksum, file.checksum);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * (31 * name.hashCode() + kind.hashCode()) + Arrays.hashCode(checksum);
+        }
+
+        @Override
+        public String toString() {
+            return "SourceFile[name=" + name + ", kind=" + kind + ", checksum=" + HexFormat.of().formatHex(checksum)
+                + "]";
+        }
+    }
+
+    /**
+     * The code in the half-open range [start, end) that implements one source line.
+     *
+     * @param file the name of one of the module's {@link Module#files}
+     * @param number the one-based line number, at most {@link #LAST_LINE}
+     * @param start the address of the first byte
+     * @param end the address after the last byte
+     */
+    public record Line(String file, int number, long start, long end) {
+        /** The highest line number; CodeView reserves 0xF00F00 and 0xFEEFEE for code with no line. */
+        public static final int LAST_LINE = 0xf00eff;
+
+        public Line {
+            requireName(file, "source file");
+            if (number < 1 || number > LAST_LINE) {
+                throw new IllegalArgumentException("line number out of range: " + number);
+            }
+            requireRange(start, end, "line " + number);
+        }
+    }
+
+    /**
+     * Code in the half-open range [start, end).
+     *
+     * @param start the address of the first byte
+     * @param end the address after the last byte
+     */
+    public record Range(long start, long end) {
+        public Range {
+            requireRange(start, end, "code");
+        }
+    }
+
     /**
      * A compiland: one module stream and one module entry in the DBI stream.
+     *
+     * <p>Each line must lie inside the primary or a separated range of one of the module's
+     * procedures, and no two lines may share an address. Contiguous lines with the same file
+     * and number are written as one line entry. An address that no line covers has no line.
      *
      * @param name the module name
      * @param objectName the object file name recorded in {@code S_OBJNAME}
      * @param language the source language
      * @param procedures the functions
      * @param data the module's file-scope variables
+     * @param files the source files, in the order they are listed; names must differ
+     * @param lines the code of each source line
      */
     public record Module(String name, String objectName, Language language, List<Procedure> procedures,
-            List<Data> data) {
+            List<Data> data, List<SourceFile> files, List<Line> lines) {
         public Module {
             requireName(name, "module");
             requireName(objectName, "object");
@@ -57,6 +156,20 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             }
             procedures = List.copyOf(procedures);
             data = List.copyOf(data);
+            files = List.copyOf(files);
+            lines = List.copyOf(lines);
+            if (files.size() > 0xffff) {
+                throw new IllegalArgumentException("too many source files in " + name + ": " + files.size());
+            }
+            if (files.stream().map(SourceFile::name).distinct().count() != files.size()) {
+                throw new IllegalArgumentException("a source file is listed twice in " + name);
+            }
+        }
+
+        /** A module with no source files or lines. */
+        public Module(String name, String objectName, Language language, List<Procedure> procedures,
+                List<Data> data) {
+            this(name, objectName, language, procedures, data, List.of(), List.of());
         }
     }
 
@@ -69,15 +182,32 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
      * @param address the entry address
      * @param length the code length in bytes; the code must lie in the entry's section
      * @param type the key of the function's signature in {@link PdbContent#types}, or null for none
+     * @param separated the rest of a discontiguous body, each part written as {@code S_SEPCODE};
+     *     parts must not overlap each other or [address, address + length)
      */
-    public record Procedure(String name, boolean global, long address, long length, String type) {
+    public record Procedure(String name, boolean global, long address, long length, String type,
+            List<Range> separated) {
         public Procedure {
             requireName(name, "procedure");
+            separated = List.copyOf(separated);
         }
 
-        /** A function with no type. */
+        /** A function with a contiguous body. */
+        public Procedure(String name, boolean global, long address, long length, String type) {
+            this(name, global, address, length, type, List.of());
+        }
+
+        /** A function with a contiguous body and no type. */
         public Procedure(String name, boolean global, long address, long length) {
             this(name, global, address, length, null);
+        }
+
+        /** The primary range, then the separated ranges in the given order. */
+        List<Range> ranges() {
+            List<Range> ranges = new ArrayList<>();
+            ranges.add(new Range(address, address + length));
+            ranges.addAll(separated);
+            return ranges;
         }
     }
 
@@ -151,10 +281,31 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         }
         var table = new SectionTable(imageBase, sections);
         for (Module module : modules) {
-            module.procedures().forEach(procedure -> table.locate(procedure.address(), procedure.length()));
+            for (Procedure procedure : module.procedures()) {
+                table.locate(procedure.address(), procedure.length());
+                List<Range> ranges = procedure.ranges();
+                for (int index = 1; index < ranges.size(); index++) {
+                    Range range = ranges.get(index);
+                    table.locate(range.start(), range.end() - range.start());
+                    for (Range other : ranges.subList(0, index)) {
+                        if (Long.compareUnsigned(range.start(), other.end()) < 0
+                            && Long.compareUnsigned(other.start(), range.end()) < 0) {
+                            throw new IllegalArgumentException("the ranges of " + procedure.name() + " overlap");
+                        }
+                    }
+                }
+            }
             module.data().forEach(data -> table.locate(data.address()));
+            LineRecords.runs(module, table);
         }
         publics.forEach(symbol -> table.locate(symbol.address()));
+    }
+
+    private static void requireRange(long start, long end, String what) {
+        if (Long.compareUnsigned(start, end) >= 0) {
+            throw new IllegalArgumentException(String.format("%s range [0x%s, 0x%s) is empty", what,
+                Long.toUnsignedString(start, 16), Long.toUnsignedString(end, 16)));
+        }
     }
 
     private static void requireName(String name, String what) {

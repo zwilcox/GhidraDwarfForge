@@ -1,5 +1,6 @@
 package ghidradwarfforge.pdb;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -19,10 +20,14 @@ final class SymbolRecords {
     static final int S_PROCREF = 0x1125;
     static final int S_LPROCREF = 0x1127;
     static final int S_COMPILE3 = 0x113c;
+    static final int S_SEPCODE = 0x1132;
 
     static final int PUBLIC_FUNCTION = 2;
     /** The offset of a procedure record's end pointer: length, kind and parent pointer come first. */
     static final int PROCEDURE_END_FIELD = 8;
+    /** The sizes of an {@code S_SEPCODE} record and an end record. */
+    static final int SEPARATED_CODE_LENGTH = 32;
+    static final int END_LENGTH = 4;
 
     /**
      * {@code CV_CPU_TYPE_e} for each COFF machine Ghidra 12.2 imports as PE. x86 and ARM
@@ -73,19 +78,34 @@ final class SymbolRecords {
     }
 
     /**
-     * A procedure with no nested records, starting at {@code start} in its module stream.
-     * Its end record must follow it directly. Like clang, it marks no prologue or epilogue.
+     * A procedure starting at {@code start} in its module stream, through its end record. An
+     * {@code S_SEPCODE} and its own end record follow the procedure record for each separated
+     * part of the body. Like clang, the procedure marks no prologue or epilogue.
+     *
+     * @param separated the location of each of the procedure's separated ranges, in order
      */
-    static byte[] procedure(PdbContent.Procedure procedure, int type, SectionTable.Location location, long start) {
+    static byte[] procedure(PdbContent.Procedure procedure, int type, SectionTable.Location location,
+            List<SectionTable.Location> separated, long start) {
         var fields = new LittleEndianOutput().u32(0).u32(0).u32(0).u32(procedure.length()).u32(0).u32(0)
             .u32(type).u32(location.offset()).u16(location.section()).u8(0)
             .cString(procedure.name());
         byte[] record = record(procedure.global() ? S_GPROC32 : S_LPROC32, fields);
-        long end = start + record.length;
-        for (int index = 0; index < 4; index++) {
-            record[PROCEDURE_END_FIELD + index] = (byte) (end >>> (8 * index));
+        var output = new LittleEndianOutput().bytes(record);
+        for (int index = 0; index < separated.size(); index++) {
+            PdbContent.Range range = procedure.separated().get(index);
+            SectionTable.Location part = separated.get(index);
+            long at = start + output.size();
+            // pParent, pEnd, length, flags, offset, parent offset, section, parent section
+            output.bytes(record(S_SEPCODE, new LittleEndianOutput().u32(start).u32(at + SEPARATED_CODE_LENGTH)
+                .u32(range.end() - range.start()).u32(0).u32(part.offset()).u32(location.offset())
+                .u16(part.section()).u16(location.section()))).bytes(end());
         }
-        return record;
+        byte[] block = output.bytes(end()).toByteArray();
+        long end = start + block.length - END_LENGTH;
+        for (int index = 0; index < 4; index++) {
+            block[PROCEDURE_END_FIELD + index] = (byte) (end >>> (8 * index));
+        }
+        return block;
     }
 
     static byte[] end() {
