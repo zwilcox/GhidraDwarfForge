@@ -157,6 +157,13 @@ class PdbSymbolsTest {
     }
 
     @Test
+    void untypedSymbolsNeedNoTypeArgument() {
+        // Callers without type information use these; they stay valid when the type argument changes.
+        assertEquals(new PdbContent.Procedure("f", true, BASE, 1, 0), new PdbContent.Procedure("f", true, BASE, 1));
+        assertEquals(new PdbContent.Data("v", false, BASE, 0), new PdbContent.Data("v", false, BASE));
+    }
+
+    @Test
     void sectionsAndContentValidateTheirInputs() {
         byte[] header = section(".text", 0x1000, 0x10, CODE).header();
         assertThrows(IllegalArgumentException.class, () -> new PdbSection(new byte[39], 0x1000, 0x10));

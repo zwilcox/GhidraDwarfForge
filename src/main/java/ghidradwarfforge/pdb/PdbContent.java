@@ -66,6 +66,11 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             requireName(name, "procedure");
             requireSimpleType(typeIndex);
         }
+
+        /** A function with no type. */
+        public Procedure(String name, boolean global, long address, long length) {
+            this(name, global, address, length, 0);
+        }
     }
 
     /**
@@ -80,6 +85,11 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         public Data {
             requireName(name, "variable");
             requireSimpleType(typeIndex);
+        }
+
+        /** A variable with no type. */
+        public Data(String name, boolean global, long address) {
+            this(name, global, address, 0);
         }
     }
 
