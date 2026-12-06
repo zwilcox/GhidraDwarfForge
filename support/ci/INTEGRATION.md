@@ -239,9 +239,14 @@ outcome as the commit status `cross-track-review` instead.
 The workflow runs on `pull_request_target` and `issue_comment` events. Both run main's
 copy of the workflow with a write token, and the job checks out main's copy of
 [`cross-track-review.py`](cross-track-review.py), so a pull request cannot change its own
-verdict. `pull_request_review` is deliberately not a trigger, because it runs the pull
-request's own copy of the workflow. The bot's verdicts still arrive, as edits to its
-summary comment. A review the bot posts without touching a comment is read at the next event. The status is `pending` while a review is missing, `failure` on a change
+verdict. `pull_request_review` is not one of its triggers, because that event runs the
+pull request's own copy of a workflow. Formal reviews and their dismissals arrive another
+way: they start
+[`cross-track-review-event.yml`](../../.github/workflows/cross-track-review-event.yml),
+which has no token and only finishes, and its completion starts the gate through
+`workflow_run`. That run uses main's workflow and script and evaluates each open pull
+request of the reviewed commit, so a formal review changes the status without anyone
+re-running it. The status is `pending` while a review is missing, `failure` on a change
 request, on bot suggestions or on a missing track line, and `success` otherwise. Its link
 points to the deciding comment. To re-evaluate a pull request by hand, run the workflow
 from main with its number. The gate shows what was recorded; it cannot prove which agent

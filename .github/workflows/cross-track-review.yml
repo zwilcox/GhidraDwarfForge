@@ -4,14 +4,19 @@ name: Cross-track review
 # head commit has the other track's approval and a clean Codex bot review; see
 # support/ci/INTEGRATION.md. Only events that run main's workflow with a write token
 # trigger it, and it runs main's copy of the script, so a pull request cannot change how
-# its own reviews are judged. The bot records its verdicts by editing its review summary
-# comment, which arrives as an issue_comment event; pull_request_review is deliberately
-# absent, because it runs the pull request's own copy of this workflow.
+# its own reviews are judged. The bot records most verdicts by editing its review summary
+# comment, which arrives as an issue_comment event. pull_request_review is not a trigger
+# here, because it runs the pull request's own copy of a workflow; formal reviews and
+# dismissals reach this workflow through workflow_run, when "Cross-track review event"
+# finishes, and are judged from the reviewed commit.
 on:
     pull_request_target:
         types: [opened, reopened, synchronize, edited, ready_for_review]
     issue_comment:
         types: [created, edited, deleted]
+    workflow_run:
+        workflows: [Cross-track review event]
+        types: [completed]
     workflow_dispatch:
         inputs:
             number:
@@ -26,7 +31,7 @@ permissions:
     statuses: write
 
 concurrency:
-    group: cross-track-review-${{ github.event.pull_request.number || github.event.issue.number || inputs.number }}
+    group: cross-track-review-${{ github.event.pull_request.number || github.event.issue.number || inputs.number || github.event.workflow_run.head_sha }}
     cancel-in-progress: false
 
 jobs:
@@ -45,8 +50,15 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
                   NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.number }}
+                  # Set only for workflow_run: the head commit the review event ran on.
+                  COMMIT: ${{ github.event.workflow_run.head_sha }}
                   # Both agents post their review decisions from this account.
                   AGENT_LOGIN: zwilcox
               run: |
-                  python3 -B support/ci/cross-track-review.py --repo "$GITHUB_REPOSITORY" --pull-request "$NUMBER" \
+                  if [ -n "$NUMBER" ]; then
+                      which=(--pull-request "$NUMBER")
+                  else
+                      which=(--commit "$COMMIT")
+                  fi
+                  python3 -B support/ci/cross-track-review.py --repo "$GITHUB_REPOSITORY" "${which[@]}" \
                       --agent-login "$AGENT_LOGIN"

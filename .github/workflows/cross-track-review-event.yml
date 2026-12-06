@@ -1,0 +1,20 @@
+name: Cross-track review event
+
+# A formal review, or its dismissal, can change the cross-track-review verdict without
+# any comment event. pull_request_review runs the pull request's own copy of a workflow,
+# so this one holds no token and does nothing but finish. Its completion starts
+# "Cross-track review" through workflow_run, which runs main's workflow and main's
+# script with the write token and evaluates the pull requests of the reviewed commit.
+on:
+    pull_request_review:
+        types: [submitted, edited, dismissed]
+
+permissions: {}
+
+jobs:
+    hand-off:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 2
+        steps:
+            - name: Hand the review to the cross-track-review workflow
+              run: echo "Cross-track review re-evaluates this pull request from main."

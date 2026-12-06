@@ -50,6 +50,7 @@ BOT_COMMIT = re.compile(r"Reviewed commit:\**\s*`([0-9a-f]{7,40})`")
 BOT_SECURITY = "Codex Security Review"
 BOT_STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
 DESCRIPTION_LIMIT = 140
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def author_track(body):
@@ -213,28 +214,48 @@ def listing(path):
     return [json.loads(line) for line in output.splitlines() if line.strip()]
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--repo", required=True)
-    parser.add_argument("--pull-request", required=True, type=int)
-    parser.add_argument("--agent-login", required=True, help="the account both agents post decisions from")
-    parser.add_argument("--dry-run", action="store_true", help="print the status without recording it")
-    options = parser.parse_args()
-    base = f"repos/{options.repo}"
-    pull = json.loads(api(f"{base}/pulls/{options.pull_request}"))
+def open_pull_requests(pulls):
+    """The numbers of the open pull requests among those GitHub associates with a commit."""
+    return sorted(pull["number"] for pull in pulls if pull.get("state") == "open")
+
+
+def record(options, base, number):
+    pull = json.loads(api(f"{base}/pulls/{number}"))
     if pull["state"] != "open":
-        print(f"#{options.pull_request} is {pull['state']}; no status recorded")
-        return 0
-    comments = listing(f"{base}/issues/{options.pull_request}/comments")
-    reviews = listing(f"{base}/pulls/{options.pull_request}/reviews")
+        print(f"#{number} is {pull['state']}; no status recorded")
+        return
+    comments = listing(f"{base}/issues/{number}/comments")
+    reviews = listing(f"{base}/pulls/{number}/reviews")
     status = evaluate(pull, comments, reviews, options.agent_login)
     run = os.environ.get("GITHUB_RUN_ID")
     target = status["target"] or (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{options.repo}"
         f"/actions/runs/{run}" if run else pull["html_url"])
-    print(json.dumps({"pull_request": options.pull_request, "head": pull["head"]["sha"], **status, "target": target}))
+    print(json.dumps({"pull_request": number, "head": pull["head"]["sha"], **status, "target": target}))
     if not options.dry_run:
         api("-X", "POST", f"{base}/statuses/{pull['head']['sha']}", "-f", f"state={status['state']}",
             "-f", f"context={CONTEXT}", "-f", f"description={status['description']}", "-f", f"target_url={target}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--repo", required=True)
+    which = parser.add_mutually_exclusive_group(required=True)
+    which.add_argument("--pull-request", type=int)
+    which.add_argument("--commit", help="evaluate each open pull request GitHub associates with this commit")
+    parser.add_argument("--agent-login", required=True, help="the account both agents post decisions from")
+    parser.add_argument("--dry-run", action="store_true", help="print the status without recording it")
+    options = parser.parse_args()
+    base = f"repos/{options.repo}"
+    if options.commit is not None:
+        if not FULL_SHA.fullmatch(options.commit):
+            parser.error("--commit needs a full 40-digit commit ID")
+        numbers = open_pull_requests(listing(f"{base}/commits/{options.commit}/pulls"))
+        if not numbers:
+            print(f"no open pull request has commit {options.commit}; no status recorded")
+    else:
+        numbers = [options.pull_request]
+    for number in numbers:
+        record(options, base, number)
     return 0
 
 

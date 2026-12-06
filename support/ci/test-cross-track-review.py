@@ -276,6 +276,14 @@ class GateTests(unittest.TestCase):
         comments = [bot_summary(1, HEAD, 1, 5), bot_summary(2, HEAD, 1, 5, findings=True), approval(3, 3)]
         self.assertEqual('failure', evaluate(pull(), comments, [])['state'])
 
+    def test_a_review_event_evaluates_each_open_pull_request_of_its_commit(self):
+        pulls = [{'number': 9, 'state': 'open'}, {'number': 4, 'state': 'closed'}, {'number': 2, 'state': 'open'}]
+        self.assertEqual([2, 9], gate.open_pull_requests(pulls))
+        self.assertEqual([], gate.open_pull_requests([]))
+        self.assertTrue(gate.FULL_SHA.fullmatch(HEAD))
+        for bad in (HEAD[:10], HEAD + '0', HEAD.upper(), '../pulls/1'):
+            self.assertIsNone(gate.FULL_SHA.fullmatch(bad), bad)
+
     def test_description_fits_the_status_limit(self):
         status = evaluate(pull(), [approval(1, 1, verdict='requests changes on')], [bot_review(2, HEAD, 2)])
         self.assertEqual('failure', status['state'])
