@@ -1,0 +1,262 @@
+# r3-x86_64: r3.cpp, Ubuntu clang version 18.1.3 (1ubuntu1)
+# clang --target=x86_64-pc-windows-msvc -O0 -fno-rtti -fno-exceptions -g -gcodeview -ffreestanding -fno-stack-protector
+# lld-link /entry:entry /subsystem:console /nodefaultlib /debug /Brepro
+# image base 0x140000000; addresses are RVAs, except call and branch operands, which are VAs
+
+call_through_secondary  [0x1000, 0x102a)  S_GPROC32
+  frame: size = 56, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  object: type=0x1001 (Secondary*), flags = param
+      [0x1009, 0x102a) DEFRANGE_FRAMEPOINTER_REL: offset = 48, gaps = []
+  result: type=0x0074 (int), flags = none
+      [0x1009, 0x102a) DEFRANGE_FRAMEPOINTER_REL: offset = 44, gaps = []
+  0x1000  subq $0x38, %rsp
+  0x1004  movq %rcx, 0x30(%rsp)
+  0x1009  movq 0x30(%rsp), %rcx
+  0x100e  movq (%rcx), %rax
+  0x1011  callq *(%rax)
+  0x1013  movl %eax, 0x2c(%rsp)
+  0x1017  movl 0x2c(%rsp), %eax
+  0x101b  movl %eax, 0x1fdf(%rip) # 0x140003000
+  0x1021  movl 0x2c(%rsp), %eax
+  0x1025  addq $0x38, %rsp
+  0x1029  retq
+
+entry  [0x1030, 0x10ae)  S_GPROC32
+  frame: size = 152, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  derived: type=0x1011 (Derived), flags = none
+      [0x1037, 0x10ae) DEFRANGE_FRAMEPOINTER_REL: offset = 112, gaps = []
+  diamond: type=0x101F (Diamond), flags = none
+      [0x1037, 0x10ae) DEFRANGE_FRAMEPOINTER_REL: offset = 56, gaps = []
+  result: type=0x0074 (int), flags = none
+      [0x1037, 0x10ae) DEFRANGE_FRAMEPOINTER_REL: offset = 52, gaps = []
+  0x1030  subq $0x98, %rsp
+  0x1037  leaq 0x70(%rsp), %rcx
+  0x103c  callq 0x1400010b0 <.text+0xb0>
+  0x1041  leaq 0x38(%rsp), %rcx
+  0x1046  movl $0x1, %edx
+  0x104b  callq 0x140001100 <.text+0x100>
+  0x1050  xorl %eax, %eax
+  0x1052  leaq 0x70(%rsp), %rcx
+  0x1057  cmpq $0x0, %rcx
+  0x105b  movq %rax, 0x28(%rsp)
+  0x1060  je 0x140001074 <.text+0x74>
+  0x1066  leaq 0x70(%rsp), %rax
+  0x106b  addq $0x10, %rax
+  0x106f  movq %rax, 0x28(%rsp)
+  0x1074  movq 0x28(%rsp), %rcx
+  0x1079  callq 0x140001000 <.text>
+  0x107e  movl %eax, 0x34(%rsp)
+  0x1082  movl 0x34(%rsp), %eax
+  0x1086  movl %eax, 0x1f74(%rip) # 0x140003000
+  0x108c  movl 0x34(%rsp), %eax
+  0x1090  movl %eax, 0x24(%rsp)
+  0x1094  leaq 0x38(%rsp), %rcx
+  0x1099  callq 0x140001190 <.text+0x190>
+  0x109e  movl %eax, %ecx
+  0x10a0  movl 0x24(%rsp), %eax
+  0x10a4  addl %ecx, %eax
+  0x10a6  addq $0x98, %rsp
+  0x10ad  retq
+
+Derived::Derived  [0x10b0, 0x10fc)  S_GPROC32
+  frame: size = 56, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  this: type=0x1027 (Derived*), flags = param
+      [0x10c3, 0x10fc) DEFRANGE_FRAMEPOINTER_REL: offset = 48, gaps = []
+  0x10b0  subq $0x38, %rsp
+  0x10b4  movq %rcx, 0x30(%rsp)
+  0x10b9  movq 0x30(%rsp), %rcx
+  0x10be  movq %rcx, 0x28(%rsp)
+  0x10c3  callq 0x1400011d0 <.text+0x1d0>
+  0x10c8  movq 0x28(%rsp), %rcx
+  0x10cd  addq $0x10, %rcx
+  0x10d1  callq 0x1400011f0 <.text+0x1f0>
+  0x10d6  movq 0x28(%rsp), %rax
+  0x10db  leaq 0xf1e(%rip), %rcx # 0x140002000
+  0x10e2  movq %rcx, (%rax)
+  0x10e5  leaq 0xf1c(%rip), %rcx # 0x140002008
+  0x10ec  movq %rcx, 0x10(%rax)
+  0x10f0  movl $0x33, 0x20(%rax)
+  0x10f7  addq $0x38, %rsp
+  0x10fb  retq
+
+Diamond::Diamond  [0x1100, 0x118b)  S_GPROC32
+  frame: size = 72, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  this: type=0x1029 (Diamond*), flags = param
+      [0x111c, 0x118b) DEFRANGE_FRAMEPOINTER_REL: offset = 48, gaps = []
+  is_most_derived: type=0x0074 (int), flags = param
+      [0x111c, 0x118b) DEFRANGE_FRAMEPOINTER_REL: offset = 60, gaps = []
+  0x1100  subq $0x48, %rsp
+  0x1104  movl %edx, 0x3c(%rsp)
+  0x1108  movq %rcx, 0x30(%rsp)
+  0x110d  movq 0x30(%rsp), %rax
+  0x1112  movq %rax, 0x28(%rsp)
+  0x1117  movq %rax, 0x40(%rsp)
+  0x111c  cmpl $0x0, 0x3c(%rsp)
+  0x1121  je 0x14000114b <.text+0x14b>
+  0x1127  movq 0x28(%rsp), %rcx
+  0x112c  leaq 0xeed(%rip), %rax # 0x140002020
+  0x1133  movq %rax, 0x8(%rcx)
+  0x1137  leaq 0xeea(%rip), %rax # 0x140002028
+  0x113e  movq %rax, 0x18(%rcx)
+  0x1142  addq $0x30, %rcx
+  0x1146  callq 0x140001250 <.text+0x250>
+  0x114b  movq 0x28(%rsp), %rcx
+  0x1150  addq $0x8, %rcx
+  0x1154  xorl %edx, %edx
+  0x1156  callq 0x140001270 <.text+0x270>
+  0x115b  movq 0x28(%rsp), %rcx
+  0x1160  addq $0x18, %rcx
+  0x1164  xorl %edx, %edx
+  0x1166  callq 0x1400012d0 <.text+0x2d0>
+  0x116b  movq 0x28(%rsp), %rax
+  0x1170  leaq 0xeb9(%rip), %rcx # 0x140002030
+  0x1177  movq %rcx, (%rax)
+  0x117a  movl $0x77, 0x28(%rax)
+  0x1181  movq 0x40(%rsp), %rax
+  0x1186  addq $0x48, %rsp
+  0x118a  retq
+
+Diamond::total  [0x1190, 0x11c8)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  this: type=0x1029 (Diamond*), flags = param
+      [0x1199, 0x11c8) DEFRANGE_FRAMEPOINTER_REL: offset = 0, gaps = []
+  0x1190  pushq %rax
+  0x1191  movq %rcx, (%rsp)
+  0x1195  movq (%rsp), %rcx
+  0x1199  movq 0x8(%rcx), %rax
+  0x119d  movslq 0x4(%rax), %rax
+  0x11a1  addq $0x8, %rax
+  0x11a5  movl (%rcx,%rax), %eax
+  0x11a8  movl %eax, 0x1e52(%rip) # 0x140003000
+  0x11ae  movq 0x8(%rcx), %rax
+  0x11b2  movslq 0x4(%rax), %rax
+  0x11b6  addq $0x8, %rax
+  0x11ba  movl (%rcx,%rax), %eax
+  0x11bd  addl 0x10(%rcx), %eax
+  0x11c0  addl 0x20(%rcx), %eax
+  0x11c3  addl 0x28(%rcx), %eax
+  0x11c6  popq %rcx
+  0x11c7  retq
+
+Primary::Primary  [0x11d0, 0x11ec)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  this: type=0x102B (Primary*), flags = param
+      [0x11d9, 0x11ec) DEFRANGE_FRAMEPOINTER_REL: offset = 0, gaps = []
+  0x11d0  pushq %rax
+  0x11d1  movq %rcx, (%rsp)
+  0x11d5  movq (%rsp), %rax
+  0x11d9  leaq 0xe30(%rip), %rcx # 0x140002010
+  0x11e0  movq %rcx, (%rax)
+  0x11e3  movl $0x11, 0x8(%rax)
+  0x11ea  popq %rcx
+  0x11eb  retq
+
+Secondary::Secondary  [0x11f0, 0x120c)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  this: type=0x1001 (Secondary*), flags = param
+      [0x11f9, 0x120c) DEFRANGE_FRAMEPOINTER_REL: offset = 0, gaps = []
+  0x11f0  pushq %rax
+  0x11f1  movq %rcx, (%rsp)
+  0x11f5  movq (%rsp), %rax
+  0x11f9  leaq 0xe18(%rip), %rcx # 0x140002018
+  0x1200  movq %rcx, (%rax)
+  0x1203  movl $0x22, 0x8(%rax)
+  0x120a  popq %rcx
+  0x120b  retq
+
+Primary::first  [0x1210, 0x121e)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  this: type=0x102B (Primary*), flags = param
+      [0x1219, 0x121e) DEFRANGE_FRAMEPOINTER_REL: offset = 0, gaps = []
+  0x1210  pushq %rax
+  0x1211  movq %rcx, (%rsp)
+  0x1215  movq (%rsp), %rax
+  0x1219  movl 0x8(%rax), %eax
+  0x121c  popq %rcx
+  0x121d  retq
+
+Derived::second  [0x1220, 0x123a)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  this: type=0x1027 (Derived*), flags = param
+      [0x1229, 0x123a) DEFRANGE_FRAMEPOINTER_REL: offset = 0, gaps = []
+  0x1220  pushq %rax
+  0x1221  movq %rcx, (%rsp)
+  0x1225  movq (%rsp), %rcx
+  0x1229  movl 0x10(%rcx), %eax
+  0x122c  movl %eax, 0x1dce(%rip) # 0x140003000
+  0x1232  movl 0x10(%rcx), %eax
+  0x1235  addl 0x8(%rcx), %eax
+  0x1238  popq %rcx
+  0x1239  retq
+
+Secondary::second  [0x1240, 0x124e)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  this: type=0x1001 (Secondary*), flags = param
+      [0x1249, 0x124e) DEFRANGE_FRAMEPOINTER_REL: offset = 0, gaps = []
+  0x1240  pushq %rax
+  0x1241  movq %rcx, (%rsp)
+  0x1245  movq (%rsp), %rax
+  0x1249  movl 0x8(%rax), %eax
+  0x124c  popq %rcx
+  0x124d  retq
+
+Shared::Shared  [0x1250, 0x1261)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  this: type=0x102F (Shared*), flags = param
+      [0x1259, 0x1261) DEFRANGE_FRAMEPOINTER_REL: offset = 0, gaps = []
+  0x1250  pushq %rax
+  0x1251  movq %rcx, (%rsp)
+  0x1255  movq (%rsp), %rax
+  0x1259  movl $0x44, (%rax)
+  0x125f  popq %rcx
+  0x1260  retq
+
+Left::Left  [0x1270, 0x12c5)  S_GPROC32
+  frame: size = 72, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  this: type=0x1032 (Left*), flags = param
+      [0x128c, 0x12c5) DEFRANGE_FRAMEPOINTER_REL: offset = 48, gaps = []
+  is_most_derived: type=0x0074 (int), flags = param
+      [0x128c, 0x12c5) DEFRANGE_FRAMEPOINTER_REL: offset = 60, gaps = []
+  0x1270  subq $0x48, %rsp
+  0x1274  movl %edx, 0x3c(%rsp)
+  0x1278  movq %rcx, 0x30(%rsp)
+  0x127d  movq 0x30(%rsp), %rax
+  0x1282  movq %rax, 0x28(%rsp)
+  0x1287  movq %rax, 0x40(%rsp)
+  0x128c  cmpl $0x0, 0x3c(%rsp)
+  0x1291  je 0x1400012af <.text+0x2af>
+  0x1297  movq 0x28(%rsp), %rcx
+  0x129c  leaq 0xd95(%rip), %rax # 0x140002038
+  0x12a3  movq %rax, (%rcx)
+  0x12a6  addq $0x10, %rcx
+  0x12aa  callq 0x140001250 <.text+0x250>
+  0x12af  movq 0x28(%rsp), %rax
+  0x12b4  movl $0x55, 0x8(%rax)
+  0x12bb  movq 0x40(%rsp), %rax
+  0x12c0  addq $0x48, %rsp
+  0x12c4  retq
+
+Right::Right  [0x12d0, 0x1325)  S_GPROC32
+  frame: size = 72, padding size = 0, offset to padding = 0; local fp reg = RSP, param fp reg = RSP; flags = safe buffers
+  this: type=0x1035 (Right*), flags = param
+      [0x12ec, 0x1325) DEFRANGE_FRAMEPOINTER_REL: offset = 48, gaps = []
+  is_most_derived: type=0x0074 (int), flags = param
+      [0x12ec, 0x1325) DEFRANGE_FRAMEPOINTER_REL: offset = 60, gaps = []
+  0x12d0  subq $0x48, %rsp
+  0x12d4  movl %edx, 0x3c(%rsp)
+  0x12d8  movq %rcx, 0x30(%rsp)
+  0x12dd  movq 0x30(%rsp), %rax
+  0x12e2  movq %rax, 0x28(%rsp)
+  0x12e7  movq %rax, 0x40(%rsp)
+  0x12ec  cmpl $0x0, 0x3c(%rsp)
+  0x12f1  je 0x14000130f <.text+0x30f>
+  0x12f7  movq 0x28(%rsp), %rcx
+  0x12fc  leaq 0xd3d(%rip), %rax # 0x140002040
+  0x1303  movq %rax, (%rcx)
+  0x1306  addq $0x10, %rcx
+  0x130a  callq 0x140001250 <.text+0x250>
+  0x130f  movq 0x28(%rsp), %rax
+  0x1314  movl $0x66, 0x8(%rax)
+  0x131b  movq 0x40(%rsp), %rax
+  0x1320  addq $0x48, %rsp
+  0x1324  retq

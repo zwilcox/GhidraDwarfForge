@@ -1,0 +1,307 @@
+# r3-i686: r3.cpp, Ubuntu clang version 18.1.3 (1ubuntu1)
+# clang --target=i686-pc-windows-msvc -O0 -fno-rtti -fno-exceptions -g -gcodeview -ffreestanding -fno-stack-protector
+# lld-link /entry:entry /subsystem:console /nodefaultlib /debug /Brepro
+# image base 0x400000; addresses are RVAs, except call and branch operands, which are VAs
+
+call_through_secondary  [0x1000, 0x1021)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  object: type=0x1001 (Secondary*), flags = param
+      [0x1007, 0x1021) DEFRANGE_FRAMEPOINTER_REL: offset = 8, gaps = []
+  result: type=0x0074 (int), flags = none
+      [0x1007, 0x1021) DEFRANGE_FRAMEPOINTER_REL: offset = -4, gaps = []
+  0x1000  pushl %ebp
+  0x1001  movl %esp, %ebp
+  0x1003  pushl %eax
+  0x1004  movl 0x8(%ebp), %eax
+  0x1007  movl 0x8(%ebp), %ecx
+  0x100a  movl (%ecx), %eax
+  0x100c  calll *(%eax)
+  0x100e  movl %eax, -0x4(%ebp)
+  0x1011  movl -0x4(%ebp), %eax
+  0x1014  movl %eax, 0x403000
+  0x1019  movl -0x4(%ebp), %eax
+  0x101c  addl $0x4, %esp
+  0x101f  popl %ebp
+  0x1020  retl
+
+entry  [0x1030, 0x109a)  S_GPROC32
+  frame: size = 68, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  derived: type=0x1011 (Derived), flags = none
+      [0x1036, 0x109a) DEFRANGE_FRAMEPOINTER_REL: offset = -20, gaps = []
+  diamond: type=0x101F (Diamond), flags = none
+      [0x1036, 0x109a) DEFRANGE_FRAMEPOINTER_REL: offset = -48, gaps = []
+  result: type=0x0074 (int), flags = none
+      [0x1036, 0x109a) DEFRANGE_FRAMEPOINTER_REL: offset = -52, gaps = []
+  0x1030  pushl %ebp
+  0x1031  movl %esp, %ebp
+  0x1033  subl $0x40, %esp
+  0x1036  leal -0x14(%ebp), %ecx
+  0x1039  calll 0x4010a0 <.text+0xa0>
+  0x103e  leal -0x30(%ebp), %ecx
+  0x1041  movl $0x1, (%esp)
+  0x1048  calll 0x4010e0 <.text+0xe0>
+  0x104d  subl $0x4, %esp
+  0x1050  xorl %eax, %eax
+  0x1052  leal -0x14(%ebp), %ecx
+  0x1055  cmpl $0x0, %ecx
+  0x1058  movl %eax, -0x38(%ebp)
+  0x105b  je 0x40106a <.text+0x6a>
+  0x1061  leal -0x14(%ebp), %eax
+  0x1064  addl $0x8, %eax
+  0x1067  movl %eax, -0x38(%ebp)
+  0x106a  movl -0x38(%ebp), %eax
+  0x106d  movl %eax, (%esp)
+  0x1070  calll 0x401000 <.text>
+  0x1075  movl %eax, -0x34(%ebp)
+  0x1078  movl -0x34(%ebp), %eax
+  0x107b  movl %eax, 0x403000
+  0x1080  movl -0x34(%ebp), %eax
+  0x1083  movl %eax, -0x3c(%ebp)
+  0x1086  leal -0x30(%ebp), %ecx
+  0x1089  calll 0x401170 <.text+0x170>
+  0x108e  movl %eax, %ecx
+  0x1090  movl -0x3c(%ebp), %eax
+  0x1093  addl %ecx, %eax
+  0x1095  addl $0x40, %esp
+  0x1098  popl %ebp
+  0x1099  retl
+
+Derived::Derived  [0x10a0, 0x10df)  S_GPROC32
+  frame: size = 12, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  this: type=0x1027 (Derived*), flags = param
+      [0x10af, 0x10df) DEFRANGE_FRAMEPOINTER_REL: offset = -4, gaps = []
+  0x10a0  pushl %ebp
+  0x10a1  movl %esp, %ebp
+  0x10a3  subl $0x8, %esp
+  0x10a6  movl %ecx, -0x4(%ebp)
+  0x10a9  movl -0x4(%ebp), %ecx
+  0x10ac  movl %ecx, -0x8(%ebp)
+  0x10af  calll 0x4011b0 <.text+0x1b0>
+  0x10b4  movl -0x8(%ebp), %ecx
+  0x10b7  addl $0x8, %ecx
+  0x10ba  calll 0x4011d0 <.text+0x1d0>
+  0x10bf  movl -0x8(%ebp), %eax
+  0x10c2  leal 0x402000, %ecx
+  0x10c8  movl %ecx, (%eax)
+  0x10ca  leal 0x402004, %ecx
+  0x10d0  movl %ecx, 0x8(%eax)
+  0x10d3  movl $0x33, 0x10(%eax)
+  0x10da  addl $0x8, %esp
+  0x10dd  popl %ebp
+  0x10de  retl
+
+Diamond::Diamond  [0x10e0, 0x1166)  S_GPROC32
+  frame: size = 20, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  this: type=0x1029 (Diamond*), flags = param
+      [0x10f5, 0x1166) DEFRANGE_FRAMEPOINTER_REL: offset = -8, gaps = []
+  is_most_derived: type=0x0074 (int), flags = param
+      [0x10f5, 0x1166) DEFRANGE_FRAMEPOINTER_REL: offset = 8, gaps = []
+  0x10e0  pushl %ebp
+  0x10e1  movl %esp, %ebp
+  0x10e3  subl $0x10, %esp
+  0x10e6  movl 0x8(%ebp), %eax
+  0x10e9  movl %ecx, -0x8(%ebp)
+  0x10ec  movl -0x8(%ebp), %eax
+  0x10ef  movl %eax, -0xc(%ebp)
+  0x10f2  movl %eax, -0x4(%ebp)
+  0x10f5  cmpl $0x0, 0x8(%ebp)
+  0x10f9  je 0x40111c <.text+0x11c>
+  0x10ff  movl -0xc(%ebp), %ecx
+  0x1102  leal 0x402010, %eax
+  0x1108  movl %eax, 0x4(%ecx)
+  0x110b  leal 0x402018, %eax
+  0x1111  movl %eax, 0xc(%ecx)
+  0x1114  addl $0x18, %ecx
+  0x1117  calll 0x401250 <.text+0x250>
+  0x111c  movl -0xc(%ebp), %ecx
+  0x111f  addl $0x4, %ecx
+  0x1122  xorl %eax, %eax
+  0x1124  movl $0x0, (%esp)
+  0x112b  calll 0x401270 <.text+0x270>
+  0x1130  subl $0x4, %esp
+  0x1133  movl -0xc(%ebp), %ecx
+  0x1136  addl $0xc, %ecx
+  0x1139  xorl %eax, %eax
+  0x113b  movl $0x0, (%esp)
+  0x1142  calll 0x4012c0 <.text+0x2c0>
+  0x1147  subl $0x4, %esp
+  0x114a  movl -0xc(%ebp), %eax
+  0x114d  leal 0x402020, %ecx
+  0x1153  movl %ecx, (%eax)
+  0x1155  movl $0x77, 0x14(%eax)
+  0x115c  movl -0x4(%ebp), %eax
+  0x115f  addl $0x10, %esp
+  0x1162  popl %ebp
+  0x1163  retl $0x4
+
+Diamond::total  [0x1170, 0x11a5)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  this: type=0x1029 (Diamond*), flags = param
+      [0x117a, 0x11a5) DEFRANGE_FRAMEPOINTER_REL: offset = -4, gaps = []
+  0x1170  pushl %ebp
+  0x1171  movl %esp, %ebp
+  0x1173  pushl %eax
+  0x1174  movl %ecx, -0x4(%ebp)
+  0x1177  movl -0x4(%ebp), %ecx
+  0x117a  movl 0x4(%ecx), %eax
+  0x117d  movl 0x4(%eax), %eax
+  0x1180  addl $0x4, %eax
+  0x1183  movl (%ecx,%eax), %eax
+  0x1186  movl %eax, 0x403000
+  0x118b  movl 0x4(%ecx), %eax
+  0x118e  movl 0x4(%eax), %eax
+  0x1191  addl $0x4, %eax
+  0x1194  movl (%ecx,%eax), %eax
+  0x1197  addl 0x8(%ecx), %eax
+  0x119a  addl 0x10(%ecx), %eax
+  0x119d  addl 0x14(%ecx), %eax
+  0x11a0  addl $0x4, %esp
+  0x11a3  popl %ebp
+  0x11a4  retl
+
+Primary::Primary  [0x11b0, 0x11ce)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  this: type=0x102B (Primary*), flags = param
+      [0x11ba, 0x11ce) DEFRANGE_FRAMEPOINTER_REL: offset = -4, gaps = []
+  0x11b0  pushl %ebp
+  0x11b1  movl %esp, %ebp
+  0x11b3  pushl %eax
+  0x11b4  movl %ecx, -0x4(%ebp)
+  0x11b7  movl -0x4(%ebp), %eax
+  0x11ba  leal 0x402008, %ecx
+  0x11c0  movl %ecx, (%eax)
+  0x11c2  movl $0x11, 0x4(%eax)
+  0x11c9  addl $0x4, %esp
+  0x11cc  popl %ebp
+  0x11cd  retl
+
+Secondary::Secondary  [0x11d0, 0x11ee)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  this: type=0x1001 (Secondary*), flags = param
+      [0x11da, 0x11ee) DEFRANGE_FRAMEPOINTER_REL: offset = -4, gaps = []
+  0x11d0  pushl %ebp
+  0x11d1  movl %esp, %ebp
+  0x11d3  pushl %eax
+  0x11d4  movl %ecx, -0x4(%ebp)
+  0x11d7  movl -0x4(%ebp), %eax
+  0x11da  leal 0x40200c, %ecx
+  0x11e0  movl %ecx, (%eax)
+  0x11e2  movl $0x22, 0x4(%eax)
+  0x11e9  addl $0x4, %esp
+  0x11ec  popl %ebp
+  0x11ed  retl
+
+Primary::first  [0x11f0, 0x1202)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  this: type=0x102B (Primary*), flags = param
+      [0x11fa, 0x1202) DEFRANGE_FRAMEPOINTER_REL: offset = -4, gaps = []
+  0x11f0  pushl %ebp
+  0x11f1  movl %esp, %ebp
+  0x11f3  pushl %eax
+  0x11f4  movl %ecx, -0x4(%ebp)
+  0x11f7  movl -0x4(%ebp), %eax
+  0x11fa  movl 0x4(%eax), %eax
+  0x11fd  addl $0x4, %esp
+  0x1200  popl %ebp
+  0x1201  retl
+
+Derived::second  [0x1210, 0x122d)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  this: type=0x1027 (Derived*), flags = param
+      [0x121a, 0x122d) DEFRANGE_FRAMEPOINTER_REL: offset = -4, gaps = []
+  0x1210  pushl %ebp
+  0x1211  movl %esp, %ebp
+  0x1213  pushl %eax
+  0x1214  movl %ecx, -0x4(%ebp)
+  0x1217  movl -0x4(%ebp), %ecx
+  0x121a  movl 0x8(%ecx), %eax
+  0x121d  movl %eax, 0x403000
+  0x1222  movl 0x8(%ecx), %eax
+  0x1225  addl 0x4(%ecx), %eax
+  0x1228  addl $0x4, %esp
+  0x122b  popl %ebp
+  0x122c  retl
+
+Secondary::second  [0x1230, 0x1242)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  this: type=0x1001 (Secondary*), flags = param
+      [0x123a, 0x1242) DEFRANGE_FRAMEPOINTER_REL: offset = -4, gaps = []
+  0x1230  pushl %ebp
+  0x1231  movl %esp, %ebp
+  0x1233  pushl %eax
+  0x1234  movl %ecx, -0x4(%ebp)
+  0x1237  movl -0x4(%ebp), %eax
+  0x123a  movl 0x4(%eax), %eax
+  0x123d  addl $0x4, %esp
+  0x1240  popl %ebp
+  0x1241  retl
+
+Shared::Shared  [0x1250, 0x1265)  S_GPROC32
+  frame: size = 8, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  this: type=0x102F (Shared*), flags = param
+      [0x125a, 0x1265) DEFRANGE_FRAMEPOINTER_REL: offset = -4, gaps = []
+  0x1250  pushl %ebp
+  0x1251  movl %esp, %ebp
+  0x1253  pushl %eax
+  0x1254  movl %ecx, -0x4(%ebp)
+  0x1257  movl -0x4(%ebp), %eax
+  0x125a  movl $0x44, (%eax)
+  0x1260  addl $0x4, %esp
+  0x1263  popl %ebp
+  0x1264  retl
+
+Left::Left  [0x1270, 0x12b6)  S_GPROC32
+  frame: size = 16, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  this: type=0x1032 (Left*), flags = param
+      [0x1285, 0x12b6) DEFRANGE_FRAMEPOINTER_REL: offset = -8, gaps = []
+  is_most_derived: type=0x0074 (int), flags = param
+      [0x1285, 0x12b6) DEFRANGE_FRAMEPOINTER_REL: offset = 8, gaps = []
+  0x1270  pushl %ebp
+  0x1271  movl %esp, %ebp
+  0x1273  subl $0xc, %esp
+  0x1276  movl 0x8(%ebp), %eax
+  0x1279  movl %ecx, -0x8(%ebp)
+  0x127c  movl -0x8(%ebp), %eax
+  0x127f  movl %eax, -0xc(%ebp)
+  0x1282  movl %eax, -0x4(%ebp)
+  0x1285  cmpl $0x0, 0x8(%ebp)
+  0x1289  je 0x4012a2 <.text+0x2a2>
+  0x128f  movl -0xc(%ebp), %ecx
+  0x1292  leal 0x402024, %eax
+  0x1298  movl %eax, (%ecx)
+  0x129a  addl $0x8, %ecx
+  0x129d  calll 0x401250 <.text+0x250>
+  0x12a2  movl -0xc(%ebp), %eax
+  0x12a5  movl $0x55, 0x4(%eax)
+  0x12ac  movl -0x4(%ebp), %eax
+  0x12af  addl $0xc, %esp
+  0x12b2  popl %ebp
+  0x12b3  retl $0x4
+
+Right::Right  [0x12c0, 0x1306)  S_GPROC32
+  frame: size = 16, padding size = 0, offset to padding = 0; local fp reg = EBP, param fp reg = EBP; flags = safe buffers
+  this: type=0x1035 (Right*), flags = param
+      [0x12d5, 0x1306) DEFRANGE_FRAMEPOINTER_REL: offset = -8, gaps = []
+  is_most_derived: type=0x0074 (int), flags = param
+      [0x12d5, 0x1306) DEFRANGE_FRAMEPOINTER_REL: offset = 8, gaps = []
+  0x12c0  pushl %ebp
+  0x12c1  movl %esp, %ebp
+  0x12c3  subl $0xc, %esp
+  0x12c6  movl 0x8(%ebp), %eax
+  0x12c9  movl %ecx, -0x8(%ebp)
+  0x12cc  movl -0x8(%ebp), %eax
+  0x12cf  movl %eax, -0xc(%ebp)
+  0x12d2  movl %eax, -0x4(%ebp)
+  0x12d5  cmpl $0x0, 0x8(%ebp)
+  0x12d9  je 0x4012f2 <.text+0x2f2>
+  0x12df  movl -0xc(%ebp), %ecx
+  0x12e2  leal 0x40202c, %eax
+  0x12e8  movl %eax, (%ecx)
+  0x12ea  addl $0x8, %ecx
+  0x12ed  calll 0x401250 <.text+0x250>
+  0x12f2  movl -0xc(%ebp), %eax
+  0x12f5  movl $0x66, 0x4(%eax)
+  0x12fc  movl -0x4(%ebp), %eax
+  0x12ff  addl $0xc, %esp
+  0x1302  popl %ebp
+  0x1303  retl $0x4

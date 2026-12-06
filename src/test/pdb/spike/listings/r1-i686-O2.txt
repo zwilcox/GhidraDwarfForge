@@ -1,0 +1,140 @@
+# r1-i686-O2: r1.c, Ubuntu clang version 18.1.3 (1ubuntu1)
+# clang --target=i686-pc-windows-msvc -O2 -g -gcodeview -ffreestanding -fno-stack-protector
+# lld-link /entry:entry /subsystem:console /nodefaultlib /debug /Brepro
+# image base 0x400000; addresses are RVAs, except call and branch operands, which are VAs
+
+observe  [0x1000, 0x100b)  S_GPROC32
+  frame: size = 0, padding size = 0, offset to padding = 0; local fp reg = NONE, param fp reg = NONE; flags = safe buffers | opt speed
+  value: type=0x0074 (int), flags = param
+      [0x1000, 0x100b) DEFRANGE_REGISTER_REL: register = VFRAME, offset = 4, offset in parent = 0, has spilled udt = false, gaps = []
+  0x1000  movl 0x4(%esp), %eax
+  0x1004  movl %eax, 0x403010
+  0x1009  incl %eax
+  0x100a  retl
+
+observe_buffer  [0x1010, 0x1080)  S_GPROC32
+  frame: size = 0, padding size = 0, offset to padding = 0; local fp reg = VFRAME, param fp reg = VFRAME; flags = safe buffers | opt speed
+  buffer: type=0x0474 (int*), flags = param
+      [0x1012, 0x1080) DEFRANGE_FRAMEPOINTER_REL: offset = 4, gaps = []
+  count: type=0x0074 (int), flags = param
+      [0x1012, 0x1080) DEFRANGE_FRAMEPOINTER_REL: offset = 8, gaps = []
+  0x1010  pushl %edi
+  0x1011  pushl %esi
+  0x1012  movl 0x10(%esp), %edi
+  0x1016  testl %edi, %edi
+  0x1018  jle 0x40102e <.text+0x2e>
+  0x101a  movl 0xc(%esp), %edx
+  0x101e  movl %edi, %ecx
+  0x1020  andl $0x7, %ecx
+  0x1023  cmpl $0x8, %edi
+  0x1026  jae 0x401032 <.text+0x32>
+  0x1028  xorl %esi, %esi
+  0x102a  xorl %eax, %eax
+  0x102c  jmp 0x401066 <.text+0x66>
+  0x102e  xorl %eax, %eax
+  0x1030  jmp 0x401078 <.text+0x78>
+  0x1032  andl $0x7ffffff8, %edi # imm = 0x7FFFFFF8
+  0x1038  xorl %esi, %esi
+  0x103a  xorl %eax, %eax
+  0x103c  nop
+  0x103d  nop
+  0x103e  nop
+  0x103f  nop
+  0x1040  addl (%edx,%esi,4), %eax
+  0x1043  addl 0x4(%edx,%esi,4), %eax
+  0x1047  addl 0x8(%edx,%esi,4), %eax
+  0x104b  addl 0xc(%edx,%esi,4), %eax
+  0x104f  addl 0x10(%edx,%esi,4), %eax
+  0x1053  addl 0x14(%edx,%esi,4), %eax
+  0x1057  addl 0x18(%edx,%esi,4), %eax
+  0x105b  addl 0x1c(%edx,%esi,4), %eax
+  0x105f  addl $0x8, %esi
+  0x1062  cmpl %esi, %edi
+  0x1064  jne 0x401040 <.text+0x40>
+  0x1066  testl %ecx, %ecx
+  0x1068  je 0x401078 <.text+0x78>
+  0x106a  leal (%edx,%esi,4), %edx
+  0x106d  xorl %esi, %esi
+  0x106f  nop
+  0x1070  addl (%edx,%esi,4), %eax
+  0x1073  incl %esi
+  0x1074  cmpl %esi, %ecx
+  0x1076  jne 0x401070 <.text+0x70>
+  0x1078  movl %eax, 0x403010
+  0x107d  popl %esi
+  0x107e  popl %edi
+  0x107f  retl
+
+locations  [0x1080, 0x10e5)  S_GPROC32
+  frame: size = 12, padding size = 0, offset to padding = 0; local fp reg = VFRAME, param fp reg = VFRAME; flags = safe buffers | opt speed
+  a: type=0x0074 (int), flags = param
+      [0x1087, 0x1093) DEFRANGE_FRAMEPOINTER_REL: offset = 4, gaps = []
+  b: type=0x0074 (int), flags = param
+      [0x1087, 0x1093) DEFRANGE_FRAMEPOINTER_REL: offset = 8, gaps = []
+  p: type=0x1008 (pair), flags = param
+      [0x1087, 0x1093) DEFRANGE_REGISTER_REL: register = VFRAME, offset = 12, offset in parent = 0, has spilled udt = true, gaps = []
+      [0x1087, 0x1093) DEFRANGE_REGISTER_REL: register = VFRAME, offset = 16, offset in parent = 4, has spilled udt = true, gaps = []
+  buffer: type=0x1009 (), flags = none
+      [0x108f, 0x10e5) DEFRANGE_FRAMEPOINTER_REL: offset = -28, gaps = []
+  sum: type=0x0074 (int), flags = none
+      [0x1092, 0x10e2) DEFRANGE_REGISTER: register = EDI, may have no name = false, gaps = []
+  moved: type=0x0074 (int), flags = none
+      [0x109d, 0x10bf) DEFRANGE_REGISTER: register = ESI, may have no name = false, gaps = []
+  local: type=0x1008 (pair), flags = none
+      [0x10a3, 0x10d9) DEFRANGE_SUBFIELD_REGISTER: register = EBX, may have no name = true, offset in parent = 0, gaps = []
+      [0x10a9, 0x10ce) DEFRANGE_SUBFIELD_REGISTER: register = EBP, may have no name = true, offset in parent = 4, gaps = []
+  product: type=0x0074 (int), flags = none
+      [0x10bf, 0x10e1) DEFRANGE_REGISTER: register = ESI, may have no name = false, gaps = []
+  late: type=0x0074 (int), flags = none
+      [0x10d4, 0x10db) DEFRANGE_REGISTER: register = EAX, may have no name = false, gaps = []
+  0x1080  pushl %ebp
+  0x1081  pushl %ebx
+  0x1082  pushl %edi
+  0x1083  pushl %esi
+  0x1084  subl $0xc, %esp
+  0x1087  movl 0x20(%esp), %eax
+  0x108b  movl 0x24(%esp), %ecx
+  0x108f  leal (%ecx,%eax), %edi
+  0x1092  pushl %edi
+  0x1093  calll 0x401000 <.text>
+  0x1098  addl $0x4, %esp
+  0x109b  movl %eax, %esi
+  0x109d  movl 0x28(%esp), %ebx
+  0x10a1  addl %eax, %ebx
+  0x10a3  movl 0x2c(%esp), %ebp
+  0x10a7  addl %edi, %ebp
+  0x10a9  movl 0x20(%esp), %eax
+  0x10ad  movl %eax, (%esp)
+  0x10b0  movl 0x24(%esp), %eax
+  0x10b4  movl %eax, 0x4(%esp)
+  0x10b8  movl %ebx, 0x8(%esp)
+  0x10bc  imull %ebp, %esi
+  0x10bf  movl %esp, %eax
+  0x10c1  pushl $0x3
+  0x10c3  pushl %eax
+  0x10c4  calll 0x401010 <.text+0x10>
+  0x10c9  addl $0x8, %esp
+  0x10cc  addl %ebx, %ebp
+  0x10ce  pushl %ebp
+  0x10cf  calll 0x401000 <.text>
+  0x10d4  addl $0x4, %esp
+  0x10d7  addl %edi, %ebx
+  0x10d9  addl %ebx, %eax
+  0x10db  addl %esi, %eax
+  0x10dd  addl $0xc, %esp
+  0x10e0  popl %esi
+  0x10e1  popl %edi
+  0x10e2  popl %ebx
+  0x10e3  popl %ebp
+  0x10e4  retl
+
+entry  [0x10f0, 0x1111)  S_GPROC32
+  frame: size = 0, padding size = 0, offset to padding = 0; local fp reg = NONE, param fp reg = NONE; flags = safe buffers | opt speed
+  p: type=0x1008 (pair), flags = optimized away
+  0x10f0  pushl 0x40300c
+  0x10f6  pushl 0x403008
+  0x10fc  pushl 0x403004
+  0x1102  pushl 0x403000
+  0x1108  calll 0x401080 <.text+0x80>
+  0x110d  addl $0x10, %esp
+  0x1110  retl

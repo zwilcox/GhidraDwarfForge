@@ -1,0 +1,82 @@
+{
+    "about": "Stop sites for the #261 risk spike. Every address is an RVA into listings/<build>.txt. Each stop runs the fixture's commands.",
+    "r1": {
+        "commands": ["dv /t /v", "dx -r1 p", "dx -r1 local", "dx -r1 buffer", "r"],
+        "copies": {
+            "original": "lld-link's PDB, unchanged",
+            "no-location": "every S_DEFRANGE record of sum removed; its S_LOCAL (name and type) kept",
+            "gap": "sum's range gets one gap from stop B up to, not including, stop C",
+            "no-frameproc": "the S_FRAMEPROC record of locations removed"
+        },
+        "stops": {
+            "r1-x86_64-O2": [
+                ["A", "locations", "0x10cc", "first instruction of p's split ranges (p.lo EDI, p.hi R15D); a and b still in ECX and EDX"],
+                ["B", "locations", "0x10d7", "return from the first observe: moved has no range yet (its value is in EAX); first instruction of b's EBX range"],
+                ["C", "locations", "0x10da", "first instruction of moved's R12D range"],
+                ["D", "locations", "0x1100", "return from observe_buffer: moved's EAX range ended here; both halves of local live (EDI, R15D)"],
+                ["E", "locations", "0x110b", "return from the second observe: first instruction of late's EAX range; local.hi's R15D range ended at 0x1103"]
+            ],
+            "r1-aarch64-O2": [
+                ["A", "locations", "0x10d0", "first instruction of b's W20 range; p.hi in W24; p.lo's range has ended"],
+                ["B", "locations", "0x10d4", "return from the first observe: moved has no range yet (its value is in W0)"],
+                ["C", "locations", "0x10d8", "first instruction of moved's W23 range"],
+                ["D", "locations", "0x10f4", "return from observe_buffer: both halves of local live (W19, W20); b's W20 range ended at 0x10ec; product has no location"],
+                ["E", "locations", "0x1100", "first instruction of late's W0 range"]
+            ],
+            "r1-i686-O2": [
+                ["A", "locations", "0x1087", "a, b, p.lo and p.hi in VFRAME-relative stack slots, valid only in [0x1087, 0x1093)"],
+                ["B", "locations", "0x1098", "return from the first observe: the parameters' ranges have ended; moved has no range yet (its value is in EAX)"],
+                ["C", "locations", "0x109d", "first instruction of moved's ESI range"],
+                ["D", "locations", "0x10c9", "return from observe_buffer: both halves of local live (EBX, EBP); moved's ESI range ended at 0x10bf"],
+                ["E", "locations", "0x10d4", "return from the second observe: first instruction of late's EAX range; local.hi's EBP range ended at 0x10ce"]
+            ],
+            "r1-x86_64-O0": [["F", "locations", "0x1107", "after late is stored; every variable has its final value"]],
+            "r1-aarch64-O0": [["F", "locations", "0x112c", "after late is stored; every variable has its final value"]],
+            "r1-i686-O0": [["F", "locations", "0x1101", "after late is stored; every variable has its final value"]]
+        },
+        "gaps": {"r1-x86_64-O2": ["0x10d7", "0x10da"], "r1-aarch64-O2": ["0x10d4", "0x10d8"], "r1-i686-O2": ["0x1098", "0x109d"]}
+    },
+    "r2": {
+        "commands": ["k", "kv", ".frame 0", "dv /t /v", ".frame 1", "dv /t /v", ".frame 2", "dv /t /v", ".frame 3", "dv /t /v"],
+        "copies": {
+            "original": "lld-link's PDB, unchanged",
+            "no-frame-data": "the DBI New FPO stream and each module's DEBUG_S_FRAMEDATA subsection removed"
+        },
+        "stops": {
+            "r2-i686-fpo": [
+                ["K1", "leaf", "0x1003", "first instruction after leaf's prologue (sub esp, 0x10)"],
+                ["K2", "leaf", "0x102c", "after leaf has written scratch and sink, before its epilogue"]
+            ],
+            "r2-i686-fp": [
+                ["K1", "leaf", "0x1006", "first instruction after leaf's prologue (push ebp; mov ebp, esp; sub esp, 0x10)"],
+                ["K2", "leaf", "0x1029", "after leaf has written scratch and sink, before its epilogue"]
+            ]
+        }
+    },
+    "r3": {
+        "commands": ["k", "dv /t /v this", "?? this", "dx -r2 *this", ".frame 1", "dv /t /v", ".frame 2", "dv /t /v"],
+        "entry-commands": ["?? &derived", "?? &diamond"],
+        "static-commands": ["dt -v -b r3!Primary", "dt -v -b r3!Secondary", "dt -v -b r3!Derived", "dt -v -b r3!Shared",
+            "dt -v -b r3!Left", "dt -v -b r3!Right", "dt -v -b r3!Diamond"],
+        "copies": {
+            "original": "lld-link's PDB, unchanged",
+            "no-vtshape": "every class's vtable shape reference set to none",
+            "no-this-adjust": "every LF_MFUNCTION this-adjustment set to 0",
+            "no-virtual-base": "LF_VBCLASS and LF_IVBCLASS entries removed from the field lists"
+        },
+        "stops": {
+            "r3-x86_64": [
+                ["T1", "Derived::second", "0x1229", "first instruction of this's range; called through Secondary* by call_through_secondary"],
+                ["T2", "Diamond::total", "0x1199", "first instruction of this's range; called directly from entry"]
+            ],
+            "r3-aarch64": [
+                ["T1", "Derived::second", "0x1274", "first instruction of this's range; called through Secondary* by call_through_secondary"],
+                ["T2", "Diamond::total", "0x11b8", "first instruction of this's range; called directly from entry"]
+            ],
+            "r3-i686": [
+                ["T1", "Derived::second", "0x121a", "first instruction of this's range; called through Secondary* by call_through_secondary"],
+                ["T2", "Diamond::total", "0x117a", "first instruction of this's range; called directly from entry"]
+            ]
+        }
+    }
+}

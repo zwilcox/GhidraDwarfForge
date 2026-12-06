@@ -1,0 +1,127 @@
+# r1-aarch64-O2: r1.c, Ubuntu clang version 18.1.3 (1ubuntu1)
+# clang --target=aarch64-pc-windows-msvc -O2 -g -gcodeview -ffreestanding -fno-stack-protector
+# lld-link /entry:entry /subsystem:console /nodefaultlib /debug /Brepro
+# image base 0x140000000; addresses are RVAs, except call and branch operands, which are VAs
+
+observe  [0x1000, 0x1014)  S_GPROC32
+  frame: size = 0, padding size = 0, offset to padding = 0; local fp reg = ARM64_NOREG, param fp reg = ARM64_NOREG; flags = safe buffers | opt speed
+  value: type=0x0074 (int), flags = param
+      [0x1000, 0x1004) DEFRANGE_REGISTER: register = ARM64_W0, may have no name = false, gaps = []
+      [0x1004, 0x1014) DEFRANGE_REGISTER: register = ARM64_W8, may have no name = false, gaps = []
+  0x1000  mov w8, w0
+  0x1004  adrp x9, 0x140003000
+  0x1008  add w0, w0, #0x1
+  0x100c  str w8, [x9, #0x10]
+  0x1010  ret
+
+observe_buffer  [0x1014, 0x10a4)  S_GPROC32
+  frame: size = 0, padding size = 0, offset to padding = 0; local fp reg = ARM64_NOREG, param fp reg = ARM64_NOREG; flags = safe buffers | opt speed
+  buffer: type=0x0674 (int*), flags = param
+      [0x1014, 0x109c) DEFRANGE_REGISTER: register = ARM64_X0, may have no name = false, gaps = []
+  count: type=0x0074 (int), flags = param
+      [0x1014, 0x10a4) DEFRANGE_REGISTER: register = ARM64_W1, may have no name = false, gaps = []
+  0x1014  cmp w1, #0x1
+  0x1018  b.lt 0x140001034 <.text+0x34>
+  0x101c  cmp w1, #0x8
+  0x1020  mov w9, w1
+  0x1024  b.hs 0x14000103c <.text+0x3c>
+  0x1028  mov x10, xzr
+  0x102c  mov w8, wzr
+  0x1030  b 0x14000107c <.text+0x7c>
+  0x1034  mov w8, wzr
+  0x1038  b 0x140001094 <.text+0x94>
+  0x103c  movi v0.2d, #0000000000000000
+  0x1040  movi v1.2d, #0000000000000000
+  0x1044  and x10, x9, #0x7ffffff8
+  0x1048  add x8, x0, #0x10
+  0x104c  mov x11, x10
+  0x1050  ldp q2, q3, [x8, #-0x10]
+  0x1054  subs x11, x11, #0x8
+  0x1058  add x8, x8, #0x20
+  0x105c  add v0.4s, v2.4s, v0.4s
+  0x1060  add v1.4s, v3.4s, v1.4s
+  0x1064  b.ne 0x140001050 <.text+0x50>
+  0x1068  add v0.4s, v1.4s, v0.4s
+  0x106c  cmp x10, x9
+  0x1070  addv s0, v0.4s
+  0x1074  fmov w8, s0
+  0x1078  b.eq 0x140001094 <.text+0x94>
+  0x107c  add x11, x0, x10, lsl #2
+  0x1080  sub x9, x9, x10
+  0x1084  ldr w10, [x11], #0x4
+  0x1088  subs x9, x9, #0x1
+  0x108c  add w8, w10, w8
+  0x1090  b.ne 0x140001084 <.text+0x84>
+  0x1094  adrp x9, 0x140003000
+  0x1098  mov w0, w8
+  0x109c  str w8, [x9, #0x10]
+  0x10a0  ret
+
+locations  [0x10a4, 0x1120)  S_GPROC32
+  frame: size = 80, padding size = 0, offset to padding = 0; local fp reg = ARM64_NOREG, param fp reg = ARM64_NOREG; flags = safe buffers | opt speed
+  a: type=0x0074 (int), flags = param
+      [0x10a4, 0x10b4) DEFRANGE_REGISTER: register = ARM64_W0, may have no name = false, gaps = []
+      [0x10b4, 0x1110) DEFRANGE_REGISTER: register = ARM64_W21, may have no name = false, gaps = []
+  b: type=0x0074 (int), flags = param
+      [0x10a4, 0x10d0) DEFRANGE_REGISTER: register = ARM64_W1, may have no name = false, gaps = []
+      [0x10d0, 0x10ec) DEFRANGE_REGISTER: register = ARM64_W20, may have no name = false, gaps = []
+  p: type=0x1008 (pair), flags = param
+      [0x10c4, 0x10cc) DEFRANGE_SUBFIELD_REGISTER: register = ARM64_W19, may have no name = true, offset in parent = 0, gaps = []
+      [0x10c4, 0x1114) DEFRANGE_SUBFIELD_REGISTER: register = ARM64_W24, may have no name = true, offset in parent = 4, gaps = []
+  buffer: type=0x1009 (), flags = none
+      [0x10ac, 0x1120) DEFRANGE_REGISTER_REL: register = ARM64_SP, offset = 4, offset in parent = 0, has spilled udt = false, gaps = []
+  sum: type=0x0074 (int), flags = none
+      [0x10b0, 0x1110) DEFRANGE_REGISTER: register = ARM64_W22, may have no name = false, gaps = []
+  moved: type=0x0074 (int), flags = none
+      [0x10d8, 0x1114) DEFRANGE_REGISTER: register = ARM64_W23, may have no name = false, gaps = []
+  local: type=0x1008 (pair), flags = none
+      [0x10dc, 0x110c) DEFRANGE_SUBFIELD_REGISTER: register = ARM64_W19, may have no name = true, offset in parent = 0, gaps = []
+      [0x10ec, 0x110c) DEFRANGE_SUBFIELD_REGISTER: register = ARM64_W20, may have no name = true, offset in parent = 4, gaps = []
+  product: type=0x0074 (int), flags = optimized away
+  late: type=0x0074 (int), flags = none
+      [0x1100, 0x1118) DEFRANGE_REGISTER: register = ARM64_W0, may have no name = false, gaps = []
+  0x10a4  sub sp, sp, #0x50
+  0x10a8  stp x22, x21, [sp, #0x30]
+  0x10ac  add w22, w1, w0
+  0x10b0  mov w21, w0
+  0x10b4  mov w0, w22
+  0x10b8  str x30, [sp, #0x10]
+  0x10bc  stp x24, x23, [sp, #0x20]
+  0x10c0  lsr x24, x2, #32
+  0x10c4  stp x20, x19, [sp, #0x40]
+  0x10c8  mov x19, x2
+  0x10cc  mov w20, w1
+  0x10d0  bl 0x140001000 <.text>
+  0x10d4  mov w23, w0
+  0x10d8  add w19, w0, w19
+  0x10dc  add x0, sp, #0x4
+  0x10e0  mov w1, #0x3 // =3
+  0x10e4  stp w21, w20, [sp, #0x4]
+  0x10e8  add w20, w22, w24
+  0x10ec  str w19, [sp, #0xc]
+  0x10f0  bl 0x140001014 <.text+0x14>
+  0x10f4  add w0, w19, w20
+  0x10f8  bl 0x140001000 <.text>
+  0x10fc  madd w8, w23, w20, w22
+  0x1100  add w9, w19, w0
+  0x1104  ldr x30, [sp, #0x10]
+  0x1108  ldp x20, x19, [sp, #0x40]
+  0x110c  ldp x22, x21, [sp, #0x30]
+  0x1110  ldp x24, x23, [sp, #0x20]
+  0x1114  add w0, w8, w9
+  0x1118  add sp, sp, #0x50
+  0x111c  ret
+
+entry  [0x1120, 0x1148)  S_GPROC32
+  frame: size = 0, padding size = 0, offset to padding = 0; local fp reg = ARM64_NOREG, param fp reg = ARM64_NOREG; flags = safe buffers | opt speed
+  p: type=0x1008 (pair), flags = optimized away
+  0x1120  adrp x8, 0x140003000
+  0x1124  adrp x9, 0x140003000
+  0x1128  adrp x10, 0x140003000
+  0x112c  ldr w8, [x8, #0x8]
+  0x1130  ldr w9, [x9, #0xc]
+  0x1134  adrp x11, 0x140003000
+  0x1138  ldr w1, [x10, #0x4]
+  0x113c  ldr w0, [x11]
+  0x1140  orr x2, x8, x9, lsl #32
+  0x1144  b 0x1400010a4 <.text+0xa4>
