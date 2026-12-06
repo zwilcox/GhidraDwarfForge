@@ -37,7 +37,7 @@ The writer also depends on how WinDbg finds the PDB and the source:
 | Is the source found at the recorded Windows path? | **CONFIRMED,** with no source path set. | `D:\a\...\fixture.dbg.c(22)`, `>   22:     total = p->x * factor;` |
 | Does a source path find it? | **CONFIRMED.** `.srcpath <directory>` finds `fixture.dbg.c` in that directory when the PDB records a Linux absolute path, and when it records only the file name. | `>   22:     total = p->x * factor;` |
 
-Track B chooses the recorded string ([#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263)), and the writer records exactly the name it is given. Track A recommends the published source's absolute path as the exporting host sees it. A session on that host then needs no setup, and a session elsewhere adds `.srcpath+ <directory of the source>`. The PDB file takes the leaf name recorded in the image's CodeView record, and the module stem only when there is none.
+Track B chooses the recorded string, and the writer records exactly the name it is given. The [export contract](PE-PDB-CONTRACT.md) ([#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263)) records each source's published leaf name, such as `probe.pdb.c`, so the PDB doesn't depend on the directory or host that exported it. A session sets `.srcpath+ <directory of the source>`, which the last row above confirms. The PDB file takes the leaf name recorded in the image's CodeView record, and the module stem only when there is none.
 
 ## Streams and records by milestone
 
