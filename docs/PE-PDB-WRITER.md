@@ -116,7 +116,7 @@ The TPI stream holds `LF_POINTER`, `LF_MODIFIER`, `LF_ARRAY`, `LF_STRUCTURE`, `L
 
 In the hosted check, the writer's PDB for the prototype also carries `fixture.c`'s types. The scenario then requires `dt fixture!point` to show `x`, `y` and `next` at offsets 0, 4 and 8 as `Int4B`, `Int4B` and `Ptr64 point`. With the M2 writer, `dt` found no `point`. **CONFIRMED** in [run 47718202455](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718202455) on x64 and ARM64.
 
-**UNVERIFIED.** In [run 47717666934](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47717666934), `x` printed `scale (void)` for the writer's PDB, where lld's prints `scale (struct point *, int)`. `llvm-pdbutil` shows both PDBs' `S_LPROC32` referring to an equivalent `LF_PROCEDURE`. lld's PDB also has the parameters' `S_LOCAL` records, which the writer adds in M5, so cdb may take the list from those. The scenario records what `x` prints but doesn't require it until M5 can test that.
+**CONFIRMED** ([run 47718501389](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718501389)): cdb's `x` builds a function's parameter list from its parameters' `S_LOCAL` records, not from its `LF_PROCEDURE`. With M3's records alone, `x` printed `scale (void)`, as in [run 47717666934](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47717666934). Once M5 added the parameter records, it printed `scale (struct point *, int)` on x64 and ARM64, the ARM64 parameters having no locations. From M5 on, the scenario requires the signatures.
 
 Five more sources are classified, and `mutation-check.py` has 87 PDB mutants.
 
@@ -174,7 +174,9 @@ The records follow clang's order: `S_FRAMEPROC`, then each scope's `S_LOCAL`s wi
 - The fixture covers parameters, locals, a function static, nested and sibling scopes that shadow names, a realigned frame, registers and a value split across registers.
 - Further tests cover gaps and long ranges, piece offsets, the register table against LLVM's names, the `find` and `bits` queries and every rejection.
 
-In the hosted check, the writer's PDB for the prototype also carries lld's frames, variables and frame-relative locations. On x64 the `forge-writer-lines` scenario also requires `dv` at the breakpoint to show `struct point * p`, `int factor = 0n5` and `int total`. lld's ARM64 PDB places them relative to `ARM64_SP`, and the ARM64 register table comes in M6 ([#274](https://github.com/zwilcox/GhidraDwarfForge/issues/274)). So on ARM64 the writer's PDB declares the variables without locations, and the scenario doesn't check them.
+In the hosted check, the writer's PDB for the prototype also carries lld's frames, variables and frame-relative locations. On x64 the `forge-writer-lines` scenario also requires `dv` at the breakpoint to show `struct point * p`, `int factor = 0n5` and `int total`. lld's ARM64 PDB places them relative to `ARM64_SP`, and the ARM64 register table comes in M6 ([#274](https://github.com/zwilcox/GhidraDwarfForge/issues/274)). So on ARM64 the writer's PDB declares the variables without locations, and the scenario doesn't check them. **CONFIRMED** in [run 47718501389](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718501389):
+- On x64 at line 22, `dv` showed `p`, `factor = 0n5` and `total` at stack addresses from the writer's frame-relative locations.
+- At `scale`'s entry, before the locations' ranges begin, and on ARM64, where there are no locations, cdb showed each variable as `<value unavailable>`. The writer invents no location.
 
 Two more sources are classified, and `mutation-check.py` has 153 PDB mutants.
 

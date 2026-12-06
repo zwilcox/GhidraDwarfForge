@@ -281,7 +281,9 @@ MODULE_HEADER = re.compile(r"^\s*Mod \d+ \| `(?P<name>[^`]*)`:", re.MULTILINE)
 WRITER_NAMES = ["entry", "scale", "global_counter"]
 # What dv shows for scale's variables at the breakpoint: their types, names and the one known value.
 WRITER_LOCALS = ["struct point * p = 0x", "int factor = 0n5", "int total = "]
-# What cdb shows for the writer's types: dt's layout of struct point.
+# What cdb shows for the writer's types: x's signatures, which it builds from the parameters'
+# records, and dt's layout of struct point.
+WRITER_SIGNATURES = {"entry": "(void)", "scale": "(struct point *, int)"}
 WRITER_LAYOUT = ["+0x000 x : Int4B", "+0x004 y : Int4B", "+0x008 next : Ptr64 point"]
 
 
@@ -571,9 +573,10 @@ def build(arch, tools, out):
         "No source path: the PDB records the source's real Windows path", record_runtime_path=True)
     if "forge" in pdbs:
         scenario("forge-writer-names", "matched", "forge", "synthetic", "/f",
-            {"names": WRITER_NAMES, "function": BREAK_FUNCTION, "layout": WRITER_LAYOUT},
-            "The Java writer's PDB (#266, #268): x lists the names, ln, bp and k name scale, "
-            "and dt shows struct point's layout",
+            {"names": WRITER_NAMES, "function": BREAK_FUNCTION, "signatures": WRITER_SIGNATURES,
+                "layout": WRITER_LAYOUT},
+            "The Java writer's PDB (#266, #268, #272): x lists the names with their signatures, ln, bp and k name "
+            "scale, and dt shows struct point's layout",
             required=True)
         lines_expect = synthetic_expect
         if matched.machine == 0x8664:
