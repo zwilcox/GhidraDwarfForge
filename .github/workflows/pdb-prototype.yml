@@ -8,6 +8,7 @@ on:
         paths:
             - '.github/workflows/pdb-prototype.yml'
             - 'src/test/pdb/**'
+            - '!src/test/pdb/spike/**'
     workflow_dispatch:
 
 permissions:

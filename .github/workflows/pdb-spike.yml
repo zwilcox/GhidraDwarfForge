@@ -1,0 +1,99 @@
+name: PDB risk spike WinDbg evidence
+
+# Issue #261 risk spike R1-R3: what cdb shows for lld-link's PDBs and for copies with
+# single records removed or changed. Test-only evidence; nothing here ships.
+on:
+    push:
+        branches: [ 'work/pdb-risk-spike' ]
+        paths:
+            - '.github/workflows/pdb-spike.yml'
+            - 'src/test/pdb/spike/**'
+            - 'src/test/pdb/prototype/windbg_checks.py'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: pdb-spike-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    build-spike:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - name: Install the LLVM fixture toolchain
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18
+            - name: Build the fixtures and check them against the committed listings
+              run: python3 -B src/test/pdb/spike/build_spike.py --out build/pdb-spike --check
+            - name: Make the record-edited PDB copies
+              run: python3 -B src/test/pdb/spike/edit_spike.py build/pdb-spike --pdbutil llvm-pdbutil-18
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: pdb-spike
+                  path: build/pdb-spike/
+                  if-no-files-found: error
+                  retention-days: 30
+
+    windbg:
+        needs: build-spike
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - arch: x64
+                      runner: windows-2025
+                    - arch: x86
+                      runner: windows-2025
+                    - arch: arm64
+                      runner: windows-11-arm
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 40
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: pdb-spike
+                  path: build/pdb-spike
+            - name: Find cdb, installing the SDK debuggers if they are missing
+              shell: pwsh
+              env:
+                  DEBUGGER_ARCH: ${{ matrix.arch }}
+              run: |
+                  $results = "build/pdb-spike-results/$env:DEBUGGER_ARCH"
+                  New-Item -ItemType Directory -Force $results | Out-Null
+                  $roots = @("${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers", "$env:ProgramFiles\Windows Kits\10\Debuggers")
+                  function Find-Cdb { Get-ChildItem $roots -Recurse -Filter cdb.exe -ErrorAction SilentlyContinue | ForEach-Object FullName }
+                  $before = @(Find-Cdb)
+                  "preinstalled cdb: $($before -join ', ')" | Tee-Object -FilePath "$results/cdb-search.txt"
+                  if (-not ($before | Where-Object { $_ -like "*\$env:DEBUGGER_ARCH\cdb.exe" })) {
+                      $installer = Join-Path $env:RUNNER_TEMP 'winsdksetup.exe'
+                      Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/?linkid=2349110' -OutFile $installer
+                      $process = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList @(
+                          '/features', 'OptionId.WindowsDesktopDebuggers', '/q', '/norestart', '/ceip', 'off',
+                          '/log', (Join-Path (Resolve-Path $results) 'winsdksetup.log'))
+                      "SDK debugger install exit code: $($process.ExitCode)" | Tee-Object -FilePath "$results/cdb-search.txt" -Append
+                      "after install: $(@(Find-Cdb) -join ', ')" | Tee-Object -FilePath "$results/cdb-search.txt" -Append
+                  }
+            - name: Run the spike stops
+              shell: pwsh
+              env:
+                  DEBUGGER_ARCH: ${{ matrix.arch }}
+              run: |
+                  python -B src/test/pdb/spike/spike_checks.py --builds build/pdb-spike `
+                      --results "build/pdb-spike-results/$env:DEBUGGER_ARCH" --debugger-arch $env:DEBUGGER_ARCH
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: always()
+              with:
+                  name: pdb-spike-windbg-${{ matrix.arch }}
+                  path: build/pdb-spike-results/${{ matrix.arch }}/
+                  if-no-files-found: warn
+                  retention-days: 30
