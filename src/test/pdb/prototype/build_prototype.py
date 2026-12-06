@@ -1,0 +1,503 @@
+#!/usr/bin/env python3
+"""Build the #262 PDB prototype on Linux.
+
+For each target this builds a freestanding PE fixture with clang and lld-link
+and keeps the compiler's reference PDB. It then authors PDBs whose line records
+point at fixture.dbg.c, a synthetic source file copied from synthetic.c,
+instead of fixture.c:
+
+- through `llvm-pdbutil pdb2yaml` and `yaml2pdb`, which drop the section
+  contributions, section map, section headers, publics and globals;
+- by patching the reference PDB in place: line numbers, the file checksum and
+  the recorded file name change, and every stream keeps its size. The /names
+  hash table is not updated, so lookups of a file by name are not exercised.
+
+Copies of the PE carry no debug directory or an NB10 record, so a Windows
+runner can check how WinDbg matches each kind of image.
+
+The output is a test prototype. Nothing here ships in the extension.
+"""
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TARGETS = {"x64": "x86_64-pc-windows-msvc", "arm64": "aarch64-pc-windows-msvc"}
+NB10_SIGNATURE = 0x5EEDC0DE
+NB10_AGE = 1
+BREAK_FUNCTION = "scale"
+# A PDB name other than the module's, recorded in the CodeView record of the renamed images.
+RENAMED_PDB = "renamed.pdb"
+BREAK_FIXTURE_LINE = 7
+CODEVIEW = 2
+DEBUG_DIRECTORY = 6
+MARKER = re.compile(r"/\* fixture\.c:(\d+) \*/")
+MSF_MAGIC = b"Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0"
+PDB_STREAM = 1
+DBI_STREAM = 3
+DEBUG_S_LINES = 0xF2
+DEBUG_S_FILECHKSMS = 0xF4
+CHECKSUM_MD5 = 1
+# A long build directory leaves room to record any shorter source path in place.
+BUILD_DIRECTORY = "build-with-room-to-record-a-shorter-source-path-in-place"
+# Recorded in place of the source path; the Windows job writes the real path over it.
+PLACEHOLDER_PREFIX = "FORGE-RUNTIME-SOURCE-PATH-"
+
+
+def run(command, cwd=None, output=None, check=True):
+    result = subprocess.run([str(part) for part in command], cwd=cwd, check=check,
+        capture_output=True, text=True)
+    if output is not None:
+        Path(output).write_text(result.stdout + result.stderr, encoding="utf-8")
+    return result.stdout
+
+
+class PeImage:
+    """The few PE header fields the prototype reads or rewrites."""
+
+    def __init__(self, data):
+        self.data = bytearray(data)
+        header = struct.unpack_from("<I", self.data, 0x3C)[0]
+        if self.data[header:header + 4] != b"PE\0\0":
+            raise ValueError("not a PE image")
+        self.machine, count = struct.unpack_from("<HH", self.data, header + 4)
+        optional_size = struct.unpack_from("<H", self.data, header + 20)[0]
+        optional = header + 24
+        magic = struct.unpack_from("<H", self.data, optional)[0]
+        if magic == 0x20B:
+            self.image_base = struct.unpack_from("<Q", self.data, optional + 24)[0]
+            directories = optional + 112
+        elif magic == 0x10B:
+            self.image_base = struct.unpack_from("<I", self.data, optional + 28)[0]
+            directories = optional + 96
+        else:
+            raise ValueError(f"unknown optional header magic 0x{magic:x}")
+        self.debug_entry = directories + DEBUG_DIRECTORY * 8
+        self.sections = []
+        offset = optional + optional_size
+        for _ in range(count):
+            name = bytes(self.data[offset:offset + 8]).rstrip(b"\0").decode("ascii")
+            virtual_size, address, raw_size, raw_pointer = struct.unpack_from("<IIII", self.data, offset + 8)
+            self.sections.append({"name": name, "address": address, "virtual_size": virtual_size,
+                "raw_size": raw_size, "raw_pointer": raw_pointer})
+            offset += 40
+
+    def file_offset(self, rva):
+        for section in self.sections:
+            if section["address"] <= rva < section["address"] + max(section["virtual_size"], section["raw_size"]):
+                return section["raw_pointer"] + rva - section["address"]
+        raise ValueError(f"RVA 0x{rva:x} is outside every section")
+
+    def codeview(self):
+        """Return (directory entry offset, record file offset, record size)."""
+        address, size = struct.unpack_from("<II", self.data, self.debug_entry)
+        if address == 0:
+            raise ValueError("image has no debug directory")
+        start = self.file_offset(address)
+        for entry in range(start, start + size, 28):
+            kind, data_size, _, pointer = struct.unpack_from("<IIII", self.data, entry + 12)
+            if kind == CODEVIEW:
+                return entry, pointer, data_size
+        raise ValueError("image has no CodeView debug record")
+
+    def rsds(self):
+        _, pointer, size = self.codeview()
+        record = bytes(self.data[pointer:pointer + size])
+        if record[:4] != b"RSDS":
+            raise ValueError("CodeView record is not RSDS")
+        guid = record[4:20]
+        age = struct.unpack_from("<I", record, 20)[0]
+        path = record[24:].split(b"\0", 1)[0].decode("utf-8")
+        return guid, age, path
+
+    def without_debug_directory(self):
+        copy = PeImage(self.data)
+        struct.pack_into("<II", copy.data, copy.debug_entry, 0, 0)
+        return copy
+
+    def with_nb10(self, signature, age):
+        copy = PeImage(self.data)
+        entry, pointer, size = copy.codeview()
+        _, _, path = copy.rsds()
+        record = b"NB10" + struct.pack("<III", 0, signature, age) + path.encode("utf-8") + b"\0"
+        if len(record) > size:
+            raise ValueError("NB10 record does not fit in the RSDS record's space")
+        copy.data[pointer:pointer + size] = record + bytes(size - len(record))
+        struct.pack_into("<I", copy.data, entry + 16, len(record))
+        return copy
+
+    def with_pdb_path(self, path):
+        """Record another PDB path in the existing RSDS or NB10 record."""
+        copy = PeImage(self.data)
+        entry, pointer, size = copy.codeview()
+        fixed = {b"RSDS": 24, b"NB10": 16}[bytes(copy.data[pointer:pointer + 4])]
+        record = bytes(copy.data[pointer:pointer + fixed]) + path.encode("utf-8") + b"\0"
+        if len(record) > size:
+            raise ValueError("the PDB path does not fit in the CodeView record's space")
+        copy.data[pointer:pointer + size] = record + bytes(size - len(record))
+        struct.pack_into("<I", copy.data, entry + 16, len(record))
+        return copy
+
+
+class MsfFile:
+    """An MSF 7.00 file whose streams are patched in place, without resizing."""
+
+    def __init__(self, data):
+        self.data = bytearray(data)
+        if bytes(self.data[:32]) != MSF_MAGIC:
+            raise ValueError("not an MSF 7.00 file")
+        self.block_size, _, _, directory_bytes, _, map_block = struct.unpack_from("<IIIIII", self.data, 32)
+        directory_blocks = -(-directory_bytes // self.block_size)
+        blocks = struct.unpack_from(f"<{directory_blocks}I", self.data, map_block * self.block_size)
+        directory = b"".join(self.block(index) for index in blocks)[:directory_bytes]
+        count = struct.unpack_from("<I", directory)[0]
+        sizes = struct.unpack_from(f"<{count}I", directory, 4)
+        cursor = 4 + 4 * count
+        self.streams = []
+        for size in sizes:
+            size = 0 if size == 0xFFFFFFFF else size
+            used = -(-size // self.block_size)
+            self.streams.append((size, struct.unpack_from(f"<{used}I", directory, cursor)))
+            cursor += 4 * used
+
+    def block(self, index):
+        return bytes(self.data[index * self.block_size:(index + 1) * self.block_size])
+
+    def read(self, stream):
+        size, blocks = self.streams[stream]
+        return b"".join(self.block(index) for index in blocks)[:size]
+
+    def write(self, stream, offset, value):
+        size, blocks = self.streams[stream]
+        if offset + len(value) > size:
+            raise ValueError("patch would grow the stream")
+        for position, byte in enumerate(value, offset):
+            block = blocks[position // self.block_size]
+            self.data[block * self.block_size + position % self.block_size] = byte
+
+
+def fixture_module(pdb):
+    """Return (stream, C13 offset, C13 bytes) for the module with line records."""
+    dbi = pdb.read(DBI_STREAM)
+    module_bytes = struct.unpack_from("<i", dbi, 24)[0]
+    cursor, end = 64, 64 + module_bytes
+    found = []
+    while cursor < end:
+        stream, symbols, c11, c13 = struct.unpack_from("<HIII", dbi, cursor + 34)
+        if c13:
+            found.append((stream, symbols + c11, c13))
+        names = dbi.index(b"\0", dbi.index(b"\0", cursor + 64) + 1) + 1
+        cursor = (names + 3) & ~3
+    if len(found) != 1:
+        raise ValueError(f"expected one module with line records, found {len(found)}")
+    return found[0]
+
+
+def rename_source(pdb, old, new):
+    """Replace every whole occurrence of one recorded string with a string no longer than it."""
+    if len(new.encode("utf-8")) > len(old.encode("utf-8")):
+        raise ValueError(f"{new!r} is longer than the recorded {old!r}")
+    needle = old.encode("utf-8") + b"\0"
+    replacement = new.encode("utf-8") + b"\0"
+    replacement += bytes(len(needle) - len(replacement))
+    renamed = 0
+    for index in range(len(pdb.streams)):
+        content = pdb.read(index)
+        start = content.find(needle)
+        while start >= 0:
+            if start == 0 or content[start - 1] == 0:
+                pdb.write(index, start, replacement)
+                renamed += 1
+            start = content.find(needle, start + 1)
+    if renamed < 2:
+        raise ValueError(f"renamed {old!r} in {renamed} places")
+    return renamed
+
+
+def patch_reference(reference, mapping, md5, original_name, source_name, signature=None, invert_guid=False):
+    """Point the reference PDB's line records at the synthetic source, in place."""
+    pdb = MsfFile(reference)
+    stream, symbols, c13 = fixture_module(pdb)
+    module = pdb.read(stream)
+    cursor, end = symbols, symbols + c13
+    lines = checksums = 0
+    while cursor < end:
+        kind, length = struct.unpack_from("<II", module, cursor)
+        body, after = cursor + 8, cursor + 8 + length
+        if kind == DEBUG_S_LINES:
+            has_columns = struct.unpack_from("<H", module, body + 6)[0] & 1
+            block = body + 12
+            while block < after:
+                _, count, size = struct.unpack_from("<III", module, block)
+                for entry in range(block + 12, block + 12 + 8 * count, 8):
+                    flags = struct.unpack_from("<I", module, entry + 4)[0]
+                    original = flags & 0xFFFFFF
+                    if original not in mapping:
+                        raise ValueError(f"no synthetic line stands for fixture.c:{original}")
+                    pdb.write(stream, entry + 4, struct.pack("<I", (flags & ~0xFFFFFF) | mapping[original]))
+                    lines += 1
+                if has_columns:
+                    raise ValueError("column records are not expected")
+                block += size
+        elif kind == DEBUG_S_FILECHKSMS:
+            entry = body
+            while entry < after:
+                size, checksum_kind = struct.unpack_from("<BB", module, entry + 4)
+                if checksum_kind != CHECKSUM_MD5 or size != len(md5):
+                    raise ValueError("expected an MD5 file checksum")
+                pdb.write(stream, entry + 6, md5)
+                checksums += 1
+                entry = (entry + 6 + size + 3) & ~3
+        cursor = (after + 3) & ~3
+    if lines == 0 or checksums != 1:
+        raise ValueError(f"patched {lines} line entries and {checksums} checksums")
+    rename_source(pdb, original_name, source_name)
+    if signature is not None:
+        pdb.write(PDB_STREAM, 4, struct.pack("<I", signature))
+    if invert_guid:
+        guid = pdb.read(PDB_STREAM)[12:28]
+        pdb.write(PDB_STREAM, 12, bytes(byte ^ 0xFF for byte in guid))
+    return bytes(pdb.data)
+
+
+def guid_text(raw):
+    first, second, third = struct.unpack_from("<IHH", raw)
+    rest = raw[8:].hex().upper()
+    return f"{{{first:08X}-{second:04X}-{third:04X}-{rest[:4]}-{rest[4:]}}}"
+
+
+def synthetic_lines(text):
+    lines = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        match = MARKER.search(line)
+        if match:
+            lines[int(match.group(1))] = number
+    return lines
+
+
+def code_text(line):
+    return MARKER.sub("", line).strip()
+
+
+def line_table(dump):
+    """Parse `llvm-pdbutil dump -l` into (section, offset, line) triples."""
+    entries = []
+    section = None
+    for line in dump.splitlines():
+        block = re.match(r"\s+([0-9A-F]{4}):[0-9A-F]{8}-[0-9A-F]{8}, line/addr entries", line)
+        if block:
+            section = int(block.group(1), 16)
+            continue
+        for number, offset in re.findall(r"(\d+) ([0-9A-F]{8}) !", line):
+            entries.append((section, int(offset, 16), int(number)))
+    return entries
+
+
+def author_yaml(reference, source_path, synthetic_path, mapping, checksum, signature=None, guid=None):
+    if reference.count(source_path) < 3:
+        raise ValueError("reference YAML does not name the fixture source where expected")
+    text = reference.replace(source_path, synthetic_path)
+
+    def remap(match):
+        original = int(match.group(2))
+        if original not in mapping:
+            raise ValueError(f"no synthetic line stands for fixture.c:{original}")
+        return f"{match.group(1)}{mapping[original]}"
+
+    text, lines = re.subn(r"(LineStart:\s+)(\d+)", remap, text)
+    text, sums = re.subn(r"(Kind:\s+)MD5(\s+Checksum:\s+)[0-9A-F]+", rf"\g<1>SHA256\g<2>{checksum}", text)
+    if lines == 0 or sums != 1:
+        raise ValueError(f"unexpected YAML shape: {lines} line entries, {sums} checksums")
+    if signature is not None:
+        text, count = re.subn(r"(PdbStream:\n(?:  .*\n)*?  Signature:\s+)\d+", rf"\g<1>{signature}", text)
+        if count != 1:
+            raise ValueError("PDB stream signature not found")
+    if guid is not None:
+        text, count = re.subn(r"(PdbStream:\n(?:  .*\n)*?  Guid:\s+)'\{[0-9A-F-]+\}'", rf"\g<1>'{guid}'", text)
+        if count != 1:
+            raise ValueError("PDB stream GUID not found")
+    return text
+
+
+def build(arch, tools, out):
+    build_dir = out / BUILD_DIRECTORY
+    build_dir.mkdir(parents=True)
+    shutil.copy2(HERE / "fixture.c", build_dir / "fixture.c")
+    run([tools.clang, f"--target={TARGETS[arch]}", "-O0", "-g", "-gcodeview", "-ffreestanding",
+        "-fno-stack-protector", "-c", "fixture.c", "-o", "fixture.obj"], cwd=build_dir)
+    run([tools.lld_link, "/entry:entry", "/subsystem:console", "/nodefaultlib", "/debug", "/Brepro",
+        "/pdb:reference.pdb", "/pdbaltpath:fixture.pdb", "/out:fixture.exe", "fixture.obj"], cwd=build_dir)
+
+    matched = PeImage((build_dir / "fixture.exe").read_bytes())
+    guid, age, recorded = matched.rsds()
+    nb10 = matched.with_nb10(NB10_SIGNATURE, NB10_AGE)
+    variants = {"matched": matched, "bare": matched.without_debug_directory(), "nb10": nb10,
+        "matched-renamed": matched.with_pdb_path(RENAMED_PDB), "nb10-renamed": nb10.with_pdb_path(RENAMED_PDB)}
+
+    sources = out / "sources"
+    for name in ("reference", "synthetic", "synthetic-modified"):
+        (sources / name).mkdir(parents=True)
+    shutil.copy2(HERE / "fixture.c", sources / "reference" / "fixture.c")
+    # The repository copy is synthetic.c because .gitignore excludes *.dbg.c outputs.
+    synthetic = (HERE / "synthetic.c").read_text(encoding="utf-8")
+    (sources / "synthetic" / "fixture.dbg.c").write_text(synthetic, encoding="utf-8", newline="\n")
+    modified = synthetic.replace("Synthetic source for the PDB prototype", "Edited synthetic source for the PDB prototype", 1)
+    if modified == synthetic or modified.count("\n") != synthetic.count("\n"):
+        raise ValueError("the modified source must differ without moving any line")
+    (sources / "synthetic-modified" / "fixture.dbg.c").write_text(modified, encoding="utf-8", newline="\n")
+    mapping = synthetic_lines(synthetic)
+    sha256 = hashlib.sha256(synthetic.encode("utf-8")).hexdigest().upper()
+    md5 = hashlib.md5(synthetic.encode("utf-8")).digest()
+
+    reference_yaml = run([tools.pdbutil, "pdb2yaml", "-all", "reference.pdb"], cwd=build_dir,
+        output=build_dir / "reference.yaml")
+    table = re.search(r"StringTable:\n((?:  - .*\n)+)", reference_yaml)
+    names = re.findall(r"  - '(.*)'", table.group(1)) if table else []
+    fixture_paths = [name for name in names if name.endswith(f"/{BUILD_DIRECTORY}/fixture.c")]
+    if len(fixture_paths) != 1:
+        raise ValueError(f"expected one fixture.c path in the string table, found {names}")
+    source_path = fixture_paths[0]
+    synthetic_path = str((sources / "synthetic" / "fixture.dbg.c").resolve())
+    yaml_text = author_yaml(reference_yaml, source_path, synthetic_path, mapping, sha256)
+    (build_dir / "yaml.yaml").write_text(yaml_text, encoding="utf-8")
+    run([tools.pdbutil, "yaml2pdb", "-pdb=yaml.pdb", "yaml.yaml"], cwd=build_dir)
+
+    reference = (build_dir / "reference.pdb").read_bytes()
+    placeholder = PLACEHOLDER_PREFIX.ljust(len(source_path.encode("utf-8")), "_")
+    authored = {
+        "patched": patch_reference(reference, mapping, md5, source_path, synthetic_path),
+        "patched-placeholder": patch_reference(reference, mapping, md5, source_path, placeholder),
+        "patched-relative": patch_reference(reference, mapping, md5, source_path, "fixture.dbg.c"),
+        "patched-nb10": patch_reference(reference, mapping, md5, source_path, synthetic_path,
+            signature=NB10_SIGNATURE),
+        "patched-wrong-guid": patch_reference(reference, mapping, md5, source_path, synthetic_path,
+            invert_guid=True),
+    }
+    for name, data in authored.items():
+        (build_dir / f"{name}.pdb").write_bytes(data)
+    pdbs = {name: build_dir / f"{name}.pdb" for name in ("reference", "yaml", *authored)}
+    for name in pdbs:
+        run([tools.pdbutil, "dump", "-summary", "-streams", "-modules", "-files", "-symbols", "-l",
+            "-section-contribs", "-publics", "-globals", f"{name}.pdb"], cwd=build_dir,
+            output=build_dir / f"{name}.dump.txt", check=False)
+
+    reference_lines = line_table(run([tools.pdbutil, "dump", "-l", "reference.pdb"], cwd=build_dir))
+    expected = [(section, offset, mapping[line]) for section, offset, line in reference_lines]
+    recorded_names = {name: "fixture.dbg.c" for name in ("yaml", *authored)}
+    recorded_names["patched-placeholder"] = placeholder
+    for name, recorded_name in recorded_names.items():
+        dump = run([tools.pdbutil, "dump", "-l", f"{name}.pdb"], cwd=build_dir)
+        if line_table(dump) != expected or recorded_name not in dump:
+            raise ValueError(f"{name}.pdb line records do not name {recorded_name} at the remapped lines")
+    breaks = [(section, offset) for section, offset, line in reference_lines if line == BREAK_FIXTURE_LINE]
+    if len(breaks) != 1:
+        raise ValueError(f"fixture.c:{BREAK_FIXTURE_LINE} maps to {breaks}")
+    section, offset = breaks[0]
+    break_rva = matched.sections[section - 1]["address"] + offset
+    synthetic_line = mapping[BREAK_FIXTURE_LINE]
+    synthetic_text = code_text(synthetic.splitlines()[synthetic_line - 1])
+    reference_text = (HERE / "fixture.c").read_text(encoding="utf-8").splitlines()[BREAK_FIXTURE_LINE - 1].strip()
+
+    scenarios = []
+
+    def scenario(name, image, pdb, source, reload, expect, question, symopt=None, required=False,
+            record_runtime_path=False, pdb_name="fixture.pdb", module="fixture"):
+        """A source of None places fixture.dbg.c beside the image and sets no source path.
+
+        The debugger names a module after the PDB recorded in its CodeView record, so the
+        renamed images load as module "renamed".
+        """
+        directory = out / "scenarios" / name
+        directory.mkdir(parents=True)
+        (directory / "fixture.exe").write_bytes(variants[image].data)
+        shutil.copy2(pdbs[pdb], directory / pdb_name)
+        if source is None:
+            shutil.copy2(sources / "synthetic" / "fixture.dbg.c", directory / "fixture.dbg.c")
+        scenarios.append({"name": name, "image": image, "pdb": pdb, "directory": f"scenarios/{name}",
+            "sources": None if source is None else f"sources/{source}", "reload": reload, "symopt": symopt,
+            "expect": expect, "required": required, "question": question,
+            "record_runtime_path": record_runtime_path, "pdb_name": pdb_name, "module": module})
+
+    reference_expect = {"file": "fixture.c", "line": BREAK_FIXTURE_LINE, "text": reference_text}
+    synthetic_expect = {"file": "fixture.dbg.c", "line": synthetic_line, "text": synthetic_text}
+    scenario("reference-control", "matched", "reference", "reference", "/f", reference_expect,
+        "Control: the compiler's own PDB loads and shows fixture.c", required=True)
+    scenario("patched-rsds", "matched", "patched", "synthetic", "/f", synthetic_expect,
+        "A PDB matched by RSDS GUID and age shows the synthetic source line", required=True)
+    scenario("yaml-rsds", "matched", "yaml", "synthetic", "/f", synthetic_expect,
+        "A yaml2pdb PDB, which has no section contributions, publics or globals")
+    scenario("patched-wrong-guid", "matched", "patched-wrong-guid", "synthetic", "/f", None,
+        "Negative control: a PDB with a different GUID is not loaded as matched")
+    scenario("checksum-mismatch", "matched", "patched", "synthetic-modified", "/f", synthetic_expect,
+        "The synthetic source on disk differs from the recorded MD5")
+    scenario("no-debug-directory", "bare", "patched", "synthetic", "/f", None,
+        "An image with no debug directory, ordinary reload")
+    scenario("no-debug-directory-forced", "bare", "patched", "synthetic", "/i", synthetic_expect,
+        "An image with no debug directory, forced with .reload /i")
+    scenario("no-debug-directory-load-anything", "bare", "patched", "synthetic", "/f", synthetic_expect,
+        "An image with no debug directory, with SYMOPT_LOAD_ANYTHING (.symopt+0x40)", symopt="0x40")
+    scenario("nb10-matched", "nb10", "patched-nb10", "synthetic", "/f", synthetic_expect,
+        "An NB10 image with a PDB 7.0 carrying the same signature and age")
+    scenario("nb10-wrong-signature", "nb10", "patched", "synthetic", "/f", None,
+        "Negative control: an NB10 image with a PDB whose signature differs")
+    scenario("rsds-recorded-name", "matched-renamed", "patched", "synthetic", "/f", synthetic_expect,
+        f"The RSDS record names {RENAMED_PDB}, and only {RENAMED_PDB} is on the symbol path",
+        pdb_name=RENAMED_PDB, module="renamed")
+    scenario("rsds-module-name", "matched-renamed", "patched", "synthetic", "/f", None,
+        f"The RSDS record names {RENAMED_PDB}, and only fixture.pdb is on the symbol path", module="renamed")
+    scenario("nb10-recorded-name", "nb10-renamed", "patched-nb10", "synthetic", "/f", synthetic_expect,
+        f"The NB10 record names {RENAMED_PDB}, and only {RENAMED_PDB} is on the symbol path",
+        pdb_name=RENAMED_PDB, module="renamed")
+    scenario("nb10-module-name", "nb10-renamed", "patched-nb10", "synthetic", "/f", None,
+        f"The NB10 record names {RENAMED_PDB}, and only fixture.pdb is on the symbol path", module="renamed")
+    scenario("source-beside-linux-path", "matched", "patched", None, "/f", synthetic_expect,
+        "No source path: the PDB records the Linux build path, the source is beside the PDB")
+    scenario("source-beside-relative-name", "matched", "patched-relative", None, "/f", synthetic_expect,
+        "No source path: the PDB records only fixture.dbg.c, the source is beside the PDB")
+    scenario("source-path-relative-name", "matched", "patched-relative", "synthetic", "/f", synthetic_expect,
+        "The PDB records only fixture.dbg.c, and the source path names its directory")
+    scenario("source-beside-recorded-windows-path", "matched", "patched-placeholder", None, "/f", synthetic_expect,
+        "No source path: the PDB records the source's real Windows path", record_runtime_path=True)
+
+    manifest = {
+        "arch": arch, "target": TARGETS[arch], "machine": f"0x{matched.machine:04x}",
+        "image_base": f"0x{matched.image_base:x}",
+        "rsds": {"guid": guid_text(guid), "age": age, "path": recorded},
+        "nb10": {"signature": f"0x{NB10_SIGNATURE:08x}", "age": NB10_AGE},
+        "break": {"function": BREAK_FUNCTION, "rva": f"0x{break_rva:x}", "fixture_line": BREAK_FIXTURE_LINE,
+            "synthetic_line": synthetic_line},
+        "line_mapping": {str(key): value for key, value in sorted(mapping.items())},
+        "recorded_source": synthetic_path,
+        "runtime_path_placeholder": placeholder,
+        "scenarios": scenarios,
+    }
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
+    return manifest
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--clang", default="clang")
+    parser.add_argument("--lld-link", dest="lld_link", default="lld-link")
+    parser.add_argument("--pdbutil", default="llvm-pdbutil")
+    parser.add_argument("--arch", action="append", choices=sorted(TARGETS))
+    tools = parser.parse_args()
+    if tools.out.exists():
+        raise SystemExit(f"{tools.out} already exists")
+    for arch in tools.arch or sorted(TARGETS):
+        manifest = build(arch, tools, tools.out / arch)
+        print(f"pdb-prototype {arch}: {len(manifest['scenarios'])} scenarios, break at "
+            f"{manifest['break']['rva']} -> fixture.dbg.c:{manifest['break']['synthetic_line']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
