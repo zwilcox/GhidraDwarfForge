@@ -2,6 +2,7 @@ package ghidradwarfforge.pdb;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.LongFunction;
 
 /**
  * CodeView symbol records. Each record is a 16-bit length, a 16-bit kind and its fields,
@@ -78,19 +79,21 @@ final class SymbolRecords {
     }
 
     /**
-     * A procedure starting at {@code start} in its module stream, through its end record. An
-     * {@code S_SEPCODE} and its own end record follow the procedure record for each separated
-     * part of the body. Like clang, the procedure marks no prologue or epilogue.
+     * A procedure starting at {@code start} in its module stream, through its end record. The
+     * records inside it follow its own record, then an {@code S_SEPCODE} and its own end record
+     * for each separated part of the body. Like clang, the procedure marks no prologue or
+     * epilogue.
      *
      * @param separated the location of each of the procedure's separated ranges, in order
+     * @param body the records inside the procedure, given the offset where they start
      */
     static byte[] procedure(PdbContent.Procedure procedure, int type, SectionTable.Location location,
-            List<SectionTable.Location> separated, long start) {
+            List<SectionTable.Location> separated, long start, LongFunction<byte[]> body) {
         var fields = new LittleEndianOutput().u32(0).u32(0).u32(0).u32(procedure.length()).u32(0).u32(0)
             .u32(type).u32(location.offset()).u16(location.section()).u8(0)
             .cString(procedure.name());
         byte[] record = record(procedure.global() ? S_GPROC32 : S_LPROC32, fields);
-        var output = new LittleEndianOutput().bytes(record);
+        var output = new LittleEndianOutput().bytes(record).bytes(body.apply(start + record.length));
         for (int index = 0; index < separated.size(); index++) {
             PdbContent.Range range = procedure.separated().get(index);
             SectionTable.Location part = separated.get(index);
