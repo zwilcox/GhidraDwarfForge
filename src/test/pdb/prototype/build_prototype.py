@@ -3,7 +3,8 @@
 
 For each target this builds a freestanding PE fixture with clang and lld-link
 and keeps the compiler's reference PDB. It then authors PDBs whose line records
-point at fixture.dbg.c, a synthetic source file, instead of fixture.c:
+point at fixture.dbg.c, a synthetic source file copied from synthetic.c,
+instead of fixture.c:
 
 - through `llvm-pdbutil pdb2yaml` and `yaml2pdb`, which drop the section
   contributions, section map, section headers, publics and globals;
@@ -315,7 +316,8 @@ def build(arch, tools, out):
     for name in ("reference", "synthetic", "synthetic-modified"):
         (sources / name).mkdir(parents=True)
     shutil.copy2(HERE / "fixture.c", sources / "reference" / "fixture.c")
-    synthetic = (HERE / "fixture.dbg.c").read_text(encoding="utf-8")
+    # The repository copy is synthetic.c because .gitignore excludes *.dbg.c outputs.
+    synthetic = (HERE / "synthetic.c").read_text(encoding="utf-8")
     (sources / "synthetic" / "fixture.dbg.c").write_text(synthetic, encoding="utf-8", newline="\n")
     modified = synthetic.replace("Synthetic source for the PDB prototype", "Edited synthetic source for the PDB prototype", 1)
     if modified == synthetic or modified.count("\n") != synthetic.count("\n"):
