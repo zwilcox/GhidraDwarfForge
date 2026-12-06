@@ -10,7 +10,8 @@ import sys
 import tempfile
 
 
-EXPORTER = "DwarfSidecarExporter.java"
+FUNCTIONS = "DwarfFunctionDies.java"
+UNIT = "DwarfUnitProducer.java"
 TYPES = "DwarfTypeDies.java"
 
 MUTANTS = (
@@ -26,12 +27,12 @@ MUTANTS = (
         'case UTF -> DW_ATE_UNSIGNED;', ('forge_utf16', 'base encoding')),
     ('signed-char-as-unsigned', TYPES, 'case SIGNED_CHAR -> DW_ATE_SIGNED_CHAR;',
         'case SIGNED_CHAR -> DW_ATE_UNSIGNED_CHAR;', ('forge_schar', 'base encoding')),
-    ('untyped-high-pc-off-by-one', EXPORTER, 'DW_AT_HIGH_PC, function.size());',
+    ('untyped-high-pc-off-by-one', FUNCTIONS, 'DW_AT_HIGH_PC, function.size());',
         'DW_AT_HIGH_PC, function.size() + 1);', ('untyped', 'high-pc')),
-    ('untyped-invents-prototype', EXPORTER,
+    ('untyped-invents-prototype', UNIT,
         'if (sourceFailed) sourceFailedFunctions.add(function.address());',
-        'if (signature == null) die.flag(DW_AT_PROTOTYPED, true);\n'
-        '                if (sourceFailed) sourceFailedFunctions.add(function.address());',
+        'if (signature == null) die.flag(ghidradwarfforge.encoding.DwarfConstants.DW_AT_PROTOTYPED, true);\n'
+        '            if (sourceFailed) sourceFailedFunctions.add(function.address());',
         ('invented signature/storage', 'DW_AT_prototyped')),
 )
 
@@ -60,13 +61,13 @@ def main():
     assert len(command) == main_index + 4
     classpath = command[cp_index]
     package = Path('ghidradwarfforge/dwarf')
-    sources = {name: repo / 'src/main/java' / package / name for name in (EXPORTER, TYPES)}
+    sources = {name: repo / 'src/main/java' / package / name for name in (FUNCTIONS, UNIT, TYPES)}
     original = {name: path.read_text() for name, path in sources.items()}
     request = json.loads((baseline / 'request.json').read_text())
     symbols = {row['name']: row for row in request['globals']}
     parser_path = repo / 'src/test/integration/check-object-parameters.py'
     outcomes = []
-    for label, filename, before, after, expected in (('baseline', EXPORTER, '', '', None), *MUTANTS):
+    for label, filename, before, after, expected in (('baseline', FUNCTIONS, '', '', None), *MUTANTS):
         source_text = original[filename]
         assert not before or source_text.count(before) == 1, label
         with tempfile.TemporaryDirectory(prefix=label + '-', dir=output) as temp:
@@ -110,8 +111,8 @@ def main():
     assert all(path.read_text() == original[name] for name, path in sources.items())
     assert all(oracle.digest(path) == sha for path, sha in result['protected'].items())
     (output / 'result.json').write_text(json.dumps({'status': 'PASS', 'mutantsDetected': len(MUTANTS),
-        'coverageCollected': False, 'productionSourceSha256': oracle.digest(sources[EXPORTER]),
-        'typeSourceSha256': oracle.digest(sources[TYPES]),
+        'coverageCollected': False, 'productionSourceSha256': oracle.digest(sources[FUNCTIONS]),
+        'unitSourceSha256': oracle.digest(sources[UNIT]), 'typeSourceSha256': oracle.digest(sources[TYPES]),
         'baselineResultSha256': oracle.digest(baseline / 'result.json'), 'results': outcomes,
         'scope': 'Selected incomplete-type/modifier/encoding/untyped-symbol faults; no repository-wide mutation score'}, indent=4) + '\n')
     print('qualified-type-mutations=PASS faults=' + str(len(MUTANTS)))

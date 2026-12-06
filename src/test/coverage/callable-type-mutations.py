@@ -10,13 +10,13 @@ import sys
 import tempfile
 
 
-EXPORTER = "DwarfSidecarExporter.java"
+FUNCTIONS = "DwarfFunctionDies.java"
 TYPES = "DwarfTypeDies.java"
 
 MUTANTS = (
     ('missing-ellipsis', TYPES, 'if (subroutine.variadic()) {',
         'if (false) {', 'variadic parameter children', 'normal'),
-    ('missing-noreturn', EXPORTER, 'if (declaration.noReturn()) {',
+    ('missing-noreturn', FUNCTIONS, 'if (declaration.noReturn()) {',
         'if (false) {', 'noreturn flag', 'normal'),
     ('unknown-is-normal', TYPES, '!callingConvention.equals("unknown")',
         'true', 'calling convention', 'unknown'),
@@ -48,7 +48,7 @@ def main():
     assert len(command) == main_index + 4
     classpath = command[cp_index]
     package = Path('ghidradwarfforge/dwarf')
-    sources = {name: repo / 'src/main/java' / package / name for name in (EXPORTER, TYPES)}
+    sources = {name: repo / 'src/main/java' / package / name for name in (FUNCTIONS, TYPES)}
     original = {name: path.read_text() for name, path in sources.items()}
     request = json.loads((baseline / 'request.json').read_text())
     symbols = request
@@ -57,7 +57,7 @@ def main():
     dies = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(dies)
     outcomes = []
-    for label, filename, before, after, expected, mode in (('baseline', EXPORTER, '', '', None, 'normal'), *MUTANTS):
+    for label, filename, before, after, expected, mode in (('baseline', FUNCTIONS, '', '', None, 'normal'), *MUTANTS):
         source_text = original[filename]
         assert not before or source_text.count(before) == 1, label
         with tempfile.TemporaryDirectory(prefix=label + '-', dir=output) as temp:
@@ -97,7 +97,7 @@ def main():
     assert all(path.read_text() == original[name] for name, path in sources.items())
     assert all(oracle.digest(path) == sha for path, sha in result['protected'].items())
     (output / 'result.json').write_text(json.dumps({'status': 'PASS', 'mutantsDetected': len(MUTANTS),
-        'coverageCollected': False, 'productionSourceSha256': oracle.digest(sources[EXPORTER]),
+        'coverageCollected': False, 'productionSourceSha256': oracle.digest(sources[FUNCTIONS]),
         'typeSourceSha256': oracle.digest(sources[TYPES]),
         'baselineResultSha256': oracle.digest(baseline / 'result.json'), 'results': outcomes,
         'scope': 'Three selected callable metadata faults; no repository-wide mutation score'}, indent=4) + '\n')
