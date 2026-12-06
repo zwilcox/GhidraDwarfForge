@@ -142,6 +142,13 @@ def observe(log, scenario):
     return result
 
 
+def timeout_log(expired, seconds):
+    """Keep what cdb printed before the timeout. TimeoutExpired holds bytes even in text mode."""
+    captured = [stream.decode("utf-8", errors="replace") if isinstance(stream, bytes) else stream or ""
+        for stream in (expired.stdout, expired.stderr)]
+    return "".join(captured) + f"\nFORGE-TIMEOUT after {seconds} seconds\n"
+
+
 def run_scenario(cdb, root, results, scenario, break_rva, placeholder):
     if scenario.get("record_runtime_path"):
         record_runtime_path(root, scenario, placeholder)
@@ -163,8 +170,7 @@ def run_scenario(cdb, root, results, scenario, break_rva, placeholder):
             timeout=TIMEOUT_SECONDS, cwd=results.resolve(), env=environment)
         log, code = completed.stdout + completed.stderr, completed.returncode
     except subprocess.TimeoutExpired as expired:
-        log = (expired.stdout or "") if isinstance(expired.stdout, str) else ""
-        log, code = log + f"\nFORGE-TIMEOUT after {TIMEOUT_SECONDS} seconds\n", None
+        log, code = timeout_log(expired, TIMEOUT_SECONDS), None
     (results / f"{scenario['name']}.log").write_text(log, encoding="utf-8")
     result = observe(log, scenario)
     result["exit_code"] = code
