@@ -1,0 +1,164 @@
+
+************* Preparing the environment for Debugger Extensions Gallery repositories **************
+   ExtensionRepository : Implicit
+   UseExperimentalFeatureForNugetShare : true
+   AllowNugetExeUpdate : true
+   NonInteractiveNuget : true
+   AllowNugetMSCredentialProviderInstall : true
+   AllowParallelInitializationOfLocalRepositories : true
+
+   EnableRedirectToV8JsProvider : false
+
+   -- Configuring repositories
+      ----> Repository : LocalInstalled, Enabled: true
+      ----> Repository : UserExtensions, Enabled: true
+
+>>>>>>>>>>>>> Preparing the environment for Debugger Extensions Gallery repositories completed, duration 0.000 seconds
+
+************* Waiting for Debugger Extensions Gallery to Initialize **************
+
+>>>>>>>>>>>>> Waiting for Debugger Extensions Gallery to Initialize completed, duration 0.000 seconds
+   ----> Repository : UserExtensions, Enabled: true, Packages count: 0
+   ----> Repository : LocalInstalled, Enabled: true, Packages count: 30
+
+Microsoft (R) Windows Debugger Version 10.0.26100.9457 AMD64
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+CommandLine: D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype\x64\scenarios\patched-rsds\fixture.exe
+
+************* Path validation summary **************
+Response                         Time (ms)     Location
+OK                                             D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype\x64\scenarios\patched-rsds
+Symbol search path is: D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype\x64\scenarios\patched-rsds
+Executable search path is: 
+
++------------------------------------------------------------------------+
+| This target supports Hardware-enforced Stack Protection. A HW based    |
+| "Shadow Stack" may be available to assist in debugging and analysis.   |
+| See aka.ms/userhsp for more info.                                      |
+|                                                                        |
+| dps @ssp                                                               |
+|                                                                        |
++------------------------------------------------------------------------+
+
+ModLoad: 00007ff6`3fa30000 00007ff6`3fa34000   fixture.exe
+ModLoad: 00007ffe`e3360000 00007ffe`e35c4000   ntdll.dll
+ModLoad: 00007ffe`e3190000 00007ffe`e3259000   C:\Windows\System32\KERNEL32.DLL
+ModLoad: 00007ffe`e0760000 00007ffe`e0b4c000   C:\Windows\System32\KERNELBASE.dll
+ModLoad: 00007ffe`dcf00000 00007ffe`dcf9e000   C:\Windows\SYSTEM32\apphelp.dll
+(16fc.1394): Break instruction exception - code 80000003 (first chance)
+ntdll!RtlGetReturnAddressHijackTarget+0x6ed:
+00007ffe`e347edfd cc              int     3
+0:000> cdb: Reading initial command '$<D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype-results\x64\patched-rsds.cdb.txt'
+0:000> .echo FORGE-BEGIN
+FORGE-BEGIN
+0:000> !sym noisy
+noisy mode - symbol prompts off
+0:000> .sympath D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype\x64\scenarios\patched-rsds
+DBGHELP: Symbol Search Path: d:\a\ghidradwarfforge\ghidradwarfforge\build\pdb-prototype\x64\scenarios\patched-rsds
+Symbol search path is: D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype\x64\scenarios\patched-rsds
+Expanded Symbol search path is: d:\a\ghidradwarfforge\ghidradwarfforge\build\pdb-prototype\x64\scenarios\patched-rsds
+
+************* Path validation summary **************
+Response                         Time (ms)     Location
+OK                                             D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype\x64\scenarios\patched-rsds
+0:000> .srcpath D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype\x64\sources\synthetic
+Source search path is: D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype\x64\sources\synthetic
+
+************* Path validation summary **************
+Response                         Time (ms)     Location
+OK                                             D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype\x64\sources\synthetic
+0:000> .echo FORGE-SRCPATH
+FORGE-SRCPATH
+0:000> .srcpath
+Source search path is: D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype\x64\sources\synthetic
+
+************* Path validation summary **************
+Response                         Time (ms)     Location
+OK                                             D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype\x64\sources\synthetic
+0:000> l+t
+Source options are 1:
+     1/t - Step/trace by source line
+0:000> l+s
+Source options are 5:
+     1/t - Step/trace by source line
+     4/s - List source code at prompt
+0:000> .reload /f fixture.exe
+*** WARNING: Unable to verify checksum for fixture.exe
+DBGHELP: fixture - private symbols & lines 
+        d:\a\ghidradwarfforge\ghidradwarfforge\build\pdb-prototype\x64\scenarios\patched-rsds\fixture.pdb
+DBGHELP: d:\a\ghidradwarfforge\ghidradwarfforge\build\pdb-prototype\x64\scenarios\patched-rsds\ntdll.pdb - file not found
+DBGHELP: d:\a\ghidradwarfforge\ghidradwarfforge\build\pdb-prototype\x64\scenarios\patched-rsds\dll\ntdll.pdb - file not found
+DBGHELP: d:\a\ghidradwarfforge\ghidradwarfforge\build\pdb-prototype\x64\scenarios\patched-rsds\symbols\dll\ntdll.pdb - file not found
+DBGHELP: C:\Windows\SYSTEM32\ntdll.pdb - file not found
+DBGHELP: ntdll.pdb - file not found
+DBGHELP: ntdll - export symbols
+0:000> .echo FORGE-LM
+FORGE-LM
+0:000> lm v m fixture
+start             end                 module name
+00007ff6`3fa30000 00007ff6`3fa34000   fixture  C (private pdb symbols)  d:\a\ghidradwarfforge\ghidradwarfforge\build\pdb-prototype\x64\scenarios\patched-rsds\fixture.pdb
+    Loaded symbol image file: D:\a\GhidraDwarfForge\GhidraDwarfForge\build\pdb-prototype\x64\scenarios\patched-rsds\fixture.exe
+    Image path: fixture.exe
+    Image name: fixture.exe
+    Image was built with /Brepro flag.
+    Timestamp:        FBEF44AA (This is a reproducible build file hash, not a timestamp)
+    CheckSum:         00000000
+    ImageSize:        00004000
+    Translations:     0000.04b0 0000.04e4 0409.04b0 0409.04e4
+    Information from resource tables:
+0:000> .echo FORGE-LN
+FORGE-LN
+0:000> ln fixture+0x105d
+DBGHELP: fixture is not source indexed
+/home/runner/work/GhidraDwarfForge/GhidraDwarfForge/build/pdb-prototype/x64/sources/synthetic/fixture.dbg.c(22)
+(00007ff6`3fa31050)   fixture!scale+0xd   |  (00007ff6`3fa33000)   fixture!global_counter
+0:000> .echo FORGE-X
+FORGE-X
+0:000> x fixture!*
+00007ff6`3fa33000 fixture!global_counter = 0n7
+00007ff6`3fa31000 fixture!entry (void)
+00007ff6`3fa31050 fixture!scale (struct point *, int)
+0:000> .echo FORGE-BP
+FORGE-BP
+0:000> bp fixture+0x105d ".echo FORGE-HIT;ln @$ip;.echo FORGE-LSA;lsa @$ip;.echo FORGE-STACK;k;.echo FORGE-LOCALS;dv /t /v;.echo FORGE-TYPE;dt fixture!point;.echo FORGE-END;q"
+0:000> g
+FORGE-HIT
+DBGHELP: fixture is not source indexed
+/home/runner/work/GhidraDwarfForge/GhidraDwarfForge/build/pdb-prototype/x64/sources/synthetic/fixture.dbg.c(22)
+(00007ff6`3fa31050)   fixture!scale+0xd   |  (00007ff6`3fa33000)   fixture!global_counter
+FORGE-LSA
+    18: int scale(point *p, int factor)
+    19: {                                                   /* fixture.c:6 */
+    20:     int total;
+    21: 
+>   22:     total = p->x * factor;                          /* fixture.c:7 */
+    23:     total = total + p->y;                           /* fixture.c:8 */
+    24:     return total;                                   /* fixture.c:9 */
+    25: }
+    26: 
+    27: int entry(void)
+FORGE-STACK
+Child-SP          RetAddr               Call Site
+00000079`b76ff870 00000000`00000000     fixture!scale+0xd [/home/runner/work/GhidraDwarfForge/GhidraDwarfForge/build/pdb-prototype/x64/sources/synthetic/fixture.dbg.c @ 22]
+FORGE-LOCALS
+00000079`b76ff878 struct point * p = 0x00000079`b76ff8b8
+00000079`b76ff884 int factor = 0n5
+00000079`b76ff874 int total = 0n0
+FORGE-TYPE
+   +0x000 x                : Int4B
+   +0x004 y                : Int4B
+   +0x008 next             : Ptr64 point
+FORGE-END
+quit:
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\atlmfc.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\ObjectiveC.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\concurrency.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\cpp_rest.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\stl.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Data.Json.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Geolocation.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Sensors.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Media.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\windows.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\winrt.natvis'

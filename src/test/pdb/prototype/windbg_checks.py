@@ -6,7 +6,8 @@ at the address of the fixture's first statement in scale(), and records what
 the debugger reports: the symbol load state, the source file and line at the
 breakpoint, and the source text it finds, through .srcpath or, for scenarios
 with no source path, beside the PDB. Scenarios marked required must show the
-expected file, line and text; the rest are recorded as observations. Logs,
+expected file, line and text, and cdb must run the breakpoint's commands to
+their end marker and exit with 0; the rest are recorded as observations. Logs,
 results.json and summary.md are written to --results.
 """
 
@@ -103,9 +104,10 @@ def section(log, start, end):
     return log[after:finish.start() if finish else len(log)]
 
 
-def observe(log, scenario):
+def observe(log, scenario, exit_code):
     module = section(log, "FORGE-LM", "FORGE-LN")
     state = module_state(scenario.get("module", "fixture")).search(module)
+    hit_marker, after_hit = marker(log, "FORGE-HIT")
     hit = section(log, "FORGE-HIT", "FORGE-END")
     at = LN_SOURCE.search(section(hit, "", "FORGE-LSA"))
     frame = STACK_SOURCE.search(section(hit, "FORGE-STACK", "FORGE-LOCALS"))
@@ -118,7 +120,10 @@ def observe(log, scenario):
         "symbols": state.group("state") if state else None,
         "symbol_file": next((line.split(":", 1)[1].strip() for line in module.splitlines()
             if line.strip().startswith("Symbol file:")), None),
-        "hit": marker(log, "FORGE-HIT")[0] is not None,
+        "hit": hit_marker is not None,
+        # The breakpoint's last command prints FORGE-END; a timeout or an aborted command leaves it out.
+        "ended": hit_marker is not None and marker(log, "FORGE-END", after_hit)[0] is not None,
+        "exit_code": exit_code,
         "shown_file": re.split(r"[\\/]", shown_path)[-1] if shown_path else None,
         "shown_path": shown_path,
         "shown_line": int(at.group("line")) if at else None,
@@ -132,10 +137,15 @@ def observe(log, scenario):
                 r"No .pdb|load anything|SYMSRV:.*fixture|DBGHELP:.*fixture", line, re.IGNORECASE)})[:40],
     }
     expect = scenario["expect"]
+    shown = expect is not None and (result["hit"] and result["shown_file"] == expect["file"]
+        and result["shown_line"] == expect["line"] and result["source_text"] is not None
+        and result["source_text"].startswith(expect["text"]))
+    # A required scenario also needs the whole breakpoint run and a clean exit, so a session that
+    # timed out or failed after printing the source line cannot pass.
+    complete = result["ended"] and exit_code == 0
     if expect is None:
         result["outcome"] = "OBSERVED"
-    elif (result["hit"] and result["shown_file"] == expect["file"] and result["shown_line"] == expect["line"]
-            and result["source_text"] is not None and result["source_text"].startswith(expect["text"])):
+    elif shown and (complete or not scenario["required"]):
         result["outcome"] = "PASS"
     else:
         result["outcome"] = "FAIL" if scenario["required"] else "DIFFERENT"
@@ -172,8 +182,7 @@ def run_scenario(cdb, root, results, scenario, break_rva, placeholder):
     except subprocess.TimeoutExpired as expired:
         log, code = timeout_log(expired, TIMEOUT_SECONDS), None
     (results / f"{scenario['name']}.log").write_text(log, encoding="utf-8")
-    result = observe(log, scenario)
-    result["exit_code"] = code
+    result = observe(log, scenario, code)
     result["command"] = " ".join(command)
     return result, log
 
@@ -218,7 +227,7 @@ def main():
         version = version or next((line.strip() for line in log.splitlines() if "Debugger Version" in line), None)
         observed.append(result)
         print(f"{result['name']}: {result['outcome']} symbols={result['symbols']} hit={result['hit']} "
-            f"shown={result['shown_file']}:{result['shown_line']} text={result['source_text']!r}")
+            f"ended={result['ended']} exit={result['exit_code']} shown={result['shown_file']}:{result['shown_line']} text={result['source_text']!r}")
     report = {"cdb": str(cdb), "version": version, "manifest": manifest, "results": observed}
     (options.results / "results.json").write_text(json.dumps(report, indent=4) + "\n", encoding="utf-8")
     text = summary(manifest, cdb, version, observed)

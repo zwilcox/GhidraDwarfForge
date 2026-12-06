@@ -25,6 +25,8 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   persist-credentials: false
+            - name: Grade recorded cdb transcripts
+              run: python3 -B -m unittest discover -s src/test/pdb/prototype -p 'test_*.py' -v
             - name: Install the LLVM fixture toolchain
               run: |
                   sudo apt-get update
