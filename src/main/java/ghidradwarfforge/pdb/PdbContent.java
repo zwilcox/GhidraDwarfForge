@@ -1,6 +1,8 @@
 package ghidradwarfforge.pdb;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Everything the writer puts in a PDB. Addresses are preferred virtual addresses: the
@@ -14,9 +16,16 @@ import java.util.List;
  * @param sections the original image's sections, in table order
  * @param modules the compilands, in the order their module numbers are assigned
  * @param publics the public symbols
+ * @param types the types that procedures, variables and type names refer to by key
  */
 public record PdbContent(PdbIdentity identity, int machine, long imageBase, List<PdbSection> sections,
-        List<Module> modules, List<Public> publics) {
+        List<Module> modules, List<Public> publics, PdbTypes types) {
+
+    /** Content with no type records. */
+    public PdbContent(PdbIdentity identity, int machine, long imageBase, List<PdbSection> sections,
+            List<Module> modules, List<Public> publics) {
+        this(identity, machine, imageBase, sections, modules, publics, PdbTypes.NONE);
+    }
 
     /** The source language a module was compiled from, as {@code S_COMPILE3} records it. */
     public enum Language {
@@ -59,12 +68,11 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
      * @param global whether the function has external linkage
      * @param address the entry address
      * @param length the code length in bytes; the code must lie in the entry's section
-     * @param typeIndex a built-in type index, or 0 for none, until the writer emits type records
+     * @param type the key of the function's signature in {@link PdbContent#types}, or null for none
      */
-    public record Procedure(String name, boolean global, long address, long length, int typeIndex) {
+    public record Procedure(String name, boolean global, long address, long length, String type) {
         public Procedure {
             requireName(name, "procedure");
-            requireSimpleType(typeIndex);
         }
     }
 
@@ -74,12 +82,11 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
      * @param name the variable name
      * @param global whether the variable has external linkage
      * @param address the variable's address
-     * @param typeIndex a built-in type index, or 0 for none, until the writer emits type records
+     * @param type the key of the variable's type in {@link PdbContent#types}, or null for none
      */
-    public record Data(String name, boolean global, long address, int typeIndex) {
+    public record Data(String name, boolean global, long address, String type) {
         public Data {
             requireName(name, "variable");
-            requireSimpleType(typeIndex);
         }
     }
 
@@ -106,6 +113,23 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         sections = List.copyOf(sections);
         modules = List.copyOf(modules);
         publics = List.copyOf(publics);
+        if (types == null) {
+            throw new IllegalArgumentException("use PdbTypes.NONE for content without types");
+        }
+        Map<String, PdbTypes.Type> keyed = new HashMap<>();
+        types.types().forEach(type -> keyed.put(type.key(), type));
+        for (Module module : modules) {
+            for (Procedure procedure : module.procedures()) {
+                if (procedure.type() != null && !(withoutTypedefs(keyed, procedure.type()) instanceof PdbTypes.Procedure)) {
+                    throw new IllegalArgumentException("the type of " + procedure.name() + " is not a function type");
+                }
+            }
+            for (Data data : module.data()) {
+                if (data.type() != null && !keyed.containsKey(data.type())) {
+                    throw new IllegalArgumentException("the type of " + data.name() + " is not in the types");
+                }
+            }
+        }
         if (sections.size() > 0xfffe) {
             throw new IllegalArgumentException("too many sections: " + sections.size());
         }
@@ -129,9 +153,16 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         }
     }
 
-    private static void requireSimpleType(int typeIndex) {
-        if (typeIndex < 0 || typeIndex >= 0x1000) {
-            throw new IllegalArgumentException(String.format("type index 0x%x needs a type record", typeIndex));
+    /** The size of a pointer on the machine: 8 for x64, ARM64 and Itanium, otherwise 4. */
+    int pointerSize() {
+        return machine == 0x8664 || machine == 0xaa64 || machine == 0xa641 || machine == 0x0200 ? 8 : 4;
+    }
+
+    private static PdbTypes.Type withoutTypedefs(Map<String, PdbTypes.Type> keyed, String key) {
+        PdbTypes.Type type = keyed.get(key);
+        for (int depth = 0; type instanceof PdbTypes.Typedef typedef && depth <= keyed.size(); depth++) {
+            type = keyed.get(typedef.target());
         }
+        return type;
     }
 }

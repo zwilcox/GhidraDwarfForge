@@ -11,6 +11,8 @@ final class SymbolRecords {
     static final int S_OBJNAME = 0x1101;
     static final int S_LDATA32 = 0x110c;
     static final int S_GDATA32 = 0x110d;
+    static final int S_UDT = 0x1108;
+    static final int S_BUILDINFO = 0x114c;
     static final int S_PUB32 = 0x110e;
     static final int S_LPROC32 = 0x110f;
     static final int S_GPROC32 = 0x1110;
@@ -74,9 +76,9 @@ final class SymbolRecords {
      * A procedure with no nested records, starting at {@code start} in its module stream.
      * Its end record must follow it directly. Like clang, it marks no prologue or epilogue.
      */
-    static byte[] procedure(PdbContent.Procedure procedure, SectionTable.Location location, long start) {
+    static byte[] procedure(PdbContent.Procedure procedure, int type, SectionTable.Location location, long start) {
         var fields = new LittleEndianOutput().u32(0).u32(0).u32(0).u32(procedure.length()).u32(0).u32(0)
-            .u32(procedure.typeIndex()).u32(location.offset()).u16(location.section()).u8(0)
+            .u32(type).u32(location.offset()).u16(location.section()).u8(0)
             .cString(procedure.name());
         byte[] record = record(procedure.global() ? S_GPROC32 : S_LPROC32, fields);
         long end = start + record.length;
@@ -95,10 +97,18 @@ final class SymbolRecords {
         return record(procedure.global() ? S_PROCREF : S_LPROCREF, fields);
     }
 
-    static byte[] data(PdbContent.Data data, SectionTable.Location location) {
-        var fields = new LittleEndianOutput().u32(data.typeIndex()).u32(location.offset()).u16(location.section())
+    static byte[] data(PdbContent.Data data, int type, SectionTable.Location location) {
+        var fields = new LittleEndianOutput().u32(type).u32(location.offset()).u16(location.section())
             .cString(data.name());
         return record(data.global() ? S_GDATA32 : S_LDATA32, fields);
+    }
+
+    static byte[] userDefinedType(TypeTable.Udt udt) {
+        return record(S_UDT, new LittleEndianOutput().u32(udt.type()).cString(udt.name()));
+    }
+
+    static byte[] buildInfo(int id) {
+        return record(S_BUILDINFO, new LittleEndianOutput().u32(id));
     }
 
     static byte[] publicSymbol(PdbContent.Public symbol, SectionTable.Location location) {
