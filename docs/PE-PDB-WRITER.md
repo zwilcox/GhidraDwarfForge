@@ -118,6 +118,32 @@ In the hosted check, the writer's PDB for the prototype also carries `fixture.c`
 
 Five more sources are classified, and `mutation-check.py` has 87 PDB mutants.
 
+**PRESENT, M4 ([#270](https://github.com/zwilcox/GhidraDwarfForge/issues/270)).** A module now lists its source files and its lines:
+- `SourceFile(name, kind, checksum)` gives the name to record and the caller's checksum kind (none, MD5, SHA-1 or SHA-256) and bytes. Names must be unique within a module.
+- `Line(file, number, start, end)` maps the half-open address range [start, end) to a line of one of the module's files. Several `Line`s may name the same line, so one source line can map to discontiguous code.
+- A `Procedure` can list separated ranges for the rest of a discontiguous body.
+
+`LineRecords` checks the lines:
+- every line names a known file;
+- no two lines overlap;
+- each range lies inside one range of a procedure in the same module.
+
+Lines are sorted by address and cut into runs at each gap and at each change of procedure range. Adjacent rows with the same file and line become one entry. Each module stream then holds, after its symbols, one `DEBUG_S_LINES` subsection per run and a `DEBUG_S_FILECHKSMS` subsection, in lld's order. A module without files writes neither. The file names go into `/names` with its hash table, and the DBI file info lists each module's files. A separated range becomes `S_SEPCODE` under its procedure, with a section contribution of its own, so an address lookup reaches the module's lines.
+
+`PdbLinesTest` compares with clang 16 and lld 18 on `src/test/pdb/lines/lines.c` and its two headers:
+- The line and checksum subsections match lld's byte for byte, apart from the `/names` offsets.
+- `llvm-pdbutil dump -l` lists exactly the model's address and line pairs.
+- A reader independent of the writer looks up every byte of `.text`. A mapped address finds the model's line and no other, and an unmapped address finds none.
+- No record exists for a line the model didn't map. A file without lines is still listed, and a module without files has no line information.
+- Separated code is nested in its procedure and has its own section contribution.
+- Content the records can't express is rejected, and the output is deterministic.
+
+**UNVERIFIED.** LLVM 18 doesn't decode `S_SEPCODE`'s fields. The writer follows `SEPCODESYM` in Microsoft's `cvinfo.h`, and only the test's reader checks the fields; no debugger has read them yet.
+
+In the hosted check, the writer's PDB for the prototype also carries lld's line ranges, renumbered for the synthetic source and recorded as `fixture.dbg.c` with its MD5. A second required scenario, `forge-writer-lines`, breaks at the line's address. Like the patched PDBs' scenarios, it requires `lsa` to show `fixture.dbg.c:22` and its text.
+
+One more source is classified, and `mutation-check.py` has 115 PDB mutants.
+
 ## Determinism rules
 
 - The same model and writer context give the same bytes. A JUnit test writes each case twice and compares, and golden digests guard the encodings.
