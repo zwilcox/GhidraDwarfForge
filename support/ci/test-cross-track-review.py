@@ -298,6 +298,56 @@ class GateTests(unittest.TestCase):
         number, status = gate.combine([(3, passing), (5, passing)])
         self.assertEqual((3, 'success'), (number, status['state']))
 
+    def test_base_change_is_the_latest_base_event(self):
+        events = [{'event': 'base_ref_changed', 'created_at': '2026-12-06T20:03:00Z'},
+            {'event': 'labeled', 'created_at': '2026-12-06T20:09:00Z'},
+            {'event': 'base_ref_force_pushed', 'created_at': '2026-12-06T20:05:00Z'}]
+        self.assertEqual('2026-12-06T20:05:00Z', gate.base_changed(events))
+        self.assertIsNone(gate.base_changed([{'event': 'labeled', 'created_at': '2026-12-06T20:09:00Z'}]))
+
+    def test_approvals_from_before_a_base_change_do_not_count(self):
+        since = '2026-12-06T20:05:00Z'
+        reviewed = [bot_summary(1, HEAD, 1, 3), approval(2, 4)]
+        self.assertEqual('success', evaluate(pull(), reviewed, [])['state'])
+        status = gate.evaluate(pull(), reviewed, [], 'zwilcox', since)
+        self.assertEqual('pending', status['state'])
+        self.assertIn('Track B (Codex) approval and a clean Codex bot review', status['description'])
+        self.assertIn('since its base changed', status['description'])
+        # An approval made at the moment of the change is not newer than it.
+        self.assertEqual('pending', gate.evaluate(pull(), [bot_comment(1, HEAD, 6), approval(2, 5)], [], 'zwilcox',
+            since)['state'])
+        self.assertEqual('success', gate.evaluate(pull(), reviewed + [bot_comment(3, HEAD, 6), approval(4, 7)], [],
+            'zwilcox', since)['state'])
+
+    def test_a_base_change_does_not_clear_change_requests_or_findings(self):
+        since = '2026-12-06T20:05:00Z'
+        refused = [bot_comment(1, HEAD, 1), approval(2, 2, verdict='requests changes on')]
+        self.assertEqual('failure', gate.evaluate(pull(), refused, [], 'zwilcox', since)['state'])
+        flagged = [approval(1, 6)]
+        self.assertEqual('failure', gate.evaluate(pull(), flagged, [bot_review(2, HEAD, 2)], 'zwilcox',
+            since)['state'])
+        self.assertEqual('failure', gate.evaluate(pull(), flagged + [bot_summary(3, HEAD, 1, 2, findings=True)], [],
+            'zwilcox', since)['state'])
+
+    def test_a_summary_edited_after_a_base_change_needs_a_new_bot_review(self):
+        since = '2026-12-06T20:05:00Z'
+        # The edit at minute 7 carries over the clean code review made before the change.
+        carried = [bot_summary(1, HEAD, 1, 7), approval(2, 8)]
+        self.assertEqual('pending', gate.evaluate(pull(), carried, [], 'zwilcox', since)['state'])
+        # A receipt from before the change does not make it fresh.
+        self.assertEqual('pending', gate.evaluate(pull(), carried + [bot_comment(3, HEAD, 4, digits=10)], [],
+            'zwilcox', since)['state'])
+        # A receipt of another commit does not either.
+        self.assertEqual('pending', gate.evaluate(pull(), carried + [bot_comment(3, OLD, 6, digits=10)], [],
+            'zwilcox', since)['state'])
+        reviewed = gate.evaluate(pull(), carried + [bot_comment(3, HEAD, 6, digits=10)], [], 'zwilcox', since)
+        self.assertEqual('success', reviewed['state'])
+        clean = BOT_CLEAN.replace('<!-- codex-review-receipt:v1 -->\n\n', '')
+        formal = gate.evaluate(pull(), carried, [bot_review(3, HEAD, 6, body=clean)], 'zwilcox', since)
+        self.assertEqual('success', formal['state'])
+        stale = gate.evaluate(pull(), [approval(2, 8)], [bot_review(3, HEAD, 4, body=clean)], 'zwilcox', since)
+        self.assertEqual('pending', stale['state'])
+
     def test_an_unchanged_verdict_writes_no_new_status(self):
         status = evaluate(pull(), [bot_summary(1, HEAD, 1, 3), approval(2, 2)], [])
         target = status['target']
@@ -321,6 +371,10 @@ class GateTests(unittest.TestCase):
         self.assertFalse(gate.unchanged([written(status['state'], status['description'], target, login='zwilcox')],
             status, target))
         self.assertFalse(gate.unchanged([written(status['state'], status['description'], 'elsewhere')], status, target))
+        # With the gate's app writing, only the app's own statuses count as already written.
+        by_app = written(status['state'], status['description'], target, login='cross-track-review[bot]')
+        self.assertTrue(gate.unchanged([by_app], status, target, 'cross-track-review[bot]'))
+        self.assertFalse(gate.unchanged([same], status, target, 'cross-track-review[bot]'))
 
     def test_description_fits_the_status_limit(self):
         status = evaluate(pull(), [approval(1, 1, verdict='requests changes on')], [bot_review(2, HEAD, 2)])

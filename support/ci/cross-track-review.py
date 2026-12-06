@@ -24,6 +24,12 @@ Each run evaluates every open pull request from GitHub's current data and record
 status per head commit, so a run started by any event, or by the schedule, brings every
 status up to date. The workflow runs one evaluation at a time.
 
+A changed base changes what the head's review covered, so after the pull request's base
+last changed, an approval or clean bot verdict counts only if it is newer than the change.
+The bot edits its summary in place and an edit may carry over an older record, so a clean
+summary then also needs a bot receipt or review of the head made after the change. Change
+requests and findings still count, so a base change never clears a failure.
+
 Both local agents post as the same GitHub account, so GitHub's own approvals cannot
 express a review between them. Decisions count only from that account, given by
 --agent-login, and the track named in the comment identifies the reviewer. A new head,
@@ -54,8 +60,11 @@ BOT_COMMIT = re.compile(r"Reviewed commit:\**\s*`([0-9a-f]{7,40})`")
 BOT_SECURITY = "Codex Security Review"
 BOT_STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
 DESCRIPTION_LIMIT = 140
-# The account that statuses written with the workflow's token appear under.
+# The account statuses appear under when written with the workflow's own token; --writer
+# names the gate's app instead when the workflow writes with the app's token.
 WRITER = "github-actions[bot]"
+# Timeline events after which earlier approvals no longer describe the pull request's diff.
+BASE_EVENTS = {"base_ref_changed", "base_ref_force_pushed"}
 
 
 def author_track(body):
@@ -80,8 +89,18 @@ def bot_commit(body):
     return match.group(1) if match else None
 
 
-def peer_verdict(comments, reviewer, head, agent_login):
-    """The reviewer track's latest decision on the head commit, with the comment that made it."""
+def base_changed(events):
+    """When the pull request's base last changed, from its issue events, or None if it never did."""
+    times = [event["created_at"] for event in events if event.get("event") in BASE_EVENTS]
+    return max(times) if times else None
+
+
+def peer_verdict(comments, reviewer, head, agent_login, since=None):
+    """The reviewer track's latest decision on the head commit, with the comment that made it.
+
+    An approval no newer than `since`, the last base change, reviewed another diff and is
+    skipped; a change request counts whenever it was made.
+    """
     latest = None
     # An edited comment carries the reviewer's current decision, so it counts from its last update.
     for comment in sorted(comments, key=lambda item: (item.get("updated_at") or item["created_at"], item["id"])):
@@ -89,6 +108,9 @@ def peer_verdict(comments, reviewer, head, agent_login):
             continue
         found = decision(comment.get("body"))
         if found and found[0] == reviewer and found[2] == head:
+            when = comment.get("updated_at") or comment["created_at"]
+            if found[1] == "approves" and since is not None and when <= since:
+                continue
             latest = (found[1], comment)
     return latest
 
@@ -132,13 +154,23 @@ def latest(events):
     return next(event[1:] for event in tied if event[1] == verdict)
 
 
-def bot_verdict(comments, reviews, head):
+def bot_verdict(comments, reviews, head, since=None):
     """The Codex bot's verdict on the head commit: (clean or suggestions, source), or None while waiting.
 
     Code reviews are read in time order. The security review is a separate gate that no
     code review overrides: its findings on head fail, and while the summary's latest record
-    shows it running on head the gate waits.
+    shows it running on head the gate waits. After a base change at `since`, a clean
+    verdict counts only if newer, and a clean summary only once the bot has posted a
+    receipt or review of the head since, because an edit can carry over an older record.
     """
+    def stale(when):
+        return since is not None and when <= since
+
+    fresh = since is None or any(
+        comment["user"]["login"] == BOT and comment["created_at"] > since and BOT_CLEAN in (comment.get("body") or "")
+        and head.startswith(bot_commit(comment["body"]) or "-") for comment in comments) or any(
+        review["user"]["login"] == BOT and review.get("commit_id") == head and review["submitted_at"] > since
+        for review in reviews)
     code, security = [], []
     for comment in comments:
         if comment["user"]["login"] != BOT:
@@ -147,11 +179,12 @@ def bot_verdict(comments, reviews, head):
         # The bot edits its summary in place as reviews finish.
         updated = comment.get("updated_at") or comment["created_at"]
         if summary:
-            if summary[0] in ("clean", "suggestions"):
+            if summary[0] == "suggestions" or (summary[0] == "clean" and fresh and not stale(updated)):
                 code.append((updated, summary[0], comment))
             if summary[1]:
                 security.append((updated, summary[1], comment))
-        elif BOT_CLEAN in (comment.get("body") or "") and bot_commit(comment["body"]) == head:
+        elif (BOT_CLEAN in (comment.get("body") or "") and bot_commit(comment["body"]) == head
+                and not stale(comment["created_at"])):
             # Only the full commit ID binds a receipt to this head.
             code.append((comment["created_at"], "clean", comment))
     for review in reviews:
@@ -159,8 +192,10 @@ def bot_verdict(comments, reviews, head):
             body = review.get("body") or ""
             if BOT_SECURITY in body:
                 security.append((review["submitted_at"], "suggestions", review))
-            else:
-                code.append((review["submitted_at"], "clean" if BOT_CLEAN in body else "suggestions", review))
+            elif BOT_CLEAN not in body:
+                code.append((review["submitted_at"], "suggestions", review))
+            elif not stale(review["submitted_at"]):
+                code.append((review["submitted_at"], "clean", review))
     findings = [event for event in security if event[1] == "suggestions"]
     if findings:
         return max(findings, key=lambda event: event[0])[1:]
@@ -174,8 +209,11 @@ def bot_verdict(comments, reviews, head):
     return verdict
 
 
-def evaluate(pull, comments, reviews, agent_login):
-    """The commit status for a pull request: state, description and the comment it rests on."""
+def evaluate(pull, comments, reviews, agent_login, since=None):
+    """The commit status for a pull request: state, description and the comment it rests on.
+
+    `since` is when the pull request's base last changed, or None if it never did.
+    """
     head = pull["head"]["sha"]
     short = head[:8]
     author = author_track(pull.get("body"))
@@ -186,7 +224,7 @@ def evaluate(pull, comments, reviews, agent_login):
     name = f"Track {reviewer} ({AGENTS[reviewer]})"
     # The status links to what blocks the merge, or else to the approval it rests on.
     failures, waiting, blocking, supporting = [], [], [], []
-    peer = peer_verdict(comments, reviewer, head, agent_login)
+    peer = peer_verdict(comments, reviewer, head, agent_login, since)
     if peer is None:
         waiting.append(f"{name} approval")
     elif peer[0] == "requests changes":
@@ -194,7 +232,7 @@ def evaluate(pull, comments, reviews, agent_login):
         blocking.append(peer[1].get("html_url"))
     else:
         supporting.append(peer[1].get("html_url"))
-    bot = bot_verdict(comments, reviews, head)
+    bot = bot_verdict(comments, reviews, head, since)
     if bot is None:
         waiting.append("a clean Codex bot review")
     elif bot[0] == "suggestions":
@@ -204,7 +242,8 @@ def evaluate(pull, comments, reviews, agent_login):
     if failures:
         state, text = "failure", "; ".join(failures) + f" on {short}"
     elif waiting:
-        state, text = "pending", "Waiting for " + " and ".join(waiting) + f" of {short}"
+        changed = " since its base changed" if since is not None else ""
+        state, text = "pending", "Waiting for " + " and ".join(waiting) + f" of {short}{changed}"
     else:
         state, text = "success", f"{name} and the Codex bot approved {short}"
     return {"state": state, "description": text[:DESCRIPTION_LIMIT], "target": target}
@@ -242,14 +281,14 @@ def combine(results):
     return number, status
 
 
-def unchanged(statuses, status, target):
-    """Whether the newest cross-track-review status on a commit, written by this workflow, already says this.
+def unchanged(statuses, status, target, writer=WRITER):
+    """Whether the newest cross-track-review status on a commit, written by the gate, already says this.
 
     GitHub keeps at most 1,000 statuses per commit and context, so a run writes only when
     the state, description or target would change.
     """
     latest = next((item for item in statuses if item.get("context") == CONTEXT), None)
-    return (latest is not None and (latest.get("creator") or {}).get("login") == WRITER
+    return (latest is not None and (latest.get("creator") or {}).get("login") == writer
         and latest.get("state") == status["state"] and latest.get("description") == status["description"]
         and latest.get("target_url") == target)
 
@@ -263,13 +302,14 @@ def record(options, base, head, numbers):
             continue
         comments = listing(f"{base}/issues/{number}/comments")
         reviews = listing(f"{base}/pulls/{number}/reviews")
-        results.append((number, evaluate(pull, comments, reviews, options.agent_login)))
+        since = base_changed(listing(f"{base}/issues/{number}/events?per_page=100"))
+        results.append((number, evaluate(pull, comments, reviews, options.agent_login, since)))
     if not results:
         return
     number, status = combine(results)
     # A stable link when no comment decides, so an unchanged verdict needs no new status.
     target = status["target"] or f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{options.repo}/pull/{number}"
-    same = unchanged(listing(f"{base}/commits/{head}/statuses?per_page=100"), status, target)
+    same = unchanged(listing(f"{base}/commits/{head}/statuses?per_page=100"), status, target, options.writer)
     print(json.dumps({"pull_requests": [item[0] for item in results], "head": head, **status, "target": target,
         "unchanged": same}))
     if not options.dry_run and not same:
@@ -282,6 +322,7 @@ def main():
     parser.add_argument("--repo", required=True)
     parser.add_argument("--agent-login", required=True, help="the account both agents post decisions from")
     parser.add_argument("--pull-request", type=int, help="only the head of this pull request, for a local check")
+    parser.add_argument("--writer", default=WRITER, help="the account the gate's statuses appear under")
     parser.add_argument("--dry-run", action="store_true", help="print the statuses without recording them")
     options = parser.parse_args()
     base = f"repos/{options.repo}"

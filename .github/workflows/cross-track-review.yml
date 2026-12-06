@@ -13,6 +13,11 @@ name: Cross-track review
 # Every run evaluates every open pull request from GitHub's current data and records one
 # status per head commit. One concurrency group serializes the runs, and a queued run
 # replaces an older queued one, so the last run to write has read the latest data.
+#
+# A pull request's own workflows can also write statuses as github-actions[bot], so the
+# gate writes as its own GitHub App when one is set up: its key is a secret of the
+# cross-track-review environment, which only main may use, and main requires the status
+# from that app. Until then it writes with this workflow's token.
 on:
     pull_request_target:
         types: [opened, reopened, synchronize, edited, ready_for_review, closed]
@@ -40,6 +45,9 @@ jobs:
         if: github.event_name != 'issue_comment' || github.event.issue.pull_request
         runs-on: ubuntu-24.04
         timeout-minutes: 10
+        environment:
+            name: cross-track-review
+            deployment: false
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
@@ -47,9 +55,23 @@ jobs:
                   persist-credentials: false
                   sparse-checkout: support/ci/cross-track-review.py
                   sparse-checkout-cone-mode: false
+            - name: Get the gate app's token
+              id: app
+              if: vars.CROSS_TRACK_REVIEW_CLIENT_ID != ''
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+              with:
+                  client-id: ${{ vars.CROSS_TRACK_REVIEW_CLIENT_ID }}
+                  private-key: ${{ secrets.CROSS_TRACK_REVIEW_KEY }}
+                  permission-contents: read
+                  permission-issues: read
+                  permission-pull-requests: read
+                  permission-statuses: write
             - name: Record the cross-track-review status of every open pull request
               env:
-                  GH_TOKEN: ${{ github.token }}
+                  GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+                  WRITER: ${{ steps.app.outputs.app-slug && format('{0}[bot]', steps.app.outputs.app-slug) || 'github-actions[bot]' }}
                   # Both agents post their review decisions from this account.
                   AGENT_LOGIN: zwilcox
-              run: python3 -B support/ci/cross-track-review.py --repo "$GITHUB_REPOSITORY" --agent-login "$AGENT_LOGIN"
+              run: >-
+                  python3 -B support/ci/cross-track-review.py --repo "$GITHUB_REPOSITORY"
+                  --agent-login "$AGENT_LOGIN" --writer "$WRITER"

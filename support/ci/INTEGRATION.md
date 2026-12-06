@@ -235,6 +235,11 @@ outcome as the commit status `cross-track-review` instead.
   waits. The security receipt is not a code review.
 - **New heads.** A new head, including a merge from main, starts again at pending.
   Main requires branches to be up to date, so each merge from main needs fresh reviews.
+- **Base changes.** A head reviewed against one base and then retargeted has not been
+  reviewed against the new one. After the base last changed, an approval or clean bot
+  verdict counts only if it is newer than the change. The bot edits its summary in place
+  and an edit can carry over an older record, so a clean summary also needs a bot receipt
+  or review of the head made since. Change requests and findings still count.
 - **Shared heads.** GitHub keeps one status per commit. When several open pull requests
   have the same head, the status passes only if each of them would, and otherwise names
   the first one blocking.
@@ -261,3 +266,19 @@ workflow wrote differs in state, description or link. To re-evaluate by hand, ru
 workflow from main.
 The gate shows what was recorded; it cannot prove which agent
 wrote a comment, because both use the same account.
+
+A pull request's own `pull_request` workflows can also write commit statuses as
+`github-actions[bot]`, so a status from that account proves nothing. The gate therefore
+writes as its own GitHub App once one is set up, and main requires the status from that
+app. Until then it writes with the workflow's token. Before `cross-track-review` becomes
+required, the owner:
+
+1. Creates a GitHub App with the repository permissions Commit statuses: write,
+   Pull requests: read, Issues: read and Contents: read. It needs no webhook. The owner
+   then installs it on this repository only.
+2. Creates the environment `cross-track-review`, limits its deployment branches to
+   `main`, and adds the app's client ID as the variable `CROSS_TRACK_REVIEW_CLIENT_ID` and
+   its private key as the secret `CROSS_TRACK_REVIEW_KEY`. Only jobs running from main
+   can use the environment, so a pull request's workflows cannot obtain the key.
+3. Runs the workflow from main and checks that statuses appear under the app's name.
+4. Requires the `cross-track-review` status on main, with the app as its expected source.
