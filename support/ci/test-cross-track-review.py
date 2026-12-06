@@ -194,14 +194,23 @@ class GateTests(unittest.TestCase):
             with self.subTest(body=summary['body'][:120]):
                 self.assertEqual('pending', evaluate(pull(), [summary, approval(2, 2)], [])['state'])
 
-    def test_finished_summary_is_authoritative_over_receipts_and_reviews(self):
-        reviews = [bot_review(3, HEAD, 3)]
-        for updated in (2, 9):
-            with self.subTest(updated=updated):
-                comments = [bot_summary(1, HEAD, 1, updated), approval(2, 2)]
-                self.assertEqual('success', evaluate(pull(), comments, reviews)['state'])
-        comments = [bot_comment(4, HEAD, 9), bot_summary(1, HEAD, 1, 2, findings=True), approval(2, 2)]
-        self.assertEqual('failure', evaluate(pull(), comments, [])['state'])
+    def test_bot_verdicts_are_read_in_time_order(self):
+        findings = [bot_review(3, HEAD, 3)]
+        older_clean = [bot_summary(1, HEAD, 1, 2), approval(2, 2)]
+        status = evaluate(pull(), older_clean, findings)
+        self.assertEqual('failure', status['state'])
+        self.assertEqual('https://example.invalid/review/3', status['target'])
+        self.assertEqual('success', evaluate(pull(), [bot_summary(1, HEAD, 1, 9), approval(2, 2)], findings)['state'])
+        later_receipt = [bot_comment(4, HEAD, 9), bot_summary(1, HEAD, 1, 2, findings=True), approval(2, 2)]
+        self.assertEqual('success', evaluate(pull(), later_receipt, [])['state'])
+        tied = [bot_summary(1, HEAD, 1, 3), approval(2, 2)]
+        self.assertEqual('failure', evaluate(pull(), tied, findings)['state'])
+
+    def test_unresolved_findings_block_a_summary(self):
+        summary = bot_summary(1, HEAD, 1, 3)
+        summary['body'] = summary['body'].replace('"has_unresolved_findings": false', '"has_unresolved_findings": true')
+        self.assertIn('"has_unresolved_findings": true', summary['body'])
+        self.assertEqual('failure', evaluate(pull(), [summary, approval(2, 2)], [])['state'])
 
     def test_clean_receipt_tied_with_findings_fails_closed(self):
         comments = [bot_comment(1, HEAD, 3), approval(2, 2)]

@@ -20,9 +20,10 @@ express a review between them. Decisions count only from that account, given by
 --agent-login, and the track named in the comment identifies the reviewer. A new head,
 including a merge from main, needs fresh approvals.
 
-The bot's summary comment is authoritative when it records a finished code review of the
-head. Otherwise its receipts and reviews are read in time order, and a clean verdict and
-one with findings at the same latest second fail closed.
+The bot's verdicts on the head are read in time order: its summary at its last update,
+its receipts and its formal reviews. The newest decides, so an older clean summary gives
+way to later findings and an updated clean summary clears older ones. A clean verdict
+tied with findings in the same second fails closed.
 """
 
 import argparse
@@ -90,8 +91,9 @@ def bot_summary(body, head):
         return None
     if review.get("commit_sha") != head or review.get("status") != "completed":
         return None
-    findings = review.get("has_any_findings")
-    return "clean" if findings is False else "suggestions" if findings is True else None
+    if review.get("has_any_findings") is True or review.get("has_unresolved_findings") is True:
+        return "suggestions"
+    return "clean" if review.get("has_any_findings") is False else None
 
 
 def latest(events):
@@ -105,15 +107,15 @@ def latest(events):
 
 
 def bot_verdict(comments, reviews, head):
-    """The Codex bot's verdict on the head commit: clean or suggestions."""
-    summaries, events = [], []
+    """The Codex bot's latest verdict on the head commit: clean or suggestions."""
+    events = []
     for comment in comments:
         if comment["user"]["login"] != BOT:
             continue
         summary = bot_summary(comment.get("body"), head)
         if summary:
             # The bot edits its summary in place as reviews finish.
-            summaries.append((comment.get("updated_at") or comment["created_at"], summary, comment))
+            events.append((comment.get("updated_at") or comment["created_at"], summary, comment))
         elif BOT_CLEAN in (comment.get("body") or ""):
             commit = bot_commit(comment["body"])
             if commit and head.startswith(commit):
@@ -122,7 +124,7 @@ def bot_verdict(comments, reviews, head):
         if review["user"]["login"] == BOT and review.get("commit_id") == head and review.get("state") != "DISMISSED":
             verdict = "clean" if BOT_CLEAN in (review.get("body") or "") else "suggestions"
             events.append((review["submitted_at"], verdict, review))
-    return latest(summaries) or latest(events)
+    return latest(events)
 
 
 def evaluate(pull, comments, reviews, agent_login):

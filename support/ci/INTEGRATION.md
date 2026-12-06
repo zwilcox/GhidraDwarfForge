@@ -223,10 +223,11 @@ outcome as the commit status `cross-track-review` instead.
 - **Bot review.** The Codex bot's latest verdict on the head must be clean. The bot edits
   one review summary comment as its reviews finish. Its `codex-review-state` record must
   show a completed code review of the head with no findings. The bot's older "Didn't find
-  any major issues" receipt for the head also counts. The finished summary is
-  authoritative. Otherwise receipts and reviews are read in time order, and a clean verdict
-  tied with findings in the same second fails closed. Findings on the head fail the gate
-  until the bot clears it again. The security review is not a code review.
+  any major issues" receipt for the head also counts. The summary at its last update,
+  the receipts and the bot's formal reviews are read in time order, and the newest
+  decides. An older clean summary gives way to later findings. A clean verdict tied with
+  findings in the same second fails closed, and so does a summary with unresolved
+  findings. The security review is not a code review.
 - **New heads.** A new head, including a merge from main, starts again at pending.
   Main requires branches to be up to date, so each merge from main needs fresh reviews.
 
