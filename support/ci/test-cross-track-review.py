@@ -344,7 +344,14 @@ class GateTests(unittest.TestCase):
         # A receipt of another commit does not either.
         self.assertEqual('pending', gate.evaluate(pull(), carried + [bot_comment(3, OLD, 6, digits=10)], [],
             'zwilcox', since)['state'])
-        reviewed = gate.evaluate(pull(), carried + [bot_comment(3, HEAD, 6, digits=10)], [], 'zwilcox', since)
+        # Nor does a new receipt that shows only a prefix, which a different commit can share.
+        for commit in (HEAD, TWIN):
+            with self.subTest(commit=commit):
+                self.assertEqual('pending', gate.evaluate(pull(), carried + [bot_comment(3, commit, 6, digits=10)], [],
+                    'zwilcox', since)['state'])
+        self.assertEqual('pending', gate.evaluate(pull(), carried + [bot_comment(3, TWIN, 6)], [], 'zwilcox',
+            since)['state'])
+        reviewed = gate.evaluate(pull(), carried + [bot_comment(3, HEAD, 6)], [], 'zwilcox', since)
         self.assertEqual('success', reviewed['state'])
         clean = BOT_CLEAN.replace('<!-- codex-review-receipt:v1 -->\n\n', '')
         formal = gate.evaluate(pull(), carried, [bot_review(3, HEAD, 6, body=clean)], 'zwilcox', since)
@@ -371,8 +378,10 @@ class GateTests(unittest.TestCase):
             [bot_review(3, HEAD, 6, body=BOT_SECURITY.replace('Here are some automated security review suggestions'
                 ' for this pull request.', clean.split('\n')[0]), state='DISMISSED')], 'zwilcox', since)
         self.assertEqual('pending', secured['state'])
-        # A clean receipt naming the head's prefix is fresh.
-        self.assertEqual('success', gate.evaluate(pull(), carried + [bot_comment(3, HEAD, 6, digits=10)], [],
+        # A clean receipt is fresh only if it names the full head commit ID.
+        self.assertEqual('pending', gate.evaluate(pull(), carried + [bot_comment(3, HEAD, 6, digits=10)], [],
+            'zwilcox', since)['state'])
+        self.assertEqual('success', gate.evaluate(pull(), carried + [bot_comment(3, HEAD, 6)], [],
             'zwilcox', since)['state'])
 
     def test_an_unchanged_verdict_writes_no_new_status(self):

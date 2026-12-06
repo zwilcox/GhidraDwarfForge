@@ -240,8 +240,10 @@ outcome as the commit status `cross-track-review` instead.
   request, when GitHub retargets it automatically, or when the base branch is force-pushed.
   After the latest change, an approval or clean bot verdict counts only if it is newer.
   The bot edits its summary in place, and an edit can carry over an older record. So a
-  clean summary also needs a new clean code review of the head: a clean receipt naming it,
-  or an undismissed clean formal code review. Change requests and findings still count.
+  clean summary also needs a new clean code review of the head: a clean receipt naming its
+  full commit ID, or an undismissed clean formal code review. The bot's receipts show only
+  a prefix, so in practice a retargeted pull request passes only after a clean formal code
+  review, or as a new pull request. Change requests and findings still count.
 - **Shared heads.** GitHub keeps one status per commit. When several open pull requests
   have the same head, the status passes only if each of them would, and otherwise names
   the first one blocking.

@@ -170,16 +170,18 @@ def bot_verdict(comments, reviews, head, since=None):
     code review overrides: its findings on head fail, and while the summary's latest record
     shows it running on head the gate waits. After a base change at `since`, a clean
     verdict counts only if newer, and a clean summary only once the bot has posted a
-    receipt or review of the head since, because an edit can carry over an older record.
+    receipt naming the full head commit ID or a formal review of the head since, because an
+    edit can carry over an older record.
     """
     def stale(when):
         return since is not None and when <= since
 
-    # Only a new clean code review is fresh evidence: a clean receipt naming the head, or an
-    # undismissed clean formal code review of it. Findings, dismissals and security reviews are not.
+    # Only a new clean code review is fresh evidence: a clean receipt naming the full head commit
+    # ID, or an undismissed clean formal code review of it. A receipt's ten-digit prefix can name
+    # another commit too. Findings, dismissals and security reviews are not fresh evidence.
     fresh = since is None or any(
         comment["user"]["login"] == BOT and comment["created_at"] > since and BOT_CLEAN in (comment.get("body") or "")
-        and head.startswith(bot_commit(comment["body"]) or "-") for comment in comments) or any(
+        and bot_commit(comment["body"]) == head for comment in comments) or any(
         review["user"]["login"] == BOT and review.get("commit_id") == head and review["submitted_at"] > since
         and review.get("state") != "DISMISSED" and BOT_CLEAN in (review.get("body") or "")
         and BOT_SECURITY not in (review.get("body") or "") for review in reviews)
