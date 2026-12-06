@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "04520919e1d95553e70b085e738c488c596752d9",
-    "runId": 47619967419,
+    "commit": "072c9f2fb5847f61b2b2c551c6a9322d17059c38",
+    "runId": 47635958282,
     "metric": "LINE",
-    "covered": 24543,
-    "missed": 2966,
+    "covered": 24598,
+    "missed": 2973,
     "percent": "89.2",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "f0aae14dae627089a7b0f6ce08ed30e1d19a7a8b9374b9fb5cc2fc03655c5486",
+    "xmlSha256": "f41752ebc2af740bb716cb0867796b275eb564cbf64fed0fa39837f4bf0102c7",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -41,6 +41,7 @@
         "classScopeSmoke",
         "companionArtifactPublisherSmoke",
         "companionPublicationFailureSmoke",
+        "compatibilityFacadeSmoke",
         "compilerCallPolicySmoke",
         "compositeRegisterPrefixSmoke",
         "compositeValueFlowSmoke",
@@ -773,6 +774,18 @@
             "percent": "28.7"
         },
         {
+            "source": "ghidradwarfforge/dwarf/ExportRequest.java",
+            "covered": 9,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/dwarf/ExportResult.java",
+            "covered": 1,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
             "source": "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java",
             "covered": 181,
             "missed": 1,
@@ -787,6 +800,12 @@
         {
             "source": "ghidradwarfforge/elf/Arm32CallPolicy.java",
             "covered": 127,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/elf/Arm32EndianProfile.java",
+            "covered": 12,
             "missed": 0,
             "percent": "100.0"
         },
@@ -837,6 +856,12 @@
             "covered": 72,
             "missed": 1,
             "percent": "98.6"
+        },
+        {
+            "source": "ghidradwarfforge/elf/DwarfTarget.java",
+            "covered": 86,
+            "missed": 4,
+            "percent": "95.6"
         },
         {
             "source": "ghidradwarfforge/elf/DynamicSymbolMirror.java",
@@ -1073,6 +1098,12 @@
             "percent": "95.7"
         },
         {
+            "source": "ghidradwarfforge/encoding/DwarfConstants.java",
+            "covered": 0,
+            "missed": 0,
+            "percent": null
+        },
+        {
             "source": "ghidradwarfforge/encoding/Leb128.java",
             "covered": 13,
             "missed": 0,
@@ -1127,8 +1158,14 @@
             "percent": "100.0"
         },
         {
-            "source": "ghidradwarfforge/nativeapi/Arm32EndianProfile.java",
-            "covered": 12,
+            "source": "ghidradwarfforge/model/FunctionRange.java",
+            "covered": 5,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/model/FunctionSymbol.java",
+            "covered": 44,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1140,15 +1177,15 @@
         },
         {
             "source": "ghidradwarfforge/nativeapi/DwarfTarget.java",
-            "covered": 86,
-            "missed": 4,
-            "percent": "95.6"
+            "covered": 11,
+            "missed": 5,
+            "percent": "68.8"
         },
         {
             "source": "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java",
-            "covered": 88,
-            "missed": 8,
-            "percent": "91.7"
+            "covered": 73,
+            "missed": 10,
+            "percent": "88.0"
         },
         {
             "source": "ghidradwarfforge/output/ArtifactPairPublisher.java",

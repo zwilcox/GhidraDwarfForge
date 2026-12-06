@@ -1,7 +1,7 @@
 {
     "schema": 1,
-    "productionJarSha256": "88d14fdceae2717e53df4fcf52fe51c58bc23ebd0b3918236d72254f8970d8d9",
-    "xmlSha256": "b4dbf15edd7d74aa6ef436dcf0369475e12a141fa4e264dd743dcd8ef04a62de",
+    "productionJarSha256": "76b398e15e09de46c3e7547cde73579f0926cb411780317faca636e510b83287",
+    "xmlSha256": "4896206c454599b3aa5ff7a47e6b5c350e13dba121097c8c68685f56b7544a3c",
     "meaning": "Unexecuted lines or decision outcomes in this measurement. This alone does not establish missing tests or missing assertions. JaCoCo excludes exception-handler edges.",
     "groups": {
         "binaryAndLocationCorrectness": {
@@ -6093,112 +6093,118 @@
             ],
             "ghidradwarfforge/dwarf/DwarfSidecarExporter.java": [
                 {
-                    "line": 204,
+                    "line": 202,
                     "lineCovered": true,
                     "coveredBranches": 4,
                     "missedBranches": 2
                 },
                 {
-                    "line": 205,
+                    "line": 203,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 231,
+                    "line": 229,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 272,
+                    "line": 270,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 291,
+                    "line": 289,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 292,
+                    "line": 290,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 299,
+                    "line": 297,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 300,
+                    "line": 298,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 347,
+                    "line": 345,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 348,
+                    "line": 346,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 360,
+                    "line": 358,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
+                },
+                {
+                    "line": 503,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 504,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
                 },
                 {
                     "line": 505,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 506,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 507,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 0
-                },
-                {
-                    "line": 521,
+                    "line": 519,
                     "lineCovered": true,
                     "coveredBranches": 2,
                     "missedBranches": 2
                 },
                 {
-                    "line": 530,
+                    "line": 528,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 582,
+                    "line": 580,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 583,
+                    "line": 581,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
+                },
+                {
+                    "line": 694,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
                 },
                 {
                     "line": 696,
@@ -6207,139 +6213,133 @@
                     "missedBranches": 1
                 },
                 {
-                    "line": 698,
+                    "line": 713,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 715,
+                    "line": 721,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 723,
+                    "line": 722,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 724,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 827,
+                    "line": 825,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 849,
+                    "line": 847,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 865,
+                    "line": 863,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 880,
+                    "line": 878,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 889,
+                    "line": 887,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 2
                 },
                 {
-                    "line": 904,
+                    "line": 902,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 905,
+                    "line": 903,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 933,
+                    "line": 931,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 934,
+                    "line": 932,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 965,
+                    "line": 963,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 966,
+                    "line": 964,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 986,
+                    "line": 984,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 987,
+                    "line": 985,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 1013,
+                    "line": 1011,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 1026,
+                    "line": 1024,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 1027,
+                    "line": 1025,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 1074,
+                    "line": 1072,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 1094,
+                    "line": 1092,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 1095,
+                    "line": 1093,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
@@ -6977,6 +6977,44 @@
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
+                }
+            ],
+            "ghidradwarfforge/elf/DwarfTarget.java": [
+                {
+                    "line": 62,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 63,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 198,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 199,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 201,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 217,
+                    "lineCovered": true,
+                    "coveredBranches": 3,
+                    "missedBranches": 1
                 }
             ],
             "ghidradwarfforge/elf/DynamicSymbolMirror.java": [
@@ -9823,57 +9861,45 @@
             ],
             "ghidradwarfforge/nativeapi/DwarfTarget.java": [
                 {
+                    "line": 34,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 57,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 66,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
                     "line": 74,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 75,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 210,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 211,
+                    "line": 82,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
-                },
-                {
-                    "line": 213,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 0
-                },
-                {
-                    "line": 229,
-                    "lineCovered": true,
-                    "coveredBranches": 3,
-                    "missedBranches": 1
                 }
             ],
             "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java": [
                 {
-                    "line": 290,
+                    "line": 69,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 292,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 0
-                },
-                {
-                    "line": 303,
+                    "line": 70,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
@@ -9885,13 +9911,31 @@
                     "missedBranches": 0
                 },
                 {
-                    "line": 321,
+                    "line": 306,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 333,
+                    "line": 317,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 318,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 335,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 347,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
