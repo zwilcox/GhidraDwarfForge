@@ -55,6 +55,8 @@
     },
     "r3": {
         "commands": ["k", "dv /t /v this", "dx this", "dx -r2 *this", ".frame 1", "dv /t /v", ".frame 2", "dv /t /v"],
+        "stop-commands": {"T2": ["dx &((Left*)this)->shared_value", "dx &((Right*)this)->shared_value",
+            "dx ((Left*)this)->shared_value", "dx ((Right*)this)->shared_value"]},
         "entry-commands": ["dx &derived", "dx &diamond"],
         "entry-frame": {"T1": 2, "T2": 1},
         "static-commands": ["dt -v -b r3!Primary", "dt -v -b r3!Secondary", "dt -v -b r3!Derived", "dt -v -b r3!Shared",

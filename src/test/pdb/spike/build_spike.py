@@ -26,6 +26,9 @@ TARGETS = {
     "i686": "i686-pc-windows-msvc",
 }
 CXX = ["-fno-rtti", "-fno-exceptions"]
+# R3 reads the caller's locals, so its 64-bit images need .pdata for WinDbg to unwind to the
+# caller; R1 stops only in the innermost frame and keeps the code its stops were chosen from.
+UNWIND = ["-fasynchronous-unwind-tables"]
 NO_TAIL_CALLS = ["-fno-optimize-sibling-calls"]
 
 
@@ -34,7 +37,7 @@ def builds():
     for arch in TARGETS:
         result[f"r1-{arch}-O0"] = ("r1.c", arch, ["-O0"])
         result[f"r1-{arch}-O2"] = ("r1.c", arch, ["-O2"])
-        result[f"r3-{arch}"] = ("r3.cpp", arch, ["-O0", *CXX])
+        result[f"r3-{arch}"] = ("r3.cpp", arch, ["-O0", *CXX, *UNWIND])
     result["r2-i686-fpo"] = ("r2.c", "i686", ["-O2", "-fomit-frame-pointer", *NO_TAIL_CALLS])
     result["r2-i686-fp"] = ("r2.c", "i686", ["-O2", "-fno-omit-frame-pointer", *NO_TAIL_CALLS])
     return result

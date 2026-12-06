@@ -44,6 +44,9 @@ def echoed(commands):
 
 def stop_commands(spec, fixture, stop):
     commands = list(spec[fixture]["commands"])
+    # A stop's own commands read the stopped function's locals, so they run before any .frame.
+    first_frame = next((i for i, command in enumerate(commands) if command.startswith(".frame")), len(commands))
+    commands[first_frame:first_frame] = spec[fixture].get("stop-commands", {}).get(stop, [])
     if fixture == "r3":
         commands += [f".frame {spec['r3']['entry-frame'][stop]}", *spec["r3"]["entry-commands"]]
     return commands
