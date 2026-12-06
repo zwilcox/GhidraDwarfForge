@@ -235,6 +235,9 @@ outcome as the commit status `cross-track-review` instead.
   waits. The security receipt is not a code review.
 - **New heads.** A new head, including a merge from main, starts again at pending.
   Main requires branches to be up to date, so each merge from main needs fresh reviews.
+- **Shared heads.** GitHub keeps one status per commit. When several open pull requests
+  have the same head, the status passes only if each of them would, and otherwise names
+  the first one blocking.
 
 The workflow runs on `pull_request_target` and `issue_comment` events. Both run main's
 copy of the workflow with a write token, and the job checks out main's copy of
@@ -244,10 +247,14 @@ pull request's own copy of a workflow. Formal reviews and their dismissals arriv
 way: they start
 [`cross-track-review-event.yml`](../../.github/workflows/cross-track-review-event.yml),
 which has no token and only finishes, and its completion starts the gate through
-`workflow_run`. That run uses main's workflow and script and evaluates each open pull
-request of the reviewed commit, so a formal review changes the status without anyone
-re-running it. The status is `pending` while a review is missing, `failure` on a change
-request, on bot suggestions or on a missing track line, and `success` otherwise. Its link
-points to the deciding comment. To re-evaluate a pull request by hand, run the workflow
-from main with its number. The gate shows what was recorded; it cannot prove which agent
+`workflow_run`, again with main's workflow and script. A run every ten minutes catches any
+event that never arrives.
+
+Every run evaluates every open pull request from GitHub's current data and records one
+status per head commit. One concurrency group serializes the runs, and a newly queued run
+replaces an older queued one, so the last run to write has read the latest reviews. The
+status is `pending` while a review is missing, `failure` on a change request, on bot
+suggestions or on a missing track line, and `success` otherwise. Its link points to the
+deciding comment. To re-evaluate by hand, run the workflow from main.
+The gate shows what was recorded; it cannot prove which agent
 wrote a comment, because both use the same account.

@@ -276,13 +276,27 @@ class GateTests(unittest.TestCase):
         comments = [bot_summary(1, HEAD, 1, 5), bot_summary(2, HEAD, 1, 5, findings=True), approval(3, 3)]
         self.assertEqual('failure', evaluate(pull(), comments, [])['state'])
 
-    def test_a_review_event_evaluates_each_open_pull_request_of_its_commit(self):
-        pulls = [{'number': 9, 'state': 'open'}, {'number': 4, 'state': 'closed'}, {'number': 2, 'state': 'open'}]
-        self.assertEqual([2, 9], gate.open_pull_requests(pulls))
-        self.assertEqual([], gate.open_pull_requests([]))
-        self.assertTrue(gate.FULL_SHA.fullmatch(HEAD))
-        for bad in (HEAD[:10], HEAD + '0', HEAD.upper(), '../pulls/1'):
-            self.assertIsNone(gate.FULL_SHA.fullmatch(bad), bad)
+    def test_open_pull_requests_are_grouped_by_head(self):
+        pulls = [{'number': 9, 'state': 'open', 'head': {'sha': HEAD}}, {'number': 4, 'state': 'closed',
+            'head': {'sha': HEAD}}, {'number': 2, 'state': 'open', 'head': {'sha': HEAD}},
+            {'number': 5, 'state': 'open', 'head': {'sha': OLD}}]
+        self.assertEqual({HEAD: [2, 9], OLD: [5]}, gate.heads(pulls))
+        self.assertEqual({}, gate.heads([]))
+
+    def test_pull_requests_sharing_a_head_must_all_pass(self):
+        passing = evaluate(pull(), [bot_summary(1, HEAD, 1, 3), approval(2, 2)], [])
+        waiting = evaluate(pull(), [bot_summary(1, HEAD, 1, 3)], [])
+        failing = evaluate(pull('no track'), [], [])
+        self.assertEqual((7, passing), gate.combine([(7, passing)]))
+        number, status = gate.combine([(3, passing), (8, waiting)])
+        self.assertEqual((8, 'pending'), (number, status['state']))
+        self.assertTrue(status['description'].startswith('#8: Waiting for'))
+        number, status = gate.combine([(3, passing), (8, waiting), (9, failing)])
+        self.assertEqual((9, 'failure'), (number, status['state']))
+        self.assertLessEqual(len(status['description']), 140)
+        self.assertEqual(4, gate.combine([(6, waiting), (4, waiting)])[0])
+        number, status = gate.combine([(3, passing), (5, passing)])
+        self.assertEqual((3, 'success'), (number, status['state']))
 
     def test_description_fits_the_status_limit(self):
         status = evaluate(pull(), [approval(1, 1, verdict='requests changes on')], [bot_review(2, HEAD, 2)])

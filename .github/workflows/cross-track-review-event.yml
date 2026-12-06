@@ -4,7 +4,7 @@ name: Cross-track review event
 # any comment event. pull_request_review runs the pull request's own copy of a workflow,
 # so this one holds no token and does nothing but finish. Its completion starts
 # "Cross-track review" through workflow_run, which runs main's workflow and main's
-# script with the write token and evaluates the pull requests of the reviewed commit.
+# script with the write token and evaluates every open pull request.
 on:
     pull_request_review:
         types: [submitted, edited, dismissed]

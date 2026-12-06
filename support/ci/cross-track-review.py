@@ -20,6 +20,10 @@ of the following:
   that no code review overrides: findings on the head fail, whether in the summary or a
   formal security review, and the gate waits while the summary shows one running.
 
+Each run evaluates every open pull request from GitHub's current data and records one
+status per head commit, so a run started by any event, or by the schedule, brings every
+status up to date. The workflow runs one evaluation at a time.
+
 Both local agents post as the same GitHub account, so GitHub's own approvals cannot
 express a review between them. Decisions count only from that account, given by
 --agent-login, and the track named in the comment identifies the reviewer. A new head,
@@ -50,7 +54,6 @@ BOT_COMMIT = re.compile(r"Reviewed commit:\**\s*`([0-9a-f]{7,40})`")
 BOT_SECURITY = "Codex Security Review"
 BOT_STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
 DESCRIPTION_LIMIT = 140
-FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def author_track(body):
@@ -214,48 +217,66 @@ def listing(path):
     return [json.loads(line) for line in output.splitlines() if line.strip()]
 
 
-def open_pull_requests(pulls):
-    """The numbers of the open pull requests among those GitHub associates with a commit."""
-    return sorted(pull["number"] for pull in pulls if pull.get("state") == "open")
+def heads(pulls):
+    """The open pull requests grouped by head commit, each group's numbers in ascending order."""
+    groups = {}
+    for pull in sorted(pulls, key=lambda item: item["number"]):
+        if pull.get("state") == "open":
+            groups.setdefault(pull["head"]["sha"], []).append(pull["number"])
+    return groups
 
 
-def record(options, base, number):
-    pull = json.loads(api(f"{base}/pulls/{number}"))
-    if pull["state"] != "open":
-        print(f"#{number} is {pull['state']}; no status recorded")
+def combine(results):
+    """One status for a commit from the statuses of the open pull requests it heads.
+
+    GitHub keeps one status per commit, so every pull request with that head must pass
+    before it does. The first blocking pull request decides: failure before pending, then
+    the lowest number. When several share the head, the description names the deciding one.
+    """
+    rank = {"failure": 0, "pending": 1, "success": 2}
+    number, status = min(results, key=lambda item: (rank[item[1]["state"]], item[0]))
+    if len(results) > 1:
+        status = dict(status, description=f"#{number}: {status['description']}"[:DESCRIPTION_LIMIT])
+    return number, status
+
+
+def record(options, base, head, numbers):
+    results = []
+    for number in numbers:
+        pull = json.loads(api(f"{base}/pulls/{number}"))
+        if pull["state"] != "open" or pull["head"]["sha"] != head:
+            # It closed or moved on since the listing; the run its event started covers it.
+            continue
+        comments = listing(f"{base}/issues/{number}/comments")
+        reviews = listing(f"{base}/pulls/{number}/reviews")
+        results.append((number, evaluate(pull, comments, reviews, options.agent_login)))
+    if not results:
         return
-    comments = listing(f"{base}/issues/{number}/comments")
-    reviews = listing(f"{base}/pulls/{number}/reviews")
-    status = evaluate(pull, comments, reviews, options.agent_login)
+    number, status = combine(results)
     run = os.environ.get("GITHUB_RUN_ID")
     target = status["target"] or (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{options.repo}"
-        f"/actions/runs/{run}" if run else pull["html_url"])
-    print(json.dumps({"pull_request": number, "head": pull["head"]["sha"], **status, "target": target}))
+        f"/actions/runs/{run}" if run else f"https://github.com/{options.repo}/pull/{number}")
+    print(json.dumps({"pull_requests": [item[0] for item in results], "head": head, **status, "target": target}))
     if not options.dry_run:
-        api("-X", "POST", f"{base}/statuses/{pull['head']['sha']}", "-f", f"state={status['state']}",
+        api("-X", "POST", f"{base}/statuses/{head}", "-f", f"state={status['state']}",
             "-f", f"context={CONTEXT}", "-f", f"description={status['description']}", "-f", f"target_url={target}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", required=True)
-    which = parser.add_mutually_exclusive_group(required=True)
-    which.add_argument("--pull-request", type=int)
-    which.add_argument("--commit", help="evaluate each open pull request GitHub associates with this commit")
     parser.add_argument("--agent-login", required=True, help="the account both agents post decisions from")
-    parser.add_argument("--dry-run", action="store_true", help="print the status without recording it")
+    parser.add_argument("--pull-request", type=int, help="only the head of this pull request, for a local check")
+    parser.add_argument("--dry-run", action="store_true", help="print the statuses without recording them")
     options = parser.parse_args()
     base = f"repos/{options.repo}"
-    if options.commit is not None:
-        if not FULL_SHA.fullmatch(options.commit):
-            parser.error("--commit needs a full 40-digit commit ID")
-        numbers = open_pull_requests(listing(f"{base}/commits/{options.commit}/pulls"))
-        if not numbers:
-            print(f"no open pull request has commit {options.commit}; no status recorded")
-    else:
-        numbers = [options.pull_request]
-    for number in numbers:
-        record(options, base, number)
+    groups = heads(listing(f"{base}/pulls?state=open&per_page=100"))
+    if options.pull_request is not None:
+        groups = {head: numbers for head, numbers in groups.items() if options.pull_request in numbers}
+        if not groups:
+            print(f"#{options.pull_request} is not open; no status recorded")
+    for head, numbers in groups.items():
+        record(options, base, head, numbers)
     return 0
 
 
