@@ -114,9 +114,9 @@ The TPI stream holds `LF_POINTER`, `LF_MODIFIER`, `LF_ARRAY`, `LF_STRUCTURE`, `L
 - recursive and mutually recursive structures, anonymous members, same-named types in different scopes and a field list that needs continuation records;
 - `llvm-pdbutil` reads types and ids with no errors, and the output is deterministic.
 
-In the hosted check, the writer's PDB for the prototype also carries `fixture.c`'s types. The scenario then requires `dt fixture!point` to show `x`, `y` and `next` at offsets 0, 4 and 8 as `Int4B`, `Int4B` and `Ptr64 point`. With the M2 writer, `dt` found no `point`. **CONFIRMED** in [run 47717666934](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47717666934) on x64 and ARM64, where that scenario still required signatures.
+In the hosted check, the writer's PDB for the prototype also carries `fixture.c`'s types. The scenario then requires `dt fixture!point` to show `x`, `y` and `next` at offsets 0, 4 and 8 as `Int4B`, `Int4B` and `Ptr64 point`. With the M2 writer, `dt` found no `point`. **CONFIRMED** in [run 47718202455](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718202455) on x64 and ARM64.
 
-**UNVERIFIED.** In that run, `x` printed `scale (void)` for the writer's PDB, where lld's prints `scale (struct point *, int)`. `llvm-pdbutil` shows both PDBs' `S_LPROC32` referring to an equivalent `LF_PROCEDURE`. lld's PDB also has the parameters' `S_LOCAL` records, which the writer adds in M5, so cdb may take the list from those. The scenario records what `x` prints but doesn't require it until M5 can test that.
+**UNVERIFIED.** In [run 47717666934](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47717666934), `x` printed `scale (void)` for the writer's PDB, where lld's prints `scale (struct point *, int)`. `llvm-pdbutil` shows both PDBs' `S_LPROC32` referring to an equivalent `LF_PROCEDURE`. lld's PDB also has the parameters' `S_LOCAL` records, which the writer adds in M5, so cdb may take the list from those. The scenario records what `x` prints but doesn't require it until M5 can test that.
 
 Five more sources are classified, and `mutation-check.py` has 87 PDB mutants.
 
@@ -142,7 +142,7 @@ Lines are sorted by address and cut into runs at each gap and at each change of 
 
 **UNVERIFIED.** LLVM 18 doesn't decode `S_SEPCODE`'s fields. The writer follows `SEPCODESYM` in Microsoft's `cvinfo.h`, and only the test's reader checks the fields; no debugger has read them yet.
 
-In the hosted check, the writer's PDB for the prototype also carries lld's line ranges, renumbered for the synthetic source and recorded as `fixture.dbg.c` with its MD5. A second required scenario, `forge-writer-lines`, breaks at the line's address. Like the patched PDBs' scenarios, it requires `lsa` to show `fixture.dbg.c:22` and its text.
+In the hosted check, the writer's PDB for the prototype also carries lld's line ranges, renumbered for the synthetic source and recorded as `fixture.dbg.c` with its MD5. A second required scenario, `forge-writer-lines`, breaks at the line's address. Like the patched PDBs' scenarios, it requires `lsa` to show `fixture.dbg.c:22` and its text. **CONFIRMED** in [run 47718220309](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718220309): on x64 and ARM64, cdb showed `fixture.dbg.c:22`, `total = p->x * factor;`. At the breakpoint set by name, the names scenario showed `scale`'s opening line, 19.
 
 One more source is classified, and `mutation-check.py` has 115 PDB mutants.
 
