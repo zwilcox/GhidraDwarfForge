@@ -54,6 +54,22 @@ Each milestone adds to the streams of the previous one. lld's PDB for the fixtur
 | M7 [#276](https://github.com/zwilcox/GhidraDwarfForge/issues/276) | C++ class, base, virtual table, nested type, static member and member function records, `LF_MFUNC_ID`, and unique names. |
 | M8 [#278](https://github.com/zwilcox/GhidraDwarfForge/issues/278) | Register tables and machine types for ARM32, MIPS, PowerPC and SH4. |
 
+## What the writer writes now
+
+**PRESENT, M1 ([#264](https://github.com/zwilcox/GhidraDwarfForge/issues/264)).** `PdbWriter.writeEmpty(identity, machine)` writes the M1 row above:
+- the MSF container, with 4096-byte blocks, both free page maps at every 4096-block interval, and the stream directory with its block map;
+- stream 0 empty, then the PDB info stream, empty TPI and IPI streams, the DBI header with the same age, an empty `/LinkInfo` and an empty `/names` table.
+
+`PdbIdentity` takes the 16 GUID bytes as they appear on the wire, an unsigned 32-bit age of at least 1, and the info stream's signature.
+
+`PdbWriterTest` covers the following, with `llvm-pdbutil` required on hosted Linux runners:
+- each encoding, and a second write giving the same bytes;
+- identity validation;
+- streams that cross a free page map interval;
+- `llvm-pdbutil dump` of the summary, streams, string table, modules, files, types, ids, globals and publics, which reads back the GUID and age, names the info and `/names` streams and reports no error.
+
+`PdbPackageBoundaryTest` keeps the package free of Ghidra and of the project's other packages. The sources are classified as binary correctness in `critical-sources.json`, and `mutation-check.py` has 22 mutants for them, each detected by a JUnit assertion.
+
 ## Determinism rules
 
 - The same model and writer context give the same bytes. A JUnit test writes each case twice and compares, and golden digests guard the encodings.
