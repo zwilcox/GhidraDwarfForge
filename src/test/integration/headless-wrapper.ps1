@@ -214,6 +214,15 @@ exit /b %FAKE_HEADLESS_EXIT%
         $null = Invoke-Wrapper 64 ($importOptions + @('-TargetProfile', $profile))
         $null = Invoke-Wrapper 64 ($importOptions + @('-RawFirmware', $profile))
     }
+    foreach ($profile in @('', 'cortex-m55', 'Cortex-M4', 'cortex-m4F', 'cortex-m3f', 'ARMv7')) {
+        $null = Invoke-Wrapper 64 ($projectOptions + @('-RawFirmware', $profile))
+    }
+    foreach ($profile in @('cortex-m0', 'cortex-m0plus', 'cortex-m4', 'cortex-m4f', 'cortex-m7', 'cortex-m7f',
+            'cortex-m33', 'cortex-m33f')) {
+        $null = Invoke-Wrapper 0 ($projectOptions + @('-RawFirmware', $profile))
+        Assert-Condition ((Get-Content -LiteralPath $argumentLog -Raw).Contains("--raw-firmware=$profile")) `
+            "raw profile $profile not forwarded"
+    }
     $rawOptions = $projectOptions + @('-RawFirmware', 'cortex-m3')
     $null = Invoke-Wrapper 0 ($rawOptions + @('-FirmwareInputs', $selection))
     $rawArguments = Get-Content -LiteralPath $argumentLog -Raw

@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
 """Decode emitted parameter expressions for independent physical-carrier checks."""
-from dwarf_list_entries import read_locations
-import importlib.util
 import json
 from pathlib import Path
 import re
 import struct
 import sys
+
 import arm_stack_aggregate_contract as contract
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from dwarf_list_entries import read_locations
+from fixture_modules import load_module as load
 
 
 def leb(data, cursor, signed=False):

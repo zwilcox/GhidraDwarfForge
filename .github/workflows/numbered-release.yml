@@ -124,5 +124,8 @@ jobs:
             - name: Complete drafts and publish in merge order
               env:
                   RELEASES: ${{ needs.plan.outputs.releases }}
-                  GH_TOKEN: ${{ github.token }}
+                  # Historical targets can differ from main under .github/workflows/.
+                  # For those releases, configure a repository-scoped token with
+                  # Actions read, Contents write and Workflows write.
+                  GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN || github.token }}
               run: python3 -B support/ci/numbered_release.py publish

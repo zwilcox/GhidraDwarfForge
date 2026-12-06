@@ -4,11 +4,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.StandardOpenOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -239,20 +236,11 @@ public final class ElfRuntimeRelocations {
                 }
             }
             verify();
-            return new Table(role, format, address, offset, size, entrySize, hash(bytes.array()), rows);
+            String sha256 = ElfRangeDigest.sha256(bytes.array(), () -> check(cancelled));
+            return new Table(role, format, address, offset, size, entrySize, sha256, rows);
         }
         private void append(List<Relocation> rows, Relocation row) {
             require(++records <= MAX_RECORDS, "expanded runtime relocation count exceeds budget"); rows.add(row);
-        }
-        private String hash(byte[] bytes) {
-            try {
-                var digest = MessageDigest.getInstance("SHA-256");
-                for (int offset = 0; offset < bytes.length; offset += 32768) {
-                    check(cancelled); digest.update(bytes, offset, Math.min(32768, bytes.length - offset));
-                }
-                return HexFormat.of().formatHex(digest.digest());
-            }
-            catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
         }
         @Override public void close() throws IOException { channel.close(); }
     }

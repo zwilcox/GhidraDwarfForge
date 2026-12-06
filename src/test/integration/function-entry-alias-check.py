@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Exact ELF symbol extents and original inventory for the x86-64 split-body oracle."""
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
 import struct
 import sys
+
+from fixture_modules import load_module as load
 
 
 def elf(path):
@@ -21,13 +22,6 @@ def elf(path):
 
 
 source = Path(__file__).resolve().parent
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 facts = load('entry_facts', source / 'dynamic-composite-storage-check.py')
