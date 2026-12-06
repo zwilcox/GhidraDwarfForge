@@ -200,14 +200,14 @@ public final class MixedParameterPrefixSmoke {
             var entry = function.getEntryPoint();
             var other = program.getFunctionManager().createFunction("other", entry.add(0x100),
                 new AddressSet(entry.add(0x100), entry.add(0x100)), SourceType.USER_DEFINED);
-            require(GhidraVariableStorage.parameterPrefix(foreign, function, parameter, storage, map, rejected,
+            require(ParameterPrefixes.parameterPrefix(foreign, function, parameter, storage, map, rejected,
                 TaskMonitor.DUMMY).isEmpty(), "foreign program acquired mixed proof");
-            require(GhidraVariableStorage.parameterPrefix(program, other, parameter, storage, map, rejected,
+            require(ParameterPrefixes.parameterPrefix(program, other, parameter, storage, map, rejected,
                 TaskMonitor.DUMMY).isEmpty(), "foreign function acquired mixed proof");
             var detached = new ParameterImpl("detached", parameter.getFormalDataType(), storage, program);
-            require(GhidraVariableStorage.parameterPrefix(program, function, detached, storage, map, rejected,
+            require(ParameterPrefixes.parameterPrefix(program, function, detached, storage, map, rejected,
                 TaskMonitor.DUMMY).isEmpty(), "unsaved parameter acquired mixed proof");
-            require(GhidraVariableStorage.parameterPrefix(program, function, function.getReturn(), storage, map, rejected,
+            require(ParameterPrefixes.parameterPrefix(program, function, function.getReturn(), storage, map, rejected,
                 TaskMonitor.DUMMY).isEmpty(), "return acquired incoming mixed proof");
             var stack = new Varnode(program.getAddressFactory().getStackSpace().getAddress(0), 8);
             var register = new Varnode(program.getRegister("r3").getAddress(), 4);
@@ -219,12 +219,12 @@ public final class MixedParameterPrefixSmoke {
                 new DynamicVariableStorage(program, true, storage.getVarnodes()) };
             String[] reasons = { "foreign storage", "formal/carrier size mismatch", "forced indirect mixed carrier" };
             for (int index = 0; index < invalid.length; index++) {
-                require(GhidraVariableStorage.parameterPrefix(program, function, parameter, invalid[index], map,
+                require(ParameterPrefixes.parameterPrefix(program, function, parameter, invalid[index], map,
                     rejected, TaskMonitor.DUMMY).isEmpty(), reasons[index] + " acquired mixed proof");
             }
             for (var numbers : List.of(Map.of("sp", 13), Map.of("r3", 3))) {
                 var missing = new TargetRegisterMap("incomplete-arm", "explicit absent carrier mapping", numbers);
-                require(GhidraVariableStorage.parameterPrefix(program, function, parameter, storage, missing, rejected,
+                require(ParameterPrefixes.parameterPrefix(program, function, parameter, storage, missing, rejected,
                     TaskMonitor.DUMMY).isEmpty(), "unmapped register or stack base acquired mixed proof");
             }
             var body = new AddressSet(function.getBody());
@@ -232,10 +232,10 @@ public final class MixedParameterPrefixSmoke {
                 var discontiguous = new AddressSet(body);
                 discontiguous.add(entry.add(0x40), entry.add(0x43));
                 function.setBody(discontiguous);
-                require(GhidraVariableStorage.parameterPrefix(program, function, parameter, storage, map, rejected,
+                require(ParameterPrefixes.parameterPrefix(program, function, parameter, storage, map, rejected,
                     TaskMonitor.DUMMY).isEmpty(), "discontiguous body acquired a linear mixed prefix");
                 function.setBody(new AddressSet(entry.subtract(4), body.getMaxAddress()));
-                require(GhidraVariableStorage.parameterPrefix(program, function, parameter, storage, map, rejected,
+                require(ParameterPrefixes.parameterPrefix(program, function, parameter, storage, map, rejected,
                     TaskMonitor.DUMMY).isEmpty(), "bytes before entry acquired an incoming mixed prefix");
             }
             finally {

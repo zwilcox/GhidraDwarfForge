@@ -43,7 +43,7 @@ final class RegisterCopyLifetime {
             return null;
         }
         Register originalBase = original.getBaseRegister();
-        long handoff = GhidraVariableStorage.registerPrefixEnd(start, end, instructions,
+        long handoff = RegisterPrefixEnds.registerPrefixEnd(start, end, instructions,
             originalBase, calls, monitor);
         if (handoff == start || Long.compareUnsigned(handoff, end) >= 0) {
             return null;
@@ -69,7 +69,7 @@ final class RegisterCopyLifetime {
                 return null;
             }
             long next = UnsignedAddress.endExclusive(instruction.getMaxAddress().getOffset(), 1);
-            boolean writesOriginal = GhidraVariableStorage.writesRegister(instruction,
+            boolean writesOriginal = InstructionEffects.writesRegister(instruction,
                 originalBase);
             boolean mayAcquire = !selected && originalAlive && !writesOriginal;
             boolean attempted = false;
@@ -111,7 +111,7 @@ final class RegisterCopyLifetime {
                 // Read the old input fact before invalidating the output. This
                 // admits a narrow COPY then same-base widening in one instruction,
                 // but COPY followed by any unproved partial write loses the fact.
-                if (GhidraVariableStorage.unprovenStore(program, operation)) {
+                if (InstructionEffects.unprovenStore(program, operation)) {
                     return null;
                 }
                 if (overlaps(output, originalBase)) {

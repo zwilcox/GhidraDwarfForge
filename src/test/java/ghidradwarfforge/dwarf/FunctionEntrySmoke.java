@@ -86,7 +86,7 @@ public final class FunctionEntrySmoke {
             }
             var source = new ghidradwarfforge.source.SyntheticSourceFile(new byte[0], functions, rows);
             var polls = new java.util.concurrent.atomic.AtomicInteger();
-            var declarations = DwarfSidecarExporter.declarationLines(source, () -> {
+            var declarations = DwarfDeclarationIndex.declarationLines(source, () -> {
                 polls.incrementAndGet();
                 return false;
             });

@@ -44,7 +44,7 @@ public class CheckMmioFailures extends GhidraScript {
             var stages = new java.util.ArrayList<>(List.of(
                     new Stage("ghidradwarfforge.GhidraMmioProfile", "read", 2),
                     new Stage("ghidradwarfforge.GhidraMmioProfile", "contribute", 2),
-                    new Stage("ghidradwarfforge.dwarf.DwarfSidecarExporter", "produce", 3),
+                    new Stage("ghidradwarfforge.dwarf.DwarfUnitProducer", "produce", 3),
                     new Stage("ghidradwarfforge.elf.MatchedElfSidecarWriter", "write", 5),
                     new Stage("ghidradwarfforge.GhidraMmioProfile", "render", 2)));
             if (raw) stages.addAll(List.of(

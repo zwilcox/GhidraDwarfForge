@@ -336,7 +336,7 @@ final class StackValueFlow {
                 if (operation.getOpcode() == PcodeOp.STORE) stores++;
             }
             if (localOffset == null || stores != 1 ||
-                    GhidraVariableStorage.writesRegister(instruction, pointer)) return false;
+                    InstructionEffects.writesRegister(instruction, pointer)) return false;
             // Re-executing the recorded definition establishes the current
             // logical local, never a previous iteration's surviving backup.
             retireLocalValue();
@@ -349,7 +349,7 @@ final class StackValueFlow {
         zeros.clear();
         var inspectedCall = calls.get(instruction.getAddress());
         boolean memoryCall = instruction.getFlowType().isCall() && inspectedCall != null && inspectedCall.memory() != null;
-        if (GhidraVariableStorage.writesRegister(instruction, pointer) &&
+        if (InstructionEffects.writesRegister(instruction, pointer) &&
                 ((localOffset != null && !memoryCall) ||
                 !RegisterCopyLifetime.resultsCovered(instruction, pointer, monitor))) invalidateMemory();
         // Listing-only effects have no defensible ordering relative to raw
@@ -434,7 +434,7 @@ final class StackValueFlow {
     private boolean advanceOperation(Instruction instruction, PcodeOp operation, TaskMonitor monitor)
             throws CancelledException {
         monitor.checkCancelled();
-        if (GhidraVariableStorage.unprovenStore(program, operation)) return false;
+        if (InstructionEffects.unprovenStore(program, operation)) return false;
         if (operation.getOpcode() == PcodeOp.STORE) store(operation);
         if (operation.getOpcode() == PcodeOp.CALL) {
             var effects = calls.get(instruction.getAddress());

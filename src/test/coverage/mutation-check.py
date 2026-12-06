@@ -222,6 +222,11 @@ AARCH64_ALLOCATION_MUTANTS = [
 MERGED_LIFETIME = "ghidradwarfforge/MergedLocalLifetime.java"
 MERGED_LIFETIME_TEST = "ghidradwarfforge.MergedLocalLifetimeSmoke"
 REGISTER_PROFILE = "ghidradwarfforge/GhidraVariableStorage.java"
+PARAMETER_PREFIXES = "ghidradwarfforge/ParameterPrefixes.java"
+LOCAL_PREFIXES = "ghidradwarfforge/LocalPrefixes.java"
+REGISTER_PREFIX_ENDS = "ghidradwarfforge/RegisterPrefixEnds.java"
+REGISTER_STABILITY = "ghidradwarfforge/RegisterStability.java"
+INSTRUCTION_EFFECTS = "ghidradwarfforge/InstructionEffects.java"
 REGISTER_MAPPING = "ghidradwarfforge/GhidraRegisterStorage.java"
 REGISTER_PROFILE_TEST = "ghidradwarfforge.RegisterAliasSmoke"
 ALLOCATION_OVERRIDE = "ghidradwarfforge/GhidraAllocationDecompiler.java"
@@ -306,29 +311,29 @@ COMPOSITE_FLOW_MUTANTS = [
      'result.getLast().storage().equals(value)'),
 ]
 CLOSED_FLOW_MUTANTS = [
-    ("closed-flow-accepts-negative-delay-depth", REGISTER_PROFILE, CLOSED_FLOW_TEST,
+    ("closed-flow-accepts-negative-delay-depth", REGISTER_STABILITY, CLOSED_FLOW_TEST,
      "instruction.getDelaySlotDepth() < 0) {", "false) {"),
-    ("closed-flow-accepts-shared-delay-slot", REGISTER_PROFILE, CLOSED_FLOW_TEST,
+    ("closed-flow-accepts-shared-delay-slot", REGISTER_STABILITY, CLOSED_FLOW_TEST,
      "delayOwners.put(next, instruction.getAddress()) != null",
      "(delayOwners.put(next, instruction.getAddress()) != null && false)"),
-    ("closed-flow-accepts-entry-in-delay-slot", REGISTER_PROFILE, CLOSED_FLOW_TEST,
+    ("closed-flow-accepts-entry-in-delay-slot", REGISTER_STABILITY, CLOSED_FLOW_TEST,
      "if (delayOwners.containsKey(function.getEntryPoint()))", "if (false)"),
-    ("closed-flow-accepts-orphan-delay-slot", REGISTER_PROFILE, CLOSED_FLOW_TEST,
+    ("closed-flow-accepts-orphan-delay-slot", REGISTER_STABILITY, CLOSED_FLOW_TEST,
      "!delayOwners.containsKey(instruction.getAddress())", "false"),
-    ("closed-flow-ignores-slot-default-targets", REGISTER_PROFILE, CLOSED_FLOW_TEST,
+    ("closed-flow-ignores-slot-default-targets", REGISTER_STABILITY, CLOSED_FLOW_TEST,
      "(defaults != null && defaults.length != 0) ||\n"
      "                        (references != null && references.length != 0)",
      "(references != null && references.length != 0)"),
-    ("closed-flow-accepts-branch-into-delay-slot", REGISTER_PROFILE, CLOSED_FLOW_TEST,
+    ("closed-flow-accepts-branch-into-delay-slot", REGISTER_STABILITY, CLOSED_FLOW_TEST,
      "!decoded.containsKey(target) || delayOwners.containsKey(target)", "!decoded.containsKey(target)"),
-    ("closed-flow-accepts-return-without-return-op", REGISTER_PROFILE, CLOSED_FLOW_TEST,
+    ("closed-flow-accepts-return-without-return-op", REGISTER_STABILITY, CLOSED_FLOW_TEST,
      "operations[operations.length - 1].getOpcode() != PcodeOp.RETURN", "false"),
-    ("closed-flow-accepts-conditional-return", REGISTER_PROFILE, CLOSED_FLOW_TEST,
+    ("closed-flow-accepts-conditional-return", REGISTER_STABILITY, CLOSED_FLOW_TEST,
      'if (flow.isConditional() || flow.isJump() || flow.hasFallthrough() ||\n'
      '                        operations.length == 0 ||\n'
      '                        operations[operations.length - 1].getOpcode() != PcodeOp.RETURN)',
      'if (false)'),
-    ("closed-flow-ignores-slot-references", REGISTER_PROFILE, CLOSED_FLOW_TEST,
+    ("closed-flow-ignores-slot-references", REGISTER_STABILITY, CLOSED_FLOW_TEST,
      '(defaults != null && defaults.length != 0) ||\n'
      '                        (references != null && references.length != 0)',
      '(defaults != null && defaults.length != 0)'),
@@ -493,19 +498,19 @@ REGISTER_MAP_MUTANTS = [
 ]
 MIXED_PREFIX_TEST = "ghidradwarfforge.MixedParameterPrefixSmoke"
 MIXED_PREFIX_MUTANTS = [
-    ("mixed-metadata-ignores-first-use", REGISTER_PROFILE, MIXED_PREFIX_TEST,
+    ("mixed-metadata-ignores-first-use", PARAMETER_PREFIXES, MIXED_PREFIX_TEST,
      'parameter.getFirstUseOffset() != 0 ||\n                bytes <= 0', 'bytes <= 0'),
-    ("mixed-metadata-ignores-formal-size", REGISTER_PROFILE, MIXED_PREFIX_TEST,
+    ("mixed-metadata-ignores-formal-size", PARAMETER_PREFIXES, MIXED_PREFIX_TEST,
      'formal.getLength() != bytes ||\n                storage.size()', 'storage.size()'),
-    ("mixed-prefix-admits-foreign-storage", REGISTER_PROFILE, MIXED_PREFIX_TEST,
+    ("mixed-prefix-admits-foreign-storage", PARAMETER_PREFIXES, MIXED_PREFIX_TEST,
      "function.getProgram() != program || storage.getProgramArchitecture() != program ||",
      "function.getProgram() != program ||"),
-    ("mixed-prefix-admits-detached-parameter", REGISTER_PROFILE, MIXED_PREFIX_TEST,
+    ("mixed-prefix-admits-detached-parameter", PARAMETER_PREFIXES, MIXED_PREFIX_TEST,
      "parameter.getFunction() != function ||\n                parameter.getOrdinal() < 0 || function.getParameter(parameter.getOrdinal()) != parameter ||",
      ""),
-    ("mixed-prefix-forgets-indirection", REGISTER_PROFILE, MIXED_PREFIX_TEST,
+    ("mixed-prefix-forgets-indirection", PARAMETER_PREFIXES, MIXED_PREFIX_TEST,
      "storage.isForcedIndirect() || storage.isUnassignedStorage() ||", "storage.isUnassignedStorage() ||"),
-    ("mixed-prefix-inverts-stack-depth", REGISTER_PROFILE, MIXED_PREFIX_TEST,
+    ("mixed-prefix-inverts-stack-depth", PARAMETER_PREFIXES, MIXED_PREFIX_TEST,
      "Math.subtractExact(stack.byteOffset(), (long) interval.depth()))\n                        : piece.storage();",
      "Math.addExact(stack.byteOffset(), (long) interval.depth()))\n                        : piece.storage();"),
 ]
@@ -605,15 +610,15 @@ LOCAL_OWNERSHIP_MUTANTS = [
      'storage.getProgramArchitecture() != program || ', ""),
     ("local-definition-ignores-indirect-storage", LOCAL_OWNERSHIP, LOCAL_OWNERSHIP_TEST,
      'storage.isForcedIndirect() || ', ""),
-    ("local-prefix-ignores-validity", "ghidradwarfforge/GhidraVariableStorage.java",
+    ("local-prefix-ignores-validity", LOCAL_PREFIXES,
      LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('!variable.isValid() || ', "")),
-    ("local-prefix-ignores-assignment", "ghidradwarfforge/GhidraVariableStorage.java",
+    ("local-prefix-ignores-assignment", LOCAL_PREFIXES,
      LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('!variable.hasAssignedStorage() ||', "")),
-    ("local-prefix-ignores-type-extent", "ghidradwarfforge/GhidraVariableStorage.java",
+    ("local-prefix-ignores-type-extent", LOCAL_PREFIXES,
      LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('variable.getDataType().getLength() != variable.getLength() ||', "")),
-    ("local-prefix-ignores-foreign-storage", "ghidradwarfforge/GhidraVariableStorage.java",
+    ("local-prefix-ignores-foreign-storage", LOCAL_PREFIXES,
      LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('storage.getProgramArchitecture() != program || ', "")),
-    ("local-prefix-ignores-indirect-storage", "ghidradwarfforge/GhidraVariableStorage.java",
+    ("local-prefix-ignores-indirect-storage", LOCAL_PREFIXES,
      LOCAL_PREFIX_TEST, LOCAL_PREFIX_ADMISSION, LOCAL_PREFIX_ADMISSION.replace('storage.isForcedIndirect() || ', "")),
 
     ("local-definition-ignores-curated-provenance", LOCAL_OWNERSHIP, LOCAL_OWNERSHIP_TEST,
@@ -624,15 +629,15 @@ LOCAL_OWNERSHIP_MUTANTS = [
     ("local-definition-confuses-adjacent-register", LOCAL_OWNERSHIP, LOCAL_OWNERSHIP_TEST,
      'node.getOffset() < Math.addExact(base.getOffset(), base.getMinimumByteSize())',
      'node.getOffset() <= Math.addExact(base.getOffset(), base.getMinimumByteSize())'),
-    ("local-prefix-ignores-overlapping-register-identity", "ghidradwarfforge/GhidraVariableStorage.java",
+    ("local-prefix-ignores-overlapping-register-identity", LOCAL_PREFIXES,
      LOCAL_PREFIX_TEST,
      'if (node.getAddress().getAddressSpace().equals(base.getAddress().getAddressSpace()) &&',
      'if (false && node.getAddress().getAddressSpace().equals(base.getAddress().getAddressSpace()) &&'),
-    ("local-prefix-confuses-adjacent-register", "ghidradwarfforge/GhidraVariableStorage.java",
+    ("local-prefix-confuses-adjacent-register", LOCAL_PREFIXES,
      LOCAL_PREFIX_TEST,
      'node.getOffset() < Math.addExact(base.getOffset(), base.getMinimumByteSize())',
      'node.getOffset() <= Math.addExact(base.getOffset(), base.getMinimumByteSize())'),
-    ("local-prefix-ignores-invalid-saved-owner", "ghidradwarfforge/GhidraVariableStorage.java",
+    ("local-prefix-ignores-invalid-saved-owner", LOCAL_PREFIXES,
      LOCAL_PREFIX_TEST,
      'if (!otherStorage.isValid()) {', 'if (false) {'),
 ]
@@ -684,35 +689,35 @@ REPORT_TEXT_MUTANTS = [
      'addressBits != 32 && addressBits != 64', 'false'),
 ]
 DELAY_CONTRACT_MUTANTS = [
-    ("delay-contract-ignores-owner-length", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
+    ("delay-contract-ignores-owner-length", REGISTER_PREFIX_ENDS, DELAY_CONTRACT_TEST,
      "owner.isFallThroughOverridden() || owner.getLength() <= 0 ||", "owner.isFallThroughOverridden() ||"),
-    ("delay-contract-ignores-owner-parsed-length", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
+    ("delay-contract-ignores-owner-parsed-length", REGISTER_PREFIX_ENDS, DELAY_CONTRACT_TEST,
      "owner.getLength() != owner.getParsedLength()", "false"),
-    ("delay-contract-ignores-slot-adjacency", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
+    ("delay-contract-ignores-slot-adjacency", REGISTER_PREFIX_ENDS, DELAY_CONTRACT_TEST,
      "!next.equals(delayed.getAddress()) ||", ""),
-    ("delay-contract-ignores-slot-extent", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
+    ("delay-contract-ignores-slot-extent", REGISTER_PREFIX_ENDS, DELAY_CONTRACT_TEST,
      "delayed.getMaxAddress().getOffset() + 1 != delayed.getAddress().getOffset() + delayed.getLength()", "false"),
-    ("delay-contract-ignores-slot-fallthrough", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
+    ("delay-contract-ignores-slot-fallthrough", REGISTER_PREFIX_ENDS, DELAY_CONTRACT_TEST,
      "if (!Objects.equals(next, delayed.getFallThrough())) return false;", ""),
-    ("delay-contract-invents-undecoded-tail", "ghidradwarfforge/GhidraVariableStorage.java", DELAY_CONTRACT_TEST,
+    ("delay-contract-invents-undecoded-tail", REGISTER_PREFIX_ENDS, DELAY_CONTRACT_TEST,
      "return last != -1L && UnsignedAddress.endExclusive(last, 1) == end;", "return last != -1L;"),
 ]
 
 COPY_CHAIN_CONDITION = 'while (Long.compareUnsigned(boundary, end) < 0 && backup.bits() != null &&\n                    function.getProgram() == program && storage.getProgramArchitecture() == program &&\n                    parameter.getFunction() == function && parameter.getOrdinal() >= 0 &&\n                    function.getParameter(parameter.getOrdinal()) == parameter && parameter.getFirstUseOffset() == 0 &&\n                    storage.isValid() && !storage.isBadStorage() && !storage.isForcedIndirect()) {'
 COPY_CHAIN_IDENTITY_MUTANTS = [
-    ("copy-chain-ignores-function-program", "ghidradwarfforge/GhidraVariableStorage.java", COPY_CHAIN_IDENTITY_TEST,
+    ("copy-chain-ignores-function-program", PARAMETER_PREFIXES, COPY_CHAIN_IDENTITY_TEST,
         COPY_CHAIN_CONDITION, COPY_CHAIN_CONDITION.replace('function.getProgram() == program && ', "")),
-    ("copy-chain-ignores-storage-program", "ghidradwarfforge/GhidraVariableStorage.java", COPY_CHAIN_IDENTITY_TEST,
+    ("copy-chain-ignores-storage-program", PARAMETER_PREFIXES, COPY_CHAIN_IDENTITY_TEST,
         COPY_CHAIN_CONDITION, COPY_CHAIN_CONDITION.replace('storage.getProgramArchitecture() == program &&', "")),
-    ("copy-chain-ignores-parameter-function", "ghidradwarfforge/GhidraVariableStorage.java", COPY_CHAIN_IDENTITY_TEST,
+    ("copy-chain-ignores-parameter-function", PARAMETER_PREFIXES, COPY_CHAIN_IDENTITY_TEST,
         COPY_CHAIN_CONDITION, COPY_CHAIN_CONDITION.replace('parameter.getFunction() == function && ', "")),
-    ("copy-chain-ignores-parameter-ordinal", "ghidradwarfforge/GhidraVariableStorage.java", COPY_CHAIN_IDENTITY_TEST,
+    ("copy-chain-ignores-parameter-ordinal", PARAMETER_PREFIXES, COPY_CHAIN_IDENTITY_TEST,
         COPY_CHAIN_CONDITION, COPY_CHAIN_CONDITION.replace('parameter.getOrdinal() >= 0 &&', "")),
-    ("copy-chain-ignores-saved-row", "ghidradwarfforge/GhidraVariableStorage.java", COPY_CHAIN_IDENTITY_TEST,
+    ("copy-chain-ignores-saved-row", PARAMETER_PREFIXES, COPY_CHAIN_IDENTITY_TEST,
         COPY_CHAIN_CONDITION, COPY_CHAIN_CONDITION.replace('function.getParameter(parameter.getOrdinal()) == parameter && ', "")),
-    ("copy-chain-ignores-first-use", "ghidradwarfforge/GhidraVariableStorage.java", COPY_CHAIN_IDENTITY_TEST,
+    ("copy-chain-ignores-first-use", PARAMETER_PREFIXES, COPY_CHAIN_IDENTITY_TEST,
         COPY_CHAIN_CONDITION, COPY_CHAIN_CONDITION.replace('parameter.getFirstUseOffset() == 0 &&', "")),
-    ("copy-chain-ignores-indirect-storage", "ghidradwarfforge/GhidraVariableStorage.java", COPY_CHAIN_IDENTITY_TEST,
+    ("copy-chain-ignores-indirect-storage", PARAMETER_PREFIXES, COPY_CHAIN_IDENTITY_TEST,
         COPY_CHAIN_CONDITION, COPY_CHAIN_CONDITION.replace(' && !storage.isForcedIndirect()', "")),
 ]
 
@@ -948,9 +953,9 @@ MERGED_LIFETIME_MUTANTS = [
     ("merged-stack-ignores-formal-type", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
      "!variable.getDataType().equals(canonical.getDataType()) ||", ""),
     ("merged-register-accepts-missing-definition", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     "!GhidraVariableStorage.completeRegisterDefinition(instruction, register, variable.getLength()) ||", ""),
+     "!RegisterStability.completeRegisterDefinition(instruction, register, variable.getLength()) ||", ""),
     ("merged-stack-accepts-missing-definition", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     "!GhidraVariableStorage.completeRegisterDefinition(decoded.get(mapping.definition()),\n                            register, variable.getLength()) ||", ""),
+     "!RegisterStability.completeRegisterDefinition(decoded.get(mapping.definition()),\n                            register, variable.getLength()) ||", ""),
     ("merged-register-loses-canonical-owner", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
      "if (!members.contains(group.canonical())) return List.of();", ""),
     ("merged-stack-claims-entire-frame", MERGED_LIFETIME, MERGED_LIFETIME_TEST,

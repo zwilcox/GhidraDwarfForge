@@ -252,7 +252,7 @@ public final class RegisterCopySmoke {
         var ambiguousCopy = replace(good, 0, decorate(good.get(0), "getResultObjects",
             new Object[] { separateOriginal }));
         expect(f, ambiguousCopy, -1);
-        require(GhidraVariableStorage.writesRegister(ambiguousCopy.get(0),
+        require(InstructionEffects.writesRegister(ambiguousCopy.get(0),
             f.program().getRegister(f.incoming()).getBaseRegister()),
             "physical original result bypassed the shared write proof");
         var shortPrefix = GhidraVariableStorage.parameterPrefix(

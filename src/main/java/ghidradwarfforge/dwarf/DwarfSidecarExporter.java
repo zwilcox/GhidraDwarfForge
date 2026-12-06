@@ -1,130 +1,45 @@
 package ghidradwarfforge.dwarf;
 
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_INHERITANCE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_ACCESSIBILITY;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_CONTAINING_TYPE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_VIRTUALITY;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_VTABLE_ELEM_LOCATION;
-
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_CALL_SITE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_CALL_SITE_PARAMETER;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_CALL_ALL_CALLS;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_CALL_ALL_TAIL_CALLS;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_CALL_PC;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_CALL_RETURN_PC;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_CALL_ORIGIN;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_CALL_VALUE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_CALL_TAIL_CALL;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_HIGH_PC;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_LANGUAGE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_LOW_PC;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_ENTRY_PC;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_STMT_LIST;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_RANGES;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_LEXICAL_BLOCK;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_LOCATION;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_DECL_FILE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_DECL_LINE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_DECLARATION;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_ARTIFICIAL;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_OBJECT_POINTER;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_BIT_SIZE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_BYTE_SIZE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_CALLING_CONVENTION;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_CONST_VALUE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_DATA_BIT_OFFSET;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_DATA_MEMBER_LOCATION;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_ENCODING;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_EXTERNAL;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_NORETURN;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_NAME;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_COMP_DIR;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_PRODUCER;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_PROTOTYPED;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_TYPE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_SPECIFICATION;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_IMPORT;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_TRAMPOLINE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_IMPORTED_DECLARATION;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_LANG_C11;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_SUBPROGRAM;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_BASE_TYPE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_CONST_TYPE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_FORMAL_PARAMETER;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_NAMESPACE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_STRUCTURE_TYPE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_TYPEDEF;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_UNSPECIFIED_PARAMETERS;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_VARIABLE;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_ATE_SIGNED;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_ATE_UNSIGNED;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_CC_NORMAL;
-import static ghidradwarfforge.encoding.DwarfConstants.DW_CC_NOCALL;
-
 import java.io.IOException;
-import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
-import java.util.function.BooleanSupplier;
 
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.annotations.SyntheticConstant;
-import ghidradwarfforge.coverage.ExportEmission;
-import ghidradwarfforge.coverage.ExportEmission.ExpressionLocation;
-import ghidradwarfforge.coverage.ExportEmission.FunctionEmission;
-import ghidradwarfforge.coverage.ExportEmission.Kind;
-import ghidradwarfforge.coverage.ExportEmission.ListLocation;
-import ghidradwarfforge.coverage.ExportEmission.Location;
-import ghidradwarfforge.coverage.ExportEmission.NoLocation;
-import ghidradwarfforge.coverage.ExportEmission.VariableEmission;
 import ghidradwarfforge.elf.MatchedElfSidecarWriter;
 import ghidradwarfforge.elf.ElfLocalFunctionSymbol;
 import ghidradwarfforge.elf.ElfFunctionAlias;
-import ghidradwarfforge.dwarf.DwarfCompilationUnit.Die;
-import ghidradwarfforge.dwarf.DwarfLocationExpression.AddressOperation;
-import ghidradwarfforge.dwarf.DwarfLocationExpression.Expression;
-import ghidradwarfforge.locations.VariableStorageModel.VariableKind;
 import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
 import ghidradwarfforge.output.FileSystemPaths;
 import ghidradwarfforge.output.FileDigests;
 import ghidradwarfforge.performance.ExportPhase;
-import ghidradwarfforge.source.SyntheticSourceFile;
-import ghidradwarfforge.source.FunctionStaticPolicy;
-import ghidradwarfforge.source.SyntheticSourceFile.FunctionLines;
-import ghidradwarfforge.types.LexicalScopeModel;
 import ghidradwarfforge.types.ProgramTypeModel;
-import ghidradwarfforge.types.ClassScopeModel;
 import ghidradwarfforge.types.GlobalScopeNames;
 import ghidradwarfforge.types.TypeGraph;
-import ghidradwarfforge.types.TypeGraph.TypeRef;
 
 import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.model.FunctionRange;
 import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.dwarf.DwarfDeclarationIndex.FunctionKey;
+import ghidradwarfforge.dwarf.DwarfUnitProducer.ProductionResult;
 
 /** Emits DWARF 5 from the recovered program model into a staged ELF sidecar. */
 public final class DwarfSidecarExporter {
     public static final String PRODUCER_VERSION = "GhidraDwarfForge Java DWARF 5";
 
-    private record ProductionResult(Map<String, byte[]> sections,
-            ExportEmission emission) {
-    }
-
-    private record VariableKey(long functionAddress, VariableKind kind, String name) {
-    }
-
     private final ghidradwarfforge.elf.DebugSectionCompression compression;
+
     private final Map<String, String> formatterAliases;
+
     private final Dwarf5LineTable.FileLayout sourceFiles;
+
     private final ghidradwarfforge.calls.CallSitePlan callSites;
 
     /** Use the call-site plan recovered for the selected program. */
@@ -177,7 +92,7 @@ public final class DwarfSidecarExporter {
         var constants = syntheticConstants.values();
         var constantNames = new java.util.HashSet<String>();
         for (var constant : constants) {
-            checkCancelled(cancelled);
+            DwarfUnitProducer.checkCancelled(cancelled);
             if (!constantNames.add(constant.name())) throw new IllegalArgumentException("duplicate synthetic constant name");
         }
         if (cancelled.getAsBoolean()) {
@@ -215,7 +130,7 @@ public final class DwarfSidecarExporter {
             var reserved = ghidradwarfforge.elf.EquateNameReservations.read(elf, namesModel, ordered, aliases,
                 cancelled, diagnostic).withNames(syntheticConstants.reservedNames(), cancelled);
             for (var constant : constants) {
-                checkCancelled(cancelled);
+                DwarfUnitProducer.checkCancelled(cancelled);
                 if (reserved.test(constant.name())) throw new IllegalArgumentException("synthetic constant shadows a real name");
                 constantTypeNames.put(constant.bits() * 2 + (constant.signed() ? 1 : 0), "");
             }
@@ -225,7 +140,7 @@ public final class DwarfSidecarExporter {
                 long suffix = 0;
                 long bound = Math.addExact(reserved.size(), constantNames.size());
                 while (reserved.test(name) || constantNames.contains(name)) {
-                    checkCancelled(cancelled);
+                    DwarfUnitProducer.checkCancelled(cancelled);
                     if (++suffix > bound) throw new IllegalArgumentException("incomplete constant type name bound");
                     name = base + "_" + suffix;
                 }
@@ -265,7 +180,7 @@ public final class DwarfSidecarExporter {
             }
         }
         for (var witness : formatterAliases.entrySet()) {
-            checkCancelled(cancelled);
+            DwarfUnitProducer.checkCancelled(cancelled);
             if (typeModel == null || typeModel.types().lookup(witness.getKey()) == null ||
                     constantNames.contains(witness.getValue()) || globalReservedNames.contains(witness.getValue()) ||
                     typeModel.types().nodes().stream().anyMatch(node -> node.name().equals(witness.getValue())) ||
@@ -304,7 +219,7 @@ public final class DwarfSidecarExporter {
         byte[] lineTable = linePlan.section();
         // Failed source functions remain symbol-only. Do not serialize orphan
         // scope/location lists for declarations that produce() will not emit.
-        var emittedSignatures = emittedFunctionSignatures(ordered, typeModel, syntheticSource);
+        var emittedSignatures = DwarfDeclarationIndex.emittedFunctionSignatures(ordered, typeModel, syntheticSource);
         var scopedOwners = emittedSignatures.keySet().stream().map(FunctionKey::address)
             .collect(java.util.stream.Collectors.toSet());
         Dwarf5RangeLists.Result rangeLists = Dwarf5RangeLists.build(ordered,
@@ -319,7 +234,7 @@ public final class DwarfSidecarExporter {
         var boundedVariables = new ArrayList<VariableLocation>();
         if (typeModel != null) {
             for (var variable : typeModel.variableStorage().variables()) {
-                checkCancelled(cancelled);
+                DwarfUnitProducer.checkCancelled(cancelled);
                 var body = bodies.get(new FunctionKey(variable.functionName(), variable.functionAddress()));
                 if (body == null) continue;
                 // A bare expression applies at every instruction address of the enclosing DIE.
@@ -335,7 +250,7 @@ public final class DwarfSidecarExporter {
             target.addressBytes(), elf.byteOrder(), cancelled);
         ProductionResult production;
         try (var phase = ExportPhase.start("dwarf-production")) {
-            production = produce(target, ordered,
+            production = DwarfUnitProducer.produce(target, ordered,
                 unitName, directoryName, syntheticSource, typeModel, lineTable, rangeLists, locationLists,
                 elf.byteOrder(), relatedAliases, globalNames, linePlan, constants, constantTypeNames, formatterAliases,
                 callSites, originSymbols, cancelled);
@@ -358,733 +273,6 @@ public final class DwarfSidecarExporter {
         if (framePlan != null && !framePlan.frames().isEmpty()) emittedSections.add(".debug_frame");
         return new ExportResult(target, ordered.size(), List.copyOf(emittedSections),
             PRODUCER_VERSION, production.emission());
-    }
-
-    private static ProductionResult produce(DwarfTarget target, List<FunctionSymbol> functions,
-            String unitName, String directoryName, SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
-            byte[] lineTable, Dwarf5RangeLists.Result rangeLists,
-            Dwarf5LocationLists.Result locationLists,
-            ByteOrder byteOrder, List<ElfFunctionAlias> aliases, GlobalScopeNames.Plan globalNames,
-            Dwarf5LineTable.Result linePlan, List<SyntheticConstant> constants,
-            Map<Integer, String> constantTypeNames, Map<String, String> formatterAliases,
-            ghidradwarfforge.calls.CallSitePlan callSites, List<ElfLocalFunctionSymbol> originSymbols,
-            BooleanSupplier cancelled) {
-        Die unit = Die.compilationUnit();
-        unit.string(DW_AT_NAME, unitName);
-        // This is the generated source's directory, not an inferred original
-        // compiler working directory. Keep CU and line-table lookup aligned.
-        unit.string(DW_AT_COMP_DIR, directoryName);
-        unit.string(DW_AT_PRODUCER, PRODUCER_VERSION);
-        unit.constant(DW_AT_LANGUAGE, DW_LANG_C11);
-        emitSyntheticConstants(unit, constants, constantTypeNames, byteOrder, cancelled);
-        Map<List<String>, Die> namespaceDies = allocateNamespaces(unit, typeModel);
-        ClassAllocation classes = allocateClassScopes(unit,
-            typeModel, namespaceDies);
-        TypeGraph graph = typeModel == null ? new TypeGraph(List.of()) : typeModel.types();
-        var types = new DwarfTypeDies(unit, graph, classes.types());
-        var typeReferences = types.populate(byteOrder, () -> checkCancelled(cancelled));
-        types.emitFormatterAliases(unit, formatterAliases, () -> checkCancelled(cancelled));
-        Map<FunctionKey, FunctionLines> sourceFunctions = sourceFunctions(syntheticSource);
-        var declarationLines = declarationLines(syntheticSource, cancelled);
-        var scopesByAddress = new HashMap<Long, LexicalScopeModel>();
-        if (typeModel != null) {
-            for (var scope : typeModel.lexicalScopes()) {
-                checkCancelled(cancelled);
-                scopesByAddress.put(scope.functionAddress(), scope);
-            }
-        }
-        Map<FunctionKey, ProgramTypeModel.FunctionSignature> signatures =
-            emittedFunctionSignatures(functions, typeModel, syntheticSource);
-        Map<ClassScopeModel.FunctionReference, Die> methodDeclarations = allocateMethodDeclarations(
-            typeModel, classes.scopes(), types, signatures);
-        emitInheritance(typeModel, classes.scopes(), methodDeclarations, cancelled);
-        Map<VariableKey, VariableLocation> variableLocations =
-            variableLocations(typeModel);
-        Map<Long, Die> functionDies = new HashMap<>();
-        Map<Long, Die> callOrigins = emitCallOrigins(unit, originSymbols, cancelled);
-        Map<Long, Map<Integer, Die>> formalDies = new HashMap<>();
-        Set<Long> sourceFailedFunctions = new java.util.HashSet<>();
-        Map<FunctionKey, List<VariableEmission>> emittedVariables = new LinkedHashMap<>();
-        Map<Long, FunctionKey> emittedOwners = new HashMap<>();
-        Map<ClassScopeModel.FunctionReference, Die> relatedFunctions = new HashMap<>();
-        Map<LexicalScopeModel.Key, Die> lexicalOwners = new HashMap<>();
-        var functionStatics = FunctionStaticPolicy.select(typeModel, syntheticSource)
-            .exported();
-        if (lineTable.length != 0) {
-            unit.sectionOffset(DW_AT_STMT_LIST, ".debug_line", 0);
-        }
-        if (!rangeLists.empty()) {
-            unit.sectionOffset(DW_AT_RANGES, ".debug_rnglists", rangeLists.compilationUnitOffset());
-        }
-        for (FunctionSymbol function : functions) {
-            checkCancelled(cancelled);
-            List<VariableEmission> declarations = new ArrayList<>();
-            emittedVariables.put(FunctionKey.of(function), declarations);
-            emittedOwners.put(function.address(), FunctionKey.of(function));
-            Die die = unit.child(DW_TAG_SUBPROGRAM);
-            functionDies.put(function.address(), die);
-            relatedFunctions.put(ClassScopeModel.FunctionReference.definition(function.name(), function.address()), die);
-            // C11 stays truthful. Plain analyst scopes are a flat display
-            // name on the CU-owned definition, not guessed language scopes.
-            die.string(DW_AT_NAME, function.qualifiedDisplayName());
-            callOrigins.putIfAbsent(function.address(), die);
-            emitFunctionRange(die, function, rangeLists);
-            FunctionLines sourceFunction = sourceFunctions.get(FunctionKey.of(function));
-            boolean sourceFailed = sourceFunction != null && sourceFunction.failureDiagnostic() != null;
-            if (sourceFunction != null && sourceFunction.decompiled()) {
-                var declarationPosition = linePlan.files().locate(declarationLines.get(sourceFunction));
-                die.constant(DW_AT_DECL_FILE, declarationPosition.file());
-                die.constant(DW_AT_DECL_LINE, declarationPosition.line());
-            }
-            ProgramTypeModel.FunctionSignature signature = sourceFailed ? null :
-                signatures.get(FunctionKey.of(function));
-            if (sourceFailed) sourceFailedFunctions.add(function.address());
-            if (signature != null) {
-                Die declaration = methodDeclarations.get(ClassScopeModel.FunctionReference.definition(
-                    function.name(), function.address()));
-                if (declaration != null) {
-                    die.reference(DW_AT_SPECIFICATION, declaration);
-                }
-                // A DEFAULT listing signature does not establish a complete
-                // argument list, even when its scalar return was recovered.
-                if (!signature.signatureSource().equals("DEFAULT")) {
-                    die.flag(DW_AT_PROTOTYPED, true);
-                }
-                if (DwarfTypeDies.knownCallingConvention(signature.callingConvention()) || signature.debuggerCallsDisabled()) {
-                    die.constant(DW_AT_CALLING_CONVENTION, signature.debuggerCallsDisabled()
-                            ? DW_CC_NOCALL : DW_CC_NORMAL);
-                }
-                types.addReference(die, signature.returnType());
-                if (signature.noReturn()) {
-                    die.flag(DW_AT_NORETURN, true);
-                }
-                for (int ordinal = 0; ordinal < signature.parameters().size(); ordinal++) {
-                    checkCancelled(cancelled);
-                    TypeGraph.Parameter parameter = signature.parameters().get(ordinal);
-                    Die parameterDie = emitCallableParameter(die, parameter, types);
-                    if (!parameter.returnStorage()) {
-                        formalDies.computeIfAbsent(function.address(), ignored -> new HashMap<>()).put(ordinal, parameterDie);
-                    }
-                    Location location = addVariableLocation(parameterDie,
-                        variableLocations.get(new VariableKey(function.address(),
-                            VariableKind.PARAMETER, parameter.name())), locationLists, target.addressBytes(), byteOrder, cancelled);
-                    declarations.add(new VariableEmission(Kind.PARAMETER, ordinal,
-                        parameter.name(), parameter.name(), "", parameter.type(),
-                        parameter.artificial(), parameter.returnStorage(), location));
-                }
-                if (signature.variadic()) {
-                    die.child(DW_TAG_UNSPECIFIED_PARAMETERS);
-                }
-                var scopes = scopesByAddress.get(function.address());
-                Map<String, Die> lexicalDies = emitLexicalBlocks(die, scopes, rangeLists, lexicalOwners, cancelled);
-                for (ProgramTypeModel.LocalVariable local : signature.locals()) {
-                    checkCancelled(cancelled);
-                    var binding = scopes == null ? null : scopes.local(local.name());
-                    Die parent = binding == null ? die : Objects.requireNonNull(lexicalDies.get(binding.block()));
-                    Die localDie = parent.child(DW_TAG_VARIABLE);
-                    localDie.string(DW_AT_NAME, binding == null ? local.name() : binding.displayName());
-                    types.addReference(localDie, local.type());
-                    Location location = addVariableLocation(localDie,
-                        variableLocations.get(new VariableKey(function.address(),
-                            VariableKind.LOCAL, local.name())), locationLists, target.addressBytes(), byteOrder, cancelled);
-                    declarations.add(new VariableEmission(Kind.LOCAL, -1, local.name(),
-                        binding == null ? local.name() : binding.displayName(),
-                        binding == null ? "" : binding.block(), local.type(), false, false, location));
-                }
-            }
-        }
-        if (typeModel != null) {
-            emitFunctionDeclarations(unit, typeModel, types, methodDeclarations, relatedFunctions);
-            for (ProgramTypeModel.FunctionStaticVariable variable :
-                    functionStatics) {
-                checkCancelled(cancelled);
-                Die owner = variable.block().isEmpty() ? functionDies.get(variable.ownerAddress()) :
-                    lexicalOwners.get(new LexicalScopeModel.Key(variable.ownerAddress(), variable.block()));
-                if (owner == null) {
-                    throw new IllegalArgumentException("missing exported owner for static " +
-                        variable.name());
-                }
-                Die die = owner.child(DW_TAG_VARIABLE);
-                die.string(DW_AT_NAME, variable.name());
-                types.addReference(die, variable.type());
-                addAddressLocation(die, variable.address(), target.addressBytes(), byteOrder, cancelled);
-                emittedVariables.get(Objects.requireNonNull(emittedOwners.get(variable.ownerAddress())))
-                    .add(new VariableEmission(Kind.FUNCTION_STATIC, -1, variable.name(),
-                        variable.name(), variable.block(), variable.type(), false, false,
-                        new ExpressionLocation(new Expression(List.of(new AddressOperation(variable.address()))))));
-            }
-            for (var thunk : typeModel.functionRelations().thunks()) {
-                Die origin = relatedFunctions.get(thunk.function());
-                Die destination = relatedFunctions.get(thunk.target());
-                if (origin != null && destination != null) {
-                    origin.reference(DW_AT_TRAMPOLINE, destination);
-                }
-            }
-            emitGlobals(unit, typeModel, types, namespaceDies, globalNames,
-                target.addressBytes(), byteOrder, cancelled);
-        }
-        for (var alias : aliases) {
-            Die owner = functionDies.get(alias.address());
-            if (owner == null) throw new IllegalStateException("accepted alias has no emitted primary");
-            Die imported = unit.child(DW_TAG_IMPORTED_DECLARATION);
-            imported.string(DW_AT_NAME, alias.name());
-            imported.reference(DW_AT_IMPORT, owner);
-        }
-        emitCallSites(callSites, functionDies, callOrigins,
-            formalDies, sourceFailedFunctions, target.addressBytes(), byteOrder, cancelled);
-        Map<String, byte[]> supplemental = new LinkedHashMap<>();
-        if (lineTable.length != 0) {
-            supplemental.put(".debug_line", lineTable.clone());
-        }
-        if (!rangeLists.empty()) {
-            supplemental.put(".debug_rnglists", rangeLists.section());
-        }
-        if (!locationLists.empty()) {
-            supplemental.put(".debug_loclists", locationLists.section());
-        }
-        var result = DwarfCompilationUnit.write(unit, target.addressBytes(), byteOrder, supplemental, cancelled);
-        List<FunctionEmission> emittedFunctions = new ArrayList<>();
-        for (FunctionSymbol function : functions) {
-            checkCancelled(cancelled);
-            emittedFunctions.add(new FunctionEmission(function, signatures.get(FunctionKey.of(function)),
-                emittedVariables.get(FunctionKey.of(function))));
-        }
-        return new ProductionResult(result, new ExportEmission(
-            graph, typeReferences,
-            linePlan, emittedFunctions));
-    }
-
-    private static Map<Long, Die> emitCallOrigins(Die unit, List<ElfLocalFunctionSymbol> originSymbols,
-            BooleanSupplier cancelled) {
-        var origins = new HashMap<Long, Die>();
-        // The ELF planner admits unique canonical entries in unsigned address order.
-        // These artificial declarations supply a name for the call origin without claiming a signature or body.
-        for (var symbol : originSymbols) {
-            checkCancelled(cancelled);
-            Die declaration = unit.child(DW_TAG_SUBPROGRAM);
-            declaration.string(DW_AT_NAME, symbol.name());
-            declaration.flag(DW_AT_DECLARATION, true);
-            declaration.flag(DW_AT_ARTIFICIAL, true);
-            origins.put(symbol.value(), declaration);
-        }
-        return origins;
-    }
-
-    private static void emitFunctionRange(Die die, FunctionSymbol function, Dwarf5RangeLists.Result rangeLists) {
-        if (!function.usesRangeList()) {
-            die.address(DW_AT_LOW_PC, function.ranges().get(0).address());
-            die.constant(DW_AT_HIGH_PC, function.size());
-        }
-        else {
-            Long offset = rangeLists.functionOffsets().get(function);
-            if (offset == null) {
-                throw new IllegalStateException("missing range list for " + function.name());
-            }
-            die.sectionOffset(DW_AT_RANGES, ".debug_rnglists", offset);
-        }
-        // DWARF 5 section 2.18: coverage and the actual execution entry
-        // are independent. Retain the explicit entry even for readers
-        // that also derive it from our first serialized range.
-        if (function.address() != function.ranges().get(0).address()) {
-            die.address(DW_AT_ENTRY_PC, function.address());
-        }
-    }
-
-    private static Map<String, Die> emitLexicalBlocks(Die function, LexicalScopeModel scopes,
-            Dwarf5RangeLists.Result rangeLists, Map<LexicalScopeModel.Key, Die> lexicalOwners,
-            BooleanSupplier cancelled) {
-        if (scopes == null) return Map.of();
-        Map<String, Die> blocks = new HashMap<>();
-        blocks.put("", function);
-        for (var block : scopes.blocks()) {
-            checkCancelled(cancelled);
-            Die parent = Objects.requireNonNull(blocks.get(block.parent()), "lexical parent");
-            Die blockDie = parent.child(DW_TAG_LEXICAL_BLOCK);
-            blocks.put(block.id(), blockDie);
-            var key = new LexicalScopeModel.Key(scopes.functionAddress(), block.id());
-            lexicalOwners.put(key, blockDie);
-            if (block.ranges().size() == 1) {
-                var range = block.ranges().getFirst();
-                blockDie.address(DW_AT_LOW_PC, range.address());
-                blockDie.constant(DW_AT_HIGH_PC, range.size());
-            }
-            else {
-                Long offset = rangeLists.lexicalOffsets().get(key);
-                blockDie.sectionOffset(DW_AT_RANGES, ".debug_rnglists", Objects.requireNonNull(offset, "lexical ranges"));
-            }
-        }
-        return blocks;
-    }
-
-    private static Die emitCallableParameter(Die owner, TypeGraph.Parameter parameter,
-            DwarfTypeDies types) {
-        // GDB derives return-buffer transport from the return type. An artificial scoped
-        // variable preserves the carrier without shifting the arguments of an injected call.
-        Die child = owner.child(parameter.returnStorage() ? DW_TAG_VARIABLE : DW_TAG_FORMAL_PARAMETER);
-        if (!parameter.name().isBlank()) child.string(DW_AT_NAME, parameter.name());
-        types.addReference(child, parameter.type());
-        if (parameter.artificial()) child.flag(DW_AT_ARTIFICIAL, true);
-        if (parameter.objectPointer()) owner.reference(DW_AT_OBJECT_POINTER, child);
-        return child;
-    }
-
-    private static void emitFunctionDeclarations(Die unit, ProgramTypeModel typeModel,
-            DwarfTypeDies types, Map<ClassScopeModel.FunctionReference, Die> methodDeclarations,
-            Map<ClassScopeModel.FunctionReference, Die> relatedFunctions) {
-        for (ProgramTypeModel.FunctionDeclaration declaration : typeModel.functionDeclarations()) {
-            var reference = ClassScopeModel.FunctionReference.declaration(declaration.name(), declaration.key());
-            Die die = unit.child(DW_TAG_SUBPROGRAM);
-            relatedFunctions.put(reference, die);
-            die.string(DW_AT_NAME, declaration.name());
-            Die methodDeclaration = methodDeclarations.get(reference);
-            if (methodDeclaration != null) {
-                die.reference(DW_AT_SPECIFICATION, methodDeclaration);
-            }
-            die.flag(DW_AT_DECLARATION, true);
-            die.flag(DW_AT_EXTERNAL, true);
-            die.flag(DW_AT_PROTOTYPED, true);
-            types.addReference(die, declaration.returnType());
-            if (DwarfTypeDies.knownCallingConvention(declaration.callingConvention()) || declaration.debuggerCallsDisabled()) {
-                die.constant(DW_AT_CALLING_CONVENTION, declaration.debuggerCallsDisabled()
-                        ? DW_CC_NOCALL : DW_CC_NORMAL);
-            }
-            if (declaration.noReturn()) {
-                die.flag(DW_AT_NORETURN, true);
-            }
-            for (TypeGraph.Parameter parameter : declaration.parameters()) {
-                emitCallableParameter(die, parameter, types);
-            }
-            if (declaration.variadic()) {
-                die.child(DW_TAG_UNSPECIFIED_PARAMETERS);
-            }
-        }
-    }
-
-    private static void emitGlobals(Die unit, ProgramTypeModel typeModel, DwarfTypeDies types,
-            Map<List<String>, Die> namespaceDies, GlobalScopeNames.Plan globalNames, int addressBytes,
-            ByteOrder byteOrder, BooleanSupplier cancelled) {
-        for (ProgramTypeModel.GlobalVariable global : typeModel.globals()) {
-            boolean qualified = globalNames.qualified().contains(global);
-            Die die = (qualified ? unit : namespaceParent(global.namespace(), namespaceDies, unit)).child(DW_TAG_VARIABLE);
-            die.string(DW_AT_NAME, qualified ? GlobalScopeNames.qualifiedName(global) : global.name());
-            if (qualified) {
-                // A synthetic lookup import records the actual namespace
-                // association without duplicating the variable's location.
-                Die association = namespaceParent(global.namespace(), namespaceDies, unit).child(DW_TAG_IMPORTED_DECLARATION);
-                if (globalNames.shortAliases().contains(global)) association.string(DW_AT_NAME, global.name());
-                association.reference(DW_AT_IMPORT, die);
-            }
-            types.addReference(die, global.type());
-            if (global.declaration()) {
-                die.flag(DW_AT_DECLARATION, true);
-                die.flag(DW_AT_EXTERNAL, true);
-            }
-            else {
-                addAddressLocation(die, global.address(), addressBytes, byteOrder, cancelled);
-            }
-        }
-    }
-
-    private static void emitCallSites(ghidradwarfforge.calls.CallSitePlan plan, Map<Long, Die> functions, Map<Long, Die> origins,
-            Map<Long, Map<Integer, Die>> formals, Set<Long> sourceFailures, int addressBytes,
-            ByteOrder byteOrder, BooleanSupplier cancelled) {
-        for (var function : plan.functions()) {
-            checkCancelled(cancelled);
-            // A failed decompilation retains the promised symbol-only function.
-            if (sourceFailures.contains(function.caller())) continue;
-            Die owner = Objects.requireNonNull(functions.get(function.caller()));
-            short completeness = function.completeness() == ghidradwarfforge.calls.CallSitePlan.Completeness.ALL_TAILS ?
-                DW_AT_CALL_ALL_TAIL_CALLS : DW_AT_CALL_ALL_CALLS;
-            // False is semantically absent in DWARF. It does not assert coverage;
-            // it also permits partial inventories under LLVM's attribute-presence check.
-            owner.flag(completeness, function.completeness() != ghidradwarfforge.calls.CallSitePlan.Completeness.PARTIAL);
-            for (var site : function.sites()) {
-                checkCancelled(cancelled);
-                Die die = owner.child(DW_TAG_CALL_SITE);
-                die.address(DW_AT_CALL_PC, site.instructionAddress());
-                die.address(DW_AT_CALL_RETURN_PC, site.returnPc());
-                if (site.tail()) die.flag(DW_AT_CALL_TAIL_CALL, true);
-                if (site.callee() != null) {
-                    die.reference(DW_AT_CALL_ORIGIN, Objects.requireNonNull(origins.get(site.callee())));
-                }
-                for (var argument : site.arguments()) {
-                    checkCancelled(cancelled);
-                    Die formal = formals.getOrDefault(site.callee(), Map.of()).get(argument.ordinal());
-                    if (formal == null) continue;
-                    Die child = die.child(DW_TAG_CALL_SITE_PARAMETER);
-                    var location = new java.io.ByteArrayOutputStream();
-                    location.write(0x90); // DW_OP_regx
-                    int register = argument.dwarfRegister();
-                    do {
-                        int part = register & 0x7f;
-                        register >>>= 7;
-                        location.write(part | (register == 0 ? 0 : 0x80));
-                    } while (register != 0);
-                    child.expression(DW_AT_LOCATION, location.toByteArray());
-                    child.expression(DW_AT_CALL_VALUE, argument.value().dwarf(addressBytes, byteOrder));
-                    // GDB 15.1 accepts either register location or formal reference,
-                    // rejecting a parameter with both. The plan already validates
-                    // formal identity; register entry values use the location form.
-                }
-            }
-        }
-    }
-
-    private record ClassAllocation(Map<Long, Die> scopes, Map<String, Die> types) { }
-
-    private static ClassAllocation allocateClassScopes(Die unit, ProgramTypeModel model,
-            Map<List<String>, Die> namespaces) {
-        var scopes = new LinkedHashMap<Long, Die>();
-        var declarations = new HashMap<Long, Die>();
-        var types = new LinkedHashMap<String, Die>();
-        if (model == null) return new ClassAllocation(scopes, types);
-        var bindings = new HashMap<Long, ClassScopeModel.Binding>();
-        for (var binding : model.classScopes().bindings()) bindings.put(binding.classId(), binding);
-        var names = ghidradwarfforge.types.ClassScopeNames.build(model.types(), model.classScopes());
-        var paths = new HashMap<Long, List<String>>();
-        paths.put(0L, List.of());
-        for (var scope : model.classScopes().scopes()) {
-            Die parent = scope.parent() == 0 ? unit : Objects.requireNonNull(declarations.get(scope.parent()));
-            var parts = new ArrayList<>(paths.get(scope.parent()));
-            parts.add(scope.name());
-            var path = List.copyOf(parts);
-            paths.put(scope.id(), path);
-            Die die;
-            if (scope.kind() == ClassScopeModel.Kind.NAMESPACE) {
-                die = namespaces.get(path);
-                if (die == null) {
-                    die = parent.child(DW_TAG_NAMESPACE);
-                    die.string(DW_AT_NAME, scope.name());
-                    namespaces.put(path, die);
-                }
-                declarations.put(scope.id(), die);
-            }
-            else {
-                // Preserve real lexical ownership on the declaration. Keep the
-                // canonical definition at CU scope: GDB's C11 cooked index and
-                // full reader disagree on names of namespace-nested types.
-                Die declaration = parent.child(DW_TAG_STRUCTURE_TYPE);
-                declaration.string(DW_AT_NAME, scope.name());
-                declaration.flag(DW_AT_DECLARATION, true);
-                declarations.put(scope.id(), declaration);
-                die = unit.child(DW_TAG_STRUCTURE_TYPE);
-                die.reference(DW_AT_SPECIFICATION, declaration);
-                var binding = bindings.get(scope.id());
-                if (binding == null) {
-                    die.string(DW_AT_NAME, names.names().get(scope.id()));
-                    die.flag(DW_AT_DECLARATION, true);
-                    // GDB's C index omits declaration-only structure names.
-                    // A typedef exposes the already collision-checked spelling
-                    // while its target remains incomplete; do not invent a size.
-                    typeAlias(unit, die,
-                        names.names().get(scope.id()));
-                }
-                else types.put(binding.type().key(), die);
-            }
-            scopes.put(scope.id(), die);
-        }
-        for (var alias : names.aliases()) {
-            typeAlias(unit, scopes.get(alias.classId()), alias.name());
-        }
-        return new ClassAllocation(scopes, types);
-    }
-
-    private static void typeAlias(Die parent, Die target, String name) {
-        Die alias = parent.child(DW_TAG_TYPEDEF);
-        alias.string(DW_AT_NAME, name);
-        alias.reference(DW_AT_TYPE, target);
-    }
-
-    private static Map<ClassScopeModel.FunctionReference, Die> allocateMethodDeclarations(
-            ProgramTypeModel model,
-            Map<Long, Die> scopes, DwarfTypeDies types,
-            Map<FunctionKey, ProgramTypeModel.FunctionSignature> emitted) {
-        var result = new LinkedHashMap<ClassScopeModel.FunctionReference, Die>();
-        if (model == null) return result;
-        var external = new HashMap<ClassScopeModel.FunctionReference, ProgramTypeModel.FunctionDeclaration>();
-        for (var declaration : model.functionDeclarations()) {
-            external.put(ClassScopeModel.FunctionReference.declaration(declaration.name(), declaration.key()), declaration);
-        }
-        for (var method : model.classScopes().methods()) {
-            var target = method.function();
-            var definition = target.declarationKey().isEmpty() ? emitted.get(new FunctionKey(target.name(), target.address())) : null;
-            var declaration = external.get(target);
-            // Genuine source failure remains symbol-only; no specification may
-            // reintroduce a signature indirectly through the class declaration.
-            if (definition == null && declaration == null) continue;
-            var parameters = definition != null ? definition.parameters() : declaration.parameters();
-            TypeRef returnType = definition != null ? definition.returnType() : declaration.returnType();
-            boolean variadic = definition != null ? definition.variadic() : declaration.variadic();
-            boolean noReturn = definition != null ? definition.noReturn() : declaration.noReturn();
-            String convention = definition != null ? definition.callingConvention() : declaration.callingConvention();
-            boolean disabled = definition != null ? definition.debuggerCallsDisabled() : declaration.debuggerCallsDisabled();
-            Die die = Objects.requireNonNull(scopes.get(method.classId())).child(DW_TAG_SUBPROGRAM);
-            die.string(DW_AT_NAME, method.name());
-            die.flag(DW_AT_DECLARATION, true);
-            die.flag(DW_AT_EXTERNAL, true);
-            if (definition == null || !definition.signatureSource().equals("DEFAULT")) {
-                die.flag(DW_AT_PROTOTYPED, true);
-            }
-            types.addReference(die, returnType);
-            if (DwarfTypeDies.knownCallingConvention(convention) || disabled) {
-                die.constant(DW_AT_CALLING_CONVENTION, disabled ? DW_CC_NOCALL : DW_CC_NORMAL);
-            }
-            if (noReturn) die.flag(DW_AT_NORETURN, true);
-            for (var parameter : parameters) {
-                emitCallableParameter(die, parameter, types);
-            }
-            if (variadic) die.child(DW_TAG_UNSPECIFIED_PARAMETERS);
-            result.put(target, die);
-        }
-        return result;
-    }
-
-    private static void emitInheritance(ProgramTypeModel model, Map<Long, Die> classes,
-            Map<ClassScopeModel.FunctionReference, Die> methods,
-            BooleanSupplier cancelled) {
-        if (model == null) return;
-        var inheritance = model.classScopes().inheritance();
-        if (inheritance.bases().isEmpty() && inheritance.virtualMethods().isEmpty()) return;
-        var bindings = new HashMap<Long, ClassScopeModel.Binding>();
-        for (var binding : model.classScopes().bindings()) {
-            checkCancelled(cancelled);
-            bindings.put(binding.classId(), binding);
-        }
-        var types = model.types().byKey();
-        for (var base : inheritance.bases()) {
-            checkCancelled(cancelled);
-            Die owner = Objects.requireNonNull(classes.get(base.derivedClassId()));
-            Die die = owner.child(DW_TAG_INHERITANCE);
-            die.reference(DW_AT_TYPE, Objects.requireNonNull(classes.get(base.baseClassId())));
-            die.constant(DW_AT_ACCESSIBILITY, accessibility(base.access()));
-            if (base.location() instanceof ghidradwarfforge.types.InheritanceModel.FixedBase fixed) {
-                die.constant(DW_AT_DATA_MEMBER_LOCATION, fixed.offset());
-            }
-            else if (base.location() instanceof ghidradwarfforge.types.InheritanceModel.VirtualBase virtual) {
-                die.constant(DW_AT_VIRTUALITY, 1);
-                long size = types.get(bindings.get(base.derivedClassId()).type().key()).byteSize();
-                die.expression(DW_AT_DATA_MEMBER_LOCATION, ghidradwarfforge.dwarf.DwarfInheritanceExpression.virtualBase(inheritance.abi(), virtual, size));
-            }
-        }
-        var identities = new HashMap<Long, ClassScopeModel.Method>();
-        for (var method : model.classScopes().methods()) {
-            checkCancelled(cancelled);
-            identities.put(method.id(), method);
-        }
-        for (var virtual : inheritance.virtualMethods()) {
-            checkCancelled(cancelled);
-            var method = Objects.requireNonNull(identities.get(virtual.methodId()));
-            Die die = methods.get(method.function());
-            if (die == null) continue; // Preserve genuine source-failure symbol-only behavior.
-            die.constant(DW_AT_ACCESSIBILITY, accessibility(virtual.access()));
-            die.constant(DW_AT_VIRTUALITY, virtual.virtuality() == ghidradwarfforge.types.InheritanceModel.Virtuality.PURE_VIRTUAL ? 2 : 1);
-            die.reference(DW_AT_CONTAINING_TYPE, Objects.requireNonNull(classes.get(method.classId())));
-            die.expression(DW_AT_VTABLE_ELEM_LOCATION, ghidradwarfforge.dwarf.DwarfInheritanceExpression.virtualSlot(virtual.slot()));
-        }
-    }
-
-    private static int accessibility(ghidradwarfforge.types.InheritanceModel.Access access) {
-        return switch (access) { case PUBLIC -> 1; case PROTECTED -> 2; case PRIVATE -> 3; };
-    }
-
-    private static Map<List<String>, Die> allocateNamespaces(Die unit, ProgramTypeModel typeModel) {
-        List<List<String>> paths = new ArrayList<>();
-        if (typeModel != null) {
-            for (ProgramTypeModel.GlobalVariable global : typeModel.globals()) {
-                addNamespacePrefixes(paths, global.namespace());
-            }
-        }
-        paths = paths.stream().distinct()
-            .sorted(Comparator.comparing(path -> String.join("\u0000", path))).toList();
-        Map<List<String>, Die> result = new LinkedHashMap<>();
-        for (List<String> path : paths) {
-            List<String> parentPath = path.subList(0, path.size() - 1);
-            Die parent = parentPath.isEmpty() ? unit : Objects.requireNonNull(
-                result.get(parentPath), "namespace parent " + parentPath);
-            Die die = parent.child(DW_TAG_NAMESPACE);
-            die.string(DW_AT_NAME, path.get(path.size() - 1));
-            result.put(path, die);
-        }
-        return result;
-    }
-
-    private static void addNamespacePrefixes(List<List<String>> paths, List<String> path) {
-        for (int length = 1; length <= path.size(); length++) {
-            paths.add(List.copyOf(path.subList(0, length)));
-        }
-    }
-
-    private static Die namespaceParent(List<String> path,
-            Map<List<String>, Die> namespaceDies, Die unit) {
-        return path.isEmpty() ? unit : Objects.requireNonNull(namespaceDies.get(path),
-            "namespace " + path);
-    }
-
-    private static Map<FunctionKey, ProgramTypeModel.FunctionSignature>
-            functionSignatures(ProgramTypeModel model) {
-        if (model == null) {
-            return Map.of();
-        }
-        Map<FunctionKey, ProgramTypeModel.FunctionSignature> result = new HashMap<>();
-        for (ProgramTypeModel.FunctionSignature function : model.functions()) {
-            FunctionKey key = new FunctionKey(function.name(), function.address());
-            if (result.put(key, function) != null) {
-                throw new IllegalArgumentException("duplicate function signature " + key);
-            }
-        }
-        return result;
-    }
-
-    private static Map<FunctionKey, ProgramTypeModel.FunctionSignature> emittedFunctionSignatures(
-            List<FunctionSymbol> functions, ProgramTypeModel model, SyntheticSourceFile source) {
-        var signatures = functionSignatures(model);
-        var sources = sourceFunctions(source);
-        var emitted = new HashMap<FunctionKey, ProgramTypeModel.FunctionSignature>();
-        for (var function : functions) {
-            var key = FunctionKey.of(function);
-            var signature = signatures.get(key);
-            var text = sources.get(key);
-            if (signature != null && (text == null || text.failureDiagnostic() == null)) {
-                emitted.put(key, signature);
-            }
-        }
-        return emitted;
-    }
-
-    private static Map<VariableKey, VariableLocation> variableLocations(
-            ProgramTypeModel model) {
-        if (model == null) {
-            return Map.of();
-        }
-        Map<VariableKey, VariableLocation> result = new HashMap<>();
-        for (VariableLocation variable : model.variableStorage().variables()) {
-            VariableKey key = new VariableKey(variable.functionAddress(), variable.kind(),
-                variable.name());
-            if (result.put(key, variable) != null) {
-                throw new IllegalArgumentException("duplicate variable location " + key);
-            }
-        }
-        return result;
-    }
-
-    private record FunctionKey(String name, long address) {
-        private static FunctionKey of(FunctionSymbol function) {
-            return new FunctionKey(function.name(), function.address());
-        }
-    }
-
-    private static Map<FunctionKey, FunctionLines> sourceFunctions(
-            SyntheticSourceFile source) {
-        if (source == null) {
-            return Map.of();
-        }
-        Map<FunctionKey, FunctionLines> result = new HashMap<>();
-        for (FunctionLines function : source.functions()) {
-            FunctionKey key = new FunctionKey(function.name(), function.address());
-            if (result.put(key, function) != null) {
-                throw new IllegalArgumentException("duplicate source function " + key);
-            }
-        }
-        return result;
-    }
-
-    static Map<FunctionLines, Integer> declarationLines(SyntheticSourceFile source,
-            BooleanSupplier cancelled) {
-        if (source == null) return Map.of();
-        var entryLines = new HashMap<Long, java.util.NavigableSet<Integer>>();
-        for (var function : source.functions()) {
-            checkCancelled(cancelled);
-            if (function.decompiled()) entryLines.computeIfAbsent(function.address(), key -> new java.util.TreeSet<>());
-        }
-        for (var row : source.mappedLines()) {
-            checkCancelled(cancelled);
-            for (long address : row.addresses()) {
-                var lines = entryLines.get(address);
-                if (lines != null) lines.add(row.line());
-            }
-        }
-        var declarations = new HashMap<FunctionLines, Integer>();
-        for (var function : source.functions()) {
-            checkCancelled(cancelled);
-            if (!function.decompiled()) continue;
-            Integer line = entryLines.get(function.address()).ceiling(function.startLine());
-            declarations.put(function, line != null && line <= function.endLine() ? line : function.startLine());
-        }
-        return declarations;
-    }
-
-    private static void addAddressLocation(Die die, long address, int addressBytes,
-            ByteOrder byteOrder, BooleanSupplier cancelled) {
-        var expression = new Expression(List.of(new AddressOperation(address)));
-        die.expression(DW_AT_LOCATION, Dwarf5LocationLists.encodeExpression(expression, addressBytes, byteOrder, cancelled));
-    }
-
-    private static Location addStableLocation(Die die, VariableLocation variable,
-            int addressBytes, ByteOrder byteOrder, BooleanSupplier cancelled) {
-        if (variable == null) {
-            return new NoLocation("NO_STORAGE_EVIDENCE", "No variable storage record was supplied");
-        }
-        var planned = DwarfLocationExpression.planStable(variable);
-        if (planned instanceof DwarfLocationExpression.Omitted omitted) {
-            return new NoLocation(omitted.reason().name(), omitted.diagnostic());
-        }
-        Expression plan = (Expression) planned;
-        die.expression(DW_AT_LOCATION, Dwarf5LocationLists.encodeExpression(plan, addressBytes, byteOrder, cancelled));
-        return new ExpressionLocation(plan);
-    }
-
-    private static Location addVariableLocation(Die die, VariableLocation variable,
-            Dwarf5LocationLists.Result locationLists, int addressBytes, ByteOrder byteOrder, BooleanSupplier cancelled) {
-        if (variable == null) {
-            return new NoLocation("NO_STORAGE_EVIDENCE", "No variable storage record was supplied");
-        }
-        Long offset = locationLists.offsets().get(variable);
-        if (offset != null) {
-            die.sectionOffset(DW_AT_LOCATION, ".debug_loclists", offset);
-            return new ListLocation(offset, Objects.requireNonNull(locationLists.plans().get(variable),
-                "emitted location-list plan"));
-        }
-        return addStableLocation(die, variable, addressBytes, byteOrder, cancelled);
-    }
-
-    private static void checkCancelled(BooleanSupplier cancelled) {
-        if (cancelled.getAsBoolean()) {
-            throw new CancellationException("DWARF emission cancelled");
-        }
-    }
-
-    private static void emitSyntheticConstants(Die unit, List<SyntheticConstant> constants, Map<Integer, String> typeNames,
-            ByteOrder byteOrder,
-            BooleanSupplier cancelled) {
-        Map<Integer, Die> types = new HashMap<>();
-        for (var constant : constants) {
-            checkCancelled(cancelled);
-            int key = constant.bits() * 2 + (constant.signed() ? 1 : 0);
-            Die type = types.get(key);
-            if (type == null) {
-                Die base = unit.child(DW_TAG_BASE_TYPE);
-                base.string(DW_AT_NAME, typeNames.get(key));
-                base.constant(DW_AT_BYTE_SIZE, (constant.bits() + 7) / 8);
-                if (constant.bits() % 8 != 0) {
-                    base.constant(DW_AT_BIT_SIZE, constant.bits());
-                    // DWARF 5 section 5.1 counts from the beginning of storage.
-                    // Integer constants occupy its low bits in either byte order.
-                    base.uleb(DW_AT_DATA_BIT_OFFSET, byteOrder == ByteOrder.BIG_ENDIAN ? 8 - constant.bits() % 8 : 0);
-                }
-                base.constant(DW_AT_ENCODING, constant.signed() ? DW_ATE_SIGNED : DW_ATE_UNSIGNED);
-                type = unit.child(DW_TAG_CONST_TYPE);
-                type.reference(DW_AT_TYPE, base);
-                types.put(key, type);
-            }
-            Die die = unit.child(DW_TAG_VARIABLE);
-            die.string(DW_AT_NAME, constant.name());
-            die.reference(DW_AT_TYPE, type);
-            die.flag(DW_AT_ARTIFICIAL, true);
-            die.flag(DW_AT_EXTERNAL, true);
-            if (constant.signed()) die.sleb(DW_AT_CONST_VALUE, constant.value());
-            else die.uleb(DW_AT_CONST_VALUE, constant.value());
-            // Deliberately no location, lifetime, source row or recovered-variable coverage entry.
-        }
     }
 
     private static Path requireFile(Path value, String description) throws IOException {

@@ -90,7 +90,7 @@ public final class RegisterAliasSmoke {
                     case "getPcode" -> new PcodeOp[] { write };
                     default -> throw new AssertionError("unexpected API " + method);
                 });
-        if (!GhidraVariableStorage.writesRegister(instruction, register.getBaseRegister())) {
+        if (!InstructionEffects.writesRegister(instruction, register.getBaseRegister())) {
             throw new AssertionError("mapped alias bypassed conservative write detection");
         }
         System.out.printf("register-alias=%s %s -> %s offset=%d PASS%n", id, name,

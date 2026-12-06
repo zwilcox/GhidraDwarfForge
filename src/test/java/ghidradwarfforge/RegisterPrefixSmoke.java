@@ -44,7 +44,7 @@ public final class RegisterPrefixSmoke {
             var crossing = List.of(instruction(start, PcodeOp.COPY, null),
                 instruction(start + 3, PcodeOp.COPY, new Varnode(REGISTERS.getAddress(0x103), 1)),
                 instruction(start + 6, PcodeOp.RETURN, null));
-            long endpoint = GhidraVariableStorage.registerPrefixEnd(start, start + 9, crossing, PARAMETER, TaskMonitor.DUMMY);
+            long endpoint = RegisterPrefixEnds.registerPrefixEnd(start, start + 9, crossing, PARAMETER, TaskMonitor.DUMMY);
             if (endpoint != start + 6) throw new AssertionError("lost upper-half register write boundary");
         }
         // Adjacent registers are not aliases.
@@ -57,20 +57,20 @@ public final class RegisterPrefixSmoke {
             Instruction store = store(0x1003,
                 new Varnode(CONSTANTS.getAddress(REGISTERS.getSpaceID()), 4), offset, value);
             expect(0x1006, List.of(initial, store, terminal), 0x1009);
-            if (!GhidraVariableStorage.writesRegister(store, PARAMETER)) {
+            if (!InstructionEffects.writesRegister(store, PARAMETER)) {
                 throw new AssertionError("register-space STORE retained a stable location");
             }
         }
         Instruction memoryStore = store(0x1003,
             new Varnode(CONSTANTS.getAddress(RAM.getSpaceID()), 4), dynamicOffset, value);
         expect(0x1000, List.of(initial, memoryStore, terminal), 0x1009);
-        if (GhidraVariableStorage.writesRegister(memoryStore, PARAMETER)) {
+        if (InstructionEffects.writesRegister(memoryStore, PARAMETER)) {
             throw new AssertionError("ordinary RAM STORE clobbered an incoming register");
         }
         for (Instruction malformed : List.of(instruction(0x1003, PcodeOp.STORE, null),
                 store(0x1003, dynamicOffset, dynamicOffset, value),
                 store(0x1003, null, dynamicOffset, value))) {
-            if (!GhidraVariableStorage.writesRegister(malformed, PARAMETER)) {
+            if (!InstructionEffects.writesRegister(malformed, PARAMETER)) {
                 throw new AssertionError("malformed STORE retained a stable location");
             }
         }
@@ -97,7 +97,7 @@ public final class RegisterPrefixSmoke {
         TaskMonitorAdapter cancelled = new TaskMonitorAdapter(true);
         cancelled.cancel();
         try {
-            GhidraVariableStorage.registerPrefixEnd(0x1000, 0x1009,
+            RegisterPrefixEnds.registerPrefixEnd(0x1000, 0x1009,
                 List.of(initial, partial, terminal), PARAMETER, cancelled);
             throw new AssertionError("cancelled instruction proof completed");
         }
@@ -109,7 +109,7 @@ public final class RegisterPrefixSmoke {
 
     private static void expect(long expected, List<Instruction> instructions, long end)
             throws Exception {
-        long actual = GhidraVariableStorage.registerPrefixEnd(0x1000, end, instructions,
+        long actual = RegisterPrefixEnds.registerPrefixEnd(0x1000, end, instructions,
             PARAMETER, TaskMonitor.DUMMY);
         if (actual != expected) {
             throw new AssertionError("prefix boundary expected " + expected + " found " + actual);

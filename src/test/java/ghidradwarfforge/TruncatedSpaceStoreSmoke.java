@@ -91,7 +91,7 @@ public final class TruncatedSpaceStoreSmoke {
             (int) store.getInput(0).getOffset() == space.getSpaceID(),
             "real decoded sd does not exercise widened address into truncated RAM");
         // Exact old exporter fails here, after proving this is actual decoded p-code.
-        require(!GhidraVariableStorage.unprovenStore(program, store),
+        require(!InstructionEffects.unprovenStore(program, store),
             "actual truncated RAM STORE was rejected");
         require(!fixture.function().hasCustomVariableStorage() &&
             !fixture.function().getParameter(0).hasAssignedStorage() &&
@@ -109,7 +109,7 @@ public final class TruncatedSpaceStoreSmoke {
             TaskMonitor.DUMMY), OmissionReason.UNASSIGNED);
 
         for (int width : new int[] { 4, 5, 6, 7, 8 }) {
-            require(!GhidraVariableStorage.unprovenStore(program, offsetWidth(store, width)),
+            require(!InstructionEffects.unprovenStore(program, offsetWidth(store, width)),
                 "bounded known-space offset rejected: " + width);
         }
         for (int width : new int[] { 0, 1, 2, 3, 9, 16 }) {
@@ -144,7 +144,7 @@ public final class TruncatedSpaceStoreSmoke {
         require(store.getInput(1).getSize() == 4 &&
             program.getAddressFactory().getDefaultAddressSpace().getPointerSize() == 4,
             "ordinary STORE no longer matches memory width");
-        require(!GhidraVariableStorage.unprovenStore(program, store),
+        require(!InstructionEffects.unprovenStore(program, store),
             "ordinary equal-width STORE changed");
         for (int width : new int[] { 0, 1, 2, 3, 5, 6, 7, 8, 9, 16 }) {
             reject(program, offsetWidth(store, width), "nontruncated mismatch " + width);
@@ -191,7 +191,7 @@ public final class TruncatedSpaceStoreSmoke {
             reject(program, mismatched,
                 "non-RAM mismatched destination " + destination.getName());
         }
-        require(!GhidraVariableStorage.unprovenStore(program,
+        require(!InstructionEffects.unprovenStore(program,
             operation(store, PcodeOp.COPY, good, null)), "non-STORE classification changed");
     }
 
@@ -273,8 +273,8 @@ public final class TruncatedSpaceStoreSmoke {
         var ram = real.getAddressFactory().getDefaultAddressSpace();
         var mapped = new Register("a0", "controlled memory-mapped register", ram.getAddress(0x3000),
             8, real.getLanguage().isBigEndian(), 0);
-        require(!GhidraVariableStorage.unprovenStore(real, store) &&
-            GhidraVariableStorage.writesRegister(first, mapped),
+        require(!InstructionEffects.unprovenStore(real, store) &&
+            InstructionEffects.writesRegister(first, mapped),
             "truncated memory proof hid a store into the tracked register's space");
     }
 
@@ -402,7 +402,7 @@ public final class TruncatedSpaceStoreSmoke {
     }
 
     private static void reject(Program program, PcodeOp store, String label) {
-        require(GhidraVariableStorage.unprovenStore(program, store), label + " was accepted");
+        require(InstructionEffects.unprovenStore(program, store), label + " was accepted");
     }
 
     private static void unknown(Storage storage) {
