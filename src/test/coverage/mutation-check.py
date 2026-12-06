@@ -194,6 +194,7 @@ REPORT_LEXICAL = "ghidradwarfforge/output/ReportJsonReader.java"
 REPORT_LEXICAL_TEST = JUNIT + "ghidradwarfforge.output.ReportValueReaderTest"
 UNWIND_OPTIONS_TEST = JUNIT + "ghidradwarfforge.unwind.UnwindOptionsTest"
 PDB_TEST = JUNIT + "ghidradwarfforge.pdb.PdbWriterTest"
+PDB_SYMBOLS_TEST = JUNIT + "ghidradwarfforge.pdb.PdbSymbolsTest"
 PDB_HASH = "ghidradwarfforge/pdb/PdbHash.java"
 PDB_NAMED = "ghidradwarfforge/pdb/NamedStreamMap.java"
 PDB_STRINGS = "ghidradwarfforge/pdb/PdbStringTable.java"
@@ -202,6 +203,13 @@ PDB_STREAMS = "ghidradwarfforge/pdb/PdbStreams.java"
 PDB_IDENTITY = "ghidradwarfforge/pdb/PdbIdentity.java"
 PDB_WRITER = "ghidradwarfforge/pdb/PdbWriter.java"
 PDB_OUTPUT = "ghidradwarfforge/pdb/LittleEndianOutput.java"
+PDB_DBI = "ghidradwarfforge/pdb/DbiStream.java"
+PDB_GLOBALS = "ghidradwarfforge/pdb/GlobalSymbolHash.java"
+PDB_PUBLICS = "ghidradwarfforge/pdb/PublicsStream.java"
+PDB_RECORDS = "ghidradwarfforge/pdb/SymbolRecords.java"
+PDB_SECTIONS = "ghidradwarfforge/pdb/SectionTable.java"
+PDB_SECTION = "ghidradwarfforge/pdb/PdbSection.java"
+PDB_CONTENT = "ghidradwarfforge/pdb/PdbContent.java"
 PDB_WRITER_MUTANTS = [
     ("pdb-hash-omits-case-mask", PDB_HASH, PDB_TEST, "result |= 0x20202020;", "result |= 0;"),
     ("pdb-hash-sign-extends-tail-byte", PDB_HASH, PDB_TEST, "result ^= bytes[index] & 0xff;", "result ^= bytes[index];"),
@@ -216,10 +224,70 @@ PDB_WRITER_MUTANTS = [
      "return output.u32(0).u32(FEATURE_VC140).toByteArray();", "return output.u32(FEATURE_VC140).toByteArray();"),
     ("info-writes-fixed-age", PDB_STREAMS, PDB_TEST,
      ".u32(identity.signature()).u32(identity.age())", ".u32(identity.signature()).u32(1)"),
-    ("dbi-writes-signature-as-age", PDB_STREAMS, PDB_TEST,
-     ".u32(DBI_VERSION_V70).u32(identity.age())", ".u32(DBI_VERSION_V70).u32(identity.signature())"),
-    ("dbi-drops-machine", PDB_STREAMS, PDB_TEST, ".u16(0).u16(machine).u32(0);", ".u16(0).u16(0).u32(0);"),
-    ("dbi-accepts-wide-machine", PDB_STREAMS, PDB_TEST, "machine > 0xffff", "machine > 0x10000"),
+    ("dbi-writes-signature-as-age", PDB_DBI, PDB_TEST,
+     ".u32(VERSION_V70).u32(identity.age())", ".u32(VERSION_V70).u32(identity.signature())"),
+    ("dbi-drops-machine", PDB_DBI, PDB_TEST, ".u16(0).u16(machine).u32(0)", ".u16(0).u16(0).u32(0)"),
+    ("content-accepts-wide-machine", PDB_CONTENT, PDB_SYMBOLS_TEST, "machine > 0xffff", "machine > 0x10000"),
+    ("dbi-omits-module-symbol-size", PDB_DBI, PDB_SYMBOLS_TEST,
+     ".u16(module.stream()).u32(module.symbolBytes())", ".u16(module.stream()).u32(0)"),
+    ("dbi-leaves-contributions-unsorted", PDB_DBI, PDB_SYMBOLS_TEST,
+     ".sorted(Comparator.comparingInt(Contribution::section).thenComparingLong(Contribution::offset))",
+     ".sorted((left, right) -> 0)"),
+    ("dbi-drops-section-header-stream", PDB_DBI, PDB_SYMBOLS_TEST,
+     "slot == SECTION_HEADER_SLOT ? streams.sectionHeaders() : NO_STREAM", "NO_STREAM"),
+    ("section-map-drops-write-flag", PDB_DBI, PDB_SYMBOLS_TEST, "flags |= MAP_WRITE;", "flags |= 0;"),
+    ("section-map-inverts-32-bit-flag", PDB_DBI, PDB_SYMBOLS_TEST,
+     "if ((characteristics & SCN_MEM_16BIT) == 0) {", "if ((characteristics & SCN_MEM_16BIT) != 0) {"),
+    ("global-hash-stores-raw-offsets", PDB_GLOBALS, PDB_SYMBOLS_TEST,
+     "records.u32(entry.offset() + 1).u32(1);", "records.u32(entry.offset()).u32(1);"),
+    ("global-hash-counts-bucket-starts-in-file-records", PDB_GLOBALS, PDB_SYMBOLS_TEST,
+     "starts.add(count * BUCKET_START_UNIT);", "starts.add(count * 8);"),
+    ("global-hash-sorts-with-case", PDB_GLOBALS, PDB_SYMBOLS_TEST,
+     "a = Character.toLowerCase(a);", "a = a;"),
+    ("global-hash-reverses-ties", PDB_GLOBALS, PDB_SYMBOLS_TEST,
+     ".thenComparingLong(Entry::offset));", ".thenComparing(Entry::offset, Comparator.reverseOrder()));"),
+    ("global-hash-writes-empty-bitmap", PDB_GLOBALS, PDB_TEST,
+     "long bucketBytes = starts.isEmpty() ? 0 : 4L * (bitmap.length + starts.size());",
+     "long bucketBytes = 4L * (bitmap.length + starts.size());"),
+    ("publics-map-ignores-section", PDB_PUBLICS, PDB_SYMBOLS_TEST,
+     ".sorted(Comparator.<Entry>comparingInt(entry -> entry.location().section())",
+     ".sorted(Comparator.<Entry>comparingInt(entry -> 0)"),
+    ("publics-header-omits-address-map", PDB_PUBLICS, PDB_SYMBOLS_TEST,
+     ".u32(hash.length).u32(4L * entries.size())", ".u32(hash.length).u32(0)"),
+    ("record-pads-to-two-bytes", PDB_RECORDS, PDB_SYMBOLS_TEST,
+     "int padded = (4 + body.length + 3) & ~3;", "int padded = (4 + body.length + 1) & ~1;"),
+    ("procedure-end-points-at-itself", PDB_RECORDS, PDB_SYMBOLS_TEST,
+     "long end = start + record.length;", "long end = start;"),
+    ("public-marks-functions-as-code", PDB_RECORDS, PDB_SYMBOLS_TEST,
+     "symbol.function() ? PUBLIC_FUNCTION : 0", "symbol.function() ? 1 : 0"),
+    ("local-procedure-gets-global-reference", PDB_RECORDS, PDB_SYMBOLS_TEST,
+     "procedure.global() ? S_PROCREF : S_LPROCREF", "S_PROCREF"),
+    ("compile-omits-language", PDB_RECORDS, PDB_SYMBOLS_TEST,
+     ".u32(language.code).u16(cpu(machine))", ".u32(0).u16(cpu(machine))"),
+    ("arm64-written-as-amd64", PDB_RECORDS, PDB_SYMBOLS_TEST, "0xaa64, 0xf6,", "0xaa64, 0xd0,"),
+    ("writer-keeps-global-data-in-module", PDB_WRITER, PDB_SYMBOLS_TEST,
+     "if (!data.global()) {", "if (true) {"),
+    ("writer-numbers-modules-from-zero", PDB_WRITER, PDB_SYMBOLS_TEST,
+     "SymbolRecords.procedureReference(procedure, start, index + 1)",
+     "SymbolRecords.procedureReference(procedure, start, index)"),
+    ("section-table-accepts-overrun", PDB_SECTIONS, PDB_SYMBOLS_TEST,
+     "if (length > section.extent() - offset) {", "if (length > section.extent() - offset + 1) {"),
+    ("section-table-allows-overlap", PDB_SECTIONS, PDB_SYMBOLS_TEST,
+     "if (ordered.get(index).rva() < previous.rva() + previous.extent()) {",
+     "if (ordered.get(index).rva() < previous.rva()) {"),
+    ("section-table-allows-wrap", PDB_SECTIONS, PDB_SYMBOLS_TEST,
+     "Long.compareUnsigned(section.rva() + section.extent(), -imageBase) > 0",
+     "Long.compareUnsigned(section.rva() + section.extent(), -imageBase) > 1"),
+    ("section-skips-rva-check", PDB_SECTION, PDB_SYMBOLS_TEST,
+     "if (rva != Integer.toUnsignedLong(fields().getInt(12))) {", "if (false) {"),
+    ("section-shares-header", PDB_SECTION, PDB_SYMBOLS_TEST,
+     "this.header = header.clone();", "this.header = header;"),
+    ("content-checks-only-entry-points", PDB_CONTENT, PDB_SYMBOLS_TEST,
+     "table.locate(procedure.address(), procedure.length())", "table.locate(procedure.address())"),
+    ("content-accepts-type-records", PDB_CONTENT, PDB_SYMBOLS_TEST,
+     "typeIndex >= 0x1000", "typeIndex > 0x1000"),
+    ("content-skips-machine-check", PDB_CONTENT, PDB_SYMBOLS_TEST,
+     "            SymbolRecords.cpu(machine);\n", "\n"),
     ("string-table-grows-late", PDB_STRINGS, PDB_TEST, "if (buckets * 3 / 4 < count) {", "if (buckets * 3 / 4 <= count) {"),
     ("string-table-overwrites-collisions", PDB_STRINGS, PDB_TEST,
      "while (buckets[slot] != 0) {", "while (false && buckets[slot] != 0) {"),
