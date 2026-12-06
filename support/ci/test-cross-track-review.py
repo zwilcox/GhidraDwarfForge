@@ -301,8 +301,12 @@ class GateTests(unittest.TestCase):
     def test_base_change_is_the_latest_base_event(self):
         events = [{'event': 'base_ref_changed', 'created_at': '2026-12-06T20:03:00Z'},
             {'event': 'labeled', 'created_at': '2026-12-06T20:09:00Z'},
-            {'event': 'base_ref_force_pushed', 'created_at': '2026-12-06T20:05:00Z'}]
+            {'event': 'base_ref_force_pushed', 'created_at': '2026-12-06T20:05:00Z'},
+            {'event': 'automatic_base_change_failed', 'created_at': '2026-12-06T20:08:00Z'}]
         self.assertEqual('2026-12-06T20:05:00Z', gate.base_changed(events))
+        # GitHub retargets a pull request itself when its base branch merges and is deleted.
+        events.append({'event': 'automatic_base_change_succeeded', 'created_at': '2026-12-06T20:07:00Z'})
+        self.assertEqual('2026-12-06T20:07:00Z', gate.base_changed(events))
         self.assertIsNone(gate.base_changed([{'event': 'labeled', 'created_at': '2026-12-06T20:09:00Z'}]))
 
     def test_approvals_from_before_a_base_change_do_not_count(self):
@@ -347,6 +351,29 @@ class GateTests(unittest.TestCase):
         self.assertEqual('success', formal['state'])
         stale = gate.evaluate(pull(), [approval(2, 8)], [bot_review(3, HEAD, 4, body=clean)], 'zwilcox', since)
         self.assertEqual('pending', stale['state'])
+
+    def test_only_a_new_clean_code_review_freshens_a_summary_after_a_base_change(self):
+        since = '2026-12-06T20:05:00Z'
+        carried = [bot_summary(1, HEAD, 1, 8), approval(2, 9)]
+        clean = BOT_CLEAN.replace('<!-- codex-review-receipt:v1 -->\n\n', '')
+        # A dismissed review, even a clean one, leaves the gate waiting.
+        for body in (clean, BOT_SUGGESTIONS):
+            with self.subTest(body=body[:30]):
+                dismissed = gate.evaluate(pull(), carried, [bot_review(3, HEAD, 6, body=body, state='DISMISSED')],
+                    'zwilcox', since)
+                self.assertEqual('pending', dismissed['state'])
+        # A review with findings, then the summary edit carrying the old clean record: the findings still block.
+        flagged = gate.evaluate(pull(), carried, [bot_review(3, HEAD, 6)], 'zwilcox', since)
+        self.assertEqual('failure', flagged['state'])
+        self.assertEqual('https://example.invalid/review/3', flagged['target'])
+        # A security review of the head is not a code review.
+        secured = gate.evaluate(pull(), [bot_summary(1, HEAD, 1, 8, security=None), approval(2, 9)],
+            [bot_review(3, HEAD, 6, body=BOT_SECURITY.replace('Here are some automated security review suggestions'
+                ' for this pull request.', clean.split('\n')[0]), state='DISMISSED')], 'zwilcox', since)
+        self.assertEqual('pending', secured['state'])
+        # A clean receipt naming the head's prefix is fresh.
+        self.assertEqual('success', gate.evaluate(pull(), carried + [bot_comment(3, HEAD, 6, digits=10)], [],
+            'zwilcox', since)['state'])
 
     def test_an_unchanged_verdict_writes_no_new_status(self):
         status = evaluate(pull(), [bot_summary(1, HEAD, 1, 3), approval(2, 2)], [])

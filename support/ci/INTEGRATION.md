@@ -236,10 +236,12 @@ outcome as the commit status `cross-track-review` instead.
 - **New heads.** A new head, including a merge from main, starts again at pending.
   Main requires branches to be up to date, so each merge from main needs fresh reviews.
 - **Base changes.** A head reviewed against one base and then retargeted has not been
-  reviewed against the new one. After the base last changed, an approval or clean bot
-  verdict counts only if it is newer than the change. The bot edits its summary in place
-  and an edit can carry over an older record, so a clean summary also needs a bot receipt
-  or review of the head made since. Change requests and findings still count.
+  reviewed against the new one. The base changes when someone retargets the pull
+  request, when GitHub retargets it automatically, or when the base branch is force-pushed.
+  After the latest change, an approval or clean bot verdict counts only if it is newer.
+  The bot edits its summary in place, and an edit can carry over an older record. So a
+  clean summary also needs a new clean code review of the head: a clean receipt naming it,
+  or an undismissed clean formal code review. Change requests and findings still count.
 - **Shared heads.** GitHub keeps one status per commit. When several open pull requests
   have the same head, the status passes only if each of them would, and otherwise names
   the first one blocking.
@@ -281,4 +283,5 @@ required, the owner:
    its private key as the secret `CROSS_TRACK_REVIEW_KEY`. Only jobs running from main
    can use the environment, so a pull request's workflows cannot obtain the key.
 3. Runs the workflow from main and checks that statuses appear under the app's name.
-4. Requires the `cross-track-review` status on main, with the app as its expected source.
+4. Requires the `cross-track-review` status on main, with the app as its expected source,
+   and checks that main's protection names the app installed in step 1.

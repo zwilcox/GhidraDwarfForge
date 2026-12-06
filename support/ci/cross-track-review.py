@@ -64,7 +64,7 @@ DESCRIPTION_LIMIT = 140
 # names the gate's app instead when the workflow writes with the app's token.
 WRITER = "github-actions[bot]"
 # Timeline events after which earlier approvals no longer describe the pull request's diff.
-BASE_EVENTS = {"base_ref_changed", "base_ref_force_pushed"}
+BASE_EVENTS = {"base_ref_changed", "base_ref_force_pushed", "automatic_base_change_succeeded"}
 
 
 def author_track(body):
@@ -166,11 +166,14 @@ def bot_verdict(comments, reviews, head, since=None):
     def stale(when):
         return since is not None and when <= since
 
+    # Only a new clean code review is fresh evidence: a clean receipt naming the head, or an
+    # undismissed clean formal code review of it. Findings, dismissals and security reviews are not.
     fresh = since is None or any(
         comment["user"]["login"] == BOT and comment["created_at"] > since and BOT_CLEAN in (comment.get("body") or "")
         and head.startswith(bot_commit(comment["body"]) or "-") for comment in comments) or any(
         review["user"]["login"] == BOT and review.get("commit_id") == head and review["submitted_at"] > since
-        for review in reviews)
+        and review.get("state") != "DISMISSED" and BOT_CLEAN in (review.get("body") or "")
+        and BOT_SECURITY not in (review.get("body") or "") for review in reviews)
     code, security = [], []
     for comment in comments:
         if comment["user"]["login"] != BOT:
