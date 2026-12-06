@@ -37,7 +37,8 @@
         "gaps": {"r1-x86_64-O2": ["0x10d7", "0x10da"], "r1-aarch64-O2": ["0x10d4", "0x10d8"], "r1-i686-O2": ["0x1098", "0x109d"]}
     },
     "r2": {
-        "commands": ["k", "kv", ".frame 0", "dv /t /v", ".frame 1", "dv /t /v", ".frame 2", "dv /t /v", ".frame 3", "dv /t /v"],
+        "commands": ["k", "kv", ".frame 0", "dv /t /v", "dx -r1 scratch", ".frame 1", "dv /t /v", "dx -r1 scratch",
+            ".frame 2", "dv /t /v", "dx -r1 scratch", ".frame 3", "dv /t /v", "dx r2!sink"],
         "copies": {
             "original": "lld-link's PDB, unchanged",
             "no-frame-data": "the DBI New FPO stream and each module's DEBUG_S_FRAMEDATA subsection removed"
