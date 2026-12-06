@@ -20,12 +20,12 @@ def main():
     jar = module / 'lib/GhidraDwarfForge.jar'
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    production = root / 'src/main/java/ghidradwarfforge/dwarf/DwarfSidecarExporter.java'
+    production = root / 'src/main/java/ghidradwarfforge/dwarf/DwarfFunctionDies.java'
     text = production.read_text()
     start = text.index('            boolean qualified = globalNames.qualified().contains(global);')
     stop = text.index('            if (global.declaration()) {', start)
     variable_type = '            types.addReference(die, global.type());\n'
-    namespace = 'namespaceParent(global.namespace(), namespaceDies, unit)'
+    namespace = 'DwarfScopeDies.namespaceParent(global.namespace(), namespaceDies, unit)'
     qualified = 'GlobalScopeNames.qualifiedName(global)'
     short = 'global.name()'
 

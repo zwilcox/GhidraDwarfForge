@@ -37,7 +37,7 @@ public class CheckCortexMFailures extends GhidraScript {
                 "--input=" + original, "--output=" + output};
             for (Stage stage : List.of(
                     new Stage("ghidradwarfforge.GhidraCortexM3Profile", "requireAgreement", 3),
-                    new Stage("ghidradwarfforge.dwarf.DwarfSidecarExporter", "produce", 3),
+                    new Stage("ghidradwarfforge.dwarf.DwarfUnitProducer", "produce", 3),
                     new Stage("ghidradwarfforge.elf.MatchedElfSidecarWriter", "write", 5))) {
                 TaskMonitor previous = monitor;
                 var probe = new Probe(previous, stage);
