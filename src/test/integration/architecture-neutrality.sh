@@ -30,6 +30,7 @@ audited = {
     "ghidradwarfforge/GhidraArm32Mode.java",
     "ghidradwarfforge/GhidraArm32SectionModes.java",
     "ghidradwarfforge/GhidraCortexM3Profile.java",
+    "ghidradwarfforge/GhidraCortexMCode.java",
     "ghidradwarfforge/elf/CortexM3Profile.java",
     "ghidradwarfforge/elf/Arm32ModeSymbols.java",
     "ghidradwarfforge/elf/Arm32SectionModes.java",
