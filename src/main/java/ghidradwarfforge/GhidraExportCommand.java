@@ -329,8 +329,11 @@ public final class GhidraExportCommand {
                         }
                     }));
             monitor.checkCancelled();
-            var registers = ghidradwarfforge.locations.TargetRegisterMap.forElf(
+            var elfRegisters = ghidradwarfforge.locations.TargetRegisterMap.forElf(
                 target.name(), originalElf, monitor::isCancelled);
+            var registers = firmware == null ? elfRegisters : elfRegisters.withArmVfpBank(
+                firmware.image().target().codeLimits().vfpDoubleRegisters(),
+                "raw firmware profile " + firmware.image().target().profile() + " FPU register bank");
             var callEntries = new ArrayList<ghidradwarfforge.GhidraCallParameters.Entry>();
             var extractedTypeModel = ExportPhase.measure("types-and-storage", () -> {
                 var extractedTypes = GhidraTypeGraph.extract(currentProgram, functions, registers,

@@ -72,6 +72,9 @@ expected_sources=(
     composite-register-prefix.c
     composite-value-flow.c
     cortex-m-profile.c
+    cortex-m-profiles-start.S
+    cortex-m-profiles.c
+    cortex-m-profiles.ld
     cortex-m-start.S
     cortex-m.ld
     curated-thunk.c

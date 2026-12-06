@@ -1058,6 +1058,15 @@ tasks.register("ghidraCortexM3ProfileSmoke", JavaExec) {
     systemProperty "application.settingsdir", file("build/tmp/cortex-m3-profile/settings").absolutePath
 }
 
+tasks.register("ghidraCortexMCodeSmoke", JavaExec) {
+    group = "verification"
+    description = "Checks each raw Cortex-M profile against real Ghidra Thumb, Thumb-2 and VFP decoding"
+    mainClass = "ghidradwarfforge.GhidraCortexMCodeSmoke"
+    args ghidraInstallDir
+    systemProperty "java.awt.headless", "true"
+    systemProperty "application.settingsdir", file("build/tmp/cortex-m-code/settings").absolutePath
+}
+
 tasks.register("ghidraMmioEvidenceSmoke", JavaExec) {
     group = "verification"
     description = "Checks saved Ghidra MMIO settings, address spaces and alias evidence"

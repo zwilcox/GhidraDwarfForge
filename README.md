@@ -229,12 +229,102 @@ disposable host project, preserving its database and index/journal backups.
 `--program=program` selects a root file; `--program=/folder/program` selects one
 exact nested project file. It does not run analysis or save analyst changes.
 
-Development builds also offer explicit raw-firmware export for a saved Cortex-M3
-program: add `--raw-firmware=cortex-m3 --input=/path/to/firmware.bin` in
-existing-project mode (PowerShell `-RawFirmware cortex-m3 -Input ...`). The
+Development builds also offer explicit raw-firmware export for a saved
+Cortex-M program: add `--raw-firmware=<profile> --input=/path/to/firmware.bin`
+in existing-project mode (PowerShell `-RawFirmware <profile> -Input ...`). The
 saved memory map supplies runtime addresses; multiple original files require
 an explicit input descriptor. The synthetic ELF is for remote debugger symbols,
 not programming the device. See [raw firmware usage and validation bounds](docs/RAW-FIRMWARE.md).
+
+### Raw Cortex-M firmware profiles
+
+A raw image does not say which core it was built for, so you must name the
+profile. Forge does not guess it. The profile sets the sidecar's ARM build
+attributes and ELF flags. GDB uses them to choose the M-profile architecture
+and the floating-point calling convention.
+
+| Profile | Architecture | FPU | GCC equivalent | Ghidra language |
+|---|---|---|---|---|
+| `cortex-m0`, `cortex-m0plus` | ARMv6-M | none | `-mcpu=cortex-m0` / `-mcpu=cortex-m0plus` | `ARM:LE:32:Cortex` |
+| `cortex-m3` | ARMv7-M | none | `-mcpu=cortex-m3` | `ARM:LE:32:Cortex` |
+| `cortex-m4`, `cortex-m7` | ARMv7E-M | none | `-mcpu=cortex-m4` / `-mcpu=cortex-m7`, `-mfloat-abi=soft` | `ARM:LE:32:Cortex` |
+| `cortex-m4f` | ARMv7E-M | FPv4-SP-D16, single precision | `-mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard` | `ARM:LE:32:Cortex` |
+| `cortex-m7f` | ARMv7E-M | FPv5-D16, double precision | `-mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard` | `ARM:LE:32:Cortex` |
+| `cortex-m33` | ARMv8-M Mainline + DSP | none | `-mcpu=cortex-m33 -mfloat-abi=soft` | `ARM:LE:32:v8-m` |
+| `cortex-m33f` | ARMv8-M Mainline + DSP | FPv5-SP-D16, single precision | `-mcpu=cortex-m33 -mfpu=fpv5-sp-d16 -mfloat-abi=hard` | `ARM:LE:32:v8-m` |
+
+Import the image with the language in the table and compiler spec `default`.
+Choose the profile from the part's datasheet, or from the CPUID PARTNO field at
+`0xE000ED00`: `0xC20` M0, `0xC60` M0+, `0xC23` M3, `0xC24` M4, `0xC27` M7 and
+`0xD21` M33. Choose an `f` profile only if the firmware was built for the FPU
+with hard-float arguments. A part with an FPU that runs soft-float firmware uses
+the plain profile. Export refuses decoded code that the selected core cannot
+execute and names the instruction:
+- Thumb-2 or `IT`/`CBZ` on `cortex-m0` or `cortex-m0plus`
+- VFP instructions on a profile without an FPU
+- `.f64` arithmetic on a single-precision FPU
+- `d16`–`d31` or `q` registers on any profile
+
+Fix the profile or the disassembly and export again. FPU profiles map only
+`d0`–`d15` (`s0`–`s31`) to DWARF registers, and profiles without an FPU map
+none. Variable locations outside that bank are omitted as unavailable, never
+guessed.
+
+Load the sidecar with `file` so GDB reads its attributes. With `symbol-file`
+alone, GDB 15 falls back to the legacy APCS calling convention and decodes
+hard-float return values incorrectly. On a Linux host, `gdb-multiarch` defaults
+to the GNU/Linux OS ABI. That ABI's ARM prologue unwinder stops below address
+`0x8000`, so select the bare-metal ABI first. Instruction and data bytes still
+come from the target; never `load` the sidecar.
+
+```gdb
+set osabi none
+file /path/to/firmware.bin.dbg
+target remote localhost:1234
+break recovered_function
+continue
+```
+
+The `cortex-m-profiles` CI job runs each profile end to end, using GCC
+13.2.rel1, QEMU 8.2.2 and GDB 15.1, with this mapping of profiles to boards:
+
+| Boards | Profiles |
+|---|---|
+| `microbit` | `cortex-m0`, `cortex-m0plus` |
+| `lm3s6965evb` | `cortex-m3` |
+| `mps2-an386` | `cortex-m4`, `cortex-m4f` |
+| `mps2-an500` | `cortex-m7`, `cortex-m7f` |
+| `mps2-an505` | `cortex-m33`, `cortex-m33f`; code at the Secure alias `0x10000000` |
+
+For each profile it:
+- builds a freestanding fixture and imports `objcopy -O binary` output with
+  Ghidra's `BinaryLoader`
+- applies the memory map, names, signatures and one read-only System Control
+  Block CPUID register
+- checks that the export refuses a deliberately wrong profile
+- exports twice and requires byte-identical outputs
+- runs `forge-dwarf-check` and LLVM against each sidecar
+- requires the sidecar's profile attributes to equal the compiler's
+
+Under QEMU, GDB must then match the compiler's own DWARF on the following:
+- the reset vector and Thumb state
+- each function's address, source line and caller
+- integer, pointer, `float` and `double` parameters
+- `s0`/`s1` or `d0`/`d1` on FPU profiles
+- return values
+- final globals
+
+`forge-mmio` must read and decode CPUID through the gdbstub. QEMU has no
+Cortex-M0+ model, so `cortex-m0plus` runs on the Cortex-M0 model, which has the
+same ARMv6-M instruction set. M0+-specific hardware is not exercised.
+Exception entry and MSP/PSP exception frames are validated only for
+`cortex-m3`. Synthesized unwind is not validated on the added profiles. The
+following are not offered:
+- a single-precision FPv5-SP-D16 `cortex-m7` variant
+- softfp firmware (FPU instructions with core-register arguments)
+- TrustZone Non-secure images
+- big-endian Cortex-M
+- `--target-profile` for profiles other than `cortex-m3`
 
 Development builds offer optional multi-file synthetic source with
 `--source-lines=1000` (PowerShell `-SourceLines 1000`). The value is a positive
