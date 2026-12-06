@@ -2,6 +2,7 @@ package ghidradwarfforge.dwarf;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Arrays;
 import java.util.List;
 
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
@@ -9,58 +10,66 @@ import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
 
 /** Native-free structural checks for deterministic DWARF 5 range lists. */
 public final class Dwarf5RangeListsSmoke {
+    private static final FunctionSymbol CONTIGUOUS = new FunctionSymbol("contiguous", 0x1000, 0x10);
+    private static final FunctionSymbol SPLIT = new FunctionSymbol("split", 0x2000, List.of(
+        new FunctionRange(0x2000, 0x10), new FunctionRange(0x3000, 0x08)));
+
     private Dwarf5RangeListsSmoke() {
     }
 
     public static void main(String[] args) {
         RangeListScopeBoundarySmoke.main(args);
-        FunctionSymbol contiguous = new FunctionSymbol("contiguous", 0x1000, 0x10);
-        FunctionSymbol split = new FunctionSymbol("split", 0x2000, List.of(
-            new FunctionRange(0x2000, 0x10), new FunctionRange(0x3000, 0x08)));
-        if (split.contains(0x2800) || !split.contains(0x200f) || !split.contains(0x3007)) {
+        checkDiscontiguousContainment();
+        for (var order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            for (int width : List.of(4, 8)) {
+                checkEncodedRanges(width, order);
+            }
+            checkLastElf32Byte(order);
+        }
+        checkContiguousOnly();
+        System.out.println("dwarf5-range-lists-smoke=PASS");
+    }
+
+    static void checkDiscontiguousContainment() {
+        if (SPLIT.contains(0x2800) || !SPLIT.contains(0x200f) || !SPLIT.contains(0x3007)) {
             throw new AssertionError("discontiguous containment includes a gap or loses a range");
         }
+    }
 
-        Dwarf5RangeLists.Result little = Dwarf5RangeLists.build(
-            List.of(contiguous, split), 8, ByteOrder.LITTLE_ENDIAN);
-        byte[] section = little.section();
-        if (section.length != 99 || little.compilationUnitOffset() != 12 ||
-                little.functionOffsets().get(split) != 64L) {
-            throw new AssertionError("unexpected ELF64 range-list layout");
+    static void checkEncodedRanges(int width, ByteOrder order) {
+        var result = Dwarf5RangeLists.build(List.of(CONTIGUOUS, SPLIT), width, order);
+        byte[] section = result.section();
+        var header = ByteBuffer.wrap(section).order(order);
+        long unit = result.compilationUnitOffset(), function = result.functionOffsets().get(SPLIT);
+        if (header.getInt() != section.length - 4 || header.getShort() != 5 || header.get() != width ||
+                header.get() != 0 || header.getInt() != 0 || unit != 12 || function <= unit) {
+            throw new AssertionError("invalid range list header or DIE offset");
         }
-        ByteBuffer le = ByteBuffer.wrap(section).order(ByteOrder.LITTLE_ENDIAN);
-        if (le.getInt(0) != 95 || Short.toUnsignedInt(le.getShort(4)) != 5 ||
-                Byte.toUnsignedInt(section[6]) != 8 || le.getInt(8) != 0 ||
-                Byte.toUnsignedInt(section[12]) != 0x06 || le.getLong(13) != 0x1000 ||
-                le.getLong(21) != 0x1010 || Byte.toUnsignedInt(section[64]) != 0x06 ||
-                le.getLong(65) != 0x2000 || le.getLong(73) != 0x2010 ||
-                Byte.toUnsignedInt(section[81]) != 0x06 || le.getLong(82) != 0x3000 ||
-                le.getLong(90) != 0x3008 || Byte.toUnsignedInt(section[98]) != 0) {
+        long[][] unitRanges = { { 0x1000, 0x1010 }, { 0x2000, 0x2010 }, { 0x3000, 0x3008 } };
+        if (!Arrays.deepEquals(unitRanges, RangeListScopeBoundarySmoke.decode(section, unit, width, order).toArray()) ||
+                !Arrays.deepEquals(Arrays.copyOfRange(unitRanges, 1, 3),
+                    RangeListScopeBoundarySmoke.decode(section, function, width, order).toArray())) {
             throw new AssertionError("range-list bytes do not describe the expected intervals");
         }
-
-        Dwarf5RangeLists.Result big = Dwarf5RangeLists.build(
-            List.of(contiguous, split), 4, ByteOrder.BIG_ENDIAN);
-        ByteBuffer be = ByteBuffer.wrap(big.section()).order(ByteOrder.BIG_ENDIAN);
-        if (be.getInt(0) != big.section().length - 4 || be.getInt(13) != 0x1000 ||
-                be.getInt(17) != 0x1010) {
-            throw new AssertionError("big-endian ELF32 range-list encoding is incorrect");
+        if (width == 8 && (section[12] != 5 || section[21] != 4 || section.length >= 99)) {
+            throw new AssertionError("nearby ELF64 intervals failed to use a smaller base-relative encoding");
         }
+    }
 
-        for (var order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
-            var functions = List.of(split, new FunctionSymbol("last", 0xffff_fff0L, 16));
-            DwarfAddressRanges.build(functions, 4, order);
-            var edge = Dwarf5RangeLists.build(functions, 4, order);
-            var bytes = ByteBuffer.wrap(edge.section()).order(order);
-            bytes.position(Math.toIntExact(edge.compilationUnitOffset()) + 2 * 9);
-            if (bytes.get() != 7 || Integer.toUnsignedLong(bytes.getInt()) != 0xffff_fff0L ||
-                    bytes.get() != 16 || bytes.get() != 0) throw new AssertionError("lost final ELF32 byte");
+    static void checkLastElf32Byte(ByteOrder order) {
+        var functions = List.of(SPLIT, new FunctionSymbol("last", 0xffff_fff0L, 16));
+        DwarfAddressRanges.build(functions, 4, order);
+        var edge = Dwarf5RangeLists.build(functions, 4, order);
+        var ranges = RangeListScopeBoundarySmoke.decode(edge.section(), edge.compilationUnitOffset(), 4, order);
+        if (!Arrays.equals(ranges.getLast(), new long[] { 0xffff_fff0L, 1L << 32 })) {
+            throw new AssertionError("lost final ELF32 byte");
         }
+    }
 
-        if (!Dwarf5RangeLists.build(List.of(contiguous), 8,
+    static void checkContiguousOnly() {
+        if (!Dwarf5RangeLists.build(List.of(CONTIGUOUS), 8,
                 ByteOrder.LITTLE_ENDIAN).empty()) {
             throw new AssertionError("contiguous-only input should not need .debug_rnglists");
         }
-        System.out.println("dwarf5-range-lists-smoke=PASS");
     }
 }

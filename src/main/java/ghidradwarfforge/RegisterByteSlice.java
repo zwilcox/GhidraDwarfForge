@@ -4,6 +4,7 @@ import java.nio.ByteOrder;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Optional;
+
 import ghidra.program.model.address.Address;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.Program;
@@ -56,6 +57,15 @@ final class RegisterByteSlice {
         }
     }
 
+    static Address lowAddress(Register register, int bytes, TargetRegisterMap registers) {
+        return register.getAddress().add(bigEndian(register, registers) ? register.getMinimumByteSize() - bytes : 0);
+    }
+
+    private static boolean bigEndian(Register register, TargetRegisterMap registers) {
+        return registers.registerStorageByteOrder() == null ? register.isBigEndian() :
+            registers.registerStorageByteOrder() == ByteOrder.BIG_ENDIAN;
+    }
+
     static View mapped(Program program, Varnode node, TargetRegisterMap registers) {
         if (node == null || !node.isRegister() || node.getSize() <= 0) return null;
         var names = new LinkedHashSet<String>();
@@ -68,12 +78,11 @@ final class RegisterByteSlice {
             Register candidate = program.getLanguage().getRegister(name);
             if (!contains(candidate, node) || (best != null &&
                     best.container().getBitLength() <= candidate.getBitLength())) continue;
-            var whole = GhidraVariableStorage.mappedRegister(candidate, candidate.getMinimumByteSize(), registers,
+            var whole = GhidraRegisterStorage.map(candidate, candidate.getMinimumByteSize(), registers,
                 "physical register byte span");
             if (!(whole instanceof RegisterStorage register)) continue;
             long delta = node.getAddress().subtract(candidate.getAddress());
-            boolean big = registers.registerStorageByteOrder() == null ? candidate.isBigEndian() :
-                registers.registerStorageByteOrder() == ByteOrder.BIG_ENDIAN;
+            boolean big = bigEndian(candidate, registers);
             int offset = Math.toIntExact(big ? candidate.getMinimumByteSize() - delta - node.getSize() : delta);
             best = new View(candidate, new RegisterStorage(register.register(),
                 Math.addExact(register.valueBitOffset(), Math.multiplyExact(offset, Byte.SIZE)),

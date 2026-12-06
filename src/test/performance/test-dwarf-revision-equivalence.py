@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Prove the historical-directory exception rejects unrelated DWARF changes."""
+"""Check the permitted DWARF encoding differences and reject changes in meaning."""
 import importlib.util
 from pathlib import Path
 import struct
+import subprocess
 import unittest
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location('comparison', Path(__file__).with_name('dwarf-revision-equivalence.py'))
 COMPARE = importlib.util.module_from_spec(SPEC)
@@ -47,6 +49,55 @@ def elf(payload=b'line bytes', address=0x401000, identity=62, strings=b'strings'
 
 
 class RevisionComparisonTest(unittest.TestCase):
+    def test_compact_lists_preserve_order_and_expressions(self):
+        def section(entries):
+            return struct.pack('<IHBBI', 8 + len(entries), 5, 8, 0, 0) + entries
+
+        for locations in (False, True):
+            name = '.debug_loclists' if locations else '.debug_rnglists'
+            absolute, base = (7, 6) if locations else (6, 5)
+            expression = b'\x01\x50' if locations else b''
+            first = bytes([absolute]) + struct.pack('<QQ', 0x1234, 0x1237) + expression + b'\0'
+            compact = bytes([base]) + struct.pack('<Q', 0x1234) + b'\x04\x00\x03' + expression + b'\0'
+            second = bytes([absolute]) + struct.pack('<QQ', 0x5678, 0x567b) + expression + b'\0'
+            with self.subTest(name=name):
+                expected = {12: 12, 12 + len(first): 12 + len(compact)}
+                self.assertEqual(COMPARE.compact_list_offsets(name, section(first + second),
+                    section(compact + second)), expected)
+                for invalid in (second + compact, compact, compact.replace(b'\x04\x00\x03', b'\x04\x01\x03')):
+                    with self.assertRaises(ValueError):
+                        COMPARE.compact_list_offsets(name, section(first + second), section(invalid))
+                if locations:
+                    with self.assertRaisesRegex(ValueError, 'expressions changed'):
+                        COMPARE.compact_list_offsets(name, section(first), section(compact.replace(b'\x50', b'\x51')))
+
+    def test_only_bound_die_offsets_move(self):
+        info = struct.pack('<III', 0x18, 0x28, 0x28)
+        offsets = {'.debug_rnglists': {0x18: 0x12}, '.debug_loclists': {0x28: 0x20}}
+        lines = ['    <0>  DW_AT_ranges : (sec_offset) 0x18',
+            '    <4> DW_AT_location : (sec_offset) 0x28 (location list)',
+            '    <8> DW_AT_type : (ref4) <0x28>']
+        self.assertEqual(COMPARE.remap_die_offsets(info, lines, offsets), (struct.pack('<III', 0x12, 0x20, 0x28), 2))
+        for invalid in (lines[0].replace('0x18', '0x19'), lines[0].replace('<0>', '<1>')):
+            with self.assertRaises(ValueError):
+                COMPARE.remap_die_offsets(info, [invalid], offsets)
+
+    def test_decoded_line_comparison_retains_all_row_fields(self):
+        def unit(program):
+            return struct.pack('<IHBBI', 8 + len(program), 5, 8, 0, 0) + program
+
+        def decoded(total, row):
+            text = ('path: file format elf64-x86-64\n.debug_line contents:\n'
+                f'debug_line[0x00000000]\n    total_length: {total}\n{row}\n')
+            return subprocess.CompletedProcess([], 0, text, '')
+
+        row = '0x401200 15 0 0 0 0 0 is_stmt end_sequence'
+        with patch.object(COMPARE.subprocess, 'run', side_effect=[decoded('0x10', row),
+                decoded('0x0f', row), decoded('0x0f', row.replace(' 15 ', ' 16 '))]):
+            original = COMPARE.decoded_lines('old.dbg', unit(b'abc'))
+            self.assertEqual(original, COMPARE.decoded_lines('new.dbg', unit(b'ab')))
+            self.assertNotEqual(original, COMPARE.decoded_lines('new.dbg', unit(b'ab')))
+
     def test_documented_directory_only(self):
         self.assertEqual(COMPARE.compare_decoded(OLD, NEW, 'D:/work'), 4)
 

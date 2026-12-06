@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Require live GDB to reject wrong XMM carriers and overlong incoming-value ranges."""
+from dwarf_list_entries import extend_location_end, read_locations
 import importlib.util
 import json
 import os
@@ -42,10 +43,11 @@ def main(base):
         assert 'DW_TAG_formal_parameter' in formal and name and name[1].rsplit(': ', 1)[-1] == 'a'
         at = int(re.search(r'DW_AT_location\s*:\s*(0x[0-9a-f]+) \(location list\)', formal)[1], 16)
         data = section['data']
-        assert data[at] == 7 and data[at + 10:at + 12] == b'\x90\x15'
-        start, end = struct.unpack_from('<II', data, at + 1)
-        assert end - start == (3 if function == 'vector_add' else 4)
-        offsets[function] = at
+        entries, _ = read_locations(data, at, 4, '<')
+        entry = entries[0]
+        assert data[entry.expression_at:entry.following] == bytes((0x90, 21))
+        assert entry.end - entry.start == (3 if function == 'vector_add' else 4)
+        offsets[function] = entry
     rows = []
     for function, kind in [(None, 'positive')] + [(fn, kind) for fn in offsets for kind in ('wrong-xmm', 'late-gap')]:
         label = (function + '-' if function else '') + kind
@@ -55,12 +57,12 @@ def main(base):
             shutil.copy2(base / name, case / name)
         data = bytearray(image)
         if function:
-            offset = section['row'][4] + offsets[function]
+            entry = offsets[function]
+            changed = memoryview(data)[section['row'][4]:section['row'][4] + section['row'][5]]
             if kind == 'wrong-xmm':
-                data[offset + 11] = 22
+                changed[entry.expression_at + 1] = 22
             else:
-                end = struct.unpack_from('<I', data, offset + 5)[0]
-                struct.pack_into('<I', data, offset + 5, end + 1)
+                extend_location_end(changed, entry, 4, '<', 1)
         (case / 'profile.dbg').write_bytes(data)
         llvm = subprocess.run(['llvm-dwarfdump', '--verify', case / 'profile.dbg'], capture_output=True, timeout=30)
         (case / 'llvm.log').write_bytes(llvm.stdout + llvm.stderr)

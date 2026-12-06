@@ -12,6 +12,7 @@ import signal
 import socket
 import subprocess
 import time
+from dwarf_list_entries import readelf_location_rows
 
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -90,13 +91,8 @@ def check_unavailable_tail(sidecar, entry, boundary, output):
             continue
         offset = int(re.fullmatch(r'0x([0-9a-f]+) \(location list\)',
             parameter['attrs']['DW_AT_location'])[1], 16)
-        ranges = []
-        for line in captures['loc'].splitlines():
-            row = re.fullmatch(r'\s*([0-9a-f]+) ([0-9a-f]+) ([0-9a-f]+) (\(.*\))', line)
-            if row and (ranges or int(row[1], 16) == offset):
-                ranges.append({'start': int(row[2], 16), 'end': int(row[3], 16), 'expression': row[4]})
-            elif ranges and '<End of list>' in line:
-                break
+        ranges = [{'start': low, 'end': high, 'expression': expression}
+            for low, high, expression in readelf_location_rows(captures['loc'], offset)]
         assert ranges and ranges[0]['start'] == entry and ranges[-1]['end'] == boundary
         assert all(entry <= row['start'] < row['end'] <= boundary for row in ranges)
         lists[name] = ranges
@@ -127,7 +123,7 @@ def run_case(fixtures, target, mode, suffix, output, debugger):
         'observations': str(output / 'observations.json')}
     config_path = output / 'config.json'
     config_path.write_text(json.dumps(config, indent=4) + '\n')
-    commands = ['target create ' + shlex.quote(str(original)),
+    commands = ['settings set symbols.enable-external-lookup false', 'target create ' + shlex.quote(str(original)),
         "script assert lldb.target.FindFunctions('recovered_add').GetSize() == 0",
         'target symbols add --shlib ' + shlex.quote(str(original)) + ' ' +
             shlex.quote(str(sidecar if mode == 'forge' else reference)),
@@ -174,7 +170,8 @@ def run_case(fixtures, target, mode, suffix, output, debugger):
         (output / 'command.json').write_text(json.dumps(command, indent=4) + '\n')
         with (output / 'lldb.log').open('w') as log:
             process = subprocess.Popen(command, cwd=output, stdout=log, stderr=subprocess.STDOUT,
-                env=dict(os.environ, FORGE_LLDB_SEMANTIC_CONFIG=str(config_path)), start_new_session=True)
+                env=dict(os.environ, DEBUGINFOD_URLS='', FORGE_LLDB_SEMANTIC_CONFIG=str(config_path)),
+                start_new_session=True)
             try:
                 status = process.wait(timeout=90)
             finally:

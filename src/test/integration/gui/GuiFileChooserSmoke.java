@@ -1,21 +1,21 @@
 import java.awt.Dialog;
 import java.awt.Robot;
 import java.io.File;
-import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 
+import docking.widgets.filechooser.DelayedDirectoryListing;
 import docking.widgets.filechooser.GhidraFileChooser;
 import docking.widgets.filechooser.GhidraFileChooserMode;
-import ghidra.util.filechooser.GhidraFileChooserModel;
 
 /** Reproduces the remembered-file refresh racing with automated filename entry. */
 public final class GuiFileChooserSmoke {
@@ -71,39 +71,33 @@ public final class GuiFileChooserSmoke {
     private static void exercise(Path results, Path remembered, Path intended, boolean guarded)
             throws Exception {
         String title = guarded ? "Guarded delayed chooser" : "Early-entry delayed chooser";
+        var holdListing = new AtomicBoolean();
+        var listingStarted = new CountDownLatch(1);
+        var releaseListing = new CountDownLatch(1);
         GhidraFileChooser chooser = GuiTestSupport.onSwing(() -> {
-            var created = new GhidraFileChooser(null);
+            var created = DelayedDirectoryListing.create(() -> {
+                if (!holdListing.get()) return;
+                listingStarted.countDown();
+                try {
+                    GuiTestSupport.require(releaseListing.await(30, TimeUnit.SECONDS),
+                        "controlled directory listing was not released");
+                }
+                catch (InterruptedException failure) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError("interrupted during directory listing", failure);
+                }
+            });
             created.setTitle(title);
             created.setApproveButtonText("Select");
             created.setSelectedFile(remembered.toFile());
             return created;
         });
-        CountDownLatch listingStarted = new CountDownLatch(1);
-        CountDownLatch releaseListing = new CountDownLatch(1);
         var chosen = new CompletableFuture<File>();
         var interaction = new CompletableFuture<Void>();
         AtomicReference<Thread> selector = new AtomicReference<>();
         try {
             GuiTestSupport.awaitFileChooserReady(chooser);
-            // Retain the real local filesystem model, delaying only its directory
-            // listing. The chooser's own worker/EDT code restores the old filename.
-            var modelField = GhidraFileChooser.class.getDeclaredField("fileChooserModel");
-            modelField.setAccessible(true);
-            Object model = modelField.get(chooser);
-            Object delayed = Proxy.newProxyInstance(GhidraFileChooserModel.class.getClassLoader(),
-                new Class<?>[] {GhidraFileChooserModel.class}, (proxy, method, arguments) -> {
-                    if (method.getName().equals("getListing")) {
-                        listingStarted.countDown();
-                        GuiTestSupport.require(releaseListing.await(30, TimeUnit.SECONDS),
-                            "controlled directory listing was not released");
-                    }
-                    return method.invoke(model, arguments);
-                });
-            GuiTestSupport.onSwing(() -> {
-                try { modelField.set(chooser, delayed); }
-                catch (IllegalAccessException failure) { throw new AssertionError(failure); }
-                return null;
-            });
+            holdListing.set(true);
             SwingUtilities.invokeLater(() -> {
                 try { chosen.complete(chooser.getSelectedFile()); }
                 catch (Throwable failure) { chosen.completeExceptionally(failure); }

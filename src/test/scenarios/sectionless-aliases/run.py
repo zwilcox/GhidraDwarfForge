@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import tempfile
 
-from inventory import Inventory, Unsupported
+from inventory import Unsupported
 from mirror import merge
 
 source = Path(__file__).resolve().parent

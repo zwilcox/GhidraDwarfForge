@@ -1,22 +1,16 @@
 #!/usr/bin/env python3
 """Preserve variadic types and diagnose the unencoded no-return type property."""
 import argparse
-import importlib.util
 import json
 from pathlib import Path
 import shutil
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+from fixture_modules import load_module as load
+
 source = Path(__file__).resolve().parent
 repository = source.parents[2]
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 support = load('flag_support', source.parent / 'performance/export-benchmark.py')
@@ -45,7 +39,9 @@ def main():
             support.require_clean(case / (name + '.log'))
 
     fixture = source.parent / 'fixtures/function-type-flags.c'
-    protected = [fixture, Path(__file__), source / 'function-type-flags-gdb.py', source / 'curated-thunk-export.py',
+    protected = [
+        source / 'fixture_modules.py', fixture, Path(__file__),
+        source / 'function-type-flags-gdb.py', source / 'curated-thunk-export.py',
         source / 'function-type-flags-gdb.sh', source / 'ghidra_scripts/PrepareFunctionTypeFlags.java',
         source / 'ghidra_scripts/RebaseFixtureProgram.java', source / 'check-dwarfdump.py',
         source / 'elf-layout-gdb-oracle.sh', source / 'dynamic-composite-storage-check.py',

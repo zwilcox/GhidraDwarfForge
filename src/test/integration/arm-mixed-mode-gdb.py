@@ -5,7 +5,11 @@ import os
 from pathlib import Path
 import re
 import struct
+import sys
 import gdb
+
+# GDB sources this file with -x without adding its directory to Python's path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 case = Path(os.environ["FORGE_MIXED_CASE"])
 variant = os.environ["FORGE_MIXED_VARIANT"]

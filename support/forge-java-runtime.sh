@@ -1,4 +1,7 @@
-# Sourced by the installed Bash launchers after resolving the Ghidra and extension roots.
+# shellcheck shell=bash
+# Shared by the installed report and recovery launchers.
+fail() { printf '%s: %s\n' "${0##*/}" "$1" >&2; exit 64; }
+
 forge_java() {
     local ghidra=$1 selected=$2 bootstrap selected_home
     if [[ -z $selected ]]; then
@@ -29,7 +32,7 @@ forge_runtime_jar() {
 }
 
 forge_classpath() {
-    local ghidra=$1 extension=$2 dependency classpath= jna gson
+    local ghidra=$1 extension=$2 dependency classpath='' jna gson
     jna=$(forge_runtime_jar "$ghidra/Ghidra/Framework/Pty/lib" jna) || return
     gson=$(forge_runtime_jar "$ghidra/Ghidra/Framework/Generic/lib" gson) || return
     for dependency in "$extension/lib/GhidraDwarfForge.jar" "$jna" "$gson"; do

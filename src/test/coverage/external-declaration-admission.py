@@ -7,7 +7,7 @@ SOURCES = {'src/test/integration/' + name for name in (
     'external-function-declarations-check.py', 'external-function-declarations-gdb.py',
     'ghidra_scripts/PrepareExternalDeclarations.java', 'integration_coverage.py',
     'dynamic-composite-storage-check.py', 'dynamic-parameter-storage-check.py',
-    'retained-function-aliases-export.py', 'check-dwarfdump.py')}
+    'retained-function-aliases-export.py', 'dwarf_list_entries.py', 'check-dwarfdump.py')}
 SOURCES |= {'src/test/fixtures/external-function-declarations.c', 'ghidra_scripts/GhidraDwarfForge.java'}
 METADATA = {'ExternalDeclarations.rep/idata/~index.bak', 'ExternalDeclarations.rep/idata/~journal.bak'}
 UNLOCATED = {'DW_AT_low_pc', 'DW_AT_high_pc', 'DW_AT_ranges', 'DW_AT_entry_pc',

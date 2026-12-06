@@ -1,6 +1,5 @@
 package ghidradwarfforge;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -270,7 +269,7 @@ public final class GhidraSourceContext {
         }
         int cost() { return bytes; }
         int encodedBytes(String value) throws CancelledException {
-            try { return AnnotationText.encode(value, Integer.MAX_VALUE, monitor::isCancelled).getBytes(StandardCharsets.UTF_8).length; }
+            try { return AnnotationText.encodedLength(value, Integer.MAX_VALUE, monitor::isCancelled); }
             catch (CancellationException cancelled) { throw new CancelledException(); }
         }
     }

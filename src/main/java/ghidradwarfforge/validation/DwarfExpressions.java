@@ -24,6 +24,7 @@ final class DwarfExpressions {
         while (!pending.isEmpty()) {
             var input = pending.pop();
             count++;
+            int start = input.position();
             while (input.remaining() > 0) {
                 int op = input.u8();
                 // DW_OP_lit0..31 and DW_OP_reg0..31 encode their operand in the opcode.
@@ -38,7 +39,12 @@ final class DwarfExpressions {
                         0x2d, 0x2e, 0x96, 0x97, 0x9b, 0x9c, 0x9f, 0xe0, 0xf0 -> { /* No operands. */ }
                     case 0x03 -> input.skip(unit.addressWidth());
                     case 0x08, 0x09, 0x15, 0x94, 0x95 -> input.skip(1);
-                    case 0x0a, 0x0b, 0x28, 0x2f, 0x98 -> input.skip(2);
+                    case 0x0a, 0x0b, 0x98 -> input.skip(2);
+                    case 0x28, 0x2f -> {
+                        int displacement = (short)input.integer(2);
+                        long target = (long)input.position() + displacement;
+                        input.require(target >= start && target <= input.end(), "branch outside its DWARF expression");
+                    }
                     case 0x0c, 0x0d, 0x99, 0xfa -> input.skip(4);
                     case 0x0e, 0x0f -> input.skip(8);
                     case 0x10, 0x23, 0xa1, 0xa2, 0xa8, 0xa9, 0xf7, 0xf9, 0xfb, 0xfc -> input.leb(false);

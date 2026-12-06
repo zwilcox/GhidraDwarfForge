@@ -22,10 +22,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('ghidra', type=Path)
     parser.add_argument('--role', choices=('exec', 'sectionless', 'pie', 'pie-rebased'), default='exec')
+    parser.add_argument('--results', type=Path, default=repository / 'build/test-results/i386-abi-matrix')
     args = parser.parse_args()
     ghidra = args.ghidra.resolve(strict=True)
     module = ghidra / 'Ghidra/Extensions/GhidraDwarfForge'
-    root = repository / 'build/test-results/i386-abi-matrix'
+    root = args.results.resolve()
     root.mkdir(parents=True, exist_ok=True)
     case = Path(tempfile.mkdtemp(prefix=args.role + '.', dir=root))
     print(case, flush=True)
@@ -56,7 +57,7 @@ def main():
     fixture = source.parent / 'fixtures/i386-abi-matrix.c'
     protected = [fixture, Path(__file__).resolve(), source / 'i386-abi-matrix-gdb.py',
         source / 'i386-abi-matrix-diagnostics.py', source / 'i386-abi-matrix-reference-controls.py',
-        source / 'i386-abi-matrix-controls.py', source / 'i386-abi-matrix-negative.py',
+        source / 'i386-abi-matrix-controls.py', source / 'dwarf_list_entries.py', source / 'i386-abi-matrix-negative.py',
         source / 'ghidra_scripts/PrepareI386AbiMatrix.java',
         source / 'ghidra_scripts/AbiDecompilerFailureExport.java', source / 'ghidra_scripts/CancelDuringElfCopy.java']
     protected += [p for p in module.rglob('*') if p.is_file()]

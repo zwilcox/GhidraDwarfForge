@@ -42,7 +42,7 @@ def main():
     fixtures = [source.parent / 'fixtures' / name for name in
         ('direct-leaf-call.c', 'direct-leaf-callee.c')]
     protected = fixtures + [Path(__file__).resolve(), source / 'direct-leaf-call-gdb.py',
-        source / 'direct-leaf-call-gdb.sh', source / 'check-direct-leaf-call-locations.py',
+        source / 'direct-leaf-call-gdb.sh', source / 'dwarf_list_entries.py', source / 'register_copy_locations.py', source / 'check-direct-leaf-call-locations.py',
         source / 'ghidra_scripts/ObserveDirectLeafCall.java',
         source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [p for p in module.rglob('*') if p.is_file()]
@@ -59,7 +59,8 @@ def main():
     original = support.digest(binary)
     before.update({str(binary): original, str(reference): support.digest(reference)})
     write('protected-before.json', before)
-    project = case / 'project'
+    project_parent = os.environ.get('FORGE_GHIDRA_PROJECT_TMPDIR')
+    project = Path(project_parent) / case.name if project_parent else case / 'project'
     project.mkdir()
     rebase = ['-postScript', 'RebaseFixtureProgram.java', '0x2000000'] if args.role == 'pie-rebased' else []
     run('import', [ghidra / 'support/analyzeHeadless', project, 'Calls', '-import', binary,

@@ -22,6 +22,13 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def verify_digest(path, expected, description):
+    actual = digest(path)
+    if actual != expected:
+        raise ValueError(f'{description} does not match pinned SHA-256: expected {expected}, got {actual}')
+    return actual
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path, help='new private directory')
@@ -42,7 +49,7 @@ def main():
         with urllib.request.urlopen(URL, timeout=60) as response, archive.open('xb') as output:
             while block := response.read(1024 * 1024):
                 output.write(block)
-    assert digest(archive) == SOURCE_SHA256, 'source archive does not match pinned SHA-256'
+    verify_digest(archive, SOURCE_SHA256, 'source archive')
     skipped = []
 
     def filter_member(member, path):
@@ -50,7 +57,8 @@ def main():
             return tarfile.data_filter(member, path)
         except tarfile.AbsoluteLinkError:
             # This firmware-only host-header link is not used by linux-user.
-            assert member.name == 'qemu-8.2.2/roms/edk2/EmulatorPkg/Unix/Host/X11IncludeHack'
+            if member.name != 'qemu-8.2.2/roms/edk2/EmulatorPkg/Unix/Host/X11IncludeHack':
+                raise
             skipped.append({'name': member.name, 'link': member.linkname})
             return None
 
@@ -98,14 +106,12 @@ def main():
     patch_digest = None
     original_stub = digest(source / 'target/arm/gdbstub.c')
     if args.correct_d_register_writes:
-        patch_digest = digest(patch)
-        assert patch_digest == PATCH_SHA256, 'register-write patch does not match pinned SHA-256'
+        patch_digest = verify_digest(patch, PATCH_SHA256, 'register-write patch')
         run('patch', ['patch', '--batch', '--fuzz=0', '-p1', '-i', patch], source)
     alias_patch_digest = None
     if args.correct_q_register_aliases:
         alias_patch = Path(__file__).with_name('qemu-8.2.2-arm-q-register-aliases.patch').resolve()
-        alias_patch_digest = digest(alias_patch)
-        assert alias_patch_digest == Q_ALIAS_PATCH_SHA256, 'Q alias patch does not match pinned SHA-256'
+        alias_patch_digest = verify_digest(alias_patch, Q_ALIAS_PATCH_SHA256, 'Q alias patch')
         run('patch-q-aliases', ['patch', '--batch', '--fuzz=0', '-p1', '-i', alias_patch], source)
     run('configure', [source / 'configure', '--target-list=arm-linux-user,armeb-linux-user',
         '--disable-system', '--disable-docs', '--disable-tools', '--disable-guest-agent',

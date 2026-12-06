@@ -3,35 +3,54 @@ package ghidradwarfforge.validation;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-public final class DwarfArangesSmoke {
-    public static void main(String[] args) throws Exception {
-        for (var order : List.of(ByteOrder.BIG_ENDIAN, ByteOrder.LITTLE_ENDIAN)) {
-            checkContributionHeaders(order);
-            for (int width : List.of(4, 8)) {
-                long last = width == 8 ? -1L : 0xffff_ffffL;
-                var map = new DwarfAddressSpace(width, List.of(new DwarfAddressSpace.Section(last - 1, 2, true),
-                    new DwarfAddressSpace.Section(0x120, 4, false)));
-                for (int offsetWidth : List.of(4, 8)) {
-                    byte[] valid = table(order, width, offsetWidth, last, 1);
-                    verify(valid, order, width, map, false);
-                    byte[] joined = Arrays.copyOf(valid, valid.length * 2);
-                    System.arraycopy(valid, 0, joined, valid.length, valid.length);
-                    verify(joined, order, width, map, false);
-                    rejected(table(order, width, offsetWidth, last, 2), order, width, map, false, "exceeds");
-                    rejected(valid, order, width == 4 ? 8 : 4, map, false, "incompatible CU");
-                    byte[] data = table(order, width, offsetWidth, 0x120, 4);
-                    verify(data, order, width, map, true);
-                    rejected(data, order, width, map, false, "exceeds");
-                    valid[valid.length - 1] = 1;
-                    rejected(valid, order, width, map, true, "terminator");
-                    rejected(Arrays.copyOf(valid, valid.length - 1), order, width, map, true, "available bytes");
+final class DwarfArangesCases {
+    record Format(ByteOrder order, int addressBytes, int offsetBytes) {
+    }
+
+    static List<ByteOrder> byteOrders() {
+        return List.of(ByteOrder.BIG_ENDIAN, ByteOrder.LITTLE_ENDIAN);
+    }
+
+    static List<Format> formats() {
+        var formats = new ArrayList<Format>();
+        for (var order : byteOrders()) {
+            for (int addressBytes : List.of(4, 8)) {
+                for (int offsetBytes : List.of(4, 8)) {
+                    formats.add(new Format(order, addressBytes, offsetBytes));
                 }
             }
         }
+        return formats;
+    }
+
+    static void checkTuples(Format format) throws Exception {
+        var order = format.order();
+        int width = format.addressBytes();
+        int offsetWidth = format.offsetBytes();
+        long last = width == 8 ? -1L : 0xffff_ffffL;
+        var map = new DwarfAddressSpace(width, List.of(new DwarfAddressSpace.Section(last - 1, 2, true),
+            new DwarfAddressSpace.Section(0x120, 4, false)));
+        byte[] valid = table(order, width, offsetWidth, last, 1);
+        verify(valid, order, width, map, false);
+        byte[] joined = Arrays.copyOf(valid, valid.length * 2);
+        System.arraycopy(valid, 0, joined, valid.length, valid.length);
+        verify(joined, order, width, map, false);
+        rejected(table(order, width, offsetWidth, last, 2), order, width, map, false, "exceeds");
+        rejected(valid, order, width == 4 ? 8 : 4, map, false, "incompatible CU");
+        byte[] data = table(order, width, offsetWidth, 0x120, 4);
+        verify(data, order, width, map, true);
+        rejected(data, order, width, map, false, "exceeds");
+        valid[valid.length - 1] = 1;
+        rejected(valid, order, width, map, true, "terminator");
+        rejected(Arrays.copyOf(valid, valid.length - 1), order, width, map, true, "available bytes");
+    }
+
+    static void checkLebBoundaries() throws IOException {
         var overflow = new byte[10];
         Arrays.fill(overflow, (byte)0xff);
         overflow[9] = 1;
@@ -43,10 +62,9 @@ public final class DwarfArangesSmoke {
             try { input(overflow).leb(signed); throw new AssertionError("LEB overflow accepted"); }
             catch (IOException expected) { require(expected.getMessage().contains("overflow"), expected.getMessage()); }
         }
-        System.out.println("java-dwarf-aranges=PASS elf32=both-endian elf64=both-endian dwarf32=true dwarf64=true");
     }
 
-    private static void checkContributionHeaders(ByteOrder order) throws Exception {
+    static void checkContributionHeaders(ByteOrder order) throws Exception {
         var allocation = new DwarfAddressSpace(4, List.of(new DwarfAddressSpace.Section(64, 4, true)));
         // The CU address width sets the tuple size independently of the ELF class.
         for (int width : List.of(1, 2, 4, 8)) {

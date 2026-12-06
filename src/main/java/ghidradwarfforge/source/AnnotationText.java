@@ -20,15 +20,25 @@ public final class AnnotationText {
     }
 
     public static String encode(String value, int maxUtf8Bytes, BooleanSupplier cancelled) {
+        var output = new StringBuilder(Math.min(value.length(), 256));
+        appendEncoded(value, maxUtf8Bytes, cancelled, output);
+        return output.toString();
+    }
+
+    /** Counts the exact escaped UTF-8 bytes without allocating an encoded copy. */
+    public static int encodedLength(String value, int maxUtf8Bytes, BooleanSupplier cancelled) {
+        return appendEncoded(value, maxUtf8Bytes, cancelled, null);
+    }
+
+    static int appendEncoded(CharSequence value, int maxUtf8Bytes, BooleanSupplier cancelled, StringBuilder output) {
         Objects.requireNonNull(value, "value");
         Objects.requireNonNull(cancelled, "cancelled");
         if (maxUtf8Bytes < 0) throw new IllegalArgumentException("negative annotation text budget");
         checkCancelled(cancelled);
-        var output = new StringBuilder(Math.min(value.length(), 256));
         int bytes = 0;
         for (int offset = 0; offset < value.length();) {
             checkCancelled(cancelled);
-            int point = value.codePointAt(offset);
+            int point = Character.codePointAt(value, offset);
             int units = Character.charCount(point);
             String escaped = switch (point) {
                 case '\\' -> "\\\\";
@@ -45,26 +55,27 @@ public final class AnnotationText {
             boolean trigraph = point == '?' && offset > 0 && value.charAt(offset - 1) == '?';
             boolean unsafe = Character.isISOControl(point) || Character.getType(point) == Character.FORMAT ||
                 point == 0x2028 || point == 0x2029 || (point >= 0xd800 && point <= 0xdfff);
-            if (escaped == null && (delimiter || trigraph || unsafe)) {
-                var encoded = new StringBuilder(units * 6);
-                for (int index = 0; index < units; index++) {
-                    char unit = value.charAt(offset + index);
-                    encoded.append('\\').append('u');
-                    for (int shift = 12; shift >= 0; shift -= 4) encoded.append(HEX[(unit >>> shift) & 15]);
-                }
-                escaped = encoded.toString();
-            }
-            int required = escaped == null ? utf8Bytes(point) : escaped.length();
+            boolean hexEscape = escaped == null && (delimiter || trigraph || unsafe);
+            int required = hexEscape ? units * 6 : escaped == null ? utf8Bytes(point) : escaped.length();
             if (required > maxUtf8Bytes - bytes) {
                 throw new IllegalArgumentException("annotation text exceeds encoded UTF-8 budget of " + maxUtf8Bytes + " bytes");
             }
             bytes += required;
-            if (escaped == null) output.appendCodePoint(point);
-            else output.append(escaped);
+            if (output != null) {
+                if (hexEscape) {
+                    for (int index = 0; index < units; index++) {
+                        char unit = value.charAt(offset + index);
+                        output.append('\\').append('u');
+                        for (int shift = 12; shift >= 0; shift -= 4) output.append(HEX[(unit >>> shift) & 15]);
+                    }
+                }
+                else if (escaped != null) output.append(escaped);
+                else output.appendCodePoint(point);
+            }
             offset += units;
         }
         checkCancelled(cancelled);
-        return output.toString();
+        return bytes;
     }
 
     private static int utf8Bytes(int point) {

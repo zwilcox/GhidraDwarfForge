@@ -1,5 +1,6 @@
 package ghidradwarfforge.coverage;
 
+import ghidradwarfforge.dwarf.LocationListReader;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
@@ -93,21 +94,21 @@ public final class LocationEmissionPlanSmoke {
         bytes.position(Math.toIntExact(result.offsets().get(variable)));
         var plans = result.plans().get(variable);
         require(plans.size() == expected.length, "plan count equals raw oracle");
+        var entries = LocationListReader.read(bytes, width);
+        require(entries.size() == expected.length, "encoded interval count");
         for (int i = 0; i < expected.length; i++) {
             long[] range = expected[i];
-            require(bytes.get() == 7, "DW_LLE_start_end");
-            long start = width == 8 ? bytes.getLong() : Integer.toUnsignedLong(bytes.getInt());
-            long end = width == 8 ? bytes.getLong() : Integer.toUnsignedLong(bytes.getInt());
+            var entry = entries.get(i);
+            long start = entry.start(), end = entry.end();
             require(start == range[0] && end == range[1], "raw exact half-open location interval");
-            require(bytes.get() == 2 && Byte.toUnsignedInt(bytes.get()) == 0x90 &&
-                bytes.get() == range[2], "raw full-register expression");
+            require(Arrays.equals(entry.expression(), new byte[] {(byte)0x90, (byte)range[2]}),
+                "raw full-register expression");
             require(plans.get(i).range().start() == start && plans.get(i).range().end() == end,
                 "retained interval matches actual bytes");
             require(plans.get(i).expression().operations().equals(List.of(
                 new DwarfLocationExpression.GenericOperation(0x90, range[2], 0))),
                 "retained expression matches actual bytes");
         }
-        require(bytes.get() == 0, "DW_LLE_end_of_list");
     }
 
     private static List<VariableLocation> fixtures() {

@@ -9,18 +9,18 @@ require their own validation.
 
 The baseline is main `9326d3acfcc07d880accdefea6d118aa0c4bb2dc`, successful
 run [44376883886](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/44376883886).
-The inventory retains all 207 workflow steps, their exact command/action hashes,
-and explicit architecture applicability. Counts below count assigned workflow
-steps, including their associated evidence retention actions, **not individual
-behavioral test cases**. Nested cases remain in their original scripts.
+The inventory retains the baseline workflow steps, their command and action hashes,
+and their architecture assignments. Retired entries carry a reason and are
+excluded from the current matrix. To see the number of active steps and the
+groups assigned to each architecture, run the same generator that CI uses.
 
-| Target | Assigned steps | Groups |
-| --- | ---: | --- |
-| x86-64 | 149 | primary, unwind, types, registers, stack, source, i386-mmio, performance |
-| AArch64 | 98 | primary, unwind, types, registers, stack, source |
-| ARM32 | 51 | primary, modes, calls, aggregate |
-| MIPS32BE | 55 | primary, abi32, abi64 |
-| MIPS32LE | 55 | primary, abi32, abi64 |
+```bash
+python3 support/ci/integration-plan.py |
+    jq '.include | group_by(.target)[] | {target: .[0].target, steps: (map(.tests | length) | add), groups: map(.group)}'
+```
+
+Each count includes the group's evidence retention actions. A single step can
+run several behavioral tests.
 
 The smaller targets use fewer groups because their test distribution differs.
 ARM's mixed ARM/Thumb cases and aggregate-call cases each take tens of minutes;
@@ -180,6 +180,7 @@ The following commands use artifacts from a previous run. Supply the indicated c
 | Variable shadowing across extension versions | `python3 src/test/integration/lexical-shadow-previous.py CASE PREVIOUS_GHIDRA` | Reopen the completed lexical-shadow project with a pre-lexical package and compare GDB's inner-scope lookup with the current observations. |
 | Debugger performance with alternative section layouts | `python3 src/test/performance/consumer-candidates.py CASE --workload sqlite` | Use a completed SQLite workload or choose `--workload uboot` for a U-Boot case. Measure compression and index variants on private copies. |
 | Strict loader verification cost per debugger stop | `python3 src/test/performance/gdb-stop-verification.py` | Run on Linux x86-64 with GNU `as`, `ld`, `readelf`, Python-enabled `gdb` and `qemu-x86_64-static`. The native and QEMU records give median timings over three steps. Each verified stop reads the 64 MiB fixture in 1,024 chunks. |
+| Save and reopen a curated Ghidra project | `bash src/test/scenarios/debuglink/save-reopen.sh GHIDRA STRIPPED_ELF` | Compare the recovered model, source and sidecars across import and two read-only reopen passes. For a checkout with a hidden path component, set `FORGE_GHIDRA_PROJECT_TMPDIR` to a private, visible directory on the checkout filesystem, or run the scenario through the storage guard. |
 | Re-export a curated project after attaching a debug link | `bash src/test/scenarios/debuglink/reexport.sh GHIDRA STRIPPED_ELF` | Attach to a private copy of a source-built x86-64 executable, retry export using the saved original and compare both generated files. |
 
 ## Numbered GitHub releases

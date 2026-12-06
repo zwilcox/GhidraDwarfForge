@@ -2,6 +2,9 @@
 import hashlib
 import json
 import os
+from pathlib import PurePosixPath, PureWindowsPath
+import re
+import stat
 
 MANIFEST = None
 _states = {}
@@ -40,9 +43,49 @@ def flags_text(value, rule):
     return '%s (raw: %d / 0x%0*x)' % (' | '.join(names) or '0', raw, rule['size'] * 2, bits)
 
 
-def _state(path):
-    stat = os.stat(path)
-    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+def _file_state(info):
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError('Forge formatter artifact is not a regular file')
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _validate_manifest():
+    if (not isinstance(MANIFEST, dict) or set(MANIFEST) != {'schema', 'original', 'sidecar', 'rules'}
+            or type(MANIFEST['schema']) is not int or MANIFEST['schema'] != 1):
+        raise ValueError('unsupported Forge formatter manifest')
+    for artifact in (MANIFEST['original'], MANIFEST['sidecar']):
+        if not isinstance(artifact, dict) or set(artifact) != {'name', 'path', 'sha256'}:
+            raise ValueError('invalid Forge formatter artifact binding')
+        path, name, digest = artifact['path'], artifact['name'], artifact['sha256']
+        if (not isinstance(name, str) or not name or name in ('.', '..') or os.path.basename(name) != name
+                or '\x00' in name):
+            raise ValueError('invalid Forge formatter artifact basename')
+        if not isinstance(path, str) or '\x00' in path:
+            raise ValueError('invalid Forge formatter artifact path')
+        recorded = PurePosixPath(path) if PurePosixPath(path).is_absolute() else PureWindowsPath(path)
+        if not recorded.is_absolute() or recorded.name != name:
+            raise ValueError('invalid Forge formatter artifact path')
+        if not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest):
+            raise ValueError('invalid Forge formatter artifact SHA-256')
+    rules = MANIFEST['rules']
+    if not isinstance(rules, list) or not 1 <= len(rules) <= 128:
+        raise ValueError('invalid Forge formatter rule count')
+    for rule in rules:
+        if (not isinstance(rule, dict) or set(rule) != {'key', 'alias', 'name', 'mode', 'size', 'signed', 'flags', 'peers'}
+                or not all(isinstance(rule[field], str) for field in ('key', 'alias', 'name'))
+                or rule['mode'] not in ('flags', 'structure') or type(rule['size']) is not int or rule['size'] <= 0
+                or type(rule['signed']) is not bool or not isinstance(rule['peers'], list) or len(rule['peers']) > 4096
+                or not all(isinstance(peer, str) for peer in rule['peers'])
+                or not isinstance(rule['flags'], list) or len(rule['flags']) > 256):
+            raise ValueError('invalid Forge formatter rule')
+        if ((rule['mode'] == 'structure' and rule['flags']) or
+                (rule['mode'] == 'flags' and rule['size'] > 8)):
+            raise ValueError('invalid Forge formatter flag layout')
+        for flag in rule['flags']:
+            if (not isinstance(flag, dict) or set(flag) != {'name', 'bits'} or not isinstance(flag['name'], str)
+                    or not isinstance(flag['bits'], str) or not re.fullmatch('[0-9a-f]{1,16}', flag['bits'])
+                    or int(flag['bits'], 16).bit_length() > 8 * rule['size']):
+                raise ValueError('invalid Forge formatter flag')
 
 
 def bind_files(companion_path):
@@ -54,11 +97,8 @@ def bind_files(companion_path):
     working directory, a symbol path, or a different generation by type name.
     Hash and debugger-module verification still happen before registration.
     """
+    _validate_manifest()
     directory = os.path.dirname(os.path.realpath(companion_path))
-    for artifact in (MANIFEST['original'], MANIFEST['sidecar']):
-        name = artifact['name']
-        if not name or name in ('.', '..') or os.path.basename(name) != name:
-            raise ValueError('invalid Forge formatter artifact basename')
     sidecar = os.path.join(directory, MANIFEST['sidecar']['name'])
     if os.path.normcase(os.path.realpath(sidecar)) != os.path.normcase(os.path.realpath(MANIFEST['sidecar']['path'])):
         MANIFEST['original']['path'] = os.path.join(directory, MANIFEST['original']['name'])
@@ -66,26 +106,35 @@ def bind_files(companion_path):
 
 
 def _verify_files():
-    if MANIFEST['schema'] != 1:
-        raise ValueError('unsupported Forge formatter manifest')
+    _validate_manifest()
     states = {}
     for artifact in (MANIFEST['original'], MANIFEST['sidecar']):
         path = artifact['path']
-        before = _state(path)
+        named = _file_state(os.stat(path))
         digest = hashlib.sha256()
-        with open(path, 'rb') as stream:
+        flags = os.O_RDONLY | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NONBLOCK', 0)
+        with os.fdopen(os.open(path, flags), 'rb') as stream:
+            opened = _file_state(os.fstat(stream.fileno()))
+            # Windows path/handle ctimes may differ. Compare each to its own observation.
+            if opened[:4] != named[:4]:
+                raise ValueError('stale or mismatched Forge formatter artifact: ' + path)
+            count = 0
             for block in iter(lambda: stream.read(1024 * 1024), b''):
+                count += len(block)
+                if count > opened[2]:
+                    raise ValueError('stale or mismatched Forge formatter artifact: ' + path)
                 digest.update(block)
-        if _state(path) != before or digest.hexdigest() != artifact['sha256']:
-            raise ValueError('stale or mismatched Forge formatter artifact: ' + path)
-        states[path] = before
+            if (count != opened[2] or opened != _file_state(os.fstat(stream.fileno())) or
+                    named != _file_state(os.stat(path)) or digest.hexdigest() != artifact['sha256']):
+                raise ValueError('stale or mismatched Forge formatter artifact: ' + path)
+        states[path] = named
     return states
 
 
 def _unchanged():
     try:
-        return bool(_states) and all(_state(path) == state for path, state in _states.items())
-    except OSError:
+        return bool(_states) and all(_file_state(os.stat(path)) == state for path, state in _states.items())
+    except (OSError, ValueError):
         return False
 
 

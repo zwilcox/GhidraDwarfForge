@@ -45,7 +45,7 @@ def main():
     fixture = source.parent / 'fixtures/aarch64-abi.c'
     protected = [fixture, fixture.with_suffix('.h'), Path(__file__), source / 'aarch64-abi-gdb.py', source / 'aarch64-abi-gdb.sh',
         source / 'aarch64-abi-oracle.py', source / 'elf-layout-gdb-oracle.sh',
-        source / 'aarch64-abi-locations.py', source / 'check-stack-first-use.py',
+        source / 'dwarf_list_entries.py', source / 'aarch64-abi-locations.py', source / 'check-stack-first-use.py',
         source / 'aarch64-abi-controls.py', source / 'ghidra_scripts/AbiDecompilerFailureExport.java',
         source / 'ghidra_scripts/CancelDuringElfCopy.java',
         source / 'aarch64-abi-oracle-test.py', source / 'ghidra_scripts/RebaseFixtureProgram.java',

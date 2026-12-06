@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 
-/** Standalone validator entry point shared by the installed supervisor and command-line tests. */
+/** Standalone command-line validator for original ELF files and exported sidecars. */
 public final class StrictDwarfChecker {
     private StrictDwarfChecker() {}
 
@@ -23,7 +23,13 @@ public final class StrictDwarfChecker {
             output.println("forge-dwarf-check 1.0.0");
             return 0;
         }
-        if (args.length != 2 || !(args[0].equals("--verify") || args[0].equals("--verify-original") || args[0].equals("--verify-export"))) {
+        var mode = args.length == 2 ? switch (args[0]) {
+            case "--verify" -> DwarfUnits.Mode.GENERAL;
+            case "--verify-original" -> DwarfUnits.Mode.ORIGINAL;
+            case "--verify-export" -> DwarfUnits.Mode.EXPORT;
+            default -> null;
+        } : null;
+        if (mode == null) {
             errors.println("usage: forge-dwarf-check --verify <sidecar> | --verify-original <original> | --verify-export <exported-sidecar> | --version");
             return 2;
         }
@@ -32,8 +38,9 @@ public final class StrictDwarfChecker {
             var contents = ElfValidationSections.read(image);
             var sections = new HashMap<String, DwarfInput>();
             contents.sections().forEach((name, bytes) -> sections.put(name, new DwarfInput(name, bytes, image.byteOrder(),
-                contents.relocations().getOrDefault(name, Collections.emptyNavigableMap()))));
-            if (args[0].equals("--verify-export")) {
+                contents.relocations().getOrDefault(name, Collections.emptyNavigableMap()),
+                contents.fragments().getOrDefault(name, Collections.emptyNavigableMap()))));
+            if (mode == DwarfUnits.Mode.EXPORT) {
                 for (String name : java.util.List.of(".debug_info", ".debug_abbrev", ".debug_line")) {
                     if (!sections.containsKey(name) || sections.get(name).end() == 0) throw new IOException("exported sidecar is missing " + name);
                 }
@@ -42,12 +49,14 @@ public final class StrictDwarfChecker {
             var allocations = new java.util.ArrayList<DwarfAddressSpace.Section>();
             for (int index = 0; index < image.sections().size(); index++) {
                 var s = image.sections().get(index);
-                if (s.isAllocated()) allocations.add(new DwarfAddressSpace.Section(s.virtualAddress(), s.size(),
+                if (!s.isInactive() && s.isAllocated()) allocations.add(new DwarfAddressSpace.Section(s.virtualAddress(), s.size(),
                     s.isExecutableAllocation(), image.type() == 1 ? index : 0));
             }
-            var units = DwarfUnits.read(sections, new DwarfAddressSpace(width, allocations), args[0].equals("--verify-original"));
+            var units = DwarfUnits.read(sections, new DwarfAddressSpace(width, allocations), mode);
             var addresses = new HashMap<String, Long>();
-            for (var section : image.sections()) addresses.putIfAbsent(section.name(), section.virtualAddress());
+            for (var section : image.sections()) {
+                if (!section.isInactive()) addresses.putIfAbsent(section.name(), section.virtualAddress());
+            }
             var frames = DwarfFrames.verify(sections, addresses, width, image.machine(), image.byteOrder() == ByteOrder.BIG_ENDIAN);
             ElfValidationSections.requireUnchanged(image);
             frames.alignment().forEach(output::println);

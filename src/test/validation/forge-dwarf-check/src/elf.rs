@@ -97,7 +97,6 @@ pub fn executable_ranges<'a, R: ReadRef<'a>>(
     };
     let mut ranges = Vec::new();
     let mut allocated = Vec::new();
-    let mut debug_sections = std::collections::HashSet::new();
     for section in file.sections() {
         if let Some((offset, size)) = section.file_range()
             && size != 0
@@ -106,14 +105,6 @@ pub fn executable_ranges<'a, R: ReadRef<'a>>(
                 .is_none_or(|end| end > size_on_disk)
         {
             return Err("ELF section outside file".into());
-        }
-        let name = section.name_bytes()?;
-        if let Some(name) = name
-            .strip_prefix(b".debug_")
-            .or_else(|| name.strip_prefix(b".zdebug_"))
-            && !debug_sections.insert(name)
-        {
-            return Err("duplicate DWARF section".into());
         }
         let SectionFlags::Elf { sh_flags, .. } = section.flags() else {
             continue;

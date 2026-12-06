@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from dwarf_list_entries import section_lists
 
 
 def digest(path):
@@ -23,23 +24,6 @@ def union(ranges):
             result[-1][1] = max(result[-1][1], end)
         else:
             result.append([start, end])
-    return result
-
-
-def location_lists(text):
-    result, offset, rows = {}, None, []
-    for line in text.splitlines():
-        match = re.fullmatch(r'\s*([0-9a-f]+)\s+([0-9a-f]+)\s+([0-9a-f]+)(?:\s+.*)?', line)
-        if match:
-            current, start, end = (int(value, 16) for value in match.groups())
-            if offset is None:
-                offset = current
-            assert start < end
-            rows.append([start, end])
-        elif '<End of list>' in line:
-            assert offset is not None and offset not in result
-            result[offset], offset, rows = union(rows), None, []
-    assert offset is None
     return result
 
 
@@ -114,7 +98,9 @@ def main():
         if phase in ('before', 'rebased'):
             offset = re.fullmatch(r'(0x[0-9a-f]+) \(location list\)', location)
             assert offset
-            raw_inner[phase] = location_lists((work / (phase + '-loc.log')).read_text())[int(offset[1], 16)]
+            data = oracle.sections(sidecar)['.debug_loclists']
+            lists = dict(section_lists(data, 8, '<', locations=True))
+            raw_inner[phase] = union((row.start, row.end) for row in lists[int(offset[1], 16)])
             assert raw_inner[phase] and all(labels['inner_live'] <= start < end <= labels['inner_end'] for start, end in raw_inner[phase])
         else:
             assert location is None, 'curated unsupported definition fabricated a location'

@@ -1,7 +1,6 @@
 """Synthetic metadata controls, not debugger execution or production coverage."""
 import copy
 import importlib.util
-import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -234,6 +233,19 @@ class HostedMatrixAdmission(unittest.TestCase):
             coverage.save(width_oracle, width_evidence)
             width.finish(width_oracle)
             records.append(width)
+        frames = coverage.Collection('cfi-composition-zstd', self.jar, 'native-java', environment={
+            'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(root / 'collections'),
+            'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
+        for role in ('exec', 'pie'):
+            for mode in ('none', 'zlib'):
+                for repeat in ('', '-repeat'):
+                    with frames.session(['java', 'Fake'], target + '-' + role + '-' + mode + repeat):
+                        (frames.root / frames.record['sessions'][-1]['file']).write_bytes(b'synthetic probes')
+        frame_oracle = self.root / (target + '-compressed-frames.json')
+        coverage.save(frame_oracle, {'status': 'PASS_FRAME_COMPOSITION', 'target': target,
+            'originalEncoding': 'zstd', 'scope': 'synthetic receipt for matrix admission tests'})
+        frames.finish(frame_oracle)
+        records.append(frames)
         report.mkdir()
         xml = report / 'headless.xml'
         xml.write_text('<report/>')
@@ -246,8 +258,8 @@ class HostedMatrixAdmission(unittest.TestCase):
                 'suites': ['bitfield-values', 'stack-value-transitions'], 'unmeasuredForcedHalts': [],
                 'receipts': {c.root.name: coverage.digest(c.root / 'receipt.json')
                     for c in records if c.record['layer'] == 'headless'}},
-                'native-java': {'xmlSha256': coverage.digest(native_xml), 'sessions': 12, 'productionClasses': 1,
-                    'suites': ['location-width-producer', 'namespace-globals'], 'unmeasuredForcedHalts': [],
+                'native-java': {'xmlSha256': coverage.digest(native_xml), 'sessions': 20, 'productionClasses': 1,
+                    'suites': ['cfi-composition-zstd', 'location-width-producer', 'namespace-globals'], 'unmeasuredForcedHalts': [],
                     'receipts': {c.root.name: coverage.digest(c.root / 'receipt.json')
                         for c in records if c.record['layer'] == 'native-java'}}}}
         coverage.save(report / 'summary.json', summary)
@@ -258,7 +270,7 @@ class HostedMatrixAdmission(unittest.TestCase):
     def test_aarch64_receipt_layer_and_full_inventory(self):
         root, _, _ = self.bundle('aarch64')
         rows, origin = self.hosted.load_job(root, self.jar, 'linux_aarch64', 'a' * 40, '7')
-        self.assertEqual(len(rows), 26)
+        self.assertEqual(len(rows), 34)
         self.assertEqual(origin['kind'], 'linux_aarch64')
 
     def test_x86_receipts_cannot_fill_the_aarch64_matrix_input(self):

@@ -27,10 +27,20 @@ public final class DwarfAddressRangesSmoke {
             for (int width : List.of(4, 8)) {
                 checkUnion(width, order);
                 checkBoundaries(width, order);
-                require(DwarfAddressRanges.build(List.of(), width, order).length == 0,
-                    "empty model must not emit a fake CU contribution");
+                checkEmptyModel(width, order);
             }
         }
+        checkGoldenBytes();
+        checkInvalidRanges();
+        System.out.println("dwarf-address-ranges-smoke=PASS");
+    }
+
+    static void checkEmptyModel(int width, ByteOrder order) {
+        require(DwarfAddressRanges.build(List.of(), width, order).length == 0,
+            "empty model must not emit a fake CU contribution");
+    }
+
+    static void checkGoldenBytes() {
         // Fixed externally readable encodings catch shared offset/alignment mistakes.
         FunctionSymbol simple = new FunctionSymbol("simple", 0x12345678, 0x10);
         require(Arrays.equals(DwarfAddressRanges.build(List.of(simple), 4,
@@ -42,6 +52,10 @@ public final class DwarfAddressRangesSmoke {
                     "2c000000020000000000080000000000" +
                     "78563412000000001000000000000000" +
                     "00000000000000000000000000000000")), "ELF64 golden bytes");
+    }
+
+    static void checkInvalidRanges() {
+        FunctionSymbol simple = new FunctionSymbol("simple", 0x12345678, 0x10);
         rejects(() -> DwarfAddressRanges.build(List.of(simple), 2, ByteOrder.LITTLE_ENDIAN));
         rejects(() -> DwarfAddressRanges.build(List.of(simple), 16, ByteOrder.BIG_ENDIAN));
         rejects(() -> DwarfAddressRanges.build(List.of(new FunctionSymbol(
@@ -50,10 +64,9 @@ public final class DwarfAddressRangesSmoke {
             "end_at_2_to_64", -1L, 1)), 8, ByteOrder.BIG_ENDIAN));
         rejects(() -> DwarfAddressRanges.build(List.of(new FunctionSymbol(
             "empty", 0, 0)), 4, ByteOrder.LITTLE_ENDIAN));
-        System.out.println("dwarf-address-ranges-smoke=PASS");
     }
 
-    private static void checkUnion(int width, ByteOrder order) {
+    static void checkUnion(int width, ByteOrder order) {
         FunctionSymbol split = new FunctionSymbol("interior_entry", 0x3005, List.of(
             new FunctionRange(0x1000, 0x10), new FunctionRange(0x3000, 0x10)));
         List<FunctionSymbol> functions = new ArrayList<>(List.of(
@@ -78,7 +91,7 @@ public final class DwarfAddressRangesSmoke {
             "repeated build changed serialized bytes");
     }
 
-    private static void checkBoundaries(int width, ByteOrder order) {
+    static void checkBoundaries(int width, ByteOrder order) {
         List<FunctionSymbol> edges = List.of(new FunctionSymbol("zero", 0, 1),
             new FunctionSymbol("last_32_bit_byte", 0xffff_ffffL, 1));
         require(decode(DwarfAddressRanges.build(edges, width, order), width, order)

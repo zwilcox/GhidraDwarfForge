@@ -16,9 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
-import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
-import java.util.zip.Inflater;
 
 /**
  * Relocates source references in a current Forge matched sidecar. Retains every
@@ -210,28 +208,9 @@ public final class SyntheticSourceSidecar {
         require(size > 0 && size <= LIMIT, "decoded source-section size exceeds limit");
         require(alignment > 0 && alignment <= 8 && (alignment & (alignment - 1)) == 0,
             "unsupported decoded source-section alignment");
-        Inflater inflater = new Inflater();
-        try {
-            inflater.setInput(stored, headerSize, stored.length - headerSize);
-            ByteArrayOutputStream plain = new ByteArrayOutputStream((int) Math.min(size, CHUNK));
-            byte[] buffer = new byte[CHUNK];
-            while (!inflater.finished()) {
-                check(cancelled);
-                int count;
-                try { count = inflater.inflate(buffer); }
-                catch (DataFormatException invalid) {
-                    throw new IllegalArgumentException("invalid compressed source-section stream", invalid);
-                }
-                require(count <= size - plain.size(), "source-section stream exceeds declared size");
-                plain.write(buffer, 0, count);
-                require(count > 0 || inflater.finished(), "truncated, dictionary-dependent or stalled source stream");
-            }
-            require(plain.size() == size && inflater.getRemaining() == 0,
-                "compressed source-section size mismatch or trailing input");
-            check(cancelled);
-            return new Decoded(section, plain.toByteArray(), (int) alignment);
-        }
-        finally { inflater.end(); }
+        byte[] plain = DebugSectionCompression.inflateZlib(stored, headerSize, Math.toIntExact(size),
+            "source", () -> check(cancelled));
+        return new Decoded(section, plain, (int) alignment);
     }
 
     private static byte[] compress(byte[] plain, boolean wide, ByteOrder order, int alignment,

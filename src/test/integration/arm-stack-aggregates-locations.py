@@ -1,19 +1,14 @@
 #!/usr/bin/env python3
 """Decode emitted parameter expressions for independent physical-carrier checks."""
-import importlib.util
 import json
 from pathlib import Path
 import re
 import struct
 import sys
+
 import arm_stack_aggregate_contract as contract
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from dwarf_list_entries import read_locations
+from fixture_modules import load_module as load
 
 
 def leb(data, cursor, signed=False):
@@ -123,12 +118,10 @@ def main(case):
             if listed:
                 cursor = int(listed[1], 16)
                 assert 12 <= cursor < len(data)
-                while data[cursor]:
-                    assert data[cursor] == 7, 'expected DW_LLE_start_end'
-                    start, end = struct.unpack_from(order + 'II', data, cursor + 1)
-                    length, cursor = leb(data, cursor + 9)
-                    raw = data[cursor:cursor + length]
-                    cursor += length
+                entries, _ = read_locations(data, cursor, 4, order)
+                for entry in entries:
+                    start, end = entry.start, entry.end
+                    raw = data[entry.expression_at:entry.following]
                     assert low <= start < end <= high and (start - low) % 4 == (end - low) % 4 == 0
                     assert not intervals or intervals[-1]['end'] <= start - low
                     intervals.append({'start': start - low, 'end': end - low,
@@ -164,14 +157,9 @@ def main(case):
         # which no surviving parameter DIE references.
         cursor = 12
         while cursor < len(data):
-            if data[cursor] == 0:
-                cursor += 1
-                continue
-            assert data[cursor] == 7
-            start, end = struct.unpack_from(order + 'II', data, cursor + 1)
-            assert end <= failed_range[0] or start >= failed_range[1], 'orphan failed-owner location'
-            length, cursor = leb(data, cursor + 9)
-            cursor += length
+            entries, cursor = read_locations(data, cursor, 4, order)
+            for entry in entries:
+                assert entry.end <= failed_range[0] or entry.start >= failed_range[1], "orphan failed-owner location"
         assert cursor == len(data)
     (case / 'parameter-locations.json').write_text(json.dumps(result, indent=4) + '\n')
     print('arm-stack-aggregate-locations=PASS functions=' + str(len(result)))

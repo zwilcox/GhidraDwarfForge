@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import sys
 from urllib.parse import unquote, urlsplit
+from dwarf_list_entries import readelf_location_rows
 from mixed_incoming_contract import location_rows, validate_code
 
 spec = importlib.util.spec_from_file_location('mixed_dies', Path(__file__).with_name('dynamic-parameter-storage-check.py'))
@@ -26,17 +27,7 @@ def pair_locations(text):
     location = parameter['attrs']['DW_AT_location']
     assert '(location list)' in location
     offset = int(re.search(r'0x[0-9a-f]+', location)[0], 16)
-    rows, active = [], False
-    for line in text.splitlines():
-        row = re.fullmatch(r'\s*([0-9a-f]+) ([0-9a-f]+) ([0-9a-f]+) (\([^\n]+\))', line)
-        if row:
-            active = active or int(row[1], 16) == offset
-            if active:
-                rows.append((int(row[2], 16), int(row[3], 16), row[4]))
-        elif active:
-            assert re.fullmatch(r'\s*[0-9a-f]+ <End of list>', line), line
-            return rows
-    raise AssertionError('unterminated or missing pair location list')
+    return readelf_location_rows(text, offset)
 
 root, ghidra = map(Path, sys.argv[1:])
 jar = ghidra / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar'

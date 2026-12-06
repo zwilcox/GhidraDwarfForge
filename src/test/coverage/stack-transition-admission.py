@@ -5,7 +5,7 @@ import re
 SHAPES = {'keep': 4, 'respill': 6, 'loss': 3, 'badload': 2, 'alias': 2, 'chainloss': 5}
 ROLES = {'exec', 'pie', 'pie-rebased'}
 SOURCES = {'src/test/integration/' + name for name in ('stack-value-transitions-export.py',
-    'stack-value-transitions-gdb.py', 'stack-value-transitions-gdb.sh', 'check-stack-value-transitions-locations.py',
+    'stack-value-transitions-gdb.py', 'stack-value-transitions-gdb.sh', 'check-stack-value-transitions-locations.py', 'dwarf_list_entries.py',
     'ghidra_scripts/PrepareStackValueTransitions.java', 'ghidra_scripts/RebaseFixtureProgram.java',
     'integration_coverage.py', 'stack_transition_evidence.py', 'qemu-socket.sh', 'elf-layout-gdb-oracle.sh', 'check-dwarfdump.py')}
 SOURCES |= {'src/test/fixtures/stack-value-transitions.c', 'src/test/performance/export-benchmark.py',

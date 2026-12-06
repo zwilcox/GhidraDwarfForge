@@ -58,8 +58,63 @@ public final class ElfRelocationEffectsSmoke {
         return new OriginalFrameSources.Inventory(List.of(new OriginalFrameSources.Source(".eh_frame", offset,
             size, size, 0x1000 + offset, false, "", "", null)));
     }
+    private static void extendedCopy(Path path, int machine, long copy) throws Exception {
+        final int high = 0xff01;
+        byte[] bare = fixture(machine, copy, 1, 0x1800);
+        var b = buffer(bare);
+        b.putShort(0x51e, (short) 0xffff).putInt(0x784, high);
+        reject(() -> inspect(path, bare), "missing dynamic extended section-index table");
+        b.putLong(0x270, 34).putLong(0x278, 0x1780);
+        var write = inspect(path, bare).writes().getFirst();
+        require(write.address() == 0x1800 && write.size() == 37, "sectionless extended COPY footprint");
+        for (int wrong : List.of(0, 5)) {
+            b.putInt(0x784, wrong);
+            reject(() -> inspect(path, bare), "invalid dynamic extended section index");
+        }
+        b.putInt(0x784, high).putInt(0x780, high);
+        reject(() -> inspect(path, bare), "invalid dynamic extended section index");
+        b.putInt(0x780, 0).putLong(0x400, 0x1784).putLong(0x520, 0x1784);
+        reject(() -> inspect(path, bare), "rewrite relocation/symbol metadata");
+        b.putLong(0x400, 0x1800).putLong(0x520, 0x1800);
+
+        // Real section index 65281, encoded through the extended section count.
+        final int table = 0x1000;
+        byte[] named = Arrays.copyOf(bare, table + (high + 1) * 64);
+        var h = buffer(named);
+        h.putLong(40, table).putLong(table + 32, high + 1);
+        int dynsym = table + 64, companion = table + 128, target = table + high * 64;
+        h.putInt(dynsym + 4, 11).putLong(dynsym + 8, 2).putLong(dynsym + 16, 0x1500)
+            .putLong(dynsym + 24, 0x500).putLong(dynsym + 32, 48).putInt(dynsym + 40, 3)
+            .putInt(dynsym + 44, 1).putLong(dynsym + 48, 8).putLong(dynsym + 56, 24);
+        h.putInt(companion + 4, 18).putLong(companion + 8, 2).putLong(companion + 16, 0x1780)
+            .putLong(companion + 24, 0x780).putLong(companion + 32, 8).putInt(companion + 40, 1)
+            .putLong(companion + 48, 4).putLong(companion + 56, 4);
+        h.putInt(table + 192 + 4, 3).putLong(table + 192 + 24, 0x700).putLong(table + 192 + 32, 1);
+        h.putInt(target + 4, 1).putLong(target + 8, 3).putLong(target + 16, 0x1800)
+            .putLong(target + 24, 0x800).putLong(target + 32, 37);
+        require(inspect(path, named).writes().equals(List.of(write)), "named and dynamic COPY views disagree");
+        h.putLong(0x278, 0x1788);
+        reject(() -> inspect(path, named), "tag and section disagree");
+        h.putLong(0x278, 0x1780).putLong(companion + 24, 0x788);
+        reject(() -> inspect(path, named), "file mapping disagrees");
+        h.putLong(companion + 24, 0x780).putInt(companion + 40, 3);
+        reject(() -> inspect(path, named), "invalid dynamic extended section-index table");
+        h.putInt(companion + 40, 1).putLong(companion + 32, 4);
+        reject(() -> inspect(path, named), "invalid dynamic extended section-index table");
+        h.putLong(companion + 32, 8).putInt(0x784, high + 1);
+        reject(() -> inspect(path, named), "invalid dynamic extended section index");
+        h.putInt(0x784, high).putLong(target + 32, 36);
+        reject(() -> inspect(path, named), "matching ordinary defined object");
+        h.putLong(target + 32, 37).putLong(0x270, 1).putLong(0x278, 0);
+        h.putLong(companion + 8, 0).putLong(companion + 16, 0);
+        require(inspect(path, named).writes().equals(List.of(write)), "section-linked nonallocated index table ignored");
+        System.arraycopy(named, companion, named, table + 4 * 64, 64);
+        reject(() -> inspect(path, named), "duplicate dynamic extended section-index table");
+    }
+
     private static void variants(Path path, int machine, long relative, long descriptor, long copy, long indirect) throws Exception {
         rangeAndMetadataBoundaries(path, machine, relative, copy);
+        extendedCopy(path, machine, copy);
         var effects = inspect(path, fixture(machine, relative, 0, 0x1800));
         require(effects.writes().size() == 1 && effects.writes().getFirst().size() == 8, "relative footprint");
         effects.requireUnchanged(0x17ff, 1, () -> false);
@@ -274,7 +329,7 @@ public final class ElfRelocationEffectsSmoke {
             buffer(bytes).put(0x51c, (byte) info);
             reject(() -> inspect(path, bytes), "matching ordinary defined object");
         }
-        for (int section : List.of(0xff00, 0xfff1, 0xfff2, 0xffff)) {
+        for (int section : List.of(0xff00, 0xfff1, 0xfff2)) {
             byte[] bytes = fixture(machine, copy, 1, 0x1800);
             buffer(bytes).putShort(0x51e, (short) section);
             reject(() -> inspect(path, bytes), "matching ordinary defined object");

@@ -7,6 +7,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +66,10 @@ public final class CoveragePresentationSmoke {
             Path saved = directory.resolve("report λ.json");
             AtomicInteger calls = new AtomicInteger();
             ReportFileSave.writeNew(saved, report, () -> { calls.incrementAndGet(); return false; });
+            if (saved.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                String mode = PosixFilePermissions.toString(Files.getPosixFilePermissions(saved));
+                require(mode.endsWith("------"), "manually saved report is private to the analyst");
+            }
             require(java.util.Arrays.equals(Files.readAllBytes(saved), report.getBytes(StandardCharsets.UTF_8)),
                 "complete UTF8 report saved across chunk boundary");
             reject(saved, "replacement");

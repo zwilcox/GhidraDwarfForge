@@ -29,8 +29,9 @@ def main():
     destination.parent.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/validation-checker"))
-    cmd = ["cargo", "build", "--release", "--locked", "--manifest-path", str(CRATE / "Cargo.toml"),
-        "--message-format=json-render-diagnostics"]
+    options = ["--release", "--locked", "--manifest-path", str(CRATE / "Cargo.toml")]
+    subprocess.run(["cargo", "test", *options], env=env, check=True)
+    cmd = ["cargo", "build", *options, "--message-format=json-render-diagnostics"]
     process = subprocess.run(cmd, env=env, check=True, stdout=subprocess.PIPE, text=True)
     artifacts = [json.loads(line) for line in process.stdout.splitlines()]
     binary, = [Path(item["executable"]) for item in artifacts if item.get("reason") == "compiler-artifact"

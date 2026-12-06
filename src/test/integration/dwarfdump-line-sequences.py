@@ -61,27 +61,29 @@ def check_range_corruptions(tool, fixture, work):
     require(struct.unpack_from(order + "H", payload, 4)[0] == 5 and
         payload[6] in (4, 8) and payload[7] == 0 and
         struct.unpack_from(order + "I", payload, 8)[0] == 0,
-        "range control requires Forge's DWARF5 direct start/end format")
+        "range control requires Forge's DWARF5 direct section-offset list format")
     width = payload[6]
     word = "I" if width == 4 else "Q"
+    read_ranges = runpy.run_path(str(Path(__file__).with_name("dwarf_list_entries.py")))["read_ranges"]
     lists = []
     cursor = 12
     while cursor < len(payload):
-        entries = []
-        while cursor < len(payload) and payload[cursor] != 0:
-            require(payload[cursor] == 6, "unexpected Forge range entry")
-            entries.append(cursor)
-            cursor += 1 + 2 * width
-        require(cursor < len(payload) and entries, "unterminated or empty fixture range list")
-        lists.append(entries)
-        cursor += 1
+        start = cursor
+        spans, cursor = read_ranges(payload, cursor, width, order)
+        require(spans, "empty fixture range list")
+        lists.append(start)
     require(len(lists) >= 2, "fixture must contain CU and discontiguous function range lists")
     results = {}
-    for name, entries in zip(("bad-cu-range", "bad-function-range"), lists[:2]):
+    for name, start in zip(("bad-cu-range", "bad-function-range"), lists[:2]):
         copy = bytearray(data)
         outside = (1 << (width * 8 - 1)) - 0x1000
-        struct.pack_into(order + word * 2, copy, begin + entries[0] + 1,
-            outside, outside + 0x10)
+        # Move the explicit base or the first absolute entry. Keep the wire length
+        # and a positive extent so the failure still exercises parent/text containment.
+        opcode = payload[start]
+        require(opcode in (5, 6, 7), "fixture must supply an explicit address")
+        struct.pack_into(order + word, copy, begin + start + 1, outside)
+        if opcode == 6:
+            struct.pack_into(order + word, copy, begin + start + 1 + width, outside + 0x10)
         artifact = work / (name + ".dbg")
         artifact.write_bytes(copy)
         current = run([tool, "--verify", artifact], work / (name + ".check.txt"))

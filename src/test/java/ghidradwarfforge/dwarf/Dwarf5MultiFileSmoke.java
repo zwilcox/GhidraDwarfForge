@@ -21,6 +21,7 @@ public final class Dwarf5MultiFileSmoke {
 
     public static void run() {
         checkEncodingBoundaries();
+        checkSpecialOpcodeLimit();
         var source = SyntheticSourceFile.build("fixture", "test", List.of(
             new FunctionText("first", 0x1000, "int first(void)\n{\n    return 1;\n}\n", null,
                 List.of(new RelativeLine(3, List.of(0x1004L, 0x2004L)))),
@@ -87,6 +88,28 @@ public final class Dwarf5MultiFileSmoke {
         }
         catch (IllegalArgumentException expectedFailure) { }
         System.out.println("dwarf-multifile-smoke=PASS widths=2 byte-orders=2 raw-line-and-source-oracle=PASS");
+    }
+
+    private static void checkSpecialOpcodeLimit() {
+        for (int width : new int[] { 4, 8 }) {
+            for (ByteOrder order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+                long start = 0x1000;
+                byte[] section = Dwarf5LineTable.build("source.c", width, order,
+                    List.of(new FunctionSymbol("f", start, 35)), List.of(
+                        new SyntheticSourceFile.SourceLine(9, List.of(start)),
+                        new SyntheticSourceFile.SourceLine(8, List.of(start + 17, start + 34))));
+                var decoded = decode(section, width, order);
+                require(decoded.rows().equals(List.of(new Row(start, 0, 9),
+                    new Row(start + 17, 0, 8), new Row(start + 34, 0, 8))),
+                    "special opcode at and beyond the one-byte limit");
+                int program = 12 + ByteBuffer.wrap(section).order(order).getInt(8);
+                int firstRow = program + 3 + width + 2; // set_address followed by set_file 0
+                require(Byte.toUnsignedInt(section[firstRow]) == 26 &&
+                    Byte.toUnsignedInt(section[firstRow + 1]) == 255 &&
+                    Byte.toUnsignedInt(section[firstRow + 2]) == 2,
+                    "representable rows use one byte and the first overflow uses advance_pc");
+            }
+        }
     }
 
     /** Decode complete programs; expected rows come directly from source evidence. */
@@ -179,7 +202,11 @@ public final class Dwarf5MultiFileSmoke {
         require(Byte.toUnsignedInt(input.get()) == width && input.get() == 0, "target metadata");
         int headerLength = input.getInt();
         int headerEnd = input.position() + headerLength;
-        input.position(input.position() + 18);
+        require(input.get() == 1 && input.get() == 1 && input.get() == 1, "line machine parameters");
+        int lineBase = input.get();
+        int lineRange = Byte.toUnsignedInt(input.get());
+        int opcodeBase = Byte.toUnsignedInt(input.get());
+        input.position(input.position() + opcodeBase - 1);
         require(input.get() == 1 && uleb(input) == 1 && uleb(input) == 8 && uleb(input) == 1,
             "directory formats");
         string(input);
@@ -220,7 +247,13 @@ public final class Dwarf5MultiFileSmoke {
                 case 2 -> address = Math.addExact(address, uleb(input));
                 case 3 -> line = Math.toIntExact(Math.addExact(line, sleb(input)));
                 case 4 -> file = Math.toIntExact(uleb(input));
-                default -> throw new AssertionError("unexpected line opcode " + opcode);
+                default -> {
+                    require(opcode >= opcodeBase, "unexpected standard line opcode " + opcode);
+                    int adjusted = opcode - opcodeBase;
+                    address += adjusted / lineRange;
+                    line += lineBase + adjusted % lineRange;
+                    rows.add(new Row(address, file, line));
+                }
             }
         }
         return new Decoded(files, rows, ends);

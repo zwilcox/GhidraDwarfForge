@@ -277,8 +277,8 @@ public record TargetRegisterMap(String target, String provenance,
         put(result, 13, "sp");
         put(result, 14, "lr");
         put(result, 15, "pc");
-        put(result, 16, "fpsr");
-        put(result, 17, "cpsr");
+        // AADWARF32 assigns no number to CPSR or the floating-point status
+        // registers. GDB interprets 16 and 17 as the legacy FPA registers f0 and f1.
         // Arm's DWARF ABI describes scalar single-precision slices through
         // canonical double-precision registers; 64..95 are legacy numbering.
         putRange(result, 256, 32, "d", 0);

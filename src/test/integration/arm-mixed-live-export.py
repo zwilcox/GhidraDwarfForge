@@ -34,7 +34,7 @@ def main(ghidra, baseline):
         Path(__file__), source / 'arm-mixed-mode-reference.py', source / 'arm-mixed-mode-gdb.py',
         source / 'arm-mixed-mode-runtime.sh', source / 'qemu-socket.sh', source / 'arm-mixed-inventory.py',
         source / 'arm-thumb-mode-check.py', source / 'sectionless-alias-check.py',
-        source / 'arm-mixed-range-check.py', source / 'dynamic-parameter-storage-check.py',
+        source / 'arm-mixed-range-check.py', source / 'dwarf_list_entries.py', source / 'dynamic-parameter-storage-check.py',
         source / 'retained-function-aliases-export.py', source / 'ghidra_scripts/PrepareArmMixedBody.java',
         source / 'ghidra_scripts/RepeatLiveAbiExport.java', *module.rglob('*')]
     before = {str(p): reference.digest(p) for p in protected if p.is_file()}

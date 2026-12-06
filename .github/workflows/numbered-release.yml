@@ -97,10 +97,7 @@ jobs:
                   key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
             - name: Install and export with both final archives
               run: |
-                  archive="$RUNNER_TEMP/ghidra-download/$GHIDRA_ARCHIVE"
-                  mkdir -p "$(dirname "$archive")"
-                  if [[ ! -f "$archive" ]]; then curl -fL --retry 3 "$GHIDRA_DOWNLOAD_URL" -o "$archive"; fi
-                  echo "$GHIDRA_ARCHIVE_SHA256  $archive" | sha256sum -c -
+                  archive=$(python3 -B support/ci/install-ghidra.py --archive-only)
                   src/test/integration/numbered-release-install.sh downloads "$archive"
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
@@ -127,5 +124,8 @@ jobs:
             - name: Complete drafts and publish in merge order
               env:
                   RELEASES: ${{ needs.plan.outputs.releases }}
-                  GH_TOKEN: ${{ github.token }}
+                  # Historical targets can differ from main under .github/workflows/.
+                  # For those releases, configure a repository-scoped token with
+                  # Actions read, Contents write and Workflows write.
+                  GH_TOKEN: ${{ secrets.FORGE_RELEASE_TOKEN || github.token }}
               run: python3 -B support/ci/numbered_release.py publish

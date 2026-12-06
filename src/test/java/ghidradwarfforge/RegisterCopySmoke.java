@@ -61,7 +61,31 @@ public final class RegisterCopySmoke {
                 }
             }
         }
+        try (Fixture be8 = fixture("be8", 4, false)) {
+            be8WidenedCopy(be8);
+        }
         System.out.println("register-copy-smoke=PASS");
+    }
+
+    private static void be8WidenedCopy(Fixture f) throws Exception {
+        var map = UpperAliasValueFlowSmoke.targetMap(f.program().getLanguageID().toString());
+        var source = f.node("r0");
+        var returned = f.op(PcodeOp.RETURN, null, f.node("lr"));
+        for (String destination : List.of("d0", "d1")) {
+            var code = List.of(f.insn(0, f.op(PcodeOp.INT_ZEXT, f.node(destination), source)),
+                f.insn(1, f.op(PcodeOp.COPY, source, f.constant(0, 4))), f.insn(2, returned));
+            var backup = RegisterCopyLifetime.prove(f.program(), 0x1000, 0x100c, code, source,
+                4, map, TaskMonitor.DUMMY);
+            // D0 starts at the low end of Q0 in BE8 register storage. D1 starts halfway through.
+            if (destination.equals("d0")) {
+                require(backup != null && backup.start() == 0x1008 && backup.end() == 0x100c &&
+                    f.node("s0").equals(backup.bits()) && backup.storage().register().dwarfNumber() == 256,
+                    "BE8 widened copy lost the low S0 bits of D0: " + backup);
+            }
+            else {
+                require(backup == null, "upper D1 admitted as a low Q0 alias: " + backup);
+            }
+        }
     }
 
     private static void controls(Fixture f) throws Exception {
@@ -404,7 +428,12 @@ public final class RegisterCopySmoke {
     }
 
     private static Fixture fixture(String target, int bytes, boolean decode) throws Exception {
-        String id = target.equals("x86_64") ? "x86:LE:64:default" : "AARCH64:LE:64:v8A";
+        String id = switch (target) {
+            case "x86_64" -> "x86:LE:64:default";
+            case "aarch64" -> "AARCH64:LE:64:v8A";
+            case "be8" -> "ARM:LEBE:32:v8LEInstruction";
+            default -> throw new IllegalArgumentException(target);
+        };
         var language = DefaultLanguageService.getLanguageService().getLanguage(new LanguageID(id));
         Object owner = new Object();
         ProgramDB program = new ProgramDB("register-copy", language,

@@ -31,7 +31,7 @@ def main():
     run(['gcc', '-gdwarf-5', '-O0', '-fno-pie', '-no-pie',
         str(repo / 'src/test/fixtures/formatter-values.c'), '-o', str(original)], root / 'compiler.log')
     digest = hashlib.sha256(original.read_bytes()).hexdigest()
-    artifact = {'path': str(original), 'sha256': digest}
+    artifact = {'name': original.name, 'path': str(original), 'sha256': digest}
     rules = [
         {'key': 'compiler:flags', 'alias': 'forge_flags_witness', 'name': 'ForgeFlags', 'mode': 'flags',
          'size': 4, 'signed': False, 'peers': [], 'flags': [

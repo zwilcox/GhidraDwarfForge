@@ -31,11 +31,13 @@ import ghidradwarfforge.output.FileDigests;
  */
 public final class ElfImage {
     private static final int SHT_NULL = 0;
-    private static final int SHT_STRTAB = 3;
+    static final int SHT_SYMTAB = 2;
+    static final int SHT_STRTAB = 3;
     static final int SHT_NOBITS = 8;
+    static final int SHT_SYMTAB_SHNDX = 18;
     private static final long PT_LOAD = 1;
-    private static final int SHN_LORESERVE = 0xff00;
-    private static final int SHN_XINDEX = 0xffff;
+    static final int SHN_LORESERVE = 0xff00;
+    static final int SHN_XINDEX = 0xffff;
     private static final int PN_XNUM = 0xffff;
     static final int MAX_HEADER_COUNT = 262144;
     static final int MAX_TABLE_BYTES = 64 * 1024 * 1024;
@@ -437,7 +439,7 @@ public final class ElfImage {
         }
     }
 
-    private byte[] readRange(FileChannel input, long offset, long size, int limit,
+    byte[] readRange(FileChannel input, long offset, long size, int limit,
             String description) throws IOException {
         requireRange(offset, size, description);
         if (size > limit) {
@@ -450,6 +452,24 @@ public final class ElfImage {
             }
         }
         return data.array();
+    }
+
+    /** Read a proved file extent from a channel held across a metadata inventory. */
+    ByteBuffer readSourceBuffer(FileChannel input, long offset, int size, Runnable checkCancelled,
+            String description) throws IOException {
+        requireRange(offset, size, description);
+        if (size > MAX_TABLE_BYTES) {
+            throw new IllegalArgumentException(description + " exceeds safety limit " + MAX_TABLE_BYTES + " bytes");
+        }
+        var bytes = ByteBuffer.allocate(size).order(byteOrder());
+        while (bytes.hasRemaining()) {
+            checkCancelled.run();
+            bytes.limit(Math.min(size, bytes.position() + 65536));
+            int count = input.read(bytes, offset + bytes.position());
+            bytes.limit(size);
+            if (count <= 0) throw new IOException(description + " ended or stopped making progress");
+        }
+        return bytes.flip();
     }
 
     void requireUnchanged(FileChannel input) throws IOException {
@@ -538,6 +558,7 @@ public final class ElfImage {
         }
 
         public long virtualAddress() { return address; }
+        public boolean isInactive() { return type == SHT_NULL; }
         public boolean isAllocated() { return (flags & 2) != 0; }
         public boolean isExecutableAllocation() { return size != 0 && (flags & 6) == 6; }
 

@@ -89,7 +89,7 @@ def main(baseline, ghidra):
             Path(__file__),
             source / "aarch64-vector.py",
             source / "aarch64-vector-gdb.py",
-            source / "aarch64-vector-locations.py",
+            source / "dwarf_list_entries.py", source / "aarch64-vector-locations.py",
             source / "aarch64-abi-locations.py",
             source / "aarch64-vector-gdb.sh",
             source / "qemu-socket.sh",

@@ -15,6 +15,16 @@ if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
     exit 64
 fi
 repository_dir=$(realpath "$(dirname "$0")/../../..")
+codec=${FORGE_CHECKER_CODEC_JAR:-"$repository_dir/build/resources/test/test-runtime/frame-codec.jar"}
+if [[ ! -f "$codec" || ! -r "$codec" ]]; then
+    echo "missing frame codec: set FORGE_CHECKER_CODEC_JAR or run ./gradlew processTestResources" >&2
+    exit 69
+fi
+read -r codec_digest _ < "$repository_dir/support/ci/checker-codec.sha256"
+if [[ $(sha256sum < "$codec") != "$codec_digest  -" ]]; then
+    echo "frame codec SHA-256 does not match support/ci/checker-codec.sha256" >&2
+    exit 1
+fi
 result_root=${1:-"$repository_dir/build/test-results/large-elf-sidecar"}
 mkdir -p "$result_root"
 result_root=$(realpath "$result_root")
@@ -52,7 +62,7 @@ cc -O0 -g -gdwarf-5 -fno-pie -no-pie "$work/fixture.c" -o "$work/fixture.elf"
 mkdir "$work/classes"
 # Resolve the writer's pure-Java dependency closure from this checkout.
 # Keep the isolated compiler/runtime classpath free of Ghidra and native libraries.
-javac -sourcepath "$repository_dir/src/main/java" -d "$work/classes" \
+javac -cp "$codec" -sourcepath "$repository_dir/src/main/java" -d "$work/classes" \
     "$repository_dir/src/main/java/ghidradwarfforge/elf/ElfImage.java" \
     "$repository_dir/src/main/java/ghidradwarfforge/elf/ElfLocalSymbol.java" \
     "$repository_dir/src/main/java/ghidradwarfforge/elf/ElfLocalMappingSymbol.java" \
@@ -66,7 +76,7 @@ javac -sourcepath "$repository_dir/src/main/java" -d "$work/classes" \
     "$repository_dir/src/main/java/ghidradwarfforge/elf/DebugSectionCompression.java" \
     "$repository_dir/src/main/java/ghidradwarfforge/elf/MatchedElfSidecarWriter.java" \
     "$repository_dir/src/test/java/ghidradwarfforge/elf/LargeElfSidecarSmoke.java"
-java -Xmx64m -cp "$work/classes" ghidradwarfforge.elf.LargeElfSidecarSmoke \
+java -Xmx64m -cp "$work/classes:$codec" ghidradwarfforge.elf.LargeElfSidecarSmoke \
     "$work/fixture.elf" "$work" | tee "$work/writer.txt"
 
 readelf -h -W "$work/large.elf" >"$work/input-header.txt" 2>"$work/readelf.stderr"

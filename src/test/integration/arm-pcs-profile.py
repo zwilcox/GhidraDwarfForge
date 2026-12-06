@@ -2,7 +2,6 @@
 """Packaged ARM scalar PCS export: LE/BE8, base/VFP, wide and exhausted arguments."""
 import argparse
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,15 +11,11 @@ import subprocess
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+from fixture_modules import load_module as load
+from headless_stderr import matches_java_version
+
 source = Path(__file__).resolve().parent
 repository = source.parents[2]
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 facts = load('pcs_elf', source / 'arm-thumb-mode-check.py')
@@ -59,7 +54,9 @@ def main():
     compiler = os.environ.get('ARM32_CC', 'arm-linux-gnueabihf-gcc')
     objcopy = os.environ.get('ARM32_OBJCOPY', 'arm-linux-gnueabihf-objcopy')
     emulator = args.qemu_armeb if args.order == 'big' else args.qemu_arm
-    protected = [Path(__file__), source / 'arm-pcs-profile-gdb.py', source / 'arm-pcs-profile-runtime.sh',
+    protected = [
+        source / 'fixture_modules.py', Path(__file__), source / 'headless_stderr.py',
+        source / 'arm-pcs-profile-gdb.py', source / 'arm-pcs-profile-runtime.sh',
         source / 'ghidra_scripts/PrepareArmPcsProfile.java', source / 'qemu-socket.sh',
         source / 'arm-thumb-mode-check.py', source / 'arm-dynamic-pcs-check.py',
         source / 'arm-pcs-call-reference.py', source / 'check-dwarfdump.py',
@@ -89,7 +86,7 @@ def main():
         assert process.returncode == 0, (case, label, process.returncode)
         stderr = (case / (label + '.err')).read_bytes()
         if Path(command[0]).name == 'analyzeHeadless':
-            assert stderr == java_version.stderr, (label, 'unexpected headless stderr')
+            assert matches_java_version(stderr, java_version.stderr), (label, 'unexpected headless stderr')
             assert not re.search(r'(?m)^ERROR (?!GhidraDwarfForge.java> GhidraDwarfForge: )',
                 (case / (label + '.log')).read_text()), label
         else:

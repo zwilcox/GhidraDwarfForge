@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -25,6 +26,12 @@ public final class SourceBundleStore {
     record State(Object key, long size, FileTime modified, String sha256) { }
     private record Entry(Path path, State state) { }
 
+    /** Install a generation using the access policy already selected for its final source index. */
+    @FunctionalInterface
+    public interface Installer {
+        Installed install(SourceBundle.Plan plan, List<Path> protectedPaths, BooleanSupplier cancelled) throws IOException;
+    }
+
     @FunctionalInterface
     interface InstallHook {
         void afterInstall(int index, Path target) throws IOException;
@@ -35,10 +42,12 @@ public final class SourceBundleStore {
     public static final class Installed {
         private final List<Entry> entries;
         private final List<Path> protectedPaths;
+        private final PosixPublicationAccess access;
 
-        private Installed(List<Entry> entries, List<Path> protectedPaths) {
+        private Installed(List<Entry> entries, List<Path> protectedPaths, PosixPublicationAccess access) {
             this.entries = List.copyOf(entries);
             this.protectedPaths = List.copyOf(protectedPaths);
+            this.access = access;
         }
 
         /** Recheck immediately before publishing any sidecar that refers to this source set. */
@@ -50,6 +59,7 @@ public final class SourceBundleStore {
                 if (!entry.state().equals(current)) {
                     throw new IOException("source generation changed before sidecar publication: " + entry.path());
                 }
+                requireAccess(entry.path(), access);
             }
         }
 
@@ -71,6 +81,10 @@ public final class SourceBundleStore {
     /**
      * The protected paths include the original input, sidecar and any mutable companions/logs.
      * The primary index is always protected. Existing hard-link or symbolic-link aliases fail.
+     * Standalone POSIX installation uses the existing index's access policy, or ordinary file
+     * creation defaults for a fresh index. When publishing the index and sidecar together,
+     * use the installer supplied to {@link CompanionArtifactPublisher.GenerationWriter#installSourceFiles(Installer)}
+     * so the parts and index share the publication's chosen permissions.
      */
     public static Installed install(Path index, SourceBundle.Plan plan, List<Path> protectedPaths,
             BooleanSupplier cancelled) throws IOException {
@@ -79,6 +93,24 @@ public final class SourceBundleStore {
 
     static Installed install(Path index, SourceBundle.Plan plan, List<Path> protectedPaths,
             BooleanSupplier cancelled, InstallHook hook) throws IOException {
+        SourceBundle.check(cancelled);
+        Path resolved = FileSystemPaths.resolveLeaf(index, "source index");
+        var view = Files.getFileAttributeView(resolved, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        PosixPublicationAccess access = null;
+        if (view != null) {
+            try { access = PosixPublicationAccess.read(resolved, view.readAttributes()); }
+            catch (NoSuchFileException absent) { /* A new index uses the directory's creation defaults. */ }
+            if (access == null) {
+                Path directory = Files.createTempDirectory(resolved.getParent(), ".forge-source-part-");
+                try { access = PosixPublicationAccess.creationDefaults(directory); }
+                finally { Files.delete(directory); }
+            }
+        }
+        return install(resolved, plan, protectedPaths, cancelled, hook, access);
+    }
+
+    static Installed install(Path index, SourceBundle.Plan plan, List<Path> protectedPaths,
+            BooleanSupplier cancelled, InstallHook hook, PosixPublicationAccess access) throws IOException {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(hook, "hook");
         SourceBundle.check(cancelled);
@@ -98,13 +130,15 @@ public final class SourceBundleStore {
             SourceBundle.check(cancelled);
             Path target = directory.resolve(name);
             rejectAliases(target, protectedResolved);
-            observe(target, plan.expectedBytes(name), plan.expectedSha256(name), cancelled);
+            if (observe(target, plan.expectedBytes(name), plan.expectedSha256(name), cancelled) != null) {
+                requireAccess(target, access);
+            }
         }
         var entries = new ArrayList<Entry>();
         for (String name : names) {
             SourceBundle.check(cancelled);
             // The manifest is last in Plan.fileNames(). Recheck all referenced files first.
-            if (name.equals(plan.manifestName())) new Installed(entries, protectedResolved).verify(cancelled);
+            if (name.equals(plan.manifestName())) new Installed(entries, protectedResolved, access).verify(cancelled);
             Path target = directory.resolve(name);
             rejectAliases(target, protectedResolved);
             State state = observe(target, plan.expectedBytes(name), plan.expectedSha256(name), cancelled);
@@ -115,6 +149,7 @@ public final class SourceBundleStore {
                     Files.createFile(stage);
                     write(stage, plan.bytes(name), cancelled);
                     observe(stage, plan.expectedBytes(name), plan.expectedSha256(name), cancelled);
+                    if (access != null) access.apply(stage, target);
                     SourceBundle.check(cancelled);
                     rejectAliases(target, protectedResolved);
                     hook.beforeLink(target);
@@ -137,12 +172,20 @@ public final class SourceBundleStore {
                     Files.delete(privateDirectory);
                 }
             }
+            requireAccess(target, access);
             entries.add(new Entry(target, state));
             hook.afterInstall(entries.size() - 1, target);
         }
-        var installed = new Installed(entries, protectedResolved);
+        var installed = new Installed(entries, protectedResolved, access);
         installed.verify(cancelled);
         return installed;
+    }
+
+    private static void requireAccess(Path path, PosixPublicationAccess expected) throws IOException {
+        if (expected == null) return;
+        if (!expected.equals(PosixPublicationAccess.read(path))) {
+            throw new IOException("source generation access differs from the source index: " + path);
+        }
     }
 
     private static void write(Path stage, byte[] bytes, BooleanSupplier cancelled) throws IOException {
