@@ -56,6 +56,7 @@ import os
 import re
 import subprocess
 import sys
+import traceback
 
 CONTEXT = "cross-track-review"
 AGENTS = {"A": "Claude", "B": "Codex"}
@@ -345,9 +346,19 @@ def main():
         groups = {head: numbers for head, numbers in groups.items() if options.pull_request in numbers}
         if not groups:
             print(f"#{options.pull_request} is not open; no status recorded")
+    failed = []
     for head, numbers in groups.items():
-        record(options, base, head, numbers)
-    return 0
+        # A failure for one head must not leave every later head with its old status, such as
+        # a success that new findings should revoke. GitHub refuses a status past 1,000 per
+        # commit and context, a limit a pull request's own workflow can reach for its head.
+        try:
+            record(options, base, head, numbers)
+        except Exception as error:  # noqa: BLE001 - reported, and the run still fails
+            failed.append(head)
+            detail = getattr(error, "stderr", None) or traceback.format_exc()
+            print(f"::error::no status recorded for #{', #'.join(map(str, numbers))} at {head}: {detail}",
+                file=sys.stderr)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

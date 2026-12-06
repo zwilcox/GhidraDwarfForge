@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
+import contextlib
 import importlib.util
+import io
 from pathlib import Path
+import subprocess
 import unittest
+from unittest import mock
 
 
 SPEC = importlib.util.spec_from_file_location('gate', Path(__file__).with_name('cross-track-review.py'))
@@ -62,6 +66,29 @@ def bot_summary(number, commit, created, updated, status='completed', findings=F
 
 def approval(number, minute, track='B', agent='Codex', sha=HEAD, verdict='approves'):
     return comment(number, f'**Track {track} ({agent}) {verdict} `{sha}`.**\n\nChecked the driver and tests.', minute)
+
+
+class RunTests(unittest.TestCase):
+    def test_a_head_that_fails_does_not_stop_the_others(self):
+        pulls = [{'number': number, 'state': 'open', 'head': {'sha': sha}}
+            for number, sha in ((5, OLD), (7, HEAD), (9, TWIN))]
+        recorded = []
+
+        def record(options, base, head, numbers):
+            if head == OLD:
+                raise subprocess.CalledProcessError(1, ['gh'], stderr='HTTP 422: too many statuses')
+            recorded.append((head, numbers))
+
+        errors = io.StringIO()
+        with mock.patch.object(gate, 'listing', return_value=pulls), mock.patch.object(gate, 'record', record), \
+                mock.patch('sys.argv', ['gate', '--repo', 'o/r', '--agent-login', 'zwilcox']), \
+                contextlib.redirect_stderr(errors):
+            self.assertEqual(1, gate.main())
+        self.assertEqual([(HEAD, [7]), (TWIN, [9])], recorded)
+        self.assertIn(f'#5 at {OLD}: HTTP 422: too many statuses', errors.getvalue())
+        with mock.patch.object(gate, 'listing', return_value=pulls[1:]), mock.patch.object(gate, 'record', record), \
+                mock.patch('sys.argv', ['gate', '--repo', 'o/r', '--agent-login', 'zwilcox']):
+            self.assertEqual(0, gate.main())
 
 
 class AuthorTrackTests(unittest.TestCase):

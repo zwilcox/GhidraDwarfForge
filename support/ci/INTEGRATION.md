@@ -278,6 +278,13 @@ accepted this on 2026-12-06 (#283), like the rule against admin bypass. The gate
 defend against what a pull request itself can do: change the workflow or script that
 judges it, write its own status, or carry reviews over to a new head or base.
 
+One thing a pull request can do is beyond the gate. A workflow it adds can write 1,000
+statuses to its own head under this context, after which GitHub refuses the gate's next
+status there, and the head keeps whatever the gate last wrote. The gate then fails its
+run and names the head, and it still records every other head. Such a workflow would be
+in the diff that both tracks and the bot review, so this falls under the threat model
+above: it takes a hostile agent, not a mistake.
+
 A pull request's own `pull_request` workflows can also write commit statuses as
 `github-actions[bot]`, so a status from that account proves nothing. The gate therefore
 writes as its own GitHub App once one is set up, and main requires the status from that
