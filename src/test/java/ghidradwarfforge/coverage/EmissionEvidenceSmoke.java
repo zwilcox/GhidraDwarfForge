@@ -12,6 +12,7 @@ import java.util.concurrent.CancellationException;
 import com.google.gson.GsonBuilder;
 
 import ghidradwarfforge.coverage.ExportEmission.*;
+import ghidradwarfforge.dwarf.TypeEmissionCancellation;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.*;
@@ -261,16 +262,15 @@ public final class EmissionEvidenceSmoke {
         Files.write(cancelled, previous);
         try {
             exporter.export(input, cancelled, MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model,
-                output.getFileName() + ".c", () -> Arrays.stream(Thread.currentThread().getStackTrace())
-                    .anyMatch(frame -> frame.getMethodName().equals("populateTypes")));
-            throw new AssertionError("native-phase cancellation ignored");
+                output.getFileName() + ".c", new TypeEmissionCancellation());
+            throw new AssertionError("type-emission cancellation ignored");
         }
         catch (CancellationException expected) {
-            require(Arrays.equals(previous, Files.readAllBytes(cancelled)), "cancelled native phase preserves prior artifact");
+            require(Arrays.equals(previous, Files.readAllBytes(cancelled)), "cancelled type emission preserves prior artifact");
         }
         byte[] first = Files.readAllBytes(output);
         var repeated = exporter.export(input, output, MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model);
-        require(Arrays.equals(first, Files.readAllBytes(output)), "deterministic repeat after native cancellation");
+        require(Arrays.equals(first, Files.readAllBytes(output)), "deterministic repeat after type-emission cancellation");
         require(gson.toJson(repeated.emission()).equals(gson.toJson(facts)), "deterministic emission evidence");
         require(Arrays.equals(original, Files.readAllBytes(input)), "original input unchanged");
         TypePairEmissionSmoke.run(input, output.toAbsolutePath().getParent(), symbols);

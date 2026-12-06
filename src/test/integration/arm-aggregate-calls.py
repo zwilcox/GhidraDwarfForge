@@ -2,7 +2,6 @@
 """Real packaged ARM aggregate call classification, independent of location gaps."""
 import argparse
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,17 +11,11 @@ import subprocess
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+from fixture_modules import load_module as load
 from headless_stderr import matches_java_version
 
 source = Path(__file__).resolve().parent
 repository = source.parents[2]
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def digest(path):
@@ -50,7 +43,9 @@ def main():
     facts = load('aggregate_elf', source / 'arm-thumb-mode-check.py')
     dies = load('aggregate_dies', source / 'arm-dynamic-pcs-check.py')
     reference = load('aggregate_reference', source / 'arm-pcs-call-reference.py')
-    protected = [Path(__file__), source / 'headless_stderr.py', source / 'arm-aggregate-calls-gdb.py',
+    protected = [
+        source / 'fixture_modules.py', Path(__file__), source / 'headless_stderr.py',
+        source / 'arm-aggregate-calls-gdb.py',
         source / 'arm-aggregate-pcs-gdb.py', source / 'arm_aggregate_pcs_oracle.py',
         source / 'arm-aggregate-pcs-reference.py', source / 'arm-pcs-profile-runtime.sh',
         source / 'qemu-socket.sh', source / 'arm-thumb-mode-check.py',

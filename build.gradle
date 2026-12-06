@@ -198,6 +198,8 @@ def smokePrograms = [
         "Checks bounded direct leaf call backups and conservative rejection", "direct-leaf-call"],
     ["dwarfAddressRangesSmoke", "dwarf.DwarfAddressRangesSmoke",
         "Checks exact code address indexes for both ELF widths and byte orders"],
+    ["dwarfRangeListsSmoke", "dwarf.Dwarf5RangeListsSmoke",
+        "Checks deterministic DWARF 5 discontiguous range-list encoding"],
     ["dwarfTargetSmoke", "elf.DwarfTargetSmoke",
         "Checks table-driven target selection and unsupported-target rejection"],
     ["dynamicCompositeOrderSmoke", "DynamicCompositeOrderSmoke",
@@ -431,7 +433,8 @@ tasks.register("portableSmoke") {
     group = "verification"
     description = "Checks address, DWARF, type, and location behavior using in-memory fixtures"
     dependsOn "addressNormalizerSmoke", "dwarfCompilationUnitSmoke", "dwarfAddressRangesSmoke",
-        "portableJUnitTests", "locationEmissionPlanSmoke", "typeGraphSmoke", "strictDwarfReaderSmoke"
+        "dwarfRangeListsSmoke", "portableJUnitTests", "locationEmissionPlanSmoke", "typeGraphSmoke",
+        "strictDwarfReaderSmoke"
 }
 
 tasks.register("prepareCallSiteSerializationHarness") {
@@ -1074,6 +1077,15 @@ tasks.register("ghidraCortexM3ProfileSmoke", JavaExec) {
     mainClass = "ghidradwarfforge.GhidraCortexM3ProfileSmoke"
     args ghidraInstallDir
     configureGhidraSmoke(delegate, "cortex-m3-profile")
+}
+
+tasks.register("ghidraCortexMCodeSmoke", JavaExec) {
+    group = "verification"
+    description = "Checks each raw Cortex-M profile against real Ghidra Thumb, Thumb-2 and VFP decoding"
+    mainClass = "ghidradwarfforge.GhidraCortexMCodeSmoke"
+    args ghidraInstallDir
+    systemProperty "java.awt.headless", "true"
+    systemProperty "application.settingsdir", file("build/tmp/cortex-m-code/settings").absolutePath
 }
 
 tasks.register("ghidraMmioEvidenceSmoke", JavaExec) {

@@ -5,10 +5,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.file.StandardOpenOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
@@ -232,15 +229,7 @@ public final class OriginalFrameSources {
     }
 
     private static String hash(byte[] bytes, BooleanSupplier cancelled) {
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            for (int offset = 0; offset < bytes.length; offset += CHUNK_BYTES) {
-                check(cancelled);
-                digest.update(bytes, offset, Math.min(CHUNK_BYTES, bytes.length - offset));
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        }
-        catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+        return ElfRangeDigest.sha256(bytes, () -> check(cancelled));
     }
     private static final class Budget {
         private long stored, decoded;

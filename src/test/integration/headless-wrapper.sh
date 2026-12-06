@@ -208,7 +208,14 @@ done
 run_status 64 NONE 0 --import="$input" --raw-firmware=cortex-m3
 run_status 64 NONE 0 --import="$input" --firmware-inputs="$selection"
 run_status 64 NONE 0 "${raw_options[@]}" --firmware-inputs=
-run_status 64 NONE 0 "${raw_options[@]}" --raw-firmware=cortex-m4
+for profile in cortex-m0 cortex-m0plus cortex-m4 cortex-m4f cortex-m7 cortex-m7f cortex-m33 cortex-m33f; do
+    run_status 0 SUCCESS 0 --project-dir="$project_dir" --project-name=Existing --program=/folder/program \
+        --input="$input" --raw-firmware="$profile"
+    grep -Fxq -- "--raw-firmware=$profile" "$argument_log"
+done
+for profile in cortex-m55 Cortex-M4 cortex-m4F cortex-m3f cortex-m0+ 'cortex-m4 ' ''; do
+    run_status 64 NONE 0 "${raw_options[@]}" --raw-firmware="$profile"
+done
 rm -f -- "$argument_log"
 run_status 64 NONE 0 "${raw_options[@]}" --firmware-inputs="$selection" --log="$input"
 test ! -e "$argument_log"
