@@ -1,0 +1,165 @@
+# PDB writer design
+
+**PLANNED.** This is the Track A design for the Java PDB writer in [#261](https://github.com/zwilcox/GhidraDwarfForge/issues/261), from the M0 prototype in [#262](https://github.com/zwilcox/GhidraDwarfForge/issues/262). The writer lives in `ghidradwarfforge.pdb`. It reads the neutral export model and the PE writer context defined by the M0 contract in [#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263), and depends on no Ghidra, `elf`, `dwarf` or `encoding` class. Its tests construct the model directly and run in `src/portableTest`.
+
+## M0 prototype evidence
+
+**CONFIRMED on hosted runners.** `src/test/pdb/prototype/build_prototype.py` compiles a freestanding C fixture with clang and lld-link on Linux for x64 and ARM64. It then derives the PDBs below from lld's own PDB by editing it in place. The line records name a synthetic `fixture.dbg.c` at remapped lines, the MD5 file checksum is the synthetic file's, and the recorded source path changes. Every stream keeps its size. `windbg_checks.py` runs each scenario as one `cdb` session against the running fixture. A required scenario passes only when the session shows the expected source line, prints the breakpoint's end marker and `cdb` exits with 0. `test_windbg_checks.py` replays a recorded x64 transcript, complete, cut short and with a nonzero exit, to check that grading. The [PDB prototype workflow](../.github/workflows/pdb-prototype.yml) runs both on push to a `work/pdb-*` branch. None of it is part of the extension.
+
+Each session runs from the results directory with the `_NT_` path variables cleared. It uses the scenario's symbol path, and a source path only where the scenario sets one:
+
+```
+cdb -G -lines -y <scenario> [-srcpath <sources>] -c "$<script" <scenario>\fixture.exe
+  !sym noisy; .sympath <scenario>; [.srcpath <sources>]; .reload /f <module>.exe; lm v m <module>
+  ln <module>+<rva>; x <module>!*
+  bp <module>+<rva> "ln @$ip; lsa @$ip; k; dv /t /v; dt <module>!point; q"; g
+```
+
+`<rva>` is the address of fixture.c line 7, the first statement of `scale`, which the synthetic file has at line 22. `<module>` is `fixture`, or `renamed` for the images whose CodeView record names `renamed.pdb`. Run [47687288758](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47687288758) at `6091c112` recorded these answers. Each job's `pdb-prototype-windbg-*` artifact keeps the full session logs:
+
+| Question | Answer | Output on x64 and ARM64 |
+| --- | --- | --- |
+| Does WinDbg break in the function and show the synthetic line? | **CONFIRMED.** Private symbols load. The breakpoint shows the synthetic file at line 22 with its text, the stack, three locals with types, and the `point` layout. | `fixture  C (private pdb symbols)`, then `.../fixture.dbg.c(22)`, `>   22:     total = p->x * factor;`, `struct point * p = ...`, `int factor = 0n5` |
+| Is `cdb` available on `windows-2025`? | **CONFIRMED,** preinstalled. | `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe`, version 10.0.26100.9457 AMD64 |
+| Is `cdb` available on `windows-11-arm`? | **CONFIRMED,** preinstalled; no SDK install is needed. | `C:\Program Files (x86)\Windows Kits\10\Debuggers\arm64\cdb.exe`, version 10.0.26100.6584 ARM64 |
+| Does a PE with no debug directory load the PDB? | **CONFIRMED.** An ordinary `.reload /f` finds `<module>.pdb` on the symbol path and loads it as unmatched, with private symbols and lines. `.reload /i` and `.symopt+0x40` also load it. | `fixture.exe missing debug info.  Searching for pdb anyway`, `fixture - private symbols & lines`, `...\fixture.pdb - unmatched` |
+| Does an NB10 image match a PDB 7.00 file by signature and age? | **CONFIRMED.** The PDB info stream holds the NB10 signature and age. With a different signature, nothing loads. | `fixture  C (private pdb symbols)`; with the wrong signature, `fixture.pdb - mismatched pdb` and `fixture - no symbols loaded` |
+| Does an RSDS image reject a PDB with another GUID? | **CONFIRMED.** | `fixture.pdb - mismatched pdb`, `Couldn't load mismatched pdb` |
+| What happens when the source differs from the recorded checksum? | **CONFIRMED for cdb:** an edited file with the same line count is displayed with no warning. **UNVERIFIED:** whether the WinDbg GUI warns. | `>   22:     total = p->x * factor;` with no checksum message |
+| Is a `yaml2pdb` PDB usable? | **No.** LLVM 18's `yaml2pdb` writes no section contributions, section map, section header stream, publics or globals. Only public symbols load, `ln` finds no source and locals need private symbols. | `fixture - public symbols & lines`, `Private symbols (symbols.pri) are required for locals.` |
+
+The writer also depends on how WinDbg finds the PDB and the source:
+
+| Question | Answer | Output on x64 and ARM64 |
+| --- | --- | --- |
+| Which PDB file does WinDbg look up for an image with a CodeView record? | **CONFIRMED:** the leaf name recorded in the RSDS or NB10 record. The module's own name is not tried, and cdb names the module after the recorded leaf. | NB10 record naming `renamed.pdb` beside `fixture.pdb`: `...\renamed.pdb - file not found`, `no symbols loaded`. With `renamed.pdb` present: `ModLoad: ... renamed.exe`, `renamed  C (private pdb symbols)`. RSDS behaves the same. |
+| Is the source found beside the PDB with no source path? | **No.** It is found only at the path the PDB records. With a Linux absolute path or a bare file name recorded, `ln` shows the recorded name and `lsa` shows nothing, although `fixture.dbg.c` is beside the PDB. | `Source search path is: <empty>`, `fixture.dbg.c(22)`, no source lines |
+| Is the source found at the recorded Windows path? | **CONFIRMED,** with no source path set. | `D:\a\...\fixture.dbg.c(22)`, `>   22:     total = p->x * factor;` |
+| Does a source path find it? | **CONFIRMED.** `.srcpath <directory>` finds `fixture.dbg.c` in that directory when the PDB records a Linux absolute path, and when it records only the file name. | `>   22:     total = p->x * factor;` |
+
+Track B chooses the recorded string, and the writer records exactly the name it is given. The [export contract](PE-PDB-CONTRACT.md) ([#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263)) records each source's published leaf name, such as `probe.pdb.c`, so the PDB doesn't depend on the directory or host that exported it. A session sets `.srcpath+ <directory of the source>`, which the last row above confirms. The PDB file takes the leaf name recorded in the image's CodeView record, and the module stem only when there is none.
+
+## Streams and records by milestone
+
+Each milestone adds to the streams of the previous one. lld's PDB for the fixture is the reference. It has 15 streams, and by M4 the writer emits the same kinds of stream.
+
+| Milestone | Streams and records |
+| --- | --- |
+| M1 [#264](https://github.com/zwilcox/GhidraDwarfForge/issues/264) | MSF 7.00 superblock with 4096-byte blocks, both free page maps and the stream directory. Stream 0 is empty. PDB info stream: version VC70, signature, age, GUID, the named stream map (`/LinkInfo`, `/names`) and the VC140 feature code. Empty TPI and IPI streams with headers. A DBI header carrying the machine and the same age, with empty substreams. An empty `/names` table. |
+| M2 [#266](https://github.com/zwilcox/GhidraDwarfForge/issues/266) | DBI module info for one module per source module plus `* Linker *`, section contributions, the section map, file info and the optional debug header. The section header stream copies the original 40-byte headers. Symbol record stream. Publics stream with `S_PUB32`, its hash table and address map. Globals stream with `S_PROCREF`, `S_LPROCREF`, `S_GDATA32` and `S_LDATA32` and its hash table. Each module stream starts with the C13 signature and holds `S_OBJNAME`, `S_COMPILE3` and `S_GPROC32` or `S_LPROC32` through `S_END`, with parent, end and next offsets. Addresses are section and offset from the caller's section table. |
+| M3 [#268](https://github.com/zwilcox/GhidraDwarfForge/issues/268) | TPI records from `LF_POINTER` to `LF_ARGLIST`, with forward references and later definitions. IPI `LF_FUNC_ID`, `LF_STRING_ID` and `LF_BUILDINFO`. TPI and IPI hash streams with hash values, index offsets and an empty adjuster table. `S_UDT` in globals, and each procedure's type index. |
+| M4 [#270](https://github.com/zwilcox/GhidraDwarfForge/issues/270) | `DEBUG_S_FILECHKSMS` and `DEBUG_S_LINES` in each module's C13 data, the `/names` strings and hash table, and DBI file info listing each module's sources. Several sources per module, and a line at several disjoint ranges. |
+| M5 [#272](https://github.com/zwilcox/GhidraDwarfForge/issues/272) | `S_FRAMEPROC`, `S_LOCAL` with `S_DEFRANGE_REGISTER`, `S_DEFRANGE_FRAMEPOINTER_REL`, `S_DEFRANGE_REGISTER_REL` and `S_DEFRANGE_SUBFIELD_REGISTER` with gaps, `S_BLOCK32` and function-scope `S_LDATA32`. The AMD64 register table. |
+| M6 [#274](https://github.com/zwilcox/GhidraDwarfForge/issues/274) | x86 `DEBUG_S_FRAMEDATA` and the frame data stream named in the optional debug header. `S_BPREL32` and `S_REGREL32`. x86 and ARM64 register tables and machine types. |
+| M7 [#276](https://github.com/zwilcox/GhidraDwarfForge/issues/276) | C++ class, base, virtual table, nested type, static member and member function records, `LF_MFUNC_ID`, and unique names. |
+| M8 [#278](https://github.com/zwilcox/GhidraDwarfForge/issues/278) | Register tables and machine types for ARM32, MIPS, PowerPC and SH4. |
+
+## What the writer writes now
+
+**PRESENT, M1 ([#264](https://github.com/zwilcox/GhidraDwarfForge/issues/264)).** `PdbWriter.writeEmpty(identity, machine)` writes the M1 row above:
+- the MSF container, with 4096-byte blocks, both free page maps at every 4096-block interval, and the stream directory with its block map;
+- stream 0 empty, then the PDB info stream, empty TPI and IPI streams, the DBI header with the same age, an empty `/LinkInfo` and an empty `/names` table.
+
+`PdbIdentity` takes the 16 GUID bytes as they appear on the wire, an unsigned 32-bit age of at least 1, and the info stream's signature.
+
+`PdbWriterTest` covers the following, with `llvm-pdbutil` required on hosted Linux runners:
+- each encoding, and a second write giving the same bytes;
+- identity validation;
+- streams that cross a free page map interval;
+- `llvm-pdbutil dump` of the summary, streams, string table, modules, files, types, ids, globals and publics, which reads back the GUID and age, names the info and `/names` streams and reports no error.
+
+`PdbPackageBoundaryTest` keeps the package free of Ghidra and of the project's other packages. The sources are classified as binary correctness in `critical-sources.json`, and `mutation-check.py` has 22 mutants for them, each detected by a JUnit assertion.
+
+**PRESENT, M2 ([#266](https://github.com/zwilcox/GhidraDwarfForge/issues/266)).** `PdbWriter.write(content)` writes the M2 row above from a `PdbContent`. The content holds:
+- the caller's identity, the COFF machine and the preferred image base;
+- the image's sections as `PdbSection`s, each with its original 40-byte header, which the section header stream copies unchanged;
+- modules with their procedures and fixed-address variables;
+- public symbols.
+
+Addresses are preferred-image virtual addresses. `SectionTable` turns each into a one-based section number and an offset, as the contract's rebasing example does. It rejects an address outside every section, a procedure that runs past its section's end, and overlapping sections. Until M3 writes type records, a procedure or variable takes a built-in type index or none. The constructors without a type argument mean none.
+
+Each module stream holds `S_OBJNAME`, `S_COMPILE3`, then each procedure's `S_GPROC32` or `S_LPROC32` through `S_END`, then `S_LDATA32` for each variable without external linkage. The globals stream refers to each procedure with `S_PROCREF` or `S_LPROCREF` and holds the variables' `S_GDATA32` and `S_LDATA32`. The publics stream holds `S_PUB32` with its address map. Both hash tables use LLVM's bucket count and order within a bucket, so names that share a bucket are each found.
+
+Two overloads serve the exporter:
+- `write(content, cancelled)` asks the supplier before starting, before each module and before assembling the file, and throws `CancellationException` when it returns true.
+- `write(content, cancelled, ownership)` adds the caller's marker as the named stream `/GhidraDwarfForge/ownership`, after every other stream, so no other stream changes number. The writer doesn't interpret the marker; its contents are designed in [#267](https://github.com/zwilcox/GhidraDwarfForge/issues/267). A null marker gives exactly the bytes of `write(content, cancelled)`.
+
+`PdbSymbolsTest` covers:
+- the symbol records, the globals and publics hash tables and the section map, which match lld's for the prototype fixture;
+- the contract's rebasing example, and section and content validation;
+- `llvm-pdbutil` listing every symbol and finding each by name, including names that share a bucket;
+- the processor name for every machine the contract lists;
+- repeated writes, cancellation points and the ownership stream.
+
+The `pdb-prototype` workflow compiles the writer. It writes a PDB for the prototype's matched x64 and ARM64 images from the procedures, variables and publics in lld's PDB. Its required `forge-writer-names` scenario loads that PDB in cdb and checks four things: `x` lists `entry`, `scale` and `global_counter`; `ln` names `scale`; a breakpoint set by that name stops there; and `k` names it in the top frame. `test_windbg_checks.py` grades a recorded transcript the same way. **CONFIRMED** in [run 47716642143](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47716642143): cdb loaded the writer's PDB with private PDB symbols on x64 and ARM64, and the scenario passed on both. `k` also showed `entry` below `scale`.
+
+Eleven more sources are classified, and `mutation-check.py` has 56 PDB mutants, each detected by a JUnit assertion.
+
+**PRESENT, M3 ([#268](https://github.com/zwilcox/GhidraDwarfForge/issues/268)).** `PdbContent` now carries `PdbTypes`: void, base, pointer and reference, qualified, array, typedef, enum, structure and union, procedure and opaque types, each under a caller's key. Procedures, variables and type names refer to types by key, and null means no type. `TypeTable` gives each key a type index:
+- Base types use simple type indices, and a plain pointer to a base type uses the simple pointer modes.
+- Each named structure, union or enum is first written as a forward reference, and its definition comes later, so types may refer to each other in cycles.
+- Identical records share one index.
+- A field list that would exceed the record limit continues through `LF_INDEX`.
+- Unnamed structure and union members are flattened into the enclosing type, as compilers write them.
+- A type that contains itself by value, or an unnamed member that isn't a structure or union, is rejected.
+
+The TPI stream holds `LF_POINTER`, `LF_MODIFIER`, `LF_ARRAY`, `LF_STRUCTURE`, `LF_UNION`, `LF_ENUM`, `LF_FIELDLIST`, `LF_BITFIELD`, `LF_PROCEDURE` and `LF_ARGLIST`. The IPI stream holds `LF_FUNC_ID` for each function with a signature, and `LF_STRING_ID` and `LF_BUILDINFO` for each module. Both streams have hash streams with the reference hash values, index offsets at the first record and at each 8 KiB crossing, and an empty adjuster table. As LLVM's `hashTypeRecord` does, a structure, union or enum definition is hashed by its name, or by its unique name when it is scoped. A forward reference, an anonymous type with a unique name and every other record are hashed by their bytes. The globals stream gains `S_UDT` for each named type and typedef, and each procedure, variable and `S_UDT` record carries its type index.
+
+`ghidradwarfforge.pdbmodel.PdbTypeMapper` builds `PdbTypes` from a program's `ProgramTypeModel`. Each node of the type graph becomes one PDB type with the same key, in graph order, and signatures with the same shape share one procedure type. Where CodeView can't express a node exactly, the mapper keeps its name and size. It is the one class of the writer that depends on the project's other packages, which is why it sits outside `ghidradwarfforge.pdb`.
+
+`PdbTypesTest` and `PdbTypeMapperTest` compare with clang 16 and lld 18 PDBs of `src/test/pdb/types/types.c` on x86_64 and i686, and of `unique.cpp` for unique names:
+- `TypeLayouts`, a test-side reader of `llvm-pdbutil dump -types`, prints each type's members, offsets, sizes and bit positions; the writer's layouts equal the `.layout` files from clang's PDBs;
+- records without type indices match clang byte for byte, and definitions match apart from their field list's index;
+- the TPI and IPI hash streams and index offsets match the reference PDBs;
+- recursive and mutually recursive structures, anonymous members, same-named types in different scopes and a field list that needs continuation records;
+- `llvm-pdbutil` reads types and ids with no errors, and the output is deterministic.
+
+In the hosted check, the writer's PDB for the prototype also carries `fixture.c`'s types. The scenario then requires `dt fixture!point` to show `x`, `y` and `next` at offsets 0, 4 and 8 as `Int4B`, `Int4B` and `Ptr64 point`. With the M2 writer, `dt` found no `point`. **CONFIRMED** in [run 47717666934](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47717666934) on x64 and ARM64, where that scenario still required signatures.
+
+**UNVERIFIED.** In that run, `x` printed `scale (void)` for the writer's PDB, where lld's prints `scale (struct point *, int)`. `llvm-pdbutil` shows both PDBs' `S_LPROC32` referring to an equivalent `LF_PROCEDURE`. lld's PDB also has the parameters' `S_LOCAL` records, which the writer adds in M5, so cdb may take the list from those. The scenario records what `x` prints but doesn't require it until M5 can test that.
+
+Five more sources are classified, and `mutation-check.py` has 87 PDB mutants.
+
+**PRESENT, M4 ([#270](https://github.com/zwilcox/GhidraDwarfForge/issues/270)).** A module now lists its source files and its lines:
+- `SourceFile(name, kind, checksum)` gives the name to record and the caller's checksum kind (none, MD5, SHA-1 or SHA-256) and bytes. Names must be unique within a module.
+- `Line(file, number, start, end)` maps the half-open address range [start, end) to a line of one of the module's files. Several `Line`s may name the same line, so one source line can map to discontiguous code.
+- A `Procedure` can list separated ranges for the rest of a discontiguous body.
+
+`LineRecords` checks the lines:
+- every line names a known file;
+- no two lines overlap;
+- each range lies inside one range of a procedure in the same module.
+
+Lines are sorted by address and cut into runs at each gap and at each change of procedure range. Adjacent rows with the same file and line become one entry. Each module stream then holds, after its symbols, one `DEBUG_S_LINES` subsection per run and a `DEBUG_S_FILECHKSMS` subsection, in lld's order. A module without files writes neither. The file names go into `/names` with its hash table, and the DBI file info lists each module's files. A separated range becomes `S_SEPCODE` under its procedure, with a section contribution of its own, so an address lookup reaches the module's lines.
+
+`PdbLinesTest` compares with clang 16 and lld 18 on `src/test/pdb/lines/lines.c` and its two headers:
+- The line and checksum subsections match lld's byte for byte, apart from the `/names` offsets.
+- `llvm-pdbutil dump -l` lists exactly the model's address and line pairs.
+- A reader independent of the writer looks up every byte of `.text`. A mapped address finds the model's line and no other, and an unmapped address finds none.
+- No record exists for a line the model didn't map. A file without lines is still listed, and a module without files has no line information.
+- Separated code is nested in its procedure and has its own section contribution.
+- Content the records can't express is rejected, and the output is deterministic.
+
+**UNVERIFIED.** LLVM 18 doesn't decode `S_SEPCODE`'s fields. The writer follows `SEPCODESYM` in Microsoft's `cvinfo.h`, and only the test's reader checks the fields; no debugger has read them yet.
+
+In the hosted check, the writer's PDB for the prototype also carries lld's line ranges, renumbered for the synthetic source and recorded as `fixture.dbg.c` with its MD5. A second required scenario, `forge-writer-lines`, breaks at the line's address. Like the patched PDBs' scenarios, it requires `lsa` to show `fixture.dbg.c:22` and its text.
+
+One more source is classified, and `mutation-check.py` has 115 PDB mutants.
+
+## Determinism rules
+
+- The same model and writer context give the same bytes. A JUnit test writes each case twice and compares, and golden digests guard the encodings.
+- Identity comes from the writer context: GUID as 16 wire bytes, age, and the info stream signature. The writer never reads the clock, the host name, the user, the locale, the working directory or the destination path. The DBI age equals the info stream age.
+- Streams appear in a fixed order. Within a stream, records follow model order, and the model's order is itself deterministic. Unordered Java collections are never iterated to produce output.
+- Hash tables use the reference hash functions: the PDB string hash for the named stream map, `/names` and the symbol hashes, and the TPI hash for type records. Bucket count and the order of records within a bucket follow LLVM's writer, so equal input gives equal tables.
+- The publics address map is sorted by section, offset and then name bytes. Section contributions are sorted by section and offset.
+- Strings are UTF-8 and compared by bytes. Type record padding uses the `LF_PAD` bytes. Every other pad byte, unused block and free block is zero.
+- Free page maps mark exactly the unused blocks. The directory and every stream occupy blocks in ascending order.
+
+## Specification sources
+
+- [LLVM PDB file format](https://llvm.org/docs/PDB/index.html), the MSF, PDB info, DBI, TPI/IPI, publics, globals, symbol, C13 and hash table pages.
+- LLVM's `lib/DebugInfo/MSF`, `lib/DebugInfo/PDB/Native` and `lib/DebugInfo/CodeView`, and lld's `COFF/PDB.cpp`, for record layouts and hash behavior the documentation leaves open.
+- Microsoft's [microsoft-pdb](https://github.com/microsoft/microsoft-pdb) repository, chiefly `include/cvinfo.h` for record kinds, register numbers and machine types.
+- The [PE/COFF specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) for section headers and the debug directory, and the [symbol path](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/symbol-path) and [source path](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/source-path) documentation for WinDbg's lookup.
+- Validation: `llvm-pdbutil dump` and `llvm-pdbutil pretty`, Ghidra 12.2's PDB import, and `cdb` on hosted runners.
