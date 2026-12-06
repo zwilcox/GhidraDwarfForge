@@ -4,9 +4,10 @@
 Each scenario launches one fixture under cdb, loads its PDB, sets a breakpoint
 at the address of the fixture's first statement in scale(), and records what
 the debugger reports: the symbol load state, the source file and line at the
-breakpoint, and the source text it finds through .srcpath. Scenarios marked
-required must show the expected file, line and text; the rest are recorded as
-observations. Logs, results.json and summary.md are written to --results.
+breakpoint, and the source text it finds, through .srcpath or, for scenarios
+with no source path, beside the PDB. Scenarios marked required must show the
+expected file, line and text; the rest are recorded as observations. Logs,
+results.json and summary.md are written to --results.
 """
 
 import argparse
@@ -18,8 +19,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_prototype import MsfFile, rename_source  # noqa: E402
+
 TIMEOUT_SECONDS = 180
-SOURCE_AT = re.compile(r"\[(?P<path>[^\[\]]+?) @ (?P<line>\d+)\]")
+# `ln` prints the source as `path(line)` on its own line; `k` prints `[path @ line]`.
+LN_SOURCE = re.compile(r"^(?P<path>[^\s(].*?)\((?P<line>\d+)\)\s*$", re.MULTILINE)
+STACK_SOURCE = re.compile(r"\[(?P<path>[^\[\]]+?) @ (?P<line>\d+)\]")
 CURRENT_LINE = re.compile(r"^>\s*(?P<line>\d+):\s?(?P<text>.*)$", re.MULTILINE)
 MODULE_STATE = re.compile(r"\bfixture\s+(?:[A-Z]\s+)?\((?P<state>[^)]*)\)")
 
@@ -36,15 +42,31 @@ def find_cdb(explicit, arch):
     return next((candidate for candidate in candidates if candidate.is_file()), None)
 
 
+def source_path(root, scenario):
+    return (root / scenario["sources"]).resolve() if scenario["sources"] else None
+
+
+def record_runtime_path(root, scenario, placeholder):
+    """Write the real Windows path of the source beside the PDB over the recorded placeholder."""
+    directory = (root / scenario["directory"]).resolve()
+    pdb_file = directory / "fixture.pdb"
+    pdb = MsfFile(pdb_file.read_bytes())
+    rename_source(pdb, placeholder, str(directory / "fixture.dbg.c"))
+    pdb_file.write_bytes(bytes(pdb.data))
+
+
 def commands(scenario, root, break_rva):
     directory = (root / scenario["directory"]).resolve()
-    sources = (root / scenario["sources"]).resolve()
+    sources = source_path(root, scenario)
     lines = [".echo FORGE-BEGIN", "!sym noisy"]
     if scenario["symopt"]:
         lines.append(f".symopt+{scenario['symopt']}")
+    lines.append(f".sympath {directory}")
+    if sources:
+        lines.append(f".srcpath {sources}")
     lines += [
-        f".sympath {directory}",
-        f".srcpath {sources}",
+        ".echo FORGE-SRCPATH",
+        ".srcpath",
         "l+t",
         "l+s",
         f".reload {scenario['reload']} fixture.exe",
@@ -82,7 +104,8 @@ def observe(log, scenario):
     module = section(log, "FORGE-LM", "FORGE-LN")
     state = MODULE_STATE.search(module)
     hit = section(log, "FORGE-HIT", "FORGE-END")
-    at = SOURCE_AT.search(section(hit, "", "FORGE-LSA"))
+    at = LN_SOURCE.search(section(hit, "", "FORGE-LSA"))
+    frame = STACK_SOURCE.search(section(hit, "FORGE-STACK", "FORGE-LOCALS"))
     current = CURRENT_LINE.search(section(hit, "FORGE-LSA", "FORGE-STACK"))
     shown_path = at.group("path") if at else None
     result = {
@@ -96,6 +119,9 @@ def observe(log, scenario):
         "shown_file": re.split(r"[\\/]", shown_path)[-1] if shown_path else None,
         "shown_path": shown_path,
         "shown_line": int(at.group("line")) if at else None,
+        "stack_source": f"{frame.group('path')} @ {frame.group('line')}" if frame else None,
+        "locals": [line.strip() for line in section(hit, "FORGE-LOCALS", "FORGE-TYPE").splitlines()
+            if line.strip()][:8],
         "source_line": int(current.group("line")) if current else None,
         "source_text": current.group("text").strip() if current else None,
         "notes": sorted({line.strip() for line in log.splitlines()
@@ -113,17 +139,25 @@ def observe(log, scenario):
     return result
 
 
-def run_scenario(cdb, root, results, scenario, break_rva):
+def run_scenario(cdb, root, results, scenario, break_rva, placeholder):
+    if scenario.get("record_runtime_path"):
+        record_runtime_path(root, scenario, placeholder)
     script = results / f"{scenario['name']}.cdb.txt"
     script.write_text(commands(scenario, root, break_rva), encoding="utf-8")
     image = (root / scenario["directory"] / "fixture.exe").resolve()
-    sources = (root / scenario["sources"]).resolve()
+    sources = source_path(root, scenario)
     # -G skips the final breakpoint, so cdb exits if the breakpoint is never hit.
-    command = [str(cdb), "-G", "-lines", "-y", str(image.parent), "-srcpath", str(sources),
-        "-c", f"$<{script.resolve()}", str(image)]
+    command = [str(cdb), "-G", "-lines", "-y", str(image.parent)]
+    if sources:
+        command += ["-srcpath", str(sources)]
+    command += ["-c", f"$<{script.resolve()}", str(image)]
+    # Run from the results directory, so a relative source name cannot resolve through cdb's
+    # working directory. _NT_SOURCE_PATH is cleared so only the scenario's source path applies.
+    environment = {key: value for key, value in os.environ.items()
+        if key.upper() not in ("_NT_SOURCE_PATH", "_NT_SYMBOL_PATH", "_NT_ALT_SYMBOL_PATH")}
     try:
         completed = subprocess.run(command, capture_output=True, text=True, errors="replace",
-            timeout=TIMEOUT_SECONDS, cwd=image.parent)
+            timeout=TIMEOUT_SECONDS, cwd=results.resolve(), env=environment)
         log, code = completed.stdout + completed.stderr, completed.returncode
     except subprocess.TimeoutExpired as expired:
         log = (expired.stdout or "") if isinstance(expired.stdout, str) else ""
@@ -170,7 +204,8 @@ def main():
 
     observed, version = [], None
     for scenario in manifest["scenarios"]:
-        result, log = run_scenario(cdb, options.prototype, options.results, scenario, manifest["break"]["rva"])
+        result, log = run_scenario(cdb, options.prototype, options.results, scenario, manifest["break"]["rva"],
+            manifest["runtime_path_placeholder"])
         version = version or next((line.strip() for line in log.splitlines() if "Debugger Version" in line), None)
         observed.append(result)
         print(f"{result['name']}: {result['outcome']} symbols={result['symbols']} hit={result['hit']} "

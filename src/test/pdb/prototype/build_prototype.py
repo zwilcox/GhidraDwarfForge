@@ -9,7 +9,8 @@ instead of fixture.c:
 - through `llvm-pdbutil pdb2yaml` and `yaml2pdb`, which drop the section
   contributions, section map, section headers, publics and globals;
 - by patching the reference PDB in place: line numbers, the file checksum and
-  the recorded file name change, and every stream keeps its size.
+  the recorded file name change, and every stream keeps its size. The /names
+  hash table is not updated, so lookups of a file by name are not exercised.
 
 Copies of the PE carry no debug directory or an NB10 record, so a Windows
 runner can check how WinDbg matches each kind of image.
@@ -42,9 +43,10 @@ DBI_STREAM = 3
 DEBUG_S_LINES = 0xF2
 DEBUG_S_FILECHKSMS = 0xF4
 CHECKSUM_MD5 = 1
-# Same length, so the patched name fits where the original one was.
-ORIGINAL_TAIL = "build/fixture.c"
-PATCHED_TAIL = "b/fixture.dbg.c"
+# A long build directory leaves room to record any shorter source path in place.
+BUILD_DIRECTORY = "build-with-room-to-record-a-shorter-source-path-in-place"
+# Recorded in place of the source path; the Windows job writes the real path over it.
+PLACEHOLDER_PREFIX = "FORGE-RUNTIME-SOURCE-PATH-"
 
 
 def run(command, cwd=None, output=None, check=True):
@@ -184,7 +186,28 @@ def fixture_module(pdb):
     return found[0]
 
 
-def patch_reference(reference, mapping, md5, signature=None, invert_guid=False):
+def rename_source(pdb, old, new):
+    """Replace every whole occurrence of one recorded string with a string no longer than it."""
+    if len(new.encode("utf-8")) > len(old.encode("utf-8")):
+        raise ValueError(f"{new!r} is longer than the recorded {old!r}")
+    needle = old.encode("utf-8") + b"\0"
+    replacement = new.encode("utf-8") + b"\0"
+    replacement += bytes(len(needle) - len(replacement))
+    renamed = 0
+    for index in range(len(pdb.streams)):
+        content = pdb.read(index)
+        start = content.find(needle)
+        while start >= 0:
+            if start == 0 or content[start - 1] == 0:
+                pdb.write(index, start, replacement)
+                renamed += 1
+            start = content.find(needle, start + 1)
+    if renamed < 2:
+        raise ValueError(f"renamed {old!r} in {renamed} places")
+    return renamed
+
+
+def patch_reference(reference, mapping, md5, original_name, source_name, signature=None, invert_guid=False):
     """Point the reference PDB's line records at the synthetic source, in place."""
     pdb = MsfFile(reference)
     stream, symbols, c13 = fixture_module(pdb)
@@ -221,16 +244,7 @@ def patch_reference(reference, mapping, md5, signature=None, invert_guid=False):
         cursor = (after + 3) & ~3
     if lines == 0 or checksums != 1:
         raise ValueError(f"patched {lines} line entries and {checksums} checksums")
-    renamed = 0
-    for index in range(len(pdb.streams)):
-        content = pdb.read(index)
-        start = content.find(ORIGINAL_TAIL.encode("ascii") + b"\0")
-        while start >= 0:
-            pdb.write(index, start, PATCHED_TAIL.encode("ascii"))
-            renamed += 1
-            start = content.find(ORIGINAL_TAIL.encode("ascii") + b"\0", start + 1)
-    if renamed < 2:
-        raise ValueError(f"renamed the source path in {renamed} places")
+    rename_source(pdb, original_name, source_name)
     if signature is not None:
         pdb.write(PDB_STREAM, 4, struct.pack("<I", signature))
     if invert_guid:
@@ -299,7 +313,7 @@ def author_yaml(reference, source_path, synthetic_path, mapping, checksum, signa
 
 
 def build(arch, tools, out):
-    build_dir = out / "build"
+    build_dir = out / BUILD_DIRECTORY
     build_dir.mkdir(parents=True)
     shutil.copy2(HERE / "fixture.c", build_dir / "fixture.c")
     run([tools.clang, f"--target={TARGETS[arch]}", "-O0", "-g", "-gcodeview", "-ffreestanding",
@@ -331,20 +345,25 @@ def build(arch, tools, out):
         output=build_dir / "reference.yaml")
     table = re.search(r"StringTable:\n((?:  - .*\n)+)", reference_yaml)
     names = re.findall(r"  - '(.*)'", table.group(1)) if table else []
-    fixture_paths = [name for name in names if name.endswith("/" + ORIGINAL_TAIL)]
+    fixture_paths = [name for name in names if name.endswith(f"/{BUILD_DIRECTORY}/fixture.c")]
     if len(fixture_paths) != 1:
-        raise ValueError(f"expected one {ORIGINAL_TAIL} path in the string table, found {names}")
+        raise ValueError(f"expected one fixture.c path in the string table, found {names}")
     source_path = fixture_paths[0]
-    yaml_text = author_yaml(reference_yaml, source_path, source_path[:-len(ORIGINAL_TAIL)] + PATCHED_TAIL,
-        mapping, sha256)
+    synthetic_path = str((sources / "synthetic" / "fixture.dbg.c").resolve())
+    yaml_text = author_yaml(reference_yaml, source_path, synthetic_path, mapping, sha256)
     (build_dir / "yaml.yaml").write_text(yaml_text, encoding="utf-8")
     run([tools.pdbutil, "yaml2pdb", "-pdb=yaml.pdb", "yaml.yaml"], cwd=build_dir)
 
     reference = (build_dir / "reference.pdb").read_bytes()
+    placeholder = PLACEHOLDER_PREFIX.ljust(len(source_path.encode("utf-8")), "_")
     authored = {
-        "patched": patch_reference(reference, mapping, md5),
-        "patched-nb10": patch_reference(reference, mapping, md5, signature=NB10_SIGNATURE),
-        "patched-wrong-guid": patch_reference(reference, mapping, md5, invert_guid=True),
+        "patched": patch_reference(reference, mapping, md5, source_path, synthetic_path),
+        "patched-placeholder": patch_reference(reference, mapping, md5, source_path, placeholder),
+        "patched-relative": patch_reference(reference, mapping, md5, source_path, "fixture.dbg.c"),
+        "patched-nb10": patch_reference(reference, mapping, md5, source_path, synthetic_path,
+            signature=NB10_SIGNATURE),
+        "patched-wrong-guid": patch_reference(reference, mapping, md5, source_path, synthetic_path,
+            invert_guid=True),
     }
     for name, data in authored.items():
         (build_dir / f"{name}.pdb").write_bytes(data)
@@ -356,10 +375,12 @@ def build(arch, tools, out):
 
     reference_lines = line_table(run([tools.pdbutil, "dump", "-l", "reference.pdb"], cwd=build_dir))
     expected = [(section, offset, mapping[line]) for section, offset, line in reference_lines]
-    for name in ("yaml", *authored):
+    recorded_names = {name: "fixture.dbg.c" for name in ("yaml", *authored)}
+    recorded_names["patched-placeholder"] = placeholder
+    for name, recorded_name in recorded_names.items():
         dump = run([tools.pdbutil, "dump", "-l", f"{name}.pdb"], cwd=build_dir)
-        if line_table(dump) != expected or PATCHED_TAIL not in dump:
-            raise ValueError(f"{name}.pdb line records do not name {PATCHED_TAIL} at the remapped lines")
+        if line_table(dump) != expected or recorded_name not in dump:
+            raise ValueError(f"{name}.pdb line records do not name {recorded_name} at the remapped lines")
     breaks = [(section, offset) for section, offset, line in reference_lines if line == BREAK_FIXTURE_LINE]
     if len(breaks) != 1:
         raise ValueError(f"fixture.c:{BREAK_FIXTURE_LINE} maps to {breaks}")
@@ -371,14 +392,19 @@ def build(arch, tools, out):
 
     scenarios = []
 
-    def scenario(name, image, pdb, source, reload, expect, question, symopt=None, required=False):
+    def scenario(name, image, pdb, source, reload, expect, question, symopt=None, required=False,
+            record_runtime_path=False):
+        """A source of None places fixture.dbg.c beside the image and sets no source path."""
         directory = out / "scenarios" / name
         directory.mkdir(parents=True)
         (directory / "fixture.exe").write_bytes(variants[image].data)
         shutil.copy2(pdbs[pdb], directory / "fixture.pdb")
+        if source is None:
+            shutil.copy2(sources / "synthetic" / "fixture.dbg.c", directory / "fixture.dbg.c")
         scenarios.append({"name": name, "image": image, "pdb": pdb, "directory": f"scenarios/{name}",
-            "sources": f"sources/{source}", "reload": reload, "symopt": symopt, "expect": expect,
-            "required": required, "question": question})
+            "sources": None if source is None else f"sources/{source}", "reload": reload, "symopt": symopt,
+            "expect": expect, "required": required, "question": question,
+            "record_runtime_path": record_runtime_path})
 
     reference_expect = {"file": "fixture.c", "line": BREAK_FIXTURE_LINE, "text": reference_text}
     synthetic_expect = {"file": "fixture.dbg.c", "line": synthetic_line, "text": synthetic_text}
@@ -402,6 +428,12 @@ def build(arch, tools, out):
         "An NB10 image with a PDB 7.0 carrying the same signature and age")
     scenario("nb10-wrong-signature", "nb10", "patched", "synthetic", "/f", None,
         "Negative control: an NB10 image with a PDB whose signature differs")
+    scenario("source-beside-linux-path", "matched", "patched", None, "/f", synthetic_expect,
+        "No source path: the PDB records the Linux build path, the source is beside the PDB")
+    scenario("source-beside-relative-name", "matched", "patched-relative", None, "/f", synthetic_expect,
+        "No source path: the PDB records only fixture.dbg.c, the source is beside the PDB")
+    scenario("source-beside-recorded-windows-path", "matched", "patched-placeholder", None, "/f", synthetic_expect,
+        "No source path: the PDB records the source's real Windows path", record_runtime_path=True)
 
     manifest = {
         "arch": arch, "target": TARGETS[arch], "machine": f"0x{matched.machine:04x}",
@@ -411,6 +443,8 @@ def build(arch, tools, out):
         "break": {"function": BREAK_FUNCTION, "rva": f"0x{break_rva:x}", "fixture_line": BREAK_FIXTURE_LINE,
             "synthetic_line": synthetic_line},
         "line_mapping": {str(key): value for key, value in sorted(mapping.items())},
+        "recorded_source": synthetic_path,
+        "runtime_path_placeholder": placeholder,
         "scenarios": scenarios,
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
