@@ -266,8 +266,15 @@ deciding comment, or to the pull request when no comment decides. GitHub keeps a
 1,000 statuses per commit and context, so a run writes only when the newest status the
 workflow wrote differs in state, description or link. To re-evaluate by hand, run the
 workflow from main.
-The gate shows what was recorded; it cannot prove which agent
-wrote a comment, because both use the same account.
+**Threat model.** The gate is a process check that cooperating agents follow, not a
+boundary against a hostile agent. Both agents post as the owner's account and run as the
+same user, so the track label in a decision is trusted. An agent could label its own
+comment as the other track's, and the gate cannot tell. The same account's admin rights
+could also remove branch protection outright, so separate GitHub identities would not
+change that unless each agent's credentials were also out of the other's reach. The owner
+accepted this on 2026-12-06 (#283), like the rule against admin bypass. The gate does
+defend against what a pull request itself can do: change the workflow or script that
+judges it, write its own status, or carry reviews over to a new head or base.
 
 A pull request's own `pull_request` workflows can also write commit statuses as
 `github-actions[bot]`, so a status from that account proves nothing. The gate therefore

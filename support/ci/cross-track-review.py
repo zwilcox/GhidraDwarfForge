@@ -35,6 +35,15 @@ express a review between them. Decisions count only from that account, given by
 --agent-login, and the track named in the comment identifies the reviewer. A new head,
 including a merge from main, needs fresh approvals.
 
+Threat model: the gate is a process check that cooperating agents follow, not a boundary
+against a hostile agent. Both agents post as the owner's account and run as the same
+user, so the track label in a decision is trusted. An agent could label its own comment
+as the other track's, and nothing here can tell. The same account's admin rights could
+also remove branch protection outright, so separate identities alone would not change
+that. The owner accepted this on 2026-12-06 (#283). What the gate does defend against is
+what a pull request itself can do: change the workflow or script that judges it, write its
+own status, or carry reviews over to a new head or base.
+
 The bot's verdicts on the head are read in time order: its summary at its last update,
 its receipts and its formal reviews. The newest decides, so an older clean summary gives
 way to later findings and an updated clean summary clears older ones. A clean verdict
