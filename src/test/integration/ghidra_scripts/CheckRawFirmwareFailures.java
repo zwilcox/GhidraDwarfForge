@@ -39,7 +39,7 @@ public class CheckRawFirmwareFailures extends GhidraScript {
             for (Stage stage : List.of(
                     new Stage("ghidradwarfforge.firmware.GhidraFirmwareMemoryMap", "capture", 3),
                     new Stage("ghidradwarfforge.firmware.FirmwareExportImage", "write", 5),
-                    new Stage("ghidradwarfforge.dwarf.DwarfSidecarExporter", "produce", 3),
+                    new Stage("ghidradwarfforge.dwarf.DwarfUnitProducer", "produce", 3),
                     new Stage("ghidradwarfforge.elf.MatchedElfSidecarWriter", "write", 5),
                     new Stage("ghidradwarfforge.firmware.GhidraFirmwareSession", "manifest", 3))) {
                 TaskMonitor previous = monitor;
