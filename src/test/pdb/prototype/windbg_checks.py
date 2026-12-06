@@ -49,7 +49,7 @@ def source_path(root, scenario):
 def record_runtime_path(root, scenario, placeholder):
     """Write the real Windows path of the source beside the PDB over the recorded placeholder."""
     directory = (root / scenario["directory"]).resolve()
-    pdb_file = directory / "fixture.pdb"
+    pdb_file = directory / scenario.get("pdb_name", "fixture.pdb")
     pdb = MsfFile(pdb_file.read_bytes())
     rename_source(pdb, placeholder, str(directory / "fixture.dbg.c"))
     pdb_file.write_bytes(bytes(pdb.data))
