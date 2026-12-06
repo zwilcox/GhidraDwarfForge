@@ -344,6 +344,81 @@ class PdbSymbolsTest {
     }
 
     @Test
+    void ownershipMarkerIsTheLastNamedStreamAndChangesNoOtherStream() {
+        byte[] plain = PdbWriter.write(content(0x8664));
+        assertArrayEquals(plain, PdbWriter.write(content(0x8664), () -> false, null));
+        byte[] marker = HEX.parseHex("464f524745303031" + "a5".repeat(56));
+        byte[] owned = PdbWriter.write(content(0x8664), () -> false, marker);
+        var before = new MsfReader(plain);
+        var after = new MsfReader(owned);
+        int ownership = before.streams.size();
+        assertEquals(ownership + 1, after.streams.size());
+        assertArrayEquals(marker, after.streams.get(ownership));
+        for (int stream = 0; stream < ownership; stream++) {
+            if (stream != PdbWriter.PDB_STREAM) {
+                assertArrayEquals(before.streams.get(stream), after.streams.get(stream), "stream " + stream);
+            }
+        }
+        var named = new NamedStreamMap().put("/LinkInfo", PdbWriter.LINK_INFO_STREAM)
+            .put("/names", PdbWriter.NAMES_STREAM).put(PdbWriter.OWNERSHIP_STREAM, ownership);
+        assertArrayEquals(PdbStreams.info(IDENTITY, named), after.streams.get(PdbWriter.PDB_STREAM));
+    }
+
+    @Test
+    void ownershipMarkerIsCopiedOnEntryAndMayBeEmpty() {
+        byte[] marker = {1, 2, 3, 4};
+        byte[] written = PdbWriter.write(content(0x8664), () -> {
+            marker[0] = 9;
+            return false;
+        }, marker);
+        var msf = new MsfReader(written);
+        assertArrayEquals(new byte[] {1, 2, 3, 4}, msf.streams.get(msf.streams.size() - 1));
+
+        var empty = new MsfReader(PdbWriter.write(content(0x8664), () -> false, new byte[0]));
+        int plainStreams = new MsfReader(PdbWriter.write(content(0x8664))).streams.size();
+        assertEquals(plainStreams + 1, empty.streams.size());
+        assertEquals(0, empty.streams.get(plainStreams).length);
+    }
+
+    @Test
+    void ownershipMarkerCanBeSealedInPlace() {
+        byte[] owned = PdbWriter.write(content(0x8664), () -> false, new byte[64]);
+        var msf = new MsfReader(owned);
+        int stream = msf.streams.size() - 1;
+        int[] blocks = msf.streamBlocks.get(stream);
+        byte[] sealed = owned.clone();
+        for (int index = 32; index < 64; index++) {
+            sealed[blocks[index / msf.blockSize] * msf.blockSize + index % msf.blockSize] = (byte) index;
+        }
+        var reread = new MsfReader(sealed);
+        assertEquals(msf.streams.size(), reread.streams.size());
+        for (int other = 0; other < stream; other++) {
+            assertArrayEquals(msf.streamBlocks.get(other), reread.streamBlocks.get(other), "blocks of stream " + other);
+            assertArrayEquals(msf.streams.get(other), reread.streams.get(other), "stream " + other);
+        }
+        byte[] marker = reread.streams.get(stream);
+        assertEquals(64, marker.length);
+        for (int index = 0; index < 64; index++) {
+            assertEquals(index < 32 ? 0 : index, marker[index]);
+        }
+    }
+
+    @Test
+    void llvmPdbutilFindsTheOwnershipStreamByName(@TempDir Path directory) throws IOException, InterruptedException {
+        byte[] owned = PdbWriter.write(content(0x8664), () -> false, HEX.parseHex("464f524745303031a5a5a5a5"));
+        Path pdb = directory.resolve("owned.pdb");
+        Files.write(pdb, owned);
+        int stream = new MsfReader(owned).streams.size() - 1;
+        String all = PdbWriterTest.pdbutil("dump", "-all", pdb.toString());
+        assertFalse(all.toLowerCase(Locale.ROOT).matches("(?s).*(error|invalid|corrupt|unknown).*"), PdbWriterTest.brief(all));
+        String streams = PdbWriterTest.pdbutil("dump", "-streams", pdb.toString());
+        assertTrue(Pattern.compile("Stream " + stream + " \\(\\s*12 bytes\\): \\[Named Stream \""
+            + Pattern.quote(PdbWriter.OWNERSHIP_STREAM) + "\"\\]").matcher(streams).find(), PdbWriterTest.brief(streams));
+        String bytes = PdbWriterTest.pdbutil("bytes", "-stream-data=" + stream, pdb.toString());
+        assertTrue(bytes.contains("464F5247 45303031 A5A5A5A5"), PdbWriterTest.brief(bytes));
+    }
+
+    @Test
     void llvmPdbutilListsAndFindsEverySymbol(@TempDir Path directory) throws IOException, InterruptedException {
         Path pdb = directory.resolve("symbols.pdb");
         Files.write(pdb, PdbWriter.write(content(0x8664)));

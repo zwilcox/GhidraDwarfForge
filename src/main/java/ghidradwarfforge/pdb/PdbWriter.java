@@ -11,7 +11,8 @@ import java.util.function.BooleanSupplier;
  * <p>The stream numbers are fixed: 0 is the empty old directory, 1 the PDB info stream,
  * 2 TPI, 3 DBI, 4 IPI, 5 {@code /LinkInfo}, 6 {@code /names}, 7 the globals hash, 8 the
  * publics stream, 9 the symbol records and 10 the section headers. Module streams follow
- * in module order. The output depends only on the content.
+ * in module order. An ownership marker, when a caller supplies one, is always the last
+ * stream. The output depends only on the content and the marker.
  */
 public final class PdbWriter {
     static final int PDB_STREAM = 1;
@@ -27,6 +28,8 @@ public final class PdbWriter {
     static final int FIRST_MODULE_STREAM = 11;
     /** Module streams begin with the C13 signature. */
     static final int MODULE_SIGNATURE_C13 = 4;
+    /** The named stream that holds a caller's ownership marker. */
+    public static final String OWNERSHIP_STREAM = "/GhidraDwarfForge/ownership";
 
     private PdbWriter() {
     }
@@ -47,6 +50,21 @@ public final class PdbWriter {
      * @throws CancellationException when {@code cancelled} returns true
      */
     public static byte[] write(PdbContent content, BooleanSupplier cancelled) {
+        return write(content, cancelled, null);
+    }
+
+    /**
+     * Writes the PDB as {@link #write(PdbContent, BooleanSupplier)} does and, when
+     * {@code ownership} is not null, adds a copy of it as the named stream
+     * {@link #OWNERSHIP_STREAM}. That stream comes after every other stream, so no other stream
+     * changes number; its own number varies with the content, so readers find it by name. The
+     * writer does not interpret the marker, and an empty one gives an empty stream. A null
+     * marker gives exactly the bytes of {@code write(content, cancelled)}.
+     *
+     * @throws CancellationException when {@code cancelled} returns true
+     */
+    public static byte[] write(PdbContent content, BooleanSupplier cancelled, byte[] ownership) {
+        byte[] marker = ownership == null ? null : ownership.clone();
         checkCancelled(cancelled);
         var table = new SectionTable(content.imageBase(), content.sections());
         var symbols = new LittleEndianOutput();
@@ -99,6 +117,9 @@ public final class PdbWriter {
         var sectionHeaders = new LittleEndianOutput();
         content.sections().forEach(section -> sectionHeaders.bytes(section.header()));
         var named = new NamedStreamMap().put("/LinkInfo", LINK_INFO_STREAM).put("/names", NAMES_STREAM);
+        if (marker != null) {
+            named.put(OWNERSHIP_STREAM, FIRST_MODULE_STREAM + moduleStreams.size());
+        }
         var streams = new DbiStream.Streams(GLOBALS_STREAM, PUBLICS_STREAM, SYMBOLS_STREAM, SECTION_HEADERS_STREAM);
         List<byte[]> all = new ArrayList<>(List.of(new byte[0], PdbStreams.info(content.identity(), named),
             PdbStreams.emptyTypes(),
@@ -107,6 +128,9 @@ public final class PdbWriter {
             PdbStreams.emptyTypes(), new byte[0], new PdbStringTable().encode(), GlobalSymbolHash.encode(globals),
             PublicsStream.encode(publics), symbols.toByteArray(), sectionHeaders.toByteArray()));
         all.addAll(moduleStreams);
+        if (marker != null) {
+            all.add(marker);
+        }
         return MsfWriter.write(all);
     }
 
