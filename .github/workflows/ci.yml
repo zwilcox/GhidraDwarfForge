@@ -1021,11 +1021,15 @@ jobs:
             "build/test-results/cfi-encoder/$TARGET" --target "$TARGET" --dwarfdump "$DWARFDUMP"
           python3 src/test/integration/cfi-composition.py build/classes/java \
             "build/test-results/cfi-encoder/$TARGET" "build/test-results/cfi-composition/$TARGET" --dwarfdump "$DWARFDUMP"
-          for encoding in plain gabi gnu zstd; do
+          compose_frames() {
             python3 src/test/integration/cfi-composition.py build/classes/java \
-              "build/test-results/cfi-encoder/$TARGET" "build/test-results/cfi-writer/$TARGET/$encoding" \
-              --original-encoding "$encoding" --dwarfdump "$DWARFDUMP"
-          done
+              "build/test-results/cfi-encoder/$TARGET" "build/test-results/cfi-writer/$TARGET/$1" \
+              --original-encoding "$1" --dwarfdump "$DWARFDUMP"
+          }
+          for encoding in plain gabi gnu; do compose_frames "$encoding"; done
+          FORGE_INTEGRATION_COVERAGE_AGENT="$PWD/build/test-coverage-tools/jacocoagent.jar" \
+              FORGE_INTEGRATION_COVERAGE_OUTPUT="$PWD/build/integration-coverage/collections" \
+              compose_frames zstd
 
       - name: "[target-044] Reject input and program changes before export publication"
         if: contains(fromJSON(matrix.steps), 'target-044') && (matrix.target == 'x86_64' || matrix.target == 'aarch64')
