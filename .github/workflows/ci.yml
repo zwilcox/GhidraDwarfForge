@@ -371,6 +371,7 @@ jobs:
             ./gradlew --no-daemon --offline ciSmokeTests buildExtension
             python3 -B src/test/coverage/mutation-check.py \
                 --classes build/classes/java/main --tests build/classes/java/test \
+                --portable-tests build/classes/java/portableTest --junit "$FORGE_JUNIT_JAR" \
                 --java-home "$JAVA_HOME" --ghidra "$GHIDRA_INSTALL_DIR" \
                 --output build/test-results/extension-build/high-risk-mutations
             python3 -B src/test/integration/check-call-values.py build/test-results/call-values/vectors.json

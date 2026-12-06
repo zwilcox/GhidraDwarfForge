@@ -7,14 +7,17 @@ import java.util.List;
 
 import ghidradwarfforge.model.FunctionRange;
 import ghidradwarfforge.model.FunctionSymbol;
+import org.junit.jupiter.api.Test;
 
 /** Native-free structural checks for deterministic DWARF 5 range lists. */
-public final class Dwarf5RangeListsSmoke {
-    private Dwarf5RangeListsSmoke() {
+class Dwarf5RangeListsTest {
+    @Test
+    void scopeBoundaries() {
+        RangeListScopeBoundarySmoke.main(new String[0]);
     }
 
-    public static void main(String[] args) {
-        RangeListScopeBoundarySmoke.main(args);
+    @Test
+    void rangeLists() {
         FunctionSymbol contiguous = new FunctionSymbol("contiguous", 0x1000, 0x10);
         FunctionSymbol split = new FunctionSymbol("split", 0x2000, List.of(
             new FunctionRange(0x2000, 0x10), new FunctionRange(0x3000, 0x08)));
@@ -57,6 +60,5 @@ public final class Dwarf5RangeListsSmoke {
                 ByteOrder.LITTLE_ENDIAN).empty()) {
             throw new AssertionError("contiguous-only input should not need .debug_rnglists");
         }
-        System.out.println("dwarf5-range-lists-smoke=PASS");
     }
 }

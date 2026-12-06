@@ -9,12 +9,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
+import org.junit.jupiter.api.Test;
 
 /** Parent/child decoding must share budgets and cancellation without owning separate streams. */
-public final class ReportValueReaderSmoke {
+class ReportValueReaderTest {
     private static final String DOCUMENT = "[0,[1,2],3]";
 
-    public static void main(String[] args) throws Exception {
+    @Test
+    void sharedValueBudgets() throws Exception {
         require(parse(6, 3, false) == 6, "exact document-wide value limit");
         reject(() -> parse(5, 3, false), "child cannot reset the shared value count");
         reject(() -> parse(6, 2, false), "parent array limit still applies after child completes");
@@ -32,8 +34,11 @@ public final class ReportValueReaderSmoke {
         }
         require(scoped("[0,[[1],[2]],3]", 3, 5, 8) == 6, "recursive coverage children share counters");
         reject(() -> scoped("[0,[[1],[2]],3]", 3, 4, 8), "recursive child cannot reset scope budget");
+    }
+
+    @Test
+    void lexicalTokens() throws Exception {
         ReportJsonLexicalSmoke.check();
-        System.out.println("report-value-reader=PASS shared-budget/array/cancellation/owned-close");
     }
 
     private static int scoped(String document, int legacy, int coverage, int total) throws IOException {

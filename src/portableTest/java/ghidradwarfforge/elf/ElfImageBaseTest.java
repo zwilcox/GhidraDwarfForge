@@ -8,16 +8,16 @@ import java.util.Comparator;
 import java.util.List;
 
 import ghidradwarfforge.AddressNormalizer;
+import org.junit.jupiter.api.Test;
 
 /** Verifies the ELF base used by pinned Ghidra's PT_LOAD address convention. */
-public final class ElfImageBaseSmoke {
+class ElfImageBaseTest {
     private record Segment(int type, long offset, long address) {
     }
 
-    private ElfImageBaseSmoke() {
-    }
 
-    public static void main(String[] args) throws Exception {
+    @Test
+    void imageBase() throws Exception {
         Path directory = Files.createTempDirectory("forge-elf-image-base-");
         try {
             for (boolean elf64 : new boolean[] { false, true }) {
@@ -61,7 +61,6 @@ public final class ElfImageBaseSmoke {
                 }
             }
         }
-        System.out.println("elf-image-base-smoke=PASS");
     }
 
     private static void assertBase(Path input, boolean elf64, ByteOrder order, long expected,

@@ -72,7 +72,9 @@ PUBLISH_TEST = "ghidradwarfforge.output.CompanionPublicationFailureSmoke"
 PROTECT = "ghidradwarfforge/GhidraProjectOutputProtection.java"
 PROTECT_TEST = "ghidradwarfforge.GhidraProjectOutputProtectionSmoke"
 FIRMWARE = "ghidradwarfforge/firmware/FirmwareExportImage.java"
-FIRMWARE_TEST = "ghidradwarfforge.firmware.FirmwareImageLifecycleSmoke"
+# An oracle named "junit:<class>" runs that JUnit class through the console launcher.
+JUNIT = "junit:"
+FIRMWARE_TEST = JUNIT + "ghidradwarfforge.firmware.FirmwareImageLifecycleTest"
 INHERITANCE = "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java"
 INHERITANCE_TEST = "ghidradwarfforge.dwarf.DwarfInheritanceExpressionSmoke"
 UNWIND_REPORT = "ghidradwarfforge/output/UnwindEvidenceJson.java"
@@ -95,7 +97,7 @@ INHERITANCE_BUDGET = "ghidradwarfforge/GhidraInheritanceBindings.java"
 INHERITANCE_BUDGET_TEST = "ghidradwarfforge.InheritanceBudgetSmoke"
 UNWIND_PROFILE_METADATA_TEST = "ghidradwarfforge.unwind.UnwindAbiProfileSmoke"
 FUNCTION_MODEL_TEST = "ghidradwarfforge.dwarf.FunctionEntrySmoke"
-COMPATIBILITY_FACADE_TEST = "ghidradwarfforge.nativeapi.CompatibilityFacadeSmoke"
+COMPATIBILITY_FACADE_TEST = JUNIT + "ghidradwarfforge.nativeapi.CompatibilityFacadeTest"
 INHERITANCE_PHYSICAL_TEST = "ghidradwarfforge.InheritanceBindingEvidenceSmoke"
 OMISSION_AUTHORITY_TEST = "ghidradwarfforge.AllocationOmissionAuthoritySmoke"
 INTRA_RAW_TEST = "ghidradwarfforge.IntraInstructionBoundarySmoke"
@@ -187,7 +189,8 @@ CALL_VALUE = "ghidradwarfforge/calls/CallValue.java"
 CALL_VALUE_TEST = "ghidradwarfforge.calls.CallValueSmoke"
 CALL_VALUE_ORACLE = REPO / "src/test/integration/check-call-values.py"
 REPORT_LEXICAL = "ghidradwarfforge/output/ReportJsonReader.java"
-REPORT_LEXICAL_TEST = "ghidradwarfforge.output.ReportValueReaderSmoke"
+REPORT_LEXICAL_TEST = JUNIT + "ghidradwarfforge.output.ReportValueReaderTest"
+UNWIND_OPTIONS_TEST = JUNIT + "ghidradwarfforge.unwind.UnwindOptionsTest"
 REPORT_LEXICAL_MUTANTS = [
     ("report-limit-accepts-zero-" + field, REPORT_LEXICAL, REPORT_LEXICAL_TEST,
      field + " < 1", field + " < 0")
@@ -1769,7 +1772,7 @@ SOURCE_CONTAINER_MUTANTS = [
 ]
 
 UNWIND_CONDITION_BOUNDARY_MUTANTS = [
-    ('condition-allows-unapproved-fixed-pointers', "ghidradwarfforge/unwind/UnwindOptions.java", "ghidradwarfforge.unwind.UnwindOptionsSmoke",
+    ('condition-allows-unapproved-fixed-pointers', "ghidradwarfforge/unwind/UnwindOptions.java", UNWIND_OPTIONS_TEST,
      'if (!fixedRelocatedPointers) throw', 'if (false) throw'),
     ('condition-allows-too-many-regions', "ghidradwarfforge/unwind/UnwindStackSeparation.java", "ghidradwarfforge.unwind.UnwindStackSeparationSmoke",
      'regions.size() > (splitAtZero ? 129 : 128)', 'false'),
@@ -2128,12 +2131,14 @@ def execute(argv):
     return result, round(time.monotonic() - start, 3)
 
 
-def verify_outcome(label, run, mutant, oracle=None):
+def verify_outcome(label, run, mutant, oracle=None, junit=False):
     """Only a behavioral assertion detects a fault; setup and oracle I/O failures do not."""
     outputs = [run] + ([] if oracle is None else [oracle])
     if any(word in result.stdout for result in outputs
            for word in ("ClassNotFoundException", "NoClassDefFoundError", "LinkageError")):
         raise AssertionError(f"{label}: class-loading failure is not a behavioral detection")
+    if junit:
+        return verify_junit_outcome(label, run, mutant)
     if mutant:
         if run.returncode != 0 and "java.lang.AssertionError:" in run.stdout and oracle is None:
             return "java-assertion"
@@ -2150,6 +2155,23 @@ def verify_outcome(label, run, mutant, oracle=None):
     return "baseline-pass"
 
 
+def verify_junit_outcome(label, run, mutant):
+    """A JUnit test detects a fault only by failing an assertion; a crash or an empty run does not."""
+    tests = {kind: int(count) for count, kind in
+             re.findall(r"\[\s*(\d+) tests (successful|failed|aborted|skipped)\s*\]", run.stdout)}
+    if set(tests) != {"successful", "failed", "aborted", "skipped"}:
+        raise AssertionError(f"{label}: JUnit summary missing\n{run.stdout}")
+    failures = re.findall(r"(?m)^\s+=> ([\w.$]+)(?::|$)", run.stdout)
+    if mutant:
+        if (run.returncode != 0 and tests["failed"] > 0 and
+                any(name in ("java.lang.AssertionError", "org.opentest4j.AssertionFailedError") for name in failures)):
+            return "junit-assertion"
+        raise AssertionError(f"{label}: no JUnit assertion detected mutation\n{run.stdout}")
+    if run.returncode != 0 or tests["successful"] == 0 or tests["failed"] or tests["aborted"] or tests["skipped"]:
+        raise AssertionError(f"{label}: unchanged-source JUnit baseline failed\n{run.stdout}")
+    return "baseline-pass"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--classes", type=Path, required=True)
@@ -2161,6 +2183,8 @@ def main():
     parser.add_argument("--compiler-annotations", type=Path,
         default=REPO / "build/resources/test/mutation-compiler/error_prone_annotations.jar",
         help="compile-only Error Prone annotations for Ghidra's Gson (prepared by Gradle testClasses)")
+    parser.add_argument("--portable-tests", type=Path, help="compiled portable JUnit tests, for junit: oracles")
+    parser.add_argument("--junit", type=Path, help="JUnit Platform console launcher JAR, for junit: oracles")
     parser.add_argument("--only", action="append", help="run an exact mutation label and its baseline; repeatable")
     args = parser.parse_args()
     classes, tests, output = args.classes.resolve(), args.tests.resolve(), args.output.resolve()
@@ -2175,6 +2199,8 @@ def main():
         if unknown:
             parser.error("unknown or unavailable mutation labels: " + ", ".join(sorted(unknown)))
         mutants = [row for row in mutants if row[0] in selected]
+    if any(row[2].startswith(JUNIT) for row in mutants) and not (args.portable_tests and args.junit):
+        parser.error("JUnit mutation oracles require --portable-tests and --junit")
     dependencies = sorted(args.ghidra.resolve().glob("Ghidra/**/lib/*.jar")) if args.ghidra else []
     if args.ghidra and not dependencies:
         raise ValueError("Ghidra installation libraries are required")
@@ -2253,9 +2279,15 @@ def main():
                 test_args.append(root / "vectors.json")
             if test == CALL_PARAMETERS_TEST:
                 test_args.append(root / "argument-vectors")
+            program = [test]
+            if test.startswith(JUNIT):
+                classpath += os.pathsep + os.pathsep.join(map(str, [args.portable_tests.resolve(), args.junit.resolve()]))
+                program = ["org.junit.platform.console.ConsoleLauncher", "execute", "--disable-banner",
+                           "--disable-ansi-colors", "--details=tree", "--fail-if-no-tests",
+                           "--include-engine=junit-jupiter", "--select-class=" + test[len(JUNIT):]]
             run, run_seconds = execute([java, "-Djava.io.tmpdir=" + str(root),
                 "-Dapplication.settingsdir=" + str(root / "settings"), "-Djava.awt.headless=true",
-                "-cp", classpath, test, *test_args])
+                "-cp", classpath, *program, *test_args])
             oracle, oracle_evidence = None, None
             if test in (CALL_VALUE_TEST, CALL_PARAMETERS_TEST) and run.returncode == 0:
                 vectors_path = root / ("argument-vectors/vectors.json" if test == CALL_PARAMETERS_TEST else "vectors.json")
@@ -2268,7 +2300,7 @@ def main():
                     "exitCode": oracle.returncode, "seconds": oracle_seconds}
                 run_seconds += oracle_seconds
             (output / (label + ".log")).write_text(run.stdout + ("\nIndependent DWARF oracle:\n" + oracle.stdout if oracle else ""))
-            detection = verify_outcome(label, run, mutant, oracle)
+            detection = verify_outcome(label, run, mutant, oracle, junit=test.startswith(JUNIT))
             peak = max(peak, sum(p.stat().st_size for p in root.rglob("*") if p.is_file()))
             results.append({"label": label, "source": name, "test": test,
                             "status": "DETECTED" if mutant else "BASELINE_PASS",

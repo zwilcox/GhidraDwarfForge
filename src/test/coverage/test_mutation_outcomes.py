@@ -14,6 +14,16 @@ def result(code, text):
     return subprocess.CompletedProcess(['fixture'], code, text)
 
 
+def junit(successful=1, failed=0, aborted=0, skipped=0, failures=()):
+    """Console launcher output in the format JUnit Platform 1.14 prints with --details=tree."""
+    lines = ['Failures ({}):'.format(len(failures))] if failures else []
+    for exception in failures:
+        lines += ['  JUnit Jupiter:FixtureTest:check()', '    => ' + exception, '       fixture.FixtureTest.check(FixtureTest.java:1)']
+    for count, kind in ((successful, 'successful'), (failed, 'failed'), (aborted, 'aborted'), (skipped, 'skipped')):
+        lines.append('[{:>10} tests {:<11}]'.format(count, kind))
+    return '\n'.join(lines) + '\n'
+
+
 class MutationOutcomes(unittest.TestCase):
     def test_java_assertion_is_detection(self):
         self.assertEqual(mutation.verify_outcome('fixture', result(1, 'java.lang.AssertionError: wrong bytes'), True), 'java-assertion')
@@ -56,6 +66,30 @@ class MutationOutcomes(unittest.TestCase):
         with self.assertRaises(AssertionError):
             mutation.verify_outcome('fixture', result(0, 'generation=PASS'), True,
                 result(0, 'call-value-dwarf-vm=PASS'))
+
+
+    def test_junit_assertion_is_detection(self):
+        for exception in ('java.lang.AssertionError: wrong bytes', 'org.opentest4j.AssertionFailedError: expected 1'):
+            with self.subTest(exception=exception):
+                self.assertEqual(mutation.verify_outcome('fixture', result(1, junit(0, 1, failures=[exception])),
+                    True, junit=True), 'junit-assertion')
+
+    def test_junit_crash_or_setup_failure_is_not_detection(self):
+        for text in (junit(0, 1, failures=['java.lang.IllegalStateException: crash']),
+                     junit(0, 1, failures=['java.lang.NoClassDefFoundError: fixture']), 'no summary'):
+            with self.subTest(text=text), self.assertRaises(AssertionError):
+                mutation.verify_outcome('fixture', result(1, text), True, junit=True)
+
+    def test_junit_passing_mutant_is_not_detection(self):
+        with self.assertRaises(AssertionError):
+            mutation.verify_outcome('fixture', result(0, junit(3)), True, junit=True)
+
+    def test_junit_baseline_requires_every_test_to_pass(self):
+        self.assertEqual(mutation.verify_outcome('fixture', result(0, junit(3)), False, junit=True), 'baseline-pass')
+        for code, text in ((0, junit(0)), (0, junit(2, skipped=1)), (0, junit(2, aborted=1)),
+                           (1, junit(2, 1, failures=['java.lang.AssertionError: wrong'])), (0, 'no summary')):
+            with self.subTest(code=code, text=text), self.assertRaises(AssertionError):
+                mutation.verify_outcome('fixture', result(code, text), False, junit=True)
 
 
 if __name__ == '__main__':
