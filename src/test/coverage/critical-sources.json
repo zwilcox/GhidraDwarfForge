@@ -155,6 +155,7 @@
             "ghidradwarfforge/dwarf/DwarfUnitProducer.java",
             "ghidradwarfforge/dwarf/DwarfVariableLocations.java",
             "ghidradwarfforge/dwarf/DwarfTypeDies.java",
+            "ghidradwarfforge/pe/PeImage.java",
             "ghidradwarfforge/source/AnnotatedSourceFile.java",
             "ghidradwarfforge/source/FunctionStaticPolicy.java",
             "ghidradwarfforge/source/SourcePartitionPlan.java",
