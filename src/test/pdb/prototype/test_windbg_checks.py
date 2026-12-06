@@ -143,6 +143,28 @@ class TypedNamesScenarioTests(unittest.TestCase):
         self.assertEqual("FAIL", windbg_checks.observe(log, TYPED, 0)["outcome"])
 
 
+class LocalsTests(unittest.TestCase):
+    LOCALS = ["struct point * p = 0x", "int factor = 0n5", "int total = "]
+
+    def test_variables_dv_shows_pass(self):
+        result = windbg_checks.observe(TRANSCRIPT, dict(SCENARIO, expect=dict(SCENARIO["expect"], locals=self.LOCALS)), 0)
+        self.assertEqual("PASS", result["outcome"])
+
+    def test_a_missing_or_different_variable_fails(self):
+        for locals_ in (self.LOCALS + ["int missing = "], ["struct point * p = 0x", "int factor = 0n6"]):
+            with self.subTest(locals_=locals_):
+                scenario = dict(SCENARIO, expect=dict(SCENARIO["expect"], locals=locals_))
+                self.assertEqual("FAIL", windbg_checks.observe(TRANSCRIPT, scenario, 0)["outcome"])
+
+    def test_no_variables_fail(self):
+        start = TRANSCRIPT.index("FORGE-LOCALS\n") + len("FORGE-LOCALS\n")
+        empty = TRANSCRIPT[:start] + TRANSCRIPT[TRANSCRIPT.index("FORGE-TYPE\n"):]
+        scenario = dict(SCENARIO, expect=dict(SCENARIO["expect"], locals=self.LOCALS))
+        self.assertEqual([], windbg_checks.observe(empty, scenario, 0)["locals"])
+        self.assertEqual("FAIL", windbg_checks.observe(empty, scenario, 0)["outcome"])
+        self.assertEqual("PASS", windbg_checks.observe(empty, SCENARIO, 0)["outcome"])
+
+
 class OptionalScenarioTests(unittest.TestCase):
     def test_incomplete_optional_scenario_keeps_its_observation(self):
         optional = dict(SCENARIO, required=False)
