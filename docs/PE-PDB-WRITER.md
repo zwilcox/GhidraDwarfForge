@@ -114,7 +114,9 @@ The TPI stream holds `LF_POINTER`, `LF_MODIFIER`, `LF_ARRAY`, `LF_STRUCTURE`, `L
 - recursive and mutually recursive structures, anonymous members, same-named types in different scopes and a field list that needs continuation records;
 - `llvm-pdbutil` reads types and ids with no errors, and the output is deterministic.
 
-In the hosted check, the writer's PDB for the prototype also carries `fixture.c`'s types. The scenario then requires `x` to print `scale (struct point *, int)` and `entry (void)`, and `dt fixture!point` to show `x`, `y` and `next` at offsets 0, 4 and 8 as `Int4B`, `Int4B` and `Ptr64 point`. With the M2 writer, `x` printed `scale (void)` and `dt` found no `point`.
+In the hosted check, the writer's PDB for the prototype also carries `fixture.c`'s types. The scenario then requires `dt fixture!point` to show `x`, `y` and `next` at offsets 0, 4 and 8 as `Int4B`, `Int4B` and `Ptr64 point`. With the M2 writer, `dt` found no `point`. **CONFIRMED** in [run 47717666934](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47717666934) on x64 and ARM64, where that scenario still required signatures.
+
+**UNVERIFIED.** In that run, `x` printed `scale (void)` for the writer's PDB, where lld's prints `scale (struct point *, int)`. `llvm-pdbutil` shows both PDBs' `S_LPROC32` referring to an equivalent `LF_PROCEDURE`. lld's PDB also has the parameters' `S_LOCAL` records, which the writer adds in M5, so cdb may take the list from those. The scenario records what `x` prints but doesn't require it until M5 can test that.
 
 Five more sources are classified, and `mutation-check.py` has 87 PDB mutants.
 

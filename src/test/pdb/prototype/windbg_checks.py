@@ -176,9 +176,9 @@ def observe(log, scenario, exit_code):
         shown = (result["symbols"] is not None and "pdb symbols" in result["symbols"]
             and set(expect["names"]) <= listed and result["ln_name"] == expect["function"] and result["hit"]
             and result["hit_name"] == expect["function"] and stack[:1] == [expect["function"]])
-        # With type records: x prints each function's parameters, and dt the structure's layout.
+        # What x prints after each function, and with type records dt's layout of the structure.
+        result["signatures"] = signatures(section(log, "FORGE-X", "FORGE-BP"), module_name)
         if "signatures" in expect:
-            result["signatures"] = signatures(section(log, "FORGE-X", "FORGE-BP"), module_name)
             shown = shown and all(result["signatures"].get(name) == value
                 for name, value in expect["signatures"].items())
         if "layout" in expect:

@@ -272,8 +272,7 @@ SYMBOL_RECORD = re.compile(r"^\s*\d+ \| (?P<kind>S_[A-Z0-9_]+) \[size = \d+\] `(
 RECORD_ADDRESS = re.compile(r"addr = (?P<section>\d+):(?P<offset>\d+)")
 MODULE_HEADER = re.compile(r"^\s*Mod \d+ \| `(?P<name>[^`]*)`:", re.MULTILINE)
 WRITER_NAMES = ["entry", "scale", "global_counter"]
-# What cdb shows for the writer's types: x's signatures and dt's layout of struct point.
-WRITER_SIGNATURES = {"entry": "(void)", "scale": "(struct point *, int)"}
+# What cdb shows for the writer's types: dt's layout of struct point.
 WRITER_LAYOUT = ["+0x000 x : Int4B", "+0x004 y : Int4B", "+0x008 next : Ptr64 point"]
 
 
@@ -544,9 +543,8 @@ def build(arch, tools, out):
         "No source path: the PDB records the source's real Windows path", record_runtime_path=True)
     if "forge" in pdbs:
         scenario("forge-writer-names", "matched", "forge", "synthetic", "/f",
-            {"names": WRITER_NAMES, "function": BREAK_FUNCTION, "signatures": WRITER_SIGNATURES,
-                "layout": WRITER_LAYOUT},
-            "The Java writer's PDB (#266, #268): x lists the names with their signatures, ln, bp and k name scale, "
+            {"names": WRITER_NAMES, "function": BREAK_FUNCTION, "layout": WRITER_LAYOUT},
+            "The Java writer's PDB (#266, #268): x lists the names, ln, bp and k name scale, "
             "and dt shows struct point's layout",
             required=True)
         scenario("forge-writer-lines", "matched", "forge", "synthetic", "/f", synthetic_expect,

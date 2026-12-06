@@ -124,8 +124,12 @@ class TypedNamesScenarioTests(unittest.TestCase):
         # What cdb printed for the M2 writer's PDB, which has no type records.
         log = TRANSCRIPT.replace("fixture!scale (struct point *, int)", "fixture!scale (void)")
         self.assertNotEqual(log, TRANSCRIPT)
-        self.assertEqual("PASS", windbg_checks.observe(log, NAMES, 0)["outcome"])
+        names = windbg_checks.observe(log, NAMES, 0)
+        self.assertEqual("(void)", names["signatures"]["scale"])
+        self.assertEqual("PASS", names["outcome"])
         self.assertEqual("FAIL", windbg_checks.observe(log, TYPED, 0)["outcome"])
+        layout_only = dict(TYPED, expect={key: value for key, value in TYPED["expect"].items() if key != "signatures"})
+        self.assertEqual("PASS", windbg_checks.observe(log, layout_only, 0)["outcome"])
         start = TRANSCRIPT.index("FORGE-TYPE\n") + len("FORGE-TYPE\n")
         end = TRANSCRIPT.index("FORGE-END\n")
         missing = TRANSCRIPT[:start] + "Symbol fixture!point not found.\n" + TRANSCRIPT[end:]
