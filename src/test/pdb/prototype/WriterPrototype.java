@@ -1,6 +1,7 @@
 import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.pdb.PdbIdentity;
 import ghidradwarfforge.pdb.PdbSection;
+import ghidradwarfforge.pdb.PdbTypes;
 import ghidradwarfforge.pdb.PdbWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -9,11 +10,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Writes a PDB with the Java writer from a description of the prototype fixture, so the
  * hosted debugger can load the writer's own output. Each input line is a record kind and
- * space-separated fields; a name, which may contain spaces, comes last.
+ * space-separated fields; a name, which may contain spaces, comes last. The types are
+ * {@code fixture.c}'s, and procedures and variables named there get theirs.
  *
  * <pre>
  * identity GUID-HEX AGE SIGNATURE
@@ -22,11 +25,23 @@ import java.util.List;
  * section HEADER-HEX RVA EXTENT
  * module LANGUAGE NAME
  * procedure GLOBAL ADDRESS-HEX LENGTH NAME
- * data GLOBAL ADDRESS-HEX TYPE NAME
+ * data GLOBAL ADDRESS-HEX NAME
  * public FUNCTION ADDRESS-HEX NAME
  * </pre>
  */
 public final class WriterPrototype {
+    /** The types of {@code fixture.c} that the debugger checks; both targets have 8-byte pointers. */
+    private static final PdbTypes FIXTURE_TYPES = new PdbTypes(List.of(
+        new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
+        new PdbTypes.Pointer("point*", 8, PdbTypes.PointerKind.POINTER, "point"),
+        new PdbTypes.Aggregate("point", "point", 16, false, false, List.of(new PdbTypes.Member("x", "int", 0),
+            new PdbTypes.Member("y", "int", 4), new PdbTypes.Member("next", "point*", 8))),
+        new PdbTypes.Procedure("scale", "int", List.of("point*", "int"), false, PdbTypes.CallingConvention.CDECL),
+        new PdbTypes.Procedure("entry", "int", List.of(), false, PdbTypes.CallingConvention.CDECL)));
+    /** The type key of each fixture symbol. */
+    private static final Map<String, String> FIXTURE_SYMBOLS = Map.of("scale", "scale", "entry", "entry",
+        "global_counter", "int");
+
     private WriterPrototype() {
     }
 
@@ -68,9 +83,12 @@ public final class WriterPrototype {
                     moduleName = parts[2];
                 }
                 case "procedure" -> procedures.add(new PdbContent.Procedure(fields[4], "1".equals(fields[1]),
-                    Long.parseUnsignedLong(fields[2], 16), Long.parseLong(fields[3]), 0));
-                case "data" -> data.add(new PdbContent.Data(fields[4], "1".equals(fields[1]),
-                    Long.parseUnsignedLong(fields[2], 16), Integer.parseInt(fields[3])));
+                    Long.parseUnsignedLong(fields[2], 16), Long.parseLong(fields[3]), FIXTURE_SYMBOLS.get(fields[4])));
+                case "data" -> {
+                    String[] parts = line.split(" ", 4);
+                    data.add(new PdbContent.Data(parts[3], "1".equals(parts[1]), Long.parseUnsignedLong(parts[2], 16),
+                        FIXTURE_SYMBOLS.get(parts[3])));
+                }
                 case "public" -> {
                     String[] parts = line.split(" ", 4);
                     publics.add(new PdbContent.Public(parts[3], Long.parseUnsignedLong(parts[2], 16),
@@ -83,6 +101,6 @@ public final class WriterPrototype {
             modules.add(new PdbContent.Module(moduleName, moduleName, language, procedures, data));
         }
         Files.write(Path.of(arguments[1]),
-            PdbWriter.write(new PdbContent(identity, machine, base, sections, modules, publics)));
+            PdbWriter.write(new PdbContent(identity, machine, base, sections, modules, publics, FIXTURE_TYPES)));
     }
 }

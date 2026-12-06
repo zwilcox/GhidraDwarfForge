@@ -272,13 +272,16 @@ SYMBOL_RECORD = re.compile(r"^\s*\d+ \| (?P<kind>S_[A-Z0-9_]+) \[size = \d+\] `(
 RECORD_ADDRESS = re.compile(r"addr = (?P<section>\d+):(?P<offset>\d+)")
 MODULE_HEADER = re.compile(r"^\s*Mod \d+ \| `(?P<name>[^`]*)`:", re.MULTILINE)
 WRITER_NAMES = ["entry", "scale", "global_counter"]
+# What cdb shows for the writer's types: x's signatures and dt's layout of struct point.
+WRITER_SIGNATURES = {"entry": "(void)", "scale": "(struct point *, int)"}
+WRITER_LAYOUT = ["+0x000 x : Int4B", "+0x004 y : Int4B", "+0x008 next : Ptr64 point"]
 
 
 def writer_input(image, guid, age, symbols, globals_dump, publics):
     """Describe the fixture for WriterPrototype.java from llvm-pdbutil dumps of lld's PDB.
 
-    The dumps print section numbers and offsets in decimal. Types other than the built-in
-    ones are written as no type, because the M2 writer emits no type records.
+    The dumps print section numbers and offsets in decimal. WriterPrototype supplies the
+    types, from fixture.c.
     """
     def address(detail):
         match = RECORD_ADDRESS.search(detail)
@@ -302,10 +305,8 @@ def writer_input(image, guid, age, symbols, globals_dump, publics):
                 lines.append(f"procedure {global_} {address(record.group('detail')):x} {size} {record.group('name')}")
     for record in SYMBOL_RECORD.finditer(globals_dump):
         if record.group("kind") in ("S_GDATA32", "S_LDATA32"):
-            type_index = int(re.search(r"type = 0x([0-9A-Fa-f]+)", record.group("detail")).group(1), 16)
             global_ = int(record.group("kind") == "S_GDATA32")
-            lines.append(f"data {global_} {address(record.group('detail')):x} {type_index if type_index < 0x1000 else 0} "
-                f"{record.group('name')}")
+            lines.append(f"data {global_} {address(record.group('detail')):x} {record.group('name')}")
     for record in SYMBOL_RECORD.finditer(publics):
         if record.group("kind") == "S_PUB32":
             function = int("function" in record.group("detail").split("addr =")[0])
@@ -523,8 +524,10 @@ def build(arch, tools, out):
         "No source path: the PDB records the source's real Windows path", record_runtime_path=True)
     if "forge" in pdbs:
         scenario("forge-writer-names", "matched", "forge", "synthetic", "/f",
-            {"names": WRITER_NAMES, "function": BREAK_FUNCTION},
-            "The Java writer's PDB (#266): x lists the names, and ln, bp and k name scale",
+            {"names": WRITER_NAMES, "function": BREAK_FUNCTION, "signatures": WRITER_SIGNATURES,
+                "layout": WRITER_LAYOUT},
+            "The Java writer's PDB (#266, #268): x lists the names with their signatures, ln, bp and k name scale, "
+            "and dt shows struct point's layout",
             required=True)
 
     manifest = {

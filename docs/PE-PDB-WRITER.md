@@ -95,6 +95,29 @@ The `pdb-prototype` workflow compiles the writer. It writes a PDB for the protot
 
 Eleven more sources are classified, and `mutation-check.py` has 56 PDB mutants, each detected by a JUnit assertion.
 
+**PRESENT, M3 ([#268](https://github.com/zwilcox/GhidraDwarfForge/issues/268)).** `PdbContent` now carries `PdbTypes`: void, base, pointer and reference, qualified, array, typedef, enum, structure and union, procedure and opaque types, each under a caller's key. Procedures, variables and type names refer to types by key, and null means no type. `TypeTable` gives each key a type index:
+- Base types use simple type indices, and a plain pointer to a base type uses the simple pointer modes.
+- Each named structure, union or enum is first written as a forward reference, and its definition comes later, so types may refer to each other in cycles.
+- Identical records share one index.
+- A field list that would exceed the record limit continues through `LF_INDEX`.
+- Unnamed structure and union members are flattened into the enclosing type, as compilers write them.
+- A type that contains itself by value, or an unnamed member that isn't a structure or union, is rejected.
+
+The TPI stream holds `LF_POINTER`, `LF_MODIFIER`, `LF_ARRAY`, `LF_STRUCTURE`, `LF_UNION`, `LF_ENUM`, `LF_FIELDLIST`, `LF_BITFIELD`, `LF_PROCEDURE` and `LF_ARGLIST`. The IPI stream holds `LF_FUNC_ID` for each function with a signature, and `LF_STRING_ID` and `LF_BUILDINFO` for each module. Both streams have hash streams with the reference hash values, index offsets at the first record and at each 8 KiB crossing, and an empty adjuster table. As LLVM's `hashTypeRecord` does, a structure, union or enum definition is hashed by its name, or by its unique name when it is scoped. A forward reference, an anonymous type with a unique name and every other record are hashed by their bytes. The globals stream gains `S_UDT` for each named type and typedef, and each procedure, variable and `S_UDT` record carries its type index.
+
+`ghidradwarfforge.pdbmodel.PdbTypeMapper` builds `PdbTypes` from a program's `ProgramTypeModel`. Each node of the type graph becomes one PDB type with the same key, in graph order, and signatures with the same shape share one procedure type. Where CodeView can't express a node exactly, the mapper keeps its name and size. It is the one class of the writer that depends on the project's other packages, which is why it sits outside `ghidradwarfforge.pdb`.
+
+`PdbTypesTest` and `PdbTypeMapperTest` compare with clang 16 and lld 18 PDBs of `src/test/pdb/types/types.c` on x86_64 and i686, and of `unique.cpp` for unique names:
+- `TypeLayouts`, a test-side reader of `llvm-pdbutil dump -types`, prints each type's members, offsets, sizes and bit positions; the writer's layouts equal the `.layout` files from clang's PDBs;
+- records without type indices match clang byte for byte, and definitions match apart from their field list's index;
+- the TPI and IPI hash streams and index offsets match the reference PDBs;
+- recursive and mutually recursive structures, anonymous members, same-named types in different scopes and a field list that needs continuation records;
+- `llvm-pdbutil` reads types and ids with no errors, and the output is deterministic.
+
+In the hosted check, the writer's PDB for the prototype also carries `fixture.c`'s types. The scenario then requires `x` to print `scale (struct point *, int)` and `entry (void)`, and `dt fixture!point` to show `x`, `y` and `next` at offsets 0, 4 and 8 as `Int4B`, `Int4B` and `Ptr64 point`. With the M2 writer, `x` printed `scale (void)` and `dt` found no `point`.
+
+Five more sources are classified, and `mutation-check.py` has 87 PDB mutants.
+
 ## Determinism rules
 
 - The same model and writer context give the same bytes. A JUnit test writes each case twice and compares, and golden digests guard the encodings.

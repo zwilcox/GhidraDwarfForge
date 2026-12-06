@@ -108,6 +108,37 @@ class NamesScenarioTests(unittest.TestCase):
         self.assertEqual("fixture+0x105d", windbg_checks.breakpoint(SCENARIO, "fixture", "0x105d"))
 
 
+TYPED = dict(NAMES, expect=dict(NAMES["expect"], signatures={"entry": "(void)", "scale": "(struct point *, int)"},
+    layout=["+0x000 x : Int4B", "+0x004 y : Int4B", "+0x008 next : Ptr64 point"]))
+
+
+class TypedNamesScenarioTests(unittest.TestCase):
+    def test_signatures_and_layout_from_type_records_pass(self):
+        result = windbg_checks.observe(TRANSCRIPT, TYPED, 0)
+        self.assertEqual({"global_counter": None, "entry": "(void)", "scale": "(struct point *, int)"},
+            {name: result["signatures"].get(name) for name in ("global_counter", "entry", "scale")})
+        self.assertEqual(TYPED["expect"]["layout"], result["layout"])
+        self.assertEqual("PASS", result["outcome"])
+
+    def test_names_without_types_fail(self):
+        # What cdb printed for the M2 writer's PDB, which has no type records.
+        log = TRANSCRIPT.replace("fixture!scale (struct point *, int)", "fixture!scale (void)")
+        self.assertNotEqual(log, TRANSCRIPT)
+        self.assertEqual("PASS", windbg_checks.observe(log, NAMES, 0)["outcome"])
+        self.assertEqual("FAIL", windbg_checks.observe(log, TYPED, 0)["outcome"])
+        start = TRANSCRIPT.index("FORGE-TYPE\n") + len("FORGE-TYPE\n")
+        end = TRANSCRIPT.index("FORGE-END\n")
+        missing = TRANSCRIPT[:start] + "Symbol fixture!point not found.\n" + TRANSCRIPT[end:]
+        result = windbg_checks.observe(missing, TYPED, 0)
+        self.assertEqual(["Symbol fixture!point not found."], result["layout"])
+        self.assertEqual("FAIL", result["outcome"])
+
+    def test_a_wrong_member_fails(self):
+        log = TRANSCRIPT.replace("+0x004 y                : Int4B", "+0x004 y                : Uint4B")
+        self.assertNotEqual(log, TRANSCRIPT)
+        self.assertEqual("FAIL", windbg_checks.observe(log, TYPED, 0)["outcome"])
+
+
 class OptionalScenarioTests(unittest.TestCase):
     def test_incomplete_optional_scenario_keeps_its_observation(self):
         optional = dict(SCENARIO, required=False)

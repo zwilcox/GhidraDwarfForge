@@ -100,6 +100,16 @@ def module_names(text, module):
     return re.findall(rf"\b{re.escape(module)}!(\w+)", text)
 
 
+def signatures(text, module):
+    """The parameter list x prints after each function of the module."""
+    return dict(re.findall(rf"\b{re.escape(module)}!(\w+) (\([^)]*\))", text))
+
+
+def layout(text):
+    """dt's member lines, with runs of spaces collapsed."""
+    return [" ".join(line.split()) for line in text.splitlines() if line.strip()]
+
+
 def marker(log, name, start=0):
     """Find a marker printed by .echo on its own line, not the echoed command that prints it."""
     if not name:
@@ -166,6 +176,14 @@ def observe(log, scenario, exit_code):
         shown = (result["symbols"] is not None and "pdb symbols" in result["symbols"]
             and set(expect["names"]) <= listed and result["ln_name"] == expect["function"] and result["hit"]
             and result["hit_name"] == expect["function"] and stack[:1] == [expect["function"]])
+        # With type records: x prints each function's parameters, and dt the structure's layout.
+        if "signatures" in expect:
+            result["signatures"] = signatures(section(log, "FORGE-X", "FORGE-BP"), module_name)
+            shown = shown and all(result["signatures"].get(name) == value
+                for name, value in expect["signatures"].items())
+        if "layout" in expect:
+            result["layout"] = layout(section(hit, "FORGE-TYPE", "FORGE-END"))
+            shown = shown and result["layout"] == expect["layout"]
     else:
         shown = (result["hit"] and result["shown_file"] == expect["file"] and result["shown_line"] == expect["line"]
             and result["source_text"] is not None and result["source_text"].startswith(expect["text"]))
