@@ -70,6 +70,31 @@ Each milestone adds to the streams of the previous one. lld's PDB for the fixtur
 
 `PdbPackageBoundaryTest` keeps the package free of Ghidra and of the project's other packages. The sources are classified as binary correctness in `critical-sources.json`, and `mutation-check.py` has 22 mutants for them, each detected by a JUnit assertion.
 
+**PRESENT, M2 ([#266](https://github.com/zwilcox/GhidraDwarfForge/issues/266)).** `PdbWriter.write(content)` writes the M2 row above from a `PdbContent`. The content holds:
+- the caller's identity, the COFF machine and the preferred image base;
+- the image's sections as `PdbSection`s, each with its original 40-byte header, which the section header stream copies unchanged;
+- modules with their procedures and fixed-address variables;
+- public symbols.
+
+Addresses are preferred-image virtual addresses. `SectionTable` turns each into a one-based section number and an offset, as the contract's rebasing example does. It rejects an address outside every section, a procedure that runs past its section's end, and overlapping sections. Until M3 writes type records, a procedure or variable takes a built-in type index or none. The constructors without a type argument mean none.
+
+Each module stream holds `S_OBJNAME`, `S_COMPILE3`, then each procedure's `S_GPROC32` or `S_LPROC32` through `S_END`, then `S_LDATA32` for each variable without external linkage. The globals stream refers to each procedure with `S_PROCREF` or `S_LPROCREF` and holds the variables' `S_GDATA32` and `S_LDATA32`. The publics stream holds `S_PUB32` with its address map. Both hash tables use LLVM's bucket count and order within a bucket, so names that share a bucket are each found.
+
+Two overloads serve the exporter:
+- `write(content, cancelled)` asks the supplier before starting, before each module and before assembling the file, and throws `CancellationException` when it returns true.
+- `write(content, cancelled, ownership)` adds the caller's marker as the named stream `/GhidraDwarfForge/ownership`, after every other stream, so no other stream changes number. The writer doesn't interpret the marker; its contents are designed in [#267](https://github.com/zwilcox/GhidraDwarfForge/issues/267). A null marker gives exactly the bytes of `write(content, cancelled)`.
+
+`PdbSymbolsTest` covers:
+- the symbol records, the globals and publics hash tables and the section map, which match lld's for the prototype fixture;
+- the contract's rebasing example, and section and content validation;
+- `llvm-pdbutil` listing every symbol and finding each by name, including names that share a bucket;
+- the processor name for every machine the contract lists;
+- repeated writes, cancellation points and the ownership stream.
+
+The `pdb-prototype` workflow compiles the writer. It writes a PDB for the prototype's matched x64 and ARM64 images from the procedures, variables and publics in lld's PDB. Its required `forge-writer-names` scenario loads that PDB in cdb and checks four things: `x` lists `entry`, `scale` and `global_counter`; `ln` names `scale`; a breakpoint set by that name stops there; and `k` names it in the top frame. `test_windbg_checks.py` grades a recorded transcript the same way.
+
+Eleven more sources are classified, and `mutation-check.py` has 56 PDB mutants, each detected by a JUnit assertion.
+
 ## Determinism rules
 
 - The same model and writer context give the same bytes. A JUnit test writes each case twice and compares, and golden digests guard the encodings.
