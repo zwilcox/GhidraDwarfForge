@@ -1,0 +1,123 @@
+name: PDB prototype WinDbg checks
+
+# Issue #262: check how WinDbg loads and displays prototype PDBs on hosted
+# Windows runners, and since #266 the Java writer's own PDB. Test-only; nothing
+# here ships in the extension.
+on:
+    push:
+        branches: [ 'work/pdb-*' ]
+        paths:
+            - '.github/workflows/pdb-prototype.yml'
+            - 'src/main/java/ghidradwarfforge/pdb/**'
+            - 'src/test/pdb/**'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: pdb-prototype-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    build-prototype:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - name: Grade recorded cdb transcripts
+              run: python3 -B -m unittest discover -s src/test/pdb/prototype -p 'test_*.py' -v
+            - name: Install the LLVM fixture toolchain
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18
+            - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+              with:
+                  distribution: temurin
+                  java-version: '25'
+            - name: Compile the Java PDB writer
+              run: |
+                  javac --release 21 -Werror -d build/pdb-writer \
+                      src/main/java/ghidradwarfforge/pdb/*.java src/test/pdb/prototype/WriterPrototype.java
+            - name: Build fixtures and prototype PDBs
+              run: |
+                  python3 -B src/test/pdb/prototype/build_prototype.py --out build/pdb-prototype \
+                      --clang clang-18 --lld-link lld-link-18 --pdbutil llvm-pdbutil-18 \
+                      --writer-classpath build/pdb-writer --java java
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: pdb-prototype
+                  path: build/pdb-prototype/
+                  if-no-files-found: error
+                  retention-days: 30
+
+    windbg-x64:
+        needs: build-prototype
+        runs-on: windows-2025
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: pdb-prototype
+                  path: build/pdb-prototype
+            - name: Run the cdb scenarios
+              shell: pwsh
+              run: |
+                  python -B src/test/pdb/prototype/windbg_checks.py --prototype build/pdb-prototype/x64 `
+                      --results build/pdb-prototype-results/x64 --debugger-arch x64
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: always()
+              with:
+                  name: pdb-prototype-windbg-x64
+                  path: build/pdb-prototype-results/x64/
+                  if-no-files-found: warn
+                  retention-days: 30
+
+    windbg-arm64:
+        needs: build-prototype
+        runs-on: windows-11-arm
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: pdb-prototype
+                  path: build/pdb-prototype
+            - name: Find cdb, installing the SDK debuggers if they are missing
+              shell: pwsh
+              run: |
+                  $results = 'build/pdb-prototype-results/arm64'
+                  New-Item -ItemType Directory -Force $results | Out-Null
+                  $roots = @("${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers", "$env:ProgramFiles\Windows Kits\10\Debuggers")
+                  function Find-Cdb { Get-ChildItem $roots -Recurse -Filter cdb.exe -ErrorAction SilentlyContinue | ForEach-Object FullName }
+                  $before = @(Find-Cdb)
+                  "preinstalled cdb: $($before -join ', ')" | Tee-Object -FilePath "$results/cdb-search.txt"
+                  if (-not ($before | Where-Object { $_ -like '*\arm64\cdb.exe' })) {
+                      $installer = Join-Path $env:RUNNER_TEMP 'winsdksetup.exe'
+                      Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/?linkid=2349110' -OutFile $installer
+                      $process = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList @(
+                          '/features', 'OptionId.WindowsDesktopDebuggers', '/q', '/norestart', '/ceip', 'off',
+                          '/log', (Join-Path (Resolve-Path $results) 'winsdksetup.log'))
+                      "SDK debugger install exit code: $($process.ExitCode)" | Tee-Object -FilePath "$results/cdb-search.txt" -Append
+                      "after install: $(@(Find-Cdb) -join ', ')" | Tee-Object -FilePath "$results/cdb-search.txt" -Append
+                  }
+                  "python: $((Get-Command python -ErrorAction SilentlyContinue).Source)" | Tee-Object -FilePath "$results/cdb-search.txt" -Append
+            - name: Run the cdb scenarios
+              shell: pwsh
+              run: |
+                  python -B src/test/pdb/prototype/windbg_checks.py --prototype build/pdb-prototype/arm64 `
+                      --results build/pdb-prototype-results/arm64 --debugger-arch arm64 --allow-missing-debugger
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: always()
+              with:
+                  name: pdb-prototype-windbg-arm64
+                  path: build/pdb-prototype-results/arm64/
+                  if-no-files-found: warn
+                  retention-days: 30
