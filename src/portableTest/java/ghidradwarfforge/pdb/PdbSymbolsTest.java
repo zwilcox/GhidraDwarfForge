@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CancellationException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -323,6 +324,23 @@ class PdbSymbolsTest {
         byte[] first = PdbWriter.write(content(0x8664));
         assertArrayEquals(first, PdbWriter.write(content(0x8664)));
         assertFalse(Arrays.equals(first, PdbWriter.write(content(0xaa64))));
+    }
+
+    @Test
+    void cancellationIsCheckedBeforeEachUnitOfWork() {
+        int[] checks = {0};
+        byte[] written = PdbWriter.write(content(0x8664), () -> {
+            checks[0]++;
+            return false;
+        });
+        assertArrayEquals(PdbWriter.write(content(0x8664)), written);
+        assertEquals(2 + 2, checks[0], "start, each of the two modules, and assembly");
+        for (int stop = 1; stop <= 4; stop++) {
+            int[] calls = {0};
+            int at = stop;
+            assertThrows(CancellationException.class, () -> PdbWriter.write(content(0x8664), () -> ++calls[0] == at));
+            assertEquals(stop, calls[0]);
+        }
     }
 
     @Test

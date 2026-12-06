@@ -2,6 +2,8 @@ package ghidradwarfforge.pdb;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 
 /**
  * Writes PDB files from a {@link PdbContent}.
@@ -35,6 +37,17 @@ public final class PdbWriter {
     }
 
     public static byte[] write(PdbContent content) {
+        return write(content, () -> false);
+    }
+
+    /**
+     * Writes the PDB, asking {@code cancelled} before starting, before each module and before
+     * assembling the file, so a caller can stop a large export between bounded units of work.
+     *
+     * @throws CancellationException when {@code cancelled} returns true
+     */
+    public static byte[] write(PdbContent content, BooleanSupplier cancelled) {
+        checkCancelled(cancelled);
         var table = new SectionTable(content.imageBase(), content.sections());
         var symbols = new LittleEndianOutput();
         List<PublicsStream.Entry> publics = new ArrayList<>();
@@ -49,6 +62,7 @@ public final class PdbWriter {
         List<DbiStream.Module> modules = new ArrayList<>();
         List<DbiStream.Contribution> contributions = new ArrayList<>();
         for (int index = 0; index < content.modules().size(); index++) {
+            checkCancelled(cancelled);
             PdbContent.Module module = content.modules().get(index);
             var stream = new LittleEndianOutput().u32(MODULE_SIGNATURE_C13);
             stream.bytes(SymbolRecords.objectName(module.objectName()));
@@ -81,6 +95,7 @@ public final class PdbWriter {
                 symbolBytes, first));
         }
 
+        checkCancelled(cancelled);
         var sectionHeaders = new LittleEndianOutput();
         content.sections().forEach(section -> sectionHeaders.bytes(section.header()));
         var named = new NamedStreamMap().put("/LinkInfo", LINK_INFO_STREAM).put("/names", NAMES_STREAM);
@@ -93,5 +108,11 @@ public final class PdbWriter {
             PublicsStream.encode(publics), symbols.toByteArray(), sectionHeaders.toByteArray()));
         all.addAll(moduleStreams);
         return MsfWriter.write(all);
+    }
+
+    private static void checkCancelled(BooleanSupplier cancelled) {
+        if (cancelled.getAsBoolean()) {
+            throw new CancellationException("PDB writing was cancelled");
+        }
     }
 }
