@@ -143,6 +143,32 @@ public record TargetRegisterMap(String target, String provenance,
             "; explicit ELF32 O32 MIPS32r2 FP32 ABI record; paired FPR children", ordinary.dwarfNumbers(), pairs);
     }
 
+    /**
+     * Explicit firmware FPU selection: AADWARF32 D registers 256+n remain only
+     * for n below the selected bank size. Storage in a register the selected
+     * core lacks is then omitted, never described.
+     */
+    public TargetRegisterMap withArmVfpBank(int doubleRegisters, String basis) {
+        if (!(target.equals("arm") || target.equals("arm32")) || doubleRegisters < 0 ||
+                doubleRegisters > 32 || basis == null || basis.isBlank()) {
+            throw new IllegalArgumentException("invalid ARM floating-point register bank selection");
+        }
+        var numbers = new LinkedHashMap<String, Integer>();
+        dwarfNumbers.forEach((name, number) -> {
+            if (number < 256 || number >= 288 || number - 256 < doubleRegisters) numbers.put(name, number);
+        });
+        var pairs = new LinkedHashMap<String, List<PairPiece>>();
+        registerPairs.forEach((name, pieces) -> {
+            if (pieces.stream().allMatch(piece -> numbers.containsKey(piece.registerName()))) pairs.put(name, pieces);
+        });
+        var slices = new LinkedHashMap<String, RegisterSlice>();
+        registerSlices.forEach((name, slice) -> {
+            if (numbers.containsKey(slice.parent())) slices.put(name, slice);
+        });
+        return new TargetRegisterMap(target, provenance + "; " + basis, numbers, pairs, slices,
+            registerStorageByteOrder);
+    }
+
     public static TargetRegisterMap forTarget(String target) {
         return switch (target) {
             case "x86" -> x86_32();

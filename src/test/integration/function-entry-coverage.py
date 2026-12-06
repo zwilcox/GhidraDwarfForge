@@ -115,7 +115,7 @@ def main():
     log = root / 'oracle.log'
     sources = [Path(__file__), SCRIPTS / 'integration_coverage.py',
         SCRIPTS.parent / 'coverage/launcher-headless.py', SCRIPTS / 'function-entry-export.sh',
-        SCRIPTS / 'function-entry-gdb.py', SCRIPTS / 'function-entry-alias-check.py',
+        SCRIPTS / 'function-entry-gdb.py', SCRIPTS / 'function-entry-alias-check.py', SCRIPTS / 'fixture_modules.py',
         SCRIPTS / 'retained-function-aliases-export.py', SCRIPTS / 'dwarf_list_entries.py',
         SCRIPTS / 'dynamic-composite-storage-check.py',
         SCRIPTS / 'dynamic-parameter-storage-check.py', SCRIPTS / 'check-code-address-index.py',

@@ -58,8 +58,10 @@ if ($SourceContext -cnotin @('off', 'assembly', 'pcode', 'both')) {
 if ($PSBoundParameters.ContainsKey('TargetProfile') -and $TargetProfile -cne 'cortex-m3') {
     Exit-Usage '-TargetProfile must be cortex-m3'
 }
-if ($PSBoundParameters.ContainsKey('RawFirmware') -and $RawFirmware -cne 'cortex-m3') {
-    Exit-Usage '-RawFirmware must be cortex-m3'
+$rawFirmwareProfiles = @('cortex-m0', 'cortex-m0plus', 'cortex-m3', 'cortex-m4', 'cortex-m4f',
+    'cortex-m7', 'cortex-m7f', 'cortex-m33', 'cortex-m33f')
+if ($PSBoundParameters.ContainsKey('RawFirmware') -and $rawFirmwareProfiles -cnotcontains $RawFirmware) {
+    Exit-Usage '-RawFirmware must name a supported Cortex-M profile'
 }
 if ($PSBoundParameters.ContainsKey('FirmwareInputs') -and [string]::IsNullOrWhiteSpace($FirmwareInputs)) {
     Exit-Usage '-FirmwareInputs requires a selection file'

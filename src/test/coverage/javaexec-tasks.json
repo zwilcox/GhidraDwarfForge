@@ -95,6 +95,7 @@
     "ghidraArm32SectionModesSmoke",
     "ghidraArmBe8ProfileSmoke",
     "ghidraCortexM3ProfileSmoke",
+    "ghidraCortexMCodeSmoke",
     "ghidraFirmwareMemoryMapSmoke",
     "ghidraFunctionAliasesSmoke",
     "ghidraImageBaseSmoke",

@@ -40,8 +40,58 @@ final class RegisterProfileAgreementSmoke {
             for (int first : new int[] {0, 12, 30}) pairs(language, first, endian.equals("BE"));
         }
         oversizedPairChildren();
+        for (String id : List.of("ARM:LE:32:Cortex", "ARM:LE:32:v8-m")) firmwareBanks(language(id));
         for (String id : List.of("RISCV:LE:32:default", "RISCV:LE:64:default")) riscv(language(id));
         System.out.println("register-profile-agreement=PASS checks=" + checks);
+    }
+
+    /** Raw firmware FPU banks against the actual Cortex and v8-M register files. */
+    private static void firmwareBanks(Language language) {
+        var full = TargetRegisterMap.forTarget("arm");
+        var none = full.withArmVfpBank(0, "test no FPU");
+        var d16 = full.withArmVfpBank(16, "test D16 FPU");
+        require(none.provenance().endsWith("; test no FPU") && d16.provenance().endsWith("; test D16 FPU"),
+            "FPU bank basis is recorded");
+        require(none.dwarfNumbers().values().stream().noneMatch(number -> number >= 256),
+            "no-FPU bank keeps no VFP register");
+        require(d16.dwarfNumbers().get("d15") == 271 && !d16.dwarfNumbers().containsKey("d16") &&
+            full.dwarfNumbers().get("d16") == 272, "D16 bank keeps exactly d0-d15");
+        for (var map : List.of(none, d16)) {
+            var core = mapped(language.getRegister("r0"), 4, map);
+            require(core instanceof RegisterStorage r && r.register().dwarfNumber() == 0 && r.bitSize() == 32,
+                "core registers survive every FPU bank");
+        }
+        unmapped(mapped(language.getRegister("s0"), 4, none), "single-precision storage without an FPU");
+        unmapped(mapped(language.getRegister("d0"), 8, none), "double-precision storage without an FPU");
+        var single = mapped(language.getRegister("s31"), 4, d16);
+        require(single instanceof RegisterStorage r && r.register().dwarfNumber() == 271 &&
+            r.valueBitOffset() == 32 && r.bitSize() == 32, "s31 is the upper half of d15");
+        var wide = mapped(language.getRegister("d15"), 8, d16);
+        require(wide instanceof RegisterStorage r && r.register().dwarfNumber() == 271 && r.bitSize() == 64,
+            "d15 is the last D16 register");
+        Register upper = language.getRegister("d16");
+        require(upper != null, "the language decodes d16");
+        unmapped(mapped(upper, 8, d16), "d16 is outside a D16 FPU");
+        for (int count : new int[] {-1, 33}) {
+            rejected(() -> full.withArmVfpBank(count, "test"), "bank size is bounded");
+        }
+        rejected(() -> full.withArmVfpBank(16, " "), "bank basis is explicit");
+        rejected(() -> TargetRegisterMap.forTarget("aarch64").withArmVfpBank(16, "test"), "bank is ARM32 only");
+    }
+
+    private static void unmapped(Storage storage, String message) {
+        require(storage instanceof UnavailableStorage u && u.reason() == OmissionReason.UNMAPPED_REGISTER, message);
+    }
+
+    private static void rejected(Runnable action, String message) {
+        try {
+            action.run();
+        }
+        catch (IllegalArgumentException expected) {
+            require(true, message);
+            return;
+        }
+        require(false, message);
     }
 
     /**
