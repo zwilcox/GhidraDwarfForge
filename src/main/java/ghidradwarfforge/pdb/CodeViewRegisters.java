@@ -33,7 +33,11 @@ public final class CodeViewRegisters {
     private static final int AMD64_XMM8 = 252;
     private static final int AMD64_YMM0 = 368;
 
-    private static final Map<String, Integer> AMD64_TABLE = amd64();
+    private static final Map<String, Encoding> AMD64_TABLE = amd64();
+
+    /** A CodeView register number and the width of that register in bits. */
+    private record Encoding(int number, int bits) {
+    }
 
     private CodeViewRegisters() {
     }
@@ -44,11 +48,19 @@ public final class CodeViewRegisters {
      * writer uses the same lookup and rejects content whose registers it can't express.
      */
     public static OptionalInt find(int machine, PdbContent.Register register) {
-        if (machine != AMD64) {
-            return OptionalInt.empty();
-        }
-        Integer number = AMD64_TABLE.get(key(register.name(), register.bitOffset(), register.bitSize()));
-        return number == null ? OptionalInt.empty() : OptionalInt.of(number);
+        Encoding encoding = encoding(machine, register);
+        return encoding == null ? OptionalInt.empty() : OptionalInt.of(encoding.number());
+    }
+
+    /**
+     * The width in bits of the CodeView register that {@link #find} selects, or empty when it
+     * selects none. It exceeds the slice's own size when the slice has no register of its own,
+     * such as a scalar in the low bits of an XMM register; a debugger then reads only as much
+     * as the variable's type, or for a piece the member's extent, allows.
+     */
+    public static OptionalInt bits(int machine, PdbContent.Register register) {
+        Encoding encoding = encoding(machine, register);
+        return encoding == null ? OptionalInt.empty() : OptionalInt.of(encoding.bits());
     }
 
     /**
@@ -63,42 +75,53 @@ public final class CodeViewRegisters {
             register.name(), machine)));
     }
 
+    private static Encoding encoding(int machine, PdbContent.Register register) {
+        return machine == AMD64 ? AMD64_TABLE.get(key(register.name(), register.bitOffset(), register.bitSize()))
+            : null;
+    }
+
     private static String key(String name, int bitOffset, int bitSize) {
         return name + ":" + bitOffset + ":" + bitSize;
     }
 
-    private static Map<String, Integer> amd64() {
-        Map<String, Integer> table = new HashMap<>();
+    /** Adds a slice whose CodeView register is exactly the slice. */
+    private static void exact(Map<String, Encoding> table, String name, int bitOffset, int bitSize, int number) {
+        table.put(key(name, bitOffset, bitSize), new Encoding(number, bitSize));
+    }
+
+    private static Map<String, Encoding> amd64() {
+        Map<String, Encoding> table = new HashMap<>();
         for (Object[] row : AMD64_GENERAL) {
             String name = (String) row[0];
-            table.put(key(name, 0, 64), (Integer) row[1]);
-            table.put(key(name, 0, 32), (Integer) row[2]);
-            table.put(key(name, 0, 16), (Integer) row[3]);
-            table.put(key(name, 0, 8), (Integer) row[4]);
+            exact(table, name, 0, 64, (Integer) row[1]);
+            exact(table, name, 0, 32, (Integer) row[2]);
+            exact(table, name, 0, 16, (Integer) row[3]);
+            exact(table, name, 0, 8, (Integer) row[4]);
             if ((Integer) row[5] != 0) {
-                table.put(key(name, 8, 8), (Integer) row[5]);
+                exact(table, name, 8, 8, (Integer) row[5]);
             }
         }
         for (int index = 0; index < 8; index++) {
             String name = "R" + (8 + index);
-            table.put(key(name, 0, 64), AMD64_R8 + index);
-            table.put(key(name, 0, 32), AMD64_R8D + index);
-            table.put(key(name, 0, 16), AMD64_R8W + index);
-            table.put(key(name, 0, 8), AMD64_R8B + index);
+            exact(table, name, 0, 64, AMD64_R8 + index);
+            exact(table, name, 0, 32, AMD64_R8D + index);
+            exact(table, name, 0, 16, AMD64_R8W + index);
+            exact(table, name, 0, 8, AMD64_R8B + index);
         }
         for (int index = 0; index < 8; index++) {
-            table.put(key("ST" + index, 0, 80), AMD64_ST0 + index);
+            exact(table, "ST" + index, 0, 80, AMD64_ST0 + index);
         }
         for (int index = 0; index < 16; index++) {
             int xmm = index < 8 ? AMD64_XMM0 + index : AMD64_XMM8 + index - 8;
-            // Ghidra's x86-64 language nests XMMn in YMMn and, with AVX-512, in ZMMn.
+            // Ghidra's x86-64 language nests XMMn in YMMn and, with AVX-512, in ZMMn. Scalars
+            // in the low bits use the whole XMM register, as clang writes them.
             for (String base : new String[] {"XMM" + index, "YMM" + index, "ZMM" + index}) {
                 for (int bits : new int[] {32, 64, 128}) {
-                    table.put(key(base, 0, bits), xmm);
+                    table.put(key(base, 0, bits), new Encoding(xmm, 128));
                 }
             }
-            table.put(key("YMM" + index, 0, 256), AMD64_YMM0 + index);
-            table.put(key("ZMM" + index, 0, 256), AMD64_YMM0 + index);
+            exact(table, "YMM" + index, 0, 256, AMD64_YMM0 + index);
+            table.put(key("ZMM" + index, 0, 256), new Encoding(AMD64_YMM0 + index, 256));
         }
         return Map.copyOf(table);
     }

@@ -399,6 +399,19 @@ class PdbLocalsTest {
         assertEquals(OptionalInt.empty(), CodeViewRegisters.find(CodeViewRegisters.AMD64,
             new PdbContent.Register("XMM0", 64, 64)));
         assertEquals(OptionalInt.empty(), CodeViewRegisters.find(0x014c, eax));
+        // The width of the register a slice is written as: exact for general purpose slices, the
+        // whole XMM register for a scalar lane.
+        String[][] widths = {{"RAX", "0", "32", "32"}, {"RAX", "8", "8", "8"}, {"R9", "0", "16", "16"},
+            {"ST3", "0", "80", "80"}, {"XMM0", "0", "32", "128"}, {"YMM9", "0", "64", "128"},
+            {"ZMM15", "0", "128", "128"}, {"YMM2", "0", "256", "256"}, {"ZMM2", "0", "256", "256"}};
+        for (String[] row : widths) {
+            var slice = new PdbContent.Register(row[0], Integer.parseInt(row[1]), Integer.parseInt(row[2]));
+            assertEquals(OptionalInt.of(Integer.parseInt(row[3])), CodeViewRegisters.bits(CodeViewRegisters.AMD64,
+                slice), String.join(",", row));
+        }
+        assertEquals(OptionalInt.empty(), CodeViewRegisters.bits(CodeViewRegisters.AMD64,
+            new PdbContent.Register("XMM0", 64, 64)));
+        assertEquals(OptionalInt.empty(), CodeViewRegisters.bits(0x014c, eax));
         assertThrows(IllegalArgumentException.class, () -> CodeViewRegisters.number(0x014c, eax));
         assertThrows(IllegalArgumentException.class, () -> new PdbContent.Local("x", "int", false,
             List.of(new PdbContent.InRegister(eax, code(0, 4))), true));
