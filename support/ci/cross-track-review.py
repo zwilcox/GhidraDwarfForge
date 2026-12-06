@@ -12,10 +12,13 @@ of the following:
   same commit withdraws it.
 - A clean review from the GitHub Codex bot. The bot's review summary comment, which it
   edits as reviews finish, must record a completed code review of the full head commit ID
-  with no findings. A security review of the head that the summary records must also have
-  finished with no findings. A receipt reading "Didn't find any major issues" counts only
-  when it names the full head commit ID; the bot's receipts name only a prefix, and another
-  commit can share a prefix. A later verdict with findings on the same commit fails the gate.
+  with no findings. A receipt reading "Didn't find any major issues" counts only when it
+  names the full head commit ID; the bot's receipts name only a prefix, and another commit
+  can share a prefix. A later code-review verdict with findings on the same commit fails
+  the gate.
+- No open security review of the head. The bot's security review is a separate gate
+  that no code review overrides: findings on the head fail, whether in the summary or a
+  formal security review, and the gate waits while the summary shows one running.
 
 Both local agents post as the same GitHub account, so GitHub's own approvals cannot
 express a review between them. Decisions count only from that account, given by
@@ -43,7 +46,8 @@ TRACK_LINE = re.compile(r"^[ \t]*Track:[ \t]*([AB])[ \t]*$", re.MULTILINE)
 DECISION = re.compile(r"^Track ([AB]) \((Claude|Codex)\) (approves|requests changes on)\s+`?([0-9a-f]{40})`?(?:[.:,;]|\s|$)")
 BOT_CLEAN = "Codex Review: Didn't find any major issues"
 BOT_COMMIT = re.compile(r"Reviewed commit:\**\s*`([0-9a-f]{7,40})`")
-BOT_REVIEWS = ("code_review", "security_review")
+# A formal review whose body names this is a security review, whatever it finds.
+BOT_SECURITY = "Codex Security Review"
 BOT_STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
 DESCRIPTION_LIMIT = 140
 
@@ -84,31 +88,32 @@ def peer_verdict(comments, reviewer, head, agent_login):
 
 
 def bot_summary(body, head):
-    """clean or suggestions from the bot's review summary of head, or None while it decides nothing.
+    """(code, security) verdicts on head from the bot's review summary, or None if it has no record.
 
     The summary holds a code review and a security review, each naming the full commit it
-    covers. Findings in either review of head are suggestions. The summary is clean only when
-    the code review of head finished without findings and no security review of head is still
-    running.
+    covers. Each verdict is clean, suggestions, running, or None when that review is not of
+    head or has not decided. The code review is clean only when it records no findings.
     """
     match = BOT_STATE.search(body or "")
     if not match:
         return None
     try:
         state = json.loads(match.group(1))
-        reviews = {name: state.get(name) for name in BOT_REVIEWS}
+        code, security = state.get("code_review"), state.get("security_review")
     except (ValueError, AttributeError):
         return None
-    current = {name: review for name, review in reviews.items()
-        if isinstance(review, dict) and review.get("commit_sha") == head}
-    if any(review.get("status") == "completed"
-            and (review.get("has_any_findings") is True or review.get("has_unresolved_findings") is True)
-            for review in current.values()):
-        return "suggestions"
-    if any(review.get("status") != "completed" for review in current.values()):
-        return None
-    code = current.get("code_review")
-    return "clean" if code and code.get("has_any_findings") is False else None
+    verdicts = []
+    for review in (code, security):
+        if not isinstance(review, dict) or review.get("commit_sha") != head:
+            verdicts.append(None)
+        elif review.get("status") != "completed":
+            verdicts.append("running")
+        elif review.get("has_any_findings") is True or review.get("has_unresolved_findings") is True:
+            verdicts.append("suggestions")
+        else:
+            # A finished security review records no findings as null; a clean code review says false.
+            verdicts.append("clean" if review is security or review.get("has_any_findings") is False else None)
+    return tuple(verdicts)
 
 
 def latest(events):
@@ -122,23 +127,45 @@ def latest(events):
 
 
 def bot_verdict(comments, reviews, head):
-    """The Codex bot's latest verdict on the head commit: clean or suggestions."""
-    events = []
+    """The Codex bot's verdict on the head commit: (clean or suggestions, source), or None while waiting.
+
+    Code reviews are read in time order. The security review is a separate gate that no
+    code review overrides: its findings on head fail, and while the summary's latest record
+    shows it running on head the gate waits.
+    """
+    code, security = [], []
     for comment in comments:
         if comment["user"]["login"] != BOT:
             continue
         summary = bot_summary(comment.get("body"), head)
+        # The bot edits its summary in place as reviews finish.
+        updated = comment.get("updated_at") or comment["created_at"]
         if summary:
-            # The bot edits its summary in place as reviews finish.
-            events.append((comment.get("updated_at") or comment["created_at"], summary, comment))
+            if summary[0] in ("clean", "suggestions"):
+                code.append((updated, summary[0], comment))
+            if summary[1]:
+                security.append((updated, summary[1], comment))
         elif BOT_CLEAN in (comment.get("body") or "") and bot_commit(comment["body"]) == head:
             # Only the full commit ID binds a receipt to this head.
-            events.append((comment["created_at"], "clean", comment))
+            code.append((comment["created_at"], "clean", comment))
     for review in reviews:
         if review["user"]["login"] == BOT and review.get("commit_id") == head and review.get("state") != "DISMISSED":
-            verdict = "clean" if BOT_CLEAN in (review.get("body") or "") else "suggestions"
-            events.append((review["submitted_at"], verdict, review))
-    return latest(events)
+            body = review.get("body") or ""
+            if BOT_SECURITY in body:
+                security.append((review["submitted_at"], "suggestions", review))
+            else:
+                code.append((review["submitted_at"], "clean" if BOT_CLEAN in body else "suggestions", review))
+    findings = [event for event in security if event[1] == "suggestions"]
+    if findings:
+        return max(findings, key=lambda event: event[0])[1:]
+    verdict = latest(code)
+    if verdict and verdict[0] == "suggestions":
+        return verdict
+    if security:
+        newest = max(event[0] for event in security)
+        if any(event[1] == "running" for event in security if event[0] == newest):
+            return None
+    return verdict
 
 
 def evaluate(pull, comments, reviews, agent_login):

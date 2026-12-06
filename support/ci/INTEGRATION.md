@@ -222,15 +222,17 @@ outcome as the commit status `cross-track-review` instead.
   A quoted or later-line decision does not count.
 - **Bot review.** The Codex bot's latest verdict on the head must be clean. The bot edits
   one review summary comment as its reviews finish. Its `codex-review-state` record must
-  show a completed code review of the full head commit ID with no findings. A security
-  review of the head that it records must have finished with no findings: its findings
-  fail the gate, and while it runs the gate waits. A "Didn't find any major issues"
-  receipt counts only if it names the full head commit ID. The bot's receipts show a
-  ten-digit prefix, which a different commit can share, so in practice they don't count.
-  The summary at its last update, the receipts and the bot's formal reviews are read in
-  time order, and the newest decides. An older clean summary gives way to later findings.
-  A clean verdict tied with findings in the same second fails closed, and so does a
-  summary with unresolved findings. The security receipt is not a code review.
+  show a completed code review of the full head commit ID with no findings. A "Didn't
+  find any major issues" receipt counts only if it names the full head commit ID. The
+  bot's receipts show a ten-digit prefix, which a different commit can share, so in
+  practice they don't count. The summary at its last update, the receipts and the bot's
+  formal code reviews are read in time order, and the newest decides. An older clean
+  summary gives way to later findings. A clean verdict tied with findings in the same
+  second fails closed, and so does a summary with unresolved findings.
+- **Security review.** The bot's security review is a separate gate that no code review
+  overrides. Findings on the head, in the summary or in a formal security review, fail
+  the gate. While the summary shows a security review of the head running, the gate
+  waits. The security receipt is not a code review.
 - **New heads.** A new head, including a merge from main, starts again at pending.
   Main requires branches to be up to date, so each merge from main needs fresh reviews.
 

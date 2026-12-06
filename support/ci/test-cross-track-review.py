@@ -13,6 +13,8 @@ OLD = '52d0e7946566ad999f7975da30f9b6a287a11b8e'
 TWIN = HEAD[:10] + '0123456789abcdef0123456789abcd'
 BOT_CLEAN = ("<!-- codex-review-receipt:v1 -->\n\nCodex Review: Didn't find any major issues. Hooray!\n\n"
     "**Reviewed commit:** `{}`\n")
+BOT_SECURITY = ("<!-- codex-review-receipt:v1 -->\n\n### 🛡️ Codex Security Review · _Automatically triggered_\n\n"
+    "Here are some automated security review suggestions for this pull request.\n\n**Reviewed commit:** `{}`\n")
 BOT_SUGGESTIONS = ("<!-- codex-review-receipt:v1 -->\n\n### 💡 Codex Review\n\nHere are some automated review "
     "suggestions for this pull request.\n\n**Reviewed commit:** `{}`\n")
 
@@ -245,6 +247,24 @@ class GateTests(unittest.TestCase):
     def test_running_security_review_of_the_head_waits(self):
         status = evaluate(pull(), [bot_summary(1, HEAD, 1, 3, security='running'), approval(2, 2)], [])
         self.assertEqual('pending', status['state'])
+
+    def test_clean_code_reviews_do_not_override_the_security_review(self):
+        clean_review = [bot_review(5, HEAD, 5, body=BOT_CLEAN)]
+        running = [bot_summary(1, HEAD, 1, 3, security='running'), approval(2, 2)]
+        self.assertEqual('pending', evaluate(pull(), running, clean_review)['state'])
+        self.assertEqual('pending', evaluate(pull(), running + [bot_comment(6, HEAD, 6)], [])['state'])
+        found = [bot_summary(1, HEAD, 1, 3, security='findings'), approval(2, 2)]
+        status = evaluate(pull(), found, clean_review)
+        self.assertEqual('failure', status['state'])
+        self.assertEqual('https://example.invalid/comment/1', status['target'])
+
+    def test_formal_security_findings_fail_after_a_clean_summary(self):
+        status = evaluate(pull(), [bot_summary(1, HEAD, 1, 9), approval(2, 2)],
+            [bot_review(3, HEAD, 3, body=BOT_SECURITY)])
+        self.assertEqual('failure', status['state'])
+        self.assertEqual('https://example.invalid/review/3', status['target'])
+        self.assertEqual('success', evaluate(pull(), [bot_summary(1, HEAD, 1, 9), approval(2, 2)],
+            [bot_review(3, OLD, 3, body=BOT_SECURITY)])['state'])
 
     def test_security_review_of_another_commit_decides_nothing(self):
         for security in ('findings', 'running'):
