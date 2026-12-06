@@ -34,6 +34,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
@@ -173,12 +174,12 @@ public final class DynamicParameterStorageSmoke {
                 parameter.getRegister().getName().equals(expectedRegisters.get(ordinal)),
                 "computed storage premise differs: " + parameter.getName() + " " + effective);
             Storage translated = GhidraVariableStorage.stableParameter(program, function,
-                parameter, TargetRegisterMap.forTarget(target.map()), TaskMonitor.DUMMY);
+                parameter, ElfRegisterProfile.forTarget(target.map()), TaskMonitor.DUMMY);
             require(translated instanceof RegisterStorage register && register.bitSize() == 32,
                 "valid computed storage was omitted: " + translated);
             // The persisted-assignment rule for locals is deliberately independent.
             omitted(GhidraVariableStorage.stableLocal(program, function, parameter,
-                TargetRegisterMap.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNASSIGNED);
+                ElfRegisterProfile.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNASSIGNED);
         }
         var model = GhidraTypeGraph.extract(program, List.of(new FunctionSymbol(function.getName(),
             function.getEntryPoint().getOffset(), function.getBody().getNumAddresses())), target.map(),
@@ -201,20 +202,20 @@ public final class DynamicParameterStorageSmoke {
             var storage = new VariableStorage(program, node);
             var parameter = new ParameterImpl("slice", type, storage, program, SourceType.USER_DEFINED);
             var mapped = GhidraVariableStorage.stableParameter(program, function, parameter,
-                TargetRegisterMap.forTarget(target.map()), TaskMonitor.DUMMY);
+                ElfRegisterProfile.forTarget(target.map()), TaskMonitor.DUMMY);
             int expectedOffset = (register.isBigEndian() ? register.getMinimumByteSize() - offset - 3 : offset) * 8;
             require(mapped instanceof RegisterStorage result && result.bitSize() == 24 &&
                 result.valueBitOffset() == expectedOffset,
                 "unnamed register slice mismatch: " + target.language() + " offset=" + offset + " " + mapped);
             var missing = new TargetRegisterMap(target.map(), "fixture has no incoming register mapping",
-                java.util.Map.of(program.getCompilerSpec().getStackPointer().getName(), 0));
+                java.util.Set.of(program.getCompilerSpec().getStackPointer().getName()));
             omitted(GhidraVariableStorage.stableParameter(program, function, parameter, missing,
                 TaskMonitor.DUMMY), storage.isRegisterStorage() ? OmissionReason.UNMAPPED_REGISTER : OmissionReason.UNSUPPORTED_STORAGE);
             // The allocator overload accepts storage independently of the saved formal.
             // A three-byte observation cannot stand in for its four-byte value.
             if (!storage.isRegisterStorage()) {
                 omitted(GhidraVariableStorage.stableParameter(program, function, function.getParameter(0), storage,
-                    TargetRegisterMap.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNSUPPORTED_STORAGE);
+                    ElfRegisterProfile.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNSUPPORTED_STORAGE);
             }
         }
         var crossing = new ghidra.program.model.pcode.Varnode(
@@ -222,22 +223,22 @@ public final class DynamicParameterStorageSmoke {
         var crossStorage = new VariableStorage(program, crossing);
         var crossParameter = new ParameterImpl("cross_boundary", type, crossStorage, program, SourceType.USER_DEFINED);
         omitted(GhidraVariableStorage.stableParameter(program, function, crossParameter,
-            TargetRegisterMap.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNSUPPORTED_STORAGE);
+            ElfRegisterProfile.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNSUPPORTED_STORAGE);
         var memoryStorage = new VariableStorage(program,
             new ghidra.program.model.pcode.Varnode(function.getEntryPoint().add(0x200), 3));
         var memoryParameter = new ParameterImpl("memory", type, memoryStorage, program, SourceType.USER_DEFINED);
         omitted(GhidraVariableStorage.stableParameter(program, function, memoryParameter,
-            TargetRegisterMap.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNSUPPORTED_STORAGE);
+            ElfRegisterProfile.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNSUPPORTED_STORAGE);
         omitted(GhidraVariableStorage.stableParameter(program, function, function.getParameter(0),
-            VariableStorage.VOID_STORAGE, TargetRegisterMap.forTarget(target.map()), TaskMonitor.DUMMY),
+            VariableStorage.VOID_STORAGE, ElfRegisterProfile.forTarget(target.map()), TaskMonitor.DUMMY),
             OmissionReason.UNSUPPORTED_STORAGE);
         var stack = new VariableStorage(program, 16, 8);
         omitted(GhidraVariableStorage.stableParameter(program, function, function.getParameter(0), stack,
-            TargetRegisterMap.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNSUPPORTED_STORAGE);
+            ElfRegisterProfile.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNSUPPORTED_STORAGE);
         var wider = new ParameterImpl("wide", new ghidra.program.model.data.LongLongDataType(program.getDataTypeManager()),
             program, SourceType.USER_DEFINED);
         omitted(GhidraVariableStorage.stableParameter(program, function, wider,
-            function.getParameter(0).getVariableStorage(), TargetRegisterMap.forTarget(target.map()), TaskMonitor.DUMMY),
+            function.getParameter(0).getVariableStorage(), ElfRegisterProfile.forTarget(target.map()), TaskMonitor.DUMMY),
             OmissionReason.UNSUPPORTED_STORAGE);
         require(program.getModificationNumber() == modification, "slice refusal controls modified saved program state");
     }
@@ -247,12 +248,12 @@ public final class DynamicParameterStorageSmoke {
         for (VariableStorage storage : new VariableStorage[] { null, VariableStorage.UNASSIGNED_STORAGE,
                 DynamicVariableStorage.getUnassignedDynamicStorage(false) }) {
             omitted(GhidraVariableStorage.stableParameter(program, function, withStorage(parameter, storage),
-                TargetRegisterMap.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNASSIGNED);
+                ElfRegisterProfile.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNASSIGNED);
         }
         for (VariableStorage storage : List.of(VariableStorage.BAD_STORAGE,
                 new DynamicVariableStorage(program, true, parameter.getVariableStorage().getVarnodes()))) {
             omitted(GhidraVariableStorage.stableParameter(program, function, withStorage(parameter, storage),
-                TargetRegisterMap.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNSUPPORTED_STORAGE);
+                ElfRegisterProfile.forTarget(target.map()), TaskMonitor.DUMMY), OmissionReason.UNSUPPORTED_STORAGE);
         }
         var marker = new CancelledException("dynamic parameter cancellation");
         var polls = new AtomicInteger();
@@ -265,7 +266,7 @@ public final class DynamicParameterStorageSmoke {
         };
         try {
             GhidraVariableStorage.stableParameter(program, function, parameter,
-                TargetRegisterMap.forTarget(target.map()), monitor);
+                ElfRegisterProfile.forTarget(target.map()), monitor);
             throw new AssertionError("computed register scan ignored cancellation");
         }
         catch (CancelledException expected) {

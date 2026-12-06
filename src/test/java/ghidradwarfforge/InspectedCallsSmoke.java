@@ -27,7 +27,8 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 
 /** Decoded call graphs and actual ABI registers, including hostile nested effects. */
@@ -135,7 +136,7 @@ public final class InspectedCallsSmoke {
                 var calls = DirectLeafCalls.inspect(program, instructions, TaskMonitor.DUMMY);
                 boolean rejected = List.of("undecoded", "alternate", "indirect", "unknown-abi").contains(shape);
                 require((calls == null) == rejected, "graph rejection " + context);
-                var registers = TargetRegisterMap.forTarget(x86 ? "x86_64" : "aarch64");
+                var registers = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64");
                 var parameter = function.getParameter(0);
                 var original = GhidraVariableStorage.stableParameter(program, function, parameter, registers, TaskMonitor.DUMMY);
                 var intervals = shape.startsWith("caller-") || shape.startsWith("stack-") ? StackValueFlow.prove(program, function, parameter, registers, TaskMonitor.DUMMY) :
@@ -162,7 +163,7 @@ public final class InspectedCallsSmoke {
                     for (int index = 0; index < (clobbered ? 1 : 3); index++) {
                         long address = 0x1000 + caller.at(List.of("first", "second", "third").get(index));
                         var interval = intervals.stream().filter(i -> i.start() <= address && address < i.end()).findFirst().orElseThrow();
-                        require(interval.storage() instanceof RegisterStorage r && r.register().dwarfNumber() == numbers[index],
+                        require(interval.storage() instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == numbers[index],
                             "handoff " + context + intervals);
                     }
                 }

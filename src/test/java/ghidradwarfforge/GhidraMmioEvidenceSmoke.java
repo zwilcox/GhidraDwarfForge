@@ -194,7 +194,7 @@ public final class GhidraMmioEvidenceSmoke {
             "export model invented an unsupported aggregate qualifier");
         var profile = GhidraMmioProfile.read(program, TaskMonitor.DUMMY);
         var extended = GhidraTypeGraph.extract(program, List.of(),
-            ghidradwarfforge.locations.TargetRegisterMap.forTarget(target), 0,
+            ghidradwarfforge.elf.ElfRegisterProfile.forTarget(target), 0,
             TaskMonitor.DUMMY, diagnostics::add, java.util.Map.of(), java.util.Map.of(), java.util.Map.of(),
             GhidraParameterAllocation.UNCHANGED, null, profile);
         var witness = extended.types().nodes().stream().filter(n -> n.name().startsWith("__forge_mmio_")).findFirst().orElseThrow();

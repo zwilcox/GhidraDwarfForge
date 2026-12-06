@@ -247,7 +247,7 @@ public final class DwarfSidecarExporter {
             }
         }
         Dwarf5LocationLists.Result locationLists = Dwarf5LocationLists.build(boundedVariables,
-            target.addressBytes(), elf.byteOrder(), cancelled);
+            target.addressBytes(), elf.byteOrder(), cancelled, DwarfRegisterTable::lookup, diagnostic);
         ProductionResult production;
         try (var phase = ExportPhase.start("dwarf-production")) {
             production = DwarfUnitProducer.produce(target, ordered,

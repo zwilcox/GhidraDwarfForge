@@ -12,7 +12,7 @@ import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.GhidraSyntheticSource;
 import ghidradwarfforge.GhidraTypeGraph;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.output.ArtifactPairPublisher;
@@ -53,7 +53,7 @@ public class StaticDecompilerFailureExport extends GhidraScript {
                 source.functions().stream().noneMatch(f -> f.address() > failed.address() && f.decompiled())) {
             throw new AssertionError("decompiler failure was not isolated");
         }
-        var registers = TargetRegisterMap.forElf(target.name(), elf, monitor::isCancelled);
+        var registers = ElfRegisterProfile.forElf(target.name(), elf, monitor::isCancelled);
         var extractionOptions = new GhidraTypeGraph.ExtractionOptions(registers, delta);
         var extracted = GhidraTypeGraph.extractFromDecompilation(currentProgram, functions,
             decompilation, extractionOptions, monitor, this::println);

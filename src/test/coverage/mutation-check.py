@@ -342,6 +342,8 @@ CLOSED_FLOW_MUTANTS = [
      '(defaults != null && defaults.length != 0)'),
 ]
 REGISTER_MAP = "ghidradwarfforge/locations/TargetRegisterMap.java"
+DWARF_REGISTERS = "ghidradwarfforge/dwarf/DwarfRegisterTable.java"
+ELF_REGISTER_PROFILE = "ghidradwarfforge/elf/ElfRegisterProfile.java"
 LEXICAL_SCOPE = "ghidradwarfforge/types/LexicalScopeModel.java"
 LEXICAL_SCOPE_TEST = "ghidradwarfforge.types.LexicalScopeBoundarySmoke"
 CLASS_EVIDENCE_TEST = "ghidradwarfforge.types.ClassEvidenceBoundarySmoke"
@@ -491,9 +493,9 @@ REGISTER_MAP_MUTANTS = [
     ("register-pair-allows-duplicate-child", REGISTER_MAP, REGISTER_MAP_TEST,
      'pieces.get(0).registerName().equals(pieces.get(1).registerName())', 'false'),
     ("register-pair-allows-unmapped-child", REGISTER_MAP, REGISTER_MAP_TEST,
-     'pieces.stream().anyMatch(piece -> !sorted.containsKey(piece.registerName()))', 'false'),
+     'pieces.stream().anyMatch(piece -> !sorted.contains(piece.registerName()))', 'false'),
     ("register-slice-allows-unmapped-parent", REGISTER_MAP, REGISTER_MAP_TEST,
-     '!dwarfNumbers.containsKey(entry.getValue().parent())', 'false'),
+     '!registerNames.contains(entry.getValue().parent())', 'false'),
     ("register-pair-sorts-away-object-order", REGISTER_MAP, REGISTER_MAP_TEST,
      'pairs.put(entry.getKey(), pieces);', 'pairs.put(entry.getKey(), List.of(low, high));'),
     ("register-pair-retains-caller-list", REGISTER_MAP, REGISTER_MAP_TEST,
@@ -822,11 +824,11 @@ FRAME_REREAD_MUTANTS = [
      'require(selected == null, "multiple original debug-frame sources");', ''),
 ]
 REGISTER_PROFILE_MUTANTS = [
-    ("vfp-bank-keeps-first-absent-double", REGISTER_MAP, REGISTER_PROFILE_TEST,
+    ("vfp-bank-keeps-first-absent-double", ELF_REGISTER_PROFILE, REGISTER_PROFILE_TEST,
      'number - 256 < doubleRegisters', 'number - 256 <= doubleRegisters'),
-    ("riscv-map-shifts-floating-arguments", REGISTER_MAP, REGISTER_PROFILE_TEST,
+    ("riscv-map-shifts-floating-arguments", DWARF_REGISTERS, REGISTER_PROFILE_TEST,
      'putRange(result, 42, 8, "fa", 0);', 'putRange(result, 43, 8, "fa", 0);'),
-    ("riscv-map-omits-saved-floating", REGISTER_MAP, REGISTER_PROFILE_TEST,
+    ("riscv-map-omits-saved-floating", DWARF_REGISTERS, REGISTER_PROFILE_TEST,
      'putRange(result, 50, 10, "fs", 2);', ''),
     ("register-pair-admits-incomplete-child-coverage", REGISTER_MAPPING, REGISTER_PROFILE_TEST,
      "if (bits != requiredBits)", "if (false)"),
@@ -1443,6 +1445,18 @@ SOURCE_FILES_MUTANTS = [
 # mutation score: surviving, uncompilable or timed-out mutants fail this harness.
 PE_IMAGE = "ghidradwarfforge/pe/PeImage.java"
 PE_IMAGE_TEST = JUNIT + "ghidradwarfforge.pe.PeImageTest"
+REGISTER_RESOLUTION_TEST = JUNIT + "ghidradwarfforge.dwarf.DwarfRegisterResolutionTest"
+REGISTER_RESOLUTION_MUTANTS = [
+    ("neutral-register-drops-language", REGISTER_MAP, REGISTER_RESOLUTION_TEST,
+     "registerStorageByteOrder, concreteLanguageId);", "registerStorageByteOrder, null);"),
+    ("dwarf-register-accepts-wrong-target", DWARF_REGISTERS, REGISTER_RESOLUTION_TEST,
+     'if (!register.target().equals(target) && !(target.equals("arm") && register.target().equals("arm32"))) return null;',
+     'if (false) return null;'),
+    ("dwarf-register-reuses-zero-for-unknown", DWARF_REGISTERS, REGISTER_RESOLUTION_TEST,
+     "if (number == null) return null;", "if (number == null) number = 0;"),
+    ("dwarf-register-gap-drops-proven-ranges", "ghidradwarfforge/dwarf/Dwarf5LocationLists.java", REGISTER_RESOLUTION_TEST,
+     "omitted.reason() == OmissionReason.UNMAPPED_REGISTER", "false"),
+]
 PE_IMAGE_MUTANTS = [
     ("pe-guid-wire-bytes", PE_IMAGE, PE_IMAGE_TEST,
      "Arrays.copyOfRange(data.array(), 4, 20)", "Arrays.copyOfRange(data.array(), 5, 21)"),
@@ -1870,7 +1884,7 @@ PREFIX_OBSERVATION_MUTANTS = [
 ]
 
 SYMBOL_LOCATION_MODEL_MUTANTS = [
-    ('register-model-allows-partial-byte-piece', "ghidradwarfforge/locations/VariableStorageModel.java", "ghidradwarfforge.locations.VariableStorageSmoke",
+    ('register-model-allows-partial-byte-piece', DWARF_REGISTERS, "ghidradwarfforge.locations.VariableStorageSmoke",
      'lowBytePieceBits % Byte.SIZE != 0', 'false'),
     ('function-symbol-accepts-empty-extent', "ghidradwarfforge/elf/ElfLocalFunctionSymbol.java", "ghidradwarfforge.elf.LocalSymbolMergeSmoke",
      '!UnsignedAddress.fitsObject(value, size, Long.BYTES)', '(size != 0 && !UnsignedAddress.fitsObject(value, size, Long.BYTES))'),
@@ -2247,7 +2261,7 @@ def main():
     java, javac = args.java_home.resolve() / "bin/java", args.java_home.resolve() / "bin/javac"
     mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + NATIVEAPI_FACADE_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + ELF_BUILD_ID_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + CORTEX_M_CODE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + REPORT_TEXT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS if args.ghidra else [])
     if args.portable_tests and args.junit:
-        mutants += PE_IMAGE_MUTANTS
+        mutants += PE_IMAGE_MUTANTS + REGISTER_RESOLUTION_MUTANTS
     if args.only:
         selected = set(args.only)
         unknown = selected - {row[0] for row in mutants}

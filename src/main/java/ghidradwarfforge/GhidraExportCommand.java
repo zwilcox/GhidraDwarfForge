@@ -9,6 +9,7 @@ import ghidradwarfforge.dwarf.DwarfSidecarExporter;
 import ghidradwarfforge.dwarf.ExportRequest;
 import ghidradwarfforge.dwarf.ExportResult;
 import ghidradwarfforge.elf.DwarfTarget;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.output.CompanionArtifactPublisher;
 import ghidradwarfforge.output.SourceBundleStore;
 import ghidradwarfforge.output.ExportReport;
@@ -289,9 +290,9 @@ public final class GhidraExportCommand {
                         }
                     }, decompileTimeout));
             monitor.checkCancelled();
-            var elfRegisters = ghidradwarfforge.locations.TargetRegisterMap.forElf(
-                target.name(), originalElf, monitor::isCancelled);
-            var registers = firmware == null ? elfRegisters : elfRegisters.withArmVfpBank(
+            var elfRegisters = ElfRegisterProfile.forElf(
+                target.name(), originalElf, monitor::isCancelled).withLanguage(currentProgram.getLanguageID().getIdAsString());
+            var registers = firmware == null ? elfRegisters : ElfRegisterProfile.withArmVfpBank(elfRegisters,
                 firmware.image().target().codeLimits().vfpDoubleRegisters(),
                 "raw firmware profile " + firmware.image().target().profile() + " FPU register bank");
             var callEntries = new ArrayList<ghidradwarfforge.GhidraCallParameters.Entry>();

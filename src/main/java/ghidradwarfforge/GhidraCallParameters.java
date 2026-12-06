@@ -15,6 +15,7 @@ import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.calls.CallSitePlan;
 import ghidradwarfforge.calls.GhidraCallArgumentFlow;
 import ghidradwarfforge.calls.GhidraCallSiteEvidence;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel;
@@ -48,7 +49,7 @@ public final class GhidraCallParameters {
         }
     }
     private GhidraCallParameters() { }
-    private record Destination(RegisterStorage storage, Cell cell) { }
+    private record Destination(RegisterStorage storage, Cell cell, int dwarfNumber) { }
 
     /** Called in the same extraction loop that reserves the canonical formal type. */
     static Entry snapshot(Function function, int ordinal, TypeGraph.Parameter formal,
@@ -96,7 +97,7 @@ public final class GhidraCallParameters {
                 var value = GhidraCallArgumentFlow.read(values.values(), cell);
                 require(value != null && value.bytes() == cell.bytes(), "whole destination register value is unavailable");
                 arguments.add(new CallSitePlan.Argument(ordinal, formal.name(), formal.type().key(),
-                    destination.storage().register().dwarfNumber(), value));
+                    destination.dwarfNumber(), value));
             }
             catch (IllegalArgumentException unavailable) {
                 omissions.add("parameter " + ordinal + " (" + formal.name() + "): " + unavailable.getMessage());
@@ -202,10 +203,12 @@ public final class GhidraCallParameters {
         require(piece.address().isRegisterAddress() && piece.bytes() == bytes, "entry storage is not one matching register value");
         var view = RegisterByteSlice.mapped(program, new Varnode(piece.address(), piece.bytes()), registers);
         require(view != null && view.storage().valueBitOffset() == 0, "unmapped or non-low register slice");
-        var cell = profile.registers().get(view.storage().register().dwarfNumber());
+        var encoding = DwarfRegisterTable.lookup(view.storage().register());
+        require(encoding != null, "register has no DWARF encoding");
+        var cell = profile.registers().get(encoding.number());
         require(cell != null && cell.bytes() <= addressBytes && piece.bytes() <= cell.bytes() &&
             piece.address().getOffset() == cell.offset(), "DWARF mapping differs from the physical profile register");
-        return new Destination(view.storage(), cell);
+        return new Destination(view.storage(), cell, encoding.number());
     }
 
     private static long integerBytes(TypeGraph graph, TypeGraph.TypeRef reference) {
