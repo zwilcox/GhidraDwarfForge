@@ -18,7 +18,7 @@ import ghidradwarfforge.GhidraFunctionSymbols;
 import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.GhidraTypeGraph;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 
 public class PrepareFunctionStaticScopes extends GhidraScript {
     private long delta;

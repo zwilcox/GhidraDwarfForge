@@ -24,7 +24,7 @@ import ghidra.program.model.symbol.SymbolType;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.elf.ElfFunctionAlias;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Read-only extraction of explicit secondary labels; never infers original linkage. */
 public final class GhidraFunctionAliases {

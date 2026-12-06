@@ -101,7 +101,7 @@ public class ExportRecoveredFrames extends GhidraScript {
         var unwindJson = new String[1];
         ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
             staged -> { stagedFiles[0] = staged; result[0] = new MinimalDwarfSidecarExporter(DebugSectionCompression.parse(args[1])).exportWithFrames(
-                input, staged, functions, source, model,
+                input, staged, MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model,
                 sourceOutput.getFileName().toString(), monitor::isCancelled, modes, aliases, aliasModes, sectionModes, diagnostic, plan); },
             staged -> { stagedFiles[1] = staged; source.writeAtomically(staged); },
             () -> {
@@ -110,7 +110,7 @@ public class ExportRecoveredFrames extends GhidraScript {
                     FileDigests.read(stagedFiles[0]).sha256(), FileDigests.read(stagedFiles[1]).sha256(), monitor::isCancelled);
             });
         if (!result[0].sectionNames().contains(".debug_frame")) throw new AssertionError("frame section missing from exporter result");
-        var report = ExportReport.completed(result[0].target(), result[0].producer(), input,
+        var report = ExportReport.completed(internal(result[0].target()), result[0].producer(), input,
             consistency.inputSha256(), output, FileDigests.read(output).sha256(), sourceOutput, FileDigests.read(sourceOutput).sha256(),
             result[0].functionCount(), result[0].sectionNames(), source, model, extraction.skippedFunctions(), diagnostics);
         Files.writeString(Path.of(output + ".report.json"), report.toJson() + "\n");
@@ -125,5 +125,11 @@ public class ExportRecoveredFrames extends GhidraScript {
         finally { Files.deleteIfExists(evidenceStage); }
         println("native-frame-export=PASS frames=" + plan.frames().size() + " observations=" + recovered.observations().size() +
             " source-lines=" + source.mappedLines().size() + " delta=" + delta);
+    }
+
+    /** Report code takes the internal target; the facade result carries the compatible one. */
+    private static ghidradwarfforge.elf.DwarfTarget internal(ghidradwarfforge.nativeapi.DwarfTarget target) {
+        return new ghidradwarfforge.elf.DwarfTarget(target.name(), target.addressBytes(),
+            target.littleEndian(), target.ghidraProcessor());
     }
 }

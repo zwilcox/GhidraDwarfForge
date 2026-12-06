@@ -13,7 +13,7 @@ import ghidradwarfforge.coverage.ExportCoverage;
 import ghidradwarfforge.coverage.SourceCoverageIndex.Points;
 import ghidradwarfforge.coverage.SourceCoverageInventory;
 import ghidradwarfforge.coverage.VariableCoverageInventory;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Exact losses must survive unchanged totals; reported identity is not file authentication. */
 public final class CoverageComparisonSmoke {

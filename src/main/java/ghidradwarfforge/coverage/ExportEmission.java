@@ -9,7 +9,7 @@ import java.util.Objects;
 import ghidradwarfforge.dwarf.Dwarf5LineTable;
 import ghidradwarfforge.dwarf.Dwarf5LocationLists.PlannedRange;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.Expression;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.ProgramTypeModel.FunctionSignature;
 import ghidradwarfforge.types.TypeGraph;
 import ghidradwarfforge.types.TypeGraph.TypeRef;

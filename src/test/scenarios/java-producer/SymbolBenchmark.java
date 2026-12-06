@@ -8,7 +8,7 @@ import ghidradwarfforge.dwarf.DwarfAddressRanges;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.elf.MatchedElfSidecarWriter;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -44,7 +44,8 @@ final class SymbolBenchmark {
             long start = System.nanoTime();
             switch (args[0]) {
                 case "standalone" -> javaExport(input, output, functions);
-                case "packaged" -> new MinimalDwarfSidecarExporter().export(input, output, functions);
+                case "packaged" -> new MinimalDwarfSidecarExporter().export(input, output,
+                    MinimalDwarfSidecarExporter.FunctionSymbol.of(functions));
                 default -> throw new IllegalArgumentException("unknown producer " + args[0]);
             }
             System.out.println("export-ns=" + (System.nanoTime() - start));

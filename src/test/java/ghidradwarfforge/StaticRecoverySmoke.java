@@ -18,7 +18,7 @@ import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.locations.TargetRegisterMap;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Real saved identities and listing conflicts; actual decompiler evidence is tested headlessly. */
 public final class StaticRecoverySmoke {

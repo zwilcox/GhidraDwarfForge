@@ -162,7 +162,7 @@ public final class GhidraFunctionAliasesSmoke {
         for (int index = 0; index < stale.size(); index++) {
             var function = stale.get(index);
             if (function.name().equals("split")) {
-                stale.set(index, new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol(
+                stale.set(index, new ghidradwarfforge.model.FunctionSymbol(
                     function.name(), function.address(), List.of(function.ranges().getFirst()), function.namespacePath()));
             }
         }

@@ -25,7 +25,7 @@ import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.GhidraFunctionSymbols.ExtractionResult;
 import ghidradwarfforge.GhidraFunctionSymbols.SkipReason;
 import ghidradwarfforge.GhidraFunctionSymbols.SkippedFunction;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.output.ExportReport;
 import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.source.SyntheticSourceFile.FunctionText;

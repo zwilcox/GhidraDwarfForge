@@ -8,8 +8,8 @@ import ghidradwarfforge.dwarf.Dwarf5RangeLists;
 import ghidradwarfforge.dwarf.RangeListScopeBoundarySmoke;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.*;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Independent range decoding and ownership/location-negative controls. */
 public final class LexicalScopeModelSmoke {

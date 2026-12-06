@@ -24,7 +24,7 @@ import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Real instruction boundaries for curated stack definitions, reloads and reuse. */
 public final class StackLocalLifetimeSmoke {

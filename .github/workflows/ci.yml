@@ -353,6 +353,9 @@ jobs:
             python3 -B src/test/integration/launcher-classpath.py bash
             src/test/integration/architecture-neutrality.sh
             python3 src/test/integration/architecture-neutrality-smoke.py
+            python3 -B src/test/integration/nativeapi-boundary.py --classes build/classes/java/main \
+              --baseline src/test/integration/nativeapi-v1.3.api
+            python3 -B src/test/integration/nativeapi-boundary-smoke.py
             python3 -B -m unittest discover -s src/test/python -p test_gdb_loader.py -v
             python3 -B -m unittest discover -s src/test/python -p test_formatter_runtime.py -v
             python3 -B -m unittest discover -s src/test/python -p test_jfr_phases.py -v

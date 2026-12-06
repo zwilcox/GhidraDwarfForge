@@ -95,7 +95,7 @@ public class ExportFailedSourceContext extends GhidraScript {
                 @Override public void write(List<Path> stages) throws Exception {
                     Path sidecarStage = stages.get(0);
                     result = new MinimalDwarfSidecarExporter(DebugSectionCompression.NONE, Map.of(),
-                        bundle == null ? null : bundle.fileLayout()).export(original, sidecarStage, functions,
+                        bundle == null ? null : bundle.fileLayout()).export(original, sidecarStage, MinimalDwarfSidecarExporter.FunctionSymbol.of(functions),
                             annotated.source(), types, source.getFileName().toString(), monitor::isCancelled);
                     if (installed == null) {
                         annotated.source().writeAtomically(stages.get(1));

@@ -29,9 +29,9 @@ import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.elf.ElfFunctionModeCue;
 import ghidradwarfforge.elf.ElfFunctionAlias;
 import ghidradwarfforge.GhidraArm32Mode.Omitted;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.output.FileDigests;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /**
  * Narrow ARM32 ELF mode evidence from existing decoded instructions. No decoding,

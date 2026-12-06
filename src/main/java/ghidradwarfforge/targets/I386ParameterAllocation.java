@@ -23,7 +23,7 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.GhidraParameterAllocation;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 
 /** SysV i386 extended floating returns use ST0, not a hidden result pointer. */
 public final class I386ParameterAllocation {

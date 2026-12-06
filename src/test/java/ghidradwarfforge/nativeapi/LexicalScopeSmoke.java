@@ -11,8 +11,8 @@ import ghidradwarfforge.dwarf.Dwarf5RangeLists;
 import ghidradwarfforge.dwarf.RangeListScopeBoundarySmoke;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.*;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.LexicalScopeModel;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
@@ -75,11 +75,11 @@ public final class LexicalScopeSmoke {
         Path input = Path.of(args[0]);
         byte[] original = Files.readAllBytes(input);
         var exporter = new MinimalDwarfSidecarExporter();
-        exporter.export(input, Path.of(args[1]), List.of(function), null, model);
+        exporter.export(input, Path.of(args[1]), MinimalDwarfSidecarExporter.FunctionSymbol.of(List.of(function)), null, model);
         var failedSource = ghidradwarfforge.source.SyntheticSourceFile.build("fixture", "fixture",
             List.of(new ghidradwarfforge.source.SyntheticSourceFile.FunctionText("scoped", entry, null, "controlled failure")));
         var failed = exporter.export(input, Path.of(args[1] + ".failed"),
-            List.of(function), failedSource, model);
+            MinimalDwarfSidecarExporter.FunctionSymbol.of(List.of(function)), failedSource, model);
         if (failed.sectionNames().contains(".debug_loclists") || failed.sectionNames().contains(".debug_rnglists")) {
             throw new AssertionError("symbol-only function retained orphan scope/location lists");
         }

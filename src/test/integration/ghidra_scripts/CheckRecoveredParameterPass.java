@@ -8,7 +8,7 @@ import ghidra.program.model.listing.Function;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.GhidraSyntheticSource;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 
 public class CheckRecoveredParameterPass extends GhidraScript {
     @Override

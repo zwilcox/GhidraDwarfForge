@@ -118,9 +118,9 @@ public class ExportAnnotationPlacement extends GhidraScript {
         var exporter = new MinimalDwarfSidecarExporter();
         Path baselineOutput = output.resolveSibling("baseline.dbg");
         Files.write(Path.of(baselineOutput + ".c"), baseline.utf8());
-        exporter.export(Path.of(args[1]), baselineOutput, functions, baseline);
+        exporter.export(Path.of(args[1]), baselineOutput, MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), baseline);
         Files.write(Path.of(output + ".c"), composed.source().utf8());
-        var emitted = exporter.export(Path.of(args[1]), output, functions, composed.source());
+        var emitted = exporter.export(Path.of(args[1]), output, MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), composed.source());
         var observation = new TreeMap<String, Object>();
         observation.put("baseline", baseline);
         observation.put("composed", composed.source());

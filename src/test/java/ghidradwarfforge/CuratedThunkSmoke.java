@@ -26,7 +26,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.output.ExportReport;
 import ghidradwarfforge.output.ExportReportClaims;
 import ghidradwarfforge.source.FunctionStaticPolicy;

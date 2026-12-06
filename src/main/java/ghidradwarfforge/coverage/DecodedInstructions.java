@@ -1,7 +1,7 @@
 package ghidradwarfforge.coverage;
 
 import java.util.List;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** A complete listing-start inventory, or an explicit unavailable denominator. */
 public record DecodedInstructions(FunctionSymbol function, List<Long> starts,

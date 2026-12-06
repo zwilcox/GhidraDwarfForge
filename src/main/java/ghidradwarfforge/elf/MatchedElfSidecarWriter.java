@@ -34,7 +34,7 @@ import java.util.function.BooleanSupplier;
 import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.elf.ElfImage.Section;
 import ghidradwarfforge.elf.ElfImage.Segment;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /**
  * Creates a matched, non-loadable sidecar while leaving the original ELF unchanged.

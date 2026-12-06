@@ -124,7 +124,7 @@ public final class VtableBindingEvidenceSmoke {
                 rejected(program, symbolId);
                 GhidraVtableBindings.save(program, request, MONITOR);
                 require(valid(program, symbolId).request().classId() == owner.getID(), "explicit declaration owner admits table without base/local virtual edge");
-                var selected = List.of(new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol("inspect", 0x401100, 4));
+                var selected = List.of(new ghidradwarfforge.model.FunctionSymbol("inspect", 0x401100, 4));
                 String target = abi == CxxAbiProfile.ITANIUM_X86_64 ? "x86_64" : "aarch64";
                 var extractionMessages = new ArrayList<String>();
                 var extracted = GhidraTypeGraph.extract(program, selected, target, 0, MONITOR, extractionMessages::add);

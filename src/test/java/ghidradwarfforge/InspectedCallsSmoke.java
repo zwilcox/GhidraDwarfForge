@@ -166,10 +166,10 @@ public final class InspectedCallsSmoke {
                             "handoff " + context + intervals);
                     }
                 }
-                var ranges = new ArrayList<ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange>();
-                for (var range : function.getBody()) ranges.add(new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange(
+                var ranges = new ArrayList<ghidradwarfforge.model.FunctionRange>();
+                for (var range : function.getBody()) ranges.add(new ghidradwarfforge.model.FunctionRange(
                     range.getMinAddress().getOffset(), range.getLength()));
-                var model = GhidraTypeGraph.extract(program, List.of(new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol(
+                var model = GhidraTypeGraph.extract(program, List.of(new ghidradwarfforge.model.FunctionSymbol(
                     "caller", 0x1000, ranges)), x86 ? "x86_64" : "aarch64", 0, TaskMonitor.DUMMY, message -> { });
                 var variable = model.variableStorage().variables().stream().filter(v -> v.name().equals("value")).findFirst().orElseThrow();
                 long third = 0x1000 + caller.at("third");

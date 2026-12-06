@@ -24,7 +24,7 @@ import ghidradwarfforge.targets.CxxAbiProfile;
 import ghidradwarfforge.types.InheritanceModel;
 import ghidradwarfforge.types.InheritanceModel.*;
 import ghidradwarfforge.GhidraInheritanceBindings.Status;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.ProgramTypeModel;
 
 /** Real saved programs: geometry, identity, malformed records, cancellation and immutable reopening. */

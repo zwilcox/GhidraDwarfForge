@@ -47,7 +47,7 @@ import ghidradwarfforge.locations.VariableStorageModel.Storage;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 import ghidradwarfforge.locations.VariableStorageModel.VariableKind;
 import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.LexicalScopeModel;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;

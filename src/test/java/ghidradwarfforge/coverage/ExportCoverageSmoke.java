@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import ghidradwarfforge.coverage.ExportEmission.*;
 import ghidradwarfforge.dwarf.Dwarf5LineTable;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.source.SyntheticSourceFile.FunctionText;
 import ghidradwarfforge.types.ProgramTypeModel;

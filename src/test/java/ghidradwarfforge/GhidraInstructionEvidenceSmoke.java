@@ -17,7 +17,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionRange;
 
 /** Real listing inventories: variable-length instructions, gaps, rebases and drift. */
 public final class GhidraInstructionEvidenceSmoke {

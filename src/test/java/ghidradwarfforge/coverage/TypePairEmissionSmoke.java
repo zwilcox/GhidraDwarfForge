@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.output.CoverageReportClaims;
 import ghidradwarfforge.output.CoverageReportJson;
 import ghidradwarfforge.output.CoverageTypeEvidence;
@@ -93,13 +93,13 @@ final class TypePairEmissionSmoke {
         Path sourcePath = Path.of(output + ".c");
         Files.write(sourcePath, source.utf8());
         var result = new MinimalDwarfSidecarExporter().export(input, output,
-            List.of(function), source, model);
+            MinimalDwarfSidecarExporter.FunctionSymbol.of(List.of(function)), source, model);
         var decoded = List.of(new DecodedInstructions(function,
             List.of(entry, symbols.get("observed_moved"), symbols.get("observed_return")), ""));
         var coverage = ExportCoverage.build(model, source, decoded, result.emission(), () -> false);
         var claims = new CoverageReportClaims(new CoverageReportJson.Profile("x86:LE:64:default", "gcc"), coverage,
             CoverageTypeEvidence.capture(model, result.emission(), coverage, () -> false));
-        var report = ExportReport.completed(result.target(), result.producer(),
+        var report = ExportReport.completed(internal(result.target()), result.producer(),
             input, FileDigests.read(input).sha256(), output, FileDigests.read(output).sha256(),
             sourcePath, FileDigests.read(sourcePath).sha256(), result.functionCount(), result.sectionNames(),
             source, model, List.of(), List.of());
@@ -114,5 +114,11 @@ final class TypePairEmissionSmoke {
         return resolved
             ? new AggregateType(key, name, 8, AggregateKind.STRUCTURE, List.of(new Member("value", scalar, 0)))
             : new OpaqueType(key, name, 8, "fixture has no recovered member definition");
+    }
+
+    /** Report code takes the internal target; the facade result carries the compatible one. */
+    private static ghidradwarfforge.elf.DwarfTarget internal(ghidradwarfforge.nativeapi.DwarfTarget target) {
+        return new ghidradwarfforge.elf.DwarfTarget(target.name(), target.addressBytes(),
+            target.littleEndian(), target.ghidraProcessor());
     }
 }

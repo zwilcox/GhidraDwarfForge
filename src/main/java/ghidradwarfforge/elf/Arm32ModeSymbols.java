@@ -52,7 +52,7 @@ public final class Arm32ModeSymbols {
      */
     public static List<ElfLocalFunctionSymbol> planRecovered(ElfImage image,
             List<ElfFunctionModeCue> cues,
-            List<ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol> functions,
+            List<ghidradwarfforge.model.FunctionSymbol> functions,
             BooleanSupplier cancelled, Consumer<String> diagnostic) throws IOException {
         checkCancelled(cancelled);
         if (cues.size() > MAX_CUES) {

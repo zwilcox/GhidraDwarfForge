@@ -18,8 +18,8 @@ import java.util.function.Consumer;
 
 import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.elf.ElfImage.Section;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
 
 /** Bounds, collisions and original-byte binding for direct-address ELF aliases. */
 public final class FunctionAliasSymbols {

@@ -32,7 +32,7 @@ import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.elf.Arm32SectionModes;
 import ghidradwarfforge.elf.Arm32SectionModesSmoke;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 
 /** Real listing and immutable decode context, with controlled inconsistent current contexts. */
 public final class GhidraArm32SectionModesSmoke {

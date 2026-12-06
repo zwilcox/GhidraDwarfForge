@@ -17,7 +17,7 @@ import com.google.gson.stream.JsonWriter;
 
 import ghidradwarfforge.GhidraFunctionSymbols.SkippedFunction;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.source.FunctionStaticPolicy;
 import ghidradwarfforge.types.ProgramTypeModel;

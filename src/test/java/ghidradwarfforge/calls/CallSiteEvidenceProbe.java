@@ -27,8 +27,8 @@ import ghidradwarfforge.unwind.UnwindFlow.Cell;
 import ghidradwarfforge.GhidraCallParameters;
 import ghidradwarfforge.GhidraTypeGraph;
 import ghidradwarfforge.locations.TargetRegisterMap;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
 import ghidra.program.model.data.IntegerDataType;
 import ghidra.program.model.listing.ParameterImpl;
 import ghidra.program.model.symbol.SourceType;
@@ -263,12 +263,12 @@ public final class CallSiteEvidenceProbe {
                         Files.createDirectories(sidecar.getParent());
                         var exporter = new ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter(
                             ghidradwarfforge.elf.DebugSectionCompression.NONE, java.util.Map.of(), null, composed.plan());
-                        exporter.export(Path.of(args[2]), sidecar, symbols, source, composed.types(),
+                        exporter.export(Path.of(args[2]), sidecar, ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol.of(symbols), source, composed.types(),
                             sidecar.getFileName() + ".c", () -> false);
                         Files.write(Path.of(sidecar + ".c"), source.utf8());
                         byte[] first = Files.readAllBytes(sidecar);
                         var repeatedSource = ghidradwarfforge.GhidraSyntheticSource.decompile(program, symbols, delta, TaskMonitor.DUMMY);
-                        exporter.export(Path.of(args[2]), sidecar, symbols, repeatedSource, composed.types(),
+                        exporter.export(Path.of(args[2]), sidecar, ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol.of(symbols), repeatedSource, composed.types(),
                             sidecar.getFileName() + ".c", () -> false);
                         if (!java.util.Arrays.equals(first, Files.readAllBytes(sidecar)) ||
                                 !java.util.Arrays.equals(source.utf8(), repeatedSource.utf8())) {

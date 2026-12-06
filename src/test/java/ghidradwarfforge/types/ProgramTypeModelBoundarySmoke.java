@@ -7,7 +7,7 @@ import java.util.Set;
 
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.*;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionRange;
 import ghidradwarfforge.types.ProgramTypeModel.*;
 import ghidradwarfforge.types.TypeGraph.*;
 

@@ -16,7 +16,7 @@ import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.*;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.source.AnnotatedSourceFile;
 import ghidradwarfforge.source.SyntheticSourceFile.FunctionText;
@@ -90,7 +90,7 @@ public final class EmissionEvidenceSmoke {
             new VariableLocation("observed", entry, "mixed", VariableKind.LOCAL, 8,
                 List.of(new LocationRange(entry, moved, rdi, evidence), new LocationRange(moved, end, half, evidence)))));
         var scopes = new LexicalScopeModel(entry,
-            List.of(new MinimalDwarfSidecarExporter.FunctionRange(entry, end - entry)), List.of(),
+            List.of(new ghidradwarfforge.model.FunctionRange(entry, end - entry)), List.of(),
             List.of(new LexicalScopeModel.Local("moving", "", "moving"),
                 new LexicalScopeModel.Local("late", "", "late")), "explicit fixture root visibility");
         var model = new ProgramTypeModel(graph, List.of(signature, failed, empty), List.of(), storage,
@@ -124,7 +124,7 @@ public final class EmissionEvidenceSmoke {
         var exporter = new MinimalDwarfSidecarExporter();
         // These direct-producer fixtures bypass the publisher's source freshness adjustment.
         Files.write(Path.of(output + ".c"), source.utf8());
-        var result = exporter.export(input, output, functions, source, model);
+        var result = exporter.export(input, output, MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model);
         if (args.length == 4 && args[3].equals("--export-only")) {
             // This branch intentionally uses only the parent revision's API.
             System.out.println("emission-export-only=PASS");
@@ -240,7 +240,7 @@ public final class EmissionEvidenceSmoke {
         require(ghidradwarfforge.output.CoverageReportJson.write(claims, () -> false)
             .equals(Files.readString(Path.of(output + ".coverage.json"))), "strict coverage roundtrip preserves exact payload bytes");
         Path sourcePath = Path.of(output + ".c");
-        var report = ghidradwarfforge.output.ExportReport.completed(result.target(), result.producer(),
+        var report = ghidradwarfforge.output.ExportReport.completed(internal(result.target()), result.producer(),
             input, ghidradwarfforge.output.FileDigests.read(input).sha256(),
             output, ghidradwarfforge.output.FileDigests.read(output).sha256(),
             sourcePath, ghidradwarfforge.output.FileDigests.read(sourcePath).sha256(),
@@ -260,7 +260,7 @@ public final class EmissionEvidenceSmoke {
         byte[] previous = "previous artifact".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(cancelled, previous);
         try {
-            exporter.export(input, cancelled, functions, source, model,
+            exporter.export(input, cancelled, MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model,
                 output.getFileName() + ".c", () -> Arrays.stream(Thread.currentThread().getStackTrace())
                     .anyMatch(frame -> frame.getMethodName().equals("populateTypes")));
             throw new AssertionError("native-phase cancellation ignored");
@@ -269,7 +269,7 @@ public final class EmissionEvidenceSmoke {
             require(Arrays.equals(previous, Files.readAllBytes(cancelled)), "cancelled native phase preserves prior artifact");
         }
         byte[] first = Files.readAllBytes(output);
-        var repeated = exporter.export(input, output, functions, source, model);
+        var repeated = exporter.export(input, output, MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model);
         require(Arrays.equals(first, Files.readAllBytes(output)), "deterministic repeat after native cancellation");
         require(gson.toJson(repeated.emission()).equals(gson.toJson(facts)), "deterministic emission evidence");
         require(Arrays.equals(original, Files.readAllBytes(input)), "original input unchanged");
@@ -279,5 +279,11 @@ public final class EmissionEvidenceSmoke {
 
     private static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
+    }
+
+    /** Report code takes the internal target; the facade result carries the compatible one. */
+    private static ghidradwarfforge.elf.DwarfTarget internal(ghidradwarfforge.nativeapi.DwarfTarget target) {
+        return new ghidradwarfforge.elf.DwarfTarget(target.name(), target.addressBytes(),
+            target.littleEndian(), target.ghidraProcessor());
     }
 }

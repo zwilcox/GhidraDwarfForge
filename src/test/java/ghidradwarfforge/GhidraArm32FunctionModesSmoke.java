@@ -33,8 +33,8 @@ import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.elf.ElfFunctionModeCue;
 import ghidradwarfforge.elf.ElfFunctionAlias;
-import ghidradwarfforge.nativeapi.DwarfTarget;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.elf.DwarfTarget;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Real pinned instruction/prototype context and controlled inconsistent metadata. */
 public final class GhidraArm32FunctionModesSmoke {

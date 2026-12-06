@@ -18,8 +18,8 @@ import ghidradwarfforge.source.SyntheticSourceFile.RelativeLine;
 import ghidradwarfforge.dwarf.Dwarf5LineTable;
 import ghidradwarfforge.coverage.SourceCoverageIndex;
 import ghidradwarfforge.coverage.SourceCoverage;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
 
 /** Removing only inserted rows must recover the exact input text and every old mapping. */
 public final class AnnotatedSourceSmoke {

@@ -20,8 +20,8 @@ import ghidra.program.model.symbol.SymbolType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.source.SyntheticSourceFile.FunctionText;
 
@@ -148,7 +148,8 @@ public final class QualifiedFunctionNameSmoke {
         try {
             // Invalid ELF bytes prove that the exporter rejects the name collision before parsing.
             reject(() -> new MinimalDwarfSidecarExporter().export(original, output,
-                List.of(first, second)), "ambiguous qualified function display name");
+                MinimalDwarfSidecarExporter.FunctionSymbol.of(List.of(first, second))),
+                "ambiguous qualified function display name");
             for (var file : files) {
                 require(Arrays.equals(Files.readAllBytes(file), sentinel),
                     "rejected collision changed an input or the existing destination");

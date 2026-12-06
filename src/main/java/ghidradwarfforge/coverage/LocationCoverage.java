@@ -11,7 +11,7 @@ import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.coverage.ExportEmission.ExpressionLocation;
 import ghidradwarfforge.coverage.ExportEmission.ListLocation;
 import ghidradwarfforge.coverage.ExportEmission.Location;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
+import ghidradwarfforge.model.FunctionRange;
 
 /** Static address-range coverage for one recovered declaration, never execution/time coverage. */
 public record LocationCoverage(boolean declarationEmitted, boolean scopeComplete,

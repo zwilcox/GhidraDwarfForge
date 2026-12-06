@@ -2,14 +2,12 @@ package ghidradwarfforge.nativeapi;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
-import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.annotations.SyntheticConstant;
 import ghidradwarfforge.annotations.SyntheticConstants;
 import ghidradwarfforge.coverage.ExportEmission;
@@ -22,22 +20,37 @@ import ghidradwarfforge.types.ProgramTypeModel;
 
 /**
  * Compatibility API for scripts using the original exporter name and its public model records.
- * The installed exporter and these overloads both use {@link DwarfSidecarExporter}.
+ * The installed exporter and these overloads both use {@link DwarfSidecarExporter}. These
+ * records convert to the internal model at this boundary, so no other package depends on
+ * this one.
  */
 public final class MinimalDwarfSidecarExporter {
     public static final String PRODUCER_VERSION = DwarfSidecarExporter.PRODUCER_VERSION;
 
     public record FunctionRange(long address, long size) {
         public FunctionRange {
-            UnsignedAddress.endExclusive(address, size);
+            internal(address, size);
         }
 
         public long endExclusive() {
-            return address + size; // The constructor checked the exclusive endpoint.
+            return internal().endExclusive();
         }
 
         public boolean contains(long candidate) {
-            return Long.compareUnsigned(candidate - address, size) < 0;
+            return internal().contains(candidate);
+        }
+
+        /** Converts a range recovered by the extension's internal extractors. */
+        public static FunctionRange of(ghidradwarfforge.model.FunctionRange range) {
+            return new FunctionRange(range.address(), range.size());
+        }
+
+        ghidradwarfforge.model.FunctionRange internal() {
+            return internal(address, size);
+        }
+
+        private static ghidradwarfforge.model.FunctionRange internal(long address, long size) {
+            return new ghidradwarfforge.model.FunctionRange(address, size);
         }
     }
 
@@ -57,35 +70,13 @@ public final class MinimalDwarfSidecarExporter {
         }
 
         public FunctionSymbol {
-            if (name == null || name.isBlank()) {
-                throw new IllegalArgumentException("function name is required");
-            }
-            if (namespacePath == null || namespacePath.stream().anyMatch(
-                    part -> part == null || part.isBlank())) {
-                throw new IllegalArgumentException("invalid function namespace path for " + name);
-            }
-            namespacePath = List.copyOf(namespacePath);
-            if (ranges == null || ranges.isEmpty()) {
-                throw new IllegalArgumentException("function ranges are required for " + name);
-            }
+            // The internal model applies the same checks in the same order.
+            namespacePath = internal(name, address, ranges, namespacePath).namespacePath();
             ranges = List.copyOf(ranges);
-            long previousEnd = 0;
-            for (FunctionRange range : ranges) {
-                if (Long.compareUnsigned(range.address(), previousEnd) < 0) {
-                    throw new IllegalArgumentException(
-                        "function ranges overlap or are unsorted for " + name);
-                }
-                previousEnd = range.endExclusive();
-            }
-            if (ranges.stream().noneMatch(range -> range.contains(address))) {
-                throw new IllegalArgumentException(
-                    "function entry is outside its body ranges for " + name);
-            }
         }
 
         public String qualifiedDisplayName() {
-            return namespacePath.isEmpty() ? name : String.join("::", namespacePath) +
-                "::" + name;
+            return internal().qualifiedDisplayName();
         }
 
         /**
@@ -94,46 +85,63 @@ public final class MinimalDwarfSidecarExporter {
          * Same-path/name functions at different addresses remain valid duplicates.
          */
         public static void validateDisplayNames(List<FunctionSymbol> functions) {
-            Map<String, FunctionSymbol> identities = new HashMap<>();
-            for (FunctionSymbol function : functions) {
-                FunctionSymbol previous = identities.putIfAbsent(
-                    function.qualifiedDisplayName(), function);
-                if (previous != null && (!previous.name().equals(function.name()) ||
-                        !previous.namespacePath().equals(function.namespacePath()))) {
-                    throw new IllegalArgumentException("ambiguous qualified function display " +
-                        "name '" + function.qualifiedDisplayName() + "': namespace " +
-                        previous.namespacePath() + " / lexical name '" + previous.name() +
-                        "' conflicts with namespace " + function.namespacePath() +
-                        " / lexical name '" + function.name() + "'");
-                }
-            }
+            ghidradwarfforge.model.FunctionSymbol.validateDisplayNames(internal(functions));
         }
 
         public boolean contiguous() {
-            return ranges.size() == 1;
+            return internal().contiguous();
         }
 
         public boolean usesRangeList() {
-            // A contiguous interior entry also needs entry-first intervals for
-            // consumers that do not interpret DW_AT_entry_pc.
-            return !contiguous() || address != ranges.get(0).address();
+            return internal().usesRangeList();
         }
 
         public long size() {
-            if (!contiguous()) {
-                throw new IllegalStateException("discontiguous function has no single size: " + name);
-            }
-            return ranges.get(0).size();
+            return internal().size();
         }
 
         public boolean contains(long candidate) {
-            return ranges.stream().anyMatch(range -> range.contains(candidate));
+            return internal().contains(candidate);
+        }
+
+        /** Converts a function recovered by the extension's internal extractors, such as GhidraFunctionSymbols. */
+        public static FunctionSymbol of(ghidradwarfforge.model.FunctionSymbol function) {
+            return new FunctionSymbol(function.name(), function.address(),
+                function.ranges().stream().map(FunctionRange::of).toList(), function.namespacePath());
+        }
+
+        /** Converts functions recovered by the extension's internal extractors, preserving their order. */
+        public static List<FunctionSymbol> of(List<ghidradwarfforge.model.FunctionSymbol> functions) {
+            return functions.stream().map(FunctionSymbol::of).toList();
+        }
+
+        ghidradwarfforge.model.FunctionSymbol internal() {
+            return internal(name, address, ranges, namespacePath);
+        }
+
+        static List<ghidradwarfforge.model.FunctionSymbol> internal(List<FunctionSymbol> functions) {
+            return functions.stream().map(FunctionSymbol::internal).toList();
+        }
+
+        private static ghidradwarfforge.model.FunctionSymbol internal(String name, long address,
+                List<FunctionRange> ranges, List<String> namespacePath) {
+            // Null lists and elements reach the model unchanged, so its diagnostics match.
+            List<ghidradwarfforge.model.FunctionRange> body = null;
+            if (ranges != null) {
+                body = new java.util.ArrayList<>(ranges.size());
+                for (FunctionRange range : ranges) body.add(range == null ? null : range.internal());
+            }
+            return new ghidradwarfforge.model.FunctionSymbol(name, address, body, namespacePath);
         }
     }
 
     public record ExportResult(DwarfTarget target, int functionCount,
             List<String> sectionNames, String producer,
             ExportEmission emission) {
+        static ExportResult of(ghidradwarfforge.dwarf.ExportResult result) {
+            return new ExportResult(DwarfTarget.of(result.target()), result.functionCount(),
+                result.sectionNames(), result.producer(), result.emission());
+        }
     }
 
     private final DwarfSidecarExporter exporter;
@@ -180,10 +188,16 @@ public final class MinimalDwarfSidecarExporter {
             aliasModeCues = List.copyOf(aliasModeCues);
             sectionModes = List.copyOf(sectionModes);
         }
+
+        ghidradwarfforge.dwarf.ExportRequest internal() {
+            return new ghidradwarfforge.dwarf.ExportRequest(FunctionSymbol.internal(functions),
+                syntheticSource, typeModel, sourceFileName, cancelled, modeCues, aliases, aliasModeCues,
+                sectionModes, syntheticConstants, diagnostic, framePlan);
+        }
     }
 
     public ExportResult export(Path input, Path output, ExportRequest request) throws IOException {
-        return exporter.export(input, output, request);
+        return ExportResult.of(exporter.export(input, output, request.internal()));
     }
 
     public ExportResult export(Path input, Path output, List<FunctionSymbol> functions) throws IOException {
@@ -330,6 +344,6 @@ public final class MinimalDwarfSidecarExporter {
      */
     public ExportResult exportFirmware(ghidradwarfforge.firmware.FirmwareExportImage firmware,
             Path output, ExportRequest request) throws IOException {
-        return exporter.exportFirmware(firmware, output, request);
+        return ExportResult.of(exporter.exportFirmware(firmware, output, request.internal()));
     }
 }

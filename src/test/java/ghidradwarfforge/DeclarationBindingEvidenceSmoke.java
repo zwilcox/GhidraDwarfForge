@@ -20,7 +20,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.*;
 import ghidradwarfforge.GhidraDeclarationBindings.*;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.InheritanceModel;
 import ghidradwarfforge.types.InheritanceModel.*;

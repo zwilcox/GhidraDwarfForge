@@ -25,9 +25,9 @@ import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.elf.Arm32SectionModes;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.GhidraArm32Mode.Omitted;
-import ghidradwarfforge.nativeapi.DwarfTarget;
+import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.output.FileDigests;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 
 /** Mapping evidence for allocations containing selected mixed-mode function bodies. */
 public final class GhidraArm32SectionModes {

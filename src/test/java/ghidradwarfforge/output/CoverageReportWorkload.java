@@ -17,7 +17,7 @@ import ghidradwarfforge.coverage.SourceCoverageIndex;
 import ghidradwarfforge.coverage.SourceCoverageInventory;
 import ghidradwarfforge.coverage.VariableCoverageInventory;
 import ghidradwarfforge.coverage.VariableCoverageTotals;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.TypeGraph.TypeRef;
 
 /** Exploratory report-size/reader-cost probe; not native-export or whole-application performance acceptance. */

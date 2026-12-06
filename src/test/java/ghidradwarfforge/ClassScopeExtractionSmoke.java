@@ -30,7 +30,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.ClassScopeModel;
 import ghidradwarfforge.types.ClassScopeModel.BindingSource;
 import ghidradwarfforge.types.ProgramTypeModel;

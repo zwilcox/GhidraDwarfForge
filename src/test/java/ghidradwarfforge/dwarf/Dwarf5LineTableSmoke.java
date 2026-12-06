@@ -8,8 +8,8 @@ import java.util.List;
 
 import ghidradwarfforge.dwarf.Dwarf5LineTable.LineRow;
 import ghidradwarfforge.dwarf.Dwarf5LineTable.LineSequence;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionRange;
-import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
+import ghidradwarfforge.model.FunctionRange;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.source.SyntheticSourceFile.SourceLine;
 
 /** Native-free overlap and discontiguous-range checks for line-table planning. */
