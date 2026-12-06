@@ -23,7 +23,10 @@ from windbg_checks import find_cdb, timeout_log  # noqa: E402
 
 TIMEOUT_SECONDS = 180
 BUILD_ARCHES = {"x64": "x86_64", "x86": "i686", "arm64": "aarch64"}
-STOP = re.compile(r"^FORGE-STOP (?P<id>\S+)\s*$(?P<body>.*?)^FORGE-STOP-END (?P=id)\s*$", re.MULTILINE | re.DOTALL)
+# A stop runs until its end marker; if a command aborts the rest of the breakpoint's commands,
+# it runs until the next stop or the end of the log and is recorded as incomplete.
+STOP = re.compile(r"^FORGE-STOP (?P<id>\S+)\s*$(?P<body>.*?)(?P<end>^FORGE-STOP-END (?P=id)\s*$|(?=^FORGE-STOP )|\Z)",
+    re.MULTILINE | re.DOTALL)
 COMMAND = re.compile(r"^FORGE-CMD (?P<command>.*?)\s*$(?P<output>.*?)(?=^FORGE-CMD |\Z)", re.MULTILINE | re.DOTALL)
 
 
@@ -64,7 +67,7 @@ def parse(log):
     for match in STOP.finditer(log):
         commands = [[found.group("command"), found.group("output").strip("\n")]
             for found in COMMAND.finditer(match.group("body"))]
-        stops[match.group("id")] = {"hit": True, "commands": commands}
+        stops[match.group("id")] = {"hit": True, "complete": bool(match.group("end")), "commands": commands}
     return stops
 
 
@@ -88,9 +91,9 @@ def run_copy(cdb, spec, fixture, build, copy_directory, results):
     stops = parse(log)
     expected = [stop for stop, _, _, _ in spec[fixture]["stops"][build]]
     for stop in expected:
-        stops.setdefault(stop, {"hit": False, "commands": []})
+        stops.setdefault(stop, {"hit": False, "complete": False, "commands": []})
     return {"build": build, "copy": copy_directory.name, "exit_code": code, "stops": stops,
-        "missed": [stop for stop in expected if not stops[stop]["hit"]]}
+        "missed": [stop for stop in expected if not stops[stop]["complete"]]}
 
 
 def main():
