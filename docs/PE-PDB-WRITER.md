@@ -142,7 +142,7 @@ Lines are sorted by address and cut into runs at each gap and at each change of 
 
 **UNVERIFIED.** LLVM 18 doesn't decode `S_SEPCODE`'s fields. The writer follows `SEPCODESYM` in Microsoft's `cvinfo.h`, and only the test's reader checks the fields; no debugger has read them yet.
 
-In the hosted check, the writer's PDB for the prototype also carries lld's line ranges, renumbered for the synthetic source and recorded as `fixture.dbg.c` with its MD5. A second required scenario, `forge-writer-lines`, breaks at the line's address. Like the patched PDBs' scenarios, it requires `lsa` to show `fixture.dbg.c:22` and its text.
+In the hosted check, the writer's PDB for the prototype also carries lld's line ranges, renumbered for the synthetic source and recorded as `fixture.dbg.c` with its MD5. A second required scenario, `forge-writer-lines`, breaks at the line's address. Like the patched PDBs' scenarios, it requires `lsa` to show `fixture.dbg.c:22` and its text. **CONFIRMED** in [run 47718220309](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718220309): on x64 and ARM64, cdb showed `fixture.dbg.c:22`, `total = p->x * factor;`. At the breakpoint set by name, the names scenario showed `scale`'s opening line, 19.
 
 One more source is classified, and `mutation-check.py` has 115 PDB mutants.
 
