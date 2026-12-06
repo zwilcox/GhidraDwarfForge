@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "72919778f32abd19165eb3150a9bc2152e86ed33",
-    "runId": 47538291582,
+    "commit": "a5d09e81ce0d5368b2ff7706f89f5b42294a8511",
+    "runId": 47585711911,
     "metric": "LINE",
-    "covered": 23644,
-    "missed": 3333,
-    "percent": "87.6",
+    "covered": 23750,
+    "missed": 3343,
+    "percent": "87.7",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "a8781f2db4a89045312ff8e75c4c3abe448b762248899e7cba17ac7592c85e4e",
+    "xmlSha256": "f9662bf777bab2ccc64b40afd00e41cef458488058841db32dbfa5a540c3972f",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -106,6 +106,7 @@
         "ghidraArm32SectionModesSmoke",
         "ghidraArmBe8ProfileSmoke",
         "ghidraCortexM3ProfileSmoke",
+        "ghidraCortexMCodeSmoke",
         "ghidraFirmwareMemoryMapSmoke",
         "ghidraFunctionAliasesSmoke",
         "ghidraImageBaseSmoke",
@@ -296,6 +297,12 @@
             "percent": "100.0"
         },
         {
+            "source": "ghidradwarfforge/GhidraCortexMCode.java",
+            "covered": 24,
+            "missed": 4,
+            "percent": "85.7"
+        },
+        {
             "source": "ghidradwarfforge/GhidraCustomCallStorage.java",
             "covered": 43,
             "missed": 5,
@@ -346,7 +353,7 @@
         {
             "source": "ghidradwarfforge/GhidraExportCommand.java",
             "covered": 0,
-            "missed": 415,
+            "missed": 418,
             "percent": "0.0"
         },
         {
@@ -1029,13 +1036,13 @@
         },
         {
             "source": "ghidradwarfforge/firmware/FirmwareTarget.java",
-            "covered": 22,
-            "missed": 1,
-            "percent": "95.7"
+            "covered": 73,
+            "missed": 0,
+            "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/firmware/GhidraFirmwareMemoryMap.java",
-            "covered": 99,
+            "covered": 98,
             "missed": 1,
             "percent": "99.0"
         },
@@ -1053,9 +1060,9 @@
         },
         {
             "source": "ghidradwarfforge/locations/TargetRegisterMap.java",
-            "covered": 164,
-            "missed": 1,
-            "percent": "99.4"
+            "covered": 195,
+            "missed": 5,
+            "percent": "97.5"
         },
         {
             "source": "ghidradwarfforge/locations/VariableStorageModel.java",
@@ -1077,9 +1084,9 @@
         },
         {
             "source": "ghidradwarfforge/nativeapi/DwarfTarget.java",
-            "covered": 85,
+            "covered": 86,
             "missed": 4,
-            "percent": "95.5"
+            "percent": "95.6"
         },
         {
             "source": "ghidradwarfforge/nativeapi/MinimalDwarfSidecarExporter.java",
