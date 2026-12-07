@@ -1763,6 +1763,12 @@ PE_REPORT_TEST = JUNIT + "ghidradwarfforge.output.PdbExportReportTest"
 PE_REPORT_MUTANTS = [
     ("pe-report-discards-symbol-omissions", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
      "result.publicNamesExported(), result.inventory().omissions()", "result.publicNamesExported(), List.of()"),
+    ("pe-report-emits-names-only-details", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     'row.reason().equals("NAMES_ONLY_PDB") && NAMES_ONLY_FIELDS.contains(row.field())', "false"),
+    ("pe-report-omits-detail-row-bound", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     "details.size() >= MAX_OMISSION_DETAILS", "false"),
+    ("pe-report-omits-detail-byte-bound", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     "size > MAX_OMISSION_DETAIL_BYTES - bytes", "false"),
     ("pe-report-rebases-omission-address-to-zero", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
      "Long.toHexString(value)", 'Long.toHexString(0)'),
     ("pe-report-drops-omitted-name-suffix", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,

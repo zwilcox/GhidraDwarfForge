@@ -6,9 +6,11 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
 
 import com.google.gson.Gson;
@@ -29,6 +31,9 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
         long age, long signature, int functionsExported, int globalsExported, int publicNamesExported,
         List<Omission> omissions, String validation, ExportReport.Artifacts artifacts) {
     private static final int SCHEMA = 6;
+    private static final int MAX_OMISSION_DETAILS = 4096;
+    private static final long MAX_OMISSION_DETAIL_BYTES = 8L * 1024 * 1024;
+    private static final Set<String> NAMES_ONLY_FIELDS = Set.of("type", "signature", "parameter", "local", "function static");
     private static final Gson JSON = new GsonBuilder()
         .registerTypeAdapter(Omission.class, (JsonSerializer<Omission>) (row, type, context) -> omissionJson(row))
         .create();
@@ -70,13 +75,50 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
 
     /** Read back the exact report while both files are staged. */
     public String checkedJson(BooleanSupplier cancelled) throws IOException {
+        var report = boundedOmissions(cancelled);
         var output = new CoverageReportJson.BoundedWriter(ReportJsonReader.DEFAULT_LIMITS.bytes(), cancelled);
         try (var writer = JSON.newJsonWriter(output)) {
-            JSON.getAdapter(PdbExportReport.class).write(writer, this);
+            JSON.toJson(report, writer);
         }
         String text = output.result();
         validate(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), cancelled);
         return text;
+    }
+
+    private JsonObject boundedOmissions(BooleanSupplier cancelled) {
+        var namesOnly = new TreeMap<String, Integer>();
+        var details = new ArrayList<Omission>();
+        long bytes = 0;
+        int additionalDetails = 0;
+        int stringLimit = ReportJsonReader.DEFAULT_LIMITS.stringUnits();
+        for (var row : omissions) {
+            ReportJsonReader.checkCancelled(cancelled);
+            if (row.reason().equals("NAMES_ONLY_PDB") && NAMES_ONLY_FIELDS.contains(row.field())) {
+                namesOnly.merge(row.field(), 1, Integer::sum);
+                continue;
+            }
+            // Six bytes per UTF-16 unit covers JSON escaping. Reserve record and fragment overhead too.
+            long units = (long) row.name().length() + row.field().length() + row.reason().length() + row.detail().length();
+            long size = 6 * units + 256 + 4L * (row.name().length() / (stringLimit - 1) + 1);
+            int metadataUnits = Math.max(row.field().length(), Math.max(row.reason().length(), row.detail().length()));
+            if (details.size() >= MAX_OMISSION_DETAILS || size > MAX_OMISSION_DETAIL_BYTES - bytes || metadataUnits > stringLimit) {
+                additionalDetails++;
+                continue;
+            }
+            details.add(row);
+            bytes += size;
+        }
+        var report = new PdbExportReport(schemaVersion, format, status, producer, architecture, addressBits, machine,
+            identitySource, guidWire, age, signature, functionsExported, globalsExported, publicNamesExported,
+            details, validation, artifacts);
+        var encoded = JSON.toJsonTree(report).getAsJsonObject();
+        if (!namesOnly.isEmpty() || additionalDetails != 0) {
+            var summary = new JsonObject();
+            summary.add("namesOnly", JSON.toJsonTree(namesOnly));
+            summary.addProperty("additionalDetailRows", additionalDetails);
+            encoded.add("omissionSummary", summary);
+        }
+        return encoded;
     }
 
     static void validate(Path path, BooleanSupplier cancelled) throws IOException {
@@ -102,7 +144,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             var counts = Set.of("globalsExported", "publicNamesExported");
             var fields = object("PE/PDB report", Set.of("schemaVersion", "format", "status", "producer", "architecture",
                 "addressBits", "machine", "identitySource", "guidWire", "age", "signature", "functionsExported",
-                "validation", "artifacts"), Set.of("globalsExported", "publicNamesExported", "omissions"), field -> {
+                "validation", "artifacts"), Set.of("globalsExported", "publicNamesExported", "omissions", "omissionSummary"), field -> {
                 switch (field) {
                     case "schemaVersion" -> {
                         schemaVersion = integer();
@@ -125,6 +167,12 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                     }
                     case "functionsExported", "globalsExported", "publicNamesExported" -> require(integer() >= 0, field);
                     case "omissions" -> array(this::symbolOmission);
+                    case "omissionSummary" -> object("PE omission summary", Set.of("namesOnly", "additionalDetailRows"), key -> {
+                        if (key.equals("namesOnly")) {
+                            object("names-only omission counts", Set.of(), NAMES_ONLY_FIELDS, name -> require(integer() > 0, name));
+                        }
+                        else require(integer() >= 0, key);
+                    });
                     case "validation" -> require(text(true).equals("NOT_RUN"), field);
                     case "artifacts" -> object("PE artifacts", Set.of("inputPath", "inputSha256", "outputPath",
                         "outputSha256", "sourcePath", "sourceSha256"), key -> {
@@ -136,7 +184,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             });
             require(schemaVersion == SCHEMA ? fields.containsAll(counts) :
                 java.util.Collections.disjoint(fields, counts), "symbol inventory");
-            require(schemaVersion >= 6 || !fields.contains("omissions"), "symbol omissions");
+            require(schemaVersion >= 6 || !(fields.contains("omissions") || fields.contains("omissionSummary")), "symbol omissions");
             if (json.peek() != JsonToken.END_DOCUMENT) throw invalid("trailing PE/PDB report data");
         }
 

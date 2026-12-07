@@ -79,6 +79,61 @@ class PdbExportReportTest {
     }
 
     @Test
+    void summarizesLargeNamesOnlyInventoryAndKeepsActionableDetails() throws Exception {
+        var local = new ExportInventory.Omission("saved", OptionalLong.of(0x140001000L),
+            "local", "NAMES_ONLY_PDB", "The names-only PDB has no type or local records");
+        var rows = new java.util.ArrayList<>(java.util.Collections.nCopies(220_000, local));
+        rows.add(new ExportInventory.Omission("arg", OptionalLong.of(0x140001000L),
+            "parameter", "NAMES_ONLY_PDB", "The names-only PDB has no type or local records"));
+        rows.add(new ExportInventory.Omission("outside", OptionalLong.of(-1L),
+            "public name", "UNMAPPED_PUBLIC_ADDRESS", "Outside the original PE"));
+        var json = JsonParser.parseString(report(rows).checkedJson(() -> false)).getAsJsonObject();
+        var summary = json.getAsJsonObject("omissionSummary");
+        assertEquals(220_000, summary.getAsJsonObject("namesOnly").get("local").getAsInt());
+        assertEquals(1, summary.getAsJsonObject("namesOnly").get("parameter").getAsInt());
+        assertEquals(0, summary.get("additionalDetailRows").getAsInt());
+        assertEquals(1, json.getAsJsonArray("omissions").size());
+        assertEquals("outside", json.getAsJsonArray("omissions").get(0).getAsJsonObject().get("name").getAsString());
+        var path = temp.resolve("large.json");
+        Files.writeString(path, json.toString());
+        assertEquals(0, terminalStatus(path));
+        summary.addProperty("additionalDetailRows", -1);
+        Files.writeString(path, json.toString());
+        assertEquals(1, terminalStatus(path));
+        summary.addProperty("additionalDetailRows", 0);
+        summary.getAsJsonObject("namesOnly").addProperty("local", -1);
+        Files.writeString(path, json.toString());
+        assertEquals(1, terminalStatus(path));
+    }
+
+    @Test
+    void boundsDetailedOmissionsAndCountsRowsOutsideTheBudget() throws Exception {
+        var omission = new ExportInventory.Omission("unmapped", OptionalLong.of(1), "public name",
+            "UNMAPPED_PUBLIC_ADDRESS", "Outside the original PE");
+        var bounded = JsonParser.parseString(report(java.util.Collections.nCopies(5_000, omission))
+            .checkedJson(() -> false)).getAsJsonObject();
+        assertEquals(4096, bounded.getAsJsonArray("omissions").size());
+        assertEquals(904, bounded.getAsJsonObject("omissionSummary").get("additionalDetailRows").getAsInt());
+
+        var longName = new ExportInventory.Omission("symbol" + "\u2028".repeat(65_000), OptionalLong.of(1), "public name",
+            "CODEVIEW_NAME_TOO_LONG", "Record limit");
+        String reportText = report(java.util.Collections.nCopies(180, longName)).checkedJson(() -> false);
+        var wide = JsonParser.parseString(reportText).getAsJsonObject();
+        int retained = wide.getAsJsonArray("omissions").size();
+        assertTrue(retained > 0 && retained < 180);
+        assertEquals(180 - retained, wide.getAsJsonObject("omissionSummary").get("additionalDetailRows").getAsInt());
+        assertTrue(reportText.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 9 * 1024 * 1024);
+
+        var oversizedDetail = new ExportInventory.Omission("wide", OptionalLong.empty(), "local", "NAMES_ONLY_PDB",
+            "d".repeat(ReportJsonReader.DEFAULT_LIMITS.stringUnits() + 1));
+        var externalField = new ExportInventory.Omission("unknown", OptionalLong.empty(), "external", "NAMES_ONLY_PDB",
+            oversizedDetail.detail());
+        var unknown = JsonParser.parseString(report(List.of(externalField)).checkedJson(() -> false)).getAsJsonObject();
+        assertEquals(0, unknown.getAsJsonArray("omissions").size());
+        assertEquals(1, unknown.getAsJsonObject("omissionSummary").get("additionalDetailRows").getAsInt());
+    }
+
+    @Test
     void acceptsReorderedPeReportsAtTheOrdinaryLauncherBoundary() throws Exception {
         var output = temp.resolve("report.json");
         var json = JsonParser.parseString(report().checkedJson(() -> false)).getAsJsonObject();

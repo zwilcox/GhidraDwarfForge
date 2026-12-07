@@ -70,7 +70,7 @@ final class PdbOwnershipTest {
             // 600 modules put the stream directory on multiple blocks.
             Path file = sealed(modules);
             byte[] expected = Files.readAllBytes(file);
-            PdbOwnership.verify(file, IMAGE, SOURCE, digest(expected), () -> false);
+            PdbOwnership.verify(file, SOURCE, digest(expected), () -> false);
             assertArrayEquals(expected, Files.readAllBytes(file));
             assertArrayEquals(expected, Files.readAllBytes(sealed(modules)));
         }
@@ -78,29 +78,30 @@ final class PdbOwnershipTest {
 
     @Test
     void rejectsMissingMarkersAndPreservesExternalFiles() throws IOException {
-        for (byte[] marker : new byte[][] {null, new byte[0], PdbOwnership.marker(OTHER, SOURCE)}) {
+        byte[] foreignMarker = PdbOwnership.marker(OTHER, SOURCE);
+        foreignMarker[0] ^= 1;
+        for (byte[] marker : new byte[][] {null, new byte[0], foreignMarker, PdbOwnership.marker(OTHER, SOURCE)}) {
             byte[] data = pdb(1, marker);
             Path file = Files.write(tmp.resolve("foreign.pdb"), data);
-            assertThrows(IOException.class, () -> PdbOwnership.verify(file, IMAGE, SOURCE, digest(data), () -> false));
+            assertThrows(IOException.class, () -> PdbOwnership.verify(file, SOURCE, digest(data), () -> false));
             assertArrayEquals(data, Files.readAllBytes(file));
         }
     }
 
     @Test
-    void checksImageSourceSealAndPublisherSnapshotSeparately() throws IOException {
+    void checksSourceSealAndPublisherSnapshotSeparately() throws IOException {
         Path file = sealed(2);
         byte[] original = Files.readAllBytes(file);
         String hash = digest(original);
-        assertThrows(IOException.class, () -> PdbOwnership.verify(file, OTHER, SOURCE, hash, () -> false));
-        assertThrows(IOException.class, () -> PdbOwnership.verify(file, IMAGE, OTHER, hash, () -> false));
-        assertThrows(IOException.class, () -> PdbOwnership.verify(file, IMAGE, SOURCE, OTHER, () -> false));
-        assertThrows(CancellationException.class, () -> PdbOwnership.verify(file, IMAGE, SOURCE, hash, () -> true));
+        assertThrows(IOException.class, () -> PdbOwnership.verify(file, OTHER, hash, () -> false));
+        assertThrows(IOException.class, () -> PdbOwnership.verify(file, SOURCE, OTHER, () -> false));
+        assertThrows(CancellationException.class, () -> PdbOwnership.verify(file, SOURCE, hash, () -> true));
         assertArrayEquals(original, Files.readAllBytes(file));
         // Changing padding affects the seal even though no symbol or identity changed.
         byte[] changed = original.clone();
         changed[4095] ^= 1;
         Files.write(file, changed);
-        assertThrows(IOException.class, () -> PdbOwnership.verify(file, IMAGE, SOURCE, digest(changed), () -> false));
+        assertThrows(IOException.class, () -> PdbOwnership.verify(file, SOURCE, digest(changed), () -> false));
         assertArrayEquals(changed, Files.readAllBytes(file));
     }
 
@@ -117,8 +118,8 @@ final class PdbOwnershipTest {
             System.arraycopy(a, from, b, to, size);
         }
         Files.write(second, b);
-        assertThrows(IOException.class, () -> PdbOwnership.verify(second, IMAGE, SOURCE, digest(b), () -> false));
-        assertDoesNotThrow(() -> PdbOwnership.verify(first, IMAGE, SOURCE, digest(a), () -> false));
+        assertThrows(IOException.class, () -> PdbOwnership.verify(second, SOURCE, digest(b), () -> false));
+        assertDoesNotThrow(() -> PdbOwnership.verify(first, SOURCE, digest(a), () -> false));
     }
     @Test
     void sealRequiresTheNamedStreamAndNeverPatchesOtherBytesOnRefusal() throws IOException {
@@ -193,7 +194,7 @@ final class PdbOwnershipTest {
         byte[] invalid = original.clone();
         ByteBuffer.wrap(invalid).order(ByteOrder.LITTLE_ENDIAN).putInt(offset, value);
         Path existing = Files.write(tmp.resolve("existing.pdb"), invalid);
-        assertThrows(IOException.class, () -> PdbOwnership.verify(existing, IMAGE, SOURCE, digest(invalid), () -> false), field);
+        assertThrows(IOException.class, () -> PdbOwnership.verify(existing, SOURCE, digest(invalid), () -> false), field);
         assertArrayEquals(invalid, Files.readAllBytes(existing), field);
     }
 
@@ -211,7 +212,7 @@ final class PdbOwnershipTest {
             PdbOwnership.sealStage(stages.get(0), imageHash, sourceHash, () -> false);
             staged.set(true);
         }, (path, previousPdbHash, previousSourceHash) ->
-            PdbOwnership.verify(path, imageHash, previousSourceHash, previousPdbHash, () -> false),
+            PdbOwnership.verify(path, previousSourceHash, previousPdbHash, () -> false),
             () -> {
                 if (cancelAfterStage && staged.get()) throw new CancellationException();
             }, () -> { });
@@ -240,6 +241,21 @@ final class PdbOwnershipTest {
         assertArrayEquals(latest, Files.readAllBytes(sidecar));
         assertEquals("analyst change", Files.readString(source));
         assertArrayEquals(image, Files.readAllBytes(input));
+    }
+
+    @Test
+    void replacesAnIntactForgePairAfterTheExecutableIsRebuilt() throws Exception {
+        Path input = Files.write(tmp.resolve("module.exe"), new byte[] {77, 90, 1, 2});
+        Path sidecar = publish(2, "first build", false);
+        byte[] oldPdb = Files.readAllBytes(sidecar);
+
+        byte[] rebuilt = {77, 90, 3, 4};
+        Files.write(input, rebuilt);
+        publish(3, "rebuilt", false);
+
+        assertArrayEquals(rebuilt, Files.readAllBytes(input));
+        assertEquals("rebuilt", Files.readString(tmp.resolve("module.pdb.c")));
+        assertFalse(java.util.Arrays.equals(oldPdb, Files.readAllBytes(sidecar)));
     }
 
     @Test
@@ -283,7 +299,7 @@ final class PdbOwnershipTest {
                     assertEquals(2, children.filter(child -> child.getFileName().toString()
                         .startsWith(".ghidra-dwarf-forge-publishing-")).count());
                 }
-                PdbOwnership.verify(path, imageHash, previousSourceHash, previousPdbHash, () -> false);
+                PdbOwnership.verify(path, previousSourceHash, previousPdbHash, () -> false);
                 verified.set(true);
                 Path edited = Files.writeString(tmp.resolve("edited.c"), "independent save");
                 Files.move(edited, source, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
