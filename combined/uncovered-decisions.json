@@ -1,7 +1,7 @@
 {
     "schema": 1,
-    "productionJarSha256": "94a88b9f8c4068f4ee7fb0db4d6e46bea9f0003885442556d0826e5fb0287f53",
-    "xmlSha256": "b5ba45bba7ad5982ffa7fae38fa4b4cba67a0d2fa9b3092755c0efbb9aeabbf8",
+    "productionJarSha256": "96bae1ae37cb55e3c541394d7a803b0750c6d2510e88b94af02c93c01cff657b",
+    "xmlSha256": "76d5b2af5523fe79dd0bbb74110ecdf9050f493819cd45b093a6c912bb885b1d",
     "meaning": "Unexecuted lines or decision outcomes in this measurement. This alone does not establish missing tests or missing assertions. JaCoCo excludes exception-handler edges.",
     "groups": {
         "binaryAndLocationCorrectness": {
@@ -9937,9 +9937,27 @@
                     "missedBranches": 0
                 }
             ],
-            "ghidradwarfforge/pdb/LittleEndianOutput.java": [
+            "ghidradwarfforge/pdb/DbiStream.java": [
                 {
-                    "line": 34,
+                    "line": 111,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 120,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 132,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 133,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
@@ -9953,6 +9971,20 @@
                     "missedBranches": 1
                 }
             ],
+            "ghidradwarfforge/pdb/PdbContent.java": [
+                {
+                    "line": 125,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 126,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                }
+            ],
             "ghidradwarfforge/pdb/PdbIdentity.java": [
                 {
                     "line": 50,
@@ -9964,6 +9996,28 @@
                     "line": 51,
                     "lineCovered": true,
                     "coveredBranches": 1,
+                    "missedBranches": 1
+                }
+            ],
+            "ghidradwarfforge/pdb/PdbSection.java": [
+                {
+                    "line": 25,
+                    "lineCovered": true,
+                    "coveredBranches": 3,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 28,
+                    "lineCovered": true,
+                    "coveredBranches": 6,
+                    "missedBranches": 2
+                }
+            ],
+            "ghidradwarfforge/pdb/SectionTable.java": [
+                {
+                    "line": 58,
+                    "lineCovered": true,
+                    "coveredBranches": 3,
                     "missedBranches": 1
                 }
             ],

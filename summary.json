@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "35a2ee4cdf17417cff2bdf0a57e8619c86a45b76",
-    "runId": 47773959230,
+    "commit": "05aac215088e093cb20b4e1565247f00d399aa36",
+    "runId": 47806148608,
     "metric": "LINE",
-    "covered": 24810,
-    "missed": 2974,
-    "percent": "89.3",
+    "covered": 25153,
+    "missed": 2975,
+    "percent": "89.4",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "c77d3d2d8c60ab3dfe3a6317c281577c394a36f6477f207823e2e2a8c8db9da4",
+    "xmlSha256": "dcbd762aa7e7b2e4f46e411fdaf06a4071ccd598e2b18a334d9cc66c2ee63f7b",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -1464,10 +1464,22 @@
             "percent": "0.0"
         },
         {
-            "source": "ghidradwarfforge/pdb/LittleEndianOutput.java",
-            "covered": 10,
+            "source": "ghidradwarfforge/pdb/DbiStream.java",
+            "covered": 61,
             "missed": 1,
-            "percent": "90.9"
+            "percent": "98.4"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/GlobalSymbolHash.java",
+            "covered": 74,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/LittleEndianOutput.java",
+            "covered": 11,
+            "missed": 0,
+            "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/pdb/MsfWriter.java",
@@ -1482,6 +1494,12 @@
             "percent": "100.0"
         },
         {
+            "source": "ghidradwarfforge/pdb/PdbContent.java",
+            "covered": 54,
+            "missed": 1,
+            "percent": "98.2"
+        },
+        {
             "source": "ghidradwarfforge/pdb/PdbHash.java",
             "covered": 13,
             "missed": 0,
@@ -1494,8 +1512,14 @@
             "percent": "100.0"
         },
         {
+            "source": "ghidradwarfforge/pdb/PdbSection.java",
+            "covered": 16,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
             "source": "ghidradwarfforge/pdb/PdbStreams.java",
-            "covered": 24,
+            "covered": 10,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1507,7 +1531,25 @@
         },
         {
             "source": "ghidradwarfforge/pdb/PdbWriter.java",
-            "covered": 4,
+            "covered": 65,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/PublicsStream.java",
+            "covered": 12,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/SectionTable.java",
+            "covered": 35,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/SymbolRecords.java",
+            "covered": 43,
             "missed": 0,
             "percent": "100.0"
         },
