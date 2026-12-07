@@ -53,19 +53,22 @@ class PdbSymbolsTest {
     // one bucket at three lengths; Upper_Case and upper_case differ only in case.
     private static final PdbContent.Module FIXTURE = new PdbContent.Module("fixture.obj", "fixture.obj",
         PdbContent.Language.C,
-        List.of(new PdbContent.Procedure("entry", true, BASE + 0x1000, 0x40, 0),
-            new PdbContent.Procedure("scale", false, BASE + 0x1040, 0x20, 0),
-            new PdbContent.Procedure("forge_fn0", true, BASE + 0x1060, 4, 0),
-            new PdbContent.Procedure("g1684", false, BASE + 0x1064, 4, 0)),
-        List.of(new PdbContent.Data("global_counter", true, BASE + 0x3000, 0x74),
-            new PdbContent.Data("Upper_Case", false, BASE + 0x3004, 0x20)));
+        List.of(new PdbContent.Procedure("entry", true, BASE + 0x1000, 0x40, null),
+            new PdbContent.Procedure("scale", false, BASE + 0x1040, 0x20, null),
+            new PdbContent.Procedure("forge_fn0", true, BASE + 0x1060, 4, null),
+            new PdbContent.Procedure("g1684", false, BASE + 0x1064, 4, null)),
+        List.of(new PdbContent.Data("global_counter", true, BASE + 0x3000, "int"),
+            new PdbContent.Data("Upper_Case", false, BASE + 0x3004, "uchar")));
     private static final PdbContent.Module OTHER = new PdbContent.Module("other.obj", "C:\\obj\\other.obj",
         PdbContent.Language.CXX,
-        List.of(new PdbContent.Procedure("forge_fn20", true, BASE + 0x1068, 4, 0),
-            new PdbContent.Procedure("g8614", true, BASE + 0x106c, 4, 0),
-            new PdbContent.Procedure("g9604", false, BASE + 0x1080, 0x180, 0),
-            new PdbContent.Procedure("scale", false, BASE + 0x1070, 0x10, 0)),
-        List.of(new PdbContent.Data("upper_case", true, BASE + 0x3008, 0x20)));
+        List.of(new PdbContent.Procedure("forge_fn20", true, BASE + 0x1068, 4, null),
+            new PdbContent.Procedure("g8614", true, BASE + 0x106c, 4, null),
+            new PdbContent.Procedure("g9604", false, BASE + 0x1080, 0x180, null),
+            new PdbContent.Procedure("scale", false, BASE + 0x1070, 0x10, null)),
+        List.of(new PdbContent.Data("upper_case", true, BASE + 0x3008, "uchar")));
+    private static final PdbTypes BASE_TYPES = new PdbTypes(List.of(
+        new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
+        new PdbTypes.Base("uchar", "unsigned char", 1, PdbTypes.Encoding.UNSIGNED_CHAR)));
     private static final List<PdbContent.Public> PUBLICS = List.of(
         new PdbContent.Public("upper_case", BASE + 0x3008, false),
         new PdbContent.Public("entry", BASE + 0x1000, true),
@@ -77,8 +80,8 @@ class PdbSymbolsTest {
     @Test
     void symbolRecordsMatchLld() {
         byte[] lld = HEX.parseHex(LLD_SYMBOLS);
-        var entry = new PdbContent.Procedure("entry", true, BASE, 1, 0);
-        var scale = new PdbContent.Procedure("scale", false, BASE, 1, 0);
+        var entry = new PdbContent.Procedure("entry", true, BASE, 1, null);
+        var scale = new PdbContent.Procedure("scale", false, BASE, 1, null);
         assertArrayEquals(Arrays.copyOfRange(lld, 0, 20),
             SymbolRecords.publicSymbol(new PdbContent.Public("entry", BASE, true), new SectionTable.Location(1, 0)));
         assertArrayEquals(Arrays.copyOfRange(lld, 20, 52), SymbolRecords.publicSymbol(
@@ -86,7 +89,7 @@ class PdbSymbolsTest {
         assertArrayEquals(Arrays.copyOfRange(lld, 52, 72), SymbolRecords.procedureReference(entry, 84, 1));
         assertArrayEquals(Arrays.copyOfRange(lld, 72, 92), SymbolRecords.procedureReference(scale, 224, 1));
         assertArrayEquals(Arrays.copyOfRange(lld, 92, 124), SymbolRecords.data(
-            new PdbContent.Data("global_counter", true, BASE, 0x74), new SectionTable.Location(3, 0)));
+            new PdbContent.Data("global_counter", true, BASE, "int"), 0x74, new SectionTable.Location(3, 0)));
     }
 
     @Test
@@ -171,15 +174,16 @@ class PdbSymbolsTest {
         assertThrows(IllegalArgumentException.class,
             () -> PdbWriter.write(new PdbContent(IDENTITY, 0x8664, BASE, section, List.of(), List.of(over))));
         var module = new PdbContent.Module("long.obj", "long.obj", PdbContent.Language.C,
-            List.of(new PdbContent.Procedure("f".repeat(65536), true, BASE + 0x1000, 4, 0)), List.of());
+            List.of(new PdbContent.Procedure("f".repeat(65536), true, BASE + 0x1000, 4, null)), List.of());
         assertThrows(IllegalArgumentException.class,
             () -> PdbWriter.write(new PdbContent(IDENTITY, 0x8664, BASE, section, List.of(module), List.of())));
     }
 
     @Test
     void everyStreamNumberStaysBelowTheNoStreamValue() {
-        // Modules take streams 11 to 65533, which leaves 65534 for an ownership stream.
-        assertEquals(65523, PdbContent.MAX_MODULES);
+        // Modules take streams 11 to 65531, which leaves 65532 to 65534 for the TPI and IPI hash
+        // streams and an ownership stream.
+        assertEquals(65521, PdbContent.MAX_MODULES);
         var module = new PdbContent.Module("m.obj", "m.obj", PdbContent.Language.C, List.of(), List.of());
         assertEquals(PdbContent.MAX_MODULES, new PdbContent(IDENTITY, 0x8664, BASE, List.of(),
             Collections.nCopies(PdbContent.MAX_MODULES, module), List.of()).modules().size());
@@ -289,8 +293,8 @@ class PdbSymbolsTest {
     @Test
     void untypedSymbolsNeedNoTypeArgument() {
         // Callers without type information use these; they stay valid when the type argument changes.
-        assertEquals(new PdbContent.Procedure("f", true, BASE, 1, 0), new PdbContent.Procedure("f", true, BASE, 1));
-        assertEquals(new PdbContent.Data("v", false, BASE, 0), new PdbContent.Data("v", false, BASE));
+        assertEquals(new PdbContent.Procedure("f", true, BASE, 1, null), new PdbContent.Procedure("f", true, BASE, 1));
+        assertEquals(new PdbContent.Data("v", false, BASE, null), new PdbContent.Data("v", false, BASE));
     }
 
     @Test
@@ -306,18 +310,16 @@ class PdbSymbolsTest {
         assertEquals(".text", new String(section.header(), 0, 5, StandardCharsets.US_ASCII));
 
         List<PdbSection> sections = List.of(section);
-        assertThrows(IllegalArgumentException.class, () -> new PdbContent.Procedure("", true, BASE, 1, 0));
-        assertThrows(IllegalArgumentException.class, () -> new PdbContent.Procedure("a\0b", true, BASE, 1, 0));
-        assertThrows(IllegalArgumentException.class, () -> new PdbContent.Data("value", true, BASE, 0x1000));
-        assertThrows(IllegalArgumentException.class, () -> new PdbContent.Data("value", true, BASE, -1));
+        assertThrows(IllegalArgumentException.class, () -> new PdbContent.Procedure("", true, BASE, 1, null));
+        assertThrows(IllegalArgumentException.class, () -> new PdbContent.Procedure("a\0b", true, BASE, 1, null));
         assertThrows(IllegalArgumentException.class, () -> new PdbContent.Module("m", "m", null, List.of(), List.of()));
         assertThrows(IllegalArgumentException.class, () -> new PdbContent.Public(null, BASE, false));
         var outside = new PdbContent.Module("m", "m", PdbContent.Language.C,
-            List.of(new PdbContent.Procedure("f", true, BASE + 0x1008, 9, 0)), List.of());
+            List.of(new PdbContent.Procedure("f", true, BASE + 0x1008, 9, null)), List.of());
         assertThrows(IllegalArgumentException.class,
             () -> new PdbContent(IDENTITY, 0x8664, BASE, sections, List.of(outside), List.of()));
         var data = new PdbContent.Module("m", "m", PdbContent.Language.C, List.of(),
-            List.of(new PdbContent.Data("v", true, BASE + 0x1010, 0)));
+            List.of(new PdbContent.Data("v", true, BASE + 0x1010, null)));
         assertThrows(IllegalArgumentException.class,
             () -> new PdbContent(IDENTITY, 0x8664, BASE, sections, List.of(data), List.of()));
         assertThrows(IllegalArgumentException.class, () -> new PdbContent(IDENTITY, 0x8664, BASE, sections, List.of(),
@@ -383,7 +385,7 @@ class PdbSymbolsTest {
                 assertEquals(1, found.size(), data.name());
                 int record = found.get(0);
                 assertEquals(data.global() ? SymbolRecords.S_GDATA32 : SymbolRecords.S_LDATA32, kind(pdb.symbols, record));
-                assertEquals(data.typeIndex(), pdb.symbols.getInt(record + 4));
+                assertEquals(data.type().equals("int") ? 0x74 : 0x20, pdb.symbols.getInt(record + 4));
                 assertEquals(data.address() - BASE - 0x3000, pdb.symbols.getInt(record + 8));
                 assertEquals(3, pdb.symbols.getShort(record + 12));
                 byte[] bytes = recordBytes(pdb.symbols, record);
@@ -617,7 +619,7 @@ class PdbSymbolsTest {
     private static PdbContent content(int machine) {
         List<PdbSection> sections = List.of(section(".text", 0x1000, 0x200, CODE),
             section(".rdata", 0x2000, 0x100, CONSTANTS), section(".data", 0x3000, 0x10, DATA));
-        return new PdbContent(IDENTITY, machine, BASE, sections, List.of(FIXTURE, OTHER), PUBLICS);
+        return new PdbContent(IDENTITY, machine, BASE, sections, List.of(FIXTURE, OTHER), PUBLICS, BASE_TYPES);
     }
 
     static PdbSection section(String name, long rva, long size, long characteristics) {

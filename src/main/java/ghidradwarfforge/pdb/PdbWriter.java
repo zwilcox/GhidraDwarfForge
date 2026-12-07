@@ -11,8 +11,9 @@ import java.util.function.BooleanSupplier;
  * <p>The stream numbers are fixed: 0 is the empty old directory, 1 the PDB info stream,
  * 2 TPI, 3 DBI, 4 IPI, 5 {@code /LinkInfo}, 6 {@code /names}, 7 the globals hash, 8 the
  * publics stream, 9 the symbol records and 10 the section headers. Module streams follow
- * in module order. An ownership marker, when a caller supplies one, is always the last
- * stream. The output depends only on the content and the marker.
+ * in module order, then the TPI and IPI hash streams when those streams have records. An
+ * ownership marker, when a caller supplies one, is always the last stream. The output
+ * depends only on the content and the marker.
  */
 public final class PdbWriter {
     static final int PDB_STREAM = 1;
@@ -66,6 +67,7 @@ public final class PdbWriter {
     public static byte[] write(PdbContent content, BooleanSupplier cancelled, byte[] ownership) {
         byte[] marker = ownership == null ? null : ownership.clone();
         checkCancelled(cancelled);
+        var types = new TypeTable(content.types(), content.pointerSize());
         var table = new SectionTable(content.imageBase(), content.sections());
         var symbols = new LittleEndianOutput();
         List<PublicsStream.Entry> publics = new ArrayList<>();
@@ -85,11 +87,17 @@ public final class PdbWriter {
             var stream = new LittleEndianOutput().u32(MODULE_SIGNATURE_C13);
             stream.bytes(SymbolRecords.objectName(module.objectName()));
             stream.bytes(SymbolRecords.compile(module.language(), content.machine()));
+            stream.bytes(SymbolRecords.buildInfo(types.buildInfo(SymbolRecords.PRODUCER, module.objectName())));
             DbiStream.Contribution first = null;
             for (PdbContent.Procedure procedure : module.procedures()) {
                 SectionTable.Location location = table.locate(procedure.address(), procedure.length());
                 long start = stream.size();
-                stream.bytes(SymbolRecords.procedure(procedure, location, start)).bytes(SymbolRecords.end());
+                int type = types.index(procedure.type());
+                if (type != TypeTable.T_NOTYPE) {
+                    types.functionId(procedure.name(), type);
+                }
+                stream.bytes(SymbolRecords.procedure(procedure, type, location, start,
+                    SymbolRecords.locals(procedure.scope(), types)));
                 globals.add(new GlobalSymbolHash.Entry(procedure.name(), symbols.size()));
                 symbols.bytes(SymbolRecords.procedureReference(procedure, start, index + 1));
                 var contribution = new DbiStream.Contribution(location.section(), location.offset(), procedure.length(),
@@ -100,7 +108,7 @@ public final class PdbWriter {
                 }
             }
             for (PdbContent.Data data : module.data()) {
-                byte[] record = SymbolRecords.data(data, table.locate(data.address()));
+                byte[] record = SymbolRecords.data(data, types.index(data.type()), table.locate(data.address()));
                 if (!data.global()) {
                     stream.bytes(record);
                 }
@@ -113,21 +121,37 @@ public final class PdbWriter {
                 symbolBytes, first));
         }
 
+        for (TypeTable.Udt udt : types.udts()) {
+            globals.add(new GlobalSymbolHash.Entry(udt.name(), symbols.size()));
+            symbols.bytes(SymbolRecords.userDefinedType(udt));
+        }
+
         checkCancelled(cancelled);
+        int nextStream = FIRST_MODULE_STREAM + moduleStreams.size();
+        List<byte[]> hashStreams = new ArrayList<>();
+        TypeStream.Encoded tpi = TypeStream.encode(types.typeRecords(), nextStream);
+        if (tpi.hashes() != null) {
+            hashStreams.add(tpi.hashes());
+        }
+        TypeStream.Encoded ipi = TypeStream.encode(types.idRecords(), nextStream + hashStreams.size());
+        if (ipi.hashes() != null) {
+            hashStreams.add(ipi.hashes());
+        }
         var sectionHeaders = new LittleEndianOutput();
         content.sections().forEach(section -> sectionHeaders.bytes(section.header()));
         var named = new NamedStreamMap().put("/LinkInfo", LINK_INFO_STREAM).put("/names", NAMES_STREAM);
         if (marker != null) {
-            named.put(OWNERSHIP_STREAM, FIRST_MODULE_STREAM + moduleStreams.size());
+            named.put(OWNERSHIP_STREAM, FIRST_MODULE_STREAM + moduleStreams.size() + hashStreams.size());
         }
         var streams = new DbiStream.Streams(GLOBALS_STREAM, PUBLICS_STREAM, SYMBOLS_STREAM, SECTION_HEADERS_STREAM);
         List<byte[]> all = new ArrayList<>(List.of(new byte[0], PdbStreams.info(content.identity(), named),
-            PdbStreams.emptyTypes(),
+            tpi.stream(),
             DbiStream.encode(content.identity(), content.machine(), content.sections(), modules, contributions,
                 streams),
-            PdbStreams.emptyTypes(), new byte[0], new PdbStringTable().encode(), GlobalSymbolHash.encode(globals),
+            ipi.stream(), new byte[0], new PdbStringTable().encode(), GlobalSymbolHash.encode(globals),
             PublicsStream.encode(publics), symbols.toByteArray(), sectionHeaders.toByteArray()));
         all.addAll(moduleStreams);
+        all.addAll(hashStreams);
         if (marker != null) {
             all.add(marker);
         }
