@@ -508,7 +508,7 @@ public final class GhidraExportCommand {
     private void runPeExport(Path input, Path requestedOutput, String[] arguments, Map<String, String> options,
             GhidraExportConsistency consistency) throws Exception {
         for (String option : options.keySet()) {
-            if (!Set.of("export", "input", "output", "packaged-natives").contains(option)) {
+            if (!Set.of("export", "input", "output", "packaged-natives", "source-lines").contains(option)) {
                 throw new IllegalArgumentException("The PE/PDB exporter does not support --" + option);
             }
         }
@@ -523,20 +523,48 @@ public final class GhidraExportCommand {
         String sourceName = paths.source().getFileName().toString();
         var model = GhidraPeSymbols.extract(currentProgram, image, target, sourceName, monitor, script::println);
         var source = model.program().syntheticSource();
+        int lineTarget = parseSourceLineTarget(options.get("source-lines"));
+        var bundle = lineTarget == 0 ? null : ghidradwarfforge.output.SourceBundle.prepare(
+            consistency.inputSha256(), sourceName, source, lineTarget, monitor::isCancelled);
+        var protectedSourcePaths = new ArrayList<>(protectedInputs);
+        protectedSourcePaths.addAll(outputs);
+        if (bundle != null) {
+            var partPaths = bundle.fileNames().stream().map(paths.source().getParent()::resolve).toList();
+            GhidraProjectOutputProtection.requireSafeOutputs(currentProgram, partPaths, monitor);
+        }
         String module = input.getFileName().toString();
         var control = new ExportControl(monitor::isCancelled, script::println);
         class Generation implements CompanionArtifactPublisher.GenerationWriter {
             String report;
+            SourceBundleStore.Installed installedSources;
+
+            @Override public void installSourceFiles(SourceBundleStore.Installer installer) throws IOException {
+                if (bundle != null) {
+                    installedSources = installer.install(bundle, protectedSourcePaths, control.cancelled());
+                }
+            }
+
+            void verify() throws IOException {
+                consistency.requireUnchanged(control.cancelled());
+                if (installedSources != null) installedSources.verify(control.cancelled());
+            }
 
             @Override public void write(List<Path> stages) throws IOException {
                 control.checkCancelled();
-                source.writeAtomically(stages.get(1));
+                if (bundle == null) source.writeAtomically(stages.get(1));
+                else Files.write(stages.get(1), bundle.indexBytes(control.cancelled()));
                 var sourceDigest = FileDigests.read(stages.get(1), control.cancelled()).sha256();
                 var ownership = new PeWriterContext.Ownership(consistency.inputSha256(), sourceDigest);
-                var sourceFile = new PeWriterContext.SourceFile(sourceName, sourceName,
-                    java.util.HexFormat.of().parseHex(sourceDigest));
+                var files = new ArrayList<PeWriterContext.SourceFile>();
+                if (bundle == null) {
+                    files.add(new PeWriterContext.SourceFile(sourceName, sourceName, java.util.HexFormat.of().parseHex(sourceDigest)));
+                }
+                else for (var part : bundle.manifest().parts()) {
+                    control.checkCancelled();
+                    files.add(new PeWriterContext.SourceFile(part.fileName(), part.fileName(), java.util.HexFormat.of().parseHex(part.sha256())));
+                }
                 var context = new PeWriterContext(image.machine(), image.preferredImageBase(), image.identity(), image.sections(),
-                    module, module + ".obj", List.of(sourceFile), ownership);
+                    module, module + ".obj", files, ownership, bundle == null ? null : bundle.partitions());
                 var result = new PdbBackend(context).write(model, stages.get(0), control);
                 var artifacts = new ExportReport.Artifacts(paths.input().toString(), consistency.inputSha256(),
                     paths.artifact().toString(), FileDigests.read(stages.get(0), control.cancelled()).sha256(),
@@ -549,7 +577,7 @@ public final class GhidraExportCommand {
         var cleanup = CompanionArtifactPublisher.stageAndPublishOwnedPair(consistency.inputPath(), paths.artifact(),
             paths.source(), generation, (existing, previousPdb, previousSource) ->
                 PdbBackend.verifyOwnership(existing, consistency.inputSha256(), previousPdb, previousSource, control.cancelled()),
-            () -> consistency.requireUnchanged(control.cancelled()), monitor::checkCancelled);
+            generation::verify, monitor::checkCancelled);
         committedPdbReport = generation.report;
         cleanup.ifPresent(problem -> publicationWarnings.add(problem.getMessage()));
         script.println("GhidraDwarfForge symbol export PASS");

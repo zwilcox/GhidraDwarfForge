@@ -14,6 +14,9 @@ import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.pdb.PdbTypes;
 import ghidradwarfforge.pdb.PdbWriter;
+import ghidradwarfforge.output.SourceBundle;
+import ghidradwarfforge.source.InstructionLine;
+import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.ProgramTypeModel.GlobalVariable;
 import ghidradwarfforge.types.TypeGraph;
@@ -58,13 +61,14 @@ final class PdbSymbolPlanTest {
     }
 
     @Test
-    void mapsNamesUsingTheOriginalSectionOrderAndOnlyTheDefensibleEntryRange() {
+    void mapsNamesAndAllAvailableProcedureRangesUsingOriginalSectionOrder() {
         var context = context();
         var plan = PdbSymbolPlan.build(context, model(), new ExportControl(() -> false, ignored -> { }));
         var payload = plan.content();
         var module = payload.modules().getFirst();
         assertEquals(PdbContent.Language.CXX, module.language());
-        assertEquals(List.of(new PdbContent.Procedure("code::entry", true, ENTRY, 12)), module.procedures());
+        var ranges = List.of(new PdbContent.Range(CODE + 0x10, ENTRY), new PdbContent.Range(CODE + 0x40, CODE + 0x48));
+        assertEquals(List.of(new PdbContent.Procedure("code::entry", true, ENTRY, 12, null, ranges)), module.procedures());
         assertEquals(List.of(new PdbContent.Data("data::value", true, DATA, "int")), module.data());
         assertEquals(List.of(new PdbContent.Public("exported_entry", ENTRY, true),
             new PdbContent.Public("datum", DATA, false)), payload.publics());
@@ -73,9 +77,60 @@ final class PdbSymbolPlanTest {
         assertEquals(1, plan.inventory().functions());
         assertEquals(1, plan.inventory().globals());
         var omissions = plan.inventory().omissions().stream().map(o -> o.name() + "/" + o.reason()).sorted().toList();
-        assertEquals(List.of("bad_entry/UNMAPPED_PROCEDURE", "code::entry/SEPARATE_CODE_RANGE",
-            "code::entry/SEPARATE_CODE_RANGE", "crosses_boundary/UNMAPPED_GLOBAL", "external/DECLARATION_ONLY",
+        assertEquals(List.of("bad_entry/UNMAPPED_PROCEDURE", "crosses_boundary/UNMAPPED_GLOBAL", "external/DECLARATION_ONLY",
             "invalid_code/UNMAPPED_PUBLIC_ADDRESS"), omissions);
+    }
+
+    @Test
+    void bindsSeparatedInstructionsToPublishedSourceBytesAndPartLocalLines() throws Exception {
+        var original = model();
+        var request = original.program();
+        var owner = request.functions().getLast();
+        var source = SyntheticSourceFile.build("fixture", "x64", List.of(
+            new SyntheticSourceFile.FunctionText(owner.name(), owner.address(),
+                "int entry(void) {\n    return value;\n}", null, List.of(
+                    new SyntheticSourceFile.RelativeLine(2, List.of(CODE + 0x10, ENTRY, CODE + 0x42))))));
+        var rows = InstructionLine.fromTokens(source, request.functions(), address -> 2, () -> false);
+        var model = new ExportModel(original.target(), original.languageId(), original.compilerSpecId(), original.moduleLanguage(),
+            new ExportRequest(request.functions(), source, request.typeModel(), request.sourceFileName(), null, request.publicNames(), rows));
+        var output = SourceBundle.prepare("34".repeat(32), "fixture.pdb.c", source, 1, () -> false);
+        var files = output.manifest().parts().stream().map(part -> new PeWriterContext.SourceFile(
+            part.fileName(), part.fileName(), java.util.HexFormat.of().parseHex(part.sha256()))).toList();
+        var base = context();
+        var context = new PeWriterContext(base.machine(), base.preferredImageBase(), base.identity(), base.sections(),
+            base.moduleName(), base.objectName(), files, null, output.partitions());
+        var module = PdbSymbolPlan.build(context, model, new ExportControl(() -> false, ignored -> { })).content().modules().getFirst();
+        assertEquals(2, module.files().size());
+        assertEquals(PdbContent.ChecksumKind.SHA256, module.files().getLast().kind());
+        assertArrayEquals(java.security.MessageDigest.getInstance("SHA-256").digest(output.bytes(files.getLast().recordedName())),
+            module.files().getLast().checksum());
+        String leaf = files.getLast().recordedName();
+        assertEquals(List.of(new PdbContent.Line(leaf, 4, CODE + 0x10, CODE + 0x12),
+            new PdbContent.Line(leaf, 4, ENTRY, ENTRY + 2), new PdbContent.Line(leaf, 4, CODE + 0x42, CODE + 0x44)), module.lines());
+    }
+
+    @Test
+    void recordsOnlyRepresentableRowsAndReportsUnmappedSeparatedCode() {
+        var original = model();
+        var base = context();
+        var owner = new FunctionSymbol("entry", ENTRY, List.of(
+            new FunctionRange(ENTRY, 8), new FunctionRange(DATA, 4)));
+        var file = new PeWriterContext.SourceFile("original", "fixture.pdb.c", new byte[32]);
+        var context = new PeWriterContext(base.machine(), BASE, base.identity(), base.sections(),
+            base.moduleName(), base.objectName(), List.of(file));
+        var request = new ExportRequest(List.of(owner), null, null, file.recordedName(), null, List.of(), List.of(
+            new InstructionLine(owner, ENTRY, 2, PdbContent.Line.LAST_LINE),
+            new InstructionLine(owner, ENTRY + 2, 2, PdbContent.Line.LAST_LINE + 1),
+            new InstructionLine(owner, DATA, 2, 7)));
+        var input = new ExportModel(original.target(), original.languageId(), original.compilerSpecId(),
+            original.moduleLanguage(), request);
+        var plan = PdbSymbolPlan.build(context, input, new ExportControl(() -> false, ignored -> { }));
+        var module = plan.content().modules().getFirst();
+        assertEquals(List.of(), module.procedures().getFirst().separated());
+        assertEquals(List.of(new PdbContent.Line(file.recordedName(), PdbContent.Line.LAST_LINE, ENTRY, ENTRY + 2)),
+            module.lines());
+        assertEquals(List.of("UNMAPPED_CODE_RANGE", "UNREPRESENTABLE_LINE"), plan.inventory().omissions().stream()
+            .map(o -> o.reason()).sorted().toList());
     }
 
     @Test

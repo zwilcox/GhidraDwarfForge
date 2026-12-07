@@ -13,6 +13,7 @@ import ghidradwarfforge.export.ExportModel;
 import ghidradwarfforge.export.ExportRequest;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.pe.PeImage;
+import ghidradwarfforge.source.InstructionLine;
 
 /** Takes one snapshot of the current listing and produces the synthetic C projection for a PE image. */
 final class GhidraPeSymbols {
@@ -30,8 +31,15 @@ final class GhidraPeSymbols {
         var registers = abi.isPresent() ? abi.get().registers(monitor) : languageRegisters(program, target, monitor);
         var types = GhidraTypeGraph.extractFromDecompilation(program, functions, decompiled,
             new GhidraTypeGraph.ExtractionOptions(registers, delta, allocation, null, null), monitor, diagnostic);
+        var space = program.getAddressFactory().getDefaultAddressSpace();
+        var listing = program.getListing();
+        var lines = InstructionLine.fromTokens(decompiled.source(), functions, start -> {
+            var address = space.getAddress(AddressNormalizer.toGhidraAddress(start, delta, space.getSize()));
+            var instruction = listing.getInstructionAt(address);
+            return instruction == null ? 0 : instruction.getLength();
+        }, monitor::isCancelled);
         var request = new ExportRequest(functions, decompiled.source(), types, sourceName, null,
-            publicNames(program, delta, monitor));
+            publicNames(program, delta, monitor), lines);
         return new ExportModel(target, languageId, program.getCompilerSpec().getCompilerSpecID().getIdAsString(),
             ExportModel.Language.C, request);
     }

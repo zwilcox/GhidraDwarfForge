@@ -182,6 +182,7 @@
             "ghidradwarfforge/pe/PeWriterContext.java",
             "ghidradwarfforge/source/AnnotatedSourceFile.java",
             "ghidradwarfforge/source/FunctionStaticPolicy.java",
+            "ghidradwarfforge/source/InstructionLine.java",
             "ghidradwarfforge/source/SourcePartitionPlan.java",
             "ghidradwarfforge/source/SyntheticSourceFile.java",
             "ghidradwarfforge/targets/Aarch64ParameterAllocation.java",

@@ -3,10 +3,12 @@ package ghidradwarfforge.pe;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import ghidradwarfforge.source.SourcePartitionPlan;
 
 /** Original PE fields and published source identities supplied to the PDB backend. */
 public record PeWriterContext(int machine, long preferredImageBase, PeImage.Identity identity,
-        List<PeImage.Section> sections, String moduleName, String objectName, List<SourceFile> sources, Ownership ownership) {
+        List<PeImage.Section> sections, String moduleName, String objectName, List<SourceFile> sources, Ownership ownership,
+        SourcePartitionPlan partitions) {
     /** A production export binds the marker to the original image and the exact staged source. */
     public record Ownership(String imageSha256, String sourceSha256) {
         public Ownership {
@@ -20,6 +22,11 @@ public record PeWriterContext(int machine, long preferredImageBase, PeImage.Iden
     public PeWriterContext(int machine, long preferredImageBase, PeImage.Identity identity,
             List<PeImage.Section> sections, String moduleName, String objectName, List<SourceFile> sources) {
         this(machine, preferredImageBase, identity, sections, moduleName, objectName, sources, null);
+    }
+
+    public PeWriterContext(int machine, long preferredImageBase, PeImage.Identity identity,
+            List<PeImage.Section> sections, String moduleName, String objectName, List<SourceFile> sources, Ownership ownership) {
+        this(machine, preferredImageBase, identity, sections, moduleName, objectName, sources, ownership, null);
     }
 
     /** CodeView's SHA-256 checksum kind. */
@@ -52,6 +59,9 @@ public record PeWriterContext(int machine, long preferredImageBase, PeImage.Iden
             }
         }
         sources = List.copyOf(sources);
+        if (partitions != null && partitions.parts().size() != sources.size()) {
+            throw new IllegalArgumentException("Every published source part needs a file checksum");
+        }
         var logicalNames = new HashSet<String>();
         var recordedNames = new HashSet<String>();
         for (var source : sources) {

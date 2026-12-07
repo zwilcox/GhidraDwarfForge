@@ -3366,10 +3366,24 @@ jobs:
               --reader-classes "$FORGE_COVERAGE_TOOLS_BUNDLE/collection/test-classes.jar" \
               --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-types
 
+      - name: Export and check source lines for both PE source layouts
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/lines -p 'test_*.py'
+          python3 -B src/test/pdb/lines/export_steps.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-lines
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pdb-types-debugger-inputs
           path: build/test-results/pdb-types/inputs/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-lines-debugger-inputs
+          path: build/test-results/pdb-lines/inputs/
           if-no-files-found: error
           retention-days: 14
 
@@ -3401,6 +3415,10 @@ jobs:
             build/test-results/pdb-types/**/*.json
             build/test-results/pdb-types/compiler/instructions.txt
             build/test-results/pdb-types/compiler/layouts.txt
+            build/test-results/pdb-lines/**/*.log
+            build/test-results/pdb-lines/**/*.json
+            build/test-results/pdb-lines/**/*.yaml
+            build/test-results/pdb-lines/**/*.cdb
           if-no-files-found: warn
           retention-days: 14
 
@@ -3520,6 +3538,18 @@ jobs:
         run: |
           python -B src/test/pdb/abi/type_cdb.py --inputs build/pdb-types-debugger-inputs `
               --out build/pdb-cdb-results/recovered-types
+          exit $LASTEXITCODE
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: matrix.arch == 'x64'
+        with:
+          name: pdb-lines-debugger-inputs
+          path: build/pdb-lines-debugger-inputs
+      - name: Step through relocated single-file and split-source PE exports in WinDbg
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          python -B src/test/pdb/lines/line_cdb.py --inputs build/pdb-lines-debugger-inputs `
+              --out build/pdb-cdb-results/source-steps
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -3764,6 +3794,21 @@ jobs:
           python -B src/test/pdb/abi/type_cdb.py --inputs "$results/inputs" --out "$results/debugger"
           exit $LASTEXITCODE
 
+      - name: Export and step through PE source lines on Windows
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
+          $wrapper = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless.ps1'
+          $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'pdb-lines'
+          python -B src/test/pdb/lines/export_steps.py --ghidra $env:GHIDRA_INSTALL_DIR --wrapper $wrapper `
+              --projects "$env:RUNNER_TEMP/pdb-projects" --out $results --clang "$bin/clang.exe" `
+              --linker "$bin/lld-link.exe" --pdbutil "$bin/llvm-pdbutil.exe" --readobj "$bin/llvm-readobj.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B src/test/pdb/lines/line_cdb.py --inputs "$results/inputs" --out "$results/debugger"
+          exit $LASTEXITCODE
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -3775,6 +3820,10 @@ jobs:
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-types/**/*.json
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-types/compiler/instructions.txt
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-types/compiler/layouts.txt
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/**/*.log
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/**/*.json
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/**/*.yaml
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/**/*.cdb
           if-no-files-found: warn
           retention-days: 14
 
