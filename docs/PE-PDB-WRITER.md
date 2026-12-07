@@ -146,21 +146,25 @@ The TPI and IPI hash streams follow the module streams, so a PDB now holds at mo
 - no two lines overlap;
 - each range lies inside one range of a procedure in the same module.
 
-Lines are sorted by address and cut into runs at each gap and at each change of procedure range. Adjacent rows with the same file and line become one entry. Each module stream then holds, after its symbols, one `DEBUG_S_LINES` subsection per run and a `DEBUG_S_FILECHKSMS` subsection, in lld's order. A module without files writes neither. The file names go into `/names` with its hash table, and the DBI file info lists each module's files. A separated range becomes `S_SEPCODE` under its procedure, with a section contribution of its own, so an address lookup reaches the module's lines. The procedure's variables come first, then each `S_SEPCODE` and its `S_END`.
+Lines are sorted by address and cut into runs at each gap and at each change of procedure range. Adjacent rows with the same file and line become one entry. Each module stream then holds, after its symbols, one `DEBUG_S_LINES` subsection per run and a `DEBUG_S_FILECHKSMS` subsection, in lld's order. A module without files writes neither. The file names go into `/names` with its hash table, and the DBI file info lists each module's files. A separated range becomes an `S_SEPCODE` and its own `S_END`, right after its procedure's `S_END` at the module's top level, where Microsoft's PDBs put it. Its parent pointer is 0, and it names its procedure by the procedure's address. It also has a section contribution of its own, so an address lookup reaches the module's lines. The procedure's variables stay inside the procedure.
 
 `PdbLinesTest` compares with clang 16 and lld 18 on `src/test/pdb/lines/lines.c` and its two headers:
 - The line and checksum subsections match lld's byte for byte, apart from the `/names` offsets.
 - `llvm-pdbutil dump -l` lists exactly the model's address and line pairs.
 - A reader independent of the writer looks up every byte of `.text`. A mapped address finds the model's line and no other, and an unmapped address finds none.
 - No record exists for a line the model didn't map. A file without lines is still listed, and a module without files has no line information.
-- Separated code is nested in its procedure and has its own section contribution.
+- Separated code follows its procedure at the top level and has its own section contribution.
 - Content the records can't express is rejected, and the output is deterministic.
 
-**UNVERIFIED.** LLVM 18 doesn't decode `S_SEPCODE`'s fields. The writer follows `SEPCODESYM` in Microsoft's `cvinfo.h`, and only the test's reader checks the fields; no debugger has read them yet.
+LLVM 18 doesn't decode `S_SEPCODE`'s fields. The writer follows `SEPCODESYM` in Microsoft's `cvinfo.h`, and only the test's reader checks the fields. Its placement follows two sources:
+- In [Microsoft's PDB sources](https://github.com/microsoft/microsoft-pdb/blob/master/PDB/dbi/mod.cpp), the linker's `EnterLevel` sets each scope's parent pointer to the scope that encloses it.
+- A [parser of a Microsoft-built PDB](https://auscitte.github.io/posts/Code-Fragments-With-Pdbparse) finds each `S_SEPCODE` right after its procedure's `S_END`.
+
+**CONFIRMED** in [run 47852223007](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47852223007): with `S_SEPCODE` nested inside its procedure, hosted x64 cdb showed the right line in the separated range. `ln` and `k` named the intervening function there instead of the procedure. **UNVERIFIED:** whether cdb names the procedure with `S_SEPCODE` at the top level.
 
 In the hosted check, the writer's PDB for the prototype also carries lld's line ranges, renumbered for the synthetic source and recorded as `fixture.dbg.c` with its MD5. A second required scenario, `forge-writer-lines`, breaks at the line's address. Like the patched PDBs' scenarios, it requires `lsa` to show `fixture.dbg.c:22` and its text. **CONFIRMED** in [run 47718220309](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718220309): on x64 and ARM64, cdb showed `fixture.dbg.c:22`, `total = p->x * factor;`. At the breakpoint set by name, the names scenario showed `scale`'s opening line, 19.
 
-One more source is classified, and `mutation-check.py` has 136 PDB mutants.
+One more source is classified, and `mutation-check.py` has 138 PDB mutants.
 
 **PRESENT, M5 ([#272](https://github.com/zwilcox/GhidraDwarfForge/issues/272)).** A `Procedure` now has a `Frame`, and M3's `Scope` and `Local` grow. The earlier constructors remain:
 - `Frame(size, calleeSavedBytes, locals, parameters)` becomes `S_FRAMEPROC`. Locals and parameters each name a frame base: none, stack pointer, frame pointer or base pointer. A null frame writes no `S_FRAMEPROC`.
@@ -194,7 +198,7 @@ In the hosted check, the writer's PDB for the prototype also carries lld's frame
 - On x64 at line 22, `dv` showed `p`, `factor = 0n5` and `total` at stack addresses from the writer's frame-relative locations.
 - At `scale`'s entry, before the locations' ranges begin, and on ARM64, where there are no locations, cdb showed each variable as `<value unavailable>`. The writer invents no location.
 
-Two more sources are classified, and `mutation-check.py` has 172 PDB mutants.
+Two more sources are classified, and `mutation-check.py` has 174 PDB mutants.
 
 ## Determinism rules
 
