@@ -10,7 +10,9 @@ instead of fixture.c:
   contributions, section map, section headers, publics and globals;
 - by patching the reference PDB in place: line numbers, the file checksum and
   the recorded file name change, and every stream keeps its size. The /names
-  hash table is not updated, so lookups of a file by name are not exercised.
+  hash table is not updated, so lookups of a file by name are not exercised;
+- by rewriting scale's variables in lld's and the writer's PDBs as S_REGREL32
+  records, in place, to see which arrangements of them cdb shows.
 
 Copies of the PE carry no debug directory or an NB10 record, so a Windows
 runner can check how WinDbg matches each kind of image.
@@ -267,6 +269,83 @@ def patch_reference(reference, mapping, md5, original_name, source_name, signatu
     return bytes(pdb.data)
 
 
+S_END = 0x0006
+S_FRAMEPROC = 0x1012
+S_REGREL32 = 0x1111
+S_LPROC32 = 0x110F
+S_GPROC32 = 0x1110
+S_LOCAL = 0x113E
+S_DEFRANGE_FRAMEPOINTER_REL = 0x1142
+S_DEFRANGE_REGISTER_REL = 0x1145
+CV_LOCAL_IS_PARAMETER = 1
+# The CodeView register for each frame base S_FRAMEPROC encodes: 1 is the stack pointer and
+# 2 the frame pointer. Only x64 locations are measured from a frame base.
+FRAME_BASE_REGISTERS = {0x8664: {1: 335, 2: 334}}
+
+
+def register_relative_variant(data, machine, convert, first=None):
+    """Rewrite BREAK_FUNCTION's variables in the fixture module, in place.
+
+    Each variable named in convert that is an S_LOCAL with one range becomes an
+    S_REGREL32 at the same offset from the same register, padded with zeros to the
+    bytes the two records held. The variable named first then moves ahead of the
+    others. No other record moves, so every offset that points into the module holds.
+    """
+    pdb = MsfFile(data)
+    stream, end, _ = fixture_module(pdb)
+    module = pdb.read(stream)
+    cursor, inside, frame, variables = 4, False, None, []
+    while cursor < end:
+        length, kind = struct.unpack_from("<HH", module, cursor)
+        after = cursor + 2 + length
+        if kind in (S_GPROC32, S_LPROC32):
+            name = module[cursor + 39:module.index(b"\0", cursor + 39)].decode("utf-8")
+            inside = name == BREAK_FUNCTION
+        elif inside and kind == S_FRAMEPROC:
+            frame = struct.unpack_from("<I", module, cursor + 26)[0]
+        elif inside and kind == S_LOCAL:
+            following, related = struct.unpack_from("<HH", module, after)
+            stop = after + 2 + following
+            variable_type, flags = struct.unpack_from("<IH", module, cursor + 4)
+            name = module[cursor + 10:module.index(b"\0", cursor + 10)].decode("utf-8")
+            if related == S_DEFRANGE_FRAMEPOINTER_REL:
+                shift = 16 if flags & CV_LOCAL_IS_PARAMETER else 14
+                register = FRAME_BASE_REGISTERS[machine][(frame >> shift) & 3]
+                offset = struct.unpack_from("<i", module, after + 4)[0]
+            elif related == S_DEFRANGE_REGISTER_REL:
+                register, _, offset = struct.unpack_from("<HHi", module, after + 4)
+            else:
+                raise ValueError(f"{name} has range record 0x{related:04x}")
+            variables.append((cursor, stop, name, (offset, variable_type, register)))
+            after = stop
+        elif inside and kind == S_REGREL32:
+            name = module[cursor + 14:module.index(b"\0", cursor + 14)].decode("utf-8")
+            variables.append((cursor, after, name, None))
+        elif inside and kind == S_END:
+            break
+        elif inside:
+            raise ValueError(f"unexpected record 0x{kind:04x} in {BREAK_FUNCTION}")
+        cursor = after
+    names = [name for _, _, name, _ in variables]
+    if not set(convert) | {first} - {None} <= set(names):
+        raise ValueError(f"{BREAK_FUNCTION} has {names}, not {sorted(convert)} and {first}")
+    if any(stop != start for (_, stop, _, _), (start, _, _, _) in zip(variables, variables[1:])):
+        raise ValueError(f"{BREAK_FUNCTION}'s variables are not consecutive records")
+    records = []
+    for start, stop, name, location in variables:
+        record = module[start:stop]
+        if name in convert and location is not None:
+            fields = struct.pack("<iIH", *location) + name.encode("utf-8") + b"\0"
+            record = struct.pack("<HH", stop - start - 2, S_REGREL32) + fields
+            if len(record) > stop - start:
+                raise ValueError(f"no room for {name}'s S_REGREL32")
+            record += bytes(stop - start - len(record))
+        records.append((name, record))
+    records.sort(key=lambda item: item[0] != first)
+    pdb.write(stream, variables[0][0], b"".join(record for _, record in records))
+    return bytes(pdb.data)
+
+
 SYMBOL_RECORD = re.compile(r"^\s*\d+ \| (?P<kind>S_[A-Z0-9_]+) \[size = \d+\] `(?P<name>[^`]*)`\n(?P<detail>[^\n]*)",
     re.MULTILINE)
 RECORD_ADDRESS = re.compile(r"addr = (?P<section>\d+):(?P<offset>\d+)")
@@ -518,6 +597,17 @@ def build(arch, tools, out):
         run([tools.java, "-cp", str(Path(tools.writer_classpath).resolve()), "WriterPrototype", "forge.txt",
             "forge.pdb"], cwd=build_dir)
         pdbs["forge"] = build_dir / "forge.pdb"
+    # Which S_REGREL32 records cdb shows: lld's and the writer's PDBs with variables rewritten.
+    variables = ("p", "factor", "total")
+    register_relative = {"regrel-lld-total": ("patched", ("total",), None),
+        "regrel-lld-all": ("patched", variables, None)}
+    if "forge" in pdbs:
+        register_relative.update({"regrel-writer-all": ("forge", variables, None),
+            "regrel-writer-total-first": ("forge", ("total",), "total")})
+    for name, (source, convert, first) in register_relative.items():
+        (build_dir / f"{name}.pdb").write_bytes(register_relative_variant(pdbs[source].read_bytes(),
+            matched.machine, convert, first))
+        pdbs[name] = build_dir / f"{name}.pdb"
     for name in pdbs:
         run([tools.pdbutil, "dump", "-summary", "-streams", "-modules", "-files", "-symbols", "-l",
             "-section-contribs", "-publics", "-globals", f"{name}.pdb"], cwd=build_dir,
@@ -612,6 +702,16 @@ def build(arch, tools, out):
         scenario("forge-writer-lines", "matched", "forge", "synthetic", "/f", dict(synthetic_expect, locals=WRITER_LOCALS),
             "The Java writer's PDB (#270, #272, #274): its line records place the breakpoint at the synthetic source "
             "line, and dv shows scale's parameters and local", required=True)
+
+    register_relative_questions = {
+        "regrel-lld-total": "lld's PDB with total as S_REGREL32 after its S_LOCAL parameters",
+        "regrel-lld-all": "lld's PDB with every variable of scale as S_REGREL32",
+        "regrel-writer-all": "The writer's PDB with every variable of scale as S_REGREL32",
+        "regrel-writer-total-first": "The writer's PDB with total as S_REGREL32 ahead of its S_LOCAL parameters",
+    }
+    for name in register_relative:
+        scenario(name, "matched", name, "synthetic", "/f", dict(synthetic_expect, locals=WRITER_LOCALS),
+            f"{register_relative_questions[name]}: dv shows scale's parameters and local")
 
     manifest = {
         "arch": arch, "target": TARGETS[arch], "machine": f"0x{matched.machine:04x}",
