@@ -8,14 +8,14 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.Locale;
 
-/** The published leaf selected by the recorded RSDS filename or the original module stem. */
+/** The published leaf selected by the recorded CodeView filename or the original module stem. */
 public final class PeOutputName {
     private PeOutputName() { }
 
     public static String forModule(String moduleLeaf, PeImage.Identity identity) throws IOException {
         String leaf;
-        if (identity.source() == PeImage.IdentitySource.RSDS) {
-            byte[] path = identity.recordedPathBytes();
+        byte[] path = identity.recordedPathBytes();
+        if (identity.source() != PeImage.IdentitySource.IMAGE_SHA256 && path.length != 0) {
             int start = 0;
             for (int i = 0; i < path.length; i++) if (path[i] == '/' || path[i] == '\\') start = i + 1;
             try {
