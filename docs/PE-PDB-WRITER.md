@@ -276,6 +276,34 @@ In the hosted check, the writer's ARM64 PDB now carries lld's `ARM64_SP`-relativ
 
 M7 adds no source file. `mutation-check.py` has 288 PDB mutants.
 
+**PRESENT, M8 ([#278](https://github.com/zwilcox/GhidraDwarfForge/issues/278)).** The writer handles the experimental targets that [#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263) records: ARM32 (`ARMNT`, 0x01c4), MIPS R4000 (0x0166), PowerPC (0x01f0) and SH4 (0x01a6). `S_COMPILE3` already named their CPUs: `CV_CFL_ARMNT`, `CV_CFL_MIPSR4000`, `CV_CFL_PPC601` and `CV_CFL_SH4`.
+
+`CodeViewRegisters` gains a register table for each. The keys are Ghidra 12.2's base registers in the language its PE loader selects, and the numbers are cvconst.h's:
+- ARM, `ARM:LE:32:v8`: `r0` to `r12`, `sp` and `lr` are `CV_ARM_R0` to `CV_ARM_LR`. `s0` to `s31`, `d0` to `d31` and `q0` to `q15` are `CV_ARM_FSn`, `CV_ARM_NDn` and `CV_ARM_NQn`. Each is a slice of Ghidra's `qn`.
+- MIPS, `MIPS:LE:32:default`: `zero` to `ra` are `CV_M4_IntZERO` to `CV_M4_IntRA`. `f0` to `f31` are `CV_M4_FltF0` to `CV_M4_FltF31`, the halves of Ghidra's `f0_1` to `f30_31`.
+- PowerPC, `PowerPC:LE:32:default`: `r0` to `r31` are `CV_PPC_GPR0` to `CV_PPC_GPR31`, numbered from 1. `f0` to `f31`, the high halves of Ghidra's `vs0` to `vs31`, are `CV_PPC_FPR0` to `CV_PPC_FPR31`.
+- SH4, `SuperH4:LE:32:default`: `r0` to `r15` are `CV_SH3_IntR0` to `CV_SH3_IntR13`, then `CV_SH3_IntFp` and `CV_SH3_IntSp`. `fr0` to `fr15` are `CV_SH_FpR0` to `CV_SH_FpR15`. Ghidra places them in `fv0`, `fv4`, `fv8` and `fv12`, with each pair's odd register in the lower bits.
+
+CodeView has no number for a MIPS register pair, SH4's `drn` or PowerPC's condition fields. The writer reports a location in one as one it can't express.
+
+Where the tables come from:
+- **CONFIRMED:** a headless Ghidra 12.2 script listed each register's base register, lowest bit and width in the four languages, and the tables follow that listing.
+- **CONFIRMED:** Ghidra 12.2's PDB reader (`RegisterName`) gives the same names for every MIPS and PowerPC number and for SH4's general registers. The one difference is that it names MIPS 28 `t2`, where cvconst.h has `CV_M4_IntS2`. It has no names for SH4's floating point registers.
+
+`S_FRAMEPROC` names a frame base by one of four codes, and each machine gives each code its own register. **CONFIRMED** with the writer's PDBs: `llvm-pdbutil` 18 decodes codes 1 and 2 as `VFRAME` and `EBP` on x86, and as `RSP` and `RBP` on x64. On ARMNT, ARM64, MIPS, PowerPC and SH4 it decodes them as no register. clang 16 writes none on ARMNT. So `CodeViewRegisters.frameBases` limits frame bases to x86, x64 and ARM64. On the four experimental targets the writer rejects a procedure with a frame base, and with it every frame-relative location. Content gives them register-relative locations, as clang does on ARMNT. ARM64 keeps M6's behavior. **UNCERTAIN:** which register cdb takes each ARM64 code for; no check here writes one.
+
+The writer adds no other records for these targets. lld's ARM32 PDBs carry no frame data either.
+
+`PdbTargetsTest` covers them:
+- The procedures of clang 16 `-O0` and `-O2` builds of `locals.c` for thumbv7, linked by lld 18, equal lld's in `ProcedureSymbols` form. They hold variables relative to `sp`, in registers and in register pieces. `locals.c` gives the commands.
+- `llvm-pdbutil dump -all` reads a test PDB for each target without errors. The DBI header carries each machine, and `S_COMPILE3` its CPU. `llvm-pdbutil` 18 names the registers of x86, x64, ARM and ARM64 only, and prints other machines' numbers with x86 names, or as `unknown`.
+- The ARM table is checked by the names `llvm-pdbutil` prints for its slices. Each table is checked against cvconst.h's numbers at its ends and at its named registers, along with slices that CodeView doesn't number.
+- Every frame base on the experimental targets is rejected.
+
+**UNVERIFIED:** no debugger has read a PDB for these targets. They are statically checked, as #261 decides.
+
+M8 adds no source file. `mutation-check.py` has 316 PDB mutants.
+
 ## Determinism rules
 
 - The same model and writer context give the same bytes. A JUnit test writes each case twice and compares, and golden digests guard the encodings.

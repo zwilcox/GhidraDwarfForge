@@ -44,12 +44,18 @@ final class LocalRecords {
     }
 
     /**
-     * Checks a procedure's variables and blocks against its ranges, frame, the machine's
-     * register table and the type keys.
+     * Checks a procedure's frame, variables and blocks against its ranges, the machine's
+     * frame bases and register table, and the type keys.
      *
      * @throws IllegalArgumentException if anything can't be written
      */
     static void check(PdbContent.Procedure procedure, int machine, Set<String> types, SectionTable table) {
+        PdbContent.Frame frame = procedure.frame();
+        if (frame != null && !CodeViewRegisters.frameBases(machine)
+                && (frame.locals() != PdbContent.FrameBase.NONE || frame.parameters() != PdbContent.FrameBase.NONE)) {
+            throw new IllegalArgumentException(String.format("%s has a frame base, which machine 0x%04x has no "
+                + "register for", procedure.name(), machine));
+        }
         checkScope(procedure, procedure.scope(), procedure.ranges(), machine, types, table);
     }
 
