@@ -11,7 +11,27 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lines"))
 from check_lines import read_c13, disk_sections
 from machine_frames import check_frames
-from machine_symbols import verify
+from machine_symbols import MsfFile, PeImage, parameter_locations, verify
+
+
+SOURCE_STOP_COUNT = 4
+
+
+def select_source_stops(lines, instructions, name, actual):
+    seen = []
+    for pc in instructions:
+        if pc not in lines:
+            continue
+        recorded, line = lines[pc]
+        if PureWindowsPath(recorded).name != name or not 1 <= line <= len(actual):
+            raise ValueError("Incorrect source file or line for cdecl_calc")
+        if not seen or line != seen[-1]["line"]:
+            seen.append({"rva": pc, "line": line, "file": name, "text": actual[line - 1]})
+            recent = seen[-SOURCE_STOP_COUNT:]
+            rows = [row["line"] for row in recent]
+            if len(recent) == SOURCE_STOP_COUNT and rows == sorted(set(rows)):
+                return recent
+    raise ValueError("cdecl_calc needs four distinct source stops for three debugger steps")
 
 
 def step_witness(tool, root, pdb, image, source, machine):
@@ -20,18 +40,7 @@ def step_witness(tool, root, pdb, image, source, machine):
         subprocess.run([tool,"pdb2yaml","--modules","--subsections=lines",pdb],stdout=output,check=True,timeout=120)
     _, lines = read_c13(yaml.read_text(encoding="utf-8"),disk_sections(image.read_bytes()))
     actual = source.read_text(encoding="utf-8").splitlines()
-    seen = []
-    for pc in machine["code"]["leafInstructions"]:
-        if pc not in lines:
-            continue
-        recorded, line = lines[pc]
-        if PureWindowsPath(recorded).name != source.name or not 1 <= line <= len(actual):
-            raise ValueError("Incorrect source file or line for cdecl_calc")
-        if not seen or line != seen[-1]["line"]:
-            seen.append({"rva":pc,"line":line,"file":source.name,"text":actual[line-1]})
-        if len(seen) == 2:
-            return seen
-    raise ValueError("Need distinct source statements at two real instructions in cdecl_calc")
+    return select_source_stops(lines, machine["code"]["leafInstructions"], source.name, actual)
 
 
 def prepare(architecture, tool, target, pdb, source, report, folder, evidence, *, linker_evidence=None):
@@ -40,11 +49,14 @@ def prepare(architecture, tool, target, pdb, source, report, folder, evidence, *
     for origin, name in ((target, "machines.exe"), (pdb, "machines.pdb"), (source, source.name)):
         shutil.copyfile(origin, folder / name)
     steps = step_witness(tool, evidence, pdb, target, source, report)
+    leaf = report["symbols"][report["code"]["chain"][-1]]
+    step_locations = parameter_locations(MsfFile(pdb.read_bytes()), PeImage(target.read_bytes()), leaf, steps[1]["rva"])
     if architecture == "x86":
         frames = subprocess.check_output([tool, "dump", "-fpo", pdb], text=True, timeout=120)
         (evidence / "frames.txt").write_text(frames, encoding="utf-8")
         report["unwindAtStops"] = check_frames(frames, report["symbols"], report["code"])
-    manifest = dict(report, source=source.name, sourceSha256=hashlib.sha256(source.read_bytes()).hexdigest(), steps=steps)
+    manifest = dict(report, source=source.name, sourceSha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                    steps=steps, stepLocations=step_locations)
     if linker_evidence is not None:
         hashes = {}
         for name in ("machines.map", "instructions.txt"):
