@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -210,7 +211,7 @@ class PdbLinesTest {
     }
 
     @Test
-    void separatedCodeIsNestedInItsProcedure(@TempDir Path directory) throws IOException, InterruptedException {
+    void separatedCodeFollowsItsProcedure(@TempDir Path directory) throws IOException, InterruptedException {
         byte[] bytes = PdbWriter.write(content(gaps(), 0x100));
         var pdb = new Reader(bytes);
         ByteBuffer stream = pdb.moduleStream(0);
@@ -218,13 +219,15 @@ class PdbLinesTest {
         while (Short.toUnsignedInt(stream.getShort(procedure + 2)) != SymbolRecords.S_GPROC32) {
             procedure += 2 + Short.toUnsignedInt(stream.getShort(procedure));
         }
-        int separated = procedure + 2 + Short.toUnsignedInt(stream.getShort(procedure));
+        int procedureEnd = procedure + 2 + Short.toUnsignedInt(stream.getShort(procedure));
+        assertEquals(SymbolRecords.S_END, Short.toUnsignedInt(stream.getShort(procedureEnd + 2)));
+        assertEquals(procedureEnd, stream.getInt(procedure + SymbolRecords.PROCEDURE_END_FIELD), "procedure end");
+        int separated = procedureEnd + 4;
         assertEquals(SymbolRecords.S_SEPCODE, Short.toUnsignedInt(stream.getShort(separated + 2)));
-        assertEquals(procedure, stream.getInt(separated + 4), "parent");
+        assertEquals(0, stream.getInt(separated + 4), "parent");
         assertEquals(separated + 32, stream.getInt(separated + 8), "end");
         assertEquals(SymbolRecords.S_END, Short.toUnsignedInt(stream.getShort(separated + 34)));
-        assertEquals(separated + 36, stream.getInt(procedure + SymbolRecords.PROCEDURE_END_FIELD), "procedure end");
-        assertEquals(SymbolRecords.S_END, Short.toUnsignedInt(stream.getShort(separated + 38)));
+        assertNotEquals(SymbolRecords.S_END, Short.toUnsignedInt(stream.getShort(separated + 38)));
         // length, flags, offset, parent offset, section, parent section
         assertEquals(List.of(0x10, 0, 0xc0, 0, 1, 1), List.of(stream.getInt(separated + 12),
             stream.getInt(separated + 16), stream.getInt(separated + 20), stream.getInt(separated + 24),
@@ -233,10 +236,10 @@ class PdbLinesTest {
         Path pdbFile = directory.resolve("separated.pdb");
         Files.write(pdbFile, bytes);
         String symbols = PdbWriterTest.pdbutil("dump", "-symbols", pdbFile.toString());
-        // llvm-pdbutil 18 names S_SEPCODE without decoding it, so it checks only the nesting.
+        // llvm-pdbutil 18 names S_SEPCODE without decoding it, so it checks only the order.
         String nesting = String.format("(?s).*S_GPROC32 \\[size = \\d+\\] `f`\\s+parent = 0, end = %d, addr = 0001:0000, "
-            + "code size = 32.*\\s%d \\| S_SEPCODE \\[size = 32\\]\\s+%d \\| S_END \\[size = 4\\]\\s+%d \\| S_END .*",
-            separated + 36, separated, separated + 32, separated + 36);
+            + "code size = 32.*\\s%d \\| S_END \\[size = 4\\]\\s+%d \\| S_SEPCODE \\[size = 32\\]\\s+%d \\| S_END .*",
+            procedureEnd, procedureEnd, separated, separated + 32);
         assertTrue(symbols.matches(nesting), PdbWriterTest.brief(symbols));
         assertEquals(2, symbols.split("S_SEPCODE", -1).length - 1);
         assertFalse(symbols.toLowerCase(Locale.ROOT).matches("(?s).*(error|invalid|corrupt).*"),
@@ -257,7 +260,7 @@ class PdbLinesTest {
             + "\\s+\\d+ \\| S_LOCAL \\[size = \\d+\\] `count`\\s+type=<no type>, flags = param\\n"
             + "\\s+\\d+ \\| S_LOCAL \\[size = \\d+\\] ``\\s+type=<no type>, flags = param\\n"
             + "\\s+\\d+ \\| S_LOCAL \\[size = \\d+\\] `total`\\s+type=<no type>, flags = none\\n"
-            + "\\s+\\d+ \\| S_SEPCODE \\[size = 32\\]\\s+\\d+ \\| S_END \\[size = 4\\]\\s+(\\d+) \\| S_END ")
+            + "\\s+(\\d+) \\| S_END \\[size = 4\\]\\s+\\d+ \\| S_SEPCODE \\[size = 32\\]\\s+\\d+ \\| S_END ")
             .matcher(symbols);
         assertTrue(nesting.find(), PdbWriterTest.brief(symbols));
         assertEquals(nesting.group(1), nesting.group(2), "k's end does not point to its own S_END");
