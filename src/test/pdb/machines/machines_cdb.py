@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent/name) for name in ("prototype", "locals")]
 from build_prototype import PeImage
 from locals_cdb import digest, match_one, scalar
+from machine_symbols import verify
 from machine_stack import ADDRESS, number, verify_stack
 from windbg_checks import find_cdb
 
@@ -148,6 +149,14 @@ def decode(text, directory, facts):
     return {"stack":stack,"sourceSteps":facts["steps"],"breakpoints":stops,"layout":layout}
 
 
+def verify_linked_input(reference, pdb, facts):
+    observed = verify(reference, facts["architecture"], pdb)
+    # The manifest represents CodeView range tuples as JSON arrays.
+    for key, value in json.loads(json.dumps(observed)).items():
+        if value != facts.get(key):
+            raise ValueError(f"{key} differs from the original linked instructions or CodeView records")
+
+
 def check_pair(compiler, forge):
     if compiler["imageSha256"] != forge["imageSha256"] or compiler["code"] != forge["code"]:
         raise ValueError("The two debugger sessions must use the same linked image, instructions and stops")
@@ -174,6 +183,12 @@ def main():
     manifests = {kind: json.loads((args.inputs/kind/"manifest.json").read_text(encoding="utf-8")) for kind in kinds}
     if not args.compiler_reference_only:
         check_pair(manifests["compiler"], manifests["forge"])
+    reference = args.inputs / "compiler"
+    linker_hashes = manifests["compiler"].get("linkerEvidenceSha256")
+    if linker_hashes is not None:
+        expected = {name: digest(reference / name) for name in ("machines.map", "instructions.txt")}
+        if linker_hashes != expected:
+            raise ValueError("The reference linker map or disassembly changed")
     for key, facts in manifests.items():
         root=(args.inputs/key).resolve()
         if facts["architecture"]!=args.architecture or PureWindowsPath(facts["source"]).name!=facts["source"]:
@@ -181,6 +196,8 @@ def main():
         files={"machines.exe":facts["imageSha256"],"machines.pdb":facts["pdbSha256"],facts["source"]:facts["sourceSha256"]}
         if any(digest(root/name)!=expected for name,expected in files.items()):
             raise ValueError("Debugger inputs differ from the producer manifest")
+        if linker_hashes is not None:
+            verify_linked_input(reference, root / "machines.pdb", facts)
         out=(args.out/key).resolve()
         out.mkdir(parents=True)
         script="\r\n".join(commands(facts,root))+"\r\n"
