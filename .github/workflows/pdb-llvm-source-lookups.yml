@@ -1,0 +1,82 @@
+name: Check recovered source addresses with the original executable
+'on':
+    push:
+        branches:
+            - work/check-pdb-llvm-source-lookups
+env:
+    GRADLE_OPTS: -Dorg.gradle.daemon=false
+    GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
+    GHIDRA_ARCHIVE_SHA256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+    GHIDRA_DOWNLOAD_URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+permissions:
+    contents: read
+    actions: read
+jobs:
+    linux:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 20
+        steps:
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+                with:
+                    persist-credentials: false
+            -   uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+                with:
+                    distribution: temurin
+                    java-version: 25
+            -   name: Cache Ghidra 12.2 archive
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+                with:
+                    path: ${{ runner.temp }}/ghidra-download/${{ env.GHIDRA_ARCHIVE }}
+                    key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+            -   name: Install pinned Ghidra
+                run: python3 -B support/ci/install-ghidra.py
+            -   uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+                with:
+                    name: fixture-reader
+                    path: build/reader
+                    run-id: '47838648148'
+                    github-token: ${{ github.token }}
+            -   uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+                with:
+                    name: ghidra-dwarf-forge-extension
+                    path: dist
+                    run-id: '47838648148'
+                    github-token: ${{ github.token }}
+            -   name: Install the verified extension and LLVM
+                env:
+                    ZIP_SHA256: c4b144b8d96432c8b9d31f1c0fb949ed4d0cf8a0ea0b8cceba8ce9399829e21b
+                    JAR_SHA256: 2ea4a1f78005d2dc7fece830b92279886c4af4e8819b53ffee066efd128f7061
+                run: |
+                    set -euo pipefail
+                    bash support/ci/install-target-packages.sh clang-18 lld-18 llvm-18
+                    archives=(dist/*.zip)
+                    test "${#archives[@]}" = 1
+                    echo "$ZIP_SHA256  ${archives[0]}" | sha256sum -c -
+                    unzip -q "${archives[0]}" -d "$GHIDRA_INSTALL_DIR/Ghidra/Extensions"
+                    module="$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge"
+                    echo "$JAR_SHA256  $module/lib/GhidraDwarfForge.jar" | sha256sum -c -
+                    echo "WRAPPER=$module/support/ghidra-dwarf-forge-headless" >> "$GITHUB_ENV"
+            -   name: Export eight signatures and compare nine type definitions
+                run: |
+                    python3 -B src/test/pdb/abi/export_type_fixture.py --ghidra "$GHIDRA_INSTALL_DIR" --wrapper "$WRAPPER" \
+                        --projects "$RUNNER_TEMP/projects" --out "build/fixture inputs/types" --reader-classes build/reader/collection/test-classes.jar
+            -   name: Export and compare both synthetic source layouts
+                run: |
+                    python3 -B src/test/pdb/lines/export_steps.py --ghidra "$GHIDRA_INSTALL_DIR" --wrapper "$WRAPPER" \
+                        --projects "$RUNNER_TEMP/projects" --out "build/fixture inputs/lines"
+            -   name: Resolve source locations directly from the original PE
+                run: python3 -B src/test/pdb/source-lookup/lookup.py "build/fixture inputs/lines" build/lookup.json
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                if: always()
+                with:
+                    name: linux-native-fixture-evidence
+                    retention-days: 7
+                    if-no-files-found: warn
+                    path: |-
+                        build/lookup.json
+                        build/fixture inputs/types/validation.json
+                        build/fixture inputs/types/case/curation.log
+                        build/fixture inputs/lines/validation.json
+                        build/fixture inputs/lines/listing.json
+                        build/fixture inputs/lines/capture.log
+                        build/fixture inputs/lines/exports.json
