@@ -120,6 +120,7 @@ def package_inputs(root, image, original, machine, pdb=None):
         raise ValueError("Expected two independently produced PDBs")
     known = {"incoming":7, "increment":11, "changing":46, "split_value.low":10, "split_value.high":9}
     write_json(inputs/"manifest.json", {"rva":machine["rva"], "imageSha256":original, "pdbSha256":pdb_hashes,
+               "stackDisplacement":machine["stackOffset"] + machine["frameSize"], "incrementCopy":machine["incrementCopy"],
                "stops":[dict(known, stack_value=18), dict(known, stack_value=31)]})
 
 
