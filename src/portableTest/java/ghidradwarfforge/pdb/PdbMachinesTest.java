@@ -546,13 +546,17 @@ class PdbMachinesTest {
                 new PdbContent.RegisterRelative(esp, 12, X86.code(0x10, 0x30))))))));
     }
 
+    /**
+     * Whole-function locals are single records on x86 and x64, and their procedure's debug
+     * range covers its code; ARM64 keeps clang's records and empty range.
+     */
     @Test
     void wholeFunctionLocalsAreOneRecord(@TempDir Path directory) throws IOException, InterruptedException {
         PdbContent ebp = content(CodeViewRegisters.I386, X86, 0x40, 0x10, 0x10, List.of(wholeX86(FP)), List.of());
         assertEquals("""
             #0 S_GPROC32 [size = 48] `whole`
                 parent = 0, end = #15, addr = 0001:0000, code size = 64
-                type = `<no type>`, debug start = 0, debug end = 0, flags = none
+                type = `<no type>`, debug start = 0, debug end = 63, flags = none
             #1 S_FRAMEPROC [size = 32]
                 size = 16, padding size = 0, offset to padding = 0
                 bytes of callee saved registers = 0, exception handler addr = 0000:0000
@@ -595,7 +599,7 @@ class PdbMachinesTest {
         assertEquals("""
             #0 S_GPROC32 [size = 48] `whole`
                 parent = 0, end = #16, addr = 0001:0000, code size = 64
-                type = `<no type>`, debug start = 0, debug end = 0, flags = none
+                type = `<no type>`, debug start = 0, debug end = 63, flags = none
             #1 S_FRAMEPROC [size = 32]
                 size = 16, padding size = 0, offset to padding = 0
                 bytes of callee saved registers = 0, exception handler addr = 0000:0000
@@ -641,7 +645,7 @@ class PdbMachinesTest {
         assertEquals("""
             #0 S_GPROC32 [size = 48] `whole`
                 parent = 0, end = #5, addr = 0001:0000, code size = 64
-                type = `<no type>`, debug start = 0, debug end = 0, flags = none
+                type = `<no type>`, debug start = 0, debug end = 63, flags = none
             #1 S_FRAMEPROC [size = 32]
                 size = 16, padding size = 0, offset to padding = 0
                 bytes of callee saved registers = 0, exception handler addr = 0000:0000
