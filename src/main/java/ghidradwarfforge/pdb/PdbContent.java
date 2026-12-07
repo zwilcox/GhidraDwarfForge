@@ -28,11 +28,17 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
     }
 
     /**
-     * The most modules a PDB can hold. Module streams follow stream 10, and up to
-     * {@link PdbWriter#TRAILING_STREAMS} streams follow them. Each stream number must stay below
-     * 0xffff, which means no stream.
+     * The most streams {@link PdbWriter} puts after the module streams: the TPI and IPI hash
+     * streams and an ownership stream.
      */
-    public static final int MAX_MODULES = DbiStream.NO_STREAM - PdbWriter.FIRST_MODULE_STREAM - PdbWriter.TRAILING_STREAMS;
+    static final int TRAILING_STREAMS = 3;
+
+    /**
+     * The most modules a PDB can hold. Module streams follow stream 10, and up to
+     * {@link #TRAILING_STREAMS} streams follow them. Each stream number must stay below 0xffff,
+     * which means no stream.
+     */
+    public static final int MAX_MODULES = DbiStream.NO_STREAM - PdbWriter.FIRST_MODULE_STREAM - TRAILING_STREAMS;
 
     /** The source language a module was compiled from, as {@code S_COMPILE3} records it. */
     public enum Language {
