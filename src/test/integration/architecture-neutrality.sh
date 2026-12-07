@@ -9,8 +9,8 @@ import sys
 
 root = Path(sys.argv[1])
 source = root / "src/main/java"
-# Register/target descriptions and typed ELF metadata readers are the audited
-# architecture-specific boundary. Keep exact paths, not basename exceptions.
+# Register/target descriptions, typed ELF metadata readers and the PDB
+# machine-to-CodeView CPU table are the audited architecture-specific boundary. Keep exact paths, not basename exceptions.
 audited = {
     "ghidradwarfforge/targets/CxxAbiProfile.java",
     "ghidradwarfforge/targets/UnwindAbiProfile.java",
@@ -40,6 +40,7 @@ audited = {
     "ghidradwarfforge/elf/Arm32CallPolicy.java",
     "ghidradwarfforge/elf/MipsAbiFlags.java",
     "ghidradwarfforge/elf/MipsFunctionAliasSymbols.java",
+    "ghidradwarfforge/pdb/SymbolRecords.java",
 }
 pattern = re.compile(r"\b(i386|x86|x86_32|em_386|eax|ecx|edx|ebx|esp|ebp|esi|edi|eip|eflags|x86_64|aarch64|arm32|mips32|mipsel|em_x86_64|em_aarch64|"
     r"em_arm|em_mips|thumb|tmode|rax|rbp|rsp|rdi|rsi|sp|lr|pc|"
