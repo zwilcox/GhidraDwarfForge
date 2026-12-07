@@ -86,7 +86,7 @@ class PeImage:
             name = bytes(self.data[offset:offset + 8]).rstrip(b"\0").decode("ascii")
             virtual_size, address, raw_size, raw_pointer = struct.unpack_from("<IIII", self.data, offset + 8)
             self.sections.append({"name": name, "address": address, "virtual_size": virtual_size,
-                "raw_size": raw_size, "raw_pointer": raw_pointer})
+                "raw_size": raw_size, "raw_pointer": raw_pointer, "header": bytes(self.data[offset:offset + 40])})
             offset += 40
 
     def file_offset(self, rva):
@@ -267,6 +267,60 @@ def patch_reference(reference, mapping, md5, original_name, source_name, signatu
     return bytes(pdb.data)
 
 
+SYMBOL_RECORD = re.compile(r"^\s*\d+ \| (?P<kind>S_[A-Z0-9_]+) \[size = \d+\] `(?P<name>[^`]*)`\n(?P<detail>[^\n]*)",
+    re.MULTILINE)
+RECORD_ADDRESS = re.compile(r"addr = (?P<section>\d+):(?P<offset>\d+)")
+MODULE_HEADER = re.compile(r"^\s*Mod \d+ \| `(?P<name>[^`]*)`:", re.MULTILINE)
+WRITER_NAMES = ["entry", "scale", "global_counter"]
+# What cdb shows for the writer's types: x's signatures, which it builds from the parameters'
+# records, and dt's layout of struct point.
+WRITER_SIGNATURES = {"entry": "(void)", "scale": "(struct point *, int)"}
+WRITER_LAYOUT = ["+0x000 x : Int4B", "+0x004 y : Int4B", "+0x008 next : Ptr64 point"]
+
+
+def writer_input(image, guid, age, symbols, globals_dump, publics):
+    """Describe the fixture for WriterPrototype.java from llvm-pdbutil dumps of lld's PDB.
+
+    The dumps print section numbers and offsets in decimal. WriterPrototype supplies the
+    types, from fixture.c. Each procedure's variables follow it, named by type.
+    """
+    def address(detail):
+        match = RECORD_ADDRESS.search(detail)
+        section = image.sections[int(match.group("section")) - 1]
+        return image.image_base + section["address"] + int(match.group("offset"))
+
+    lines = [f"identity {guid.hex()} {age} {int.from_bytes(guid[:4], 'little')}", f"machine {image.machine}",
+        f"base {image.image_base:x}"]
+    lines += [f"section {section['header'].hex()} {section['address']} {section['virtual_size']}"
+        for section in image.sections]
+    lines.append("module C fixture.obj")
+    modules = list(MODULE_HEADER.finditer(symbols))
+    for index, module in enumerate(modules):
+        if not module.group("name").endswith("fixture.obj"):
+            continue
+        end = modules[index + 1].start() if index + 1 < len(modules) else len(symbols)
+        for record in SYMBOL_RECORD.finditer(symbols, module.end(), end):
+            if record.group("kind") in ("S_GPROC32", "S_LPROC32"):
+                size = int(re.search(r"code size = (\d+)", record.group("detail")).group(1))
+                global_ = int(record.group("kind") == "S_GPROC32")
+                lines.append(f"procedure {global_} {address(record.group('detail')):x} {size} {record.group('name')}")
+            elif record.group("kind") == "S_LOCAL":
+                local = re.search(r"type=0x[0-9A-F]+ \(([^)]*)\), flags = (.*)", record.group("detail"))
+                lines.append(f"local {int('param' in local.group(2))} {local.group(1)} {record.group('name')}")
+    for record in SYMBOL_RECORD.finditer(globals_dump):
+        if record.group("kind") in ("S_GDATA32", "S_LDATA32"):
+            global_ = int(record.group("kind") == "S_GDATA32")
+            lines.append(f"data {global_} {address(record.group('detail')):x} {record.group('name')}")
+    for record in SYMBOL_RECORD.finditer(publics):
+        if record.group("kind") == "S_PUB32":
+            function = int("function" in record.group("detail").split("addr =")[0])
+            lines.append(f"public {function} {address(record.group('detail')):x} {record.group('name')}")
+    described = {line.rsplit(" ", 1)[-1] for line in lines if line.startswith(("procedure", "data"))}
+    if not set(WRITER_NAMES) <= described:
+        raise ValueError(f"the writer input lacks {sorted(set(WRITER_NAMES) - described)}")
+    return "\n".join(lines) + "\n"
+
+
 def guid_text(raw):
     first, second, third = struct.unpack_from("<IHH", raw)
     rest = raw[8:].hex().upper()
@@ -383,6 +437,13 @@ def build(arch, tools, out):
     for name, data in authored.items():
         (build_dir / f"{name}.pdb").write_bytes(data)
     pdbs = {name: build_dir / f"{name}.pdb" for name in ("reference", "yaml", *authored)}
+    if tools.writer_classpath:
+        dumps = [run([tools.pdbutil, "dump", option, "reference.pdb"], cwd=build_dir)
+            for option in ("-symbols", "-globals", "-publics")]
+        (build_dir / "forge.txt").write_text(writer_input(matched, guid, age, *dumps), encoding="utf-8")
+        run([tools.java, "-cp", str(Path(tools.writer_classpath).resolve()), "WriterPrototype", "forge.txt",
+            "forge.pdb"], cwd=build_dir)
+        pdbs["forge"] = build_dir / "forge.pdb"
     for name in pdbs:
         run([tools.pdbutil, "dump", "-summary", "-streams", "-modules", "-files", "-symbols", "-l",
             "-section-contribs", "-publics", "-globals", f"{name}.pdb"], cwd=build_dir,
@@ -465,6 +526,13 @@ def build(arch, tools, out):
         "The PDB records only fixture.dbg.c, and the source path names its directory")
     scenario("source-beside-recorded-windows-path", "matched", "patched-placeholder", None, "/f", synthetic_expect,
         "No source path: the PDB records the source's real Windows path", record_runtime_path=True)
+    if "forge" in pdbs:
+        scenario("forge-writer-names", "matched", "forge", "synthetic", "/f",
+            {"names": WRITER_NAMES, "function": BREAK_FUNCTION, "signatures": WRITER_SIGNATURES,
+                "layout": WRITER_LAYOUT},
+            "The Java writer's PDB (#266, #268): x lists the names with their signatures, ln, bp and k name "
+            "scale, and dt shows struct point's layout",
+            required=True)
 
     manifest = {
         "arch": arch, "target": TARGETS[arch], "machine": f"0x{matched.machine:04x}",
@@ -489,6 +557,8 @@ def main():
     parser.add_argument("--lld-link", dest="lld_link", default="lld-link")
     parser.add_argument("--pdbutil", default="llvm-pdbutil")
     parser.add_argument("--arch", action="append", choices=sorted(TARGETS))
+    parser.add_argument("--writer-classpath", help="compiled ghidradwarfforge.pdb and WriterPrototype classes")
+    parser.add_argument("--java", default="java")
     tools = parser.parse_args()
     if tools.out.exists():
         raise SystemExit(f"{tools.out} already exists")
