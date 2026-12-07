@@ -38,8 +38,17 @@ def verify_pdb(path, target, guid, age, signature):
     assert struct.unpack_from("<H", dbi, 58)[0] == target
     assert struct.unpack_from("<i", dbi, 24)[0] > 0, "missing recovered module debug information"
     for stream in (2, 4):
-        first, end = struct.unpack_from("<II", pdb.read(stream), 8)
-        assert first == end, "unexpected type or ID records"
+        data = pdb.read(stream)
+        header, first, end, record_bytes = struct.unpack_from("<IIII", data, 4)
+        assert header >= 56 and first == 0x1000 and end >= first and header + record_bytes == len(data)
+        offset = header
+        for index in range(first, end):
+            length = struct.unpack_from("<H", data, offset)[0]
+            assert length >= 2 and offset + length + 2 <= len(data), (stream, index)
+            offset += length + 2
+        assert offset == len(data)
+        if stream == 2:
+            assert end > first, "missing type records for recovered functions"
 
 
 def export_case(args, root, pe, origin, guid, age, signature, leaf, *, variant=None):
