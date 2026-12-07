@@ -158,7 +158,7 @@ def linker_symbols(pe, text):
     return result
 
 
-def original_instructions(pe, directory, arch, functions, original):
+def original_instructions(pe, directory, arch, functions):
     listing = (directory/"instructions.txt").read_text()
     decoded = {}
     for line in listing.splitlines():
@@ -212,13 +212,16 @@ def original_instructions(pe, directory, arch, functions, original):
         if [call["target"] for call in calls[caller]] != [callee]:
             raise ValueError(f"Expected the linked instruction in {caller} to call {callee}")
     breaks = {}
-    for label,owner in stops.items():
-        rva = original[label]
-        if not functions[owner]["rva"] <= rva < functions[owner]["rva"]+functions[owner]["size"]:
-            raise ValueError(f"Stop {label} is outside {owner}")
-        if decoded[rva][0].hex() != {"x86":"90","arm64":"1f2003d5"}[arch]:
-            raise ValueError(f"Stop {label} does not point to the original NOP")
-        breaks[label] = rva
+    # A named code label in the PDB can hide the enclosing private procedure from cdb.
+    # The fixture places one plain NOP in each designated procedure. Match the linked bytes.
+    marker = bytes.fromhex("90" if arch == "x86" else "1f2003d5")
+    for label, owner in stops.items():
+        start = functions[owner]["rva"]
+        end = start + functions[owner]["size"]
+        matches = [pc for pc, (raw, text) in decoded.items() if start <= pc < end and raw == marker and text == "nop"]
+        if len(matches) != 1:
+            raise ValueError(f"Expected one stop instruction in {owner}, found {len(matches)}")
+        breaks[label] = matches[0]
     leaf = chain[-1]
     last = functions[leaf]["rva"] + functions[leaf]["size"]
     corridor = [pc for pc in sorted(decoded) if breaks["forge_cdecl_stop"] <= pc < last]
@@ -357,7 +360,7 @@ def verify(directory, architecture, pdb_file):
         elif parameters != (0x74,) * count:
             raise ValueError(f"Wrong argument types for {name}")
         seen[name] = {"display": display, "rva": rva, "size":size, "convention":actual_cc, "parameters":list(parameters),"formalNames":formal_names}
-    code = original_instructions(pe,directory,architecture,seen,original)
+    code = original_instructions(pe,directory,architecture,seen)
     live = {"cdecl_calc": parameter_locations(pdb, pe, seen[code["chain"][-1]], code["stops"]["forge_cdecl_stop"])}
     if architecture == "arm64":
         live["arm_arguments"] = parameter_locations(pdb, pe, seen["arm_arguments"], code["stops"]["forge_arm_arguments_stop"])

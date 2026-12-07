@@ -7,7 +7,7 @@ extern "C" {
 }
 
 extern "C" EXPORTED int __cdecl cdecl_calc(int first, int second) {
-    __asm__ volatile(".globl forge_cdecl_stop\nforge_cdecl_stop:\n\tnop" ::: "memory");
+    __asm__ volatile("nop" ::: "memory");
     volatile int subtotal = first + second;
     observed = subtotal;
     return subtotal + 1;
@@ -44,7 +44,7 @@ struct FloatPair {
 extern "C" EXPORTED int arm_arguments(int first, double scale, FloatPair weight, int second,
         int third, int fourth, int fifth, int sixth, int seventh, int eighth, int ninth) {
     // Keep the addressable parameter alive while the debugger inspects its two members.
-    __asm__ volatile(".globl forge_arm_arguments_stop\nforge_arm_arguments_stop:\n\tnop"
+    __asm__ volatile("nop"
                      : : "m"(weight) : "memory");
     volatile int scaled = static_cast<int>(scale) + static_cast<int>(weight.low + weight.high);
     int result = cdecl_calc(first, second);

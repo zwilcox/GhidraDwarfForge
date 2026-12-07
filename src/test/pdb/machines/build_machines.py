@@ -17,9 +17,10 @@ def run(directory, log, *command):
 
 def build(args, arch, directory):
     triple, machine = TARGETS[arch]
+    unwind = ["-funwind-tables"] if arch == "arm64" else []
     run(directory, "compile.log", args.clang, f"--target={triple}", "-ffreestanding", "-fno-stack-protector",
         "-fno-exceptions", "-fno-rtti", "-fomit-frame-pointer", "-fno-optimize-sibling-calls", "-O1", "-g",
-        "-gcodeview", "-c", HERE/"machines.cpp", "-o", "machines.obj")
+        "-gcodeview", *unwind, "-c", HERE/"machines.cpp", "-o", "machines.obj")
     run(directory, "link.log", args.linker, "/nologo", f"/machine:{machine}", "/entry:entry",
         "/subsystem:console", "/nodefaultlib", "/debug:full", "/opt:noicf", "/brepro", "/map:machines.map",
         "/pdb:compiler.pdb", "/pdbaltpath:machines.pdb", "/out:machines.exe", "machines.obj")
@@ -34,6 +35,8 @@ def build(args, arch, directory):
         run(directory, "frames.txt", args.pdbutil, "dump", "-fpo", "compiler.pdb")
     else:
         run(directory, "unwind.txt", args.readobj, "--unwind", "machines.exe")
+        if "RuntimeFunction {" not in (directory / "unwind.txt").read_text():
+            raise ValueError("The original ARM64 fixture has no Windows runtime-function records")
 
 
 def main():
