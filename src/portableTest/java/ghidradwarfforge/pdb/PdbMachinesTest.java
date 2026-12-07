@@ -421,7 +421,9 @@ class PdbMachinesTest {
             {"14c", "RAX", "0", "64"}, {"14c", "EAX", "16", "16"}, {"14c", "ESI", "0", "8"}, {"14c", "XMM8", "0", "128"},
             {"14c", "YMM0", "0", "256"}, {"aa64", "sp", "0", "32"}, {"aa64", "z0", "0", "256"},
             {"aa64", "x0", "8", "8"}, {"aa64", "x31", "0", "64"}, {"aa64", "X0", "0", "64"}, {"8664", "x0", "0", "64"},
-            {"aa64", "EAX", "0", "32"}, {"1c4", "RAX", "0", "64"}, {"1c4", "x0", "0", "64"}};
+            {"aa64", "EAX", "0", "32"}, {"1c4", "RAX", "0", "64"}, {"1c4", "x0", "0", "64"},
+            // IA64 has no table, so no register has a number there.
+            {"200", "RAX", "0", "64"}, {"200", "EAX", "0", "32"}, {"200", "x0", "0", "64"}};
         for (String[] row : missing) {
             var register = new PdbContent.Register(row[1], Integer.parseInt(row[2]), Integer.parseInt(row[3]));
             int machine = Integer.parseInt(row[0], 16);
