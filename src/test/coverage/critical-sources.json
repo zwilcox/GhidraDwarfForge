@@ -4,7 +4,7 @@
     "scope": "Every production Java source is classified; no GUI/framework exclusions. Native C, Python and shell are outside this Java measurement.",
     "classificationPolicy": "Review responsibilities before measurement. New sources require explicit classification. Never reclassify a source based on its measured coverage. Whole classes remain in their selected group.",
     "rationale": {
-        "binaryAndLocationCorrectness": "Whole encoding/ELF/ABI/location/unwind/call-proof/firmware/native-production modules and explicit root address/storage proof classes. Broad class boundaries retained, including mixed extraction/encoding classes. Includes explicit type-size/bit-field/inheritance models, wire encoding replay, function/instruction address normalization, and source-line/file-index mapping; these are correctness calculations even when outside the dwarf package.",
+        "binaryAndLocationCorrectness": "Whole encoding/ELF/PDB/ABI/location/unwind/call-proof/firmware/native-production modules and explicit root address/storage proof classes. Broad class boundaries retained, including mixed extraction/encoding classes. Includes explicit type-size/bit-field/inheritance models, wire encoding replay, function/instruction address normalization, and source-line/file-index mapping; these are correctness calculations even when outside the dwarf package.",
         "fileTransactionsAndValidation": "Output package transaction, validation, filesystem metadata, path admission, report binding, sources and CLI orchestration. Coverage-display/reporting classes are outside this critical group, but remain in the overall denominator and real workflow checks. Saved-project output alias protection belongs here by responsibility.",
         "remainingProduction": "All remaining extraction, type/source models, analyst annotation, presentation and GUI classes stay in overall Java and changed-code reports; lower risk-group membership never excludes them from measurement."
     },
@@ -81,6 +81,14 @@
             "ghidradwarfforge/dwarf/DwarfLocationExpression.java",
             "ghidradwarfforge/dwarf/SyntheticSourceRelocation.java",
             "ghidradwarfforge/encoding/Leb128.java",
+            "ghidradwarfforge/pdb/LittleEndianOutput.java",
+            "ghidradwarfforge/pdb/MsfWriter.java",
+            "ghidradwarfforge/pdb/NamedStreamMap.java",
+            "ghidradwarfforge/pdb/PdbHash.java",
+            "ghidradwarfforge/pdb/PdbIdentity.java",
+            "ghidradwarfforge/pdb/PdbStreams.java",
+            "ghidradwarfforge/pdb/PdbStringTable.java",
+            "ghidradwarfforge/pdb/PdbWriter.java",
             "ghidradwarfforge/elf/Arm32CallAbi.java",
             "ghidradwarfforge/elf/Arm32CallPolicy.java",
             "ghidradwarfforge/elf/Arm32FunctionAliasSymbols.java",
