@@ -280,6 +280,10 @@ FRAME_BASES = {"RSP": "STACK_POINTER", "RBP": "FRAME_POINTER", "R13": "BASE_POIN
 # The writer's register, Ghidra's canonical name and its width in bits, for each register lld
 # measures a register-relative location from.
 REGISTER_RELATIVE_BASES = {"ARM64_SP": ("sp", 64)}
+# A local whose register-relative location the prototype widens to the whole of its
+# procedure, so the writer writes it as S_REGREL32, as MSVC does. lld's location starts after
+# the prologue, which the breakpoint is past, so the variable's value is the same there.
+WHOLE_FUNCTION_LOCAL = ("scale", "total")
 MODULE_HEADER = re.compile(r"^\s*Mod \d+ \| `(?P<name>[^`]*)`:", re.MULTILINE)
 WRITER_NAMES = ["entry", "scale", "global_counter"]
 # What dv shows for scale's variables at the breakpoint: their types, names and the one known value.
@@ -295,7 +299,8 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
 
     The symbol dumps print section numbers and offsets in decimal. WriterPrototype supplies
     the types, from fixture.c. Each procedure's frame and variables follow it; a variable's
-    frame-relative and register-relative locations follow the variable. The lines are lld's line ranges, renumbered for the synthetic source and recorded under its
+    frame-relative and register-relative locations follow the variable, and
+    WHOLE_FUNCTION_LOCAL's location covers its procedure. The lines are lld's line ranges, renumbered for the synthetic source and recorded under its
     leaf name with its MD5, as the export contract has it.
     """
     def address(detail):
@@ -309,6 +314,7 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
         for section in image.sections]
     output.append("module C fixture.obj")
     modules = list(MODULE_HEADER.finditer(symbols))
+    procedure = variable = None
     for index, module in enumerate(modules):
         if not module.group("name").endswith("fixture.obj"):
             continue
@@ -318,6 +324,7 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
             if kind in ("S_GPROC32", "S_LPROC32"):
                 size = int(re.search(r"code size = (\d+)", detail).group(1))
                 global_ = int(kind == "S_GPROC32")
+                procedure = (record.group("name"), address(detail), address(detail) + size)
                 output.append(f"procedure {global_} {address(detail):x} {size} {record.group('name')}")
             elif kind == "S_FRAMEPROC":
                 frame = re.search(r"size = (\d+),.*?callee saved registers = (\d+).*?local fp reg = (\w+), "
@@ -327,6 +334,7 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
             elif kind == "S_LOCAL":
                 local = re.search(r"type=0x[0-9A-F]+ \(([^)]*)\), flags = (.*)", detail)
                 output.append(f"local {int('param' in local.group(2))} {local.group(1)} {record.group('name')}")
+                variable = record.group("name")
             elif kind == "S_DEFRANGE_FRAMEPOINTER_REL":
                 if "gaps = []" not in detail:
                     raise ValueError(f"unexpected gaps in {detail}")
@@ -343,8 +351,10 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
                 span = DEFRANGE.search(detail)
                 start = (image.image_base + image.sections[int(span.group("section")) - 1]["address"]
                     + int(span.group("offset")))
-                output.append(f"regrel {name} {bits} {relative.group(2)} {start:x} "
-                    f"{start + int(span.group('length')):x}")
+                end = start + int(span.group("length"))
+                if (procedure[0], variable) == WHOLE_FUNCTION_LOCAL:
+                    start, end = procedure[1], procedure[2]
+                output.append(f"regrel {name} {bits} {relative.group(2)} {start:x} {end:x}")
     for record in SYMBOL_RECORD.finditer(globals_dump):
         if record.group("kind") in ("S_GDATA32", "S_LDATA32"):
             global_ = int(record.group("kind") == "S_GDATA32")

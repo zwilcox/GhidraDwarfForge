@@ -224,7 +224,7 @@ A local in the procedure's own scope becomes a single record, as MSVC writes it,
 - a register-relative location becomes `S_REGREL32`;
 - on x86, when the locals' frame base is EBP, a frame-relative location becomes `S_BPREL32`. `CodeViewRegisters.framePointerRecord` makes that choice. Other frame bases keep `S_LOCAL` and `S_DEFRANGE_FRAMEPOINTER_REL`.
 
-Parameters keep `S_LOCAL`, because cdb builds signatures from its parameter flag (**CONFIRMED** in M3). Variables in blocks keep `S_LOCAL`, as clang writes them. `llvm-pdbutil` reads both records. **UNVERIFIED**: no hosted check yet shows cdb reading `S_REGREL32` or `S_BPREL32` from the writer, because the fixture's locations start after the prologue.
+Parameters keep `S_LOCAL`, because cdb builds signatures from its parameter flag (**CONFIRMED** in M3). Variables in blocks keep `S_LOCAL`, as clang writes them. `llvm-pdbutil` reads both records. **UNVERIFIED**: cdb reading `S_BPREL32` needs an x86 lane, which [#275](https://github.com/zwilcox/GhidraDwarfForge/issues/275) adds.
 
 `PdbMachinesTest` compares with clang 16 and lld 18 PDBs of `locals.c` for i686 and aarch64, at `-O0` and `-O2`. `locals.c` gives the commands:
 - The procedures, in `ProcedureSymbols` form, match lld's `.symbols` files, with 32-bit addresses from the i686 images' 0x400000 base. The one exception is x86 `-O2`'s `split`: clang places its argument in pieces relative to `VFRAME`, which the content has no form for, so the comparison leaves it out.
@@ -232,7 +232,7 @@ Parameters keep `S_LOCAL`, because cdb builds signatures from its parameter flag
 - `llvm-pdbutil dump -all` reads all four PDBs without errors, and `pdb2yaml` reports the machine as `x86` and `Arm64`.
 - Further tests cover the register tables against LLVM's names, registers outside a table, programs, record fields, the stream in slot 9 with and without an ownership marker, every rejection, whole-function locals and determinism.
 
-In the hosted check, the writer's ARM64 PDB now carries lld's `ARM64_SP`-relative locations as `RegisterRelative` locations on `sp`. `forge-writer-lines` requires `dv` to show `p`, `factor = 0n5` and `total` on both lanes. **UNVERIFIED** until a hosted run on the M6 branch. Track B's [#275](https://github.com/zwilcox/GhidraDwarfForge/issues/275) owns the x86 lane.
+In the hosted check, the writer's ARM64 PDB now carries lld's `ARM64_SP`-relative locations as `RegisterRelative` locations on `sp`. The prototype widens `scale`'s `total` to the whole function, so the writer writes it as `S_REGREL32`, as MSVC would. lld's location for it starts after the prologue, and the breakpoint is past the prologue, so cdb should show the same variable either way. `forge-writer-lines` requires `dv` to show `p`, `factor = 0n5` and `total` on both lanes. **UNVERIFIED** until a hosted run on the M6 branch. Track B's [#275](https://github.com/zwilcox/GhidraDwarfForge/issues/275) owns the x86 lane.
 
 `FrameDataRecords` is in the audited architecture-specific set of `architecture-neutrality.sh`. One more source is classified, and `mutation-check.py` has 219 PDB mutants.
 
