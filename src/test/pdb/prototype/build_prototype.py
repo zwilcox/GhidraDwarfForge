@@ -293,8 +293,9 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
     The symbol dumps print section numbers and offsets in decimal. WriterPrototype supplies
     the types, from fixture.c. Each procedure's frame and variables follow it; a variable's
     frame-relative locations follow the variable. Other locations, such as ARM64's
-    register-relative ones, are left out: the writer has only the AMD64 register table. The lines are lld's line ranges, renumbered for the synthetic
-    source and recorded under its leaf name with its MD5, as the export contract has it.
+    register-relative ones, are left out: the writer has only the AMD64 register table. The
+    lines are lld's line ranges, renumbered for the synthetic source and recorded under its
+    leaf name with its MD5, as the export contract has it.
     """
     def address(detail):
         match = RECORD_ADDRESS.search(detail)

@@ -207,7 +207,7 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
      * variable with no locations has no value a debugger can show. Only one known to be
      * optimized away carries the optimized-out flag.
      *
-     * @param name the variable name
+     * @param name the variable name; empty for an unnamed parameter, as clang writes one
      * @param type the key of the variable's type in {@link PdbContent#types}, or null for none
      * @param parameter whether the variable is a parameter
      * @param locations where the value is; one location's ranges may not overlap another's
@@ -217,7 +217,9 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
     public record Local(String name, String type, boolean parameter, List<Location> locations,
             boolean optimizedOut) {
         public Local {
-            requireName(name, "variable");
+            if (!(parameter && "".equals(name))) {
+                requireName(name, "variable");
+            }
             locations = List.copyOf(locations);
             if (optimizedOut && !locations.isEmpty()) {
                 throw new IllegalArgumentException(name + " is optimized out but has a location");
@@ -227,6 +229,11 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         /** A variable not known to be optimized away. */
         public Local(String name, String type, boolean parameter, List<Location> locations) {
             this(name, type, parameter, locations, false);
+        }
+
+        /** A variable with no location, not known to be optimized away. */
+        public Local(String name, String type, boolean parameter) {
+            this(name, type, parameter, List.of());
         }
     }
 
@@ -279,6 +286,11 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             locals = List.copyOf(locals);
             statics = List.copyOf(statics);
             blocks = List.copyOf(blocks);
+        }
+
+        /** Variables with no static variables or blocks. */
+        public Scope(List<Local> locals) {
+            this(locals, List.of(), List.of());
         }
     }
 
@@ -367,7 +379,18 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             this(name, global, address, length, type, separated, null, Scope.EMPTY);
         }
 
+        /** A function with no known frame. */
+        public Procedure(String name, boolean global, long address, long length, String type,
+                List<Range> separated, Scope scope) {
+            this(name, global, address, length, type, separated, null, scope);
+        }
+
         /** A function with a contiguous body. */
+        public Procedure(String name, boolean global, long address, long length, String type, Scope scope) {
+            this(name, global, address, length, type, List.of(), scope);
+        }
+
+        /** A function with a contiguous body and no variables. */
         public Procedure(String name, boolean global, long address, long length, String type) {
             this(name, global, address, length, type, List.of());
         }
