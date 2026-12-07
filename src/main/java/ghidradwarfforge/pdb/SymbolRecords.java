@@ -2,6 +2,7 @@ package ghidradwarfforge.pdb;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.LongFunction;
 
 /**
  * CodeView symbol records. Each record is a 16-bit length, a 16-bit kind and its fields,
@@ -21,6 +22,8 @@ final class SymbolRecords {
     static final int S_LPROCREF = 0x1127;
     static final int S_COMPILE3 = 0x113c;
     static final int S_SEPCODE = 0x1132;
+    static final int S_LOCAL = 0x113e;
+    static final int LOCAL_PARAMETER = 0x1;
 
     static final int PUBLIC_FUNCTION = 2;
     /** The offset of a procedure record's end pointer: length, kind and parent pointer come first. */
@@ -78,19 +81,21 @@ final class SymbolRecords {
     }
 
     /**
-     * A procedure starting at {@code start} in its module stream, through its end record. An
-     * {@code S_SEPCODE} and its own end record follow the procedure record for each separated
-     * part of the body. Like clang, the procedure marks no prologue or epilogue.
+     * A procedure starting at {@code start} in its module stream, through its end record. The
+     * records inside it follow its own record, then an {@code S_SEPCODE} and its own end record
+     * for each separated part of the body. Like clang, the procedure marks no prologue or
+     * epilogue.
      *
      * @param separated the location of each of the procedure's separated ranges, in order
+     * @param body the records inside the procedure, given the offset where they start
      */
     static byte[] procedure(PdbContent.Procedure procedure, int type, SectionTable.Location location,
-            List<SectionTable.Location> separated, long start) {
+            List<SectionTable.Location> separated, long start, LongFunction<byte[]> body) {
         var fields = new LittleEndianOutput().u32(0).u32(0).u32(0).u32(procedure.length()).u32(0).u32(0)
             .u32(type).u32(location.offset()).u16(location.section()).u8(0)
             .cString(procedure.name());
         byte[] record = record(procedure.global() ? S_GPROC32 : S_LPROC32, fields);
-        var output = new LittleEndianOutput().bytes(record);
+        var output = new LittleEndianOutput().bytes(record).bytes(body.apply(start + record.length));
         for (int index = 0; index < separated.size(); index++) {
             PdbContent.Range range = procedure.separated().get(index);
             SectionTable.Location part = separated.get(index);
@@ -106,6 +111,16 @@ final class SymbolRecords {
             block[PROCEDURE_END_FIELD + index] = (byte) (end >>> (8 * index));
         }
         return block;
+    }
+
+    /** An {@code S_LOCAL} record for each variable, with no location. */
+    static byte[] locals(PdbContent.Scope scope, TypeTable types) {
+        var output = new LittleEndianOutput();
+        for (PdbContent.Local local : scope.locals()) {
+            output.bytes(record(S_LOCAL, new LittleEndianOutput().u32(types.index(local.type()))
+                .u16(local.parameter() ? LOCAL_PARAMETER : 0).cString(local.name())));
+        }
+        return output.toByteArray();
     }
 
     static byte[] end() {

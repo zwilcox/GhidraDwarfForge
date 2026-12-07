@@ -79,7 +79,7 @@ def commands(scenario, root, break_rva):
         ".echo FORGE-LN",
         f"ln {module}+{break_rva}",
         ".echo FORGE-X",
-        f"x {module}!*",
+        f"x /f /v {module}!*",
         ".echo FORGE-BP",
         f'bp {breakpoint(scenario, module, break_rva)} ".echo FORGE-HIT;ln @$ip;.echo FORGE-LSA;lsa @$ip;.echo FORGE-STACK;k;'
         f'.echo FORGE-LOCALS;dv /t /v;.echo FORGE-TYPE;dt {module}!point;.echo FORGE-END;q"',
@@ -177,7 +177,9 @@ def observe(log, scenario, exit_code):
             and set(expect["names"]) <= listed and result["ln_name"] == expect["function"] and result["hit"]
             and result["hit_name"] == expect["function"] and stack[:1] == [expect["function"]])
         # What x prints after each function, and with type records dt's layout of the structure.
-        result["signatures"] = signatures(section(log, "FORGE-X", "FORGE-BP"), module_name)
+        listing = section(log, "FORGE-X", "FORGE-BP")
+        result["listing"] = [" ".join(line.split()) for line in listing.splitlines() if f"{module_name}!" in line]
+        result["signatures"] = signatures(listing, module_name)
         if "signatures" in expect:
             shown = shown and all(result["signatures"].get(name) == value
                 for name, value in expect["signatures"].items())

@@ -1,6 +1,7 @@
 package ghidradwarfforge.pdb;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -459,6 +460,7 @@ class PdbTypesTest {
     @Test
     void functionsAndVariablesReferToTheirTypes() throws Exception {
         long base = 0x140000000L;
+        assertDoesNotThrow(() -> new PdbContent.Local("", "int", true), "an unnamed parameter is rejected");
         List<PdbTypes.Type> types = new ArrayList<>(referenceModel(8).types());
         types.add(new PdbTypes.Procedure("entry_t", "int", List.of("node*", "left*"), false,
             PdbTypes.CallingConvention.DEFAULT));
@@ -467,7 +469,11 @@ class PdbTypesTest {
         List<PdbSection> sections = List.of(PdbSymbolsTest.section(".text", 0x1000, 0x100, 0x60000020L),
             PdbSymbolsTest.section(".data", 0x3000, 0x100, 0xc0000040L));
         var module = new PdbContent.Module("types.obj", "types.obj", PdbContent.Language.C,
-            List.of(new PdbContent.Procedure("entry", true, base + 0x1000, 0x10, "entry_alias"),
+            List.of(new PdbContent.Procedure("entry", true, base + 0x1000, 0x10, "entry_alias",
+                    new PdbContent.Scope(List.of(new PdbContent.Local("first", "node*", true),
+                        new PdbContent.Local("second", "left*", true), new PdbContent.Local("", "int", true),
+                        new PdbContent.Local("count", "int", false),
+                        new PdbContent.Local("untyped", null, false)))),
                 new PdbContent.Procedure("helper", false, base + 0x1010, 0x10, "callback")),
             List.of(new PdbContent.Data("table", true, base + 0x3000, "grid")));
         Path pdb = file(PdbWriter.write(new PdbContent(IDENTITY, 0x8664, base, sections, List.of(module), List.of(),
@@ -477,6 +483,16 @@ class PdbTypesTest {
         assertTrue(Pattern.compile("S_GPROC32 \\[size = \\d+\\] `entry`\\s+parent = 0, end = \\d+, addr = 0001:0000, "
             + "code size = 16\\s+type = `0x([0-9A-F]+) \\(int \\(node\\*, left\\*\\)\\)`").matcher(symbols).find(),
             "entry's S_GPROC32 does not name its procedure type");
+        // The variables lie between the procedure record and the S_END it points to, without locations.
+        Matcher variables = Pattern.compile("S_GPROC32 \\[size = \\d+\\] `entry`\\s+parent = 0, end = (\\d+),.*\\n.*\\n"
+            + "\\s+\\d+ \\| S_LOCAL \\[size = \\d+\\] `first`\\s+type=0x[0-9A-F]+ \\(node\\*\\), flags = param\\n"
+            + "\\s+\\d+ \\| S_LOCAL \\[size = \\d+\\] `second`\\s+type=0x[0-9A-F]+ \\(left\\*\\), flags = param\\n"
+            + "\\s+\\d+ \\| S_LOCAL \\[size = 12\\] ``\\s+type=0x0074 \\(int\\), flags = param\\n"
+            + "\\s+\\d+ \\| S_LOCAL \\[size = \\d+\\] `count`\\s+type=0x0074 \\(int\\), flags = none\\n"
+            + "\\s+\\d+ \\| S_LOCAL \\[size = \\d+\\] `untyped`\\s+type=<no type>, flags = none\\n"
+            + "\\s+(\\d+) \\| S_END ").matcher(symbols);
+        assertTrue(variables.find(), "entry's variables are not S_LOCAL records before its S_END:\n" + symbols);
+        assertEquals(variables.group(1), variables.group(2), "entry's end does not point to its S_END");
         assertTrue(Pattern.compile("S_LPROC32 \\[size = \\d+\\] `helper`[^`]+type = `0x[0-9A-F]+ \\(int \\(node\\*, "
             + "<no type>\\)\\)`").matcher(symbols).find(),
             "helper's S_LPROC32 does not name the callback type");
@@ -507,6 +523,17 @@ class PdbTypesTest {
             List.of(new PdbContent.Procedure("f", true, base + 0x1000, 1, "nope")), List.of());
         assertThrows(IllegalArgumentException.class,
             () -> new PdbContent(IDENTITY, 0x8664, base, sections, List.of(unknownProcedure), List.of(), model));
+        var unknownVariable = new PdbContent.Module("m", "m", PdbContent.Language.C,
+            List.of(new PdbContent.Procedure("f", true, base + 0x1000, 1, "callback",
+                new PdbContent.Scope(List.of(new PdbContent.Local("v", "nope", true))))), List.of());
+        assertThrows(IllegalArgumentException.class,
+            () -> new PdbContent(IDENTITY, 0x8664, base, sections, List.of(unknownVariable), List.of(), model));
+        assertThrows(IllegalArgumentException.class,
+            () -> new PdbContent.Procedure("f", true, base + 0x1000, 1, "callback", (PdbContent.Scope) null));
+        // Only a parameter may be unnamed, as clang writes one.
+        assertThrows(IllegalArgumentException.class, () -> new PdbContent.Local("", "int", false));
+        assertThrows(IllegalArgumentException.class, () -> new PdbContent.Local(null, "int", true));
+        assertThrows(IllegalArgumentException.class, () -> new PdbContent.Local("a\0b", "int", true));
         var unknownData = new PdbContent.Module("m", "m", PdbContent.Language.C, List.of(),
             List.of(new PdbContent.Data("v", true, base + 0x3000, "nope")));
         assertThrows(IllegalArgumentException.class,

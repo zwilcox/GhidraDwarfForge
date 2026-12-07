@@ -184,15 +184,30 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
      * @param type the key of the function's signature in {@link PdbContent#types}, or null for none
      * @param separated the rest of a discontiguous body, each part written as {@code S_SEPCODE};
      *     parts must not overlap each other or [address, address + length)
+     * @param scope the function's parameters and locals
      */
     public record Procedure(String name, boolean global, long address, long length, String type,
-            List<Range> separated) {
+            List<Range> separated, Scope scope) {
         public Procedure {
             requireName(name, "procedure");
             separated = List.copyOf(separated);
+            if (scope == null) {
+                throw new IllegalArgumentException("use Scope.EMPTY for a procedure with no variables");
+            }
+        }
+
+        /** A function with no variables. */
+        public Procedure(String name, boolean global, long address, long length, String type,
+                List<Range> separated) {
+            this(name, global, address, length, type, separated, Scope.EMPTY);
         }
 
         /** A function with a contiguous body. */
+        public Procedure(String name, boolean global, long address, long length, String type, Scope scope) {
+            this(name, global, address, length, type, List.of(), scope);
+        }
+
+        /** A function with a contiguous body and no variables. */
         public Procedure(String name, boolean global, long address, long length, String type) {
             this(name, global, address, length, type, List.of());
         }
@@ -208,6 +223,38 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             ranges.add(new Range(address, address + length));
             ranges.addAll(separated);
             return ranges;
+        }
+    }
+
+    /**
+     * A parameter or local variable: {@code S_LOCAL}, with no location, so a debugger can list
+     * the variable and its type but not show its value. WinDbg builds a function's parameter
+     * list from its parameters' records, not from its type, so a function's signature shows
+     * only the parameters given here.
+     *
+     * @param name the variable name; empty for an unnamed parameter, as clang writes one
+     * @param type the key of the variable's type in {@link PdbContent#types}, or null for none
+     * @param parameter whether the variable is a parameter
+     */
+    public record Local(String name, String type, boolean parameter) {
+        public Local {
+            if (!(parameter && "".equals(name))) {
+                requireName(name, "variable");
+            }
+        }
+    }
+
+    /**
+     * The variables of a procedure.
+     *
+     * @param locals the parameters and locals, in the order a debugger lists them
+     */
+    public record Scope(List<Local> locals) {
+        /** A scope with nothing in it. */
+        public static final Scope EMPTY = new Scope(List.of());
+
+        public Scope {
+            locals = List.copyOf(locals);
         }
     }
 
@@ -262,6 +309,11 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             for (Procedure procedure : module.procedures()) {
                 if (procedure.type() != null && !(withoutTypedefs(keyed, procedure.type()) instanceof PdbTypes.Procedure)) {
                     throw new IllegalArgumentException("the type of " + procedure.name() + " is not a function type");
+                }
+                for (Local local : procedure.scope().locals()) {
+                    if (local.type() != null && !keyed.containsKey(local.type())) {
+                        throw new IllegalArgumentException("the type of " + local.name() + " is not in the types");
+                    }
                 }
             }
             for (Data data : module.data()) {

@@ -244,6 +244,26 @@ class PdbLinesTest {
     }
 
     @Test
+    void variablesPrecedeSeparatedCode(@TempDir Path directory) throws IOException, InterruptedException {
+        var scope = new PdbContent.Scope(List.of(new PdbContent.Local("count", null, true),
+            new PdbContent.Local("", null, true), new PdbContent.Local("total", null, false)));
+        var module = new PdbContent.Module("a.obj", "a.obj", PdbContent.Language.C,
+            List.of(new PdbContent.Procedure("k", false, TEXT + 0x10, 0x10, null, List.of(range(0, 0x10)), scope)),
+            List.of());
+        Path pdbFile = directory.resolve("variables.pdb");
+        Files.write(pdbFile, PdbWriter.write(content(List.of(module), 0x20)));
+        String symbols = PdbWriterTest.pdbutil("dump", "-symbols", pdbFile.toString());
+        Matcher nesting = Pattern.compile("S_LPROC32 \\[size = \\d+\\] `k`\\s+parent = 0, end = (\\d+),.*\\n.*\\n"
+            + "\\s+\\d+ \\| S_LOCAL \\[size = \\d+\\] `count`\\s+type=<no type>, flags = param\\n"
+            + "\\s+\\d+ \\| S_LOCAL \\[size = \\d+\\] ``\\s+type=<no type>, flags = param\\n"
+            + "\\s+\\d+ \\| S_LOCAL \\[size = \\d+\\] `total`\\s+type=<no type>, flags = none\\n"
+            + "\\s+\\d+ \\| S_SEPCODE \\[size = 32\\]\\s+\\d+ \\| S_END \\[size = 4\\]\\s+(\\d+) \\| S_END ")
+            .matcher(symbols);
+        assertTrue(nesting.find(), PdbWriterTest.brief(symbols));
+        assertEquals(nesting.group(1), nesting.group(2), "k's end does not point to its own S_END");
+    }
+
+    @Test
     void separatedCodeHasASectionContribution() {
         var pdb = new Reader(PdbWriter.write(content(gaps(), 0x100)));
         assertEquals(List.of("0x0+0x20:0", "0x20+0x10:0", "0x40+0x40:1", "0x80+0x10:1", "0x90+0x10:1",
