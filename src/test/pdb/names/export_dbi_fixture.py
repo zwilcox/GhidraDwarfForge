@@ -60,8 +60,8 @@ def verify_publication(args, headless, project, image, case, compiler_pdb, resul
         source = folder / "fixture.pdb.c"
         if failure == "cancelled":
             log = run([headless, project, "Names", "-process", image.name, "-noanalysis", "-readOnly",
-                "-scriptPath", HERE, "-postScript", "CancelStagedPeExport.java", "--export", f"--input={image}",
-                f"--output={pdb}"], folder / "cancel.log")
+                "-scriptPath", HERE, "-postScript", "CancelStagedPeExport.java", "--export", "--input", image,
+                "--output", pdb], folder / "cancel.log")
             assert '"status":"CANCELLED"' in log and "Verified PE cancellation after staged synthetic source bytes" in log
             assert not pdb.exists() and not source.exists()
             outcomes[failure] = "CANCELLED"

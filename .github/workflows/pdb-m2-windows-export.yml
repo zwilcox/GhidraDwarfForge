@@ -4,6 +4,7 @@ on:
     branches: [ work/check-m2-windows-export ]
 permissions:
   contents: read
+  actions: read
 env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
   GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
@@ -19,6 +20,23 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Read the first Windows cancellation transcript
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: m2-windows-export
+          run-id: '47812534632'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior-windows-m2
+      - name: Report the original cancellation exception
+        run: |
+          python3 - <<'CHECK'
+          import os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])/"prior-windows-m2"
+          file,=root.rglob("cancel.log")
+          lines=file.read_text(encoding="utf-8",errors="replace").splitlines()
+          print("\n".join(lines[-40:]))
+          CHECK
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
@@ -140,6 +158,15 @@ jobs:
           python -B src/test/pdb/names/dbi_cdb.py --inputs "$results/inputs" --results "$results/debugger"
           exit $LASTEXITCODE
 
+      - name: Report a Windows fixture failure
+        if: failure()
+        shell: pwsh
+        run: |
+          $logs = Get-ChildItem -Recurse $env:FORGE_WINDOWS_TEST_RESULTS -Filter '*.log'
+          $logs | Sort-Object LastWriteTime -Descending | Select-Object -First 3 | ForEach-Object {
+              Write-Host $_.FullName
+              Get-Content -LiteralPath $_.FullName -Tail 25
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
