@@ -29,7 +29,8 @@ class PdbExportReportTest {
         var context = new PeWriterContext(0x8664, 0, id, List.of(), "m", "m.obj", List.of());
         var artifacts = new ExportReport.Artifacts("m.exe", "0".repeat(64), "m.pdb", "1".repeat(64),
             "m.pdb.c", "2".repeat(64));
-        return PdbExportReport.completed(new PdbBackend.Result(target, id.source().name(), ghidradwarfforge.export.ExportInventory.EMPTY), context, artifacts);
+        return PdbExportReport.completed(new PdbBackend.Result(target, id.source().name(),
+            new ghidradwarfforge.export.ExportInventory(4, 7, 0, 0, 0, List.of()), 9), context, artifacts);
     }
 
     private int terminalStatus(Path file) {
@@ -42,6 +43,9 @@ class PdbExportReportTest {
     void acceptsReorderedPeReportsAtTheOrdinaryLauncherBoundary() throws Exception {
         var output = temp.resolve("report.json");
         var json = JsonParser.parseString(report().checkedJson(() -> false)).getAsJsonObject();
+        assertEquals(4, json.get("functionsExported").getAsInt());
+        assertEquals(7, json.get("globalsExported").getAsInt());
+        assertEquals(9, json.get("publicNamesExported").getAsInt());
         assertEquals(0xffffffffL, json.get("signature").getAsLong());
         assertEquals(0x80000001L, json.get("age").getAsLong());
         assertEquals("0102030405060708090a0b0c0d0e0f10", json.get("guidWire").getAsString());
@@ -54,15 +58,33 @@ class PdbExportReportTest {
     }
 
     @Test
+    void readsOlderReportsAndRequiresBothNewCountsForTheCurrentSchema() throws Exception {
+        var output = temp.resolve("inventory.json");
+        for (int schema : List.of(5, 6)) {
+            for (var fields : List.of(List.<String>of(), List.of("globalsExported"), List.of("publicNamesExported"),
+                    List.of("globalsExported", "publicNamesExported"))) {
+                var json = JsonParser.parseString(report().checkedJson(() -> false)).getAsJsonObject();
+                json.remove("schemaVersion");
+                for (String field : fields) json.remove(field);
+                json.addProperty("schemaVersion", schema);
+                Files.writeString(output, json.toString());
+                boolean legacy = schema == 5 && fields.size() == 2;
+                boolean current = schema == 6 && fields.isEmpty();
+                assertEquals(legacy || current ? 0 : 1, terminalStatus(output), json.toString());
+            }
+        }
+    }
+
+    @Test
     void rejectsAmbiguousOrIncompleteArtifactEvidenceAndOutOfRangeWireFields() throws Exception {
         var output = temp.resolve("report.json");
         String valid = report().checkedJson(() -> false);
         for (String[] mutation : List.of(
                 new String[]{"\"PE_PDB\"", "\"ELF_DWARF\""},
-                new String[]{"\"schemaVersion\":5", "\"schemaVersion\":6"},
+                new String[]{"\"schemaVersion\":6", "\"schemaVersion\":7"},
                 new String[]{"\"machine\":34404", "\"machine\":65536"},
                 new String[]{"\"addressBits\":64", "\"addressBits\":16"},
-                new String[]{"\"functionsExported\":0", "\"functionsExported\":-1"},
+                new String[]{"\"functionsExported\":4", "\"functionsExported\":-1"},
                 new String[]{"4294967295", "4294967296"},
                 new String[]{"2147483649", "\"2147483649\""},
                 new String[]{"\"RSDS\"", "\"invented\""},

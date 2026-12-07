@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
@@ -85,6 +86,7 @@ public final class PeImage {
         public long rva() { return u32(header, 12); }
         public long rawSize() { return u32(header, 16); }
         public long rawOffset() { return u32(header, 20); }
+        public boolean isExecutable() { return (header.getInt(36) & 0x2000_0000) != 0; }
         public long virtualExtent() { return virtualSize() == 0 ? rawSize() : virtualSize(); }
     }
 
@@ -121,6 +123,29 @@ public final class PeImage {
     public long imageSize() { return imageSize; }
     public List<Section> sections() { return sections; }
     public Identity identity() { return identity; }
+
+    /** One-based COFF section and zero-based offset of a preferred-image virtual address. */
+    public record SectionAddress(int sectionNumber, long offset) { }
+
+    /** Locate the complete memory interval, including virtual zero-fill, in one original COFF section. */
+    public Optional<SectionAddress> locate(long preferredAddress, long length) {
+        return locate(sections, imageBase, preferredAddress, length);
+    }
+
+    /** The portable backend receives the same ordered section descriptions without a live input handle. */
+    static Optional<SectionAddress> locate(List<Section> sections, long imageBase, long preferredAddress, long length) {
+        long rva = preferredAddress - imageBase;
+        if (length <= 0 || Long.compareUnsigned(preferredAddress, imageBase) < 0 || Long.compareUnsigned(rva, 0xffff_ffffL) > 0) {
+            return Optional.empty();
+        }
+        for (Section section : sections) {
+            long offset = rva - section.rva();
+            if (offset >= 0 && offset < section.virtualExtent() && length <= section.virtualExtent() - offset) {
+                return Optional.of(new SectionAddress(section.number(), offset));
+            }
+        }
+        return Optional.empty();
+    }
 
     private PeImage(FileChannel input, FileDigests.Result digest, BooleanSupplier cancelled) throws IOException {
         ByteBuffer dos = readAt(input, 0, 64);
