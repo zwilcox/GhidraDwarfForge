@@ -56,8 +56,14 @@ jobs:
       - name: Install the fixture tools and package the extension
         run: |
           bash support/ci/install-target-packages.sh clang-18 lld-18 llvm-18
-          ./gradlew --no-daemon --offline buildExtension
+          ./gradlew --no-daemon --offline testClasses portableJUnitTests buildExtension
           unzip -q dist/*.zip -d "$GHIDRA_INSTALL_DIR/Ghidra/Extensions"
+      - name: Exercise all three corrected CodeView filename mutations
+        run: |
+          python3 -B src/test/coverage/mutation-check.py --classes build/classes/java/main --tests build/classes/java/test \
+              --portable-tests build/classes/java/portableTest --junit "$FORGE_JUNIT_JAR" --ghidra "$GHIDRA_INSTALL_DIR" \
+              --java-home "$JAVA_HOME" --output build/test-results/filename-mutations \
+              --only pe-ignores-recorded-name-for-nb10 --only pe-rejects-nameless-codeview --only pe-does-not-check-path-end
 
       - name: Export the Windows debugger fixtures with the installed extension
         run: |

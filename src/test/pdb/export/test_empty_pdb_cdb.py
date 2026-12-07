@@ -19,7 +19,7 @@ class EmptyPdbDebuggerTest(unittest.TestCase):
         cls.transcript = prefix + "\nFORGE-RELOAD\nFORGE-LM\n" + listing + "\nFORGE-LMI\nFORGE-END\n"
 
     def test_matches_only_the_loaded_image_and_pdb(self):
-        for label in ("matched-rsds", "matched-nb10", "matched-build-id", "forced-build-id", "forced-no-directory"):
+        for label in ("matched-rsds", "matched-nb10", "forced-no-directory"):
             with self.subTest(label=label):
                 self.assertTrue(observe(self.transcript, self.image, self.pdb, label)["passed"])
         self.assertFalse(observe(self.transcript, self.image, self.pdb.parent / "other.pdb", "matched-rsds")["passed"])
@@ -45,6 +45,22 @@ class EmptyPdbDebuggerTest(unittest.TestCase):
         self.assertFalse(observe(rejected.replace(note, ""), self.image, self.pdb, "wrong-identity")["passed"])
         other_note = note.replace(str(self.pdb), str(self.pdb.parent / "other.pdb"))
         self.assertFalse(observe(rejected.replace(note, other_note), self.image, self.pdb, "wrong-identity")["passed"])
+
+    def test_build_id_checks_the_file_against_the_runtime_image(self):
+        prefix, suffix = self.transcript.split("FORGE-END\n")
+        prefix = re.sub(r"\(private pdb symbols\)[^\n]*", "(no symbols)", prefix)
+        guid = "D842B0F1-5C64-D658-4C4C-44205044422E"
+        section = ("FORGE-IDENTITY\nfixture.exe\n  pdb sig: " + guid + "\n  age: 1\nfixture.pdb\n  pdb sig: "
+            + guid + "\n  age: 1\nMATCH: fixture.pdb and fixture.exe\n")
+        def checked(block, label):
+            return observe(prefix + block + "FORGE-END\n" + suffix, self.image, self.pdb, label)["passed"]
+        self.assertTrue(checked(section, "build-id-match"))
+        self.assertFalse(checked(section, "build-id-mismatch"))
+        self.assertFalse(checked(section.replace("age: 1", "age: 2", 1), "build-id-match"))
+        self.assertFalse(checked(section.replace("MATCH:", "0:000> .echo MATCH:"), "build-id-match"))
+        mismatch = section.replace(guid, "00000000-0000-0000-0000-000000000000", 1).replace("MATCH:", "sig MISMATCH:")
+        self.assertTrue(checked(mismatch, "build-id-mismatch"))
+        self.assertFalse(checked(mismatch, "build-id-match"))
 
     def test_requires_one_complete_sequence_of_executed_markers(self):
         for marker in ("FORGE-RELOAD", "FORGE-LM", "FORGE-LMI", "FORGE-END"):

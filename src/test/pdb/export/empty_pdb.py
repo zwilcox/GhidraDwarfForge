@@ -114,8 +114,8 @@ def build(args, arch, output):
     for label, pdb_name, files, symbols in (
             ("matched-rsds", leaf, rsds_files, rsds_files[leaf]),
             ("matched-nb10", NB10_NAME, nb10_files, nb10_files[NB10_NAME]),
-            ("matched-build-id", "fixture.pdb", build_files, build_files["fixture.pdb"]),
-            ("forced-build-id", "fixture.pdb", build_files, build_files["fixture.pdb"]),
+            ("build-id-match", "fixture.pdb", build_files, build_files["fixture.pdb"]),
+            ("build-id-mismatch", "fixture.pdb", build_files, bare_files["fixture.pdb"]),
             ("forced-no-directory", "fixture.pdb", bare_files, bare_files["fixture.pdb"]),
             ("wrong-identity", leaf, rsds_files, bare_files["fixture.pdb"])):
         directory = payload / label
