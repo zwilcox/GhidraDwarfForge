@@ -1,0 +1,116 @@
+package ghidradwarfforge.pdb;
+
+import java.util.Map;
+
+/**
+ * CodeView symbol records. Each record is a 16-bit length, a 16-bit kind and its fields,
+ * padded with zeros to a multiple of four bytes; the length counts everything after itself.
+ */
+final class SymbolRecords {
+    static final int S_END = 0x0006;
+    static final int S_OBJNAME = 0x1101;
+    static final int S_LDATA32 = 0x110c;
+    static final int S_GDATA32 = 0x110d;
+    static final int S_PUB32 = 0x110e;
+    static final int S_LPROC32 = 0x110f;
+    static final int S_GPROC32 = 0x1110;
+    static final int S_PROCREF = 0x1125;
+    static final int S_LPROCREF = 0x1127;
+    static final int S_COMPILE3 = 0x113c;
+
+    static final int PUBLIC_FUNCTION = 2;
+    /** The offset of a procedure record's end pointer: length, kind and parent pointer come first. */
+    static final int PROCEDURE_END_FIELD = 8;
+
+    /**
+     * {@code CV_CPU_TYPE_e} for each COFF machine Ghidra 12.2 imports as PE. x86 and ARM
+     * use the codes clang writes; the others use the code cvconst.h names for that machine.
+     */
+    static final Map<Integer, Integer> CPU_TYPES = Map.of(
+        0x014c, 0x07, // I386: CV_CFL_PENTIUMIII
+        0x8664, 0xd0, // AMD64: CV_CFL_AMD64
+        0xaa64, 0xf6, // ARM64: CV_CFL_ARM64
+        0x01c4, 0xf4, // ARMNT: CV_CFL_ARMNT
+        0x0166, 0x10, // R4000: CV_CFL_MIPSR4000
+        0x01f0, 0x40, // POWERPC: CV_CFL_PPC601
+        0x01a6, 0x53); // SH4: CV_CFL_SH4
+
+    static final String PRODUCER = "GhidraDwarfForge";
+    /** The longest CodeView record, length and kind included, as LLVM's {@code MaxRecordLength}. */
+    static final int MAX_RECORD_LENGTH = 0xff00;
+
+    private SymbolRecords() {
+    }
+
+    static byte[] record(int kind, LittleEndianOutput fields) {
+        byte[] body = fields.toByteArray();
+        int padded = (4 + body.length + 3) & ~3;
+        if (padded > MAX_RECORD_LENGTH) {
+            throw new IllegalArgumentException("symbol record of " + padded + " bytes exceeds the CodeView limit of "
+                + MAX_RECORD_LENGTH);
+        }
+        var output = new LittleEndianOutput().u16(padded - 2).u16(kind).bytes(body);
+        while (output.size() < padded) {
+            output.u8(0);
+        }
+        return output.toByteArray();
+    }
+
+    static byte[] objectName(String name) {
+        return record(S_OBJNAME, new LittleEndianOutput().u32(0).cString(name));
+    }
+
+    static byte[] compile(PdbContent.Language language, int machine) {
+        var fields = new LittleEndianOutput().u32(language.code).u16(cpu(machine));
+        for (int version = 0; version < 8; version++) {
+            fields.u16(0);
+        }
+        return record(S_COMPILE3, fields.cString(PRODUCER));
+    }
+
+    static int cpu(int machine) {
+        Integer cpu = CPU_TYPES.get(machine);
+        if (cpu == null) {
+            throw new IllegalArgumentException(String.format("unsupported COFF machine 0x%04x", machine));
+        }
+        return cpu;
+    }
+
+    /**
+     * A procedure with no nested records, starting at {@code start} in its module stream.
+     * Its end record must follow it directly. Like clang, it marks no prologue or epilogue.
+     */
+    static byte[] procedure(PdbContent.Procedure procedure, SectionTable.Location location, long start) {
+        var fields = new LittleEndianOutput().u32(0).u32(0).u32(0).u32(procedure.length()).u32(0).u32(0)
+            .u32(procedure.typeIndex()).u32(location.offset()).u16(location.section()).u8(0)
+            .cString(procedure.name());
+        byte[] record = record(procedure.global() ? S_GPROC32 : S_LPROC32, fields);
+        long end = start + record.length;
+        for (int index = 0; index < 4; index++) {
+            record[PROCEDURE_END_FIELD + index] = (byte) (end >>> (8 * index));
+        }
+        return record;
+    }
+
+    static byte[] end() {
+        return record(S_END, new LittleEndianOutput());
+    }
+
+    static byte[] procedureReference(PdbContent.Procedure procedure, long moduleOffset, int moduleNumber) {
+        var fields = new LittleEndianOutput().u32(0).u32(moduleOffset).u16(moduleNumber).cString(procedure.name());
+        return record(procedure.global() ? S_PROCREF : S_LPROCREF, fields);
+    }
+
+    static byte[] data(PdbContent.Data data, SectionTable.Location location) {
+        var fields = new LittleEndianOutput().u32(data.typeIndex()).u32(location.offset()).u16(location.section())
+            .cString(data.name());
+        return record(data.global() ? S_GDATA32 : S_LDATA32, fields);
+    }
+
+    static byte[] publicSymbol(PdbContent.Public symbol, SectionTable.Location location) {
+        int flags = symbol.function() ? PUBLIC_FUNCTION : 0;
+        var fields = new LittleEndianOutput().u32(flags).u32(location.offset()).u16(location.section())
+            .cString(symbol.name());
+        return record(S_PUB32, fields);
+    }
+}
