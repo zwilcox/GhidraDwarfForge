@@ -237,9 +237,16 @@ final class TypeTable {
     }
 
     private int enumeration(PdbTypes.Enum enumeration) {
-        List<byte[]> members = enumeration.values().stream()
-            .map(value -> TypeRecords.enumerator(value.name(), value.value())).toList();
         int size = (int) enumeration.size();
+        int unused = 64 - 8 * size;
+        List<byte[]> members = new ArrayList<>();
+        for (PdbTypes.Enumerator enumerator : enumeration.values()) {
+            // The value's low bits in the enumeration's size, read with its signedness, so an
+            // unsigned value at or above 2^63 gets an unsigned leaf as clang writes it.
+            long bits = enumerator.value() << unused;
+            long value = enumeration.signed() ? bits >> unused : bits >>> unused;
+            members.add(TypeRecords.enumerator(enumerator.name(), value, enumeration.signed()));
+        }
         int underlying = enumeration.signed() ? (size == 1 ? 0x10 : size == 2 ? 0x11 : size == 4 ? 0x74 : 0x13)
             : (size == 1 ? 0x20 : size == 2 ? 0x21 : size == 4 ? 0x75 : 0x23);
         int properties = enumeration.scoped() ? TypeRecords.PROPERTY_SCOPED : 0;

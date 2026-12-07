@@ -109,7 +109,8 @@ Eleven more sources are classified, and `mutation-check.py` has 62 PDB mutants, 
 
 **PRESENT, M3 ([#268](https://github.com/zwilcox/GhidraDwarfForge/issues/268)).** `PdbContent` now carries `PdbTypes`: void, base, pointer and reference, qualified, array, typedef, enum, structure and union, procedure and opaque types, each under a caller's key. Procedures, variables and type names refer to types by key, and null means no type. `TypeTable` gives each key a type index:
 - Base types use simple type indices, and a plain pointer to a base type uses the simple pointer modes.
-- Each named structure, union or enum is first written as a forward reference, and its definition comes later, so types may refer to each other in cycles.
+- A pointer, qualifier or signature refers to a structure, union or opaque type through a forward reference, as compilers write them. The definition follows once the current top-level type is done, so types may refer to each other in cycles. A member or array element held by value refers to the definition itself, and an enum is always written complete.
+- Each enumerator is read in its enum's size and signedness. A signed enum's enumerators get signed numeric leaves, so a negative value reads back negative. An unsigned enum's get unsigned leaves, so `0x8000000000000000` and `0xffffffffffffffff` in an 8-byte unsigned enum read back as clang 16 writes them, not as negative numbers.
 - Identical records share one index.
 - A field list that would exceed the record limit continues through `LF_INDEX`.
 - Unnamed structure and union members are flattened into the enclosing type, as compilers write them.
@@ -133,7 +134,7 @@ In the hosted check, the writer's PDB for the prototype also carries `fixture.c`
 
 cdb's `x` builds a function's parameter list from its parameters' `S_LOCAL` records, not from its `LF_PROCEDURE`. In [run 47717666934](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47717666934), with type records but no parameter records, `x` printed `scale (void)` for the writer's PDB, while lld's PDB gave `scale (struct point *, int)`. In [run 47718501389](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718501389) of a later branch, the writer's PDB had parameter records, some without locations, and `x` printed the signature on x64 and ARM64. **CONFIRMED** on both machines. That's why parameter records come with the types.
 
-The TPI and IPI hash streams follow the module streams, so a PDB now holds at most 65,521 modules. Five more sources are classified, and `mutation-check.py` has 100 PDB mutants.
+The TPI and IPI hash streams follow the module streams, so a PDB now holds at most 65,521 modules. Five more sources are classified, and `mutation-check.py` has 104 PDB mutants.
 
 ## Determinism rules
 

@@ -139,7 +139,12 @@ public record PdbTypes(List<Type> types) {
         }
     }
 
-    /** {@code scoped} marks a type declared inside a function, named {@code function::type}. */
+    /**
+     * {@code scoped} marks a type declared inside a function, named {@code function::type}. Each
+     * enumerator's value is read in the enumeration's size and signedness: higher bits are
+     * ignored, and in an unsigned 8-byte enumeration a negative value stands for one at or above
+     * 2^63.
+     */
     public record Enum(String key, String name, long size, boolean signed, boolean scoped, List<Enumerator> values)
             implements Type {
         public Enum {

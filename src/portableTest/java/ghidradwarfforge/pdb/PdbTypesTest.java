@@ -405,6 +405,25 @@ class PdbTypesTest {
     }
 
     @Test
+    void enumeratorsAreReadInTheirEnumerationsSizeAndSignedness() throws Exception {
+        var model = new PdbTypes(List.of(
+            new PdbTypes.Enum("wide", "wide", 8, false, false, List.of(new PdbTypes.Enumerator("TOP", Long.MIN_VALUE),
+                new PdbTypes.Enumerator("ALL", -1), new PdbTypes.Enumerator("SHORT", 0x8000))),
+            new PdbTypes.Enum("word", "word", 4, false, false, List.of(new PdbTypes.Enumerator("ONES", -1),
+                new PdbTypes.Enumerator("HIGH", 0x8000_0000L))),
+            new PdbTypes.Enum("tiny", "tiny", 1, true, false, List.of(new PdbTypes.Enumerator("BYTE", 0xFF),
+                new PdbTypes.Enumerator("LOW", -128))),
+            new PdbTypes.Enum("quad", "quad", 8, true, false,
+                List.of(new PdbTypes.Enumerator("MIN", Long.MIN_VALUE)))));
+        String dump = PdbWriterTest.pdbutil("dump", "-types", file(write(model, 0x8664), "enumerators.pdb").toString());
+        // clang 16 gives TOP, ALL, SHORT, ONES and HIGH these values; a signed enumeration keeps its sign.
+        for (String expected : List.of("TOP = 9223372036854775808", "ALL = 18446744073709551615", "SHORT = 32768",
+                "ONES = 4294967295", "HIGH = 2147483648", "BYTE = -1", "LOW = -128", "MIN = -9223372036854775808")) {
+            assertTrue(dump.contains("- LF_ENUMERATE [" + expected + "]"), expected + " in\n" + dump);
+        }
+    }
+
+    @Test
     void identicalRecordsShareAnIndex() {
         var model = new PdbTypes(List.of(new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
             new PdbTypes.Aggregate("node", "node", 4, false, false, List.of(new PdbTypes.Member("v", "int", 0))),

@@ -162,8 +162,10 @@ final class TypeRecords {
             .cString(name));
     }
 
-    static byte[] enumerator(String name, long value) {
-        return member(signed(new LittleEndianOutput().u16(LF_ENUMERATE).u16(ACCESS_PUBLIC), value).cString(name));
+    /** An enumerator whose value is read as signed or, for an unsigned enumeration, as unsigned. */
+    static byte[] enumerator(String name, long value, boolean isSigned) {
+        var output = new LittleEndianOutput().u16(LF_ENUMERATE).u16(ACCESS_PUBLIC);
+        return member((isSigned ? signed(output, value) : unsigned(output, value)).cString(name));
     }
 
     static byte[] continuation(int next) {
