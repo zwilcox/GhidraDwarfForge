@@ -1,0 +1,45 @@
+name: Probe native symbol lookup for an empty CodeView filename
+on:
+  push:
+    branches: [ work/pdb-m1-build-id-probe ]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pdb-debugger-inputs
+          run-id: 47754309204
+          github-token: ${{ github.token }}
+          path: build/probe-inputs
+      - name: Test strict and explicit symbol lookup on the original executable
+        shell: pwsh
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          ./support/ci/install-cdb.ps1 -Architecture $env:TARGET_ARCH
+          python -B src/test/pdb/export/probe_build_id.py $env:TARGET_ARCH
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: build-id-transcripts-${{ matrix.arch }}
+          path: |
+            build/build-id-probe/*.log
+            build/build-id-probe/*.cdb
+          retention-days: 7
