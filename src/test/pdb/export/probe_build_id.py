@@ -16,31 +16,19 @@ assert cdb.parent.name.lower()==arch
 out=Path('build/build-id-probe').resolve()
 out.mkdir(parents=True)
 for name,opts,options,cmd,pdbname in [
-    ('force-everything-in-process',[],'.symopt+0x40\n.symopt+0x80\n.symopt-0x20000','.reload /i fixture.exe=${ForgeBase},4000','fixture.pdb'),
-    ('force-everything-at-start',['-sicv','-sflags','0x000000c3'],'.symopt+0xc0','.reload /u .exe\n.reload /i {image}=${ForgeBase},4000','fixture.pdb'),
-    ('default-strict-module-name',[],'.symopt+0x400','ld * /f fixture.pdb','fixture.pdb'),
-    ('force-dot-exe',['-sicv'],'.symopt+0x40','.reload /i .exe','fixture.pdb'),
-    ('force-plain-name',[],'.symopt+0x40','.reload /i /w fixture.exe=${ForgeBase},4000','fixture.pdb'),
-    ('pdb-without-module',['-sicv'],'.symopt+0xc0','.reload /u .exe\n.reload /f {pdb}=${ForgeBase},4000','fixture.pdb'),
-    ('reload-from-unloaded-image',[],'.symopt+0x40','.reload /u .exe\n.reload /f /i /s {image}=${ForgeBase},4000','fixture.pdb'),
-    ('ignore-cv',[],'.symopt+0x80','.reload /i','fixture.pdb'),
-    ('ignore-cv-at-start',['-sicv'],'','.reload /i fixture.exe','fixture.pdb'),
-    ('ignore-cv-file-at-base',['-sicv'],'.symopt-0x20000','.reload /i {image}=${ForgeBase},4000','fixture.pdb'),
-    ('strict-file-at-base',[],'.symopt+0x400','.reload /f {image}=${ForgeBase},4000','fixture.pdb'),
-    ('unload-and-load',[],'','.reload /u .exe\n.reload /i {image}=${ForgeBase},4000','fixture.pdb'),
-    ('ignore-cv-unload-and-load',['-sicv'],'.symopt-0x20000','.reload /u .exe\n.reload /i {image}=${ForgeBase},4000','fixture.pdb'),
-    ('pdb-direct',[],'','.reload /i {pdb}=${ForgeBase},4000','fixture.pdb'),
-    ('pdb-direct-unload',[],'','.reload /u .exe\n.reload /i {pdb}=${ForgeBase},4000','fixture.pdb'),
-    ('unqualified-pdb',['-sicv'],'','.reload /u .exe\n.reload /i fixture.pdb=${ForgeBase},4000','fixture.pdb'),
-    ('dot-pdb',[],'.symopt+0x400','.reload /f','.pdb'),
-    ('dot-pdb-force',[],'','.reload /i','.pdb'),
+    ('native-match',[],'.symopt+0x400','.reload /f\n!chksym ${ForgeBase} {pdb}','fixture.pdb'),
+    ('native-mismatch',[],'.symopt+0x400','.reload /f\n!chksym ${ForgeBase} {pdb}','fixture.pdb'),
+    ('native-match-by-image',[],'.symopt+0x400','.reload /f\n!chksym {image} {pdb}','fixture.pdb'),
+    ('native-match-by-alias',[],'.symopt+0x400','.reload /f\n!chksym .exe {pdb}','fixture.pdb'),
+    ('load-and-map',[],'.symopt+0x400','.reload /f\n!chksym ${ForgeBase} {pdb}\nld * /f {pdb}','fixture.pdb'),
 ]:
     folder=out/name
     folder.mkdir()
     image=folder/'fixture.exe'
     pdb=folder/pdbname
     shutil.copyfile(src,image)
-    shutil.copyfile(case/'fixture.pdb',pdb)
+    symbols=base/arch/'forced-no-directory'/'fixture.pdb' if name=='native-mismatch' else case/'fixture.pdb'
+    shutil.copyfile(symbols,pdb)
     script=out/(name+'.cdb')
     script.write_text('!sym noisy\n.symopt-0x400\n.symopt-0x40\n'+options+'\n.echo FORGE-RELOAD\nas /x ForgeBase poi(@$peb+0x10)\nal\n'+cmd.replace('{image}',str(image)).replace('{pdb}',str(pdb))+'\n.echo FORGE-LM\nlm v a (poi(@$peb+0x10))\n.echo FORGE-LMI\n!lmi poi(@$peb+0x10)\n.echo FORGE-END\nq\n',encoding='ascii')
     env={k:v for k,v in os.environ.items() if k.upper() not in {'_NT_SYMBOL_PATH','_NT_ALT_SYMBOL_PATH','_NT_EXECUTABLE_IMAGE_PATH'}}
