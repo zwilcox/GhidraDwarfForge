@@ -11,12 +11,16 @@ final class SymbolRecords {
     static final int S_OBJNAME = 0x1101;
     static final int S_LDATA32 = 0x110c;
     static final int S_GDATA32 = 0x110d;
+    static final int S_UDT = 0x1108;
+    static final int S_BUILDINFO = 0x114c;
     static final int S_PUB32 = 0x110e;
     static final int S_LPROC32 = 0x110f;
     static final int S_GPROC32 = 0x1110;
     static final int S_PROCREF = 0x1125;
     static final int S_LPROCREF = 0x1127;
     static final int S_COMPILE3 = 0x113c;
+    static final int S_LOCAL = 0x113e;
+    static final int LOCAL_PARAMETER = 0x1;
 
     static final int PUBLIC_FUNCTION = 2;
     /** The offset of a procedure record's end pointer: length, kind and parent pointer come first. */
@@ -77,19 +81,31 @@ final class SymbolRecords {
     }
 
     /**
-     * A procedure with no nested records, starting at {@code start} in its module stream.
-     * Its end record must follow it directly. Like clang, it marks no prologue or epilogue.
+     * The procedure record, the records inside it and its {@code S_END}, which the procedure
+     * record points to. {@code start} is the procedure record's offset in the module stream.
+     * Like clang, it marks no prologue or epilogue.
      */
-    static byte[] procedure(PdbContent.Procedure procedure, SectionTable.Location location, long start) {
+    static byte[] procedure(PdbContent.Procedure procedure, int type, SectionTable.Location location, long start,
+            byte[] body) {
         var fields = new LittleEndianOutput().u32(0).u32(0).u32(0).u32(procedure.length()).u32(0).u32(0)
-            .u32(procedure.typeIndex()).u32(location.offset()).u16(location.section()).u8(0)
+            .u32(type).u32(location.offset()).u16(location.section()).u8(0)
             .cString(procedure.name());
         byte[] record = record(procedure.global() ? S_GPROC32 : S_LPROC32, fields);
-        long end = start + record.length;
+        long end = start + record.length + body.length;
         for (int index = 0; index < 4; index++) {
             record[PROCEDURE_END_FIELD + index] = (byte) (end >>> (8 * index));
         }
-        return record;
+        return new LittleEndianOutput().bytes(record).bytes(body).bytes(end()).toByteArray();
+    }
+
+    /** An {@code S_LOCAL} record for each variable, with no location. */
+    static byte[] locals(PdbContent.Scope scope, TypeTable types) {
+        var output = new LittleEndianOutput();
+        for (PdbContent.Local local : scope.locals()) {
+            output.bytes(record(S_LOCAL, new LittleEndianOutput().u32(types.index(local.type()))
+                .u16(local.parameter() ? LOCAL_PARAMETER : 0).cString(local.name())));
+        }
+        return output.toByteArray();
     }
 
     static byte[] end() {
@@ -101,10 +117,18 @@ final class SymbolRecords {
         return record(procedure.global() ? S_PROCREF : S_LPROCREF, fields);
     }
 
-    static byte[] data(PdbContent.Data data, SectionTable.Location location) {
-        var fields = new LittleEndianOutput().u32(data.typeIndex()).u32(location.offset()).u16(location.section())
+    static byte[] data(PdbContent.Data data, int type, SectionTable.Location location) {
+        var fields = new LittleEndianOutput().u32(type).u32(location.offset()).u16(location.section())
             .cString(data.name());
         return record(data.global() ? S_GDATA32 : S_LDATA32, fields);
+    }
+
+    static byte[] userDefinedType(TypeTable.Udt udt) {
+        return record(S_UDT, new LittleEndianOutput().u32(udt.type()).cString(udt.name()));
+    }
+
+    static byte[] buildInfo(int id) {
+        return record(S_BUILDINFO, new LittleEndianOutput().u32(id));
     }
 
     static byte[] publicSymbol(PdbContent.Public symbol, SectionTable.Location location) {
