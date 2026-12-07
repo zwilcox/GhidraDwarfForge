@@ -33,9 +33,11 @@ for label in ("candidate","previous"):
             covered=sum(rows[n].get(kind,{}).get("covered",0) for n in names)
             total=covered+sum(rows[n].get(kind,{}).get("missed",0) for n in names)
             groups[group][kind]=dict(covered=covered,total=total,percent=round(100*covered/total,3))
-    delta=metric.report(root,base,source,Path(label+".xml"),critical["targets"]["substantialChangedLogic"])
+    # The diagnostic commit changes only this workflow and its helper files.
+    # Its production and test trees were checked against the candidate above.
+    delta=metric.report(root,base,git("rev-parse","HEAD"),Path(label+".xml"),critical["targets"]["substantialChangedLogic"])
     top=sorted(((n,rows[n].get("BRANCH",{}).get("missed",0)) for n in changed & rows.keys()),key=lambda x:(-x[1],x[0]))[:14]
-    result[label]=dict(groups=groups,changed=delta,uncoveredChanged=top)
+    result[label]=dict(source=source,groups=groups,changed=delta,uncoveredChanged=top)
     print(label,json.dumps(groups["binaryAndLocationCorrectness"]),json.dumps(groups["fileTransactionsAndValidation"]),flush=True)
     print("Changed source coverage",label,delta["LINE"],delta["BRANCH"],flush=True)
     print("Changed source branches still unobserved",label,top[:7],flush=True)
