@@ -14,9 +14,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 import java.util.concurrent.CancellationException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -157,6 +159,135 @@ class PdbSymbolsTest {
         assertEquals(0, GlobalSymbolHash.compareNames(bytes("Upper_Case"), bytes("upper_case")));
         assertTrue(GlobalSymbolHash.compareNames(new byte[] {(byte) 0xc3, (byte) 0xa9}, bytes("AB")) > 0);
         assertTrue(GlobalSymbolHash.compareNames(new byte[] {(byte) 0xc3, 'B'}, new byte[] {(byte) 0xc3, 'a'}) < 0);
+    }
+
+    @Test
+    void recordsLongerThanTheCodeViewLimitAreRejected() {
+        // S_PUB32 holds 15 bytes besides the name, so a 65,265-byte name fills 0xff00 exactly.
+        var section = List.of(section(".text", 0x1000, 0x200, CODE));
+        var longest = new PdbContent.Public("p".repeat(65265), BASE + 0x1000, true);
+        byte[] pdb = PdbWriter.write(new PdbContent(IDENTITY, 0x8664, BASE, section, List.of(), List.of(longest)));
+        var reader = new Reader(pdb);
+        assertEquals(0xff00 - 2, Short.toUnsignedInt(reader.symbols.getShort(0)));
+        assertEquals(longest.name(), cString(reader.symbols, 14));
+        var over = new PdbContent.Public("p".repeat(65266), BASE + 0x1000, true);
+        assertThrows(IllegalArgumentException.class,
+            () -> PdbWriter.write(new PdbContent(IDENTITY, 0x8664, BASE, section, List.of(), List.of(over))));
+        var module = new PdbContent.Module("long.obj", "long.obj", PdbContent.Language.C,
+            List.of(new PdbContent.Procedure("f".repeat(65536), true, BASE + 0x1000, 4, null)), List.of());
+        assertThrows(IllegalArgumentException.class,
+            () -> PdbWriter.write(new PdbContent(IDENTITY, 0x8664, BASE, section, List.of(module), List.of())));
+    }
+
+    @Test
+    void everyStreamNumberStaysBelowTheNoStreamValue() {
+        // Modules take streams 11 to 65531, which leaves 65532 to 65534 for the TPI and IPI hash
+        // streams and an ownership stream.
+        assertEquals(65521, PdbContent.MAX_MODULES);
+        var module = new PdbContent.Module("m.obj", "m.obj", PdbContent.Language.C, List.of(), List.of());
+        assertEquals(PdbContent.MAX_MODULES, new PdbContent(IDENTITY, 0x8664, BASE, List.of(),
+            Collections.nCopies(PdbContent.MAX_MODULES, module), List.of()).modules().size());
+        assertThrows(IllegalArgumentException.class, () -> new PdbContent(IDENTITY, 0x8664, BASE, List.of(),
+            Collections.nCopies(PdbContent.MAX_MODULES + 1, module), List.of()));
+    }
+
+    @Test
+    void withoutCyclesTheSearchFindsEveryName() {
+        // Bxx and bxx are equal without case, and Cé falls between them by bytes. Bxx, Cé, bxx
+        // lets the search reach all three; LLVM's record order, bxx first, would hide Cé.
+        List<GlobalSymbolHash.Entry> bucket = List.of(entry("cxx", 0), entry("Cé", 16), entry("bxx", 32),
+            entry("Bxx", 48), entry("Cé", 64), entry("zz", 80), entry("ééé", 96), entry("Aé", 112));
+        assertEquals(List.of("zz@80", "Aé@112", "Bxx@48", "Cé@16", "Cé@64", "bxx@32", "cxx@0", "ééé@96"),
+            GlobalSymbolHash.order(bucket).stream().map(entry -> entry.name() + "@" + entry.offset()).toList());
+        List<String> names = GlobalSymbolHash.order(bucket).stream().map(GlobalSymbolHash.Entry::name).toList();
+        names.forEach(name -> assertTrue(referenceFinds(names, name), name));
+
+        // zé is above Bxx and axx by bytes, and goes after both although axx sorts first.
+        List<String> inverted = GlobalSymbolHash.order(List.of(entry("zé", 0), entry("Bxx", 16), entry("axx", 32)))
+            .stream().map(GlobalSymbolHash.Entry::name).toList();
+        assertEquals(List.of("axx", "Bxx", "zé"), inverted);
+        inverted.forEach(name -> assertTrue(referenceFinds(inverted, name), name));
+    }
+
+    @Test
+    void cyclicNamesHideOnlyNamesNoOrderCanExpose() {
+        // In the reference comparison azkkvkbo < Bjscwfzj < Zépjvvz < azkkvkbo, so whatever the
+        // order, the search stops before one of them.
+        List<String> cycle = List.of("azkkvkbo", "Bjscwfzj", "Zépjvvz");
+        cycle.forEach(name -> assertEquals(60, bucketOf(name), name));
+        for (List<String> permutation : List.of(List.of(0, 1, 2), List.of(0, 2, 1), List.of(1, 0, 2),
+                List.of(1, 2, 0), List.of(2, 0, 1), List.of(2, 1, 0)).stream()
+                .map(indices -> indices.stream().map(cycle::get).toList()).toList()) {
+            assertTrue(permutation.stream().anyMatch(name -> !referenceFinds(permutation, name)), permutation.toString());
+        }
+        List<String> ordered = GlobalSymbolHash.order(List.of(entry("Zépjvvz", 0), entry("Bjscwfzj", 16),
+            entry("azkkvkbo", 32))).stream().map(GlobalSymbolHash.Entry::name).toList();
+        assertEquals(cycle, ordered);
+        assertEquals(List.of(true, true, false), cycle.stream().map(name -> referenceFinds(ordered, name)).toList());
+    }
+
+    @Test
+    void mixedBucketsSortWithoutBreakingTheComparatorContract() {
+        // Sorting this bucket with the reference comparison made Java's sort throw.
+        List<String> names = mixedBucket();
+        List<String> ascii = names.stream().filter(PdbSymbolsTest::ascii).toList();
+        List<String> other = names.stream().filter(name -> !ascii(name)).toList();
+        List<GlobalSymbolHash.Entry> entries = new ArrayList<>();
+        for (String name : names) {
+            entries.add(entry(name, 16L * entries.size()));
+        }
+        ByteBuffer hash = ByteBuffer.wrap(GlobalSymbolHash.encode(entries)).order(ByteOrder.LITTLE_ENDIAN);
+        assertEquals(8 * names.size(), hash.getInt(8));
+        List<String> bucket = new ArrayList<>();
+        for (int record = 0; record < names.size(); record++) {
+            bucket.add(names.get((hash.getInt(16 + 8 * record) - 1) / 16));
+        }
+        assertEquals(names.stream().sorted().toList(), bucket.stream().sorted().toList());
+        ascii.forEach(name -> assertTrue(referenceFinds(bucket, name), name));
+        int hidden = 0;
+        for (String name : other) {
+            if (!referenceFinds(bucket, name)) {
+                hidden++;
+                // Some pair of ASCII names forms a cycle with this name.
+                assertTrue(ascii.stream().anyMatch(above -> referenceCompare(name, above) < 0 && ascii.stream()
+                    .anyMatch(below -> referenceCompare(below, name) < 0 && referenceCompare(above, below) < 0)), name);
+            }
+        }
+        assertTrue(hidden > 0 && hidden < other.size(), Integer.toString(hidden));
+    }
+
+    @Test
+    void llvmPdbutilFindsEveryNameInAMixedBucket(@TempDir Path directory) throws IOException, InterruptedException {
+        List<String> names = new ArrayList<>(List.of("azkkvkbo", "Bjscwfzj", "Zépjvvz"));
+        names.addAll(mixedBucket());
+        List<PdbContent.Data> data = new ArrayList<>();
+        for (String name : names) {
+            data.add(new PdbContent.Data(name, true, BASE + 0x3000 + 4L * data.size()));
+        }
+        var module = new PdbContent.Module("mixed.obj", "mixed.obj", PdbContent.Language.C, List.of(), data);
+        byte[] bytes = PdbWriter.write(new PdbContent(IDENTITY, 0x8664, BASE,
+            List.of(section(".data", 0x3000, 0x200, DATA)), List.of(module), List.of()));
+        var pdb = new Reader(bytes);
+        List<List<Integer>> buckets = pdb.buckets(pdb.globals);
+        assertEquals(1, buckets.size());
+        List<String> bucket = buckets.get(0).stream().map(offset -> cString(pdb.symbols, offset + 14)).toList();
+        names.stream().filter(PdbSymbolsTest::ascii).forEach(name -> assertTrue(referenceFinds(bucket, name), name));
+
+        // A UTF-8 response file keeps the names intact whatever the JVM's locale.
+        Path file = directory.resolve("mixed.pdb");
+        Files.write(file, bytes);
+        Path lookups = directory.resolve("lookups.rsp");
+        Files.writeString(lookups, String.join("\n", names.stream().map(name -> "-global-name=" + name).toList()),
+            StandardCharsets.UTF_8);
+        String output = PdbWriterTest.pdbutil("dump", "-globals", "@" + lookups, file.toString());
+        Matcher matcher = Pattern.compile("Global Name `([^`]+)`\\n((?:(?!    Global Name).*\\n)*)").matcher(output);
+        List<String> found = new ArrayList<>();
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            long count = matcher.group(2).lines().filter(line -> line.endsWith("] `" + name + "`")).count();
+            found.add(name + "=" + count);
+        }
+        assertEquals(names.stream().map(name -> name + "=1").toList(), found, PdbWriterTest.brief(output));
     }
 
     @Test
@@ -526,6 +657,79 @@ class PdbSymbolsTest {
         for (int at = 4; at + 4 <= stream.limit() - 4; at += recordLength(stream, at)) {
             if (Arrays.equals(record, recordBytes(stream, at))) {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    private static GlobalSymbolHash.Entry entry(String name, long offset) {
+        return new GlobalSymbolHash.Entry(name, offset);
+    }
+
+    /**
+     * 32 ASCII and 32 other names of eight bytes that all fall in bucket 60, in an order that
+     * made Java's sort report a broken comparator.
+     */
+    private static List<String> mixedBucket() {
+        List<String> ascii = new ArrayList<>();
+        List<String> other = new ArrayList<>();
+        for (long n = 0; ascii.size() < 32 || other.size() < 32; n++) {
+            String plain = letters(n * 7919, 8);
+            String accented = letters(n * 7919, 1) + "é" + letters(n * 7919 / 52, 5);
+            if (ascii.size() < 32 && bucketOf(plain) == 60) {
+                ascii.add(plain);
+            }
+            if (other.size() < 32 && bucketOf(accented) == 60) {
+                other.add(accented);
+            }
+        }
+        List<String> names = new ArrayList<>(ascii);
+        names.addAll(other);
+        Collections.shuffle(names, new Random(38));
+        return names;
+    }
+
+    private static boolean ascii(String name) {
+        return name.chars().allMatch(c -> c < 0x80);
+    }
+
+    private static int bucketOf(String name) {
+        return Integer.remainderUnsigned(PdbHash.stringV1(name.getBytes(StandardCharsets.UTF_8)),
+            GlobalSymbolHash.BUCKETS);
+    }
+
+    private static String letters(long value, int count) {
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+        var output = new StringBuilder();
+        for (int index = 0; index < count; index++) {
+            output.append(alphabet.charAt((int) (value % alphabet.length())));
+            value /= alphabet.length();
+        }
+        return output.toString();
+    }
+
+    /**
+     * The reference reader's name comparison, {@code caseInsensitiveComparePchPchCchCch} in
+     * Microsoft's gsi.cpp: by length, then without case when both names are ASCII, else by bytes.
+     */
+    private static int referenceCompare(String record, String wanted) {
+        byte[] left = record.getBytes(StandardCharsets.UTF_8);
+        byte[] right = wanted.getBytes(StandardCharsets.UTF_8);
+        if (left.length != right.length) {
+            return Integer.compare(left.length, right.length);
+        }
+        if (ascii(record) && ascii(wanted)) {
+            return record.toLowerCase(Locale.ROOT).compareTo(wanted.toLowerCase(Locale.ROOT));
+        }
+        return Arrays.compareUnsigned(left, right);
+    }
+
+    /** Whether gsi.cpp's bucket search, which stops at the first record above the name, finds it. */
+    private static boolean referenceFinds(List<String> bucket, String wanted) {
+        for (String record : bucket) {
+            int order = referenceCompare(record, wanted);
+            if (order >= 0) {
+                return order == 0;
             }
         }
         return false;
