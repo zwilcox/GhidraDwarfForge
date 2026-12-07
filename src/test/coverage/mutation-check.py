@@ -1561,6 +1561,12 @@ PE_NAMES_MUTANTS = [
 
 PE_REPORT_TEST = JUNIT + "ghidradwarfforge.output.PdbExportReportTest"
 PE_REPORT_MUTANTS = [
+    ("pe-report-discards-symbol-omissions", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     "result.publicNamesExported(), result.inventory().omissions()", "result.publicNamesExported(), List.of()"),
+    ("pe-report-rebases-omission-address-to-zero", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     "Long.toHexString(value)", 'Long.toHexString(0)'),
+    ("pe-report-drops-omitted-name-suffix", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     "start = end;", "start = name.length();"),
     ("pe-report-admits-unbounded-age", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
      'Long.parseLong(number) <= 0xffff_ffffL', 'true'),
     ("pe-report-ignores-artifact-digest", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,

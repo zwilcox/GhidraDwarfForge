@@ -7,13 +7,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonSerializer;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
+import ghidradwarfforge.export.ExportInventory.Omission;
 import ghidradwarfforge.pe.PdbBackend;
 import ghidradwarfforge.pe.PeWriterContext;
 
@@ -21,9 +27,37 @@ import ghidradwarfforge.pe.PeWriterContext;
 public record PdbExportReport(int schemaVersion, String format, String status, String producer,
         String architecture, int addressBits, int machine, String identitySource, String guidWire,
         long age, long signature, int functionsExported, int globalsExported, int publicNamesExported,
-        String validation, ExportReport.Artifacts artifacts) {
+        List<Omission> omissions, String validation, ExportReport.Artifacts artifacts) {
     private static final int SCHEMA = 6;
-    private static final Gson JSON = new Gson();
+    private static final Gson JSON = new GsonBuilder()
+        .registerTypeAdapter(Omission.class, (JsonSerializer<Omission>) (row, type, context) -> omissionJson(row))
+        .create();
+
+    private static JsonObject omissionJson(Omission row) {
+        var object = new JsonObject();
+        String name = row.name();
+        int limit = ReportJsonReader.DEFAULT_LIMITS.stringUnits();
+        if (name.length() <= limit) {
+            object.addProperty("name", name);
+        }
+        else {
+            // Preserve the complete spelling within the report reader's per-string budget.
+            var parts = new JsonArray();
+            int start = 0;
+            while (start < name.length()) {
+                int end = start + Math.min(name.length() - start, limit);
+                if (end < name.length() && Character.isHighSurrogate(name.charAt(end - 1))) end--;
+                parts.add(name.substring(start, end));
+                start = end;
+            }
+            object.add("name", parts);
+        }
+        row.ownerAddress().ifPresent(value -> object.addProperty("ownerAddress", "0x" + Long.toHexString(value)));
+        object.addProperty("field", row.field());
+        object.addProperty("reason", row.reason());
+        object.addProperty("detail", row.detail());
+        return object;
+    }
 
     public static PdbExportReport completed(PdbBackend.Result result, PeWriterContext context,
             ExportReport.Artifacts artifacts) {
@@ -31,12 +65,16 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
         return new PdbExportReport(SCHEMA, result.format().name(), "SUCCESS", result.producer(), result.target().name(),
             result.target().addressBytes() * Byte.SIZE, context.machine(), result.identitySource(),
             HexFormat.of().formatHex(identity.guidWireBytes()), identity.age(), identity.signature(),
-            result.functionCount(), result.inventory().globals(), result.publicNamesExported(), "NOT_RUN", artifacts);
+            result.functionCount(), result.inventory().globals(), result.publicNamesExported(), result.inventory().omissions(), "NOT_RUN", artifacts);
     }
 
     /** Read back the exact report while both files are staged. */
     public String checkedJson(BooleanSupplier cancelled) throws IOException {
-        String text = JSON.toJson(this);
+        var output = new CoverageReportJson.BoundedWriter(ReportJsonReader.DEFAULT_LIMITS.bytes(), cancelled);
+        try (var writer = JSON.newJsonWriter(output)) {
+            JSON.getAdapter(PdbExportReport.class).write(writer, this);
+        }
+        String text = output.result();
         validate(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), cancelled);
         return text;
     }
@@ -64,7 +102,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             var counts = Set.of("globalsExported", "publicNamesExported");
             var fields = object("PE/PDB report", Set.of("schemaVersion", "format", "status", "producer", "architecture",
                 "addressBits", "machine", "identitySource", "guidWire", "age", "signature", "functionsExported",
-                "validation", "artifacts"), counts, field -> {
+                "validation", "artifacts"), Set.of("globalsExported", "publicNamesExported", "omissions"), field -> {
                 switch (field) {
                     case "schemaVersion" -> {
                         schemaVersion = integer();
@@ -86,6 +124,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                         require(number.matches("0|[1-9][0-9]{0,9}") && Long.parseLong(number) <= 0xffff_ffffL, field);
                     }
                     case "functionsExported", "globalsExported", "publicNamesExported" -> require(integer() >= 0, field);
+                    case "omissions" -> array(this::symbolOmission);
                     case "validation" -> require(text(true).equals("NOT_RUN"), field);
                     case "artifacts" -> object("PE artifacts", Set.of("inputPath", "inputSha256", "outputPath",
                         "outputSha256", "sourcePath", "sourceSha256"), key -> {
@@ -97,7 +136,26 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             });
             require(schemaVersion == SCHEMA ? fields.containsAll(counts) :
                 java.util.Collections.disjoint(fields, counts), "symbol inventory");
+            require(schemaVersion >= 6 || !fields.contains("omissions"), "symbol omissions");
             if (json.peek() != JsonToken.END_DOCUMENT) throw invalid("trailing PE/PDB report data");
+        }
+
+        private void symbolOmission() throws IOException {
+            object("omitted PE symbol", Set.of("name", "field", "reason", "detail"), Set.of("ownerAddress"), key -> {
+                if (key.equals("ownerAddress")) address();
+                else if (key.equals("name") && json.peek() == JsonToken.BEGIN_ARRAY) {
+                    class Name { long units; boolean nonblank; }
+                    var name = new Name();
+                    array(() -> {
+                        String part = text(false);
+                        require(!part.isEmpty(), "empty symbol name fragment");
+                        name.units += part.length();
+                        name.nonblank |= !part.isBlank();
+                    });
+                    require(name.units > limits.stringUnits() && name.nonblank, "fragmented symbol name");
+                }
+                else text(true);
+            });
         }
 
         private void require(boolean accepted, String field) throws IOException {
