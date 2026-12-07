@@ -7,6 +7,7 @@ expected source line, reaches the breakpoint's end marker and cdb exits with 0.
 The same transcript grades a names scenario, which the Java writer's PDB faces.
 """
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -136,6 +137,21 @@ class TypedNamesScenarioTests(unittest.TestCase):
         result = windbg_checks.observe(missing, TYPED, 0)
         self.assertEqual(["Symbol fixture!point not found."], result["layout"])
         self.assertEqual("FAIL", result["outcome"])
+
+    def test_function_listing_does_not_hide_data_names(self):
+        # x /f /v lists only functions, as hosted run 47720008243 showed; the names come from x.
+        listing = ("FORGE-XF\n0:000> x /f /v fixture!*\n"
+            "prv func   00007ff7`89f91000   49 fixture!entry (void)\n"
+            "prv func   00007ff7`89f91050   36 fixture!scale (struct point *, int)\nFORGE-BP\n")
+        log, count = re.subn(r"^FORGE-BP\n", listing, TRANSCRIPT, flags=re.MULTILINE)
+        self.assertEqual(1, count)
+        result = windbg_checks.observe(log, TYPED, 0)
+        self.assertIn("global_counter", result["names_listed"])
+        self.assertEqual(["prv func 00007ff7`89f91000 49 fixture!entry (void)",
+            "prv func 00007ff7`89f91050 36 fixture!scale (struct point *, int)"], result["listing"])
+        self.assertEqual("PASS", result["outcome"])
+        self.assertEqual("FAIL", windbg_checks.observe(log.replace("fixture!global_counter", "fixture!other"),
+            TYPED, 0)["outcome"])
 
     def test_a_wrong_member_fails(self):
         log = TRANSCRIPT.replace("+0x004 y                : Int4B", "+0x004 y                : Uint4B")
