@@ -14,6 +14,13 @@ name: Cross-track review
 # status per head commit. One concurrency group serializes the runs, and a queued run
 # replaces an older queued one, so the last run to write has read the latest data.
 #
+# Only the agents' account and the Codex bot can change a verdict, so only their events
+# start an evaluation: their comments, the hand-off for a review they submitted, edited or
+# dismissed, and their changes to a pull request. Anyone can comment on a public
+# repository, and each run reads every open pull request, so other events could use up the
+# gate's API quota. They get a concurrency group of their own, so they can't replace a
+# queued run either, and their job is skipped. The schedule records what they change.
+#
 # A pull request's own workflows can also write statuses as github-actions[bot], so the
 # gate writes as its own GitHub App when one is set up: its key is a secret of the
 # cross-track-review environment, which only main may use, and main requires the status
@@ -36,13 +43,30 @@ permissions:
     pull-requests: read
     statuses: write
 
+# The job's condition, repeated: a trusted event joins the one group, any other a group of its own.
 concurrency:
-    group: cross-track-review
+    group: >-
+        ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        || (github.event_name == 'issue_comment' && github.event.issue.pull_request
+        && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.comment.user.login))
+        || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request_review'
+        && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.workflow_run.triggering_actor.login))
+        || (github.event_name == 'pull_request_target'
+        && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login))) && 'cross-track-review'
+        || format('cross-track-review-skipped-{0}', github.run_id) }}
     cancel-in-progress: false
 
 jobs:
     evaluate-reviews:
-        if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+        # The agents' account, as AGENT_LOGIN below, and the Codex bot.
+        if: >-
+            github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+            || (github.event_name == 'issue_comment' && github.event.issue.pull_request
+            && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.comment.user.login))
+            || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request_review'
+            && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.workflow_run.triggering_actor.login))
+            || (github.event_name == 'pull_request_target'
+            && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login))
         runs-on: ubuntu-24.04
         timeout-minutes: 10
         environment:

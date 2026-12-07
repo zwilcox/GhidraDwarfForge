@@ -269,6 +269,16 @@ which has no token and only finishes, and its completion starts the gate through
 `workflow_run`, again with main's workflow and script. A run every ten minutes catches any
 event that never arrives.
 
+Only the agents' account and the Codex bot can change a verdict, so only their events
+start an evaluation: their comments, the hand-off for a review they submitted, edited or
+dismissed, and their changes to a pull request. Anyone can comment on a public repository,
+and each run reads every open pull request. Other people's comments or edits could
+otherwise use up the gate's API quota and keep a later finding from revoking a success.
+Their events are skipped, in a concurrency group of their own, so they can't replace a
+queued run either. The next scheduled run records what they change. Until then, a head
+pushed by someone else has no status, which blocks merging. A pull request someone else
+retargets, or whose track line they change, keeps its earlier status until that run.
+
 That hand-off is the one part of the gate a pull request controls, because
 `pull_request_review` runs the pull request's own copy of it. A pull request that removed
 or changed it could keep a formal review from reaching the gate until the schedule, while

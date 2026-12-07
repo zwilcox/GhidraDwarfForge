@@ -91,6 +91,29 @@ class RunTests(unittest.TestCase):
             self.assertEqual(0, gate.main())
 
 
+class WorkflowTests(unittest.TestCase):
+    def test_only_the_agents_and_the_bot_start_an_evaluation(self):
+        import json
+        import re
+        import yaml
+        path = Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'cross-track-review.yml'
+        workflow = yaml.safe_load(path.read_text(encoding='utf-8'))
+        job = workflow['jobs']['evaluate-reviews']
+        trusted = ' '.join(job['if'].split())
+        # A skipped event runs in a group of its own, so it can't replace a queued evaluation.
+        self.assertEqual(f"${{{{ ({trusted}) && 'cross-track-review' || "
+            "format('cross-track-review-skipped-{0}', github.run_id) }}", ' '.join(workflow['concurrency']['group'].split()))
+        agent = job['steps'][-1]['env']['AGENT_LOGIN']
+        lists = re.findall(r"fromJSON\('(\[[^']*\])'\)", trusted)
+        self.assertEqual([[agent, gate.BOT]] * 3, [json.loads(found) for found in lists])
+        for sender in ('github.event.comment.user.login)', 'github.event.workflow_run.triggering_actor.login)',
+                'github.event.sender.login)', "github.event.workflow_run.event == 'pull_request_review'",
+                'github.event.issue.pull_request'):
+            self.assertIn(sender, trusted)
+        self.assertEqual({'pull_request_target', 'issue_comment', 'workflow_run', 'schedule', 'workflow_dispatch'},
+            set(workflow[True]))
+
+
 class AuthorTrackTests(unittest.TestCase):
     def test_reads_one_track_line(self):
         self.assertEqual('A', gate.author_track('Summary\n\nTrack: A\n'))
