@@ -81,11 +81,23 @@ def commands(scenario, root, break_rva):
         ".echo FORGE-X",
         f"x {module}!*",
         ".echo FORGE-BP",
-        f'bp {module}+{break_rva} ".echo FORGE-HIT;ln @$ip;.echo FORGE-LSA;lsa @$ip;.echo FORGE-STACK;k;'
+        f'bp {breakpoint(scenario, module, break_rva)} ".echo FORGE-HIT;ln @$ip;.echo FORGE-LSA;lsa @$ip;.echo FORGE-STACK;k;'
         f'.echo FORGE-LOCALS;dv /t /v;.echo FORGE-TYPE;dt {module}!point;.echo FORGE-END;q"',
         "g",
     ]
     return "\n".join(lines) + "\n"
+
+
+def breakpoint(scenario, module, break_rva):
+    """A name scenario breaks on its function by name; the others break at the line's address."""
+    expect = scenario["expect"]
+    if expect and "names" in expect:
+        return f"{module}!{expect['function']}"
+    return f"{module}+{break_rva}"
+
+
+def module_names(text, module):
+    return re.findall(rf"\b{re.escape(module)}!(\w+)", text)
 
 
 def marker(log, name, start=0):
@@ -137,15 +149,30 @@ def observe(log, scenario, exit_code):
                 r"No .pdb|load anything|SYMSRV:.*fixture|DBGHELP:.*fixture", line, re.IGNORECASE)})[:40],
     }
     expect = scenario["expect"]
-    shown = expect is not None and (result["hit"] and result["shown_file"] == expect["file"]
-        and result["shown_line"] == expect["line"] and result["source_text"] is not None
-        and result["source_text"].startswith(expect["text"]))
-    # A required scenario also needs the whole breakpoint run and a clean exit, so a session that
-    # timed out or failed after printing the source line cannot pass.
-    complete = result["ended"] and exit_code == 0
     if expect is None:
         result["outcome"] = "OBSERVED"
-    elif shown and (complete or not scenario["required"]):
+        return result
+    if "names" in expect:
+        # The PDB's names: x lists them, and ln, the breakpoint and the top stack frame name the
+        # function. The caller isn't required: the recorded x64 run of lld's own PDB shows no
+        # frame below the function.
+        module_name = scenario.get("module", "fixture")
+        listed = set(module_names(section(log, "FORGE-X", "FORGE-BP"), module_name))
+        near = module_names(section(log, "FORGE-LN", "FORGE-X"), module_name)
+        at_hit = module_names(section(hit, "", "FORGE-LSA"), module_name)
+        stack = module_names(section(hit, "FORGE-STACK", "FORGE-LOCALS"), module_name)
+        result.update({"names_listed": sorted(listed), "ln_name": near[0] if near else None,
+            "hit_name": at_hit[0] if at_hit else None, "stack_functions": stack[:6]})
+        shown = (result["symbols"] is not None and "pdb symbols" in result["symbols"]
+            and set(expect["names"]) <= listed and result["ln_name"] == expect["function"] and result["hit"]
+            and result["hit_name"] == expect["function"] and stack[:1] == [expect["function"]])
+    else:
+        shown = (result["hit"] and result["shown_file"] == expect["file"] and result["shown_line"] == expect["line"]
+            and result["source_text"] is not None and result["source_text"].startswith(expect["text"]))
+    # A required scenario also needs the whole breakpoint run and a clean exit, so a session that
+    # timed out or failed after printing what it expects cannot pass.
+    complete = result["ended"] and exit_code == 0
+    if shown and (complete or not scenario["required"]):
         result["outcome"] = "PASS"
     else:
         result["outcome"] = "FAIL" if scenario["required"] else "DIFFERENT"
