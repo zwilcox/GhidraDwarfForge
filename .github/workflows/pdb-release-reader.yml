@@ -47,6 +47,8 @@ jobs:
       - name: Read compiler names, parameter types and structure layout in three fresh PE imports
         shell: pwsh
         run: |
+          python -B -m unittest discover -s src/test/pdb/release -p test_round_trip.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($arch in @("x86","arm64")) {
               New-Item -ItemType Directory -Force "build/controls/machines/$arch/inputs" | Out-Null
               Copy-Item -Recurse "build/controls/original-machines/$arch/compiler" "build/controls/machines/$arch/inputs/"

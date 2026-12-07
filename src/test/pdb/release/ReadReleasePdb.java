@@ -20,7 +20,7 @@ import ghidra.program.model.data.Structure;
 
 public class ReadReleasePdb extends GhidraScript {
     record Type(String name, int size) {}
-    record Field(String name, int offset, int size) {}
+    record Field(String name, int offset, int size, String type) {}
     record Observation(String language, String imageSha256, String guid, int age, long functionRva,
             List<String> symbols, Type result, List<Type> parameters, String aggregate, int size, List<Field> fields) {}
 
@@ -78,7 +78,7 @@ public class ReadReleasePdb extends GhidraScript {
         if (types.size() != 1) throw new AssertionError("Expected one complete " + aggregate + ", found " + types);
         var type = types.get(0);
         var fields = Arrays.stream(type.getDefinedComponents())
-            .map(field -> new Field(field.getFieldName(), field.getOffset(), field.getLength())).toList();
+            .map(field -> new Field(field.getFieldName(), field.getOffset(), field.getLength(), field.getDataType().getName())).toList();
         var observed = new Observation(language, sha256, guid, age, rva, names, describe(function.getReturnType()),
             parameters, type.getName(), type.getLength(), fields);
         Files.writeString(Path.of(args[2]), new Gson().toJson(observed));

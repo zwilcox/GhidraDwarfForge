@@ -63,7 +63,16 @@ def verify(observation, expected, names, arch):
         raise ValueError(f"Incorrect imported {expected['aggregate']} layout: {fields}")
     if any(f["size"] <= 0 or f["offset"] + f["size"] > observation["size"] for f in fields):
         raise ValueError(f"Imported field outside the structure on {arch}: {fields}")
-    return {field:observation[field] for field in ("functionRva","result","parameters","aggregate","size","fields")}
+    member_types = {f["name"]:f["type"].replace(" ", "") for f in fields}
+    required_types = {"x64":{"next":"Chain*"}, "x86":{"base":"int"}, "arm64":{"low":"float","high":"float"}}
+    if any(member_types.get(name) != kind for name, kind in required_types[arch].items()):
+        raise ValueError(f"Unexpected imported member types on {arch}: {member_types}")
+    # Generated names for an anonymous function pointer can differ between two otherwise matching PDBs.
+    # Its signature is checked by the x64 type fixture. Compare its storage and the named members here.
+    result = {field:observation[field] for field in ("functionRva","result","parameters","aggregate","size")}
+    result["fields"] = [(f["name"], f["offset"], f["size"]) for f in fields]
+    result["memberTypes"] = {name:member_types[name] for name in required_types[arch]}
+    return result
 
 
 def main():
