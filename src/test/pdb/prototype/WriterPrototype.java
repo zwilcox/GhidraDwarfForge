@@ -27,7 +27,10 @@ import java.util.Map;
  * procedure GLOBAL ADDRESS-HEX LENGTH NAME
  * data GLOBAL ADDRESS-HEX NAME
  * public FUNCTION ADDRESS-HEX NAME
+ * local PARAMETER TYPE NAME
  * </pre>
+ *
+ * <p>Variables belong to the procedure before them.
  */
 public final class WriterPrototype {
     /** The types of {@code fixture.c} that the debugger checks; both targets have 8-byte pointers. */
@@ -37,12 +40,39 @@ public final class WriterPrototype {
         new PdbTypes.Aggregate("point", "point", 16, false, false, List.of(new PdbTypes.Member("x", "int", 0),
             new PdbTypes.Member("y", "int", 4), new PdbTypes.Member("next", "point*", 8))),
         new PdbTypes.Procedure("scale", "int", List.of("point*", "int"), false, PdbTypes.CallingConvention.CDECL),
-        new PdbTypes.Procedure("entry", "int", List.of(), false, PdbTypes.CallingConvention.CDECL)));
+        new PdbTypes.Procedure("entry", "int", List.of(), false, PdbTypes.CallingConvention.CDECL),
+        new PdbTypes.Enum("color", "color", 4, true, false, List.of(new PdbTypes.Enumerator("RED", 0),
+            new PdbTypes.Enumerator("GREEN", 5), new PdbTypes.Enumerator("BLUE", 6)))));
     /** The type key of each fixture symbol. */
     private static final Map<String, String> FIXTURE_SYMBOLS = Map.of("scale", "scale", "entry", "entry",
         "global_counter", "int");
 
     private WriterPrototype() {
+    }
+
+    /** A procedure whose variables are still being read. */
+    private static final class Pending {
+        final String name;
+        final boolean global;
+        final long address;
+        final long length;
+        final List<String[]> locals = new ArrayList<>();
+
+        Pending(String name, boolean global, long address, long length) {
+            this.name = name;
+            this.global = global;
+            this.address = address;
+            this.length = length;
+        }
+
+        PdbContent.Procedure build() {
+            List<PdbContent.Local> variables = new ArrayList<>();
+            for (String[] local : locals) {
+                variables.add(new PdbContent.Local(local[2], local[1], "1".equals(local[0])));
+            }
+            return new PdbContent.Procedure(name, global, address, length, FIXTURE_SYMBOLS.get(name),
+                new PdbContent.Scope(variables));
+        }
     }
 
     public static void main(String[] arguments) throws IOException {
@@ -59,6 +89,7 @@ public final class WriterPrototype {
         String moduleName = null;
         PdbContent.Language language = null;
         List<PdbContent.Procedure> procedures = new ArrayList<>();
+        Pending pending = null;
         List<PdbContent.Data> data = new ArrayList<>();
         for (String line : Files.readAllLines(Path.of(arguments[0]), StandardCharsets.UTF_8)) {
             if (line.isBlank()) {
@@ -73,6 +104,10 @@ public final class WriterPrototype {
                 case "section" -> sections.add(new PdbSection(hex.parseHex(fields[1]), Long.parseLong(fields[2]),
                     Long.parseLong(fields[3])));
                 case "module" -> {
+                    if (pending != null) {
+                        procedures.add(pending.build());
+                        pending = null;
+                    }
                     if (moduleName != null) {
                         modules.add(new PdbContent.Module(moduleName, moduleName, language, procedures, data));
                         procedures = new ArrayList<>();
@@ -82,8 +117,14 @@ public final class WriterPrototype {
                     language = PdbContent.Language.valueOf(parts[1]);
                     moduleName = parts[2];
                 }
-                case "procedure" -> procedures.add(new PdbContent.Procedure(fields[4], "1".equals(fields[1]),
-                    Long.parseUnsignedLong(fields[2], 16), Long.parseLong(fields[3]), FIXTURE_SYMBOLS.get(fields[4])));
+                case "procedure" -> {
+                    if (pending != null) {
+                        procedures.add(pending.build());
+                    }
+                    pending = new Pending(fields[4], "1".equals(fields[1]), Long.parseUnsignedLong(fields[2], 16),
+                        Long.parseLong(fields[3]));
+                }
+                case "local" -> pending.locals.add(line.substring("local ".length()).split(" ", 3));
                 case "data" -> {
                     String[] parts = line.split(" ", 4);
                     data.add(new PdbContent.Data(parts[3], "1".equals(parts[1]), Long.parseUnsignedLong(parts[2], 16),
@@ -96,6 +137,9 @@ public final class WriterPrototype {
                 }
                 default -> throw new IllegalArgumentException("unknown record: " + line);
             }
+        }
+        if (pending != null) {
+            procedures.add(pending.build());
         }
         if (moduleName != null) {
             modules.add(new PdbContent.Module(moduleName, moduleName, language, procedures, data));

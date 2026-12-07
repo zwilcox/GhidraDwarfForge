@@ -96,7 +96,8 @@ public final class PdbWriter {
                 if (type != TypeTable.T_NOTYPE) {
                     types.functionId(procedure.name(), type);
                 }
-                stream.bytes(SymbolRecords.procedure(procedure, type, location, start)).bytes(SymbolRecords.end());
+                stream.bytes(SymbolRecords.procedure(procedure, type, location, start,
+                    SymbolRecords.locals(procedure.scope(), types)));
                 globals.add(new GlobalSymbolHash.Entry(procedure.name(), symbols.size()));
                 symbols.bytes(SymbolRecords.procedureReference(procedure, start, index + 1));
                 var contribution = new DbiStream.Contribution(location.section(), location.offset(), procedure.length(),

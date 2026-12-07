@@ -105,6 +105,8 @@ Eleven more sources are classified, and `mutation-check.py` has 56 PDB mutants, 
 
 The TPI stream holds `LF_POINTER`, `LF_MODIFIER`, `LF_ARRAY`, `LF_STRUCTURE`, `LF_UNION`, `LF_ENUM`, `LF_FIELDLIST`, `LF_BITFIELD`, `LF_PROCEDURE` and `LF_ARGLIST`. The IPI stream holds `LF_FUNC_ID` for each function with a signature, and `LF_STRING_ID` and `LF_BUILDINFO` for each module. Both streams have hash streams with the reference hash values, index offsets at the first record and at each 8 KiB crossing, and an empty adjuster table. As LLVM's `hashTypeRecord` does, a structure, union or enum definition is hashed by its name, or by its unique name when it is scoped. A forward reference, an anonymous type with a unique name and every other record are hashed by their bytes. The globals stream gains `S_UDT` for each named type and typedef, and each procedure, variable and `S_UDT` record carries its type index.
 
+A procedure also has a `Scope`, which lists its parameters and locals in order. Each `Local` has a name, a type key and a parameter flag. It becomes an `S_LOCAL` record between the procedure record and its `S_END`, with no location, so a debugger can list the variable and its type but can't show its value. A parameter may be unnamed: as clang writes one, its `S_LOCAL` keeps its type and position under an empty name. An unknown type key is rejected.
+
 `ghidradwarfforge.pdbmodel.PdbTypeMapper` builds `PdbTypes` from a program's `ProgramTypeModel`. Each node of the type graph becomes one PDB type with the same key, in graph order, and signatures with the same shape share one procedure type. Where CodeView can't express a node exactly, the mapper keeps its name and size. It is the one class of the writer that depends on the project's other packages, which is why it sits outside `ghidradwarfforge.pdb`.
 
 `PdbTypesTest` and `PdbTypeMapperTest` compare with clang 16 and lld 18 PDBs of `src/test/pdb/types/types.c` on x86_64 and i686, and of `unique.cpp` for unique names:
@@ -112,13 +114,14 @@ The TPI stream holds `LF_POINTER`, `LF_MODIFIER`, `LF_ARRAY`, `LF_STRUCTURE`, `L
 - records without type indices match clang byte for byte, and definitions match apart from their field list's index;
 - the TPI and IPI hash streams and index offsets match the reference PDBs;
 - recursive and mutually recursive structures, anonymous members, same-named types in different scopes and a field list that needs continuation records;
+- procedures' variables, including an unnamed parameter and an untyped local, are written in order before the `S_END` the procedure record points to;
 - `llvm-pdbutil` reads types and ids with no errors, and the output is deterministic.
 
-In the hosted check, the writer's PDB for the prototype also carries `fixture.c`'s types. The scenario then requires `dt fixture!point` to show `x`, `y` and `next` at offsets 0, 4 and 8 as `Int4B`, `Int4B` and `Ptr64 point`. With the M2 writer, `dt` found no `point`. **CONFIRMED** in [run 47718202455](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718202455) on x64 and ARM64.
+In the hosted check, the writer's PDB for the prototype also carries `fixture.c`'s types and lld's parameters and locals. The names scenario lists the functions with `x /f /v`, and it requires `x` to print `scale (struct point *, int)` and `entry (void)`. It also requires `dt fixture!point` to show `x`, `y` and `next` at offsets 0, 4 and 8 as `Int4B`, `Int4B` and `Ptr64 point`. With the M2 writer, `dt` found no `point`. **CONFIRMED** in [run 47718202455](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718202455) on x64 and ARM64.
 
-**UNVERIFIED.** In [run 47717666934](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47717666934), `x` printed `scale (void)` for the writer's PDB, where lld's prints `scale (struct point *, int)`. `llvm-pdbutil` shows both PDBs' `S_LPROC32` referring to an equivalent `LF_PROCEDURE`. lld's PDB also has the parameters' `S_LOCAL` records, which the writer adds in M5, so cdb may take the list from those. The scenario records what `x` prints but doesn't require it until M5 can test that.
+cdb's `x` builds a function's parameter list from its parameters' `S_LOCAL` records, not from its `LF_PROCEDURE`. In [run 47717666934](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47717666934), with type records but no parameter records, `x` printed `scale (void)` for the writer's PDB, while lld's PDB gave `scale (struct point *, int)`. In [run 47718501389](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718501389) of a later branch, the writer's PDB had parameter records, some without locations, and `x` printed the signature on x64 and ARM64. **CONFIRMED** on both machines. That's why parameter records come with the types.
 
-Five more sources are classified, and `mutation-check.py` has 87 PDB mutants.
+Five more sources are classified, and `mutation-check.py` has 93 PDB mutants.
 
 ## Determinism rules
 

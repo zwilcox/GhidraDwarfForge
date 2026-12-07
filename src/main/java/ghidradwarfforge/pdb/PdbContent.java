@@ -69,15 +69,56 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
      * @param address the entry address
      * @param length the code length in bytes; the code must lie in the entry's section
      * @param type the key of the function's signature in {@link PdbContent#types}, or null for none
+     * @param scope the function's parameters and locals
      */
-    public record Procedure(String name, boolean global, long address, long length, String type) {
+    public record Procedure(String name, boolean global, long address, long length, String type, Scope scope) {
         public Procedure {
             requireName(name, "procedure");
+            if (scope == null) {
+                throw new IllegalArgumentException("use Scope.EMPTY for a procedure with no variables");
+            }
+        }
+
+        /** A function with no variables. */
+        public Procedure(String name, boolean global, long address, long length, String type) {
+            this(name, global, address, length, type, Scope.EMPTY);
         }
 
         /** A function with no type. */
         public Procedure(String name, boolean global, long address, long length) {
             this(name, global, address, length, null);
+        }
+    }
+
+    /**
+     * A parameter or local variable: {@code S_LOCAL}, with no location, so a debugger can list
+     * the variable and its type but not show its value. WinDbg builds a function's parameter
+     * list from its parameters' records, not from its type, so a function's signature shows
+     * only the parameters given here.
+     *
+     * @param name the variable name; empty for an unnamed parameter, as clang writes one
+     * @param type the key of the variable's type in {@link PdbContent#types}, or null for none
+     * @param parameter whether the variable is a parameter
+     */
+    public record Local(String name, String type, boolean parameter) {
+        public Local {
+            if (!(parameter && "".equals(name))) {
+                requireName(name, "variable");
+            }
+        }
+    }
+
+    /**
+     * The variables of a procedure.
+     *
+     * @param locals the parameters and locals, in the order a debugger lists them
+     */
+    public record Scope(List<Local> locals) {
+        /** A scope with nothing in it. */
+        public static final Scope EMPTY = new Scope(List.of());
+
+        public Scope {
+            locals = List.copyOf(locals);
         }
     }
 
@@ -132,6 +173,11 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             for (Procedure procedure : module.procedures()) {
                 if (procedure.type() != null && !(withoutTypedefs(keyed, procedure.type()) instanceof PdbTypes.Procedure)) {
                     throw new IllegalArgumentException("the type of " + procedure.name() + " is not a function type");
+                }
+                for (Local local : procedure.scope().locals()) {
+                    if (local.type() != null && !keyed.containsKey(local.type())) {
+                        throw new IllegalArgumentException("the type of " + local.name() + " is not in the types");
+                    }
                 }
             }
             for (Data data : module.data()) {
