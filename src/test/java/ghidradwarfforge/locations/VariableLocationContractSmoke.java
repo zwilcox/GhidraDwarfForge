@@ -11,12 +11,14 @@ import ghidradwarfforge.dwarf.DwarfLocationExpression.AddressOperation;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.Expression;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.GenericOperation;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.Omitted;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.*;
 
 /** Location model boundaries and omission contracts; no inferred register or frame facts. */
 final class VariableLocationContractSmoke {
     private static final Evidence EVIDENCE = new Evidence(Confidence.USER_DEFINED, "saved analyst storage");
-    private static final TargetRegisterMap REGISTERS = TargetRegisterMap.forTarget("x86_64");
+    private static final TargetRegisterMap REGISTERS = ElfRegisterProfile.forTarget("x86_64");
     private static final RegisterStorage REGISTER = (RegisterStorage) REGISTERS.register("RAX", 0, 32);
     private static final UnavailableStorage UNKNOWN = new UnavailableStorage(OmissionReason.UNKNOWN_LIFETIME, "no proven lifetime");
     private static int checks;
@@ -169,14 +171,14 @@ final class VariableLocationContractSmoke {
         rejects(() -> new LocationRange(100, 110, REGISTER, null), "missing evidence");
         require(new MemoryStorage(-1L).address() == -1L, "last target byte lost its address");
         rejects(() -> new RegisterStorage(null, 0, 32), "missing DWARF register identity");
-        rejects(() -> new DwarfRegister("RAX", -1, 0), "negative DWARF register number");
-        rejects(() -> new DwarfRegister("RAX", 0, -8), "negative low-byte-piece contract");
+        rejects(() -> new DwarfRegisterTable.Encoding(-1, 0), "negative DWARF register number");
+        rejects(() -> new DwarfRegisterTable.Encoding(0, -8), "negative low-byte-piece contract");
         for (int bits : new int[] {1, 7, 9, 63}) {
-            rejects(() -> new DwarfRegister("RAX", 0, bits), "byte-piece contract must contain complete bytes");
+            rejects(() -> new DwarfRegisterTable.Encoding(0, bits), "byte-piece contract must contain complete bytes");
         }
         for (int bits : new int[] {0, 8, 64}) {
-            var register = new DwarfRegister("RAX", 0, bits);
-            require(register.lowBytePieceBits() == bits && register.dwarfNumber() == 0,
+            var register = new DwarfRegisterTable.Encoding(0, bits);
+            require(register.lowBytePieceBits() == bits && register.number() == 0,
                 "valid low-byte-piece contract was rounded or changed");
         }
         rejects(() -> new RegisterStorage(REGISTER.register(), -1, 32), "negative register offset");

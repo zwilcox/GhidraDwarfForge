@@ -200,17 +200,28 @@ public final class GhidraAllocationDecompiler extends DecompInterface {
     static Function functionView(Function function, GhidraParameterAllocation.Resolution resolved)
             throws InvalidInputException {
         var parameters = new ArrayList<Parameter>();
+        if (resolved.addedReturnPointer() != null) {
+            var pointer = ghidra.program.model.data.PointerDataType.getPointer(function.getReturn().getFormalDataType(),
+                function.getProgram().getDataTypeManager());
+            parameters.add(new ghidra.program.model.listing.AutoParameterImpl(pointer, 0, resolved.addedReturnPointer(), function));
+        }
         for (var parameter : function.getParameters()) {
             if (resolved.omittedAutomaticParameters().contains(parameter.getOrdinal())) {
                 if (!parameter.isAutoParameter()) throw new IllegalArgumentException("Cannot omit an explicit parameter");
                 continue;
             }
             var storage = resolved.storage().getOrDefault(parameter.getOrdinal(), parameter.getVariableStorage());
+            var carrier = storage.isForcedIndirect() != parameter.isForcedIndirect()
+                ? new ghidra.program.model.listing.ParameterImpl(parameter.getName(), parameter.getFormalDataType(),
+                    storage, function.getProgram()) : parameter;
             final int ordinal = parameters.size();
             parameters.add((Parameter)Proxy.newProxyInstance(Parameter.class.getClassLoader(), new Class<?>[]{Parameter.class},
                 (proxy, method, args) -> {
                     if (method.getName().equals("getVariableStorage")) return storage;
                     if (method.getName().equals("getOrdinal")) return ordinal;
+                    if (method.getName().equals("getDataType")) return carrier.getDataType();
+                    if (method.getName().equals("getLength")) return carrier.getLength();
+                    if (method.getName().equals("isForcedIndirect")) return storage.isForcedIndirect();
                     try { return method.invoke(parameter, args); }
                     catch (InvocationTargetException error) { throw error.getCause(); }
                 }));

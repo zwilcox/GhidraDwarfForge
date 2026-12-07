@@ -24,6 +24,8 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.CompositeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
@@ -78,7 +80,7 @@ final class CompositeValueFlowBoundarySmoke {
                 function.replaceParameters(Function.FunctionUpdateType.CUSTOM_STORAGE, true, SourceType.USER_DEFINED,
                     new ParameterImpl("value", type, storage, program, SourceType.USER_DEFINED));
                 var parameter = function.getParameter(0);
-                var registers = TargetRegisterMap.forTarget(target.map());
+                var registers = ElfRegisterProfile.forTarget(target.map());
                 var expected = CompositeValueFlow.prove(program, function, parameter, registers, TaskMonitor.DUMMY);
                 metadata(program, function, parameter, registers, expected);
                 require(expected.size() == 2, "discontiguous body must retain two intervals: " + expected);
@@ -90,8 +92,8 @@ final class CompositeValueFlowBoundarySmoke {
                     require(interval.storage() instanceof CompositeStorage, "complete composite unavailable");
                     var value = (CompositeStorage) interval.storage();
                     require(value.totalBitSize() == target.width() * 16L && value.pieces().size() == 2, "piece widths");
-                    require(value.pieces().get(0).storage() instanceof RegisterStorage a && a.register().dwarfNumber() == target.firstDwarf() &&
-                        value.pieces().get(1).storage() instanceof RegisterStorage b && b.register().dwarfNumber() == target.secondDwarf(),
+                    require(value.pieces().get(0).storage() instanceof RegisterStorage a && DwarfRegisterTable.lookup(a.register()).number() == target.firstDwarf() &&
+                        value.pieces().get(1).storage() instanceof RegisterStorage b && DwarfRegisterTable.lookup(b.register()).number() == target.secondDwarf(),
                         "memory piece order changed: " + target.language());
                 }
                 require(CompositeValueFlow.prove(foreign, function, parameter, registers, TaskMonitor.DUMMY).isEmpty(),
@@ -100,7 +102,7 @@ final class CompositeValueFlowBoundarySmoke {
                     new AddressSet(start.add(0x100)), SourceType.USER_DEFINED);
                 require(CompositeValueFlow.prove(program, other, parameter, registers, TaskMonitor.DUMMY).isEmpty(),
                     "parameter from another function accepted");
-                var unknown = new TargetRegisterMap("unknown", "explicit unmapped test target", Map.of("no_such_register", 99));
+                var unknown = new TargetRegisterMap("unknown", "explicit unmapped test target", java.util.Set.of("no_such_register"));
                 require(CompositeValueFlow.prove(program, function, parameter, unknown, TaskMonitor.DUMMY).isEmpty(),
                     "unmapped pieces accepted");
                 var pointer = new Varnode(program.getCompilerSpec().getStackPointer().getAddress(), target.width());

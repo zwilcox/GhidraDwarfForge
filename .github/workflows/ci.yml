@@ -3310,7 +3310,7 @@ jobs:
 
       - name: Install reference fixture and validation tools
         run: |
-          bash support/ci/install-target-packages.sh --install-recommends gcc binutils llvm gdb
+          bash support/ci/install-target-packages.sh --install-recommends gcc binutils llvm gdb clang-18 lld-18 llvm-18
 
       - name: Cache Ghidra 12.2 archive
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -3343,6 +3343,104 @@ jobs:
           export FORGE_INTEGRATION_COVERAGE_OUTPUT="$PWD/build/host-integration-coverage/collections"
           python3 -B src/test/integration/host-export-coverage.py --ghidra "$GHIDRA_INSTALL_DIR" \
               --fixture build/fixtures/x86_64 --results build/test-results/headless-symbol-export
+
+      - name: Export the Windows debugger fixtures with the installed extension
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/export -p 'test_*.py'
+          python3 -B src/test/pdb/export/empty_pdb.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --out build/test-results/pdb-export
+
+      - name: Validate the recovered PE names against the compiler and Ghidra PDB readers
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/names -p 'test_*.py'
+          python3 -B src/test/pdb/names/export_dbi_fixture.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-names
+
+      - name: Compare recovered Windows x64 layouts and function prototypes with the compiler PDB
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/abi -p 'test_*.py'
+          python3 -B src/test/pdb/abi/export_type_fixture.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --reader-classes "$FORGE_COVERAGE_TOOLS_BUNDLE/collection/test-classes.jar" \
+              --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-types
+
+      - name: Export and check source lines for both PE source layouts
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/lines -p 'test_*.py'
+          python3 -B src/test/pdb/lines/export_steps.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-lines
+
+      - name: Validate x64 variable locations at two instructions in the original executable
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/locals -p 'test_*.py'
+          python3 -B src/test/pdb/locals/export_locals.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-locals
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-types-debugger-inputs
+          path: build/test-results/pdb-types/inputs/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-lines-debugger-inputs
+          path: build/test-results/pdb-lines/inputs/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-locals-debugger-inputs
+          path: build/test-results/pdb-locals/inputs/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-names-debugger-inputs
+          path: build/test-results/pdb-names/inputs/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-debugger-inputs
+          path: build/test-results/pdb-export/inputs/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: pdb-export-diagnostics
+          path: |
+            build/test-results/pdb-export/diagnostics/**/*.log
+            build/test-results/pdb-export/inputs/*/manifest.json
+            build/test-results/pdb-names/**/*.log
+            build/test-results/pdb-names/**/*.txt
+            build/test-results/pdb-names/**/*.json
+            build/test-results/pdb-types/**/*.log
+            build/test-results/pdb-types/**/*.json
+            build/test-results/pdb-types/compiler/instructions.txt
+            build/test-results/pdb-types/compiler/layouts.txt
+            build/test-results/pdb-lines/**/*.log
+            build/test-results/pdb-lines/**/*.json
+            build/test-results/pdb-lines/**/*.yaml
+            build/test-results/pdb-lines/**/*.cdb
+            build/test-results/pdb-locals/**/*.log
+            build/test-results/pdb-locals/**/*.json
+            build/test-results/pdb-locals/reference/instructions.txt
+            build/test-results/pdb-locals/reference/records.yaml
+            build/test-results/pdb-locals/exports/symbols.txt
+            build/test-results/pdb-locals/debugger/**/commands.txt
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Verify installed Linux export coverage
         run: |
@@ -3408,6 +3506,91 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  pdb-cdb:
+    needs: linux-x86-export-reference
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pdb-debugger-inputs
+          path: build/pdb-debugger-inputs
+      - name: Load the production PDB and reject the mismatched identity in cdb
+        shell: pwsh
+        env:
+          DEBUGGER_ARCH: ${{ matrix.arch }}
+        run: |
+          ./support/ci/install-cdb.ps1 -Architecture $env:DEBUGGER_ARCH
+          python -B src/test/pdb/export/empty_pdb_cdb.py --arch $env:DEBUGGER_ARCH `
+              --inputs "build/pdb-debugger-inputs/$env:DEBUGGER_ARCH" --results build/pdb-cdb-results
+          exit $LASTEXITCODE
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: matrix.arch == 'x64'
+        with:
+          name: pdb-names-debugger-inputs
+          path: build/pdb-names-debugger-inputs
+      - name: Resolve recovered names and stop in the renamed function under x64 WinDbg
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          python -B src/test/pdb/names/dbi_cdb.py --inputs build/pdb-names-debugger-inputs `
+              --results build/pdb-cdb-results/recovered-names
+          exit $LASTEXITCODE
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: matrix.arch == 'x64'
+        with:
+          name: pdb-types-debugger-inputs
+          path: build/pdb-types-debugger-inputs
+      - name: Compare WinDbg layouts and recovered function prototypes on the original x64 image
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          python -B src/test/pdb/abi/type_cdb.py --inputs build/pdb-types-debugger-inputs `
+              --out build/pdb-cdb-results/recovered-types
+          exit $LASTEXITCODE
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: matrix.arch == 'x64'
+        with:
+          name: pdb-lines-debugger-inputs
+          path: build/pdb-lines-debugger-inputs
+      - name: Step through relocated single-file and split-source PE exports in WinDbg
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          python -B src/test/pdb/lines/line_cdb.py --inputs build/pdb-lines-debugger-inputs `
+              --out build/pdb-cdb-results/source-steps
+          exit $LASTEXITCODE
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: matrix.arch == 'x64'
+        with:
+          name: pdb-locals-debugger-inputs
+          path: build/pdb-locals-debugger-inputs
+      - name: Read parameters and locals at both x64 WinDbg stops
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          python -B src/test/pdb/locals/locals_cdb.py --inputs build/pdb-locals-debugger-inputs `
+              --out build/pdb-cdb-results/local-values
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: pdb-cdb-${{ matrix.arch }}
+          path: build/pdb-cdb-results/
+          if-no-files-found: warn
+          retention-days: 14
+
   windows-host:
     needs: [ release-package, native-windows, linux-x86-export-reference, cortex-m-profile ]
     # The reference files are uploaded before the Linux GUI journey. Still
@@ -3449,6 +3632,8 @@ jobs:
             binutils
             mingw-w64-x86_64-binutils
             mingw-w64-x86_64-llvm
+            mingw-w64-x86_64-clang
+            mingw-w64-x86_64-lld
             mingw-w64-x86_64-gcc
 
       - name: Cache Ghidra 12.2 archive
@@ -3608,6 +3793,92 @@ jobs:
           }
           'windows-file-lock-publication=PASS' |
             Set-Content -Path (Join-Path $lockDirectory 'result.txt') -Encoding utf8
+
+      - name: Build and export the recovered x64 PE fixture on Windows
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
+          $wrapper = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless.ps1'
+          $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'pdb-names'
+          python -B src/test/pdb/names/export_dbi_fixture.py --ghidra $env:GHIDRA_INSTALL_DIR --wrapper $wrapper `
+              --projects "$env:RUNNER_TEMP/pdb-projects" --out $results --clang "$bin/clang.exe" `
+              --linker "$bin/lld-link.exe" --pdbutil "$bin/llvm-pdbutil.exe" --readobj "$bin/llvm-readobj.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./support/ci/install-cdb.ps1 -Architecture x64
+          python -B src/test/pdb/names/dbi_cdb.py --inputs "$results/inputs" --results "$results/debugger"
+          exit $LASTEXITCODE
+
+      - name: Export Windows x64 types and compare them with the compiler PDB in WinDbg
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
+          $wrapper = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless.ps1'
+          $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'pdb-types'
+          python -B src/test/pdb/abi/export_type_fixture.py --ghidra $env:GHIDRA_INSTALL_DIR --wrapper $wrapper `
+              --reader-classes "$env:FORGE_COVERAGE_TOOLS_BUNDLE/collection/test-classes.jar" `
+              --projects "$env:RUNNER_TEMP/pdb-projects" --out $results --clang "$bin/clang.exe" `
+              --linker "$bin/lld-link.exe" --pdbutil "$bin/llvm-pdbutil.exe" --objdump "$bin/llvm-objdump.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B src/test/pdb/abi/type_cdb.py --inputs "$results/inputs" --out "$results/debugger"
+          exit $LASTEXITCODE
+
+      - name: Export and step through PE source lines on Windows
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
+          $wrapper = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless.ps1'
+          $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'pdb-lines'
+          python -B src/test/pdb/lines/export_steps.py --ghidra $env:GHIDRA_INSTALL_DIR --wrapper $wrapper `
+              --projects "$env:RUNNER_TEMP/pdb-projects" --out $results --clang "$bin/clang.exe" `
+              --linker "$bin/lld-link.exe" --pdbutil "$bin/llvm-pdbutil.exe" --readobj "$bin/llvm-readobj.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B src/test/pdb/lines/line_cdb.py --inputs "$results/inputs" --out "$results/debugger"
+          exit $LASTEXITCODE
+
+      - name: Export and inspect the five recovered variables with the Windows extension
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
+          $wrapper = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless.ps1'
+          $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'pdb-locals'
+          python -B src/test/pdb/locals/export_locals.py --ghidra $env:GHIDRA_INSTALL_DIR --wrapper $wrapper `
+              --projects "$env:RUNNER_TEMP/pdb-projects" --out $results --clang "$bin/clang.exe" `
+              --linker "$bin/lld-link.exe" --pdbutil "$bin/llvm-pdbutil.exe" --objdump "$bin/llvm-objdump.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B src/test/pdb/locals/locals_cdb.py --inputs "$results/inputs" --out "$results/debugger"
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: windows-pdb-names
+          path: |
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-names/**/*.log
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-names/**/*.json
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-types/**/*.log
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-types/**/*.json
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-types/compiler/instructions.txt
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-types/compiler/layouts.txt
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/**/*.log
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/**/*.json
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/**/*.yaml
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/**/*.cdb
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-locals/**/*.log
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-locals/**/*.json
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-locals/reference/instructions.txt
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-locals/reference/records.yaml
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-locals/exports/symbols.txt
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-locals/debugger/**/commands.txt
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Validate Windows Java producer, firmware export and installed JAR
         shell: pwsh
@@ -3991,6 +4262,7 @@ jobs:
       - target-coverage
       - target-group-validation
       - linux-x86-export-reference
+      - pdb-cdb
       - cortex-m-profile
       - cortex-m-profiles
       - riscv-profile
@@ -4014,6 +4286,7 @@ jobs:
           CORTEX_M_PROFILES_RESULT: ${{ needs.cortex-m-profiles.result }}
           RISCV_RESULT: ${{ needs.riscv-profile.result }}
           LINUX_REFERENCE_RESULT: ${{ needs.linux-x86-export-reference.result }}
+          PDB_CDB_RESULT: ${{ needs.pdb-cdb.result }}
           WINDOWS_HOST_RESULT: ${{ needs.windows-host.result }}
           WINDOWS_EXPORT_GDB_RESULT: ${{ needs.windows-export-gdb.result }}
           COMBINED_COVERAGE_RESULT: ${{ needs.combined-java-coverage.result }}
@@ -4023,7 +4296,7 @@ jobs:
           for result in "$WORKFLOW_LINT_RESULT" "$NATIVE_LINUX_RESULT" \
               "$NATIVE_WINDOWS_RESULT" "$EXTENSION_BUILD_RESULT" \
               "$RELEASE_PACKAGE_RESULT" "$TARGET_INTEGRATION_RESULT" "$TARGET_COVERAGE_RESULT" "$TARGET_GROUP_VALIDATION_RESULT" \
-              "$LINUX_REFERENCE_RESULT" "$WINDOWS_HOST_RESULT" \
+              "$LINUX_REFERENCE_RESULT" "$PDB_CDB_RESULT" "$WINDOWS_HOST_RESULT" \
               "$WINDOWS_EXPORT_GDB_RESULT" "$CORTEX_M_RESULT" "$CORTEX_M_PROFILES_RESULT" "$RISCV_RESULT" \
               "$COMBINED_COVERAGE_RESULT"; do
             if [[ "$result" != success ]]; then

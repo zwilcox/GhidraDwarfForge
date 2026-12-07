@@ -33,6 +33,7 @@ import ghidra.program.model.symbol.SymbolIterator;
 import ghidra.program.model.symbol.SymbolType;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.Confidence;
@@ -103,7 +104,7 @@ public final class GhidraTypeGraph {
             Map<Long, DataType> recoveredReturns,
             Map<Long, GhidraSyntheticSource.ParameterRecovery> recoveredParameters)
             throws CancelledException {
-        return extract(program, exportedFunctions, TargetRegisterMap.forTarget(targetName),
+        return extract(program, exportedFunctions, ElfRegisterProfile.forTarget(targetName).withLanguage(program.getLanguageID().getIdAsString()),
             rebaseDelta, monitor, diagnostic, recoveredReturns, recoveredParameters);
     }
 
@@ -237,8 +238,7 @@ public final class GhidraTypeGraph {
                     var physical = correctedStorage.getOrDefault(parameter.getOrdinal(), parameter.getVariableStorage());
                     Storage storage = GhidraVariableStorage.stableParameter(program, function,
                         parameter, physical, registerMap, monitor);
-                    boolean indirect = parameter.getVariableStorage() != null &&
-                        parameter.getVariableStorage().isForcedIndirect();
+                    boolean indirect = parameter.isForcedIndirect() || (physical != null && physical.isForcedIndirect());
                     var prefix = indirect
                         ? StackValueFlow.proveIndirect(program, function, parameter, physical, registerMap, monitor)
                         : ParameterPrefixes.parameterPrefix(program, function,
@@ -357,12 +357,15 @@ public final class GhidraTypeGraph {
                 var prefix = !stackLocal.isEmpty() ? stackLocal : controlFlow.isEmpty() ? linearPrefix : controlFlow;
                 String lifetimeEvidence = !stackLocal.isEmpty()
                     ? "Saved function-owned stack local; recorded start matches a completed full-width stack STORE; " +
-                        "subsequent transfers preserve the current value; overlapping assignments, unknown aliases " +
+                        "subsequent transfers or analyst-attributed full-width stores to its live slot establish the current value; other overlapping assignments, unknown aliases " +
                         "and later saved slot owners retire all old copies; no original lexical scope inferred"
                     : merged != null
                     ? "Saved Ghidra canonical merged-local identity; all explicit full-width definitions " +
                         "checked against raw instructions; latest assignment invalidates previous carriers; " +
                         "all incoming paths must agree on physical storage; no original lexical scope inferred"
+                    : !linearPrefix.isEmpty() && localStorage.getVarnodeCount() > 1
+                    ? "Saved joined-register local; original instructions define all pieces by the saved first use " +
+                        "and preserve their physical storage through the reported range"
                     : controlFlow.isEmpty()
                     ? "Curated Ghidra function-owned local; exact recorded register read or completed " +
                         "definition in a fully decoded straight-line leaf; unavailable " +

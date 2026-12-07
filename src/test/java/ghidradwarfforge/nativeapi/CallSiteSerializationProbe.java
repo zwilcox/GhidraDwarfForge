@@ -11,7 +11,7 @@ import com.google.gson.JsonParser;
 import ghidradwarfforge.calls.CallSitePlan;
 import ghidradwarfforge.calls.CallValue;
 import ghidradwarfforge.elf.DebugSectionCompression;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.*;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter.FunctionSymbol;
@@ -53,7 +53,7 @@ public final class CallSiteSerializationProbe {
                 // destination register still holds the parameter after modification.
                 locations.add(new VariableLocation(name, address, "value", VariableKind.PARAMETER, 4,
                     List.of(new LocationRange(address, address + 1,
-                        TargetRegisterMap.forTarget(args[3]).register(registerName, 0, 32),
+                        ElfRegisterProfile.forTarget(args[3]).register(registerName, 0, 32),
                         new Evidence(Confidence.IMPORTED, "compiler ABI serialization control at entry only")),
                         new LocationRange(address + 1, address + size,
                             new UnavailableStorage(OmissionReason.UNKNOWN_LIFETIME, "body storage is outside this control"),

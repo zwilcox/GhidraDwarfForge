@@ -1,0 +1,141 @@
+"""Build PE fixtures, export each with the installed extension, and prepare the hosted cdb inputs."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "prototype"))
+from build_prototype import HERE, MsfFile, PeImage, TARGETS
+
+PDB_NAME = "analysis-symbols.pdb"
+NB10_AGE = 7
+NB10_SIGNATURE = 0xD19A3205
+REPORT = re.compile(r"^INFO\s+GhidraDwarfForge\.java> GhidraDwarfForge report: (\{.*\})", re.MULTILINE)
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def run(command, directory, transcript):
+    with transcript.open("w", encoding="utf-8") as stream:
+        subprocess.run(command, cwd=directory, stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=300)
+
+
+def verify_pdb(path, target, guid, age, signature):
+    pdb = MsfFile(path.read_bytes())
+    info = pdb.read(1)
+    dbi = pdb.read(3)
+    assert info[12:28] == guid and struct.unpack_from("<II", info, 4) == (signature, age)
+    assert struct.unpack_from("<I", dbi, 8)[0] == age
+    assert struct.unpack_from("<H", dbi, 58)[0] == target
+    assert struct.unpack_from("<i", dbi, 24)[0] > 0, "missing recovered module debug information"
+    for stream in (2, 4):
+        data = pdb.read(stream)
+        header, first, end, record_bytes = struct.unpack_from("<IIII", data, 4)
+        assert header >= 56 and first == 0x1000 and end >= first and header + record_bytes == len(data)
+        offset = header
+        for index in range(first, end):
+            length = struct.unpack_from("<H", data, offset)[0]
+            assert length >= 2 and offset + length + 2 <= len(data), (stream, index)
+            offset += length + 2
+        assert offset == len(data)
+        if stream == 2:
+            assert end > first, "missing type records for recovered functions"
+
+
+def export_case(args, root, pe, origin, guid, age, signature, leaf):
+    files = {}
+    for execution in ("first", "repeat"):
+        case = root / origin / execution
+        case.mkdir(parents=True)
+        original = case / "fixture.exe"
+        original.write_bytes(pe.data)
+        before = sha(original)
+        transcript = case / "export.log"
+        run([args.wrapper, "--ghidra-dir=" + str(args.ghidra), "--import=" + str(original)],
+            case, transcript)
+        matches = REPORT.findall(transcript.read_text(encoding="utf-8"))
+        assert len(matches) == 1, transcript
+        report = json.loads(matches[0])
+        assert (report["status"], report["format"], report["identitySource"], report["machine"],
+                report["guidWire"], report["age"], report["signature"]) == (
+                    "SUCCESS", "PE_PDB", origin, pe.machine, guid.hex(), age, signature), report
+        assert report["functionsExported"] >= 2 and report["publicNamesExported"] >= 1, report
+        pdb = case / leaf
+        source = case / (leaf + ".c")
+        assert source.stat().st_size and before == sha(original), original
+        for name, path in (("input", original), ("output", pdb), ("source", source)):
+            assert Path(report["artifacts"][name + "Path"]).samefile(path)
+            assert report["artifacts"][name + "Sha256"] == sha(path)
+        verify_pdb(pdb, pe.machine, guid, age, signature)
+        run([args.pdbutil, "dump", "-summary", "-streams", "-modules", "-types", "-ids", pdb],
+            case, case / "pdbutil.log")
+        if execution == "first":
+            files = {"fixture.exe": original, leaf: pdb, source.name: source}
+        else:
+            for name, first in files.items():
+                assert first.read_bytes() == (case / name).read_bytes(), (origin, name)
+    return files
+
+
+def build(args, arch, output):
+    work = output / "diagnostics" / arch
+    work.mkdir(parents=True)
+    run([args.clang, "--target=" + TARGETS[arch], "-O0", "-g", "-gcodeview", "-ffreestanding",
+         "-fno-stack-protector", "-c", HERE / "fixture.c", "-o", "fixture.obj"], work, work / "compile.log")
+    run([args.linker, "/entry:entry", "/subsystem:console", "/nodefaultlib", "/debug", "/Brepro",
+         "/pdb:reference.pdb", "/pdbaltpath:" + PDB_NAME, "/out:fixture.exe", "fixture.obj"],
+        work, work / "link.log")
+    pe = PeImage((work / "fixture.exe").read_bytes())
+    guid, age, leaf = pe.rsds()
+    assert leaf == PDB_NAME
+    header = struct.unpack_from("<I", pe.data, 60)[0]
+    timestamp = struct.unpack_from("<I", pe.data, header + 8)[0]
+    rsds_files = export_case(args, work, pe, "RSDS", guid, age, timestamp, leaf)
+    nb10 = pe.with_nb10(NB10_SIGNATURE, NB10_AGE).with_pdb_path("fixture.pdb")
+    nb10_files = export_case(args, work, nb10, "NB10", hashlib.sha256(nb10.data).digest()[:16],
+        NB10_AGE, NB10_SIGNATURE, "fixture.pdb")
+    bare = pe.without_debug_directory()
+    hashed = hashlib.sha256(bare.data).digest()
+    bare_files = export_case(args, work, bare, "IMAGE_SHA256", hashed[:16],
+        1, int.from_bytes(hashed[16:20], "little"), "fixture.pdb")
+    assert hashed[:16] != guid
+    # Ship only the original module and the chosen production PDB to each debugger scenario.
+    # The compiler PDB stays on the Linux producer, outside the Windows symbol search path.
+    payload = output / "inputs" / arch
+    manifest = {}
+    for label, pdb_name, files, symbols in (
+            ("matched-rsds", leaf, rsds_files, rsds_files[leaf]),
+            ("matched-nb10", "fixture.pdb", nb10_files, nb10_files["fixture.pdb"]),
+            ("forced-no-directory", "fixture.pdb", bare_files, bare_files["fixture.pdb"]),
+            ("wrong-identity", leaf, rsds_files, bare_files["fixture.pdb"])):
+        directory = payload / label
+        directory.mkdir(parents=True)
+        for name, source in (("fixture.exe", files["fixture.exe"]), (pdb_name, symbols)):
+            shutil.copyfile(source, directory / name)
+        manifest[label] = {"pdb": pdb_name, "imageSha256": sha(directory / "fixture.exe"),
+            "pdbSha256": sha(directory / pdb_name)}
+    (payload / "manifest.json").write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ghidra", type=Path, required=True)
+    parser.add_argument("--wrapper", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--clang", default="clang-18")
+    parser.add_argument("--linker", default="lld-link-18")
+    parser.add_argument("--pdbutil", default="llvm-pdbutil-18")
+    options = parser.parse_args()
+    options.ghidra = options.ghidra.resolve(strict=True)
+    options.wrapper = options.wrapper.resolve(strict=True)
+    for architecture in TARGETS:
+        build(options, architecture, options.out.resolve())
+        print(f"{architecture}: repeated RSDS, NB10 and PE-hash exports passed", flush=True)
