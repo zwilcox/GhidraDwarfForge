@@ -14,8 +14,10 @@ class LineDebuggerTest(unittest.TestCase):
             "    Loaded symbol image file: "+str(self.pdb.with_name("steps.exe"))]
         for index,label in enumerate(("MISSING","STOP0","STOP1","STOP2","STOP3")):
             row = self.expected[max(0,index-1)]
+            displacement = row["rva"] - self.expected[0]["rva"]
+            suffix = f"+0x{displacement:x}" if displacement else ""
             chunks += [f"FORGE-LINES-{label}", f"FORGE-PC 00000001`{0x40000000+row['rva']:08x}",
-                f"steps.pdb.c({row['line']})", "(00000001`40001030) steps!curated_write_steps+0x8",
+                f"steps.pdb.c({row['line']})", f"(00000001`40001030) steps!curated_write_steps{suffix}",
                 "FORGE-LISTING"]
             if index:
                 chunks.append(f">   {row['line']}: {row['text']}")
@@ -29,6 +31,10 @@ class LineDebuggerTest(unittest.TestCase):
         self.assertEqual([r["rva"] for r in observed], [r["rva"] for r in self.expected])
         for previous, changed in [
             ("00000001`40001040", "00000001`40001042"),
+            ("(00000001`40001030) steps!curated_write_steps+0x8",
+                "(00000001`40001034) steps!curated_write_steps+0x4"),
+            ("steps!curated_write_steps+0x10", "steps!curated_write_steps+0x11"),
+            ("steps!curated_write_steps+0x18", "steps!curated_write_steps"),
             ("steps.pdb.c(9)", "steps.pdb.c(8)"),
             ("slots[3] = 53;", "slots[3] = 41;"),
             ("FORGE-LISTING\nFORGE-LISTING-END", "FORGE-LISTING\n>   7:     slots[0] = 17;\nFORGE-LISTING-END"),
