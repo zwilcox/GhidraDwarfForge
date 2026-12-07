@@ -18,6 +18,12 @@ import java.util.List;
 public record PdbContent(PdbIdentity identity, int machine, long imageBase, List<PdbSection> sections,
         List<Module> modules, List<Public> publics) {
 
+    /**
+     * The most modules a PDB can hold. Module streams follow stream 10, and a caller's ownership
+     * stream follows them. Each stream number must stay below 0xffff, which means no stream.
+     */
+    public static final int MAX_MODULES = DbiStream.NO_STREAM - 1 - PdbWriter.FIRST_MODULE_STREAM;
+
     /** The source language a module was compiled from, as {@code S_COMPILE3} records it. */
     public enum Language {
         C(0), CXX(1);
@@ -119,7 +125,7 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         if (sections.size() > 0xfffe) {
             throw new IllegalArgumentException("too many sections: " + sections.size());
         }
-        if (modules.size() > 0xfffe) {
+        if (modules.size() > MAX_MODULES) {
             throw new IllegalArgumentException("too many modules: " + modules.size());
         }
         if (!modules.isEmpty()) {
