@@ -405,6 +405,51 @@ class PdbTypesTest {
     }
 
     @Test
+    void enumeratorsAreReadInTheirEnumerationsSizeAndSignedness() throws Exception {
+        var model = new PdbTypes(List.of(
+            new PdbTypes.Enum("wide", "wide", 8, false, false, List.of(new PdbTypes.Enumerator("TOP", Long.MIN_VALUE),
+                new PdbTypes.Enumerator("ALL", -1), new PdbTypes.Enumerator("SHORT", 0x8000))),
+            new PdbTypes.Enum("word", "word", 4, false, false, List.of(new PdbTypes.Enumerator("ONES", -1),
+                new PdbTypes.Enumerator("HIGH", 0x8000_0000L))),
+            new PdbTypes.Enum("tiny", "tiny", 1, true, false, List.of(new PdbTypes.Enumerator("BYTE", 0xFF),
+                new PdbTypes.Enumerator("LOW", -128))),
+            new PdbTypes.Enum("quad", "quad", 8, true, false,
+                List.of(new PdbTypes.Enumerator("MIN", Long.MIN_VALUE)))));
+        String dump = PdbWriterTest.pdbutil("dump", "-types", file(write(model, 0x8664), "enumerators.pdb").toString());
+        // clang 16 gives TOP, ALL, SHORT, ONES and HIGH these values; a signed enumeration keeps its sign.
+        for (String expected : List.of("TOP = 9223372036854775808", "ALL = 18446744073709551615", "SHORT = 32768",
+                "ONES = 4294967295", "HIGH = 2147483648", "BYTE = -1", "LOW = -128", "MIN = -9223372036854775808")) {
+            assertTrue(dump.contains("- LF_ENUMERATE [" + expected + "]"), expected + " in\n" + dump);
+        }
+    }
+
+    @Test
+    void aStructureMayPointToAnArrayOfItselfInAnyOrder() throws Exception {
+        // struct S { S (*p)[2]; }, with the structure, the array or the pointer first.
+        var structure = new PdbTypes.Aggregate("S", "S", 8, false, false, List.of(new PdbTypes.Member("p", "S(*)[2]", 0)));
+        var array = new PdbTypes.Array("S[2]", 16, "S", 2);
+        var pointer = new PdbTypes.Pointer("S(*)[2]", 8, PdbTypes.PointerKind.POINTER, "S[2]");
+        List<List<PdbTypes.Type>> orders = List.of(List.of(structure, array, pointer),
+            List.of(array, structure, pointer), List.of(pointer, array, structure));
+        for (int order = 0; order < orders.size(); order++) {
+            var types = new PdbTypes(orders.get(order));
+            byte[] written = assertDoesNotThrow(() -> write(types, 0x8664), "order " + order);
+            Path pdb = file(written, "pointer-to-array-" + order + ".pdb");
+            TypeLayouts.assertListed(TypeLayouts.layoutsOf(pdb.toString()), "struct S = 8 {p@0 * [16]struct S}");
+        }
+    }
+
+    @Test
+    void aPointerToACompleteArrayUsesThatArray() {
+        var model = new PdbTypes(List.of(new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
+            new PdbTypes.Aggregate("node", "node", 4, false, false, List.of(new PdbTypes.Member("v", "int", 0))),
+            new PdbTypes.Array("node[2]", 8, "node", 2),
+            new PdbTypes.Pointer("node(*)[2]", 8, PdbTypes.PointerKind.POINTER, "node[2]")));
+        // Field list, definition, array and pointer: no second array through a forward reference.
+        assertEquals(4, new TypeTable(model, 8).typeRecords().size());
+    }
+
+    @Test
     void identicalRecordsShareAnIndex() {
         var model = new PdbTypes(List.of(new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
             new PdbTypes.Aggregate("node", "node", 4, false, false, List.of(new PdbTypes.Member("v", "int", 0))),
@@ -452,6 +497,14 @@ class PdbTypesTest {
             new PdbTypes.Aggregate("c", "c", 4, false, false, List.of(new PdbTypes.Member("x", "a", 0))))), 8));
         assertThrows(IllegalArgumentException.class, () -> new PdbTypes(List.of(integer,
             new PdbTypes.Aggregate("a", "a", 4, false, false, List.of(new PdbTypes.Member("", "int", 0))))));
+        // An array of itself, whether held by value or behind a pointer.
+        var pointer = new PdbTypes.Pointer("self*", 8, PdbTypes.PointerKind.POINTER, "self");
+        var self = new PdbTypes.Array("self", 8, "self", 1);
+        assertThrows(IllegalArgumentException.class, () -> new TypeTable(new PdbTypes(List.of(self)), 8));
+        assertThrows(IllegalArgumentException.class, () -> new TypeTable(new PdbTypes(List.of(pointer, self)), 8));
+        assertThrows(IllegalArgumentException.class, () -> new TypeTable(new PdbTypes(List.of(
+            new PdbTypes.Aggregate("a", "a", 8, false, false, List.of(new PdbTypes.Member("cells", "a[1]", 0))),
+            new PdbTypes.Array("a[1]", 8, "a", 1))), 8));
         var union = new PdbTypes.Aggregate("u", "u", 4, true, false, List.of(new PdbTypes.Member("i", "int", 0)));
         assertThrows(IllegalArgumentException.class, () -> new PdbTypes(List.of(integer, union,
             new PdbTypes.Aggregate("a", "a", 4, false, false, List.of(new PdbTypes.Member("", "u", 0, 3, 0))))));
