@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "prototype"))
 from build_prototype import HERE, MsfFile, PeImage, TARGETS
 
 PDB_NAME = "analysis-symbols.pdb"
+NB10_NAME = "legacy.pdb"
 NB10_AGE = 7
 NB10_SIGNATURE = 0xD19A3205
 REPORT = re.compile(r"^INFO\s+GhidraDwarfForge\.java> GhidraDwarfForge report: (\{.*\})", re.MULTILINE)
@@ -41,10 +42,10 @@ def verify_pdb(path, target, guid, age, signature):
         assert first == end, "unexpected type or ID records"
 
 
-def export_case(args, root, pe, origin, guid, age, signature, leaf):
+def export_case(args, root, pe, origin, guid, age, signature, leaf, *, variant=None):
     files = {}
     for execution in ("first", "repeat"):
-        case = root / origin / execution
+        case = root / (variant or origin) / execution
         case.mkdir(parents=True)
         original = case / "fixture.exe"
         original.write_bytes(pe.data)
@@ -89,9 +90,18 @@ def build(args, arch, output):
     header = struct.unpack_from("<I", pe.data, 60)[0]
     timestamp = struct.unpack_from("<I", pe.data, header + 8)[0]
     rsds_files = export_case(args, work, pe, "RSDS", guid, age, timestamp, leaf)
-    nb10 = pe.with_nb10(NB10_SIGNATURE, NB10_AGE).with_pdb_path("fixture.pdb")
+    nb10 = pe.with_nb10(NB10_SIGNATURE, NB10_AGE).with_pdb_path(NB10_NAME)
     nb10_files = export_case(args, work, nb10, "NB10", hashlib.sha256(nb10.data).digest()[:16],
-        NB10_AGE, NB10_SIGNATURE, "fixture.pdb")
+        NB10_AGE, NB10_SIGNATURE, NB10_NAME)
+    run([args.linker, "/entry:entry", "/subsystem:console", "/nodefaultlib", "/build-id", "/Brepro",
+         "/out:build-id.exe", "fixture.obj"], work, work / "link-build-id.log")
+    build_id = PeImage((work / "build-id.exe").read_bytes())
+    build_guid, build_age, build_name = build_id.rsds()
+    assert build_name == "" and build_id.codeview()[2] == 25, "expected a build-ID-only RSDS record"
+    build_header = struct.unpack_from("<I", build_id.data, 60)[0]
+    build_timestamp = struct.unpack_from("<I", build_id.data, build_header + 8)[0]
+    build_files = export_case(args, work, build_id, "RSDS", build_guid, build_age, build_timestamp,
+        "fixture.pdb", variant="RSDS-build-id")
     bare = pe.without_debug_directory()
     hashed = hashlib.sha256(bare.data).digest()
     bare_files = export_case(args, work, bare, "IMAGE_SHA256", hashed[:16],
@@ -103,7 +113,9 @@ def build(args, arch, output):
     manifest = {}
     for label, pdb_name, files, symbols in (
             ("matched-rsds", leaf, rsds_files, rsds_files[leaf]),
-            ("matched-nb10", "fixture.pdb", nb10_files, nb10_files["fixture.pdb"]),
+            ("matched-nb10", NB10_NAME, nb10_files, nb10_files[NB10_NAME]),
+            ("build-id-match", "fixture.pdb", build_files, build_files["fixture.pdb"]),
+            ("build-id-mismatch", "fixture.pdb", build_files, bare_files["fixture.pdb"]),
             ("forced-no-directory", "fixture.pdb", bare_files, bare_files["fixture.pdb"]),
             ("wrong-identity", leaf, rsds_files, bare_files["fixture.pdb"])):
         directory = payload / label
@@ -128,4 +140,4 @@ if __name__ == "__main__":
     options.wrapper = options.wrapper.resolve(strict=True)
     for architecture in TARGETS:
         build(options, architecture, options.out.resolve())
-        print(f"{architecture}: repeated RSDS, NB10 and PE-hash exports passed", flush=True)
+        print(f"{architecture}: repeated named and nameless RSDS, NB10 and PE-hash exports passed", flush=True)

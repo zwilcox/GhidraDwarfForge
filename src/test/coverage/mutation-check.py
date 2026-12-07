@@ -1511,8 +1511,8 @@ PE_BACKEND_MUTANTS = [
      'StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS', 'LinkOption.NOFOLLOW_LINKS'),
     ("pe-backend-publishes-wrong-target", "ghidradwarfforge/pe/PdbBackend.java", JUNIT + "ghidradwarfforge.pe.PdbBackendTest",
      'if (!target.equals(model.target()))', 'if (false)'),
-    ("pe-chooses-recorded-name-for-nb10", "ghidradwarfforge/pe/PeOutputName.java", JUNIT + "ghidradwarfforge.pe.PeOutputPolicyTest",
-     'identity.source() == PeImage.IdentitySource.RSDS', 'identity.source() != PeImage.IdentitySource.IMAGE_SHA256'),
+    ("pe-ignores-recorded-name-for-nb10", "ghidradwarfforge/pe/PeOutputName.java", JUNIT + "ghidradwarfforge.pe.PeOutputPolicyTest",
+     'identity.source() != PeImage.IdentitySource.IMAGE_SHA256', 'identity.source() == PeImage.IdentitySource.RSDS'),
     ("pe-allows-reserved-device-name", "ghidradwarfforge/pe/PeOutputName.java", JUNIT + "ghidradwarfforge.pe.PeOutputPolicyTest",
      'return !base.matches', 'return true || !base.matches'),
     ("pe-ignores-leaf-utf8-limit", "ghidradwarfforge/pe/PeOutputName.java", JUNIT + "ghidradwarfforge.pe.PeOutputPolicyTest",
@@ -1583,8 +1583,10 @@ PE_IMAGE_MUTANTS = [
      "return header.array().clone();", "return header.array();"),
     ("pe-mutable-guid", PE_IMAGE, PE_IMAGE_TEST,
      "return guid.clone();", "return guid;"),
+    ("pe-rejects-nameless-codeview", PE_IMAGE, PE_IMAGE_TEST,
+     "end >= data.limit()", "end == pathStart || end >= data.limit()"),
     ("pe-does-not-check-path-end", PE_IMAGE, PE_IMAGE_TEST,
-     "end == data.limit() || end - pathStart > MAX_PATH_BYTES", "end - pathStart > MAX_PATH_BYTES"),
+     "end >= data.limit() || end - pathStart > MAX_PATH_BYTES", "end - pathStart > MAX_PATH_BYTES"),
 ]
 
 MUTANTS = [
