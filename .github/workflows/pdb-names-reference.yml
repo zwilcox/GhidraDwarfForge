@@ -1,0 +1,49 @@
+name: Check the M2 debugger commands on a compiler PDB
+on:
+    push:
+        branches: [ 'work/check-m2-names-reference' ]
+permissions:
+    contents: read
+jobs:
+    original-and-reference:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 12
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - name: Build the independent x64 executable and compiler symbols
+              run: |
+                  bash support/ci/install-target-packages.sh clang-18 lld-18 llvm-18
+                  python3 -B support/ci/pdb-names-compiler-reference.py
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: names-compiler-reference
+                  path: build/names-reference/
+                  if-no-files-found: error
+                  retention-days: 7
+    debugger:
+        needs: original-and-reference
+        runs-on: windows-2025
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: names-compiler-reference
+                  path: build/names-reference
+            - name: Resolve the compiler symbols and break in the original process
+              shell: pwsh
+              run: |
+                  ./support/ci/install-cdb.ps1 -Architecture x64
+                  python -B src/test/pdb/names/dbi_cdb.py --inputs build/names-reference/inputs --results build/names-control
+                  exit $LASTEXITCODE
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: always()
+              with:
+                  name: names-debugger-reference
+                  path: build/names-control/
+                  if-no-files-found: error
+                  retention-days: 7
