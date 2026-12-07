@@ -473,8 +473,8 @@ class PdbSymbolsTest {
             return false;
         });
         assertArrayEquals(PdbWriter.write(content(0x8664)), written);
-        assertEquals(2 + 2, checks[0], "start, each of the two modules, and assembly");
-        for (int stop = 1; stop <= 4; stop++) {
+        assertEquals(2 + 2 + 8, checks[0], "start, each of the two modules and eight procedures, and assembly");
+        for (int stop = 1; stop <= 12; stop++) {
             int[] calls = {0};
             int at = stop;
             assertThrows(CancellationException.class, () -> PdbWriter.write(content(0x8664), () -> ++calls[0] == at));

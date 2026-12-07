@@ -36,23 +36,27 @@ final class LineRecords {
 
     /**
      * The module's runs in address order, joining contiguous lines with the same file and
-     * number into one entry.
+     * number into one entry. Lines and procedure ranges are each sorted once and then walked
+     * together, so the work grows with their number, not with its square.
      *
-     * @throws IllegalArgumentException if a line names a file the module doesn't list, lies
-     *     outside every procedure range of the module, or shares an address with another line
+     * @param check called once for each line, so a caller can stop a large module part way
+     * @throws IllegalArgumentException if two procedure ranges of the module overlap, or a line
+     *     names a file the module doesn't list, lies outside every procedure range of the
+     *     module, or shares an address with another line
      */
-    static List<Run> runs(PdbContent.Module module, SectionTable table) {
+    static List<Run> runs(PdbContent.Module module, SectionTable table, Runnable check) {
         Set<String> files = module.files().stream().map(PdbContent.SourceFile::name).collect(Collectors.toSet());
-        List<PdbContent.Range> ranges = new ArrayList<>();
-        module.procedures().forEach(procedure -> ranges.addAll(procedure.ranges()));
+        List<PdbContent.Range> ranges = ranges(module);
         List<PdbContent.Line> lines = new ArrayList<>(module.lines());
         lines.sort(Comparator.comparing(PdbContent.Line::start, Long::compareUnsigned));
 
         List<Run> runs = new ArrayList<>();
         List<Entry> entries = new ArrayList<>();
+        int range = -1;
         int runRange = -1;
         PdbContent.Line previous = null;
         for (PdbContent.Line line : lines) {
+            check.run();
             if (!files.contains(line.file())) {
                 throw new IllegalArgumentException("line " + line.number() + " is in " + line.file()
                     + ", which is not one of the files of " + module.name());
@@ -61,8 +65,11 @@ final class LineRecords {
                 throw new IllegalArgumentException(String.format("lines %d and %d overlap at 0x%s", previous.number(),
                     line.number(), Long.toUnsignedString(line.start(), 16)));
             }
-            int range = containing(ranges, line);
-            if (range < 0) {
+            // The last range starting at or before the line is the only one that can hold it.
+            while (range + 1 < ranges.size() && Long.compareUnsigned(ranges.get(range + 1).start(), line.start()) <= 0) {
+                range++;
+            }
+            if (range < 0 || Long.compareUnsigned(line.end(), ranges.get(range).end()) > 0) {
                 throw new IllegalArgumentException(String.format("line %d at 0x%s is outside the functions of %s",
                     line.number(), Long.toUnsignedString(line.start(), 16), module.name()));
             }
@@ -83,15 +90,30 @@ final class LineRecords {
         return runs;
     }
 
-    private static int containing(List<PdbContent.Range> ranges, PdbContent.Line line) {
-        for (int index = 0; index < ranges.size(); index++) {
-            PdbContent.Range range = ranges.get(index);
-            if (Long.compareUnsigned(range.start(), line.start()) <= 0
-                && Long.compareUnsigned(line.end(), range.end()) <= 0) {
-                return index;
+    /** A procedure range and the name of its procedure. */
+    private record Owned(PdbContent.Range range, String procedure) {
+    }
+
+    /**
+     * The ranges of the module's procedures in address order.
+     *
+     * @throws IllegalArgumentException if two of them overlap
+     */
+    static List<PdbContent.Range> ranges(PdbContent.Module module) {
+        List<Owned> owned = new ArrayList<>();
+        for (PdbContent.Procedure procedure : module.procedures()) {
+            procedure.ranges().forEach(range -> owned.add(new Owned(range, procedure.name())));
+        }
+        owned.sort(Comparator.comparing((Owned entry) -> entry.range().start(), Long::compareUnsigned));
+        for (int index = 1; index < owned.size(); index++) {
+            Owned before = owned.get(index - 1);
+            Owned after = owned.get(index);
+            if (Long.compareUnsigned(after.range().start(), before.range().end()) < 0) {
+                throw new IllegalArgumentException(String.format("the ranges of %s and %s overlap at 0x%s",
+                    before.procedure(), after.procedure(), Long.toUnsignedString(after.range().start(), 16)));
             }
         }
-        return -1;
+        return owned.stream().map(Owned::range).toList();
     }
 
     private static void finish(List<Run> runs, List<Entry> entries, SectionTable table) {
@@ -106,8 +128,11 @@ final class LineRecords {
     /**
      * The module's line and file checksum subsections, adding each file's name to
      * {@code names}. A module with no files has none.
+     *
+     * @param check called once for each line and each run, so a caller can stop a large module
+     *     part way
      */
-    static byte[] encode(PdbContent.Module module, SectionTable table, PdbStringTable names) {
+    static byte[] encode(PdbContent.Module module, SectionTable table, PdbStringTable names, Runnable check) {
         var output = new LittleEndianOutput();
         if (module.files().isEmpty()) {
             return output.toByteArray();
@@ -122,7 +147,8 @@ final class LineRecords {
                 checksums.u8(0);
             }
         }
-        for (Run run : runs(module, table)) {
+        for (Run run : runs(module, table, check)) {
+            check.run();
             var lines = new LittleEndianOutput().u32(run.location().offset()).u16(run.location().section()).u16(0)
                 .u32(run.end() - run.start());
             List<Entry> entries = run.entries();
