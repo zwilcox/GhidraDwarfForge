@@ -178,10 +178,14 @@ class WorkflowTests(unittest.TestCase):
             (handoff(agent, event='pull_request'), False, False),
             (changed(agent, 'synchronize'), True, False),
             (changed(agent, title=True), True, False),
-            (changed(stranger, 'synchronize'), False, False),
-            (changed(stranger, 'opened'), False, False),
             (changed(stranger, title=True), False, False),
-            # Someone else's new base or description can change the verdict of a green head.
+            # Someone else's new base or description can change the verdict of a green head, and
+            # so can a pull request that joins or leaves the set sharing a head.
+            (changed(stranger, 'opened'), True, True),
+            (changed(stranger, 'reopened'), True, True),
+            (changed(stranger, 'synchronize'), True, True),
+            (changed(stranger, 'closed'), True, True),
+            (changed(stranger, 'ready_for_review'), True, True),
             (changed(stranger, base=True), True, True),
             (changed(stranger, body=True), True, True),
             (changed(stranger, title=True, body=True), True, True),
@@ -631,6 +635,10 @@ class GateTests(unittest.TestCase):
         approved = [bot_comment(1, HEAD, 1), approval(2, 2)]
         self.assertEqual('success', run([(3, 'main', approved), (4, 'feature', [])])['state'])
         self.assertEqual('pending', run([(3, 'main', []), (4, 'feature', approved)])['state'])
+        # Another pull request into main with the same head needs its own approvals.
+        self.assertEqual('success', run([(3, 'main', approved)])['state'])
+        self.assertEqual('pending', run([(3, 'main', approved), (4, 'main', [])])['state'])
+        self.assertEqual('success', run([(3, 'main', approved), (4, 'main', approved)])['state'])
         alone = run([(4, 'feature', approved)])
         self.assertEqual('pending', alone['state'])
         self.assertIn('feature', alone['description'])

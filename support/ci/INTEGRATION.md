@@ -273,13 +273,13 @@ Anyone can comment on a public repository, and each run reads every open pull re
 other people's events could use up the gate's API quota and keep a later finding from
 revoking a success. The agents' account and the Codex bot start an evaluation at once:
 their comments, the hand-off for a review they submitted, edited or dismissed, and their
-changes to a pull request. Anyone else's change to a pull request's base or description
-can still change its verdict, so it starts an evaluation after a two-minute wait. The wait
-runs inside the concurrency group, so a flood of such edits gets at most one evaluation per
-wait, and every run still reads every pull request. Anyone else's other events, comments
-included, are skipped, in a concurrency group of their own, so they can't replace a queued
-run either. The next scheduled run records what they change. A head pushed by someone else
-has no status until then, which blocks merging.
+changes to a pull request. Anyone else's pull request event can still change a verdict:
+a new base or description, or a pull request opened, reopened, pushed to or closed, which
+changes the set of pull requests sharing a head that may already have a status. So each
+starts an evaluation after a two-minute wait. The wait runs inside the concurrency group,
+so a flood of such events gets at most one evaluation per wait, and every run still reads
+every pull request. Anyone else's comments and title-only edits are skipped, in a
+concurrency group of their own, so they can't replace a queued run either.
 
 That hand-off is the one part of the gate a pull request controls, because
 `pull_request_review` runs the pull request's own copy of it. A pull request that removed
