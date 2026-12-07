@@ -361,10 +361,9 @@ FRAME_BASES = {"RSP": "STACK_POINTER", "RBP": "FRAME_POINTER", "R13": "BASE_POIN
 REGISTER_RELATIVE_BASES = {"ARM64_SP": ("sp", 64)}
 # A local the prototype gives the writer as an offset from the stack pointer over the whole
 # of its procedure, so that the writer writes it as S_REGREL32, as MSVC does. On x64, lld
-# measures it from the frame base, which S_FRAMEPROC names as RSP after the prologue. The
-# breakpoint is past the prologue, so the variable's address is the same there. The writer
-# writes no such record for ARM64 (CodeViewRegisters.wholeFunctionRecords), so ARM64
-# locations pass through as lld wrote them.
+# measures it from the frame base, which S_FRAMEPROC names as RSP after the prologue; on
+# ARM64, from ARM64_SP. The breakpoint is past the prologue, so the variable's address is
+# the same there.
 WHOLE_FUNCTION_LOCAL = ("scale", "total")
 # The frame bases from which WHOLE_FUNCTION_LOCAL's offset becomes register-relative: the
 # writer's register, Ghidra's canonical name, and its width in bits.
@@ -384,9 +383,10 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
 
     The symbol dumps print section numbers and offsets in decimal. WriterPrototype supplies
     the types, from fixture.c. Each procedure's frame and variables follow it; a variable's
-    frame-relative and register-relative locations follow the variable, and on x64
-    WHOLE_FUNCTION_LOCAL's location is RSP-relative over its procedure. The lines are lld's line ranges, renumbered for the synthetic source and recorded under its
-    leaf name with its MD5, as the export contract has it.
+    frame-relative and register-relative locations follow the variable, and
+    WHOLE_FUNCTION_LOCAL's location is relative to the stack pointer over its procedure.
+    The lines are lld's line ranges, renumbered for the synthetic source and recorded under
+    its leaf name with its MD5, as the export contract has it.
     """
     def address(detail):
         match = RECORD_ADDRESS.search(detail)
@@ -442,6 +442,8 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
                 start = (image.image_base + image.sections[int(span.group("section")) - 1]["address"]
                     + int(span.group("offset")))
                 end = start + int(span.group("length"))
+                if (procedure[0], variable) == WHOLE_FUNCTION_LOCAL:
+                    start, end = procedure[1], procedure[2]
                 output.append(f"regrel {name} {bits} {relative.group(2)} {start:x} {end:x}")
     for record in SYMBOL_RECORD.finditer(globals_dump):
         if record.group("kind") in ("S_GDATA32", "S_LDATA32"):

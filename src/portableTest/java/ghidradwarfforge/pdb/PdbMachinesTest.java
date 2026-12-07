@@ -268,19 +268,32 @@ class PdbMachinesTest {
             .collect(Collectors.joining("\n\n"));
     }
 
+    /**
+     * Compares two {@link ProcedureSymbols} listings record by record, so that a difference
+     * shows only the first record it is in.
+     */
+    static void assertSameProcedures(String expected, String actual) {
+        List<String> want = List.of(expected.split("\n(?=#)"));
+        List<String> got = List.of(actual.split("\n(?=#)"));
+        for (int index = 0; index < Math.min(want.size(), got.size()); index++) {
+            assertEquals(want.get(index), got.get(index), "record " + index + " of the listing");
+        }
+        assertEquals(want.size(), got.size(), "records");
+    }
+
     @Test
     void x86ProceduresMatchClang(@TempDir Path directory) throws IOException, InterruptedException {
-        assertEquals(Files.readString(REFERENCE.resolve("locals-i686-O0.symbols")),
+        assertSameProcedures(Files.readString(REFERENCE.resolve("locals-i686-O0.symbols")),
             ProcedureSymbols.of(write(directory, "x86-O0.pdb", x86(false)).toString()));
-        assertEquals(without(Files.readString(REFERENCE.resolve("locals-i686-O2.symbols")), "split"),
+        assertSameProcedures(without(Files.readString(REFERENCE.resolve("locals-i686-O2.symbols")), "split"),
             without(ProcedureSymbols.of(write(directory, "x86-O2.pdb", x86(true)).toString()), "split"));
     }
 
     @Test
     void arm64ProceduresMatchClang(@TempDir Path directory) throws IOException, InterruptedException {
-        assertEquals(Files.readString(REFERENCE.resolve("locals-aarch64-O0.symbols")),
+        assertSameProcedures(Files.readString(REFERENCE.resolve("locals-aarch64-O0.symbols")),
             ProcedureSymbols.of(write(directory, "arm64-O0.pdb", arm(false)).toString()));
-        assertEquals(Files.readString(REFERENCE.resolve("locals-aarch64-O2.symbols")),
+        assertSameProcedures(Files.readString(REFERENCE.resolve("locals-aarch64-O2.symbols")),
             ProcedureSymbols.of(write(directory, "arm64-O2.pdb", arm(true)).toString()));
     }
 
@@ -546,6 +559,10 @@ class PdbMachinesTest {
                 new PdbContent.RegisterRelative(esp, 12, X86.code(0x10, 0x30))))))));
     }
 
+    /**
+     * Whole-function locals of the procedure's own scope are single records, ahead of the
+     * scope's S_LOCAL records, since cdb shows no variable for an S_REGREL32 after them.
+     */
     @Test
     void wholeFunctionLocalsAreOneRecord(@TempDir Path directory) throws IOException, InterruptedException {
         PdbContent ebp = content(CodeViewRegisters.I386, X86, 0x40, 0x10, 0x10, List.of(wholeX86(FP)), List.of());
@@ -557,15 +574,15 @@ class PdbMachinesTest {
                 size = 16, padding size = 0, offset to padding = 0
                 bytes of callee saved registers = 0, exception handler addr = 0000:0000
                 local fp reg = EBP, param fp reg = EBP
-            #2 S_LOCAL [size = 12] `p`
+            #2 S_BPREL32 [size = 16] `a`
+                type = `int`, offset = -4
+            #3 S_REGREL32 [size = 16] `b`
+                type = `pair`, register = ESP, offset = 4
+            #4 S_LOCAL [size = 12] `p`
                 type = `int`, flags = param
-            #3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+            #5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
                 offset = 8, range = [0001:0000,+64)
                 gaps = []
-            #4 S_BPREL32 [size = 16] `a`
-                type = `int`, offset = -4
-            #5 S_REGREL32 [size = 16] `b`
-                type = `pair`, register = ESP, offset = 4
             #6 S_LOCAL [size = 12] `c`
                 type = `int`, flags = none
             #7 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
@@ -600,18 +617,18 @@ class PdbMachinesTest {
                 size = 16, padding size = 0, offset to padding = 0
                 bytes of callee saved registers = 0, exception handler addr = 0000:0000
                 local fp reg = VFRAME, param fp reg = EBP
-            #2 S_LOCAL [size = 12] `p`
+            #2 S_REGREL32 [size = 16] `b`
+                type = `pair`, register = ESP, offset = 4
+            #3 S_LOCAL [size = 12] `p`
                 type = `int`, flags = param
-            #3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+            #4 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
                 offset = 8, range = [0001:0000,+64)
                 gaps = []
-            #4 S_LOCAL [size = 12] `a`
+            #5 S_LOCAL [size = 12] `a`
                 type = `int`, flags = none
-            #5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+            #6 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
                 offset = -4, range = [0001:0000,+64)
                 gaps = []
-            #6 S_REGREL32 [size = 16] `b`
-                type = `pair`, register = ESP, offset = 4
             #7 S_LOCAL [size = 12] `c`
                 type = `int`, flags = none
             #8 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
@@ -645,7 +662,7 @@ class PdbMachinesTest {
             #1 S_FRAMEPROC [size = 32]
                 size = 16, padding size = 0, offset to padding = 0
                 bytes of callee saved registers = 0, exception handler addr = 0000:0000
-                local fp reg = RSP, param fp reg = RSP
+                local fp reg = RBP, param fp reg = RBP
             #2 S_REGREL32 [size = 16] `a`
                 type = `int`, register = RSP, offset = 8
             #3 S_LOCAL [size = 12] `f`
@@ -655,34 +672,34 @@ class PdbMachinesTest {
                 gaps = []
             #5 S_END [size = 4]
             """, ProcedureSymbols.of(write(directory, "x64.pdb", x64).toString()));
-        // ARM64 cdb shows no variable for S_REGREL32, so ARM64 keeps clang's records.
         PdbContent arm = content(CodeViewRegisters.ARM64, ARM, 0x40, 0x10, 0x10, List.of(wholeOnly("sp")), List.of());
         assertEquals("""
             #0 S_GPROC32 [size = 48] `whole`
-                parent = 0, end = #6, addr = 0001:0000, code size = 64
+                parent = 0, end = #5, addr = 0001:0000, code size = 64
                 type = `<no type>`, debug start = 0, debug end = 0, flags = none
             #1 S_FRAMEPROC [size = 32]
                 size = 16, padding size = 0, offset to padding = 0
                 bytes of callee saved registers = 0, exception handler addr = 0000:0000
                 local fp reg = ARM64_NOREG, param fp reg = ARM64_NOREG
-            #2 S_LOCAL [size = 12] `a`
+            #2 S_REGREL32 [size = 16] `a`
+                type = `int`, register = ARM64_SP, offset = 8
+            #3 S_LOCAL [size = 12] `f`
                 type = `int`, flags = none
-            #3 S_DEFRANGE_REGISTER_REL [size = 20]
-                register = ARM64_SP, offset = 8, offset in parent = 0, has spilled udt = false
-                range = [0001:0000,+64), gaps = []
-            #4 S_LOCAL [size = 12] `f`
-                type = `int`, flags = none
-            #5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+            #4 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
                 offset = 12, range = [0001:0000,+64)
                 gaps = []
-            #6 S_END [size = 4]
+            #5 S_END [size = 4]
             """, ProcedureSymbols.of(write(directory, "arm.pdb", arm).toString()));
     }
 
-    /** A procedure at the start of a 64-bit image whose locals' locations cover all of it. */
+    /**
+     * A procedure at the start of a 64-bit image whose locals' locations cover all of it. Its
+     * frame base is the frame pointer, so a frame-relative local would be {@code S_BPREL32} on
+     * x86; on 64-bit machines it keeps {@code S_LOCAL}.
+     */
     private static PdbContent.Procedure wholeOnly(String stackPointer) {
         List<PdbContent.Range> whole = ARM.code(0, 0x40);
-        return new PdbContent.Procedure("whole", true, ARM.text(0), 0x40, null, List.of(), frame(16, 0, SP, SP),
+        return new PdbContent.Procedure("whole", true, ARM.text(0), 0x40, null, List.of(), frame(16, 0, FP, FP),
             scope(List.of(local("a", "int", false, new PdbContent.RegisterRelative(register(stackPointer, 64), 8, whole)),
                 local("f", "int", false, new PdbContent.FrameRelative(12, whole)))));
     }
