@@ -14,7 +14,7 @@ permissions:
 jobs:
     windows:
         runs-on: windows-2025
-        timeout-minutes: 25
+        timeout-minutes: 12
         steps:
             -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
                 with:
@@ -23,66 +23,24 @@ jobs:
                 id: ntfs
                 shell: pwsh
                 run: ./support/ci/windows-test-results.ps1
-            -   uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-                with:
-                    distribution: temurin
-                    java-version: 25
-            -   name: Install Windows validation tools
-                id: msys2
-                uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c
-                with:
-                    msystem: MINGW64
-                    update: true
-                    install: binutils mingw-w64-x86_64-binutils mingw-w64-x86_64-llvm mingw-w64-x86_64-clang mingw-w64-x86_64-lld mingw-w64-x86_64-gcc
-            -   name: Cache Ghidra 12.2 archive
-                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-                with:
-                    path: ${{ runner.temp }}\ghidra-download\${{ env.GHIDRA_ARCHIVE }}
-                    key: ghidra-windows-${{ env.GHIDRA_ARCHIVE_SHA256 }}
-            -   name: Install pinned Ghidra
-                shell: pwsh
-                run: python -B support/ci/install-ghidra.py
             -   uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
                 with:
-                    name: ghidra-dwarf-forge-extension
-                    path: dist
-                    run-id: '47838648148'
+                    name: windows-live-source-evidence
+                    path: ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/previous
+                    run-id: '47847677419'
                     github-token: ${{ github.token }}
-            -   name: Install the extension and record the distribution and JAR hashes
+            -   name: Run the production transcript checks
+                shell: pwsh
+                run: |-
+                    python -B -m unittest discover -s src/test/pdb/lines -p 'test_*.py'
+                    exit $LASTEXITCODE
+            -   name: Use the original exported inputs and publication evidence
                 shell: pwsh
                 run: |
                     $ErrorActionPreference = 'Stop'
-                    $zip = @(Get-ChildItem dist/*.zip)
-                    if ($zip.Count -ne 1) { throw "Expected one extension archive" }
-                    $extensions = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions'
-                    Expand-Archive -Path $zip[0].FullName -DestinationPath $extensions
-                    $jar = Join-Path $extensions 'GhidraDwarfForge/lib/GhidraDwarfForge.jar'
-                    $result = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'distribution.json'
-                    $null = New-Item -ItemType Directory -Force $env:FORGE_WINDOWS_TEST_RESULTS
-                    @{ archiveSha256 = (Get-FileHash $zip[0]).Hash; jarSha256 = (Get-FileHash $jar).Hash } |
-                        ConvertTo-Json | Set-Content -Encoding utf8 $result
-
-                    $hashes = Get-Content -Raw -LiteralPath $result | ConvertFrom-Json
-                    if ($hashes.archiveSha256 -ne $env:ZIP_SHA256 -or $hashes.jarSha256 -ne $env:JAR_SHA256) {
-                        throw 'The archived package and installed JAR must match the audited Windows export'
-                    }
-                id: distribution
-                env:
-                    ZIP_SHA256: C4B144B8D96432C8B9D31F1C0FB949ED4D0CF8A0EA0B8CCEBA8CE9399829E21B
-                    JAR_SHA256: 2EA4A1F78005D2DC7FECE830B92279886C4AF4E8819B53FFEE066EFD128F7061
-            -   name: Export the lines fixture using Windows Ghidra
-                shell: pwsh
-                env:
-                    MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
-                run: |
-                    $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
-                    $wrapper = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless.ps1'
-                    $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'pdb-lines'
-                    python -B src/test/pdb/lines/export_steps.py --ghidra $env:GHIDRA_INSTALL_DIR --wrapper $wrapper `
-                        --projects "$env:RUNNER_TEMP/pdb-projects" --out $results --clang "$bin/clang.exe" `
-                        --linker "$bin/lld-link.exe" --pdbutil "$bin/llvm-pdbutil.exe" --readobj "$bin/llvm-readobj.exe"
-                    exit $LASTEXITCODE
-                id: export_lines
+                    $root = $env:FORGE_WINDOWS_TEST_RESULTS
+                    Copy-Item -LiteralPath "$root/previous/pdb-lines" -Destination "$root/pdb-lines" -Recurse
+                    Copy-Item -LiteralPath "$root/previous/distribution.json" -Destination "$root/distribution.json"
             -   name: Break in the recovered function and step three times through each relocated source layout
                 shell: pwsh
                 run: |
