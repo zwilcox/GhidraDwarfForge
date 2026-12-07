@@ -52,6 +52,16 @@ def scalar(lines, name):
     return row[1], int(value.removeprefix("0n"), 16 if "0x" in value else 10)
 
 
+def check_register(location, registers, variable, label):
+    observed = location.lower().removeprefix("@")
+    for register in registers:
+        dword = register.lower()
+        full = "r" + dword[1:] if dword.startswith("e") else dword.removesuffix("d")
+        if observed in (dword, full):
+            return
+    raise ValueError(f"Unexpected register for {variable} at {label}: {location}")
+
+
 def decode(text, image, pdb, facts):
     groups = marker_groups(text)
     module = match_one(groups["MODULE"], rf"({ADDRESS})\s+({ADDRESS})\s+locals\s+(?:[A-Z]\s+)?"
@@ -70,11 +80,15 @@ def decode(text, image, pdb, facts):
         values = {}
         for name in SCALARS:
             locations[name], values[name] = scalar(lines, name)
-        if not re.fullmatch(ADDRESS, locations["stack_value"], re.IGNORECASE):
-            raise ValueError(f"Expected a live memory location for stack_value at {label}")
-        expected_register = ("[er]ax", "[er]dx")[i]
-        if not re.search(r"\b" + expected_register + r"\b", locations["changing"], re.IGNORECASE):
-            raise ValueError(f"Wrong register for changing at {label}: {locations['changing']}")
+        sp = address(match_one(lines, rf"FORGE-SP\s+({ADDRESS})", "live stack pointer")[1])
+        stack = locations["stack_value"]
+        if not re.fullmatch(ADDRESS, stack, re.IGNORECASE) or address(stack) != sp + facts["stackDisplacement"]:
+            raise ValueError(f"Wrong stack slot for stack_value at {label}: {stack}")
+        check_register(locations["incoming"], ("ECX",), "incoming", label)
+        # EDX and the saved copy both contain increment until the move between stops.
+        copies = ("EDX", facts["incrementCopy"]) if i == 0 else (facts["incrementCopy"],)
+        check_register(locations["increment"], copies, "increment", label)
+        check_register(locations["changing"], (("EAX", "EDX")[i],), "changing", label)
         aggregate = match_one(lines, r"(.*?)\b(?:struct\s+)?words\s+split_value\s*=\s*(.+)", "typed split_value")
         if "unavailable" in aggregate[2].lower():
             raise ValueError(f"split_value unavailable at {label}")
@@ -83,7 +97,7 @@ def decode(text, image, pdb, facts):
                 "FORGE-" + field.upper() + r"\s+(-?\d+)", "debugger value of split_value." + field)[1])
         if values != facts["stops"][i]:
             raise ValueError(f"Incorrect local values at {label}: {values}")
-        stops.append({"rva":pc - base, "values":values, "locations":locations, "splitDisplay":aggregate[2]})
+        stops.append({"rva":pc - base, "stackPointer":sp, "values":values, "locations":locations, "splitDisplay":aggregate[2]})
     return stops
 
 
@@ -93,7 +107,8 @@ def commands(facts):
     for name in ("forge_locals_stop_one", "forge_locals_stop_two"):
         lines.append(f"bp locals+0x{facts['rva'][name]:x}")
     for label in ("ONE","TWO"):
-        lines.extend(["g", ".echo FORGE-LOCALS-" + label, '.printf "FORGE-PC %p\\n", @$ip', "dv /t /v",
+        lines.extend(["g", ".echo FORGE-LOCALS-" + label, '.printf "FORGE-PC %p\\n", @$ip',
+            '.printf "FORGE-SP %p\\n", @rsp', "dv /t /v",
             '.printf "FORGE-LOW %d\\n", @@c++(split_value.low)',
             '.printf "FORGE-HIGH %d\\n", @@c++(split_value.high)'])
     return "\n".join([*lines, ".echo FORGE-LOCALS-END", "q", ""])
