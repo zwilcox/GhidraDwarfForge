@@ -150,12 +150,6 @@ final class LocalRecords {
         return output.toByteArray();
     }
 
-    /** Whether a local of the procedure's own scope gets a single whole-function record. */
-    static boolean hasWholeFunctionLocals(PdbContent.Procedure procedure, int machine) {
-        return procedure.scope().locals().stream()
-            .anyMatch(local -> wholeFunction(local, procedure.ranges(), procedure.frame(), machine, 0) != null);
-    }
-
     /**
      * The records of a scope; {@code code} is the procedure's code for its own scope and null
      * for a block.

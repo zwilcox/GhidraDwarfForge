@@ -82,21 +82,14 @@ final class SymbolRecords {
      * A procedure starting at {@code start} in its module stream, through its end record. The
      * records inside it follow its own record, then an {@code S_SEPCODE} and its own end record
      * for each separated part of the body. Like clang, the procedure marks no prologue or
-     * epilogue, so its debug range is empty, unless {@code wholeFunctionLocals}. A local's
-     * single whole-function record has no range of its own, and MSVC's procedures give it
-     * one in their debug range, from the end of the prologue through the start of the
-     * epilogue. Without either, the writer's debug range is the whole procedure, from offset
-     * 0 through the last byte.
+     * epilogue.
      *
      * @param separated the location of each of the procedure's separated ranges, in order
-     * @param wholeFunctionLocals whether the body holds whole-function records
      * @param body the records inside the procedure, given the offset where they start
      */
     static byte[] procedure(PdbContent.Procedure procedure, int type, SectionTable.Location location,
-            List<SectionTable.Location> separated, long start, boolean wholeFunctionLocals,
-            LongFunction<byte[]> body) {
-        long debugEnd = wholeFunctionLocals ? Math.max(0, procedure.length() - 1) : 0;
-        var fields = new LittleEndianOutput().u32(0).u32(0).u32(0).u32(procedure.length()).u32(0).u32(debugEnd)
+            List<SectionTable.Location> separated, long start, LongFunction<byte[]> body) {
+        var fields = new LittleEndianOutput().u32(0).u32(0).u32(0).u32(procedure.length()).u32(0).u32(0)
             .u32(type).u32(location.offset()).u16(location.section()).u8(0)
             .cString(procedure.name());
         byte[] record = record(procedure.global() ? S_GPROC32 : S_LPROC32, fields);
