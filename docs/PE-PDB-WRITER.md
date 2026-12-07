@@ -264,7 +264,7 @@ What the hosted runs showed for `scale(point *p, int factor)` and its local `tot
 
 In the hosted check, the writer's ARM64 PDB carries lld's `ARM64_SP`-relative locations as `RegisterRelative` locations on `sp`. On x64, lld measures `scale`'s variables from the frame base, which `S_FRAMEPROC` names as RSP after the prologue; on ARM64, from `ARM64_SP`. The prototype gives the writer those offsets from `RSP` or `sp` over the whole function, so the writer writes all three variables as `S_REGREL32`, parameters first, as MSVC would. The breakpoint is past the prologue, so the variables' addresses are the same there. `forge-writer-names` requires the signature `(struct point *, int)`, and `forge-writer-lines` requires `dv` to show `p`, `factor = 0n5` and `total`, on both lanes. **CONFIRMED** in run 47733878444 at `4047c256`, where both passed on x64 and ARM64. Three scenarios that aren't required rewrite lld's PDB: `total` as `S_REGREL32` after the parameters, ahead of them, and every variable as `S_REGREL32`. Track B's [#275](https://github.com/zwilcox/GhidraDwarfForge/issues/275) owns the x86 lane.
 
-`FrameDataRecords` is in the audited architecture-specific set of `architecture-neutrality.sh`. The frame data stream follows the type hash streams, so a PDB now holds at most 65,520 modules. One more source is classified, and `mutation-check.py` has 241 PDB mutants.
+`FrameDataRecords` is in the audited architecture-specific set of `architecture-neutrality.sh`. The frame data stream follows the type hash streams, so a PDB now holds at most 65,520 modules. One more source is classified, and `mutation-check.py` has 243 PDB mutants.
 
 **PRESENT, M7 ([#276](https://github.com/zwilcox/GhidraDwarfForge/issues/276)).** `PdbTypes` now describes C++ classes. The earlier constructors remain, and C types are written as before. Names carry their namespaces and enclosing classes, such as `shapes::Tagged::Tag`:
 - `Aggregate` gains `cxx`, a `Cxx` holding whether it is a class or a structure, its decorated unique name, and its parts:
@@ -296,7 +296,7 @@ In the hosted check, the writer's ARM64 PDB carries lld's `ARM64_SP`-relative lo
 
 **UNVERIFIED:** no debugger has read the writer's C++ records yet. Track B's [#277](https://github.com/zwilcox/GhidraDwarfForge/issues/277) fills the model from Ghidra's RTTI analysis and checks it on Windows.
 
-M7 adds no source file. `mutation-check.py` has 303 PDB mutants.
+M7 adds no source file. `mutation-check.py` has 305 PDB mutants.
 
 ## Determinism rules
 
