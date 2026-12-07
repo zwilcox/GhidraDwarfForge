@@ -49,6 +49,7 @@ def observation(log, expected, pdb, function="curated_write_steps"):
         raise ValueError("Debugger loaded a different executable")
     if len(expected) != 4 or len({(row["file"],row["line"]) for row in expected}) != 4:
         raise ValueError("Four distinct source positions are required")
+    entry = base + expected[0]["rva"]
     stops = []
     for i, label in enumerate(("MISSING", "STOP0", "STOP1", "STOP2", "STOP3")):
         row = expected[max(0, i - 1)]
@@ -67,9 +68,12 @@ def observation(log, expected, pdb, function="curated_write_steps"):
         location = pick(names, r"([^\s(].*?)\((\d+)\)\s*", "file and line")
         if PureWindowsPath(location[1]).name != row["file"] or int(location[2]) != row["line"]:
             raise ValueError(f"Unexpected source location at {label}: {location[0]}")
-        if not any(re.match(rf"^\s*\({ADDRESS}\)\s+steps!{re.escape(function)}(?:\+0x[0-9a-f]+)?(?:\s|$)",
-                line, re.I) for line in names):
-            raise ValueError(f"Recovered function absent at {label}")
+        symbol = pick(names, rf"\s*\(({ADDRESS})\)\s+steps!{re.escape(function)}"
+            r"(?:\+0x([0-9a-f]+))?(?:\s+.*)?", "nearest recovered symbol")
+        symbol_address = int(symbol[1].replace("`", ""), 16)
+        displacement = int(symbol[2] or "0", 16)
+        if symbol_address != entry or symbol_address + displacement != address:
+            raise ValueError(f"The recovered function and offset do not explain the instruction pointer at {label}")
         current = [m for s in listing if (m := re.fullmatch(r">\s*(\d+):\s?(.*)", s))]
         if label == "MISSING":
             if any(re.match(r"^\s*>?\s*\d+:\s", s) or row["text"].strip() == s.strip() for s in listing):
