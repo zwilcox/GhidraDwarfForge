@@ -4,6 +4,7 @@
 replay/patched-rsds-x64.log is the x64 patched-rsds transcript from hosted run
 47687924008. A required scenario must pass only when the transcript shows the
 expected source line, reaches the breakpoint's end marker and cdb exits with 0.
+The same transcript grades a names scenario, which the Java writer's PDB faces.
 """
 
 import sys
@@ -69,6 +70,42 @@ class RequiredScenarioTests(unittest.TestCase):
                 result = windbg_checks.observe(TRANSCRIPT, SCENARIO, code)
                 self.assertTrue(result["ended"])
                 self.assertEqual("FAIL", result["outcome"])
+
+
+NAMES = dict(SCENARIO, name="forge-writer-names", question="The writer's names resolve",
+    expect={"names": ["entry", "scale", "global_counter"], "function": "scale"})
+
+
+class NamesScenarioTests(unittest.TestCase):
+    def test_names_listed_and_resolved_pass(self):
+        result = windbg_checks.observe(TRANSCRIPT, NAMES, 0)
+        self.assertEqual(["entry", "global_counter", "scale"], result["names_listed"])
+        self.assertEqual(("scale", "scale"), (result["ln_name"], result["hit_name"]))
+        self.assertEqual(["scale"], result["stack_functions"])
+        self.assertEqual("PASS", result["outcome"])
+
+    def test_a_name_x_does_not_list_fails(self):
+        missing = dict(NAMES, expect=dict(NAMES["expect"], names=["entry", "scale", "missing_counter"]))
+        self.assertEqual("FAIL", windbg_checks.observe(TRANSCRIPT, missing, 0)["outcome"])
+
+    def test_another_function_at_the_breakpoint_fails(self):
+        other = dict(NAMES, expect=dict(NAMES["expect"], function="entry"))
+        self.assertEqual("FAIL", windbg_checks.observe(TRANSCRIPT, other, 0)["outcome"])
+
+    def test_names_without_pdb_symbols_fail(self):
+        log = TRANSCRIPT.replace("C (private pdb symbols)", "C (export symbols)")
+        self.assertNotEqual(log, TRANSCRIPT)
+        result = windbg_checks.observe(log, NAMES, 0)
+        self.assertEqual("export symbols", result["symbols"])
+        self.assertEqual("FAIL", result["outcome"])
+
+    def test_names_need_a_complete_session(self):
+        self.assertEqual("FAIL", windbg_checks.observe(truncated_before("FORGE-END"), NAMES, 0)["outcome"])
+        self.assertEqual("FAIL", windbg_checks.observe(TRANSCRIPT, NAMES, 1)["outcome"])
+
+    def test_breakpoint_is_set_by_name(self):
+        self.assertEqual("fixture!scale", windbg_checks.breakpoint(NAMES, "fixture", "0x105d"))
+        self.assertEqual("fixture+0x105d", windbg_checks.breakpoint(SCENARIO, "fixture", "0x105d"))
 
 
 class OptionalScenarioTests(unittest.TestCase):
