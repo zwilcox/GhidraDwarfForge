@@ -164,6 +164,19 @@ def declared_arguments(displayed, carriers):
     return declared
 
 
+def compare_declared_arguments(observations, carriers):
+    # Both sessions debug the same executable. The static PDB comparison verifies
+    # the declarations before packaging the debugger inputs. Clang records the
+    # references used to pass some by-value aggregates. WinDbg can show that
+    # ABI pointer with either PDB, including when Forge kept the formal by value.
+    compiler_formals = carriers["compiler"]
+    for name, arguments in carriers.get("forge", {}).items():
+        if any(compiler_formals.get(name, {}).get(index) != aggregate for index, aggregate in arguments.items()):
+            raise ValueError(f"Unexpected Forge ABI reference evidence for {name}")
+    return {label: declared_arguments(result["prototypes"], compiler_formals)
+            for label, result in observations.items()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inputs", required=True, type=Path)
@@ -191,7 +204,7 @@ def main():
     carriers = json.loads((inputs/"abi-reference-formals.json").read_text(encoding="utf-8"))
     if set(carriers) != set(cases):
         raise ValueError("Missing ABI reference evidence for a debugger input")
-    declared = {label: declared_arguments(result["prototypes"], carriers[label]) for label, result in observations.items()}
+    declared = compare_declared_arguments(observations, carriers)
     receipt = {"abiReferenceFormals": carriers, "declaredArguments": declared, "pdbHashes": hashes, "imageSha256": facts["imageSha256"], "debugger": str(cdb), "runs": observations}
     (out/"comparison.json").write_text(json.dumps(receipt, indent=4)+"\n", encoding="utf-8")
     if args.compiler_reference_only:
