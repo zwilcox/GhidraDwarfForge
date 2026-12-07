@@ -14,12 +14,14 @@ name: Cross-track review
 # status per head commit. One concurrency group serializes the runs, and a queued run
 # replaces an older queued one, so the last run to write has read the latest data.
 #
-# Only the agents' account and the Codex bot can change a verdict, so only their events
-# start an evaluation: their comments, the hand-off for a review they submitted, edited or
-# dismissed, and their changes to a pull request. Anyone can comment on a public
-# repository, and each run reads every open pull request, so other events could use up the
-# gate's API quota. They get a concurrency group of their own, so they can't replace a
-# queued run either, and their job is skipped. The schedule records what they change.
+# Anyone can comment on a public repository, and each run reads every open pull request, so
+# other people's events could use up the gate's API quota. Only the agents' account and the
+# Codex bot start an evaluation at once: their comments, the hand-off for a review they
+# submitted, edited or dismissed, and their changes to a pull request. Anyone else's change
+# to a pull request's base or description, which can change its verdict, starts one after a
+# two-minute wait inside the concurrency group, so a flood of edits gets at most one run
+# per wait. Their other events, comments included, get a group of their own, so they can't
+# replace a queued run, and their job is skipped. The schedule records what they change.
 #
 # A pull request's own workflows can also write statuses as github-actions[bot], so the
 # gate writes as its own GitHub App when one is set up: its key is a secret of the
@@ -43,7 +45,7 @@ permissions:
     pull-requests: read
     statuses: write
 
-# The job's condition, repeated: a trusted event joins the one group, any other a group of its own.
+# The job's condition, repeated: an event that evaluates joins the one group, any other a group of its own.
 concurrency:
     group: >-
         ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -52,13 +54,16 @@ concurrency:
         || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request_review'
         && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.workflow_run.triggering_actor.login))
         || (github.event_name == 'pull_request_target'
-        && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login))) && 'cross-track-review'
+        && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login))
+        || (github.event_name == 'pull_request_target' && github.event.action == 'edited'
+        && (github.event.changes.base || github.event.changes.body))) && 'cross-track-review'
         || format('cross-track-review-skipped-{0}', github.run_id) }}
     cancel-in-progress: false
 
 jobs:
     evaluate-reviews:
-        # The agents' account, as AGENT_LOGIN below, and the Codex bot.
+        # The agents' account, as AGENT_LOGIN below, and the Codex bot; and anyone's change to
+        # a pull request's base or description.
         if: >-
             github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
             || (github.event_name == 'issue_comment' && github.event.issue.pull_request
@@ -67,6 +72,8 @@ jobs:
             && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.workflow_run.triggering_actor.login))
             || (github.event_name == 'pull_request_target'
             && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login))
+            || (github.event_name == 'pull_request_target' && github.event.action == 'edited'
+            && (github.event.changes.base || github.event.changes.body))
         runs-on: ubuntu-24.04
         timeout-minutes: 10
         environment:
@@ -79,6 +86,11 @@ jobs:
                   persist-credentials: false
                   sparse-checkout: support/ci/cross-track-review.py
                   sparse-checkout-cone-mode: false
+            - name: Wait, so that other people's edits start at most one evaluation per wait
+              if: >-
+                  github.event_name == 'pull_request_target'
+                  && !contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login)
+              run: sleep 120
             - name: Get the gate app's token
               id: app
               if: vars.CROSS_TRACK_REVIEW_CLIENT_ID != ''

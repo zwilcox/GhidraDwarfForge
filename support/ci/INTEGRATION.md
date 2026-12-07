@@ -269,15 +269,17 @@ which has no token and only finishes, and its completion starts the gate through
 `workflow_run`, again with main's workflow and script. A run every ten minutes catches any
 event that never arrives.
 
-Only the agents' account and the Codex bot can change a verdict, so only their events
-start an evaluation: their comments, the hand-off for a review they submitted, edited or
-dismissed, and their changes to a pull request. Anyone can comment on a public repository,
-and each run reads every open pull request. Other people's comments or edits could
-otherwise use up the gate's API quota and keep a later finding from revoking a success.
-Their events are skipped, in a concurrency group of their own, so they can't replace a
-queued run either. The next scheduled run records what they change. Until then, a head
-pushed by someone else has no status, which blocks merging. A pull request someone else
-retargets, or whose track line they change, keeps its earlier status until that run.
+Anyone can comment on a public repository, and each run reads every open pull request, so
+other people's events could use up the gate's API quota and keep a later finding from
+revoking a success. The agents' account and the Codex bot start an evaluation at once:
+their comments, the hand-off for a review they submitted, edited or dismissed, and their
+changes to a pull request. Anyone else's change to a pull request's base or description
+can still change its verdict, so it starts an evaluation after a two-minute wait. The wait
+runs inside the concurrency group, so a flood of such edits gets at most one evaluation per
+wait, and every run still reads every pull request. Anyone else's other events, comments
+included, are skipped, in a concurrency group of their own, so they can't replace a queued
+run either. The next scheduled run records what they change. A head pushed by someone else
+has no status until then, which blocks merging.
 
 That hand-off is the one part of the gate a pull request controls, because
 `pull_request_review` runs the pull request's own copy of it. A pull request that removed

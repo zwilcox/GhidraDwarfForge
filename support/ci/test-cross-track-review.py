@@ -91,27 +91,109 @@ class RunTests(unittest.TestCase):
             self.assertEqual(0, gate.main())
 
 
+def github_expression(expression, github):
+    """Evaluates a GitHub Actions expression of the kinds the gate's workflow uses."""
+    import json
+    import re
+    text = ' '.join(expression.split())
+    if text.startswith('${{'):
+        text = text[3:-2]
+    code = []
+    for index, part in enumerate(re.split(r"('(?:[^']|'')*')", text)):
+        if index % 2:
+            code.append(repr(part[1:-1].replace("''", "'")))
+            continue
+        part = re.sub(r'\b(fromJSON|contains|format)\(', r'_\1(', part)
+        part = re.sub(r'\bgithub((?:\.[A-Za-z_][\w-]*)+)', lambda match: f'_get({match.group(1)[1:]!r})', part)
+        code.append(re.sub(r'!(?!=)', ' not ', part.replace('&&', ' and ').replace('||', ' or ')))
+
+    def get(path):
+        node = github
+        for name in path.split('.'):
+            node = node.get(name) if isinstance(node, dict) else None
+        return node
+
+    functions = {'_get': get, '_fromJSON': json.loads, '_format': lambda text, *values: text.format(*values),
+        '_contains': lambda items, item: item is not None and any(str(each).lower() == str(item).lower()
+            for each in items)}
+    return eval(''.join(code), {'__builtins__': {}}, functions)
+
+
 class WorkflowTests(unittest.TestCase):
-    def test_only_the_agents_and_the_bot_start_an_evaluation(self):
-        import json
-        import re
+    PATH = Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'cross-track-review.yml'
+
+    def workflow(self):
         import yaml
-        path = Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'cross-track-review.yml'
-        workflow = yaml.safe_load(path.read_text(encoding='utf-8'))
-        job = workflow['jobs']['evaluate-reviews']
-        trusted = ' '.join(job['if'].split())
-        # A skipped event runs in a group of its own, so it can't replace a queued evaluation.
-        self.assertEqual(f"${{{{ ({trusted}) && 'cross-track-review' || "
+        return yaml.safe_load(self.PATH.read_text(encoding='utf-8'))
+
+    def test_the_concurrency_group_follows_the_jobs_condition(self):
+        workflow = self.workflow()
+        condition = ' '.join(workflow['jobs']['evaluate-reviews']['if'].split())
+        # An event that doesn't evaluate runs in a group of its own, so it can't replace a queued evaluation.
+        self.assertEqual(f"${{{{ ({condition}) && 'cross-track-review' || "
             "format('cross-track-review-skipped-{0}', github.run_id) }}", ' '.join(workflow['concurrency']['group'].split()))
-        agent = job['steps'][-1]['env']['AGENT_LOGIN']
-        lists = re.findall(r"fromJSON\('(\[[^']*\])'\)", trusted)
-        self.assertEqual([[agent, gate.BOT]] * 3, [json.loads(found) for found in lists])
-        for sender in ('github.event.comment.user.login)', 'github.event.workflow_run.triggering_actor.login)',
-                'github.event.sender.login)', "github.event.workflow_run.event == 'pull_request_review'",
-                'github.event.issue.pull_request'):
-            self.assertIn(sender, trusted)
         self.assertEqual({'pull_request_target', 'issue_comment', 'workflow_run', 'schedule', 'workflow_dispatch'},
             set(workflow[True]))
+
+    def test_every_trusted_login_list_names_the_agents_and_the_bot(self):
+        import json
+        import re
+        workflow = self.workflow()
+        agent = workflow['jobs']['evaluate-reviews']['steps'][-1]['env']['AGENT_LOGIN']
+        lists = re.findall(r"fromJSON\('(\[[^']*\])'\)", self.PATH.read_text(encoding='utf-8'))
+        self.assertEqual([[agent, gate.BOT]] * 7, [json.loads(found) for found in lists])
+
+    def test_who_starts_an_evaluation(self):
+        workflow = self.workflow()
+        job = workflow['jobs']['evaluate-reviews']
+        wait = next(step for step in job['steps'] if step.get('run', '').startswith('sleep'))
+        # Other people's edits start at most one evaluation per wait: about 30 an hour.
+        self.assertEqual('sleep 120', wait['run'])
+        self.assertLess(job['steps'].index(wait), [step.get('id') for step in job['steps']].index('app'))
+        stranger, agent = 'someone', 'zwilcox'
+        pull_request = {'number': 7, 'head': {'sha': HEAD}}
+
+        def comment(user, on_pull_request=True):
+            issue = {'number': 7, 'pull_request': {'url': 'u'}} if on_pull_request else {'number': 7}
+            return 'issue_comment', {'action': 'created', 'issue': issue, 'comment': {'user': {'login': user}}}
+
+        def handoff(user, event='pull_request_review'):
+            return 'workflow_run', {'workflow_run': {'event': event, 'triggering_actor': {'login': user}}}
+
+        def changed(user, action='edited', **changes):
+            return 'pull_request_target', {'action': action, 'sender': {'login': user}, 'pull_request': pull_request,
+                'changes': {name: {'from': 'old'} for name in changes}}
+
+        # (event, runs, waits first)
+        cases = [
+            (('schedule', {}), True, False),
+            (('workflow_dispatch', {}), True, False),
+            (comment(agent), True, False),
+            (comment(gate.BOT), True, False),
+            (comment(stranger), False, False),
+            (comment(agent, on_pull_request=False), False, False),
+            (handoff(gate.BOT), True, False),
+            (handoff(agent), True, False),
+            (handoff(stranger), False, False),
+            (handoff(agent, event='pull_request'), False, False),
+            (changed(agent, 'synchronize'), True, False),
+            (changed(agent, title=True), True, False),
+            (changed(stranger, 'synchronize'), False, False),
+            (changed(stranger, 'opened'), False, False),
+            (changed(stranger, title=True), False, False),
+            # Someone else's new base or description can change the verdict of a green head.
+            (changed(stranger, base=True), True, True),
+            (changed(stranger, body=True), True, True),
+            (changed(stranger, title=True, body=True), True, True),
+        ]
+        for (name, payload), runs, waits in cases:
+            github = {'event_name': name, 'run_id': 42, 'event': payload}
+            with self.subTest(event=name, payload=payload):
+                self.assertEqual(runs, bool(github_expression(job['if'], github)))
+                self.assertEqual('cross-track-review' if runs else 'cross-track-review-skipped-42',
+                    github_expression(workflow['concurrency']['group'], github))
+                if runs:
+                    self.assertEqual(waits, bool(github_expression(wait['if'], github)))
 
 
 class AuthorTrackTests(unittest.TestCase):
@@ -512,6 +594,15 @@ class GateTests(unittest.TestCase):
                 contextlib.redirect_stdout(output):
             gate.record(options, 'repos/o/r', HEAD, [7])
         self.assertEqual('failure', gate.json.loads(output.getvalue())['state'])
+
+    def test_a_green_head_loses_its_status_when_its_base_or_track_changes(self):
+        approved = [bot_comment(1, HEAD, 1), approval(2, 2)]
+        self.assertEqual('success', evaluate(pull(), approved, [])['state'])
+        # The author's track becomes the approving track's, so that approval no longer counts.
+        self.assertEqual('pending', evaluate(pull(body='Fixes #262.\n\nTrack: B\n'), approved, [])['state'])
+        self.assertEqual('failure', evaluate(pull(body='Fixes #262.\n'), approved, [])['state'])
+        self.assertEqual('pending', evaluate(pull(base='feature'), approved, [])['state'])
+        self.assertEqual('pending', gate.evaluate(pull(), approved, [], 'zwilcox', '2026-12-06T20:05:00Z')['state'])
 
     def test_only_pull_requests_into_main_pass(self):
         approved = [bot_comment(1, HEAD, 1), approval(2, 2)]
