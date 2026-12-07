@@ -359,14 +359,14 @@ FRAME_BASES = {"RSP": "STACK_POINTER", "RBP": "FRAME_POINTER", "R13": "BASE_POIN
 # The writer's register, Ghidra's canonical name and its width in bits, for each register lld
 # measures a register-relative location from.
 REGISTER_RELATIVE_BASES = {"ARM64_SP": ("sp", 64)}
-# A local the prototype gives the writer as an offset from the stack pointer over the whole
-# of its procedure, so that the writer writes it as S_REGREL32, as MSVC does. On x64, lld
-# measures it from the frame base, which S_FRAMEPROC names as RSP after the prologue; on
-# ARM64, from ARM64_SP. The breakpoint is past the prologue, so the variable's address is
-# the same there.
-WHOLE_FUNCTION_LOCAL = ("scale", "total")
-# The frame bases from which WHOLE_FUNCTION_LOCAL's offset becomes register-relative: the
-# writer's register, Ghidra's canonical name, and its width in bits.
+# The procedure whose variables the prototype gives the writer as offsets from the stack
+# pointer over the whole procedure, so that the writer writes them as S_REGREL32, parameters
+# first, as MSVC does. On x64, lld measures them from the frame base, which S_FRAMEPROC names
+# as RSP after the prologue; on ARM64, from ARM64_SP. The breakpoint is past the prologue, so
+# the variables' addresses are the same there.
+WHOLE_FUNCTION_PROCEDURE = BREAK_FUNCTION
+# The frame bases from which a frame-relative offset in WHOLE_FUNCTION_PROCEDURE becomes
+# register-relative: the writer's register, Ghidra's canonical name, and its width in bits.
 WHOLE_FUNCTION_BASES = {"RSP": ("RSP", 64)}
 MODULE_HEADER = re.compile(r"^\s*Mod \d+ \| `(?P<name>[^`]*)`:", re.MULTILINE)
 WRITER_NAMES = ["entry", "scale", "global_counter"]
@@ -383,8 +383,8 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
 
     The symbol dumps print section numbers and offsets in decimal. WriterPrototype supplies
     the types, from fixture.c. Each procedure's frame and variables follow it; a variable's
-    frame-relative and register-relative locations follow the variable, and
-    WHOLE_FUNCTION_LOCAL's location is relative to the stack pointer over its procedure.
+    frame-relative and register-relative locations follow the variable, and the locations of
+    WHOLE_FUNCTION_PROCEDURE's variables are relative to the stack pointer over the procedure.
     The lines are lld's line ranges, renumbered for the synthetic source and recorded under
     its leaf name with its MD5, as the export contract has it.
     """
@@ -399,7 +399,7 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
         for section in image.sections]
     output.append("module C fixture.obj")
     modules = list(MODULE_HEADER.finditer(symbols))
-    procedure = variable = local_base = None
+    procedure = base = local_base = parameter_base = None
     for index, module in enumerate(modules):
         if not module.group("name").endswith("fixture.obj"):
             continue
@@ -414,13 +414,13 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
             elif kind == "S_FRAMEPROC":
                 frame = re.search(r"size = (\d+),.*?callee saved registers = (\d+).*?local fp reg = (\w+), "
                     r"param fp reg = (\w+)", detail, re.DOTALL)
-                local_base = frame.group(3)
+                local_base, parameter_base = frame.group(3), frame.group(4)
                 output.append(f"frame {frame.group(1)} {frame.group(2)} {FRAME_BASES[frame.group(3)]} "
                     f"{FRAME_BASES[frame.group(4)]}")
             elif kind == "S_LOCAL":
                 local = re.search(r"type=0x[0-9A-F]+ \(([^)]*)\), flags = (.*)", detail)
                 output.append(f"local {int('param' in local.group(2))} {local.group(1)} {record.group('name')}")
-                variable = record.group("name")
+                base = parameter_base if "param" in local.group(2) else local_base
             elif kind == "S_DEFRANGE_FRAMEPOINTER_REL":
                 if "gaps = []" not in detail:
                     raise ValueError(f"unexpected gaps in {detail}")
@@ -428,8 +428,8 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
                 start = (image.image_base + image.sections[int(span.group("section")) - 1]["address"]
                     + int(span.group("offset")))
                 offset = int(re.search(r"offset = (-?\d+)", detail).group(1))
-                if (procedure[0], variable) == WHOLE_FUNCTION_LOCAL and local_base in WHOLE_FUNCTION_BASES:
-                    name, bits = WHOLE_FUNCTION_BASES[local_base]
+                if procedure[0] == WHOLE_FUNCTION_PROCEDURE and base in WHOLE_FUNCTION_BASES:
+                    name, bits = WHOLE_FUNCTION_BASES[base]
                     output.append(f"regrel {name} {bits} {offset} {procedure[1]:x} {procedure[2]:x}")
                 else:
                     output.append(f"framerel {offset} {start:x} {start + int(span.group('length')):x}")
@@ -442,7 +442,7 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
                 start = (image.image_base + image.sections[int(span.group("section")) - 1]["address"]
                     + int(span.group("offset")))
                 end = start + int(span.group("length"))
-                if (procedure[0], variable) == WHOLE_FUNCTION_LOCAL:
+                if procedure[0] == WHOLE_FUNCTION_PROCEDURE:
                     start, end = procedure[1], procedure[2]
                 output.append(f"regrel {name} {bits} {relative.group(2)} {start:x} {end:x}")
     for record in SYMBOL_RECORD.finditer(globals_dump):
@@ -599,15 +599,12 @@ def build(arch, tools, out):
         run([tools.java, "-cp", str(Path(tools.writer_classpath).resolve()), "WriterPrototype", "forge.txt",
             "forge.pdb"], cwd=build_dir)
         pdbs["forge"] = build_dir / "forge.pdb"
-    # Which S_REGREL32 records cdb shows: lld's and the writer's PDBs with variables rewritten.
-    variables = ("p", "factor", "total")
-    register_relative = {"regrel-lld-total": ("patched", ("total",), None),
-        "regrel-lld-all": ("patched", variables, None)}
-    if "forge" in pdbs:
-        register_relative.update({"regrel-writer-all": ("forge", variables, None),
-            "regrel-writer-total-first": ("forge", ("total",), "total")})
-    for name, (source, convert, first) in register_relative.items():
-        (build_dir / f"{name}.pdb").write_bytes(register_relative_variant(pdbs[source].read_bytes(),
+    # How cdb reads S_REGREL32 records beside S_LOCAL ones: lld's PDB with variables rewritten.
+    register_relative = {"regrel-lld-total": ("total",), "regrel-lld-all": ("p", "factor", "total"),
+        "regrel-lld-total-first": ("total",)}
+    for name, convert in register_relative.items():
+        first = "total" if name.endswith("-first") else None
+        (build_dir / f"{name}.pdb").write_bytes(register_relative_variant(pdbs["patched"].read_bytes(),
             matched.machine, convert, first))
         pdbs[name] = build_dir / f"{name}.pdb"
     for name in pdbs:
@@ -706,14 +703,16 @@ def build(arch, tools, out):
             "line, and dv shows scale's parameters and local", required=True)
 
     register_relative_questions = {
-        "regrel-lld-total": "lld's PDB with total as S_REGREL32 after its S_LOCAL parameters",
-        "regrel-lld-all": "lld's PDB with every variable of scale as S_REGREL32",
-        "regrel-writer-all": "The writer's PDB with every variable of scale as S_REGREL32",
-        "regrel-writer-total-first": "The writer's PDB with total as S_REGREL32 ahead of its S_LOCAL parameters",
+        "regrel-lld-total": "lld's PDB with total as S_REGREL32 after its S_LOCAL parameters: dv shows "
+            "scale's parameters and local",
+        "regrel-lld-all": "lld's PDB with every variable of scale as S_REGREL32: dv shows scale's parameters "
+            "and local",
+        "regrel-lld-total-first": "lld's PDB with total as S_REGREL32 ahead of its S_LOCAL parameters: dv "
+            "shows scale's parameters and local; x shows the signature cdb then builds",
     }
     for name in register_relative:
         scenario(name, "matched", name, "synthetic", "/f", dict(synthetic_expect, locals=WRITER_LOCALS),
-            f"{register_relative_questions[name]}: dv shows scale's parameters and local")
+            register_relative_questions[name])
 
     manifest = {
         "arch": arch, "target": TARGETS[arch], "machine": f"0x{matched.machine:04x}",

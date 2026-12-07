@@ -9,16 +9,23 @@ import java.util.Set;
  * variables, its static variables, and its {@code S_BLOCK32} scopes, each closed by
  * {@code S_END}.
  *
- * <p>A variable is {@code S_LOCAL} followed by a record for each location, except a local
- * of the procedure's own scope whose one location holds over exactly the procedure's code.
- * MSVC writes such a local as a single record, and so does this writer: {@code S_REGREL32}
- * for an offset from a register, and {@code S_BPREL32} for an offset from the frame pointer
- * where {@link CodeViewRegisters#framePointerRecord} says the local's frame base is that
- * register. The single records come first in the scope: cdb shows no variable for an
- * {@code S_REGREL32} that follows {@code S_LOCAL} records, on x64 and ARM64 alike (hosted run
- * 47728880861). Variables in blocks stay {@code S_LOCAL}, as clang writes them. A parameter
- * is always {@code S_LOCAL}, since only that record marks a parameter and cdb builds a
- * function's signature from those marks.
+ * <p>A variable is {@code S_LOCAL} followed by a record for each location, except a
+ * variable of the procedure's own scope whose one location holds over exactly the procedure's
+ * code. MSVC writes such a variable as a single record, and so does this writer:
+ * {@code S_REGREL32} for an offset from a register, and {@code S_BPREL32} for an offset from
+ * the frame pointer where {@link CodeViewRegisters#framePointerRecord} says the variable's
+ * frame base is that register. Variables in blocks stay {@code S_LOCAL}, as clang writes them.
+ *
+ * <p>A single record carries no parameter flag, and cdb reads both forms only in MSVC's
+ * order. It shows no variable for a single record that follows an {@code S_LOCAL} record
+ * (hosted run 47728880861, on x64 and ARM64). It takes a scope's leading records as the
+ * parameters, as many as the procedure's type has, unless {@code S_LOCAL} marks them: with a
+ * local's {@code S_REGREL32} ahead of two {@code S_LOCAL} parameters, {@code x} listed three
+ * (hosted run 47732241537). With every variable a single record, parameters first, it listed
+ * the signature and every variable correctly (hosted run 47728880861). So the writer writes
+ * single records only in a scope whose parameters lead its variables and are all single
+ * records, and whose procedure type counts them; see {@link #singleRecords}. Those records
+ * come first, then the scope's {@code S_LOCAL} records.
  */
 final class LocalRecords {
     static final int S_FRAMEPROC = 0x1012;
@@ -146,14 +153,35 @@ final class LocalRecords {
             output.bytes(SymbolRecords.record(S_FRAMEPROC, new LittleEndianOutput().u32(frame.size()).u32(0).u32(0)
                 .u32(frame.calleeSavedBytes()).u32(0).u16(0).u32(flags)));
         }
-        output.bytes(scope(procedure.scope(), procedure.ranges(), frame, machine, types, table, parent,
-            start + output.size()));
+        List<PdbContent.Range> code = singleRecords(procedure, machine, types) ? procedure.ranges() : null;
+        output.bytes(scope(procedure.scope(), code, frame, machine, types, table, parent, start + output.size()));
         return output.toByteArray();
     }
 
     /**
-     * The records of a scope; {@code code} is the procedure's code for its own scope and null
-     * for a block.
+     * Whether the variables of the procedure's own scope may be single records: its
+     * parameters come first, each is a single record, and the procedure's type has as many
+     * parameters, without a variable argument list. cdb would otherwise count a local's single
+     * record among the parameters.
+     */
+    private static boolean singleRecords(PdbContent.Procedure procedure, int machine, TypeTable types) {
+        List<PdbContent.Local> locals = procedure.scope().locals();
+        int parameters = (int) locals.stream().filter(PdbContent.Local::parameter).count();
+        if (types.parameters(procedure.type()) != parameters) {
+            return false;
+        }
+        for (PdbContent.Local local : locals.subList(0, parameters)) {
+            if (!local.parameter() || wholeFunction(local, procedure.ranges(), procedure.frame(), machine,
+                    TypeTable.T_NOTYPE) == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The records of a scope; {@code code} is the procedure's code for its own scope when its
+     * variables may be single records, and null otherwise.
      */
     private static byte[] scope(PdbContent.Scope scope, List<PdbContent.Range> code, PdbContent.Frame frame,
             int machine, TypeTable types, SectionTable table, long parent, long start) {
@@ -188,20 +216,20 @@ final class LocalRecords {
     }
 
     /**
-     * The one record for a local whose location holds over all of the procedure's
-     * {@code code}, or null if the local needs {@code S_LOCAL}.
+     * The one record for a variable whose location holds over all of the procedure's
+     * {@code code}, or null if the variable needs {@code S_LOCAL}.
      */
     private static byte[] wholeFunction(PdbContent.Local local, List<PdbContent.Range> code, PdbContent.Frame frame,
             int machine, int type) {
-        if (code == null || local.parameter() || local.locations().size() != 1
-            || !local.locations().get(0).ranges().equals(code)) {
+        if (code == null || local.locations().size() != 1 || !local.locations().get(0).ranges().equals(code)) {
             return null;
         }
         return switch (local.locations().get(0)) {
             case PdbContent.RegisterRelative relative -> SymbolRecords.record(S_REGREL32, new LittleEndianOutput()
                 .u32(relative.offset()).u32(type).u16(CodeViewRegisters.number(machine, relative.base()))
                 .cString(local.name()));
-            case PdbContent.FrameRelative relative when CodeViewRegisters.framePointerRecord(machine, frame.locals()) ->
+            case PdbContent.FrameRelative relative when CodeViewRegisters.framePointerRecord(machine,
+                    local.parameter() ? frame.parameters() : frame.locals()) ->
                 SymbolRecords.record(S_BPREL32, new LittleEndianOutput().u32(relative.offset()).u32(type)
                     .cString(local.name()));
             default -> null;
