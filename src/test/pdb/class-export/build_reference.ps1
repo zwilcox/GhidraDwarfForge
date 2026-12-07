@@ -12,7 +12,7 @@ try {
     & cl.exe /nologo /c /GR /Od /Ob0 /GS- /Z7 /MD /W4 /WX /Foclasses.obj $source
     if ($LASTEXITCODE -ne 0) { throw 'MSVC failed to compile the RTTI fixture' }
     & link.exe /nologo /debug:full /incremental:no /opt:noref /opt:noicf /entry:fixture_entry /subsystem:console `
-        /out:classes.exe /pdb:compiler.pdb /pdbaltpath:classes.pdb /map:classes.map classes.obj
+        /out:classes.exe /pdb:compiler.pdb /pdbaltpath:classes.pdb /map:classes.map classes.obj ucrt.lib vcruntime.lib
     if ($LASTEXITCODE -ne 0) { throw 'MSVC failed to link the RTTI fixture' }
     & .\classes.exe
     if ($LASTEXITCODE -ne 0) { throw 'Virtual calls or member values differ in the original executable' }

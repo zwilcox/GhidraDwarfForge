@@ -74,7 +74,7 @@ EXPORTED NOINLINE int dispatch_measure(const Base *base) { return base->measure(
 EXPORTED NOINLINE int dispatch_label(const Label *base) { return base->label(); }
 }
 
-extern "C" EXPORTED NOINLINE int fixture_entry() {
+extern "C" NOINLINE int fixture_entry() {
     shapes::Drawing drawing;
     drawing.id = 3;
     drawing.height = 5;
