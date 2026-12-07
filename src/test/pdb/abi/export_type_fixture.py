@@ -66,8 +66,10 @@ def verify_exports(args, work, project):
     capture([args.pdbutil, "pdb2yaml", "--dbi-stream", "--modules", "--module-syms", "first.pdb"],
         exported, "production.modules")
     capture([args.pdbutil, "dump", "-types", "first.pdb"], exported, "production.types")
-    before = raw_signatures(compiler / "reference.pdb", compiler / "reference.yaml", "", MsfFile)
-    after = raw_signatures(exported / "first.pdb", exported / "production.modules", "curated_", MsfFile)
+    carriers = {"compiler": {}, "forge": {}}
+    before = raw_signatures(compiler / "reference.pdb", compiler / "reference.yaml", "", MsfFile, carriers["compiler"])
+    after = raw_signatures(exported / "first.pdb", exported / "production.modules", "curated_", MsfFile, carriers["forge"])
+    write_json(work / "inputs/abi-reference-formals.json", carriers)
     if before != after:
         raise ValueError("Compiler and Forge parameter or return types differ")
     comparison = run([args.java, "-cp", args.reader_classes, "ghidradwarfforge.pdb.WindowsTypeComparison",
@@ -101,8 +103,10 @@ def main():
         root.mkdir(parents=True)
         compiler = root / "compiler"
         facts = build_reference(args, compiler)
-        raw_signatures(compiler / "reference.pdb", compiler / "reference.yaml", "", MsfFile)
+        carriers = {}
+        raw_signatures(compiler / "reference.pdb", compiler / "reference.yaml", "", MsfFile, carriers)
         write_inputs(compiler, facts, {"compiler": compiler / "reference.pdb"}, root / "inputs")
+        write_json(root / "inputs/abi-reference-formals.json", {"compiler": carriers})
         return
     if None in (args.ghidra, args.wrapper, args.projects):
         parser.error("The paired export requires --ghidra, --wrapper and --projects")

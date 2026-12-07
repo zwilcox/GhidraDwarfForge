@@ -59,7 +59,28 @@ def canonical(table, index):
     raise ValueError(f"Unexpected fixture argument kind {kind:#x}")
 
 
-def read(pdb, modules, prefix, msf):
+# Clang 18 records these by-value aggregates as references in the formal symbols.
+# The LF_PROCEDURE argument list still describes the source types. The reference record's
+# size field is the aggregate extent in this compiler encoding.
+INDIRECT_FORMALS = {("copy_odd", "input"): ("OddUnion", 3),
+                    ("transform", "input"): ("Pair", 16),
+                    ("aggregate_arguments", "bytes"): ("Triple", 3)}
+
+
+def formal_type(table, index, owner, name, carriers=None):
+    indirect = INDIRECT_FORMALS.get((owner, name))
+    if indirect and index >= 0x1000 and table[index][0] == 0x1002:
+        target, attrs = struct.unpack_from("<II", table[index][1])
+        aggregate, size = indirect
+        if attrs == ((size << 13) | 0x2c) and canonical(table, target) == aggregate:
+            if carriers is not None:
+                position = PARAMETER_NAMES[owner].index(name)
+                carriers.setdefault(owner, {})[str(position)] = aggregate
+            return aggregate
+    return canonical(table, index)
+
+
+def read(pdb, modules, prefix, msf, carriers=None):
     table = records(msf(pdb.read_bytes()).read(2))
     actual = {}
     parameters = {}
@@ -79,7 +100,7 @@ def read(pdb, modules, prefix, msf):
                 raise ValueError(f"Formal parameter of {owner} was attached to a nested block")
             parameter = re.search(r"(?m)^\s+VarName:\s+(\S+)\s*$", block)[1]
             index = int(re.search(r"(?m)^\s+Type:\s+(\d+)\s*$", block)[1])
-            parameters[owner].append((parameter, canonical(table, index)))
+            parameters[owner].append((parameter, formal_type(table, index, owner, parameter, carriers)))
         if kind not in ("S_GPROC32", "S_LPROC32"):
             continue
         owner = None

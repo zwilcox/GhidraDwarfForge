@@ -29,6 +29,28 @@ class WindowsTypeTranscriptTest(unittest.TestCase):
             row = f"prv func 00000001`40001020 3 types!variadic_probe ({display})"
             self.assertRaises(ValueError,cdb.prototype,[row],"variadic_probe",2,0x140001020)
 
+    def test_abi_reference_is_limited_to_the_measured_aggregate_formal(self):
+        import struct
+        from check_numeric_types import formal_type
+        pair = (0x1505, bytes(16) + struct.pack("<H",16) + b"Pair\x00")
+        def observed(owner, name, attr):
+            table = {0x1000:pair, 0x1001:(0x1002,struct.pack("<II",0x1000,attr))}
+            return formal_type(table,0x1001,owner,name)
+        self.assertEqual("Pair", observed("transform","input",0x2002c))
+        self.assertRaises(ValueError,observed,"mixed","third",0x2002c)
+        self.assertRaises(ValueError,observed,"transform","input",0x602c)
+        self.assertRaises(ValueError,observed,"copy_odd","input",0x602c)
+        self.assertEqual("*Pair",observed("transform","input",0x1000c))
+
+    def test_only_an_observed_formal_reference_explains_a_displayed_pointer(self):
+        shown = {"transform": ["struct Pair *", "int"], "score": ["struct Chain *", "unsigned short"]}
+        carriers = {"transform": {"0": "Pair"}}
+        declared = cdb.declared_arguments(shown, carriers)
+        self.assertEqual(declared["transform"], ["struct Pair", "int"])
+        self.assertEqual(declared["score"], shown["score"])
+        self.assertEqual(cdb.declared_arguments(shown, {}), shown)
+        self.assertRaises(ValueError, cdb.declared_arguments, {"transform": ["struct Pair **", "int"]}, carriers)
+
     def test_union_overlapping_fields_and_bit_storage(self):
         expected = {"size": 4, "fields": {"prefix": {"offset": 0, "bit": 0, "width": 4},
             "later": {"offset": 1, "bit": 0, "width": 2}}}

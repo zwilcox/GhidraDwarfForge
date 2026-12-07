@@ -151,6 +151,19 @@ def run(cdb, directory, out, prefix, facts, expected_hash):
     return observation
 
 
+def declared_arguments(displayed, carriers):
+    declared = {name: list(args) for name, args in displayed.items()}
+    for name, arguments in carriers.items():
+        for index, aggregate in arguments.items():
+            position = int(index)
+            kind = "union" if aggregate == "OddUnion" else "struct"
+            value = declared[name][position]
+            if value not in (f"{kind} {aggregate}", f"{kind} {aggregate} *"):
+                raise ValueError(f"Unexpected debugger type of the ABI reference for {name} argument {index}: {value}")
+            declared[name][position] = f"{kind} {aggregate}"
+    return declared
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inputs", required=True, type=Path)
@@ -175,12 +188,16 @@ def main():
     observations = {}
     for label, prefix in cases.items():
         observations[label] = run(cdb, inputs/label, out/label, prefix, facts, hashes[label])
-    receipt = {"pdbHashes": hashes, "imageSha256": facts["imageSha256"], "debugger": str(cdb), "runs": observations}
+    carriers = json.loads((inputs/"abi-reference-formals.json").read_text(encoding="utf-8"))
+    if set(carriers) != set(cases):
+        raise ValueError("Missing ABI reference evidence for a debugger input")
+    declared = {label: declared_arguments(result["prototypes"], carriers[label]) for label, result in observations.items()}
+    receipt = {"abiReferenceFormals": carriers, "declaredArguments": declared, "pdbHashes": hashes, "imageSha256": facts["imageSha256"], "debugger": str(cdb), "runs": observations}
     (out/"comparison.json").write_text(json.dumps(receipt, indent=4)+"\n", encoding="utf-8")
     if args.compiler_reference_only:
         print("cdb verified the compiler PDB's eight prototypes and nine type definitions")
         return
-    if observations["compiler"] != observations["forge"]:
+    if observations["compiler"]["layouts"] != observations["forge"]["layouts"] or declared["compiler"] != declared["forge"]:
         raise ValueError(f"Recovered layouts or prototypes differ from the compiler PDB in {out/'comparison.json'}")
     print("cdb verified compiler and Forge layouts and recovered parameter types")
 
