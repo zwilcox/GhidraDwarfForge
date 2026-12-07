@@ -40,7 +40,7 @@ def observation(log, expected, pdb, function="curated_write_steps"):
     if tuple(groups) != LABELS:
         raise ValueError(f"Missing or disordered debugger observations: {list(groups)}")
     module = pick(groups["MODULE"], rf"\s*({ADDRESS})\s+({ADDRESS})\s+steps\s+(?:[A-Z]\s+)?"
-        r"\(private pdb symbols\)\s+(.+?\.pdb)\s*", "loaded production PDB")
+        r"\((?:private )?pdb symbols\)\s+(.+?\.pdb)\s*", "loaded production PDB")
     base, end = (int(value.replace("`", ""), 16) for value in module.groups()[:2])
     if PureWindowsPath(module[3]) != PureWindowsPath(pdb):
         raise ValueError("Debugger loaded a different PDB")

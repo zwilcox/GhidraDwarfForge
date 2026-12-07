@@ -68,7 +68,7 @@ def verify(args, root, project):
     if "PrepareStepFixture.java> Saved the three stepping fixture functions" not in curation:
         raise ValueError("Ghidra did not save the curated fixture")
     listing = run([headless, project, "Steps", "-process", image.name, "-noanalysis", "-readOnly",
-        "-scriptPath", HERE, "-postScript", "CapturePeRows.java", root], root/"capture.log")
+        "-scriptPath", HERE, "-postScript", "CapturePeRows.java", root, image], root/"capture.log")
     if "CapturePeRows.java> Captured independent PE listing extents and token line numbers" not in listing:
         raise ValueError("Missing independent Ghidra capture")
     result = {}

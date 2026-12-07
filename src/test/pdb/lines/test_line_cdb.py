@@ -28,6 +28,10 @@ class LineDebuggerTest(unittest.TestCase):
         observed = observation(self.text, self.expected, self.pdb)
         prompted = "\n".join("0:000> 0:000> " + line for line in self.text.splitlines())
         self.assertEqual(observed, observation(prompted, self.expected, self.pdb))
+        public_label = self.text.replace("(private pdb symbols)", "(pdb symbols)")
+        self.assertEqual(observed, observation(public_label, self.expected, self.pdb))
+        with self.assertRaises(ValueError):
+            observation(public_label.replace(str(self.pdb), "D:/wrong/steps.pdb"), self.expected, self.pdb)
         self.assertEqual([r["rva"] for r in observed], [r["rva"] for r in self.expected])
         for previous, changed in [
             ("00000001`40001040", "00000001`40001042"),
