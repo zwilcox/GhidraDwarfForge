@@ -74,13 +74,18 @@ def live(work, image, pdb, source, anchors, expected_lines):
         lines = groups[label]
         ip = pick(lines, rf"FORGE-PC ({ADDRESS})(?: VALUE (\d+))?", "live instruction pointer")
         assert int(ip[1].replace("`", ""), 16) - base == anchors[key]
-        row = pick(lines, r"([^\s(].*?)\((\d+)\)\s*", "live source line")
+        row = pick(lines, r"([^\s(].*?)\((\d+)\)(?:\+0x([0-9a-fA-F]+))?\s*", "live source line")
         assert PureWindowsPath(row[1]).name == source.name and int(row[2]) == expected_lines[key]
+        assert int(row[3] or "0", 16) == (anchors["cold_store"] - anchors["cold_start"] if label == "COLD" else 0)
         text = pick(lines, rf">\s*{expected_lines[key]}:\s*(.*)", "displayed source")
         assert text[1].strip() == source.read_text(encoding="utf-8").splitlines()[expected_lines[key] - 1].strip()
         nearest = pick(lines, rf"\s*\(({ADDRESS})\)\s+split_body!([\w:]+)(?:\+0x([0-9a-f]+))?(?:\s+.*)?", "nearest executed symbol")
+        assert int(nearest[1].replace("`", ""), 16) + int(nearest[3] or "0", 16) == base + anchors[key]
+        frames = [line.strip() for line in lines if re.match(rf"\s*{ADDRESS}\s+{ADDRESS}\s", line)]
+        if label == "COLD":
+            assert len(frames) >= 2 and "split_body!entry" in frames[1]
         results[key] = dict(rva=anchors[key], function=nearest[2], line=int(row[2]), source=text[1],
-            value=int(ip[2]) if ip[2] else None, stack=[line for line in lines if re.match(r"\s*\d+\s+", line)])
+            value=int(ip[2]) if ip[2] else None, stack=frames)
     assert results["split_body"]["function"] == "curated_split_body" and results["cold_store"]["value"] == 40
     assert {name: digest(relocated / name) for name in files} == files
     return dict(files=files, debuggerLogSha256=digest(log), stops=results,

@@ -1,0 +1,71 @@
+{
+    "source": "3c929430ba93765ef45ba1cf289a073cc35c8524",
+    "head": "3d0bd9470cc1250ad6461cc68d058b91ae16da61",
+    "tree": "d8f3c7569d275f697b6a9337cd2b5785dd43e59b",
+    "branch": "work/check-pdb-separated-pe",
+    "workflow": ".github/workflows/pdb-separated-pe.yml",
+    "writer": "8103ac14c460a86b30ef6cd964c2993942ff6daa",
+    "packageRun": 47838648148,
+    "run": 47852223007,
+    "url": "https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47852223007/job/146743608887",
+    "hostedConclusion": "failure",
+    "debugger": {
+        "version": "10.0.26100.9457",
+        "architecture": "AMD64"
+    },
+    "archive": {
+        "id": 16073409343,
+        "sha256": "dbcbd51cb28a190a3b669f6b5a6b65d1c4c0a82fe2bd84dbd9f041b360cd62e8"
+    },
+    "files": {
+        "split_body.exe": "6c472e7aff0c9de77510039c23a23828ffa376e5dd8f156aed93f12a1d59fa4c",
+        "split_body.pdb": "a22dc56eb765cfd5fe2e1cfbbc503f248674ccf2b9865d92e1ee2d5a6d8bbf4a",
+        "split_body.pdb.c": "faf78cfc2a58be65a83721d0edafd3b0b51fd3333f19c733c5cd8fd925b2a803"
+    },
+    "anchors": {
+        "split_body": 4128,
+        "hot_end": 4136,
+        "gap_control": 4136,
+        "cold_start": 4160,
+        "cold_store": 4165,
+        "cold_end": 4169,
+        "jump": 4134
+    },
+    "fragment": {
+        "name": "curated_split_body",
+        "section": 1,
+        "start": 64,
+        "length": 9,
+        "parentSection": 1,
+        "parentStart": 32,
+        "parentLength": 8,
+        "parentRecord": 136,
+        "record": 236,
+        "endRecord": 268,
+        "parentEndRecord": 272
+    },
+    "debuggerLogSha256": "2d2b1cc59a7e16983f08ca393768ad84f7916322e09977c0cc9db5061eafa919",
+    "stops": {
+        "split_body": {
+            "rva": 4128,
+            "line": 20,
+            "function": "curated_split_body",
+            "source": "*values = 0x11;",
+            "value": null
+        },
+        "cold_store": {
+            "rva": 4165,
+            "line": 21,
+            "function": "gap_control",
+            "source": "values[1] = *values + 0x17;",
+            "value": 40,
+            "stack": [
+                "000000e7`84f1f948 00007ff6`246e1010     split_body!gap_control+0x1d [split_body.pdb.c @ 21]",
+                "000000e7`84f1f950 00007ffa`fa40dd37     split_body!entry+0x10",
+                "000000e7`84f1f980 00007ffa`fbf1f2bc     KERNEL32+0x2dd37",
+                "000000e7`84f1f9b0 00000000`00000000     ntdll+0x3f2bc"
+            ]
+        }
+    },
+    "coldOwnerMatches": false
+}
