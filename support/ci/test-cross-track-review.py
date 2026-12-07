@@ -119,6 +119,71 @@ def github_expression(expression, github):
     return eval(''.join(code), {'__builtins__': {}}, functions)
 
 
+class HeadTests(unittest.TestCase):
+    PULLS = [{'number': number, 'state': 'open', 'head': {'sha': sha}} for number, sha in ((5, OLD), (7, HEAD), (9, TWIN))]
+
+    def run_gate(self, *arguments):
+        recorded = []
+        output = io.StringIO()
+        with mock.patch.object(gate, 'listing', return_value=self.PULLS), \
+                mock.patch.object(gate, 'record', lambda options, base, head, numbers: recorded.append((head, numbers))), \
+                mock.patch('sys.argv', ['gate', '--repo', 'o/r', '--agent-login', 'zwilcox', *arguments]), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(0, gate.main())
+        return recorded, output.getvalue()
+
+    def test_head_evaluates_only_that_head(self):
+        self.assertEqual(([(HEAD, [7])], ''), self.run_gate('--head', HEAD))
+        self.assertEqual([(OLD, [5]), (HEAD, [7]), (TWIN, [9])], self.run_gate()[0])
+        recorded, output = self.run_gate('--head', 'f' * 40)
+        self.assertEqual([], recorded)
+        self.assertIn('No open pull request has head', output)
+
+    def test_head_takes_only_a_full_commit_id(self):
+        for text in (HEAD[:10], HEAD.upper(), HEAD + '0', ''):
+            with self.subTest(head=text), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.run_gate('--head', text)
+
+    def test_a_head_shared_by_too_many_pull_requests_fails_unread(self):
+        options = mock.Mock(agent_login='zwilcox', repo='o/r', writer=gate.WRITER, dry_run=True, branch='main')
+        paths = []
+
+        def listing(path):
+            paths.append(path)
+            return []
+
+        output = io.StringIO()
+        numbers = list(range(10, 11 + gate.SHARED_LIMIT))
+        with mock.patch.object(gate, 'api', side_effect=AssertionError('read a pull request')), \
+                mock.patch.object(gate, 'listing', side_effect=listing), contextlib.redirect_stdout(output):
+            gate.record(options, 'repos/o/r', HEAD, numbers)
+        status = gate.json.loads(output.getvalue())
+        self.assertEqual(('failure', numbers), (status['state'], status['pull_requests']))
+        self.assertIn(f'More than {gate.SHARED_LIMIT} open pull requests share this head', status['description'])
+        self.assertTrue(status['target'].endswith('/o/r/pull/10'))
+        self.assertEqual([f'repos/o/r/commits/{HEAD}/statuses?per_page=100'], paths)
+        # At the limit, each pull request is read.
+        with mock.patch.object(gate, 'api', side_effect=RuntimeError('read')), mock.patch.object(gate, 'listing',
+                return_value=[]), contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, 'read'):
+            gate.record(options, 'repos/o/r', HEAD, numbers[:gate.SHARED_LIMIT])
+
+
+def top_level(expression, operator='||'):
+    """Splits an expression at the operators outside parentheses and string literals."""
+    parts, depth, quoted, start = [], 0, False, 0
+    for index, character in enumerate(expression):
+        if character == "'":
+            quoted = not quoted
+        elif not quoted and character in '([':
+            depth += 1
+        elif not quoted and character in ')]':
+            depth -= 1
+        elif not quoted and depth == 0 and expression.startswith(operator, index):
+            parts.append(expression[start:index].strip())
+            start = index + len(operator)
+    return parts + [expression[start:].strip()]
+
+
 class WorkflowTests(unittest.TestCase):
     PATH = Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'cross-track-review.yml'
 
@@ -128,9 +193,9 @@ class WorkflowTests(unittest.TestCase):
 
     def test_the_concurrency_group_follows_the_jobs_condition(self):
         workflow = self.workflow()
-        condition = ' '.join(workflow['jobs']['evaluate-reviews']['if'].split())
+        trusted, outside = top_level(' '.join(workflow['jobs']['evaluate-reviews']['if'].split()))
         # An event that doesn't evaluate runs in a group of its own, so it can't replace a queued evaluation.
-        self.assertEqual(f"${{{{ ({condition}) && 'cross-track-review' || "
+        self.assertEqual(f"${{{{ {trusted} && 'cross-track-review' || {outside} && 'cross-track-review-outside' || "
             "format('cross-track-review-skipped-{0}', github.run_id) }}", ' '.join(workflow['concurrency']['group'].split()))
         self.assertEqual({'pull_request_target', 'issue_comment', 'workflow_run', 'schedule', 'workflow_dispatch'},
             set(workflow[True]))
@@ -141,15 +206,17 @@ class WorkflowTests(unittest.TestCase):
         workflow = self.workflow()
         agent = workflow['jobs']['evaluate-reviews']['steps'][-1]['env']['AGENT_LOGIN']
         lists = re.findall(r"fromJSON\('(\[[^']*\])'\)", self.PATH.read_text(encoding='utf-8'))
-        self.assertEqual([[agent, gate.BOT]] * 7, [json.loads(found) for found in lists])
+        self.assertEqual([[agent, gate.BOT]] * 8, [json.loads(found) for found in lists])
 
     def test_who_starts_an_evaluation(self):
         workflow = self.workflow()
         job = workflow['jobs']['evaluate-reviews']
         wait = next(step for step in job['steps'] if step.get('run', '').startswith('sleep'))
-        # Other people's edits start at most one evaluation per wait: about 30 an hour.
+        # Other people's pull request events start at most one evaluation per wait: about 30 an hour.
         self.assertEqual('sleep 120', wait['run'])
         self.assertLess(job['steps'].index(wait), [step.get('id') for step in job['steps']].index('app'))
+        evaluation = job['steps'][-1]
+        self.assertIn('${HEAD_ONLY:+--head "$HEAD_ONLY"}', evaluation['run'])
         stranger, agent = 'someone', 'zwilcox'
         pull_request = {'number': 7, 'head': {'sha': HEAD}}
 
@@ -164,40 +231,45 @@ class WorkflowTests(unittest.TestCase):
             return 'pull_request_target', {'action': action, 'sender': {'login': user}, 'pull_request': pull_request,
                 'changes': {name: {'from': 'old'} for name in changes}}
 
-        # (event, runs, waits first)
+        full, outside, skipped = 'full', 'outside', 'skipped'
         cases = [
-            (('schedule', {}), True, False),
-            (('workflow_dispatch', {}), True, False),
-            (comment(agent), True, False),
-            (comment(gate.BOT), True, False),
-            (comment(stranger), False, False),
-            (comment(agent, on_pull_request=False), False, False),
-            (handoff(gate.BOT), True, False),
-            (handoff(agent), True, False),
-            (handoff(stranger), False, False),
-            (handoff(agent, event='pull_request'), False, False),
-            (changed(agent, 'synchronize'), True, False),
-            (changed(agent, title=True), True, False),
-            (changed(stranger, title=True), False, False),
+            (('schedule', {}), full),
+            (('workflow_dispatch', {}), full),
+            (comment(agent), full),
+            (comment(gate.BOT), full),
+            (comment(stranger), skipped),
+            (comment(agent, on_pull_request=False), skipped),
+            (handoff(gate.BOT), full),
+            (handoff(agent), full),
+            (handoff(stranger), skipped),
+            (handoff(agent, event='pull_request'), skipped),
+            (changed(agent, 'synchronize'), full),
+            (changed(agent, 'opened'), full),
+            (changed(agent, title=True), full),
+            (changed(stranger, title=True), skipped),
             # Someone else's new base or description can change the verdict of a green head, and
             # so can a pull request that joins or leaves the set sharing a head.
-            (changed(stranger, 'opened'), True, True),
-            (changed(stranger, 'reopened'), True, True),
-            (changed(stranger, 'synchronize'), True, True),
-            (changed(stranger, 'closed'), True, True),
-            (changed(stranger, 'ready_for_review'), True, True),
-            (changed(stranger, base=True), True, True),
-            (changed(stranger, body=True), True, True),
-            (changed(stranger, title=True, body=True), True, True),
+            (changed(stranger, 'opened'), outside),
+            (changed(stranger, 'reopened'), outside),
+            (changed(stranger, 'synchronize'), outside),
+            (changed(stranger, 'closed'), outside),
+            (changed(stranger, 'ready_for_review'), outside),
+            (changed(stranger, base=True), outside),
+            (changed(stranger, body=True), outside),
+            (changed(stranger, title=True, body=True), outside),
         ]
-        for (name, payload), runs, waits in cases:
+        groups = {full: 'cross-track-review', outside: 'cross-track-review-outside',
+            skipped: 'cross-track-review-skipped-42'}
+        for (name, payload), kind in cases:
             github = {'event_name': name, 'run_id': 42, 'event': payload}
             with self.subTest(event=name, payload=payload):
-                self.assertEqual(runs, bool(github_expression(job['if'], github)))
-                self.assertEqual('cross-track-review' if runs else 'cross-track-review-skipped-42',
-                    github_expression(workflow['concurrency']['group'], github))
-                if runs:
-                    self.assertEqual(waits, bool(github_expression(wait['if'], github)))
+                self.assertEqual(kind != skipped, bool(github_expression(job['if'], github)))
+                self.assertEqual(groups[kind], github_expression(workflow['concurrency']['group'], github))
+                if kind != skipped:
+                    self.assertEqual(kind == outside, bool(github_expression(wait['if'], github)))
+                    # Only other people's events confine the run to one head.
+                    self.assertEqual(HEAD if kind == outside else '',
+                        github_expression(evaluation['env']['HEAD_ONLY'], github))
 
 
 class AuthorTrackTests(unittest.TestCase):

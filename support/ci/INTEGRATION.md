@@ -256,7 +256,8 @@ outcome as the commit status `cross-track-review` instead.
 - **Shared heads.** GitHub keeps one status per commit. When several open pull requests
   into main have the same head, the status passes only if each of them would, and
   otherwise names the first one blocking. Pull requests into other bases decide a head
-  only when no pull request into main shares it.
+  only when no pull request into main shares it. More than five open pull requests with
+  one head fail it.
 
 The workflow runs on `pull_request_target` and `issue_comment` events. Both run main's
 copy of the workflow with a write token, and the job checks out main's copy of
@@ -269,17 +270,22 @@ which has no token and only finishes, and its completion starts the gate through
 `workflow_run`, again with main's workflow and script. A run every ten minutes catches any
 event that never arrives.
 
-Anyone can comment on a public repository, and each run reads every open pull request, so
-other people's events could use up the gate's API quota and keep a later finding from
-revoking a success. The agents' account and the Codex bot start an evaluation at once:
-their comments, the hand-off for a review they submitted, edited or dismissed, and their
-changes to a pull request. Anyone else's pull request event can still change a verdict:
-a new base or description, or a pull request opened, reopened, pushed to or closed, which
-changes the set of pull requests sharing a head that may already have a status. So each
-starts an evaluation after a two-minute wait. The wait runs inside the concurrency group,
-so a flood of such events gets at most one evaluation per wait, and every run still reads
-every pull request. Anyone else's comments and title-only edits are skipped, in a
-concurrency group of their own, so they can't replace a queued run either.
+Anyone can comment on a public repository, so other people's events must not cost the
+gate much of its API quota; spent, it would keep a later finding from revoking a success.
+The agents' account and the Codex bot start a full evaluation at once: their comments, the
+hand-off for a review they submitted, edited or dismissed, and their changes to a pull
+request. Anyone else's pull request event can still change a verdict: a new base or
+description, or a pull request opened, reopened, pushed to or closed, which changes the
+set of pull requests sharing a head that may already have a status. Each such event waits
+two minutes and then evaluates only that pull request's head (`--head`). Those runs have a
+concurrency group of their own, and the wait runs inside it, so a flood gets at most one
+such run per wait, about 30 an hour, and none can replace or delay a full evaluation. A
+head-only run costs about seven API calls for a head that one pull request has, whatever
+the number of open pull requests. A head that more than five open pull requests share
+fails without reading their reviews, which bounds what one head costs. That adds no new
+way to block a head: one unapproved pull request sharing it already does. Anyone else's
+comments and title-only edits are skipped, in a concurrency group of their own, so they
+can't replace a queued run either.
 
 That hand-off is the one part of the gate a pull request controls, because
 `pull_request_review` runs the pull request's own copy of it. A pull request that removed
@@ -300,9 +306,11 @@ edited, in three reviewed pull requests, none of which changes the guarded file:
    the gate guards the successor from the merge on.
 3. Remove the old file and its name in the trigger. The gate no longer guards it.
 
-Every run evaluates every open pull request from GitHub's current data and records one
-status per head commit. One concurrency group serializes the runs, and a newly queued run
-replaces an older queued one, so the last run to write has read the latest reviews. The
+A full run evaluates every open pull request from GitHub's current data and records one
+status per head commit. One concurrency group serializes the full runs, and a newly queued
+run replaces an older queued one, so the last run to write has read the latest reviews. A
+head-only run reads after its two-minute wait, so a full run that read a pull request
+before the event has already written by then. The
 status is `pending` while a review is missing, `failure` on a change request, on bot
 suggestions or on a missing track line, and `success` otherwise. Its link points to the
 deciding comment, or to the pull request when no comment decides. GitHub keeps at most

@@ -10,19 +10,22 @@ name: Cross-track review
 # dismissals reach this workflow through workflow_run, when "Cross-track review event"
 # finishes. The schedule catches any event that never arrives.
 #
-# Every run evaluates every open pull request from GitHub's current data and records one
-# status per head commit. One concurrency group serializes the runs, and a queued run
-# replaces an older queued one, so the last run to write has read the latest data.
+# A full run evaluates every open pull request from GitHub's current data and records one
+# status per head commit. One concurrency group serializes the full runs, and a queued run
+# replaces an older queued one, so the last run to write has read the latest data. A
+# head-only run reads after its wait, so a full run that read before the event it answers
+# has written by then.
 #
-# Anyone can comment on a public repository, and each run reads every open pull request, so
-# other people's events could use up the gate's API quota. Only the agents' account and the
-# Codex bot start an evaluation at once: their comments, the hand-off for a review they
-# submitted, edited or dismissed, and their changes to a pull request. Anyone else's pull
-# request event can change a verdict too: a new base or description, or a pull request
-# opened, reopened, pushed to or closed, which changes the set sharing a head. Each starts
-# one after a two-minute wait inside the concurrency group, so a flood gets at most one run
-# per wait. A title-only edit and anyone else's comments get a group of their own, so they
-# can't replace a queued run, and their job is skipped.
+# Anyone can comment on a public repository, so other people's events must not cost the
+# gate much of its API quota. The agents' account and the Codex bot start a full evaluation
+# at once: their comments, the hand-off for a review they submitted, edited or dismissed,
+# and their changes to a pull request. Anyone else's pull request event can change a
+# verdict too: a new base or description, or a pull request opened, reopened, pushed to or
+# closed, which changes the set sharing a head. Each such event waits two minutes and then
+# evaluates only that pull request's head, in a second group, so a flood gets at most one
+# such run per wait, and none can replace or delay a full evaluation. Anyone else's
+# comments and title-only edits get a group of their own, so they can't replace a queued
+# run, and their job is skipped.
 #
 # A pull request's own workflows can also write statuses as github-actions[bot], so the
 # gate writes as its own GitHub App when one is set up: its key is a secret of the
@@ -46,7 +49,8 @@ permissions:
     pull-requests: read
     statuses: write
 
-# The job's condition, repeated: an event that evaluates joins the one group, any other a group of its own.
+# The job's condition, repeated: the agents' and the bot's events and the schedule join one
+# group, other people's pull request events a second, and any other event a group of its own.
 concurrency:
     group: >-
         ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -55,24 +59,24 @@ concurrency:
         || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request_review'
         && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.workflow_run.triggering_actor.login))
         || (github.event_name == 'pull_request_target'
-        && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login))
+        && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login))) && 'cross-track-review'
         || (github.event_name == 'pull_request_target' && (github.event.action != 'edited'
-        || github.event.changes.base || github.event.changes.body))) && 'cross-track-review'
+        || github.event.changes.base || github.event.changes.body)) && 'cross-track-review-outside'
         || format('cross-track-review-skipped-{0}', github.run_id) }}
     cancel-in-progress: false
 
 jobs:
     evaluate-reviews:
-        # The agents' account, as AGENT_LOGIN below, and the Codex bot; and anyone's pull
+        # The agents' account, as AGENT_LOGIN below, and the Codex bot; or anyone else's pull
         # request event except a title-only edit.
         if: >-
-            github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+            (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
             || (github.event_name == 'issue_comment' && github.event.issue.pull_request
             && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.comment.user.login))
             || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request_review'
             && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.workflow_run.triggering_actor.login))
             || (github.event_name == 'pull_request_target'
-            && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login))
+            && contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login)))
             || (github.event_name == 'pull_request_target' && (github.event.action != 'edited'
             || github.event.changes.base || github.event.changes.body))
         runs-on: ubuntu-24.04
@@ -103,12 +107,17 @@ jobs:
                   permission-issues: read
                   permission-pull-requests: read
                   permission-statuses: write
-            - name: Record the cross-track-review status of every open pull request
+            - name: Record the cross-track-review status of the open pull requests
               env:
                   GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
                   WRITER: ${{ steps.app.outputs.app-slug && format('{0}[bot]', steps.app.outputs.app-slug) || 'github-actions[bot]' }}
                   # Both agents post their review decisions from this account.
                   AGENT_LOGIN: zwilcox
+                  # Other people's pull request events evaluate only that pull request's head.
+                  HEAD_ONLY: >-
+                      ${{ github.event_name == 'pull_request_target'
+                      && !contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login)
+                      && github.event.pull_request.head.sha || '' }}
               run: >-
                   python3 -B support/ci/cross-track-review.py --repo "$GITHUB_REPOSITORY"
-                  --agent-login "$AGENT_LOGIN" --writer "$WRITER"
+                  --agent-login "$AGENT_LOGIN" --writer "$WRITER" ${HEAD_ONLY:+--head "$HEAD_ONLY"}

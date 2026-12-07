@@ -31,7 +31,11 @@ remove the old one; support/ci/INTEGRATION.md gives the steps.
 
 Each run evaluates every open pull request from GitHub's current data and records one
 status per head commit, so a run started by any event, or by the schedule, brings every
-status up to date. The workflow runs one evaluation at a time.
+status up to date. The workflow runs one evaluation at a time. With --head, a run
+evaluates only the pull requests whose head is that commit; the workflow runs those for
+other people's pull request events, so what such a run costs doesn't grow with the
+number of open pull requests. A head that more than SHARED_LIMIT open pull requests share
+fails without reading their reviews, which bounds what one head costs.
 
 Only pull requests into main can pass. A status belongs to a commit, not a pull request, so
 a success for a head reviewed against another base would carry over to a pull request into
@@ -95,6 +99,8 @@ HANDOFF = ".github/workflows/cross-track-review-event.yml"
 BRANCH = "main"
 BOT_STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
 DESCRIPTION_LIMIT = 140
+# More open pull requests than this with one head fail it unread, to bound a run's API calls.
+SHARED_LIMIT = 5
 # The account statuses appear under when written with the workflow's own token; --writer
 # names the gate's app instead when the workflow writes with the app's token.
 WRITER = "github-actions[bot]"
@@ -357,6 +363,11 @@ def unchanged(statuses, status, target, writer=WRITER):
 
 
 def record(options, base, head, numbers):
+    if len(numbers) > SHARED_LIMIT:
+        status = {"state": "failure", "target": None,
+            "description": f"More than {SHARED_LIMIT} open pull requests share this head; close the extra ones"}
+        write(options, base, head, numbers, min(numbers), status)
+        return
     results = []
     for number in numbers:
         pull = json.loads(api(f"{base}/pulls/{number}"))
@@ -373,14 +384,25 @@ def record(options, base, head, numbers):
         return
     # A pull request into another base never decides a head that one into main shares.
     number, status = combine([item[:2] for item in results if item[2]] or [item[:2] for item in results])
+    write(options, base, head, [item[0] for item in results], number, status)
+
+
+def write(options, base, head, numbers, number, status):
+    """Records a head's status unless the gate's newest status there already says it."""
     # A stable link when no comment decides, so an unchanged verdict needs no new status.
     target = status["target"] or f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{options.repo}/pull/{number}"
     same = unchanged(listing(f"{base}/commits/{head}/statuses?per_page=100"), status, target, options.writer)
-    print(json.dumps({"pull_requests": [item[0] for item in results], "head": head, **status, "target": target,
+    print(json.dumps({"pull_requests": numbers, "head": head, **status, "target": target,
         "unchanged": same}))
     if not options.dry_run and not same:
         api("-X", "POST", f"{base}/statuses/{head}", "-f", f"state={status['state']}",
             "-f", f"context={CONTEXT}", "-f", f"description={status['description']}", "-f", f"target_url={target}")
+
+
+def full_commit(text):
+    if not re.fullmatch(r"[0-9a-f]{40}", text):
+        raise argparse.ArgumentTypeError(f"not a full commit ID: {text!r}")
+    return text
 
 
 def main():
@@ -388,6 +410,7 @@ def main():
     parser.add_argument("--repo", required=True)
     parser.add_argument("--agent-login", required=True, help="the account both agents post decisions from")
     parser.add_argument("--pull-request", type=int, help="only the head of this pull request, for a local check")
+    parser.add_argument("--head", type=full_commit, help="only the open pull requests with this full head commit ID")
     parser.add_argument("--writer", default=WRITER, help="the account the gate's statuses appear under")
     parser.add_argument("--branch", default=BRANCH, help="the protected branch, the only base that can pass")
     parser.add_argument("--dry-run", action="store_true", help="print the statuses without recording them")
@@ -398,6 +421,10 @@ def main():
         groups = {head: numbers for head, numbers in groups.items() if options.pull_request in numbers}
         if not groups:
             print(f"#{options.pull_request} is not open; no status recorded")
+    if options.head is not None:
+        groups = {head: numbers for head, numbers in groups.items() if head == options.head}
+        if not groups:
+            print(f"No open pull request has head {options.head}; no status recorded")
     failed = []
     for head, numbers in groups.items():
         # A failure for one head must not leave every later head with its old status, such as
