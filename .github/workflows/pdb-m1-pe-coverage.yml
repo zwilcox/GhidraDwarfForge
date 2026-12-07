@@ -85,6 +85,8 @@ jobs:
                     unzip -q dist/*.zip -d "$GHIDRA_INSTALL_DIR/Ghidra/Extensions"
                     cmp build/coverage-tools-input/production.jar "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar"
                     python3 -B - <<'PY'
+                    import hashlib
+                    from pathlib import Path
                     from zipfile import ZipFile
 
                     def classes(path):
@@ -92,8 +94,19 @@ jobs:
                             return {name: archive.read(name) for name in archive.namelist() if name.endswith('.class')}
 
                     assert classes('build/coverage-tools-input/production.jar') == classes('candidate/bundle/production.jar')
+                    tools = Path('build/coverage-tools-input/tools')
+                    libraries = []
+                    for row in Path('support/ci/jacoco-tools.sha256').read_text().splitlines():
+                        expected, artifact = row.split()
+                        jar = (tools / Path(artifact).name).resolve(strict=True)
+                        assert hashlib.sha256(jar.read_bytes()).hexdigest() == expected
+                        libraries.append(jar)
+                    prepared = Path('build/test-coverage-tools')
+                    prepared.mkdir()
+                    with ZipFile(next(jar for jar in libraries if jar.name.startswith('org.jacoco.agent-'))) as agent:
+                        (prepared / 'jacocoagent.jar').write_bytes(agent.read('jacocoagent.jar'))
+                    (prepared / 'jacoco-classpath.txt').write_text(':'.join(map(str, libraries)) + '\n')
                     PY
-                    ./gradlew --no-daemon --offline -PtestCoverage=true prepareIntegrationCoverage
             -   name: Export the Windows debugger fixtures with the installed extension
                 env:
                     FORGE_INTEGRATION_COVERAGE_AGENT: ${{ github.workspace }}/build/test-coverage-tools/jacocoagent.jar
