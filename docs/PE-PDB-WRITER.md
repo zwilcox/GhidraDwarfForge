@@ -224,7 +224,13 @@ On x86 and x64, a local in the procedure's own scope becomes a single record, as
 - a register-relative location becomes `S_REGREL32`;
 - on x86, when the locals' frame base is EBP, a frame-relative location becomes `S_BPREL32`. `CodeViewRegisters.framePointerRecord` makes that choice. Other frame bases keep `S_LOCAL` and `S_DEFRANGE_FRAMEPOINTER_REL`.
 
-`CodeViewRegisters.wholeFunctionRecords` limits this to x86 and x64. **CONFIRMED:** ARM64 cdb shows no variable for an `S_REGREL32` from `sp`. In [run 47724170977](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47724170977), `llvm-pdbutil` read the writer's `S_REGREL32` for `total` as `ARM64_SP` + 12, the same place as lld's location. Even so, `dv` showed only `p` and `factor`, while it showed all three from lld's PDB. So on ARM64 every local keeps `S_LOCAL` and its range, as clang writes it.
+Such a record has no range of its own. MSVC's procedures supply one in their debug range, from the end of the prologue through the start of the epilogue. Clang's procedures leave that range empty, at 0 and 0, and so does the writer, except in a procedure with a whole-function record. There it records debug start 0 and debug end at the procedure's last byte, which covers the whole function.
+
+`CodeViewRegisters.wholeFunctionRecords` limits single records to x86 and x64. On ARM64 every local keeps `S_LOCAL` and its range, as clang writes it.
+
+What cdb did with the records, in the hosted runs:
+- **CONFIRMED:** with the empty debug range, cdb showed no variable for the writer's `S_REGREL32` on either lane. `llvm-pdbutil` read the record for `total` as `ARM64_SP` + 12 on ARM64 ([run 47724170977](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47724170977)) and as `RSP` + 4 on x64 ([run 47726922364](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47726922364)). Both are the same places as lld's locations. Yet `dv` showed only `p` and `factor`, while it showed all three from lld's PDB.
+- **UNVERIFIED:** whether the debug range makes cdb show the record on x64, until a hosted run with this change.
 
 Parameters keep `S_LOCAL`, because cdb builds signatures from its parameter flag (**CONFIRMED** in M3). Variables in blocks keep `S_LOCAL`, as clang writes them. `llvm-pdbutil` reads both records. **UNVERIFIED**: cdb reading `S_BPREL32` needs an x86 lane, which [#275](https://github.com/zwilcox/GhidraDwarfForge/issues/275) adds.
 
@@ -236,7 +242,7 @@ Parameters keep `S_LOCAL`, because cdb builds signatures from its parameter flag
 
 In the hosted check, the writer's ARM64 PDB now carries lld's `ARM64_SP`-relative locations as `RegisterRelative` locations on `sp`. On x64, lld measures `scale`'s `total` from the frame base, which `S_FRAMEPROC` names as RSP after the prologue. The prototype gives the writer that offset from `RSP` over the whole function, so the writer writes it as `S_REGREL32`, as MSVC would. The breakpoint is past the prologue, so the variable's address is the same there. `forge-writer-lines` requires `dv` to show `p`, `factor = 0n5` and `total` on both lanes. **UNVERIFIED** until a hosted run on the M6 branch with this change. Track B's [#275](https://github.com/zwilcox/GhidraDwarfForge/issues/275) owns the x86 lane.
 
-`FrameDataRecords` is in the audited architecture-specific set of `architecture-neutrality.sh`. One more source is classified, and `mutation-check.py` has 222 PDB mutants.
+`FrameDataRecords` is in the audited architecture-specific set of `architecture-neutrality.sh`. One more source is classified, and `mutation-check.py` has 226 PDB mutants.
 
 ## Determinism rules
 
