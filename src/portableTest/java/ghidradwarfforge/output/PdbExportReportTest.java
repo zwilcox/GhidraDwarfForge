@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.OptionalLong;
 import java.util.concurrent.CancellationException;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 import ghidradwarfforge.export.ExportInventory;
 import ghidradwarfforge.export.ExportModel;
@@ -112,6 +113,31 @@ class PdbExportReportTest {
                 assertEquals(legacy || current ? 0 : 1, terminalStatus(output), json.toString());
             }
         }
+    }
+
+    @Test
+    void rejectsIncompleteFragmentsAndOmissionsInTheLegacySchema() throws Exception {
+        var output = temp.resolve("fragments.json");
+        int limit = ReportJsonReader.DEFAULT_LIMITS.stringUnits();
+        var omitted = new ExportInventory.Omission("z".repeat(limit + 1), OptionalLong.empty(),
+            "global", "DECLARATION_ONLY", "No address");
+        var json = JsonParser.parseString(report(List.of(omitted)).checkedJson(() -> false)).getAsJsonObject();
+        var row = json.getAsJsonArray("omissions").get(0).getAsJsonObject();
+        assertEquals(2, row.getAsJsonArray("name").size());
+        for (List<String> invalid : List.of(List.of("", "symbol"), List.of("short", "name"),
+                List.of(" ".repeat(limit), " "))) {
+            var parts = new JsonArray();
+            invalid.forEach(parts::add);
+            row.add("name", parts);
+            Files.writeString(output, json.toString());
+            assertEquals(1, terminalStatus(output));
+        }
+        row.addProperty("name", "global");
+        json.addProperty("schemaVersion", 5);
+        json.remove("globalsExported");
+        json.remove("publicNamesExported");
+        Files.writeString(output, json.toString());
+        assertEquals(1, terminalStatus(output));
     }
 
     @Test
