@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "05aac215088e093cb20b4e1565247f00d399aa36",
-    "runId": 47806148608,
+    "commit": "73424c5eae2b4d7bea6caf42c66b2231234ce6f9",
+    "runId": 47878181551,
     "metric": "LINE",
-    "covered": 25153,
-    "missed": 2975,
-    "percent": "89.4",
+    "covered": 25768,
+    "missed": 2978,
+    "percent": "89.6",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "dcbd762aa7e7b2e4f46e411fdaf06a4071ccd598e2b18a334d9cc66c2ee63f7b",
+    "xmlSha256": "4daff7178af821f29f7766cb0d945183de6a926e0dc47077165e731472d591f8",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -1495,13 +1495,13 @@
         },
         {
             "source": "ghidradwarfforge/pdb/PdbContent.java",
-            "covered": 54,
-            "missed": 1,
-            "percent": "98.2"
+            "covered": 85,
+            "missed": 2,
+            "percent": "97.7"
         },
         {
             "source": "ghidradwarfforge/pdb/PdbHash.java",
-            "covered": 13,
+            "covered": 24,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1530,8 +1530,14 @@
             "percent": "100.0"
         },
         {
+            "source": "ghidradwarfforge/pdb/PdbTypes.java",
+            "covered": 109,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
             "source": "ghidradwarfforge/pdb/PdbWriter.java",
-            "covered": 65,
+            "covered": 84,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1549,7 +1555,31 @@
         },
         {
             "source": "ghidradwarfforge/pdb/SymbolRecords.java",
-            "covered": 43,
+            "covered": 51,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/TypeRecords.java",
+            "covered": 62,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/TypeStream.java",
+            "covered": 58,
+            "missed": 2,
+            "percent": "96.7"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/TypeTable.java",
+            "covered": 220,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdbmodel/PdbTypeMapper.java",
+            "covered": 97,
             "missed": 0,
             "percent": "100.0"
         },
