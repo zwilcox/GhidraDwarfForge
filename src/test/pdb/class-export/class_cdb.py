@@ -41,6 +41,10 @@ def commands(target, rva):
              "dt classes!left::Tag", ".echo CLASS-RIGHT", "dt classes!right::Tag", ".echo CLASS-FRAME",
              "k 3", ".frame /r 1", "dv /t /v this", '.printf "CLASS-THIS %p\\n", @@c++(this)']
     for field in VALUES:
+        # dt follows MSVC's virtual base table. The C++ evaluator cannot resolve the same
+        # inherited member through this on either reference host.
+        if field == "version":
+            continue
         lines.append(f'.printf "CLASS-FIELD {field} %d\\n", @@c++(this->{field})')
     return [*lines, ".echo CLASS-END", "q"]
 
@@ -59,14 +63,30 @@ def observe(log, root, rva):
     actual = pointer(unique(rf"^CLASS-THIS ({ADDRESS})\s*$", log)[1])
     if actual != address:
         raise ValueError("The member's this differs from the object passed to record_class_values")
-    fields = {field: int(unique(r"^CLASS-FIELD " + re.escape(field) + r" (-?\d+)\s*$", log)[1]) for field in VALUES}
-    if fields != VALUES:
-        raise ValueError(f"Incorrect member data {fields}")
     def section(start, end):
         a = unique("^CLASS-" + start + r"\s*$", log)
         b = unique("^CLASS-" + end + r"\s*$", log)
         return log[a.end():b.start()]
     layout = section("LAYOUT", "LEFT")
+    fields = {field: int(unique(r"^CLASS-FIELD " + re.escape(field) + r" (-?\d+)\s*$", log)[1])
+              for field in VALUES if field != "version"}
+    layout_values = {}
+    for field in ("id", "height", "code", "first", "second", "version"):
+        rows = {(int(offset, 16), int(value)) for offset, value in
+                re.findall(r"(?m)^\s*\+0x([0-9a-fA-F]+)\s+" + field + r"\s*:\s*0n(-?\d+)\s*$", layout)}
+        if len(rows) != 1:
+            raise ValueError(f"dt did not identify a unique physical member for {field}: {rows}")
+        offset, value = rows.pop()
+        if value != VALUES[field]:
+            raise ValueError(f"dt read {field} as {value} at offset {offset}")
+        layout_values[field] = offset
+        if field == "version":
+            fields[field] = value
+    if fields != VALUES:
+        raise ValueError(f"Incorrect member data {fields}")
+    member_this = unique(r"(?:class|struct)\s+shapes::Drawing\s*\*\s*this\s*=\s*0x(" + ADDRESS + ")", section("FRAME", "END"))
+    if pointer(member_this[1]) != address:
+        raise ValueError("The typed this displayed by dv differs from the object argument")
     for field in ("left_tag", "right_tag"):
         unique(r"^\s*\+0x[0-9a-f]+\s+" + field + r"\s*:.*$", layout)
     left = section("LEFT", "RIGHT")
@@ -76,7 +96,7 @@ def observe(log, root, rva):
     unique(r"^\s*\+0x004\s+generation\s*:\s*Int4B\s*$", right)
     if re.search(r"\bgeneration\s*:", left) or "shapes::Drawing::measure" not in section("FRAME", "END"):
         raise ValueError("The debugger confused the two Tag types or selected the wrong member")
-    return {"stopRva": rva, "thisMatchesObject": True, "fields": fields}
+    return {"stopRva": rva, "thisMatchesObject": True, "fields": fields, "memberOffsets": layout_values}
 
 
 def main():
