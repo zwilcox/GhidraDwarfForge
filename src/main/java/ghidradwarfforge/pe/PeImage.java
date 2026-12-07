@@ -58,7 +58,7 @@ public final class PeImage {
         public long signature() { return signature; }
         public long age() { return age; }
 
-        /** Original path bytes without the NUL, or empty when the image has no PDB record. */
+        /** Original path bytes without the NUL, or empty for a nameless CodeView record or an image without one. */
         public byte[] recordedPathBytes() { return recordedPath.clone(); }
 
         private boolean sameRecord(Identity other) {
@@ -267,8 +267,8 @@ public final class PeImage {
         int pathStart = kind == RSDS ? 24 : 16;
         int end = pathStart;
         while (end < data.limit() && data.get(end) != 0) end++;
-        if (end == pathStart || end == data.limit() || end - pathStart > MAX_PATH_BYTES) {
-            throw new IOException("Missing, truncated or oversized CodeView PDB path");
+        if (end >= data.limit() || end - pathStart > MAX_PATH_BYTES) {
+            throw new IOException("Unterminated or oversized CodeView PDB path");
         }
         byte[] path = Arrays.copyOfRange(data.array(), pathStart, end);
         if (kind == RSDS) {

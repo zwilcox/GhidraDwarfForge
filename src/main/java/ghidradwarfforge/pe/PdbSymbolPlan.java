@@ -1,5 +1,6 @@
 package ghidradwarfforge.pe;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -21,6 +22,11 @@ import ghidradwarfforge.types.ProgramTypeModel.GlobalVariable;
 /** Lowers recovered names and checked preferred-image ranges into one synthetic PDB compiland. */
 record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
     private static final Comparator<Long> UNSIGNED = Long::compareUnsigned;
+
+    // With the length, kind, fixed fields and terminating NUL, S_[GL]PROC32 needs
+    // 40 bytes besides the UTF-8 name. S_[GL]DATA32 and S_PUB32 each need 15.
+    private static final int MAX_PROCEDURE_NAME_BYTES = 0xff00 - 40;
+    private static final int MAX_DATA_OR_PUBLIC_NAME_BYTES = 0xff00 - 15;
 
     static PdbSymbolPlan build(PeWriterContext context, ExportModel model, ExportControl control) {
         var omissions = new ArrayList<Omission>();
@@ -44,14 +50,17 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
                     "UNMAPPED_PUBLIC_ADDRESS", "The public address is outside the applicable original PE sections"));
                 continue;
             }
-            publics.add(new PdbContent.Public(name.name(), name.address(), name.function()));
             (name.function() ? publicCode : publicData).add(name.address());
+            if (fitsName(name.name(), name.address(), "public name", MAX_DATA_OR_PUBLIC_NAME_BYTES, omissions)) {
+                publics.add(new PdbContent.Public(name.name(), name.address(), name.function()));
+            }
         }
         var functionOrder = Comparator.comparing(FunctionSymbol::address, UNSIGNED)
             .thenComparing(FunctionSymbol::qualifiedDisplayName);
         for (var symbol : model.program().functions().stream().sorted(functionOrder).toList()) {
             control.checkCancelled();
             String name = symbol.qualifiedDisplayName();
+            if (!fitsName(name, symbol.address(), "procedure", MAX_PROCEDURE_NAME_BYTES, omissions)) continue;
             for (var range : symbol.ranges()) {
                 control.checkCancelled();
                 if (!range.contains(symbol.address())) {
@@ -84,7 +93,9 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
                     omissions.add(new Omission(name, OptionalLong.of(global.address()), "global", "UNMAPPED_GLOBAL",
                         "The recovered object does not fit one original PE section"));
                 }
-                else globals.add(new PdbContent.Data(name, publicData.contains(global.address()), global.address()));
+                else if (fitsName(name, global.address(), "global", MAX_DATA_OR_PUBLIC_NAME_BYTES, omissions)) {
+                    globals.add(new PdbContent.Data(name, publicData.contains(global.address()), global.address()));
+                }
             }
             for (var node : types.types().nodes()) {
                 control.checkCancelled();
@@ -116,6 +127,14 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
         var content = new PdbContent(new PdbIdentity(identity.guidWireBytes(), identity.age(), identity.signature()),
             context.machine(), context.preferredImageBase(), sections, List.of(module), publics);
         return new PdbSymbolPlan(content, new ExportInventory(procedures.size(), globals.size(), 0, 0, 0, omissions));
+    }
+
+    private static boolean fitsName(String name, long address, String field, int maxBytes, List<Omission> omissions) {
+        int bytes = name.getBytes(StandardCharsets.UTF_8).length;
+        if (bytes <= maxBytes) return true;
+        omissions.add(new Omission(name, OptionalLong.of(address), field, "CODEVIEW_NAME_TOO_LONG",
+            "The %d-byte UTF-8 name exceeds the %d bytes available in the CodeView record".formatted(bytes, maxBytes)));
+        return false;
     }
 
     private static boolean mapped(PeWriterContext context, long address, long length, boolean executable) {

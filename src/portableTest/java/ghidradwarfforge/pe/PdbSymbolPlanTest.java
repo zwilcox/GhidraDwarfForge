@@ -12,6 +12,7 @@ import ghidradwarfforge.export.ExportRequest.PublicName;
 import ghidradwarfforge.model.FunctionRange;
 import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.pdb.PdbContent;
+import ghidradwarfforge.pdb.PdbWriter;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.ProgramTypeModel.GlobalVariable;
 import ghidradwarfforge.types.TypeGraph;
@@ -74,6 +75,37 @@ final class PdbSymbolPlanTest {
         assertEquals(List.of("bad_entry/UNMAPPED_PROCEDURE", "code::entry/SEPARATE_CODE_RANGE",
             "code::entry/SEPARATE_CODE_RANGE", "crosses_boundary/UNMAPPED_GLOBAL", "external/DECLARATION_ONLY",
             "int/NAMES_ONLY_PDB", "invalid_code/UNMAPPED_PUBLIC_ADDRESS"), omissions);
+    }
+
+    @Test
+    void preservesNamesAtTheRecordLimitAndReportsOnlyNamesThatExceedIt() {
+        String procedure = "é".repeat((0xff00 - 40) / 2);
+        String global = "β".repeat((0xff00 - 16) / 2) + "a";
+        var original = model();
+        var integer = new TypeGraph.TypeRef("int");
+        var types = new ProgramTypeModel(original.program().typeModel().types(), List.of(), List.of(
+            new GlobalVariable(global, DATA, 4, integer, false, "analyst"),
+            new GlobalVariable(global + "b", DATA + 4, 4, integer, false, "analyst")));
+        var functions = List.of(new FunctionSymbol(procedure, ENTRY, 4), new FunctionSymbol(procedure + "a", ENTRY + 4, 4));
+        var aliases = List.of(new PublicName(global, DATA, false), new PublicName(global + "c", ENTRY, true),
+            new PublicName("short_alias", ENTRY + 4, true));
+        var request = new ExportRequest(functions, null, types, "fixture.pdb.c", null, aliases);
+        var plan = PdbSymbolPlan.build(context(), new ExportModel(original.target(), original.languageId(),
+            original.compilerSpecId(), original.moduleLanguage(), request), new ExportControl(() -> false, ignored -> { }));
+        var payload = plan.content();
+        var module = payload.modules().getFirst();
+        assertTrue(module.procedures().equals(List.of(new PdbContent.Procedure(procedure, true, ENTRY, 4))),
+            "only the procedure whose full UTF-8 name fits should be emitted");
+        assertTrue(module.data().equals(List.of(new PdbContent.Data(global, true, DATA))),
+            "only the global whose full UTF-8 name fits should be emitted");
+        assertTrue(payload.publics().equals(List.of(new PdbContent.Public("short_alias", ENTRY + 4, true),
+            new PdbContent.Public(global, DATA, false))), "both fitting public names should survive");
+        var skipped = plan.inventory().omissions().stream().filter(o -> o.reason().equals("CODEVIEW_NAME_TOO_LONG")).toList();
+        assertTrue(skipped.stream().map(o -> o.name()).toList().equals(List.of(global + "c", procedure + "a", global + "b")),
+            "the omission report should preserve the three original spellings");
+        assertEquals(List.of("public name", "procedure", "global"), skipped.stream().map(o -> o.field()).toList());
+        assertEquals(List.of(ENTRY, ENTRY + 4, DATA + 4), skipped.stream().map(o -> o.ownerAddress().orElseThrow()).toList());
+        assertDoesNotThrow(() -> PdbWriter.write(payload));
     }
 
     @Test
