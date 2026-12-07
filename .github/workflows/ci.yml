@@ -46,6 +46,7 @@ jobs:
           python3 -B support/ci/test-integration-coverage-groups.py
           python3 -B support/ci/test-hosted-groups.py
           python3 -B support/ci/test-numbered-release.py
+          python3 -B support/ci/test-cross-track-review.py
           python3 -B support/test-storage-guard.py
           python3 -OB support/validation/test-build-arm-qemu.py
 
