@@ -20,7 +20,7 @@ public class CapturePeRows extends GhidraScript {
     @Override
     protected void run() throws Exception {
         var out = Path.of(getScriptArgs()[0]);
-        var image = PeImage.read(Path.of(currentProgram.getExecutablePath()), monitor::isCancelled);
+        var image = PeImage.read(Path.of(getScriptArgs()[1]), monitor::isCancelled);
         var space = currentProgram.getAddressFactory().getDefaultAddressSpace();
         long delta = AddressNormalizer.rebaseDelta(currentProgram.getImageBase().getOffset(), image.preferredImageBase());
         var functions = GhidraFunctionSymbols.extractDetailed(currentProgram, monitor, this::println, delta).functions();
