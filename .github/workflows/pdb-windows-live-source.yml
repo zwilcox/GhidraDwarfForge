@@ -87,7 +87,7 @@ jobs:
                 shell: pwsh
                 run: |
                     ./support/ci/install-cdb.ps1 -Architecture x64
-                    python -B src/test/pdb/lines/line_cdb.py --inputs (Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'pdb-lines/inputs') --out build/pdb-cdb-results
+                    python -B src/test/pdb/lines/line_cdb.py --inputs (Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'pdb-lines/inputs') --out (Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'pdb-cdb-results')
                     exit $LASTEXITCODE
             -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
                 if: always()
@@ -96,8 +96,12 @@ jobs:
                     if-no-files-found: warn
                     retention-days: 7
                     path: |-
-                        build/pdb-cdb-results/
+                        ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-cdb-results/
                         ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/distribution.json
+                        ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/inputs/
                         ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/validation.json
                         ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/listing.json
+                        ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/exports.json
+                        ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/logical.c
+                        ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/compiler/steps.exe
                         ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/*/*.log
