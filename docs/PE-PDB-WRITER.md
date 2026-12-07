@@ -194,7 +194,7 @@ In the hosted check, the writer's PDB for the prototype also carries lld's frame
 - On x64 at line 22, `dv` showed `p`, `factor = 0n5` and `total` at stack addresses from the writer's frame-relative locations.
 - At `scale`'s entry, before the locations' ranges begin, and on ARM64, where there are no locations, cdb showed each variable as `<value unavailable>`. The writer invents no location.
 
-Two more sources are classified, and `mutation-check.py` has 164 PDB mutants.
+Two more sources are classified, and `mutation-check.py` has 172 PDB mutants.
 
 ## Determinism rules
 
