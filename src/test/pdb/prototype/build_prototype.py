@@ -280,10 +280,16 @@ FRAME_BASES = {"RSP": "STACK_POINTER", "RBP": "FRAME_POINTER", "R13": "BASE_POIN
 # The writer's register, Ghidra's canonical name and its width in bits, for each register lld
 # measures a register-relative location from.
 REGISTER_RELATIVE_BASES = {"ARM64_SP": ("sp", 64)}
-# A local whose register-relative location the prototype widens to the whole of its
-# procedure, so the writer writes it as S_REGREL32, as MSVC does. lld's location starts after
-# the prologue, which the breakpoint is past, so the variable's value is the same there.
+# A local the prototype gives the writer as an offset from the stack pointer over the whole
+# of its procedure, so that the writer writes it as S_REGREL32, as MSVC does. On x64, lld
+# measures it from the frame base, which S_FRAMEPROC names as RSP after the prologue. The
+# breakpoint is past the prologue, so the variable's address is the same there. The writer
+# writes no such record for ARM64 (CodeViewRegisters.wholeFunctionRecords), so ARM64
+# locations pass through as lld wrote them.
 WHOLE_FUNCTION_LOCAL = ("scale", "total")
+# The frame bases from which WHOLE_FUNCTION_LOCAL's offset becomes register-relative: the
+# writer's register, Ghidra's canonical name, and its width in bits.
+WHOLE_FUNCTION_BASES = {"RSP": ("RSP", 64)}
 MODULE_HEADER = re.compile(r"^\s*Mod \d+ \| `(?P<name>[^`]*)`:", re.MULTILINE)
 WRITER_NAMES = ["entry", "scale", "global_counter"]
 # What dv shows for scale's variables at the breakpoint: their types, names and the one known value.
@@ -299,8 +305,8 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
 
     The symbol dumps print section numbers and offsets in decimal. WriterPrototype supplies
     the types, from fixture.c. Each procedure's frame and variables follow it; a variable's
-    frame-relative and register-relative locations follow the variable, and
-    WHOLE_FUNCTION_LOCAL's location covers its procedure. The lines are lld's line ranges, renumbered for the synthetic source and recorded under its
+    frame-relative and register-relative locations follow the variable, and on x64
+    WHOLE_FUNCTION_LOCAL's location is RSP-relative over its procedure. The lines are lld's line ranges, renumbered for the synthetic source and recorded under its
     leaf name with its MD5, as the export contract has it.
     """
     def address(detail):
@@ -314,7 +320,7 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
         for section in image.sections]
     output.append("module C fixture.obj")
     modules = list(MODULE_HEADER.finditer(symbols))
-    procedure = variable = None
+    procedure = variable = local_base = None
     for index, module in enumerate(modules):
         if not module.group("name").endswith("fixture.obj"):
             continue
@@ -329,6 +335,7 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
             elif kind == "S_FRAMEPROC":
                 frame = re.search(r"size = (\d+),.*?callee saved registers = (\d+).*?local fp reg = (\w+), "
                     r"param fp reg = (\w+)", detail, re.DOTALL)
+                local_base = frame.group(3)
                 output.append(f"frame {frame.group(1)} {frame.group(2)} {FRAME_BASES[frame.group(3)]} "
                     f"{FRAME_BASES[frame.group(4)]}")
             elif kind == "S_LOCAL":
@@ -342,7 +349,11 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
                 start = (image.image_base + image.sections[int(span.group("section")) - 1]["address"]
                     + int(span.group("offset")))
                 offset = int(re.search(r"offset = (-?\d+)", detail).group(1))
-                output.append(f"framerel {offset} {start:x} {start + int(span.group('length')):x}")
+                if (procedure[0], variable) == WHOLE_FUNCTION_LOCAL and local_base in WHOLE_FUNCTION_BASES:
+                    name, bits = WHOLE_FUNCTION_BASES[local_base]
+                    output.append(f"regrel {name} {bits} {offset} {procedure[1]:x} {procedure[2]:x}")
+                else:
+                    output.append(f"framerel {offset} {start:x} {start + int(span.group('length')):x}")
             elif kind == "S_DEFRANGE_REGISTER_REL":
                 relative = re.search(r"register = (\w+), offset = (-?\d+), offset in parent = (\d+)", detail)
                 if "gaps = []" not in detail or relative.group(3) != "0":
@@ -352,8 +363,6 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
                 start = (image.image_base + image.sections[int(span.group("section")) - 1]["address"]
                     + int(span.group("offset")))
                 end = start + int(span.group("length"))
-                if (procedure[0], variable) == WHOLE_FUNCTION_LOCAL:
-                    start, end = procedure[1], procedure[2]
                 output.append(f"regrel {name} {bits} {relative.group(2)} {start:x} {end:x}")
     for record in SYMBOL_RECORD.finditer(globals_dump):
         if record.group("kind") in ("S_GDATA32", "S_LDATA32"):

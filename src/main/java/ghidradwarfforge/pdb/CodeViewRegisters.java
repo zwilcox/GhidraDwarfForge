@@ -112,6 +112,16 @@ public final class CodeViewRegisters {
     }
 
     /**
+     * Whether the writer gives a whole-function local the single record MSVC writes for it
+     * on the machine: x86 and x64. ARM64 cdb shows no variable for an {@code S_REGREL32}
+     * from {@code sp} (hosted run 47724170977), so there a local keeps {@code S_LOCAL} and
+     * its range, as clang writes it.
+     */
+    static boolean wholeFunctionRecords(int machine) {
+        return machine == I386 || machine == AMD64;
+    }
+
+    /**
      * Whether {@code S_BPREL32} can hold a location measured from {@code base} on the
      * machine. The record's offset is from the frame pointer, which on x86 is EBP, the base
      * {@link PdbContent.FrameBase#FRAME_POINTER} names there; MSVC writes the record for EBP

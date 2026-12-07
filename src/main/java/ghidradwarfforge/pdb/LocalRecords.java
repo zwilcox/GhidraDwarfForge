@@ -10,13 +10,14 @@ import java.util.Set;
  * {@code S_END}.
  *
  * <p>A variable is {@code S_LOCAL} followed by a record for each location, except a local
- * of the procedure's own scope whose one location holds over exactly the procedure's code.
- * MSVC writes such a local as a single record, and so does this writer: {@code S_REGREL32}
- * for an offset from a register, and {@code S_BPREL32} for an offset from the frame pointer
- * where {@link CodeViewRegisters#framePointerRecord} says the local's frame base is that
- * register. Variables in blocks stay
- * {@code S_LOCAL}, as clang writes them. A parameter is always {@code S_LOCAL}, since only
- * that record marks a parameter and cdb builds a function's signature from those marks.
+ * of the procedure's own scope whose one location holds over exactly the procedure's code,
+ * on a machine where {@link CodeViewRegisters#wholeFunctionRecords} allows it. MSVC writes
+ * such a local as a single record, and so does this writer: {@code S_REGREL32} for an offset
+ * from a register, and {@code S_BPREL32} for an offset from the frame pointer where
+ * {@link CodeViewRegisters#framePointerRecord} says the local's frame base is that register.
+ * Variables in blocks stay {@code S_LOCAL}, as clang writes them. A parameter is always
+ * {@code S_LOCAL}, since only that record marks a parameter and cdb builds a function's
+ * signature from those marks.
  */
 final class LocalRecords {
     static final int S_FRAMEPROC = 0x1012;
@@ -189,8 +190,8 @@ final class LocalRecords {
      */
     private static byte[] wholeFunction(PdbContent.Local local, List<PdbContent.Range> code, PdbContent.Frame frame,
             int machine, int type) {
-        if (code == null || local.parameter() || local.locations().size() != 1
-            || !local.locations().get(0).ranges().equals(code)) {
+        if (code == null || !CodeViewRegisters.wholeFunctionRecords(machine) || local.parameter()
+            || local.locations().size() != 1 || !local.locations().get(0).ranges().equals(code)) {
             return null;
         }
         return switch (local.locations().get(0)) {
