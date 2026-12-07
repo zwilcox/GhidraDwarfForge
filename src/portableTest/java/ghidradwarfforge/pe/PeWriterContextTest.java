@@ -74,4 +74,18 @@ class PeWriterContextTest {
                 List.of(), "module", "object", List.of(file, duplicate)));
         }
     }
+
+    @Test
+    void rejectsInvalidMachineAndNamesBeforeWritingCodeView() {
+        var identity = new PeImage.Identity(PeImage.IdentitySource.RSDS, new byte[16], 1, 2, new byte[0]);
+        for (int invalid : new int[]{0, 0x10000}) {
+            assertThrows(IllegalArgumentException.class, () -> new PeWriterContext(invalid, 0, identity,
+                List.of(), "fixture", "fixture.obj", List.of()));
+        }
+        for (String invalid : new String[]{null, " ", "fixture\0obj"}) {
+            assertThrows(IllegalArgumentException.class, () -> new PeWriterContext(0x8664, 0, identity,
+                List.of(), "fixture", invalid, List.of()));
+        }
+        assertThrows(IllegalArgumentException.class, () -> new PeWriterContext.SourceFile("index", "unit.c", null));
+    }
 }
