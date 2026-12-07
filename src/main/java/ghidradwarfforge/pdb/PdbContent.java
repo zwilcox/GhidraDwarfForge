@@ -522,7 +522,9 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         types.types().forEach(type -> keyed.put(type.key(), type));
         for (Module module : modules) {
             for (Procedure procedure : module.procedures()) {
-                if (procedure.type() != null && !(withoutTypedefs(keyed, procedure.type()) instanceof PdbTypes.Procedure)) {
+                PdbTypes.Type type = procedure.type() == null ? null : withoutTypedefs(keyed, procedure.type());
+                if (procedure.type() != null && !(type instanceof PdbTypes.Procedure)
+                    && !(type instanceof PdbTypes.MemberFunction)) {
                     throw new IllegalArgumentException("the type of " + procedure.name() + " is not a function type");
                 }
             }
