@@ -263,11 +263,20 @@ That hand-off is the one part of the gate a pull request controls, because
 `pull_request_review` runs the pull request's own copy of it. A pull request that removed
 or changed it could keep a formal review from reaching the gate until the schedule, while
 an earlier success stayed on its head. So the gate fails any pull request that adds,
-changes, renames or removes `cross-track-review-event.yml`, whatever its reviews say, and
-the owner lands such changes. It reads the pull request's changed files to tell. GitHub
-lists at most 3,000 of them, so a pull request with more fails too. The bot's verdicts
-also reach the gate without the hand-off, because the bot edits its summary comment when
-a review finishes.
+changes, renames or removes `cross-track-review-event.yml`, whatever its reviews say. It
+reads the pull request's changed files to tell. GitHub lists at most 3,000 of them, so a
+pull request with more fails too. The bot's verdicts also reach the gate without the
+hand-off, because the bot edits its summary comment when a review finishes.
+
+The owner's pull requests are judged the same way, so the hand-off is replaced, not
+edited, in three reviewed pull requests, none of which changes the guarded file:
+
+1. Add the successor beside it, under a new file and workflow name.
+2. Once a hosted review has run the successor, add its name to the `workflow_run`
+   trigger in `cross-track-review.yml` and point `HANDOFF` in
+   [`cross-track-review.py`](cross-track-review.py) at its file. Both run from main, so
+   the gate guards the successor from the merge on.
+3. Remove the old file and its name in the trigger. The gate no longer guards it.
 
 Every run evaluates every open pull request from GitHub's current data and records one
 status per head commit. One concurrency group serializes the runs, and a newly queued run

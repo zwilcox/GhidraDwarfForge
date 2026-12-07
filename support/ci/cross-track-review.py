@@ -24,8 +24,10 @@ A pull request that adds, changes, renames or removes the review hand-off,
 .github/workflows/cross-track-review-event.yml, fails whatever its reviews say. Formal
 reviews reach the gate only through that workflow, and pull_request_review runs the pull
 request's own copy of it. Such a pull request could stop a later formal review from
-reaching the gate until the schedule, so the owner lands changes to it. A pull request
-with more files than GitHub lists fails too, since the hand-off could be among the rest.
+reaching the gate until the schedule. A pull request with more files than GitHub lists
+fails too, since the hand-off could be among the rest. To replace the hand-off, pull
+requests add a successor beside it, move HANDOFF and the gate's trigger to it, and then
+remove the old one; support/ci/INTEGRATION.md gives the steps.
 
 Each run evaluates every open pull request from GitHub's current data and records one
 status per head commit, so a run started by any event, or by the schedule, brings every
@@ -258,7 +260,7 @@ def evaluate(pull, comments, reviews, agent_login, since=None, files=()):
             "description": "Add exactly one line 'Track: A' or 'Track: B' to the PR description"}
     if changes_handoff(pull, files):
         return {"state": "failure", "target": None,
-            "description": f"Changes or may change {HANDOFF}; the owner lands changes to the review hand-off"}
+            "description": f"Changes or may change {HANDOFF}; replace it as support/ci/INTEGRATION.md describes"}
     reviewer = "B" if author == "A" else "A"
     name = f"Track {reviewer} ({AGENTS[reviewer]})"
     # The status links to what blocks the merge, or else to the approval it rests on.
