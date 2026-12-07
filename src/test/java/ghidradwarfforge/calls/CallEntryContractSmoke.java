@@ -27,7 +27,7 @@ import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidra.util.exception.CancelledException;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.GhidraCallParameters;
 import ghidradwarfforge.GhidraTypeGraph;
 import ghidradwarfforge.GhidraParameterAllocation;
@@ -120,7 +120,7 @@ public final class CallEntryContractSmoke {
                     java.util.stream.StreamSupport.stream(f.getBody().spliterator(), false)
                         .map(r -> new FunctionRange(r.getMinAddress().getOffset(), r.getLength())).toList())).toList();
                 var plan = GhidraCallSitePlan.recover(program, symbols, null, List.of(),
-                    TargetRegisterMap.forElf(arm ? "aarch64" : "x86_64", image, () -> false), image, 0, TaskMonitor.DUMMY);
+                    ElfRegisterProfile.forElf(arm ? "aarch64" : "x86_64", image, () -> false), image, 0, TaskMonitor.DUMMY);
                 var callerPlan = plan.plan().functions().stream().filter(f -> f.caller() == entry.getOffset()).findFirst().orElseThrow();
                 require((callerPlan.completeness() == CallSitePlan.Completeness.ALL_CALLS) == accepted,
                     "entry contract did not constrain completeness: " + mode);
@@ -135,7 +135,7 @@ public final class CallEntryContractSmoke {
                     SourceType.USER_DEFINED, new ParameterImpl("received", IntegerDataType.dataType, program));
                 var typedSymbols = new ArrayList<>(symbols);
                 typedSymbols.add(new FunctionSymbol("leaf", leaf.getOffset(), List.of(new FunctionRange(leaf.getOffset(), leafBody.getNumAddresses()))));
-                var entryRegisters = TargetRegisterMap.forElf(arm ? "aarch64" : "x86_64", image, () -> false);
+                var entryRegisters = ElfRegisterProfile.forElf(arm ? "aarch64" : "x86_64", image, () -> false);
                 var entries = new ArrayList<GhidraCallParameters.Entry>();
                 var types = GhidraTypeGraph.extract(program, typedSymbols, entryRegisters, 0, TaskMonitor.DUMMY, ignored -> { },
                     java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), GhidraParameterAllocation.UNCHANGED, entries::add);
@@ -160,7 +160,7 @@ public final class CallEntryContractSmoke {
                 require(typedCaller.sites().getFirst().arguments().size() == (accepted ? 1 : 0),
                     "formal register location changed justified call-value inference: " + mode);
                 if (mode.equals("ordinary")) {
-                    var registers = TargetRegisterMap.forElf(arm ? "aarch64" : "x86_64", image, () -> false);
+                    var registers = ElfRegisterProfile.forElf(arm ? "aarch64" : "x86_64", image, () -> false);
                     int[] planPolls = {0};
                     var repeated = GhidraCallSitePlan.recover(program, symbols, null, List.of(), registers, image, 0,
                         new TaskMonitorAdapter(true) { @Override public void checkCancelled() { planPolls[0]++; } });

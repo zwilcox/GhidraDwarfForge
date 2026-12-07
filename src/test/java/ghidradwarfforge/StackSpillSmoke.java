@@ -1,5 +1,6 @@
 package ghidradwarfforge;
 
+import java.util.Set;
 import java.io.File;
 import java.lang.reflect.Proxy;
 import java.math.BigInteger;
@@ -31,6 +32,8 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 
@@ -95,13 +98,13 @@ public final class StackSpillSmoke {
                 require(instructions.size() == 6, "expected store/nop/clobber/nop/load/return sequence");
                 var register = program.getRegister(x86 ? (width == 1 ? "AL" : width == 2 ? "AX" : "EAX") : "r0");
                 var incoming = new Varnode(register.getAddress(), width);
-                var mapping = TargetRegisterMap.forTarget(target);
+                var mapping = ElfRegisterProfile.forTarget(target);
                 long end = 0x1000 + code.length;
                 long modification = program.getModificationNumber();
                 var backup = StackSpillLifetime.prove(program, 0x1000, end, instructions,
                     incoming, width, mapping, TaskMonitor.DUMMY);
                 require(backup != null && backup.end() == end && backup.storage().byteOffset() == -width &&
-                    backup.storage().register().dwarfNumber() == (x86 ? 4 : 13),
+                    DwarfRegisterTable.lookup(backup.storage().register()).number() == (x86 ? 4 : 13),
                     "32-bit saved value must use exact SP register/displacement/end: " + backup);
                 if (width == 4) {
                     for (Varnode invalid : new Varnode[] {null,
@@ -165,7 +168,7 @@ public final class StackSpillSmoke {
                 Parameter parameter = function.getParameter(0);
                 var instructions = new ArrayList<Instruction>();
                 program.getListing().getInstructions(body, true).forEach(instructions::add);
-                var mapping = TargetRegisterMap.forTarget(target);
+                var mapping = ElfRegisterProfile.forTarget(target);
                 Varnode incoming = parameter.getVariableStorage().getFirstVarnode();
                 long end = 0x1000 + bytes.length;
                 int spillIndex = x86 ? 0 : 1;
@@ -187,10 +190,10 @@ public final class StackSpillSmoke {
                     "public extraction lacks exact register-to-stack handoff: " + intervals);
                 if (!x86) {
                     require(intervals.getLast().storage() instanceof ghidradwarfforge.locations.VariableStorageModel.RegisterStorage reloaded &&
-                        reloaded.register().dwarfNumber() == 0,
+                        DwarfRegisterTable.lookup(reloaded.register()).number() == 0,
                         "SP change retires stack storage but preserves the completed reload: " + intervals);
                 }
-                var noMap = new TargetRegisterMap(target, "negative SP map", java.util.Map.of(incoming.toString(), 0));
+                var noMap = new TargetRegisterMap(target, "negative SP map", Set.of(incoming.toString()));
                 require(StackSpillLifetime.prove(program, 0x1000, end, instructions, incoming, width,
                     noMap, TaskMonitor.DUMMY) == null, "unmapped stack pointer accepted");
                 Instruction spill = instructions.get(spillIndex);

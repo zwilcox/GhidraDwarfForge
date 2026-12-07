@@ -27,6 +27,8 @@ import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.RefType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
@@ -216,12 +218,12 @@ public final class CallMemoryRawSmoke {
             var map = registerMap();
             var incoming = StackValueFlow.forIncomingPiece(program, carrier);
             require(incoming != null && incoming.location(map) instanceof RegisterStorage register &&
-                register.register().dwarfNumber() == 0 && register.bitSize() == width * 8,
+                DwarfRegisterTable.lookup(register.register()).number() == 0 && register.bitSize() == width * 8,
                 "valid incoming register did not retain its exact location");
             var slot = new Varnode(program.getAddressFactory().getStackSpace().getAddress(16), width);
             var stack = StackValueFlow.forIncomingPiece(program, slot);
             require(stack != null && stack.location(map) instanceof RegisterRelativeStorage relative &&
-                relative.register().dwarfNumber() == stackNumber() && relative.byteOffset() == 16,
+                DwarfRegisterTable.lookup(relative.register()).number() == stackNumber() && relative.byteOffset() == 16,
                 "valid incoming stack piece did not retain its exact coordinate");
             initializedLocation(StackValueFlow.forStackLocal(program, width, 0), program);
             // This is a raw memory-proof contract, not a claim of an upward-stack ABI.
@@ -242,7 +244,7 @@ public final class CallMemoryRawSmoke {
         }
 
         TargetRegisterMap registerMap() {
-            return TargetRegisterMap.forTarget(program.getLanguageID().toString().startsWith("x86") ?
+            return ElfRegisterProfile.forTarget(program.getLanguageID().toString().startsWith("x86") ?
                 (width == 8 ? "x86_64" : "x86") : "aarch64");
         }
 
@@ -263,7 +265,7 @@ public final class CallMemoryRawSmoke {
                 });
             require(state.advance(instruction, true, TaskMonitor.DUMMY), "exact defining STORE was not admitted");
             require(state.location(registerMap()) instanceof RegisterRelativeStorage relative &&
-                relative.register().dwarfNumber() == stackNumber() && relative.byteOffset() == 0,
+                DwarfRegisterTable.lookup(relative.register()).number() == stackNumber() && relative.byteOffset() == 0,
                 "completed STORE did not establish the exact stack location");
         }
 

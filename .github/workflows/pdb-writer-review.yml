@@ -1,0 +1,84 @@
+name: Check the M2 writer with the installed Track B exporter
+on:
+  push:
+    branches: [ work/pdb-m2-review-validation ]
+permissions:
+  contents: read
+env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+  GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
+  GHIDRA_ARCHIVE_SHA256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+  GHIDRA_DOWNLOAD_URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Cache Ghidra 12.2 archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/ghidra-download/${{ env.GHIDRA_ARCHIVE }}
+          key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+
+      - name: Install pinned Ghidra
+        run: python3 -B support/ci/install-ghidra.py
+
+      - name: Fetch pinned Java coverage tools, JUnit and checker codec
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/coverage-tools"
+          while read -r digest artifact; do
+            destination="$directory/$artifact"
+            mkdir -p "$(dirname "$destination")"
+            for repository in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+              if curl -fsSL --retry 2 --max-time 60 "$repository/$artifact" -o "$destination"; then
+                break
+              fi
+            done
+            echo "$digest  $destination" | sha256sum -c -
+          done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256 support/ci/junit.sha256)
+          {
+            echo "FORGE_PINNED_COVERAGE_TOOLS=$directory"
+            echo "FORGE_CHECKER_CODEC_JAR=$directory/$(awk '{print $2}' support/ci/checker-codec.sha256)"
+            echo "FORGE_JUNIT_JAR=$directory/$(awk '{print $2}' support/ci/junit.sha256)"
+          } >> "$GITHUB_ENV"
+
+      - name: Install the fixture tools and package the extension
+        run: |
+          bash support/ci/install-target-packages.sh clang-18 lld-18 llvm-18
+          ./gradlew --no-daemon --offline testClasses portableJUnitTests buildExtension
+          unzip -q dist/*.zip -d "$GHIDRA_INSTALL_DIR/Ghidra/Extensions"
+
+      - name: Check symbol-name boundaries under mutation
+        run: |
+          python3 -B src/test/coverage/mutation-check.py --classes build/classes/java/main --tests build/classes/java/test \
+              --portable-tests build/classes/java/portableTest --junit "$FORGE_JUNIT_JAR" --ghidra "$GHIDRA_INSTALL_DIR" \
+              --java-home "$JAVA_HOME" --output build/test-results/pdb-m2-mutation \
+              --only pe-names-measures-utf16-units --only pe-names-rejects-largest-fitting-name
+      - name: Export and read the recovered symbols at two image bases
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/names -p 'test_*.py'
+          python3 -B src/test/pdb/names/export_dbi_fixture.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-names
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: writer-review-evidence
+          path: |
+            build/test-results/pdb-names/**/*.log
+            build/test-results/pdb-names/**/*.json
+            build/test-results/pdb-m2-mutation/result.json
+            build/test-results/portableJUnitTests/**/*.xml
+          if-no-files-found: error
+          retention-days: 7

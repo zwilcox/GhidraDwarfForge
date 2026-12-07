@@ -46,7 +46,8 @@ import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.dwarf.DwarfLocationExpression;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.Expression;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.GenericOperation;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.Confidence;
 import ghidradwarfforge.locations.VariableStorageModel.CompositeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.Evidence;
@@ -233,10 +234,10 @@ public final class DynamicCompositeOrderSmoke {
         int count = (bytes + target.wordBytes() - 1) / target.wordBytes();
         List<Integer> bits = new ArrayList<>();
         List<Integer> numbers = new ArrayList<>();
-        var map = TargetRegisterMap.forTarget(target.map());
+        var map = ElfRegisterProfile.forTarget(target.map());
         for (int i = 0; i < count; i++) {
             bits.add(Math.min(target.wordBytes(), bytes - i * target.wordBytes()) * 8);
-            numbers.add(map.dwarfNumbers().get(target.registers().get(i)));
+            numbers.add(DwarfRegisterTable.numbersFor(map).get(target.registers().get(i)));
         }
         Varnode[] nodes = effective.getVarnodes();
         require(nodes.length == count, "computed fixture has unexpected piece count: " + effective);
@@ -249,7 +250,7 @@ public final class DynamicCompositeOrderSmoke {
         }
         Storage actual = GhidraVariableStorage.stableParameter(program, function, parameter, map, TaskMonitor.DUMMY);
         if (count == 1) {
-            require(actual instanceof RegisterStorage register && register.register().dwarfNumber() == numbers.get(0) &&
+            require(actual instanceof RegisterStorage register && DwarfRegisterTable.lookup(register.register()).number() == numbers.get(0) &&
                 register.bitSize() == bytes * 8, "single register behavior changed");
         }
         else {
@@ -267,7 +268,7 @@ public final class DynamicCompositeOrderSmoke {
         require(pieces.size() == numbers.size(), message);
         for (int i = 0; i < pieces.size(); i++) {
             require(pieces.get(i).storage() instanceof RegisterStorage register &&
-                register.register().dwarfNumber() == numbers.get(i) && register.valueBitOffset() == 0 &&
+                DwarfRegisterTable.lookup(register.register()).number() == numbers.get(i) && register.valueBitOffset() == 0 &&
                 register.bitSize() == bits.get(i) && pieces.get(i).bitSize() == bits.get(i), message + ": " + pieces);
         }
     }
@@ -315,15 +316,15 @@ public final class DynamicCompositeOrderSmoke {
         observeCustom(program, target);
         // Direct neutral-model pieces already describe object order, regardless
         // of Ghidra serialization or target endianness. Do not normalize them.
-        var map = TargetRegisterMap.forTarget(target.map());
+        var map = ElfRegisterProfile.forTarget(target.map());
         var direct = new CompositeStorage(List.of(new Piece(map.register(target.registers().get(1), 0, 32), 32),
             new Piece(map.register(target.registers().get(0), 0, 32), 32)));
-        checkExpression(direct, 8, List.of(map.dwarfNumbers().get(target.registers().get(1)),
-            map.dwarfNumbers().get(target.registers().get(0))), List.of(32, 32), target.wordBytes() == 8);
+        checkExpression(direct, 8, List.of(DwarfRegisterTable.numbersFor(map).get(target.registers().get(1)),
+            DwarfRegisterTable.numbersFor(map).get(target.registers().get(0))), List.of(32, 32), target.wordBytes() == 8);
     }
 
     private static void observeCustom(ProgramDB program, Target target) throws Exception {
-        var map = TargetRegisterMap.forTarget(target.map());
+        var map = ElfRegisterProfile.forTarget(target.map());
         for (int i = 0; i < 2; i++) {
             Function function = at(program, 0x2000 + i * 0x200);
             require(function.hasCustomVariableStorage(), "explicit custom flag lost");
@@ -336,7 +337,7 @@ public final class DynamicCompositeOrderSmoke {
             // Object bytes on LE start at the last significance piece.
             for (int j = 0; j < nodes.length; j++) {
                 Varnode node = nodes[program.getLanguage().isBigEndian() ? j : nodes.length - 1 - j];
-                numbers.add(map.dwarfNumbers().get(program.getRegister(node).getBaseRegister().getName()));
+                numbers.add(DwarfRegisterTable.numbersFor(map).get(program.getRegister(node).getBaseRegister().getName()));
                 bits.add(node.getSize() * 8);
             }
             Storage actual = GhidraVariableStorage.stableParameter(program, function, function.getParameter(0), map, TaskMonitor.DUMMY);
@@ -351,7 +352,7 @@ public final class DynamicCompositeOrderSmoke {
     }
 
     private static void rejectionControls(ProgramDB program, Function function, Target target) throws Exception {
-        var map = TargetRegisterMap.forTarget(target.map());
+        var map = ElfRegisterProfile.forTarget(target.map());
         Parameter real = function.getParameter(0);
         VariableStorage storage = real.getVariableStorage();
         for (VariableStorage invalid : new VariableStorage[] { null, VariableStorage.UNASSIGNED_STORAGE, VariableStorage.BAD_STORAGE,
@@ -388,7 +389,7 @@ public final class DynamicCompositeOrderSmoke {
     }
 
     private static void precedenceControls(ProgramDB program, Target target, DataType pair) throws Exception {
-        var map = TargetRegisterMap.forTarget(target.map());
+        var map = ElfRegisterProfile.forTarget(target.map());
         // Real decoded MOVs write both pieces. The original significance-order
         // proof must still report r1 first; normalization happens only on success.
         Target writes = new Target(target.language(), target.map(), "0010a0e30000a0e31eff2fe1", target.registers(), 4);

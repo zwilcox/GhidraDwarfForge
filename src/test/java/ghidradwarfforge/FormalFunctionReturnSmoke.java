@@ -26,6 +26,7 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.dwarf.DwarfLocationExpression;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.types.ProgramTypeModel;
@@ -207,7 +208,7 @@ public final class FormalFunctionReturnSmoke {
                         var range = variable.locations().getFirst();
                         require(range.start() == signature.address() && range.end() == signature.address() + 8 &&
                             range.storage() instanceof RegisterRelativeStorage relative &&
-                            relative.register().dwarfNumber() == 0 && relative.byteOffset() == 0,
+                            DwarfRegisterTable.lookup(relative.register()).number() == 0 && relative.byteOffset() == 0,
                             "unchanged pointer must describe the object at its address throughout nop/ret");
                         require(DwarfLocationExpression.planStable(variable) instanceof DwarfLocationExpression.Expression expression &&
                             expression.operations().equals(List.of(new DwarfLocationExpression.GenericOperation(

@@ -20,7 +20,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
@@ -102,7 +102,7 @@ public final class StackLocalLifetimeSmoke {
                     second.setFirstUseOffset(shape.equals("same-start") ? definition : shape.equals("zero-owner") ? 0 : reuse);
                     require(function.getLocalVariables().length == 2, "two owners retained");
                 }
-                var registers = TargetRegisterMap.forTarget(x86 ? "x86_64" : "aarch64");
+                var registers = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64");
                 Storage rejected = GhidraVariableStorage.stableLocal(program, function, first, registers, TaskMonitor.DUMMY);
                 var proof = StackLocalLifetime.prove(program, function, first, registers, rejected, TaskMonitor.DUMMY);
                 boolean negative = List.of("bad-start", "read-start", "analysis", "same-start").contains(shape);

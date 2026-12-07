@@ -86,7 +86,7 @@ public class ExportRecoveredFrames extends GhidraScript {
             }, allocation, diagnostic);
         var source = decompilation.source();
         if (source.mappedLines().isEmpty()) throw new AssertionError("real export has no decompiler source mapping");
-        var registers = ghidradwarfforge.locations.TargetRegisterMap.forElf(target.name(), image, monitor::isCancelled);
+        var registers = ghidradwarfforge.elf.ElfRegisterProfile.forElf(target.name(), image, monitor::isCancelled);
         var extractionOptions = new GhidraTypeGraph.ExtractionOptions(registers, delta, allocation, null, null);
         var types = GhidraTypeGraph.extractFromDecompilation(currentProgram, functions,
             decompilation, extractionOptions, monitor, diagnostic);

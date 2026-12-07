@@ -15,7 +15,7 @@ import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 
@@ -69,7 +69,7 @@ public final class FlowEntryContractSmoke {
                 var function = program.getFunctionManager().createFunction("incoming", entry, body, SourceType.USER_DEFINED);
                 var parameter = new ParameterImpl("value", IntegerDataType.dataType,
                     program.getRegister(profile.register()), program);
-                var registers = TargetRegisterMap.forTarget(profile.target());
+                var registers = ElfRegisterProfile.forTarget(profile.target());
                 require(GhidraVariableStorage.stableParameter(program, function, parameter, registers,
                     TaskMonitor.DUMMY).available(), "baseline incoming register is unavailable");
                 var manager = program.getReferenceManager();
