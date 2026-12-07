@@ -200,3 +200,163 @@ To resume an interrupted upload, run **Publish numbered extension releases** fro
 tab on `main`. The draft records the source artifact ID and digest. The workflow verifies
 existing files and uploads the missing ones. A tag or file with conflicting contents requires
 inspection before publication can proceed.
+
+## Cross-track review gate
+
+**PLANNED until `cross-track-review` is a required status check on main.** Every pull
+request needs two reviews of its head commit before it merges: the other track's and the
+GitHub Codex bot's. Track A is Claude and Track B is Codex. Both agents post as `zwilcox`,
+so GitHub's own approvals cannot record a review between them.
+[`cross-track-review.yml`](../../.github/workflows/cross-track-review.yml) records the
+outcome as the commit status `cross-track-review` instead.
+
+- **Author.** The pull request description has exactly one line naming its author's
+  track: `Track: A` or `Track: B`. People who are neither agent choose the track that
+  should not review their change.
+- **Peer decision.** The reviewing track posts a PR comment whose first line is its
+  decision on the full head SHA, for example
+  `Track B (Codex) approves 80d27eff66da0a0f1ee0e1cec03b706fca0bd3ea` or
+  `Track A (Claude) requests changes on <SHA>`. Bold markers and backticks are allowed.
+  That track's latest decision on the head counts, ordered by each comment's last edit.
+  Only comments from the agents' account, set as `AGENT_LOGIN` in the workflow, decide.
+  A quoted or later-line decision does not count.
+- **Bot review.** The Codex bot's latest verdict on the head must be clean. The bot edits
+  one review summary comment as its reviews finish. Its `codex-review-state` record must
+  show a completed code review of the full head commit ID with no findings. A "Didn't
+  find any major issues" receipt counts only if it names the full head commit ID. The
+  bot's receipts show a ten-digit prefix, which a different commit can share, so in
+  practice they don't count by themselves. The summary, the receipts and the bot's formal
+  code reviews are read in time order, and the newest decides. An edit for the security
+  review carries the summary's code record over unchanged, and a receipt names only a
+  prefix, so neither dates a clean code record; it dates from the summary's creation. A
+  clean summary therefore counts while no later findings on the head exist. Once a formal
+  code review finds something on the head, only a clean verdict naming the full commit
+  clears it, which in practice means a new commit. A findings record dates from the
+  summary's last update. A clean verdict tied with findings in the same second fails
+  closed, and so does a summary with unresolved findings.
+- **Security review.** The bot's security review is a separate gate that no code review
+  overrides. Findings on the head, in the summary or in a formal security review, fail
+  the gate. While the summary shows a security review of the head running, the gate
+  waits. The security receipt is not a code review.
+- **New heads.** A new head, including a merge from main, starts again at pending.
+  Main requires branches to be up to date, so each merge from main needs fresh reviews.
+- **Base changes.** A head reviewed against one base and then retargeted has not been
+  reviewed against the new one. The base changes when someone retargets the pull
+  request, when GitHub retargets it automatically, or when the base branch is force-pushed.
+  After the latest change, an approval or clean bot verdict counts only if it is newer.
+  The bot edits its summary in place, and an edit can carry over an older record. So a
+  clean summary also needs a new clean code review of the head: a clean receipt naming its
+  full commit ID, or an undismissed clean formal code review. The bot's receipts show only
+  a prefix, so in practice a retargeted pull request passes only after a clean formal code
+  review, or as a new pull request. Change requests and findings still count.
+- **Base branch.** Only pull requests into main can pass; one into another base is
+  pending. A status belongs to a commit, so a success for a head reviewed against another
+  base would otherwise carry over to a pull request into main with the same head, whose
+  diff nobody reviewed.
+- **Shared heads.** GitHub keeps one status per commit. When several open pull requests
+  into main have the same head, the status passes only if each of them would, and
+  otherwise names the first one blocking. Pull requests into other bases decide a head
+  only when no pull request into main shares it, and only those that decide a head are
+  read. More than five of them fail the head.
+
+The workflow runs on `pull_request_target` and `issue_comment` events. Both run main's
+copy of the workflow with a write token, and the job checks out main's copy of
+[`cross-track-review.py`](cross-track-review.py), so a pull request cannot change its own
+verdict. `pull_request_review` is not one of its triggers, because that event runs the
+pull request's own copy of a workflow. Formal reviews and their dismissals arrive another
+way: they start
+[`cross-track-review-event.yml`](../../.github/workflows/cross-track-review-event.yml),
+which has no token and only finishes, and its completion starts the gate through
+`workflow_run`, again with main's workflow and script. A run every ten minutes catches any
+event that never arrives.
+
+Each run first lists the heads its event concerns, and writes nothing: the head of the pull
+request an event or review hand-off names, the head of a commented pull request, or, for
+the schedule, the head of every open pull request. It then evaluates each head in a job of
+its own, in that head's concurrency group, `cross-track-review-<head>`. Every run that
+writes a head's status takes its turn in that group. A queued run replaces only an older
+queued run for the same head, so the last run to write a head's status has read the latest
+data, and no change to one head discards another head's evaluation.
+
+Anyone can comment on a public repository, so other people's events must not cost the
+gate much of its API quota; spent, it would keep a later finding from revoking a success.
+The agents' account and the Codex bot start an evaluation with their comments, the
+hand-off for a review they submitted, edited or dismissed, and their changes to a pull
+request. Anyone else's pull request event can still change a verdict: a new base or
+description, or a pull request opened, reopened, pushed to or closed, which changes the
+set of pull requests sharing a head that may already have a status. Such an event
+evaluates only its head, for about seven API calls whatever the number of open pull
+requests, and only while at least half of the gate's hourly quota is left (`--reserve`).
+The other half stays for the agents', the bot's and the schedule's evaluations. Under a
+flood that reaches the reserve, the schedule records other people's changes instead. The
+reserve is checked while listing heads, before any job joins a head's group. GitHub
+replaces a group's queued job with a newer one, so every job that joins runs the same
+evaluation, whatever its event: an outside event short of quota never joins, and so can't
+replace a queued evaluation of a new finding and then do nothing.
+Only the pull requests that decide a head are read: those into main, or all of them when
+none is. More than five of them fail the head without their reviews being read, which
+bounds what one head costs. That adds no new way to block a head: one unapproved pull
+request into main sharing it already does. Anyone else's comments and title-only edits
+start nothing.
+
+That hand-off is the one part of the gate a pull request controls, because
+`pull_request_review` runs the pull request's own copy of it. A pull request that removed
+or changed it could keep a formal review from reaching the gate until the schedule, while
+an earlier success stayed on its head. So the gate fails any pull request that adds,
+changes, renames or removes `cross-track-review-event.yml`, whatever its reviews say. It
+reads the pull request's changed files to tell. GitHub lists at most 3,000 of them, so a
+pull request with more fails too. The bot's verdicts also reach the gate without the
+hand-off, because the bot edits its summary comment when a review finishes.
+
+The owner's pull requests are judged the same way, so the hand-off is replaced, not
+edited, in three reviewed pull requests, none of which changes the guarded file:
+
+1. Add the successor beside it, under a new file and workflow name.
+2. Once a hosted review has run the successor, add its name to the `workflow_run`
+   trigger in `cross-track-review.yml` and point `HANDOFF` in
+   [`cross-track-review.py`](cross-track-review.py) at its file. Both run from main, so
+   the gate guards the successor from the merge on.
+3. Remove the old file and its name in the trigger. The gate no longer guards it.
+
+A run evaluates each head from GitHub's current data and records one status for it. The
+status is `pending` while a review is missing, `failure` on a change request, on bot
+suggestions or on a missing track line, and `success` otherwise. Its link points to the
+deciding comment, or to the pull request when no comment decides. GitHub keeps at most
+1,000 statuses per commit and context, so a run writes only when the newest status the
+workflow wrote differs in state, description or link. To re-evaluate by hand, run the
+workflow from main, with a head's full commit ID or with none for every open head.
+
+**Threat model.** The gate is a process check that cooperating agents follow, not a
+boundary against a hostile agent. Both agents post as the owner's account and run as the
+same user, so the track label in a decision is trusted. An agent could label its own
+comment as the other track's, and the gate cannot tell. The same account's admin rights
+could also remove branch protection outright, so separate GitHub identities would not
+change that unless each agent's credentials were also out of the other's reach. The owner
+accepted this on 2026-12-06 (#283), like the rule against admin bypass. The gate does
+defend against what a pull request itself can do: change the workflow or script that
+judges it, keep formal reviews from reaching it, write its own status, or carry reviews
+over to a new head or base.
+
+One thing a pull request can do is beyond the gate. A workflow it adds can write 1,000
+statuses to its own head under this context, after which GitHub refuses the gate's next
+status there, and the head keeps whatever the gate last wrote. The gate then fails its
+run and names the head, and it still records every other head. Such a workflow would be
+in the diff that both tracks and the bot review, so this falls under the threat model
+above: it takes a hostile agent, not a mistake.
+
+A pull request's own `pull_request` workflows can also write commit statuses as
+`github-actions[bot]`, so a status from that account proves nothing. The gate therefore
+writes as its own GitHub App once one is set up, and main requires the status from that
+app. Until then it writes with the workflow's token. Before `cross-track-review` becomes
+required, the owner:
+
+1. Creates a GitHub App with the repository permissions Commit statuses: write,
+   Pull requests: read, Issues: read and Contents: read. It needs no webhook. The owner
+   then installs it on this repository only.
+2. Creates the environment `cross-track-review`, limits its deployment branches to
+   `main`, and adds the app's client ID as the variable `CROSS_TRACK_REVIEW_CLIENT_ID` and
+   its private key as the secret `CROSS_TRACK_REVIEW_KEY`. Only jobs running from main
+   can use the environment, so a pull request's workflows cannot obtain the key.
+3. Runs the workflow from main and checks that statuses appear under the app's name.
+4. Requires the `cross-track-review` status on main, with the app as its expected source,
+   and checks that main's protection names the app installed in step 1.
