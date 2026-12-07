@@ -79,6 +79,8 @@ def commands(scenario, root, break_rva):
         ".echo FORGE-LN",
         f"ln {module}+{break_rva}",
         ".echo FORGE-X",
+        f"x {module}!*",
+        ".echo FORGE-XF",
         f"x /f /v {module}!*",
         ".echo FORGE-BP",
         f'bp {breakpoint(scenario, module, break_rva)} ".echo FORGE-HIT;ln @$ip;.echo FORGE-LSA;lsa @$ip;.echo FORGE-STACK;k;'
@@ -167,7 +169,11 @@ def observe(log, scenario, exit_code):
         # function. The caller isn't required: the recorded x64 run of lld's own PDB shows no
         # frame below the function.
         module_name = scenario.get("module", "fixture")
-        listed = set(module_names(section(log, "FORGE-X", "FORGE-BP"), module_name))
+        # x lists every name; x /f /v, which transcripts from before it was added lack, lists the
+        # functions with their sizes.
+        functions_end = "FORGE-XF" if marker(log, "FORGE-XF")[0] else "FORGE-BP"
+        names = section(log, "FORGE-X", functions_end)
+        listed = set(module_names(names, module_name))
         near = module_names(section(log, "FORGE-LN", "FORGE-X"), module_name)
         at_hit = module_names(section(hit, "", "FORGE-LSA"), module_name)
         stack = module_names(section(hit, "FORGE-STACK", "FORGE-LOCALS"), module_name)
@@ -177,9 +183,9 @@ def observe(log, scenario, exit_code):
             and set(expect["names"]) <= listed and result["ln_name"] == expect["function"] and result["hit"]
             and result["hit_name"] == expect["function"] and stack[:1] == [expect["function"]])
         # What x prints after each function, and with type records dt's layout of the structure.
-        listing = section(log, "FORGE-X", "FORGE-BP")
-        result["listing"] = [" ".join(line.split()) for line in listing.splitlines() if f"{module_name}!" in line]
-        result["signatures"] = signatures(listing, module_name)
+        result["listing"] = [" ".join(line.split()) for line in section(log, "FORGE-XF", "FORGE-BP").splitlines()
+            if f"{module_name}!" in line and not line.startswith("0:")]
+        result["signatures"] = signatures(names, module_name)
         if "signatures" in expect:
             shown = shown and all(result["signatures"].get(name) == value
                 for name, value in expect["signatures"].items())
