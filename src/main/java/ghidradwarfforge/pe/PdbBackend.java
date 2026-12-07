@@ -24,10 +24,15 @@ public final class PdbBackend implements ExportBackend<PdbBackend.Result> {
     }
 
     public record Result(ExportModel.Target target, String identitySource,
-            ExportInventory inventory, int publicNamesExported) implements ExportBackend.StagedResult {
+            ExportInventory inventory, int publicNamesExported, PdbLocationInventory locations) implements ExportBackend.StagedResult {
         public Result {
             Objects.requireNonNull(inventory);
+            Objects.requireNonNull(locations);
             if (publicNamesExported < 0) throw new IllegalArgumentException("Negative public name count");
+        }
+
+        public Result(ExportModel.Target target, String identitySource, ExportInventory inventory, int publicNamesExported) {
+            this(target, identitySource, inventory, publicNamesExported, PdbLocationInventory.EMPTY);
         }
 
         public Result(ExportModel.Target target, String identitySource, ExportInventory inventory) {
@@ -60,7 +65,8 @@ public final class PdbBackend implements ExportBackend<PdbBackend.Result> {
             PdbOwnership.sealStage(stagedDebugFile, ownership.imageSha256(), ownership.sourceSha256(), control.cancelled());
         }
         control.checkCancelled();
-        return new Result(target, context.identity().source().name(), plan.inventory(), plan.content().publics().size());
+        return new Result(target, context.identity().source().name(), plan.inventory(), plan.content().publics().size(),
+            plan.locations());
     }
 
     /** Compare the currently locked pair with the original PE and the publisher's captured digests. */
