@@ -197,6 +197,12 @@ class PdbSymbolsTest {
             GlobalSymbolHash.order(bucket).stream().map(entry -> entry.name() + "@" + entry.offset()).toList());
         List<String> names = GlobalSymbolHash.order(bucket).stream().map(GlobalSymbolHash.Entry::name).toList();
         names.forEach(name -> assertTrue(referenceFinds(names, name), name));
+
+        // zé is above Bxx and axx by bytes, and goes after both although axx sorts first.
+        List<String> inverted = GlobalSymbolHash.order(List.of(entry("zé", 0), entry("Bxx", 16), entry("axx", 32)))
+            .stream().map(GlobalSymbolHash.Entry::name).toList();
+        assertEquals(List.of("axx", "Bxx", "zé"), inverted);
+        inverted.forEach(name -> assertTrue(referenceFinds(inverted, name), name));
     }
 
     @Test
