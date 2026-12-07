@@ -1,5 +1,6 @@
 package ghidradwarfforge;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
@@ -13,14 +14,17 @@ import ghidradwarfforge.export.ExportModel;
 import ghidradwarfforge.export.ExportRequest;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.pe.PeImage;
+import ghidradwarfforge.output.FileDigests;
+import ghidradwarfforge.targets.WindowsI386Frames;
 import ghidradwarfforge.source.InstructionLine;
 
 /** Takes one snapshot of the current listing and produces the synthetic C projection for a PE image. */
 final class GhidraPeSymbols {
     private GhidraPeSymbols() { }
 
-    static ExportModel extract(Program program, PeImage image, ExportModel.Target target, String sourceName,
-            TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException {
+    static ExportModel extract(Program program, PeImage image, FileDigests.Observation original,
+            ExportModel.Target target, String sourceName,
+            TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException, IOException {
         String languageId = program.getLanguageID().getIdAsString();
         long delta = AddressNormalizer.rebaseDelta(program.getImageBase().getOffset(), image.preferredImageBase());
         var extraction = GhidraFunctionSymbols.extractDetailed(program, monitor, diagnostic, delta);
@@ -40,8 +44,11 @@ final class GhidraPeSymbols {
         }, monitor::isCancelled);
         var request = new ExportRequest(functions, decompiled.source(), types, sourceName, null,
             publicNames(program, delta, monitor), lines);
-        return new ExportModel(target, languageId, program.getCompilerSpec().getCompilerSpecID().getIdAsString(),
-            ExportModel.Language.C, request);
+        var compiler = program.getCompilerSpec();
+        var defaultConvention = compiler.getDefaultCallingConvention();
+        var frames = WindowsI386Frames.extract(program, image, original, functions, delta, monitor, diagnostic);
+        return new ExportModel(target, languageId, compiler.getCompilerSpecID().getIdAsString(),
+            ExportModel.Language.C, request, defaultConvention == null ? "" : defaultConvention.getName(), frames);
     }
 
     private static TargetRegisterMap languageRegisters(Program program, ExportModel.Target target, TaskMonitor monitor)

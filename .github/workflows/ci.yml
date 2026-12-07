@@ -3380,6 +3380,28 @@ jobs:
               --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
               --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-locals
 
+      - name: Validate x86 and ARM64 PE exports against optimized compiler references
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/machines -p 'test_*.py'
+          python3 -B src/test/pdb/machines/build_machines.py --out build/test-results/pdb-machines-reference \
+              --clang clang-18 --linker lld-link-18 --pdbutil llvm-pdbutil-18 --objdump llvm-objdump-18 --readobj llvm-readobj-18
+          python3 -B src/test/pdb/machines/export_machines.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --projects "$RUNNER_TEMP/pdb-projects" --reference build/test-results/pdb-machines-reference \
+              --out build/test-results/pdb-machines
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-machines-x86
+          path: build/test-results/pdb-machines/x86/inputs/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-machines-arm64
+          path: build/test-results/pdb-machines/arm64/inputs/
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pdb-types-debugger-inputs
@@ -3436,6 +3458,10 @@ jobs:
             build/test-results/pdb-locals/**/*.log
             build/test-results/pdb-locals/**/*.json
             build/test-results/pdb-locals/reference/instructions.txt
+            build/test-results/pdb-machines/**/*.log
+            build/test-results/pdb-machines/**/*.json
+            build/test-results/pdb-machines-reference/**/*.txt
+            build/test-results/pdb-machines-reference/**/*.log
             build/test-results/pdb-locals/reference/records.yaml
             build/test-results/pdb-locals/exports/symbols.txt
             build/test-results/pdb-locals/debugger/**/commands.txt
@@ -3514,8 +3540,10 @@ jobs:
         include:
           - arch: x64
             runner: windows-2025
+            machine-debugger: x86
           - arch: arm64
             runner: windows-11-arm
+            machine-debugger: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -3582,6 +3610,20 @@ jobs:
         run: |
           python -B src/test/pdb/locals/locals_cdb.py --inputs build/pdb-locals-debugger-inputs `
               --out build/pdb-cdb-results/local-values
+          exit $LASTEXITCODE
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pdb-machines-${{ matrix.machine-debugger }}
+          path: build/pdb-machines-debugger-inputs
+      - name: Verify live machine-specific names, signatures, stepping and variables
+        env:
+          MACHINE_DEBUGGER: ${{ matrix.machine-debugger }}
+        shell: pwsh
+        run: |
+          ./support/ci/install-cdb.ps1 -Architecture $env:MACHINE_DEBUGGER
+          python -B src/test/pdb/machines/machines_cdb.py --architecture $env:MACHINE_DEBUGGER `
+              --inputs build/pdb-machines-debugger-inputs `
+              --out build/pdb-cdb-results/machines
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()

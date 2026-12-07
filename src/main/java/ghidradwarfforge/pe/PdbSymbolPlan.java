@@ -66,7 +66,9 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
                 }
             }
         }
-        var mapping = types == null ? new PdbTypeMapper.Mapping(PdbTypes.NONE, Map.of()) : PdbTypeMapper.map(types);
+        var mapping = types == null ? new PdbTypeMapper.Mapping(PdbTypes.NONE, Map.of()) :
+            PdbTypeMapper.map(types, PeTarget.forMachine(context.machine()).distinguishesNamedConventions(),
+                model.compilerDefaultConvention());
         record FunctionKey(long address, String lexicalName) { }
         var signatures = new HashMap<FunctionKey, FunctionSignature>();
         var emittedSignatures = new HashSet<FunctionSignature>();
@@ -226,8 +228,27 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
             lines.add(new PdbContent.Line(files.get(file).name(), number, row.address(), row.address() + row.byteLength()));
         }
         var module = new PdbContent.Module(context.moduleName(), context.objectName(), language, procedures, globals, files, lines);
+        var procedureSizes = new HashMap<Long, Long>();
+        for (var procedure : procedures) procedureSizes.put(procedure.address(), procedure.length());
+        var frames = new ArrayList<PdbContent.FrameData>();
+        int registerBits = model.target().addressBytes() * Byte.SIZE;
+        for (var frame : model.frames()) {
+            control.checkCancelled();
+            if (!Long.valueOf(frame.size()).equals(procedureSizes.get(frame.address()))) continue;
+            var rows = new ArrayList<PdbContent.FrameRow>();
+            var stack = new PdbContent.Register(frame.stackRegister(), 0, registerBits);
+            for (var row : frame.rows()) {
+                control.checkCancelled();
+                var saved = row.saved().stream().map(reg -> new PdbContent.SavedRegister(
+                    new PdbContent.Register(reg.register(), 0, registerBits), reg.callerOffset())).toList();
+                rows.add(new PdbContent.FrameRow(row.address(), row.cleanupBoundary() ? null : stack,
+                    row.cleanupBoundary() ? 0 : row.callerOffset(), saved, row.localBytes(), null));
+            }
+            frames.add(new PdbContent.FrameData(frame.address(), frame.size(), frame.stackParameterBytes(),
+                frame.prologueEnd(), rows));
+        }
         var content = new PdbContent(new PdbIdentity(identity.guidWireBytes(), identity.age(), identity.signature()),
-            context.machine(), context.preferredImageBase(), sections, List.of(module), publics, mapping.types());
+            context.machine(), context.preferredImageBase(), sections, List.of(module), publics, mapping.types(), frames);
         var counts = new PdbProcedureScopes.Counts();
         for (var procedure : procedures) counts.add(procedure.scope(), control);
         return new PdbSymbolPlan(content, new ExportInventory(procedures.size(), globals.size(),

@@ -16,6 +16,11 @@ public record PeTarget(int machine, String name, int addressBytes, String ghidra
         new PeTarget(0x01f0, "powerpc", 4, "PowerPC"),
         new PeTarget(0x01a6, "sh4", 4, "SuperH4"));
 
+    /** On 32-bit x86 the compiler default itself has a distinct CodeView calling convention. */
+    public boolean distinguishesNamedConventions() {
+        return machine == 0x014c;
+    }
+
     public static PeTarget forMachine(int machine) {
         return TARGETS.stream().filter(target -> target.machine() == machine).findFirst()
             .orElseThrow(() -> new IllegalArgumentException("Unsupported PE COFF machine 0x%04x".formatted(machine)));
