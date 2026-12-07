@@ -1,0 +1,147 @@
+"""Build, curate, export and independently validate the x64 PE fixture with the shipped extension."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+from build_dbi_fixture import build
+from verify_dbi import digest, inspect
+
+HERE = Path(__file__).resolve().parent
+WINDOWS = os.name == "nt"
+
+
+def run(command, transcript, success=True):
+    with transcript.open("wb") as file:
+        process = subprocess.run(command, stdout=file, stderr=subprocess.STDOUT, timeout=300)
+    if (process.returncode == 0) != success:
+        raise RuntimeError(f"Unexpected exit {process.returncode} for {command[0]}; see {transcript}")
+    return transcript.read_text(encoding="utf-8", errors="replace")
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value, indent=4) + "\n", encoding="utf-8")
+
+
+def export(args, project, image, log, pdb=None, success=True, *, project_name="Names"):
+    if WINDOWS:
+        command = ["pwsh", "-NoProfile", "-File", args.wrapper, "-GhidraDirectory", args.ghidra,
+            "-ProjectDirectory", project, "-ProjectName", project_name, "-Program", image.name, "-Input", image,
+            "-Log", log]
+        if pdb:
+            command.extend(["-Output", pdb])
+    else:
+        command = [args.wrapper, f"--ghidra-dir={args.ghidra}", f"--project-dir={project}",
+            f"--project-name={project_name}", f"--program={image.name}", f"--input={image}", f"--log={log}"]
+        if pdb:
+            command.append(f"--output={pdb}")
+    run(command, log.with_suffix(".wrapper.log"), success)
+    return log.read_text(encoding="utf-8", errors="replace")
+
+
+def reader(headless, project, image, pdb, directory, label):
+    output = directory / (label + ".json")
+    run([headless, project, "Names", "-process", image.name, "-noanalysis", "-readOnly",
+        "-scriptPath", HERE, "-postScript", "ReadDbiInventory.java", pdb, output], directory / (label + ".log"))
+    return json.loads(output.read_text(encoding="utf-8"))
+
+
+def verify_publication(args, headless, project, image, case, compiler_pdb, results):
+    original = digest(image)
+    outcomes = {}
+    for failure in ("foreign", "edited-source", "orphan-source", "cancelled"):
+        folder = results / failure
+        folder.mkdir()
+        pdb = folder / "fixture.pdb"
+        source = folder / "fixture.pdb.c"
+        if failure == "cancelled":
+            log = run([headless, project, "Names", "-process", image.name, "-noanalysis", "-readOnly",
+                "-scriptPath", HERE, "-postScript", "CancelStagedPeExport.java", "--export", f"--input={image}",
+                f"--output={pdb}"], folder / "cancel.log")
+            assert '"status":"CANCELLED"' in log and "Verified PE cancellation after staged synthetic source bytes" in log
+            assert not pdb.exists() and not source.exists()
+            outcomes[failure] = "CANCELLED"
+            continue
+        shutil.copyfile(case / "first.c", source)
+        if failure == "foreign":
+            shutil.copyfile(compiler_pdb, pdb)
+        elif failure == "edited-source":
+            shutil.copyfile(case / "first.pdb", pdb)
+            with source.open("ab") as stream:
+                stream.write(b"/* analyst edit */\n")
+        before = {path.name: digest(path) for path in (source, pdb) if path.exists()}
+        log = export(args, project, image, folder / "error.log", pdb, success=False)
+        assert '"status":"FATAL"' in log
+        after = {path.name: digest(path) for path in (source, pdb) if path.exists()}
+        assert before == after, failure
+        outcomes[failure] = "FATAL"
+    assert digest(image) == original
+    return outcomes
+
+
+def run_fixture(args, project_root):
+    out = args.out.resolve()
+    out.mkdir(parents=True)
+    compiler = out / "compiler"
+    facts = build(compiler, args.source, args.clang, args.linker, args.pdbutil, args.readobj)
+    headless = args.ghidra / "support" / ("analyzeHeadless.bat" if WINDOWS else "analyzeHeadless")
+    rvas = [str(facts["rvas"][name]) for name in ("curated_scale", "curated_entry", "curated_counter")]
+    reports = {}
+    for delta in ("0", "0x2000000"):
+        case = out / ("case-" + delta)
+        case.mkdir()
+        project = project_root / ("case-" + delta)
+        project.mkdir()
+        image = case / "fixture.exe"
+        shutil.copyfile(compiler / "input/fixture.exe", image)
+        import_log = run([headless, project, "Names", "-import", image, "-scriptPath", HERE,
+            "-postScript", "PrepareDbiFixture.java", str(facts["preferredBase"]), *rvas, delta], case / "curation.log")
+        assert "PrepareDbiFixture.java> Prepared the recovered M2 PE symbols" in import_log
+        for attempt in ("first", "repeat"):
+            export(args, project, image, case / (attempt + ".log"))
+            for ext, leaf in ((".pdb", "fixture.pdb"), (".c", "fixture.pdb.c")):
+                shutil.copyfile(case / leaf, case / (attempt + ext))
+        pdb = case / "fixture.pdb"
+        run([args.pdbutil, "dump", "-summary", "-named-streams", "-modules", "-publics",
+            "-globals", "-symbols", "-section-headers", pdb], case / "llvm.txt")
+        reader(headless, project, image, pdb, case, "records")
+        if delta == "0":
+            reference = reader(headless, project, image, compiler / "reference.pdb", compiler, "reference-inventory")
+            controls = verify_publication(args, headless, project, image, case, compiler / "reference.pdb", out)
+        reports[delta] = inspect(case, facts, reference)
+    assert reports["0"]["coordinates"] == reports["0x2000000"]["coordinates"]
+    payload = out / "inputs" / "symbols"
+    payload.mkdir(parents=True)
+    hashes = {}
+    for name in ("fixture.exe", "fixture.pdb"):
+        shutil.copyfile(out / "case-0" / name, payload / name)
+        hashes[name] = digest(payload / name)
+    write_json(payload.parent / "manifest.json", {"pdb":"fixture.pdb", "rvas":facts["rvas"], "sha256":hashes})
+    write_json(out / "validation.json", {"fixture":facts, "runs":reports, "publication":controls})
+    print("Verified both recovered functions, data and public names, repeat exports, rebasing, replacement and cancellation.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ghidra", type=Path, required=True)
+    parser.add_argument("--wrapper", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--projects", type=Path, required=True, help="temporary parent for Ghidra project directories")
+    parser.add_argument("--source", type=Path, default=HERE.parent / "prototype/fixture.c")
+    parser.add_argument("--clang", default="clang" if WINDOWS else "clang-18")
+    parser.add_argument("--linker", default="lld-link" if WINDOWS else "lld-link-18")
+    parser.add_argument("--pdbutil", default="llvm-pdbutil" if WINDOWS else "llvm-pdbutil-18")
+    parser.add_argument("--readobj", default="llvm-readobj" if WINDOWS else "llvm-readobj-18")
+    args = parser.parse_args()
+    args.ghidra = args.ghidra.resolve(strict=True)
+    args.wrapper = args.wrapper.resolve(strict=True)
+    args.projects.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=args.projects.resolve(), prefix="forge-dbi-") as projects:
+        run_fixture(args, Path(projects))
+
+
+if __name__ == "__main__":
+    main()
