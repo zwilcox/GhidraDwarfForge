@@ -18,7 +18,7 @@ class EmptyPdbDebuggerTest(unittest.TestCase):
         cls.transcript = "FORGE-RELOAD\nFORGE-LM\n" + listing + "\nFORGE-LMI\nFORGE-END\n"
 
     def test_matches_only_the_loaded_image_and_pdb(self):
-        for label in ("matched-rsds", "matched-nb10", "forced-no-directory"):
+        for label in ("matched-rsds", "matched-nb10", "matched-build-id", "forced-build-id", "forced-no-directory"):
             with self.subTest(label=label):
                 self.assertTrue(observe(self.transcript, self.image, self.pdb, label)["passed"])
         self.assertFalse(observe(self.transcript, self.image, self.pdb.parent / "other.pdb", "matched-rsds")["passed"])

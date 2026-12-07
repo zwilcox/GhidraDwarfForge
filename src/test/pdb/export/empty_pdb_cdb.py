@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "prototype"))
 from windbg_checks import find_cdb
 
-CASES = ("matched-rsds", "matched-nb10", "forced-no-directory", "wrong-identity")
+CASES = ("matched-rsds", "matched-nb10", "matched-build-id", "forced-build-id", "forced-no-directory", "wrong-identity")
 COMMANDS = """!sym noisy
 .symopt-0x40
 {symbol_options}
@@ -54,7 +54,7 @@ def observe(log, image, pdb, label):
     else:
         passed = (state.lower() in ("pdb symbols", "private pdb symbols", "public pdb symbols") and
             PureWindowsPath(filename) == pdb and
-            (label == "forced-no-directory" or not mismatch))
+            (label in ("forced-no-directory", "forced-build-id") or not mismatch))
     return {"state": state, "loadedImage": str(loaded_images[0]), "loadedFile": filename,
         "matchingPathRejected": mismatch, "passed": passed}
 
@@ -70,7 +70,7 @@ def test_case(cdb, inputs, manifest, label, results):
         if sha256(path.read_bytes()).hexdigest() != expected:
             raise ValueError(f"the debugger input differs from the exporter receipt: {path}")
     script = results / (label + ".cdb")
-    forced = label == "forced-no-directory"
+    forced = label in ("forced-no-directory", "forced-build-id")
     reload_option = "/i" if forced else "/f"
     script.write_text(COMMANDS.format(reload_option=reload_option,
         symbol_options=".symopt-0x400" if forced else ".symopt+0x400"), encoding="ascii")

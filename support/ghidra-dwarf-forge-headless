@@ -15,7 +15,7 @@ Common options:
   --raw-firmware=<profile>   Export an existing saved raw-firmware program for
                           one Cortex-M core (see "Raw firmware profiles")
   --firmware-inputs=<json>   Bind its FileBytes to original inputs (raw mode only)
-  --output=<path>         ELF defaults to <input>.dbg. PE uses the recorded RSDS name
+  --output=<path>         ELF defaults to <input>.dbg. PE uses the recorded PDB leaf
                           or <module-stem>.pdb
   --source-lines=<n>      Optional source lines per file; whole functions stay together
                           Default: one synthetic source file
