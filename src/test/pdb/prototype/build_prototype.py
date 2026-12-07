@@ -277,6 +277,9 @@ DEFRANGE = re.compile(r"range = \[(?P<section>\d+):(?P<offset>\d+),\+(?P<length>
 # S_FRAMEPROC's frame registers, as the writer's frame bases.
 FRAME_BASES = {"RSP": "STACK_POINTER", "RBP": "FRAME_POINTER", "R13": "BASE_POINTER", "ARM64_NOREG": "NONE",
     "NONE": "NONE"}
+# The writer's register, Ghidra's canonical name and its width in bits, for each register lld
+# measures a register-relative location from.
+REGISTER_RELATIVE_BASES = {"ARM64_SP": ("sp", 64)}
 MODULE_HEADER = re.compile(r"^\s*Mod \d+ \| `(?P<name>[^`]*)`:", re.MULTILINE)
 WRITER_NAMES = ["entry", "scale", "global_counter"]
 # What dv shows for scale's variables at the breakpoint: their types, names and the one known value.
@@ -292,9 +295,7 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
 
     The symbol dumps print section numbers and offsets in decimal. WriterPrototype supplies
     the types, from fixture.c. Each procedure's frame and variables follow it; a variable's
-    frame-relative locations follow the variable. Other locations, such as ARM64's
-    register-relative ones, are left out: the writer has only the AMD64 register table. The
-    lines are lld's line ranges, renumbered for the synthetic source and recorded under its
+    frame-relative and register-relative locations follow the variable. The lines are lld's line ranges, renumbered for the synthetic source and recorded under its
     leaf name with its MD5, as the export contract has it.
     """
     def address(detail):
@@ -334,6 +335,16 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
                     + int(span.group("offset")))
                 offset = int(re.search(r"offset = (-?\d+)", detail).group(1))
                 output.append(f"framerel {offset} {start:x} {start + int(span.group('length')):x}")
+            elif kind == "S_DEFRANGE_REGISTER_REL":
+                relative = re.search(r"register = (\w+), offset = (-?\d+), offset in parent = (\d+)", detail)
+                if "gaps = []" not in detail or relative.group(3) != "0":
+                    raise ValueError(f"unexpected gaps or pieces in {detail}")
+                name, bits = REGISTER_RELATIVE_BASES[relative.group(1)]
+                span = DEFRANGE.search(detail)
+                start = (image.image_base + image.sections[int(span.group("section")) - 1]["address"]
+                    + int(span.group("offset")))
+                output.append(f"regrel {name} {bits} {relative.group(2)} {start:x} "
+                    f"{start + int(span.group('length')):x}")
     for record in SYMBOL_RECORD.finditer(globals_dump):
         if record.group("kind") in ("S_GDATA32", "S_LDATA32"):
             global_ = int(record.group("kind") == "S_GDATA32")
@@ -579,12 +590,9 @@ def build(arch, tools, out):
             "The Java writer's PDB (#266, #268, #272): x lists the names with their signatures, ln, bp and k name "
             "scale, and dt shows struct point's layout",
             required=True)
-        lines_expect = synthetic_expect
-        if matched.machine == 0x8664:
-            lines_expect = dict(synthetic_expect, locals=WRITER_LOCALS)
-        scenario("forge-writer-lines", "matched", "forge", "synthetic", "/f", lines_expect,
-            "The Java writer's PDB (#270, #272): its line records place the breakpoint at the synthetic source line, "
-            "and on x64 dv shows scale's parameters and local", required=True)
+        scenario("forge-writer-lines", "matched", "forge", "synthetic", "/f", dict(synthetic_expect, locals=WRITER_LOCALS),
+            "The Java writer's PDB (#270, #272, #274): its line records place the breakpoint at the synthetic source "
+            "line, and dv shows scale's parameters and local", required=True)
 
     manifest = {
         "arch": arch, "target": TARGETS[arch], "machine": f"0x{matched.machine:04x}",

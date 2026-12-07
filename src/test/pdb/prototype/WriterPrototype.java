@@ -32,6 +32,7 @@ import java.util.Map;
  * frame SIZE CALLEE-SAVED-BYTES LOCALS-BASE PARAMETERS-BASE
  * local PARAMETER TYPE NAME
  * framerel OFFSET START-HEX END-HEX
+ * regrel REGISTER BITS OFFSET START-HEX END-HEX
  * </pre>
  *
  * <p>A frame and variables belong to the procedure before them, and a location to the
@@ -147,6 +148,13 @@ public final class WriterPrototype {
                 case "framerel" -> pending.locations.get(pending.locations.size() - 1).add(
                     new PdbContent.FrameRelative(Integer.parseInt(fields[1]), List.of(new PdbContent.Range(
                         Long.parseUnsignedLong(fields[2], 16), Long.parseUnsignedLong(fields[3], 16)))));
+                case "regrel" -> {
+                    String[] regrel = line.split(" ");
+                    pending.locations.get(pending.locations.size() - 1).add(new PdbContent.RegisterRelative(
+                        new PdbContent.Register(regrel[1], 0, Integer.parseInt(regrel[2])), Integer.parseInt(regrel[3]),
+                        List.of(new PdbContent.Range(Long.parseUnsignedLong(regrel[4], 16),
+                            Long.parseUnsignedLong(regrel[5], 16)))));
+                }
                 case "data" -> {
                     String[] parts = line.split(" ", 4);
                     data.add(new PdbContent.Data(parts[3], "1".equals(parts[1]), Long.parseUnsignedLong(parts[2], 16),

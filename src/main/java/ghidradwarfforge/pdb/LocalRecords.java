@@ -12,8 +12,9 @@ import java.util.Set;
  * <p>A variable is {@code S_LOCAL} followed by a record for each location, except a local
  * of the procedure's own scope whose one location holds over exactly the procedure's code.
  * MSVC writes such a local as a single record, and so does this writer: {@code S_REGREL32}
- * for an offset from a register, and on x86 {@code S_BPREL32} for an offset from EBP, the
- * base {@link PdbContent.FrameBase#FRAME_POINTER} names there. Variables in blocks stay
+ * for an offset from a register, and {@code S_BPREL32} for an offset from the frame pointer
+ * where {@link CodeViewRegisters#framePointerRecord} says the local's frame base is that
+ * register. Variables in blocks stay
  * {@code S_LOCAL}, as clang writes them. A parameter is always {@code S_LOCAL}, since only
  * that record marks a parameter and cdb builds a function's signature from those marks.
  */
@@ -196,8 +197,7 @@ final class LocalRecords {
             case PdbContent.RegisterRelative relative -> SymbolRecords.record(S_REGREL32, new LittleEndianOutput()
                 .u32(relative.offset()).u32(type).u16(CodeViewRegisters.number(machine, relative.base()))
                 .cString(local.name()));
-            case PdbContent.FrameRelative relative when machine == CodeViewRegisters.I386
-                && frame.locals() == PdbContent.FrameBase.FRAME_POINTER ->
+            case PdbContent.FrameRelative relative when CodeViewRegisters.framePointerRecord(machine, frame.locals()) ->
                 SymbolRecords.record(S_BPREL32, new LittleEndianOutput().u32(relative.offset()).u32(type)
                     .cString(local.name()));
             default -> null;

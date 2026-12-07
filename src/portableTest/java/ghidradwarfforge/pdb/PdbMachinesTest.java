@@ -1,6 +1,7 @@
 package ghidradwarfforge.pdb;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -306,8 +307,9 @@ class PdbMachinesTest {
         java.util.Collections.reverse(reversed);
         PdbContent ordered = x86(true);
         byte[] bytes = PdbWriter.write(ordered);
-        assertArrayEquals(bytes, PdbWriter.write(new PdbContent(IDENTITY, ordered.machine(), ordered.imageBase(),
-            ordered.sections(), ordered.modules(), ordered.publics(), ordered.types(), reversed)));
+        assertArrayEquals(bytes, assertDoesNotThrow(() -> PdbWriter.write(new PdbContent(IDENTITY, ordered.machine(),
+            ordered.imageBase(), ordered.sections(), ordered.modules(), ordered.publics(), ordered.types(), reversed)),
+            "functions in any order"));
         var msf = new MsfReader(bytes);
         byte[] dbi = msf.streams.get(PdbWriter.DBI_STREAM);
         int optional = dbi.length - 2 * DbiStream.OPTIONAL_DEBUG_STREAMS;
@@ -326,6 +328,9 @@ class PdbMachinesTest {
         assertEquals(msf.streams.size() + 1, owned.streams.size());
         assertArrayEquals(marker, owned.streams.get(msf.streams.size()));
         assertArrayEquals(msf.streams.get(stream), owned.streams.get(stream));
+        assertArrayEquals(PdbStreams.info(IDENTITY, new NamedStreamMap().put("/LinkInfo", PdbWriter.LINK_INFO_STREAM)
+            .put("/names", PdbWriter.NAMES_STREAM).put(PdbWriter.OWNERSHIP_STREAM, msf.streams.size())),
+            owned.streams.get(PdbWriter.PDB_STREAM));
     }
 
     @Test
@@ -397,7 +402,7 @@ class PdbMachinesTest {
             {"14c", "RAX", "0", "64"}, {"14c", "EAX", "16", "16"}, {"14c", "ESI", "0", "8"}, {"14c", "XMM8", "0", "128"},
             {"14c", "YMM0", "0", "256"}, {"aa64", "sp", "0", "32"}, {"aa64", "z0", "0", "256"},
             {"aa64", "x0", "8", "8"}, {"aa64", "x31", "0", "64"}, {"aa64", "X0", "0", "64"}, {"8664", "x0", "0", "64"},
-            {"aa64", "EAX", "0", "32"}};
+            {"aa64", "EAX", "0", "32"}, {"1c4", "RAX", "0", "64"}, {"1c4", "x0", "0", "64"}};
         for (String[] row : missing) {
             var register = new PdbContent.Register(row[1], Integer.parseInt(row[2]), Integer.parseInt(row[3]));
             int machine = Integer.parseInt(row[0], 16);
@@ -634,7 +639,7 @@ class PdbMachinesTest {
         var sp = register("sp", 64);
         List<PdbContent.Range> whole = ARM.code(0, 0x40);
         PdbContent arm = content(CodeViewRegisters.ARM64, ARM, 0x40, 0x10, 0x10, List.of(new PdbContent.Procedure(
-            "whole", true, ARM.text(0), 0x40, null, List.of(), frame(16, 0, SP, SP), scope(List.of(
+            "whole", true, ARM.text(0), 0x40, null, List.of(), frame(16, 0, FP, FP), scope(List.of(
                 local("a", "int", false, new PdbContent.RegisterRelative(sp, 8, whole)),
                 local("f", "int", false, new PdbContent.FrameRelative(12, whole)))))), List.of());
         assertEquals("""

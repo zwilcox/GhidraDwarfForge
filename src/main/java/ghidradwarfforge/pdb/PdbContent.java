@@ -20,7 +20,8 @@ import java.util.Map;
  * @param modules the compilands, in the order their module numbers are assigned
  * @param publics the public symbols
  * @param types the types that procedures, variables and type names refer to by key
- * @param frames x86 frame data, by function; only an x86 image may have any
+ * @param frames frame data, by function, for the machines whose debuggers walk the stack
+ *     with it; {@code FrameDataRecords} names them, and other machines may have none
  */
 public record PdbContent(PdbIdentity identity, int machine, long imageBase, List<PdbSection> sections,
         List<Module> modules, List<Public> publics, PdbTypes types, List<FrameData> frames) {
@@ -417,9 +418,8 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
     }
 
     /**
-     * x86 frame data for one function: how a debugger finds the caller's frame from each
-     * address in it. The rows hold what a {@code CallFramePlan} frame's rows hold for x86, in
-     * the same order, and each one holds from its address until the next row or the function's
+     * Frame data for one function: how a debugger finds the caller's frame from each address
+     * in it. The rows hold what a {@code CallFramePlan} frame's rows hold, in the same order, and each one holds from its address until the next row or the function's
      * end. The writer puts one frame data record per row in the DBI stream's frame data stream.
      *
      * @param address the function's first byte, where its first row starts
@@ -437,7 +437,7 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
     /**
      * How to find the caller's frame from {@code address} on. As in DWARF call frame
      * information, the canonical frame address (CFA) is the stack pointer's value before the
-     * call; on x86 the return address is just below it.
+     * call, and the return address is just below it.
      *
      * @param address where the row starts
      * @param cfa the register that, plus {@code cfaOffset}, gives the CFA; null when the
@@ -466,8 +466,8 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
 
     /**
      * A realigned stack. The stack pointer, {@code offset} bytes below the CFA, was rounded down
-     * to a multiple of {@code alignment} bytes. Frame-relative locations on x86 are measured
-     * from that result, the virtual frame.
+     * to a multiple of {@code alignment} bytes. Frame-relative locations are measured from
+     * that result, the virtual frame.
      */
     public record Realignment(long offset, long alignment) {
     }

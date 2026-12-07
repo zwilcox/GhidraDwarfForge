@@ -57,10 +57,8 @@ public final class CodeViewRegisters {
 
     private static final int ARM64_W0 = 10;
     private static final int ARM64_WZR = 41;
+    /** X29 and X30 follow X28; LLVM names them FP and LR. */
     private static final int ARM64_X0 = 50;
-    /** X29 and X30 are named FP and LR. */
-    private static final int ARM64_FP = 79;
-    private static final int ARM64_LR = 80;
     private static final int ARM64_SP = 81;
     private static final int ARM64_ZR = 82;
     private static final int ARM64_S0 = 100;
@@ -111,6 +109,16 @@ public final class CodeViewRegisters {
         return find(machine, register).orElseThrow(() -> new IllegalArgumentException(String.format(
             "no CodeView register for bits %d+%d of %s on machine 0x%04x", register.bitOffset(), register.bitSize(),
             register.name(), machine)));
+    }
+
+    /**
+     * Whether {@code S_BPREL32} can hold a location measured from {@code base} on the
+     * machine. The record's offset is from the frame pointer, which on x86 is EBP, the base
+     * {@link PdbContent.FrameBase#FRAME_POINTER} names there; MSVC writes the record for EBP
+     * frames. Elsewhere the writer names the register, in {@code S_REGREL32}.
+     */
+    static boolean framePointerRecord(int machine, PdbContent.FrameBase base) {
+        return machine == I386 && base == PdbContent.FrameBase.FRAME_POINTER;
     }
 
     private static Encoding encoding(int machine, PdbContent.Register register) {
@@ -197,8 +205,7 @@ public final class CodeViewRegisters {
         Map<String, Encoding> table = new HashMap<>();
         for (int index = 0; index <= 30; index++) {
             String name = "x" + index;
-            int number = index == 29 ? ARM64_FP : index == 30 ? ARM64_LR : ARM64_X0 + index;
-            exact(table, name, 0, 64, number);
+            exact(table, name, 0, 64, ARM64_X0 + index);
             exact(table, name, 0, 32, ARM64_W0 + index);
         }
         exact(table, "xzr", 0, 64, ARM64_ZR);
