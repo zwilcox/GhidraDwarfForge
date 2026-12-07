@@ -141,6 +141,62 @@ final class PdbOwnershipTest {
         assertArrayEquals(pristine, Files.readAllBytes(file));
     }
 
+    @Test
+    void refusesInvalidMsfHeaderAndDirectoryWithoutReplacingThePdb() throws IOException {
+        byte[] original = Files.readAllBytes(sealed(1));
+        var fields = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN);
+        int block = fields.getInt(32);
+        int blockCount = fields.getInt(40);
+        int directory = fields.getInt(fields.getInt(52) * block) * block;
+        assertUnowned(original, "signature", 0, 0);
+        assertUnowned(original, "block size", 32, 2048);
+        assertUnowned(original, "minimum block count", 40, 3);
+        assertUnowned(original, "file length", 40, blockCount + 1);
+        assertUnowned(original, "empty directory", 44, 0);
+        assertUnowned(original, "unaligned directory", 44, 7);
+        assertUnowned(original, "directory size budget", 44, block * block);
+        assertUnowned(original, "block map outside the file", 52, blockCount);
+        assertUnowned(original, "missing info stream", directory, 1);
+        assertUnowned(original, "stream count cannot fit", directory, Integer.MAX_VALUE);
+        assertUnowned(original, "negative stream length", directory + 4, -2);
+        assertUnowned(original, "missing info stream data", directory + 8, -1);
+        assertUnowned(original, "stream page list cannot fit", directory + 8, Integer.MAX_VALUE);
+    }
+
+    @Test
+    void refusesInvalidNamedStreamMetadataWithoutReplacingThePdb() throws IOException {
+        byte[] original = Files.readAllBytes(sealed(1));
+        var fields = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN);
+        int block = fields.getInt(32);
+        int directory = fields.getInt(fields.getInt(52) * block) * block;
+        assertEquals(0, fields.getInt(directory + 4));
+        int infoPage = directory + 4 + fields.getInt(directory) * 4;
+        int info = fields.getInt(infoPage) * block;
+        int infoSize = fields.getInt(directory + 8);
+        int namesSize = fields.getInt(info + 28);
+        int namesEnd = info + 32 + namesSize;
+        int firstVector = namesEnd + 8;
+        int secondVector = firstVector + 4 + fields.getInt(firstVector) * 4;
+        int firstEntry = secondVector + 4 + fields.getInt(secondVector) * 4;
+        assertUnowned(original, "unsupported info version", info, 0);
+        assertUnowned(original, "negative names size", info + 28, -1);
+        assertUnowned(original, "oversized names", info + 28, infoSize);
+        assertUnowned(original, "empty named stream table", namesEnd, 0);
+        assertUnowned(original, "entry count exceeds capacity", namesEnd, fields.getInt(namesEnd + 4) + 1);
+        assertUnowned(original, "negative vector length", firstVector, -1);
+        assertUnowned(original, "oversized vector", secondVector, infoSize);
+        assertUnowned(original, "negative name offset", firstEntry, -1);
+        assertUnowned(original, "out-of-range name offset", firstEntry, namesSize);
+    }
+
+    private void assertUnowned(byte[] original, String field, int offset, int value) throws IOException {
+        byte[] invalid = original.clone();
+        ByteBuffer.wrap(invalid).order(ByteOrder.LITTLE_ENDIAN).putInt(offset, value);
+        Path existing = Files.write(tmp.resolve("existing.pdb"), invalid);
+        assertThrows(IOException.class, () -> PdbOwnership.verify(existing, IMAGE, SOURCE, digest(invalid), () -> false), field);
+        assertArrayEquals(invalid, Files.readAllBytes(existing), field);
+    }
+
     private Path publish(int modules, String text, boolean cancelAfterStage) throws Exception {
         Path input = tmp.resolve("module.exe");
         Path sidecar = tmp.resolve("module.pdb");

@@ -1,0 +1,242 @@
+name: Measure the M2 exporter and publication paths on both hosts
+'on':
+    push:
+        branches:
+            - work/check-pdb-m2-host-coverage
+permissions:
+    contents: read
+    actions: read
+env:
+    GRADLE_OPTS: -Dorg.gradle.daemon=false
+    GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
+    GHIDRA_ARCHIVE_SHA256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+    GHIDRA_DOWNLOAD_URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+jobs:
+    linux-x86-export-reference:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 25
+        steps:
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+                with:
+                    persist-credentials: false
+            -   uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+                with:
+                    distribution: temurin
+                    java-version: 25
+            -   name: Cache Ghidra 12.2 archive
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+                with:
+                    path: ${{ runner.temp }}/ghidra-download/${{ env.GHIDRA_ARCHIVE }}
+                    key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+            -   name: Install pinned Ghidra
+                run: python3 -B support/ci/install-ghidra.py
+            -   name: Fetch pinned Java coverage tools, JUnit and checker codec
+                run: |
+                    set -euo pipefail
+                    directory="$RUNNER_TEMP/coverage-tools"
+                    while read -r digest artifact; do
+                      destination="$directory/$artifact"
+                      mkdir -p "$(dirname "$destination")"
+                      for repository in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+                        if curl -fsSL --retry 2 --max-time 60 "$repository/$artifact" -o "$destination"; then
+                          break
+                        fi
+                      done
+                      echo "$digest  $destination" | sha256sum -c -
+                    done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256 support/ci/junit.sha256)
+                    {
+                      echo "FORGE_PINNED_COVERAGE_TOOLS=$directory"
+                      echo "FORGE_CHECKER_CODEC_JAR=$directory/$(awk '{print $2}' support/ci/checker-codec.sha256)"
+                      echo "FORGE_JUNIT_JAR=$directory/$(awk '{print $2}' support/ci/junit.sha256)"
+                    } >> "$GITHUB_ENV"
+            -   name: Install reference fixture and validation tools
+                run: |
+                    bash support/ci/install-target-packages.sh --install-recommends gcc binutils llvm gdb clang-18 lld-18 llvm-18
+            -   uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+                with:
+                    name: forge-dwarf-check-linux
+                    path: validation-tool
+                    run-id: '47858762533'
+                    github-token: ${{ github.token }}
+            -   name: Package the exact M2 extension
+                run: |
+                    ./gradlew --offline --no-daemon buildExtension
+            -   name: Export and validate the Windows comparison fixture
+                run: |
+                    set -euo pipefail
+                    (cd validation-tool && sha256sum -c SHA256SUMS)
+                    chmod 755 validation-tool/bin/forge-dwarf-check
+                    export DWARFDUMP="$PWD/validation-tool/bin/forge-dwarf-check"
+                    unzip -q dist/*.zip -d "$GHIDRA_INSTALL_DIR/Ghidra/Extensions"
+                    make -C src/test/fixtures x86_64
+                    ./gradlew --no-daemon --offline -PtestCoverage=true prepareIntegrationCoverage
+                    export FORGE_INTEGRATION_COVERAGE_AGENT="$PWD/build/test-coverage-tools/jacocoagent.jar"
+                    export FORGE_INTEGRATION_COVERAGE_OUTPUT="$PWD/build/host-integration-coverage/collections"
+                    python3 -B src/test/integration/host-export-coverage.py --ghidra "$GHIDRA_INSTALL_DIR" \
+                        --fixture build/fixtures/x86_64 --results build/test-results/headless-symbol-export
+            -   name: Export the Windows debugger fixtures with the installed extension
+                env:
+                    FORGE_INTEGRATION_COVERAGE_AGENT: ${{ github.workspace }}/build/test-coverage-tools/jacocoagent.jar
+                    FORGE_INTEGRATION_COVERAGE_OUTPUT: ${{ github.workspace }}/build/host-integration-coverage/collections
+                run: |
+                    python3 -B -m unittest discover -s src/test/pdb/export -p 'test_*.py'
+                    python3 -B src/test/pdb/export/empty_pdb.py --ghidra "$GHIDRA_INSTALL_DIR" \
+                        --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+                        --out build/test-results/pdb-export
+            -   name: Validate the recovered PE names against the compiler and Ghidra PDB readers
+                env:
+                    FORGE_INTEGRATION_COVERAGE_AGENT: ${{ github.workspace }}/build/test-coverage-tools/jacocoagent.jar
+                    FORGE_INTEGRATION_COVERAGE_OUTPUT: ${{ github.workspace }}/build/host-integration-coverage/collections
+                run: |
+                    python3 -B -m unittest discover -s src/test/pdb/names -p 'test_*.py'
+                    python3 -B src/test/pdb/names/export_dbi_fixture.py --ghidra "$GHIDRA_INSTALL_DIR" \
+                        --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+                        --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-names
+            -   name: Verify installed Linux export coverage
+                run: |
+                    python3 -B src/test/coverage/integration-report.py \
+                        --jar "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" \
+                        --collections build/host-integration-coverage/collections --output build/host-integration-coverage/report \
+                        --java "$JAVA_HOME/bin/java" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt \
+                        --sources src/main/java --commit "$GITHUB_SHA" \
+                        --require-suite host-elf-export --require-suite host-pe-export --require-suite host-pe-names
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                with:
+                    name: linux-x86-export-reference
+                    path: |
+                        build/fixtures/x86_64/semantic.exec.reference
+                        build/fixtures/x86_64/semantic.exec.stripped
+                        build/fixtures/x86_64/semantic.exec.ghidra-forge.dbg
+                        build/fixtures/x86_64/semantic.exec.ghidra-forge.dbg.c
+                    if-no-files-found: error
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                with:
+                    name: m2-host-linux
+                    path: build/host-integration-coverage/
+                    if-no-files-found: error
+                    retention-days: 7
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                with:
+                    name: m2-host-extension
+                    path: dist/*.zip
+                    if-no-files-found: error
+                    retention-days: 7
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                with:
+                    name: m2-host-pinned-tools
+                    path: ${{ runner.temp }}/coverage-tools/
+                    if-no-files-found: error
+                    retention-days: 7
+    windows-host:
+        needs: linux-x86-export-reference
+        runs-on: windows-2025
+        timeout-minutes: 30
+        steps:
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+                with:
+                    persist-credentials: false
+            -   name: Select a local NTFS volume for Windows validation
+                id: ntfs
+                shell: pwsh
+                run: ./support/ci/windows-test-results.ps1
+            -   uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+                with:
+                    distribution: temurin
+                    java-version: 25
+            -   name: Install Windows validation tools
+                id: msys2
+                uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c
+                with:
+                    msystem: MINGW64
+                    update: true
+                    install: binutils mingw-w64-x86_64-binutils mingw-w64-x86_64-llvm mingw-w64-x86_64-clang mingw-w64-x86_64-lld mingw-w64-x86_64-gcc
+            -   name: Cache Ghidra 12.2 archive
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+                with:
+                    path: ${{ runner.temp }}\ghidra-download\${{ env.GHIDRA_ARCHIVE }}
+                    key: ghidra-windows-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+            -   name: Install pinned Ghidra
+                shell: pwsh
+                run: python -B support/ci/install-ghidra.py
+            -   uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+                with:
+                    name: m2-host-extension
+                    path: dist
+            -   uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+                with:
+                    name: m2-host-pinned-tools
+                    path: build/preview-coverage-tools
+            -   uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+                with:
+                    name: linux-x86-export-reference
+                    path: linux-reference
+            -   name: Install the preview package and compile the existing Windows publication tests
+                shell: pwsh
+                run: |
+                    $extension = @(Get-ChildItem dist -Filter '*.zip')
+                    if ($extension.Count -ne 1) { throw 'Expected one extension ZIP' }
+                    Expand-Archive -Path $extension[0].FullName -DestinationPath (Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra\Extensions')
+                    $env:FORGE_PINNED_COVERAGE_TOOLS = (Resolve-Path 'build/preview-coverage-tools').Path
+                    $codec = (Get-Content support/ci/checker-codec.sha256).Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)[-1]
+                    $junit = (Get-Content support/ci/junit.sha256).Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)[-1]
+                    $env:FORGE_CHECKER_CODEC_JAR = (Join-Path $env:FORGE_PINNED_COVERAGE_TOOLS $codec)
+                    $env:FORGE_JUNIT_JAR = (Join-Path $env:FORGE_PINNED_COVERAGE_TOOLS $junit)
+                    foreach ($name in @('FORGE_PINNED_COVERAGE_TOOLS','FORGE_CHECKER_CODEC_JAR','FORGE_JUNIT_JAR')) {
+                        "$name=$([Environment]::GetEnvironmentVariable($name))" | Add-Content -Path $env:GITHUB_ENV
+                    }
+                    .\gradlew.bat --no-daemon --offline testClasses
+                    if ($LASTEXITCODE -ne 0) { throw 'Windows publication tests did not compile' }
+            -   name: Prepare separate Windows integration coverage
+                shell: pwsh
+                run: |
+                    .\gradlew.bat --no-daemon --offline -PtestCoverage=true prepareIntegrationCoverage
+                    if ($LASTEXITCODE -ne 0) { throw 'Integration coverage preparation failed' }
+                    $env:FORGE_INTEGRATION_COVERAGE_AGENT = (Resolve-Path 'build/test-coverage-tools/jacocoagent.jar').Path
+                    $env:FORGE_INTEGRATION_COVERAGE_OUTPUT = Join-Path $PWD 'build/integration-coverage/collections'
+                    python -B src/test/coverage/integration-coverage-execution.py `
+                      --java-home "$env:JAVA_HOME" --agent "$env:FORGE_INTEGRATION_COVERAGE_AGENT" `
+                      --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt `
+                      --output "$env:FORGE_WINDOWS_TEST_RESULTS/integration-coverage-controls"
+                    if ($LASTEXITCODE -ne 0) { throw 'Windows coverage collector controls failed' }
+                    python -B src/test/integration/windows-publication-coverage.py `
+                      --ghidra "$env:GHIDRA_INSTALL_DIR" --tests build/classes/java/test `
+                      --results "$env:FORGE_WINDOWS_TEST_RESULTS/publication"
+                    if ($LASTEXITCODE -ne 0) { throw 'Measured Windows publication and recovery failed' }
+            -   name: Windows-hosted headless ELF export
+                shell: pwsh
+                env:
+                    MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+                run: |
+                    $mingwBin = Join-Path $env:MSYS2_LOCATION 'mingw64\bin'
+                    $env:PATH = "$mingwBin;$env:PATH"
+                    foreach ($tool in @('readelf.exe', 'llvm-dwarfdump.exe')) {
+                      if ($null -eq (Get-Command $tool -ErrorAction SilentlyContinue)) {
+                        throw "Windows validator is missing from ${mingwBin}: $tool"
+                      }
+                    }
+                    $env:FORGE_INTEGRATION_COVERAGE_AGENT = (Resolve-Path 'build/test-coverage-tools/jacocoagent.jar').Path
+                    $env:FORGE_INTEGRATION_COVERAGE_OUTPUT = Join-Path $PWD 'build/integration-coverage/collections'
+                    python -B src/test/integration/host-export-coverage.py --ghidra "$env:GHIDRA_INSTALL_DIR" `
+                        --fixture linux-reference --results "$env:FORGE_WINDOWS_TEST_RESULTS"
+                    if ($LASTEXITCODE -ne 0) { throw 'Measured Windows headless export failed' }
+            -   name: Verify installed Windows export coverage
+                shell: pwsh
+                run: |
+                    python -B src/test/coverage/integration-report.py `
+                      --jar "$env:GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar" `
+                      --collections build/integration-coverage/collections --output build/integration-coverage/report `
+                      --java "$env:JAVA_HOME/bin/java.exe" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt `
+                      --sources src/main/java --commit "${{ github.sha }}" --require-suite host-elf-export --require-suite windows-publication
+                    if ($LASTEXITCODE -ne 0) { throw 'Windows integration coverage verification failed' }
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                with:
+                    name: m2-host-windows
+                    path: build/integration-coverage/
+                    if-no-files-found: error
+                    retention-days: 7
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                with:
+                    name: m2-host-publication-logs
+                    path: ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/publication/
+                    if-no-files-found: error
+                    retention-days: 7
