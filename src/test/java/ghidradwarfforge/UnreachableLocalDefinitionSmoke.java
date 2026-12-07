@@ -15,7 +15,7 @@ import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 
 /** Real decoded dead blocks must not create locations or pollute executable joins. */
 public final class UnreachableLocalDefinitionSmoke {
@@ -72,7 +72,7 @@ public final class UnreachableLocalDefinitionSmoke {
                 var register = program.getRegister(x86 ? (width == 4 ? "R10D" : "R10") : (width == 4 ? "w9" : "x9"));
                 var local = (LocalVariable) function.addLocalVariable(new LocalVariableImpl("held", definition,
                     type, register, program, SourceType.USER_DEFINED), SourceType.USER_DEFINED);
-                var map = TargetRegisterMap.forTarget(target);
+                var map = ElfRegisterProfile.forTarget(target);
                 var rejected = GhidraVariableStorage.stableLocal(program, function, local, map, TaskMonitor.DUMMY);
                 long modifications = program.getModificationNumber();
                 var intervals = RegisterDefinitionFlow.prove(program, function, local, map, rejected, TaskMonitor.DUMMY);

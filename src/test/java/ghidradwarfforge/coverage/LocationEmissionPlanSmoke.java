@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import ghidradwarfforge.dwarf.Dwarf5LocationLists;
 import ghidradwarfforge.dwarf.DwarfLocationExpression;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.*;
 
 /** Raw location-list decoding and negative controls for retained emission plans. */
@@ -112,7 +112,7 @@ public final class LocationEmissionPlanSmoke {
     }
 
     private static List<VariableLocation> fixtures() {
-        var registers = TargetRegisterMap.forTarget("x86_64");
+        var registers = ElfRegisterProfile.forTarget("x86_64");
         Storage full = registers.register("RAX", 0, 64);
         Storage other = registers.register("RDX", 0, 64);
         Storage partial = registers.register("RDX", 0, 32);

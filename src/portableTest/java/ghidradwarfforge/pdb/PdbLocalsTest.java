@@ -328,6 +328,13 @@ class PdbLocalsTest {
             () -> procedure("f", 0, 0x10, null, scope(List.of(local("x", "pair", false,
                 new PdbContent.RegisterPiece(register("RAX", 32), 4, code(0, 8)),
                 new PdbContent.RegisterPiece(register("RBX", 32), 4, code(4, 12)))))),
+            // Pieces at different offsets that share bytes 2 and 3, in either order.
+            () -> procedure("f", 0, 0x10, null, scope(List.of(local("x", "pair", false,
+                new PdbContent.RegisterPiece(register("RAX", 32), 0, code(0, 8)),
+                new PdbContent.RegisterPiece(register("RBX", 32), 2, code(0, 8)))))),
+            () -> procedure("f", 0, 0x10, null, scope(List.of(local("x", "pair", false,
+                new PdbContent.RegisterPiece(register("RBX", 32), 2, code(0, 8)),
+                new PdbContent.RegisterPiece(register("RAX", 32), 0, code(0, 8)))))),
             () -> procedure("f", 0, 0x10, null, scope(List.of(local("x", "pair", false,
                 new PdbContent.InRegister(register("RAX", 64), code(0, 8)),
                 new PdbContent.RegisterPiece(register("RBX", 32), 4, code(4, 12)))))),
@@ -349,6 +356,13 @@ class PdbLocalsTest {
             false, new PdbContent.RegisterPiece(register("RAX", 32), 0, code(0, 8)),
             new PdbContent.RegisterPiece(register("RBX", 32), 4, code(0, 8)))),
             block(0, 8, PdbContent.Scope.EMPTY), block(8, 0x10, PdbContent.Scope.EMPTY))))));
+        // Adjacent pieces listed from the high bytes down.
+        assertDoesNotThrow(() -> content(List.of(procedure("f", 0, 0x10, null, scope(List.of(local("x", "pair",
+            false, new PdbContent.RegisterPiece(register("RBX", 32), 4, code(0, 8)),
+            new PdbContent.RegisterPiece(register("RAX", 32), 0, code(0, 8)))))))));
+        // A function static is always local, so a scope refuses a global one.
+        assertThrows(IllegalArgumentException.class, () -> new PdbContent.Scope(List.of(),
+            List.of(new PdbContent.Data("s", true, DATA, "int")), List.of()));
         // Machines without a register table can still have frame-relative variables.
         var registerOnX86 = procedure("f", 0, 0x10, null, scope(List.of(local("x", "int", false,
             new PdbContent.InRegister(register("RAX", 32), code(0, 4))))));

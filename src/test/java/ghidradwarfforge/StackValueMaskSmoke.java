@@ -12,6 +12,7 @@ import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.util.task.TaskMonitor;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 
@@ -73,7 +74,7 @@ final class StackValueMaskSmoke {
                     var location = state.location(registers);
                     require(location.available() == test.available(), "wrong availability " + context + ": " + location);
                     if (test.available()) {
-                        require(location instanceof RegisterStorage register && register.register().dwarfNumber() == 256 &&
+                        require(location instanceof RegisterStorage register && DwarfRegisterTable.lookup(register.register()).number() == 256 &&
                             register.valueBitOffset() == test.bitOffset() && register.bitSize() == 8,
                             "wrong surviving register byte " + context + ": " + location);
                     }
@@ -139,7 +140,7 @@ final class StackValueMaskSmoke {
                         boolean available = shape.equals("both-preserve");
                         require(location.available() == available, "join retained path-dependent byte " + context + ": " + location);
                         if (available) require(location instanceof RegisterStorage register &&
-                            register.register().dwarfNumber() == 256 && register.valueBitOffset() == offset &&
+                            DwarfRegisterTable.lookup(register.register()).number() == 256 && register.valueBitOffset() == offset &&
                             register.bitSize() == 8, "wrong joined byte " + context + ": " + location);
                         for (boolean branch : new boolean[] {false, true}) {
                             boolean corrupts = shape.equals(branch ? "second-corrupts" : "first-corrupts");
@@ -199,7 +200,7 @@ final class StackValueMaskSmoke {
                         int offset = sourceByte * 8 + shift;
                         require(location.available() == available, "overlapping merge availability " + context + ": " + location);
                         if (available) require(location instanceof RegisterStorage register &&
-                            register.register().dwarfNumber() == 256 && register.valueBitOffset() == offset &&
+                            DwarfRegisterTable.lookup(register.register()).number() == 256 && register.valueBitOffset() == offset &&
                             register.bitSize() == 8, "wrong merged byte " + context + ": " + location);
                         boolean counterexample = false;
                         for (int value = 0; value <= 255; value++) {
@@ -264,7 +265,7 @@ final class StackValueMaskSmoke {
                     require(location.available() == available, "wide availability " + context + ": " + location);
                     int offset = (position - extraction) * 8;
                     if (available) require(location instanceof RegisterStorage register &&
-                        register.register().dwarfNumber() == 256 && register.valueBitOffset() == offset &&
+                        DwarfRegisterTable.lookup(register.register()).number() == 256 && register.valueBitOffset() == offset &&
                         register.bitSize() == 8, "wide surviving byte " + context + ": " + location);
                     boolean counterexample = false;
                     for (int value = 0; value <= 255; value++) {
