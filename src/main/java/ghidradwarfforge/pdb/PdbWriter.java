@@ -29,11 +29,6 @@ public final class PdbWriter {
     static final int SYMBOLS_STREAM = 9;
     static final int SECTION_HEADERS_STREAM = 10;
     static final int FIRST_MODULE_STREAM = 11;
-    /**
-     * The most streams after the module streams: the TPI and IPI hash streams, the frame data
-     * stream and an ownership stream.
-     */
-    static final int TRAILING_STREAMS = 4;
     /** Module streams begin with the C13 signature. */
     static final int MODULE_SIGNATURE_C13 = 4;
     /** The named stream that holds a caller's ownership marker. */
