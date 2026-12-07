@@ -30,6 +30,19 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         this(identity, machine, imageBase, sections, modules, publics, PdbTypes.NONE);
     }
 
+    /**
+     * The most streams {@link PdbWriter} puts after the module streams: the TPI and IPI hash
+     * streams and an ownership stream.
+     */
+    static final int TRAILING_STREAMS = 3;
+
+    /**
+     * The most modules a PDB can hold. Module streams follow stream 10, and up to
+     * {@link #TRAILING_STREAMS} streams follow them. Each stream number must stay below 0xffff,
+     * which means no stream.
+     */
+    public static final int MAX_MODULES = DbiStream.NO_STREAM - PdbWriter.FIRST_MODULE_STREAM - TRAILING_STREAMS;
+
     /** The source language a module was compiled from, as {@code S_COMPILE3} records it. */
     public enum Language {
         C(0), CXX(1);
@@ -471,7 +484,7 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         if (sections.size() > 0xfffe) {
             throw new IllegalArgumentException("too many sections: " + sections.size());
         }
-        if (modules.size() > 0xfffe) {
+        if (modules.size() > MAX_MODULES) {
             throw new IllegalArgumentException("too many modules: " + modules.size());
         }
         if (!modules.isEmpty()) {

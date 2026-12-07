@@ -15,7 +15,7 @@ import java.util.List;
 
 public class ReadSplitRecords extends GhidraScript {
     private record Fragment(String name, int section, long start, long length, int parentSection, long parentStart,
-            long parentLength, long parentRecord, long record, long endRecord, long parentEndRecord) { }
+            long parentLength, long parentRecord, long scopeParent, long record, long endRecord, long parentEndRecord) { }
 
     @Override
     protected void run() throws Exception {
@@ -38,25 +38,29 @@ public class ReadSplitRecords extends GhidraScript {
                         procedures.put(at, procedure);
                     }
                     else if (symbol instanceof SeparatedCodeFromCompilerSupportMsSymbol separated) {
-                        long parentRecord = separated.getParentPointer();
-                        var parent = procedures.get(parentRecord);
-                        if (parent == null) {
-                            throw new AssertionError("Separated code does not point to an earlier procedure");
+                        long scopeParent = separated.getParentPointer();
+                        var candidates = procedures.entrySet().stream().filter(entry ->
+                            entry.getValue().getSegment() == separated.getSegmentParent() &&
+                            entry.getValue().getOffset() == separated.getOffsetParent()).toList();
+                        if (candidates.size() != 1) {
+                            throw new AssertionError("Separated code does not name one earlier procedure by section and offset");
                         }
+                        var owner = candidates.getFirst();
+                        var parent = owner.getValue();
                         inModule.add(new Fragment(parent.getName(), separated.getSegment(), separated.getOffset(),
                             separated.getBlockLength(), separated.getSegmentParent(), separated.getOffsetParent(),
-                            parent.getProcedureLength(), parentRecord, at, separated.getEndPointer(), parent.getEndPointer()));
-                        if (parent.getSegment() != separated.getSegmentParent() || parent.getOffset() != separated.getOffsetParent()) {
-                            throw new AssertionError("The separated-code record disagrees with its parent entry address");
-                        }
+                            parent.getProcedureLength(), owner.getKey(), scopeParent, at, separated.getEndPointer(), parent.getEndPointer()));
                     }
                 }
                 for (var fragment : inModule) {
+                    boolean topLevel = fragment.scopeParent() == 0 && fragment.parentEndRecord() + 4 == fragment.record();
+                    boolean nested = fragment.scopeParent() == fragment.parentRecord() &&
+                        fragment.endRecord() < fragment.parentEndRecord();
                     if (!(fragment.parentRecord() < fragment.record() && fragment.record() < fragment.endRecord()
-                            && fragment.endRecord() < fragment.parentEndRecord()
+                            && (topLevel || nested)
                             && Integer.valueOf(6).equals(kinds.get(fragment.endRecord()))
                             && Integer.valueOf(6).equals(kinds.get(fragment.parentEndRecord())))) {
-                        throw new AssertionError("Bad nested CodeView end record: " + fragment);
+                        throw new AssertionError("Bad separated-code scope boundaries: " + fragment);
                     }
                 }
                 fragments.addAll(inModule);

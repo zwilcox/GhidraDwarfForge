@@ -1,0 +1,128 @@
+name: Verify WinDbg with the top-level separated-code writer
+'on':
+    push:
+        branches:
+            - work/check-pdb-top-level-separated-pe
+permissions:
+    contents: read
+env:
+    GRADLE_OPTS: -Dorg.gradle.daemon=false
+    GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
+    GHIDRA_ARCHIVE_SHA256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+    GHIDRA_DOWNLOAD_URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+jobs:
+    package:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 20
+        steps:
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+                with:
+                    persist-credentials: false
+            -   uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+                with:
+                    distribution: temurin
+                    java-version: 25
+            -   name: Cache Ghidra 12.2 archive
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+                with:
+                    path: ${{ runner.temp }}/ghidra-download/${{ env.GHIDRA_ARCHIVE }}
+                    key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+            -   name: Install pinned Ghidra
+                run: python3 -B support/ci/install-ghidra.py
+            -   name: Fetch pinned Java coverage tools, JUnit and checker codec
+                run: |
+                    set -euo pipefail
+                    directory="$RUNNER_TEMP/coverage-tools"
+                    while read -r digest artifact; do
+                      destination="$directory/$artifact"
+                      mkdir -p "$(dirname "$destination")"
+                      for repository in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+                        if curl -fsSL --retry 2 --max-time 60 "$repository/$artifact" -o "$destination"; then
+                          break
+                        fi
+                      done
+                      echo "$digest  $destination" | sha256sum -c -
+                    done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256 support/ci/junit.sha256)
+                    {
+                      echo "FORGE_PINNED_COVERAGE_TOOLS=$directory"
+                      echo "FORGE_CHECKER_CODEC_JAR=$directory/$(awk '{print $2}' support/ci/checker-codec.sha256)"
+                      echo "FORGE_JUNIT_JAR=$directory/$(awk '{print $2}' support/ci/junit.sha256)"
+                    } >> "$GITHUB_ENV"
+            -   name: Package the selected PE writer and test exporter
+                run: |
+                    ./gradlew --offline --no-daemon buildExtension
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                with:
+                    name: ghidra-dwarf-forge-extension
+                    path: dist/*.zip
+                    if-no-files-found: error
+                    retention-days: 7
+    debugger:
+        runs-on: windows-2025
+        timeout-minutes: 25
+        steps:
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+                with:
+                    persist-credentials: false
+            -   name: Select a local NTFS volume for Windows validation
+                id: ntfs
+                shell: pwsh
+                run: ./support/ci/windows-test-results.ps1
+            -   uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+                with:
+                    distribution: temurin
+                    java-version: 25
+            -   name: Install Windows validation tools
+                id: msys2
+                uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c
+                with:
+                    msystem: MINGW64
+                    update: true
+                    install: binutils mingw-w64-x86_64-binutils mingw-w64-x86_64-llvm mingw-w64-x86_64-clang mingw-w64-x86_64-lld mingw-w64-x86_64-gcc
+            -   name: Cache Ghidra 12.2 archive
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+                with:
+                    path: ${{ runner.temp }}\ghidra-download\${{ env.GHIDRA_ARCHIVE }}
+                    key: ghidra-windows-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+            -   name: Install pinned Ghidra
+                shell: pwsh
+                run: python -B support/ci/install-ghidra.py
+            -   uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+                with:
+                    name: ghidra-dwarf-forge-extension
+                    path: dist
+            -   name: Install the extension and record the distribution and JAR hashes
+                shell: pwsh
+                run: |
+                    $ErrorActionPreference = 'Stop'
+                    $zip = @(Get-ChildItem dist/*.zip)
+                    if ($zip.Count -ne 1) { throw "Expected one extension archive" }
+                    $extensions = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions'
+                    Expand-Archive -Path $zip[0].FullName -DestinationPath $extensions
+                    $jar = Join-Path $extensions 'GhidraDwarfForge/lib/GhidraDwarfForge.jar'
+                    $result = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'distribution.json'
+                    $null = New-Item -ItemType Directory -Force $env:FORGE_WINDOWS_TEST_RESULTS
+                    @{ archiveSha256 = (Get-FileHash $zip[0]).Hash; jarSha256 = (Get-FileHash $jar).Hash } |
+                        ConvertTo-Json | Set-Content -Encoding utf8 $result
+                id: distribution
+            -   name: Recover both fragments and stop in the original PE under x64 WinDbg
+                shell: pwsh
+                env:
+                    MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+                run: |
+                    ./support/ci/install-cdb.ps1 -Architecture x64
+                    $env:PATH = "$(Join-Path $env:MSYS2_LOCATION 'mingw64/bin');$env:PATH"
+                    $wrapper = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless.ps1'
+                    python -B src/test/pdb/separated-code/windows_trial.py --ghidra $env:GHIDRA_INSTALL_DIR --wrapper $wrapper `
+                        --project-root "$env:RUNNER_TEMP/pdb-projects" --out (Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'split-pe')
+                    exit $LASTEXITCODE
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                if: always()
+                with:
+                    name: windows-separated-pe-evidence
+                    if-no-files-found: warn
+                    retention-days: 7
+                    path: |-
+                        ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/distribution.json
+                        ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/split-pe/
+        needs: package
