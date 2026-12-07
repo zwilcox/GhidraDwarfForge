@@ -34,7 +34,7 @@ def step_witness(tool, root, pdb, image, source, machine):
     raise ValueError("Need distinct source statements at two real instructions in cdecl_calc")
 
 
-def prepare(architecture, tool, target, pdb, source, report, folder, evidence):
+def prepare(architecture, tool, target, pdb, source, report, folder, evidence, *, linker_evidence=None):
     folder.mkdir(parents=True)
     evidence.mkdir(parents=True)
     for origin, name in ((target, "machines.exe"), (pdb, "machines.pdb"), (source, source.name)):
@@ -45,6 +45,13 @@ def prepare(architecture, tool, target, pdb, source, report, folder, evidence):
         (evidence / "frames.txt").write_text(frames, encoding="utf-8")
         report["unwindAtStops"] = check_frames(frames, report["symbols"], report["code"])
     manifest = dict(report, source=source.name, sourceSha256=hashlib.sha256(source.read_bytes()).hexdigest(), steps=steps)
+    if linker_evidence is not None:
+        hashes = {}
+        for name in ("machines.map", "instructions.txt"):
+            path = folder / name
+            shutil.copyfile(linker_evidence / name, path)
+            hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest["linkerEvidenceSha256"] = hashes
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
 
 
@@ -59,7 +66,7 @@ def main():
         pdb = root / "compiler.pdb"
         report = verify(root, arch, pdb)
         prepare(arch, args.pdbutil, root / "machines.exe", pdb, HERE / "machines.cpp", report,
-            args.out / arch / "compiler", args.out / arch / "evidence")
+            args.out / arch / "compiler", args.out / arch / "evidence", linker_evidence=root)
 
 
 if __name__ == "__main__":
