@@ -3,7 +3,7 @@ from copy import deepcopy
 from pathlib import PureWindowsPath
 import unittest
 
-from machines_cdb import commands, decode
+from machines_cdb import check_pair, commands, decode
 
 
 class MachineDebuggerTest(unittest.TestCase):
@@ -49,7 +49,7 @@ class MachineDebuggerTest(unittest.TestCase):
             facts["code"]["stops"]["forge_arm_arguments_stop"] = 0x1038
             text.extend(["FORGE-MACHINE-ARGUMENTS",f"MACHINE-PC {hexaddr(base+0x1038)}",
                         "@d0 double scale = 4.0",f"{hexaddr(0x9000)} struct FloatPair weight = struct FloatPair",
-                        "MACHINE-LOW 1", "MACHINE-HIGH 2"])
+                        "MACHINE-LOW-MATCH 1", "MACHINE-HIGH-MATCH 1"])
             for idx, (name,value) in enumerate(zip(("first","second","third","fourth","fifth","sixth","seventh","eighth","ninth"),
                                                   (7,11,3,4,5,6,7,8,9))):
                 location = f"@w{idx}" if idx < 8 else hexaddr(0x9200)
@@ -65,6 +65,21 @@ class MachineDebuggerTest(unittest.TestCase):
                          f">  {step['line']}: {step['text']}","MACHINE-LISTING-END"])
         text.append("FORGE-MACHINE-END")
         return facts,"\n".join(text)
+
+    def test_compares_floating_members_before_any_integer_conversion(self):
+        facts, _ = self.fixture("arm64")
+        script = commands(facts, self.root)
+        self.assertIn('.printf "MACHINE-LOW-MATCH %d\\n", @@c++(weight.low == 1)', script)
+        self.assertIn('.printf "MACHINE-HIGH-MATCH %d\\n", @@c++(weight.high == 2)', script)
+
+    def test_binds_the_compiler_and_forge_sessions_to_one_image_with_distinct_pdbs(self):
+        compiler = {"imageSha256": "a" * 64, "pdbSha256": "b" * 64, "code": {"stops": {"leaf": 42}}}
+        forge = dict(compiler, pdbSha256="c" * 64)
+        check_pair(compiler, forge)
+        for override in ({"imageSha256": "d" * 64}, {"code": {"stops": {"leaf": 43}}},
+                         {"pdbSha256": compiler["pdbSha256"]}):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                check_pair(compiler, {**forge, **override})
 
     def test_requires_name_types_locations_return_addresses_and_two_source_statements(self):
         for arch in ("x86","arm64"):
@@ -87,7 +102,8 @@ class MachineDebuggerTest(unittest.TestCase):
                 ("FORGE-MACHINE-STEP1","FORGE-MACHINE-STEP0"),
             ]
             if arch == "arm64":
-                corrupt.extend([("MACHINE-LOW 1","MACHINE-LOW 2"), ("double scale = 4.0","double scale = 8.0"),
+                corrupt.extend([("MACHINE-LOW-MATCH 1","MACHINE-LOW-MATCH 0"),
+                                ("MACHINE-HIGH-MATCH 1","MACHINE-HIGH-MATCH 0"), ("double scale = 4.0","double scale = 8.0"),
                                 ("int ninth = 0n9","int ninth = 0n11")])
             else:
                 corrupt.append(("0019ee10 04001045", "0019ee10 04001041"))

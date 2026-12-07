@@ -24,8 +24,8 @@ def commands(facts, directory):
     if facts["architecture"] == "arm64":
         out.extend([f'bp machines+0x{code["stops"]["forge_arm_arguments_stop"]:x}',"g",
                     ".echo FORGE-MACHINE-ARGUMENTS",pc,"dv /t /v",
-                    '.printf "MACHINE-LOW %d\\n", @@c++((int)weight.low)',
-                    '.printf "MACHINE-HIGH %d\\n", @@c++((int)weight.high)'])
+                    '.printf "MACHINE-LOW-MATCH %d\\n", @@c++(weight.low == 1)',
+                    '.printf "MACHINE-HIGH-MATCH %d\\n", @@c++(weight.high == 2)'])
     leaf = code["stops"]["forge_cdecl_stop"]
     out.extend([f"bp machines+0x{leaf:x}","g",".echo FORGE-MACHINE-LEAF",pc,"dv /t /v"])
     if facts["architecture"] == "x86":
@@ -102,8 +102,8 @@ def decode(text, directory, facts):
         if float(scale)!=4.0:
             raise ValueError("Mixed register argument has the wrong double value")
         pair=match_one(lines,rf"(.+?)\s+(?:struct\s+)?(?:machines!)?FloatPair\s+weight\s*=\s*(.+)","HFA weight")
-        if "unavailable" in pair[2].lower() or any(int(match_one(lines,rf"MACHINE-{field} (-?\d+)",field)[1])!=value
-                for field,value in (("LOW",1),("HIGH",2))):
+        if "unavailable" in pair[2].lower() or any(
+                match_one(lines, rf"MACHINE-{field}-MATCH ([01])", field)[1] != "1" for field in ("LOW", "HIGH")):
             raise ValueError("Recovered homogeneous floating-point aggregate does not match its two components")
     stopped(parts["LEAF"],stops["forge_cdecl_stop"])
     integers(parts["LEAF"],dict(first=7,second=11))
@@ -119,6 +119,13 @@ def decode(text, directory, facts):
                 int(listing[1])!=row["line"] or listing[2].strip()!=row["text"].strip()):
             raise ValueError("Displayed source differs from the independent line table and original source bytes")
     return {"stack":stack,"sourceSteps":facts["steps"],"breakpoints":stops}
+
+
+def check_pair(compiler, forge):
+    if compiler["imageSha256"] != forge["imageSha256"] or compiler["code"] != forge["code"]:
+        raise ValueError("The two debugger sessions must use the same linked image, instructions and stops")
+    if compiler["pdbSha256"] == forge["pdbSha256"]:
+        raise ValueError("The Forge and compiler PDBs must be independently generated")
 
 
 def main():
@@ -137,9 +144,11 @@ def main():
     if PeImage(cdb.read_bytes()).machine != {"x86":0x14c,"arm64":0xaa64}[args.architecture]:
         raise ValueError("Unexpected debugger machine")
     kinds = ("compiler",) if args.compiler_reference_only else ("compiler", "forge")
-    for key in kinds:
+    manifests = {kind: json.loads((args.inputs/kind/"manifest.json").read_text(encoding="utf-8")) for kind in kinds}
+    if not args.compiler_reference_only:
+        check_pair(manifests["compiler"], manifests["forge"])
+    for key, facts in manifests.items():
         root=(args.inputs/key).resolve()
-        facts=json.loads((root/"manifest.json").read_text())
         if facts["architecture"]!=args.architecture or PureWindowsPath(facts["source"]).name!=facts["source"]:
             raise ValueError("Incorrect fixture machine or source file")
         files={"machines.exe":facts["imageSha256"],"machines.pdb":facts["pdbSha256"],facts["source"]:facts["sourceSha256"]}
