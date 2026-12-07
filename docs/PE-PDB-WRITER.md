@@ -144,7 +144,10 @@ The TPI and IPI hash streams follow the module streams, so a PDB now holds at mo
 `LineRecords` checks the lines:
 - every line names a known file;
 - no two lines overlap;
+- no two ranges of a module's procedures overlap, as no two Ghidra function bodies do;
 - each range lies inside one range of a procedure in the same module.
+
+The lines and the procedure ranges are each sorted once and walked together, so the work grows with their number. In Track B's measurement of the first version, which searched every range for each line, 64,000 functions with eight lines each took 28 s to check and write. The current version takes under half a second. The writer asks `cancelled` before each procedure, each line and each run of lines as well as before each module, because an export can put every procedure in one module.
 
 Lines are sorted by address and cut into runs at each gap and at each change of procedure range. Adjacent rows with the same file and line become one entry. Each module stream then holds, after its symbols, one `DEBUG_S_LINES` subsection per run and a `DEBUG_S_FILECHKSMS` subsection, in lld's order. A module without files writes neither. The file names go into `/names` with its hash table, and the DBI file info lists each module's files. A separated range becomes an `S_SEPCODE` and its own `S_END`, right after its procedure's `S_END` at the module's top level, where Microsoft's PDBs put it. Its parent pointer is 0, and it names its procedure by the procedure's address. It also has a section contribution of its own, so an address lookup reaches the module's lines. The procedure's variables stay inside the procedure.
 
@@ -166,7 +169,7 @@ Track B checked the placement on hosted x64 cdb with a fixture whose procedure h
 
 In the hosted check, the writer's PDB for the prototype also carries lld's line ranges, renumbered for the synthetic source and recorded as `fixture.dbg.c` with its MD5. A second required scenario, `forge-writer-lines`, breaks at the line's address. Like the patched PDBs' scenarios, it requires `lsa` to show `fixture.dbg.c:22` and its text. **CONFIRMED** in [run 47718220309](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718220309): on x64 and ARM64, cdb showed `fixture.dbg.c:22`, `total = p->x * factor;`. At the breakpoint set by name, the names scenario showed `scale`'s opening line, 19.
 
-One more source is classified, and `mutation-check.py` has 138 PDB mutants.
+One more source is classified, and `mutation-check.py` has 144 PDB mutants.
 
 **PRESENT, M5 ([#272](https://github.com/zwilcox/GhidraDwarfForge/issues/272)).** A `Procedure` now has a `Frame`, and M3's `Scope` and `Local` grow. The earlier constructors remain:
 - `Frame(size, calleeSavedBytes, locals, parameters)` becomes `S_FRAMEPROC`. Locals and parameters each name a frame base: none, stack pointer, frame pointer or base pointer. A null frame writes no `S_FRAMEPROC`.
@@ -200,7 +203,7 @@ In the hosted check, the writer's PDB for the prototype also carries lld's frame
 - On x64 at line 22, `dv` showed `p`, `factor = 0n5` and `total` at stack addresses from the writer's frame-relative locations.
 - At `scale`'s entry, before the locations' ranges begin, and on ARM64, where there are no locations, cdb showed each variable as `<value unavailable>`. The writer invents no location.
 
-Two more sources are classified, and `mutation-check.py` has 174 PDB mutants.
+Two more sources are classified, and `mutation-check.py` has 180 PDB mutants.
 
 ## Determinism rules
 
