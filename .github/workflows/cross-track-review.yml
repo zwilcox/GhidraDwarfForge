@@ -25,8 +25,10 @@ name: Cross-track review
 # too: a new base or description, or a pull request opened, reopened, pushed to or closed,
 # which changes the set sharing a head. It evaluates only that head, for a few API calls,
 # and only while at least half of the hourly quota is left, so the other half stays for the
-# agents', the bot's and the schedule's evaluations. Anyone else's comments and title-only
-# edits start nothing.
+# agents', the bot's and the schedule's evaluations. That is decided while listing heads,
+# before any job joins a head's group: GitHub replaces a group's queued job with a newer
+# one, so every job that joins runs the same evaluation, whatever its event. Anyone else's
+# comments and title-only edits start nothing.
 #
 # A pull request's own workflows can also write statuses as github-actions[bot], so the
 # gate writes as its own GitHub App when one is set up: its key is a secret of the
@@ -68,10 +70,14 @@ jobs:
             || github.event.changes.base || github.event.changes.body))
         runs-on: ubuntu-24.04
         timeout-minutes: 5
-        # It writes no status, so it needs no concurrency group.
+        # It writes no status, so it needs no concurrency group. It reads the quota of the
+        # gate's app, which the evaluations spend.
         permissions:
             contents: read
             pull-requests: read
+        environment:
+            name: cross-track-review
+            deployment: false
         outputs:
             heads: ${{ steps.find.outputs.heads }}
         steps:
@@ -81,10 +87,18 @@ jobs:
                   persist-credentials: false
                   sparse-checkout: support/ci/cross-track-review.py
                   sparse-checkout-cone-mode: false
+            - name: Get the gate app's token
+              id: app
+              if: vars.CROSS_TRACK_REVIEW_CLIENT_ID != ''
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+              with:
+                  client-id: ${{ vars.CROSS_TRACK_REVIEW_CLIENT_ID }}
+                  private-key: ${{ secrets.CROSS_TRACK_REVIEW_KEY }}
+                  permission-pull-requests: read
             - name: List the heads this event concerns
               id: find
               env:
-                  GH_TOKEN: ${{ github.token }}
+                  GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
                   AGENT_LOGIN: zwilcox
                   # A pull request event, a review hand-off and a dispatch name their head; a
                   # comment names its pull request; the schedule names neither.
@@ -92,9 +106,14 @@ jobs:
                       ${{ github.event.pull_request.head.sha || github.event.workflow_run.pull_requests[0].head.sha
                       || github.event.workflow_run.head_sha || inputs.head }}
                   PULL_REQUEST: ${{ github.event.issue.number }}
+                  # Other people's events may spend only the first half of the hourly API quota.
+                  # Short of it, they list no heads, so no job joins a head's group.
+                  RESERVE: >-
+                      ${{ github.event_name == 'pull_request_target'
+                      && !contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login) && '0.5' || '0' }}
               run: >-
                   python3 -B support/ci/cross-track-review.py --repo "$GITHUB_REPOSITORY"
-                  --agent-login "$AGENT_LOGIN" --list-heads ${HEAD_SHA:+--head "$HEAD_SHA"}
+                  --agent-login "$AGENT_LOGIN" --list-heads --reserve "$RESERVE" ${HEAD_SHA:+--head "$HEAD_SHA"}
                   ${PULL_REQUEST:+--pull-request "$PULL_REQUEST"} >> "$GITHUB_OUTPUT"
 
     evaluate-reviews:
@@ -106,7 +125,9 @@ jobs:
             matrix:
                 head: ${{ fromJSON(needs.find-heads.outputs.heads) }}
         # Every run that writes this head's status joins this group, so they take turns, and a
-        # queued run replaces only an older queued run for the same head.
+        # queued run replaces only an older queued run for the same head. Every job here runs
+        # the same evaluation, whatever its event, so the replacement does all the replaced
+        # job would have.
         concurrency:
             group: cross-track-review-${{ matrix.head }}
             cancel-in-progress: false
@@ -145,10 +166,6 @@ jobs:
                   # Both agents post their review decisions from this account.
                   AGENT_LOGIN: zwilcox
                   HEAD_SHA: ${{ matrix.head }}
-                  # Other people's events may spend only the first half of the hourly API quota.
-                  RESERVE: >-
-                      ${{ github.event_name == 'pull_request_target'
-                      && !contains(fromJSON('["zwilcox", "chatgpt-codex-connector[bot]"]'), github.event.sender.login) && '0.5' || '0' }}
               run: >-
                   python3 -B support/ci/cross-track-review.py --repo "$GITHUB_REPOSITORY"
-                  --agent-login "$AGENT_LOGIN" --writer "$WRITER" --head "$HEAD_SHA" --reserve "$RESERVE"
+                  --agent-login "$AGENT_LOGIN" --writer "$WRITER" --head "$HEAD_SHA"

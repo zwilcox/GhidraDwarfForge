@@ -230,6 +230,21 @@ class ListHeadsTests(unittest.TestCase):
         self.assertEqual((f'heads=["{TWIN}"]\n', [('repos/o/r/pulls/9',)]), (output, calls))
         self.assertEqual('heads=[]\n', self.run_gate('--pull-request', '9', pull={'state': 'closed', 'head': {'sha': TWIN}})[0])
 
+    def test_short_of_quota_lists_no_heads(self):
+        quota = lambda remaining: gate.json.dumps({'resources': {'core': {'limit': 5000, 'remaining': remaining}}})
+        for remaining, expected in ((2499, 'heads=[]\n'), (2500, f'heads=["{HEAD}"]\n')):
+            out = io.StringIO()
+            with mock.patch.object(gate, 'api', return_value=quota(remaining)) as api, \
+                    mock.patch.object(gate, 'listing', side_effect=AssertionError('listed pull requests')), \
+                    mock.patch.object(gate, 'record', side_effect=AssertionError('recorded a status')), \
+                    mock.patch('sys.argv', ['gate', '--repo', 'o/r', '--agent-login', 'zwilcox', '--list-heads',
+                        '--reserve', '0.5', '--head', HEAD]), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(0, gate.main())
+            with self.subTest(remaining=remaining):
+                self.assertEqual(expected, out.getvalue())
+                self.assertEqual([mock.call('rate_limit')], api.call_args_list)
+
     def test_lists_no_more_heads_than_a_matrix_runs(self):
         pulls = [{'number': number, 'state': 'open', 'head': {'sha': f'{number:040x}'}} for number in range(300)]
         output, _, errors = self.run_gate(pulls=pulls)
@@ -291,6 +306,18 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual('${{ matrix.head }}', step['env']['HEAD_SHA'])
         self.assertIn('--head "$HEAD_SHA"', step['run'])
         self.assertNotIn('--list-heads', step['run'])
+        # GitHub replaces a group's queued job with a newer one, so every job that joins must run the
+        # same evaluation, whatever its event: nothing in it may depend on the event.
+        self.assertEqual({'GH_TOKEN', 'WRITER', 'AGENT_LOGIN', 'HEAD_SHA'}, set(step['env']))
+        self.assertNotIn('--reserve', step['run'])
+        for each in evaluate['steps']:
+            # The default branch is the same for every event.
+            text = gate.json.dumps(each).replace('github.event.repository.default_branch', 'main')
+            self.assertNotIn('github.event', text)
+        # An event short of quota lists no heads, so no job joins a group to replace a queued one.
+        self.assertFalse(github_expression(evaluate['if'], {}, needs={'find-heads': {'outputs': {'heads': '[]'}}}))
+        self.assertTrue(github_expression(evaluate['if'], {},
+            needs={'find-heads': {'outputs': {'heads': f'["{HEAD}"]'}}}))
         for job in workflow['jobs'].values():
             for each in job['steps']:
                 if 'cross-track-review.py' in each.get('run', '') and '--list-heads' not in each['run']:
@@ -310,7 +337,8 @@ class WorkflowTests(unittest.TestCase):
         workflow = self.workflow()
         find = workflow['jobs']['find-heads']
         listed = find['steps'][-1]['env']
-        reserve = workflow['jobs']['evaluate-reviews']['steps'][-1]['env']['RESERVE']
+        reserve = listed['RESERVE']
+        self.assertIn('--reserve "$RESERVE"', find['steps'][-1]['run'])
         stranger, agent = 'someone', 'zwilcox'
         pull_request = {'number': 7, 'head': {'sha': HEAD}}
 

@@ -286,9 +286,13 @@ request. Anyone else's pull request event can still change a verdict: a new base
 description, or a pull request opened, reopened, pushed to or closed, which changes the
 set of pull requests sharing a head that may already have a status. Such an event
 evaluates only its head, for about seven API calls whatever the number of open pull
-requests, and only while at least half of the token's hourly quota is left (`--reserve`).
+requests, and only while at least half of the gate's hourly quota is left (`--reserve`).
 The other half stays for the agents', the bot's and the schedule's evaluations. Under a
-flood that reaches the reserve, the schedule records other people's changes instead.
+flood that reaches the reserve, the schedule records other people's changes instead. The
+reserve is checked while listing heads, before any job joins a head's group. GitHub
+replaces a group's queued job with a newer one, so every job that joins runs the same
+evaluation, whatever its event: an outside event short of quota never joins, and so can't
+replace a queued evaluation of a new finding and then do nothing.
 Only the pull requests that decide a head are read: those into main, or all of them when
 none is. More than five of them fail the head without their reviews being read, which
 bounds what one head costs. That adds no new way to block a head: one unapproved pull

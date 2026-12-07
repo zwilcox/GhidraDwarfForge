@@ -37,9 +37,12 @@ to write read the latest data. Without --head, a run evaluates every open pull r
 for a local check. Only the pull requests that decide a head are read: those into main,
 or all of them when none is. When more than SHARED_LIMIT of them share the head, it fails
 without their reviews being read, which bounds what one head costs. With --reserve, a run
-evaluates nothing once the token has less than that share of its hourly API quota left;
-the workflow passes it for other people's events, so they can't spend the share that the
-agents' and the bot's events need.
+evaluates or lists nothing once the token has less than that share of its hourly API
+quota left. The workflow passes it when listing the heads for other people's events, so
+they can't spend the share that the agents' and the bot's events need. It decides before
+any job joins a head's group: GitHub replaces a group's queued job with a newer one, so
+every job that joins evaluates the head, and none can stand in for a queued evaluation
+and then do nothing.
 
 Only pull requests into main can pass. A status belongs to a commit, not a pull request, so
 a success for a head reviewed against another base would carry over to a pull request into
@@ -453,10 +456,12 @@ def main():
         help="evaluate nothing when less than this share of the hourly API quota is left")
     options = parser.parse_args()
     base = f"repos/{options.repo}"
+    if options.reserve and short_of_quota(options.reserve):
+        if options.list_heads:
+            print("heads=[]")
+        return 0
     if options.list_heads:
         list_heads(options, base)
-        return 0
-    if options.reserve and short_of_quota(options.reserve):
         return 0
     pulls = listing(f"{base}/pulls?state=open&per_page=100")
     bases = {pull["number"]: (pull.get("base") or {}).get("ref") for pull in pulls}
