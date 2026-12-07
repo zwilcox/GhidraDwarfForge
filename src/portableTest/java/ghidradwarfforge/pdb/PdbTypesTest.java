@@ -544,7 +544,9 @@ class PdbTypesTest {
     void recordsOverTheLengthLimitAreRejected() {
         String name = "n".repeat(TypeRecords.MAX_RECORD);
         var huge = new PdbTypes(List.of(new PdbTypes.Aggregate(name, name, 0, false, false, List.of())));
-        assertThrows(IllegalArgumentException.class, () -> write(huge, 0x8664));
+        // The name's S_UDT is too long as well, so check that the type record is what's rejected.
+        var error = assertThrows(IllegalArgumentException.class, () -> write(huge, 0x8664));
+        assertTrue(error.getMessage().startsWith("a type record"), error.getMessage());
         // The longest name that fits: the structure record's fixed fields take 22 bytes and the terminator one.
         String longest = "n".repeat(TypeRecords.MAX_RECORD - 23);
         var fits = new PdbTypes(List.of(new PdbTypes.Aggregate(longest, longest, 0, false, false, List.of())));
