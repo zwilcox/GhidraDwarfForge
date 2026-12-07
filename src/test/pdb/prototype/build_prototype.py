@@ -278,22 +278,24 @@ WRITER_SIGNATURES = {"entry": "(void)", "scale": "(struct point *, int)"}
 WRITER_LAYOUT = ["+0x000 x : Int4B", "+0x004 y : Int4B", "+0x008 next : Ptr64 point"]
 
 
-def writer_input(image, guid, age, symbols, globals_dump, publics):
+def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mapping, md5):
     """Describe the fixture for WriterPrototype.java from llvm-pdbutil dumps of lld's PDB.
 
-    The dumps print section numbers and offsets in decimal. WriterPrototype supplies the
-    types, from fixture.c. Each procedure's variables follow it, named by type.
+    The symbol dumps print section numbers and offsets in decimal. WriterPrototype supplies
+    the types, from fixture.c. Each procedure's variables follow it, named by type. The lines
+    are lld's line ranges, renumbered for the synthetic source and recorded under its leaf
+    name with its MD5, as the export contract has it.
     """
     def address(detail):
         match = RECORD_ADDRESS.search(detail)
         section = image.sections[int(match.group("section")) - 1]
         return image.image_base + section["address"] + int(match.group("offset"))
 
-    lines = [f"identity {guid.hex()} {age} {int.from_bytes(guid[:4], 'little')}", f"machine {image.machine}",
+    output = [f"identity {guid.hex()} {age} {int.from_bytes(guid[:4], 'little')}", f"machine {image.machine}",
         f"base {image.image_base:x}"]
-    lines += [f"section {section['header'].hex()} {section['address']} {section['virtual_size']}"
+    output += [f"section {section['header'].hex()} {section['address']} {section['virtual_size']}"
         for section in image.sections]
-    lines.append("module C fixture.obj")
+    output.append("module C fixture.obj")
     modules = list(MODULE_HEADER.finditer(symbols))
     for index, module in enumerate(modules):
         if not module.group("name").endswith("fixture.obj"):
@@ -303,22 +305,26 @@ def writer_input(image, guid, age, symbols, globals_dump, publics):
             if record.group("kind") in ("S_GPROC32", "S_LPROC32"):
                 size = int(re.search(r"code size = (\d+)", record.group("detail")).group(1))
                 global_ = int(record.group("kind") == "S_GPROC32")
-                lines.append(f"procedure {global_} {address(record.group('detail')):x} {size} {record.group('name')}")
+                output.append(f"procedure {global_} {address(record.group('detail')):x} {size} {record.group('name')}")
             elif record.group("kind") == "S_LOCAL":
                 local = re.search(r"type=0x[0-9A-F]+ \(([^)]*)\), flags = (.*)", record.group("detail"))
-                lines.append(f"local {int('param' in local.group(2))} {local.group(1)} {record.group('name')}")
+                output.append(f"local {int('param' in local.group(2))} {local.group(1)} {record.group('name')}")
     for record in SYMBOL_RECORD.finditer(globals_dump):
         if record.group("kind") in ("S_GDATA32", "S_LDATA32"):
             global_ = int(record.group("kind") == "S_GDATA32")
-            lines.append(f"data {global_} {address(record.group('detail')):x} {record.group('name')}")
+            output.append(f"data {global_} {address(record.group('detail')):x} {record.group('name')}")
     for record in SYMBOL_RECORD.finditer(publics):
         if record.group("kind") == "S_PUB32":
             function = int("function" in record.group("detail").split("addr =")[0])
-            lines.append(f"public {function} {address(record.group('detail')):x} {record.group('name')}")
-    described = {line.rsplit(" ", 1)[-1] for line in lines if line.startswith(("procedure", "data"))}
+            output.append(f"public {function} {address(record.group('detail')):x} {record.group('name')}")
+    output.append(f"file MD5 {md5.hex()} fixture.dbg.c")
+    for section, start, end, number in lines:
+        at = image.image_base + image.sections[section - 1]["address"]
+        output.append(f"line {mapping[number]} {at + start:x} {at + end:x} fixture.dbg.c")
+    described = {line.rsplit(" ", 1)[-1] for line in output if line.startswith(("procedure", "data"))}
     if not set(WRITER_NAMES) <= described:
         raise ValueError(f"the writer input lacks {sorted(set(WRITER_NAMES) - described)}")
-    return "\n".join(lines) + "\n"
+    return "\n".join(output) + "\n"
 
 
 def guid_text(raw):
@@ -338,6 +344,17 @@ def synthetic_lines(text):
 
 def code_text(line):
     return MARKER.sub("", line).strip()
+
+
+def line_ranges(dump):
+    """Parse `llvm-pdbutil dump -l` into (section, start, end, line): each entry runs to the next or to its block's end."""
+    ranges = []
+    for block in re.finditer(r"^\s+([0-9A-F]{4}):([0-9A-F]{8})-([0-9A-F]{8}), line/addr entries = \d+\n((?:\s+(?:\d+ [0-9A-F]{8} ! *)+\n)+)",
+            dump, re.MULTILINE):
+        entries = [(int(offset, 16), int(number)) for number, offset in re.findall(r"(\d+) ([0-9A-F]{8}) !", block.group(4))]
+        ends = [offset for offset, _ in entries[1:]] + [int(block.group(3), 16)]
+        ranges += [(int(block.group(1), 16), offset, end, number) for (offset, number), end in zip(entries, ends)]
+    return ranges
 
 
 def line_table(dump):
@@ -437,10 +454,12 @@ def build(arch, tools, out):
     for name, data in authored.items():
         (build_dir / f"{name}.pdb").write_bytes(data)
     pdbs = {name: build_dir / f"{name}.pdb" for name in ("reference", "yaml", *authored)}
+    reference_dump = run([tools.pdbutil, "dump", "-l", "reference.pdb"], cwd=build_dir)
     if tools.writer_classpath:
         dumps = [run([tools.pdbutil, "dump", option, "reference.pdb"], cwd=build_dir)
             for option in ("-symbols", "-globals", "-publics")]
-        (build_dir / "forge.txt").write_text(writer_input(matched, guid, age, *dumps), encoding="utf-8")
+        (build_dir / "forge.txt").write_text(writer_input(matched, guid, age, *dumps, line_ranges(reference_dump),
+            mapping, md5), encoding="utf-8")
         run([tools.java, "-cp", str(Path(tools.writer_classpath).resolve()), "WriterPrototype", "forge.txt",
             "forge.pdb"], cwd=build_dir)
         pdbs["forge"] = build_dir / "forge.pdb"
@@ -449,9 +468,11 @@ def build(arch, tools, out):
             "-section-contribs", "-publics", "-globals", f"{name}.pdb"], cwd=build_dir,
             output=build_dir / f"{name}.dump.txt", check=False)
 
-    reference_lines = line_table(run([tools.pdbutil, "dump", "-l", "reference.pdb"], cwd=build_dir))
+    reference_lines = line_table(reference_dump)
+    if [(section, start, number) for section, start, _, number in line_ranges(reference_dump)] != reference_lines:
+        raise ValueError("the line ranges do not cover the reference's line entries")
     expected = [(section, offset, mapping[line]) for section, offset, line in reference_lines]
-    recorded_names = {name: "fixture.dbg.c" for name in ("yaml", *authored)}
+    recorded_names = {name: "fixture.dbg.c" for name in ("yaml", *authored, *(["forge"] if "forge" in pdbs else []))}
     recorded_names["patched-placeholder"] = placeholder
     for name, recorded_name in recorded_names.items():
         dump = run([tools.pdbutil, "dump", "-l", f"{name}.pdb"], cwd=build_dir)
@@ -532,6 +553,9 @@ def build(arch, tools, out):
                 "layout": WRITER_LAYOUT},
             "The Java writer's PDB (#266, #268): x lists the names with their signatures, ln, bp and k name "
             "scale, and dt shows struct point's layout",
+            required=True)
+        scenario("forge-writer-lines", "matched", "forge", "synthetic", "/f", synthetic_expect,
+            "The Java writer's PDB (#270): its line records place the breakpoint at the synthetic source line",
             required=True)
 
     manifest = {

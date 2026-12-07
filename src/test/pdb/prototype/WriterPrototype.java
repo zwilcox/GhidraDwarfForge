@@ -27,6 +27,8 @@ import java.util.Map;
  * procedure GLOBAL ADDRESS-HEX LENGTH NAME
  * data GLOBAL ADDRESS-HEX NAME
  * public FUNCTION ADDRESS-HEX NAME
+ * file CHECKSUM-KIND CHECKSUM-HEX NAME
+ * line NUMBER START-HEX END-HEX FILE
  * local PARAMETER TYPE NAME
  * </pre>
  *
@@ -91,6 +93,8 @@ public final class WriterPrototype {
         List<PdbContent.Procedure> procedures = new ArrayList<>();
         Pending pending = null;
         List<PdbContent.Data> data = new ArrayList<>();
+        List<PdbContent.SourceFile> files = new ArrayList<>();
+        List<PdbContent.Line> lines = new ArrayList<>();
         for (String line : Files.readAllLines(Path.of(arguments[0]), StandardCharsets.UTF_8)) {
             if (line.isBlank()) {
                 continue;
@@ -109,9 +113,12 @@ public final class WriterPrototype {
                         pending = null;
                     }
                     if (moduleName != null) {
-                        modules.add(new PdbContent.Module(moduleName, moduleName, language, procedures, data));
+                        modules.add(new PdbContent.Module(moduleName, moduleName, language, procedures, data, files,
+                            lines));
                         procedures = new ArrayList<>();
                         data = new ArrayList<>();
+                        files = new ArrayList<>();
+                        lines = new ArrayList<>();
                     }
                     String[] parts = line.split(" ", 3);
                     language = PdbContent.Language.valueOf(parts[1]);
@@ -135,6 +142,13 @@ public final class WriterPrototype {
                     publics.add(new PdbContent.Public(parts[3], Long.parseUnsignedLong(parts[2], 16),
                         "1".equals(parts[1])));
                 }
+                case "file" -> {
+                    String[] parts = line.split(" ", 4);
+                    files.add(new PdbContent.SourceFile(parts[3], PdbContent.ChecksumKind.valueOf(parts[1]),
+                        hex.parseHex(parts[2])));
+                }
+                case "line" -> lines.add(new PdbContent.Line(fields[4], Integer.parseInt(fields[1]),
+                    Long.parseUnsignedLong(fields[2], 16), Long.parseUnsignedLong(fields[3], 16)));
                 default -> throw new IllegalArgumentException("unknown record: " + line);
             }
         }
@@ -142,7 +156,7 @@ public final class WriterPrototype {
             procedures.add(pending.build());
         }
         if (moduleName != null) {
-            modules.add(new PdbContent.Module(moduleName, moduleName, language, procedures, data));
+            modules.add(new PdbContent.Module(moduleName, moduleName, language, procedures, data, files, lines));
         }
         Files.write(Path.of(arguments[1]),
             PdbWriter.write(new PdbContent(identity, machine, base, sections, modules, publics, FIXTURE_TYPES)));

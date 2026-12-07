@@ -1,6 +1,8 @@
 package ghidradwarfforge.pdb;
 
+import java.util.List;
 import java.util.Map;
+import java.util.function.LongFunction;
 
 /**
  * CodeView symbol records. Each record is a 16-bit length, a 16-bit kind and its fields,
@@ -19,12 +21,15 @@ final class SymbolRecords {
     static final int S_PROCREF = 0x1125;
     static final int S_LPROCREF = 0x1127;
     static final int S_COMPILE3 = 0x113c;
+    static final int S_SEPCODE = 0x1132;
     static final int S_LOCAL = 0x113e;
     static final int LOCAL_PARAMETER = 0x1;
 
     static final int PUBLIC_FUNCTION = 2;
     /** The offset of a procedure record's end pointer: length, kind and parent pointer come first. */
     static final int PROCEDURE_END_FIELD = 8;
+    /** The size of an {@code S_SEPCODE} record. */
+    static final int SEPARATED_CODE_LENGTH = 32;
 
     /**
      * {@code CV_CPU_TYPE_e} for each COFF machine Ghidra 12.2 imports as PE. x86 and ARM
@@ -81,21 +86,40 @@ final class SymbolRecords {
     }
 
     /**
-     * The procedure record, the records inside it and its {@code S_END}, which the procedure
-     * record points to. {@code start} is the procedure record's offset in the module stream.
-     * Like clang, it marks no prologue or epilogue.
+     * A procedure starting at {@code start} in its module stream: its own record, the records
+     * inside it and its end record, then an {@code S_SEPCODE} and its own end record for each
+     * separated part of the body. As in Microsoft's PDBs, each {@code S_SEPCODE} follows the
+     * procedure at the module's top level. Microsoft's linker sets a scope's parent pointer to
+     * the scope that encloses it, so a top-level {@code S_SEPCODE}'s is 0, and it names its
+     * procedure only by the procedure's address. Like clang, the procedure marks no prologue
+     * or epilogue.
+     *
+     * @param separated the location of each of the procedure's separated ranges, in order
+     * @param body the records inside the procedure, given the offset where they start
      */
-    static byte[] procedure(PdbContent.Procedure procedure, int type, SectionTable.Location location, long start,
-            byte[] body) {
+    static byte[] procedure(PdbContent.Procedure procedure, int type, SectionTable.Location location,
+            List<SectionTable.Location> separated, long start, LongFunction<byte[]> body) {
         var fields = new LittleEndianOutput().u32(0).u32(0).u32(0).u32(procedure.length()).u32(0).u32(0)
             .u32(type).u32(location.offset()).u16(location.section()).u8(0)
             .cString(procedure.name());
         byte[] record = record(procedure.global() ? S_GPROC32 : S_LPROC32, fields);
-        long end = start + record.length + body.length;
-        for (int index = 0; index < 4; index++) {
-            record[PROCEDURE_END_FIELD + index] = (byte) (end >>> (8 * index));
+        var output = new LittleEndianOutput().bytes(record).bytes(body.apply(start + record.length));
+        long end = start + output.size();
+        output.bytes(end());
+        for (int index = 0; index < separated.size(); index++) {
+            PdbContent.Range range = procedure.separated().get(index);
+            SectionTable.Location part = separated.get(index);
+            long at = start + output.size();
+            // pParent, pEnd, length, flags, offset, parent offset, section, parent section
+            output.bytes(record(S_SEPCODE, new LittleEndianOutput().u32(0).u32(at + SEPARATED_CODE_LENGTH)
+                .u32(range.end() - range.start()).u32(0).u32(part.offset()).u32(location.offset())
+                .u16(part.section()).u16(location.section()))).bytes(end());
         }
-        return new LittleEndianOutput().bytes(record).bytes(body).bytes(end()).toByteArray();
+        byte[] block = output.toByteArray();
+        for (int index = 0; index < 4; index++) {
+            block[PROCEDURE_END_FIELD + index] = (byte) (end >>> (8 * index));
+        }
+        return block;
     }
 
     /** An {@code S_LOCAL} record for each variable, with no location. */
