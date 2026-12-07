@@ -161,16 +161,6 @@ public final class CodeViewRegisters {
     }
 
     /**
-     * Whether the writer gives a whole-function local the single record MSVC writes for it
-     * on the machine: x86 and x64. ARM64 cdb shows no variable for an {@code S_REGREL32}
-     * from {@code sp} (hosted run 47724170977), so there a local keeps {@code S_LOCAL} and
-     * its range, as clang writes it.
-     */
-    static boolean wholeFunctionRecords(int machine) {
-        return machine == I386 || machine == AMD64;
-    }
-
-    /**
      * Whether the writer names frame bases in {@code S_FRAMEPROC} on the machine: x86, x64
      * and ARM64. A frame base is one of four codes, and each machine gives each code its own
      * register. LLVM 18 decodes the codes to registers on x86 and x64 only. On ARMNT, MIPS,
