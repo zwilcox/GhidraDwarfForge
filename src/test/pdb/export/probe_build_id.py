@@ -16,6 +16,13 @@ assert cdb.parent.name.lower()==arch
 out=Path('build/build-id-probe').resolve()
 out.mkdir(parents=True)
 for name,opts,options,cmd,pdbname in [
+    ('force-everything-in-process',[],'.symopt+0x40\n.symopt+0x80\n.symopt-0x20000','.reload /i fixture.exe=${ForgeBase},4000','fixture.pdb'),
+    ('force-everything-at-start',['-sicv','-sflags','0x000000c3'],'.symopt+0xc0','.reload /u .exe\n.reload /i {image}=${ForgeBase},4000','fixture.pdb'),
+    ('default-strict-module-name',[],'.symopt+0x400','ld * /f fixture.pdb','fixture.pdb'),
+    ('force-dot-exe',['-sicv'],'.symopt+0x40','.reload /i .exe','fixture.pdb'),
+    ('force-plain-name',[],'.symopt+0x40','.reload /i /w fixture.exe=${ForgeBase},4000','fixture.pdb'),
+    ('pdb-without-module',['-sicv'],'.symopt+0xc0','.reload /u .exe\n.reload /f {pdb}=${ForgeBase},4000','fixture.pdb'),
+    ('reload-from-unloaded-image',[],'.symopt+0x40','.reload /u .exe\n.reload /f /i /s {image}=${ForgeBase},4000','fixture.pdb'),
     ('ignore-cv',[],'.symopt+0x80','.reload /i','fixture.pdb'),
     ('ignore-cv-at-start',['-sicv'],'','.reload /i fixture.exe','fixture.pdb'),
     ('ignore-cv-file-at-base',['-sicv'],'.symopt-0x20000','.reload /i {image}=${ForgeBase},4000','fixture.pdb'),
@@ -47,5 +54,5 @@ for name,opts,options,cmd,pdbname in [
     for line in log.splitlines():
         if line=='FORGE-RELOAD':in_reload=True
         if line=='FORGE-LM':in_reload=False
-        if in_reload and ('0:000>' in line or 'ForgeBase' in line or 'fixture.' in line.lower() or 'invalid' in line.lower() or '.pdb -' in line.lower() or 'unable to' in line.lower()) and not re.search(r'(ntdll|kernelbase|kernel32|apphelp)',line,re.I):
+        if in_reload and not re.search(r'(ntdll|kernelbase|kernel32|apphelp)',line,re.I):
             print(line[:500])
