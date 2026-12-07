@@ -20,6 +20,13 @@ of the following:
   that no code review overrides: findings on the head fail, whether in the summary or a
   formal security review, and the gate waits while the summary shows one running.
 
+A pull request that adds, changes, renames or removes the review hand-off,
+.github/workflows/cross-track-review-event.yml, fails whatever its reviews say. Formal
+reviews reach the gate only through that workflow, and pull_request_review runs the pull
+request's own copy of it. Such a pull request could stop a later formal review from
+reaching the gate until the schedule, so the owner lands changes to it. A pull request
+with more files than GitHub lists fails too, since the hand-off could be among the rest.
+
 Each run evaluates every open pull request from GitHub's current data and records one
 status per head commit, so a run started by any event, or by the schedule, brings every
 status up to date. The workflow runs one evaluation at a time.
@@ -41,8 +48,9 @@ user, so the track label in a decision is trusted. An agent could label its own 
 as the other track's, and nothing here can tell. The same account's admin rights could
 also remove branch protection outright, so separate identities alone would not change
 that. The owner accepted this on 2026-12-06 (#283). What the gate does defend against is
-what a pull request itself can do: change the workflow or script that judges it, write its
-own status, or carry reviews over to a new head or base.
+what a pull request itself can do: change the workflow or script that judges it, keep
+formal reviews from reaching it, write its own status, or carry reviews over to a new head
+or base.
 
 The bot's verdicts on the head are read in time order: its summary at its last update,
 its receipts and its formal reviews. The newest decides, so an older clean summary gives
@@ -68,6 +76,8 @@ BOT_CLEAN = "Codex Review: Didn't find any major issues"
 BOT_COMMIT = re.compile(r"Reviewed commit:\**\s*`([0-9a-f]{7,40})`")
 # A formal review whose body names this is a security review, whatever it finds.
 BOT_SECURITY = "Codex Security Review"
+# The workflow that hands formal reviews to the gate, which runs a pull request's own copy.
+HANDOFF = ".github/workflows/cross-track-review-event.yml"
 BOT_STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
 DESCRIPTION_LIMIT = 140
 # The account statuses appear under when written with the workflow's own token; --writer
@@ -224,10 +234,21 @@ def bot_verdict(comments, reviews, head, since=None):
     return verdict
 
 
-def evaluate(pull, comments, reviews, agent_login, since=None):
+def changes_handoff(pull, files):
+    """Whether the pull request's files include the review hand-off, or might.
+
+    `files` is GitHub's list of the pull request's changed files, which stops at 3,000; a
+    pull request with more changed files than the list holds might change it too.
+    """
+    names = {name for item in files for name in (item.get("filename"), item.get("previous_filename")) if name}
+    return HANDOFF in names or pull.get("changed_files", 0) > len(files)
+
+
+def evaluate(pull, comments, reviews, agent_login, since=None, files=()):
     """The commit status for a pull request: state, description and the comment it rests on.
 
-    `since` is when the pull request's base last changed, or None if it never did.
+    `since` is when the pull request's base last changed, or None if it never did. `files`
+    is GitHub's list of its changed files.
     """
     head = pull["head"]["sha"]
     short = head[:8]
@@ -235,6 +256,9 @@ def evaluate(pull, comments, reviews, agent_login, since=None):
     if author is None:
         return {"state": "failure", "target": None,
             "description": "Add exactly one line 'Track: A' or 'Track: B' to the PR description"}
+    if changes_handoff(pull, files):
+        return {"state": "failure", "target": None,
+            "description": f"Changes or may change {HANDOFF}; the owner lands changes to the review hand-off"}
     reviewer = "B" if author == "A" else "A"
     name = f"Track {reviewer} ({AGENTS[reviewer]})"
     # The status links to what blocks the merge, or else to the approval it rests on.
@@ -318,7 +342,8 @@ def record(options, base, head, numbers):
         comments = listing(f"{base}/issues/{number}/comments")
         reviews = listing(f"{base}/pulls/{number}/reviews")
         since = base_changed(listing(f"{base}/issues/{number}/events?per_page=100"))
-        results.append((number, evaluate(pull, comments, reviews, options.agent_login, since)))
+        files = listing(f"{base}/pulls/{number}/files?per_page=100")
+        results.append((number, evaluate(pull, comments, reviews, options.agent_login, since, files)))
     if not results:
         return
     number, status = combine(results)

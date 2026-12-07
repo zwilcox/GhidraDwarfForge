@@ -259,6 +259,16 @@ which has no token and only finishes, and its completion starts the gate through
 `workflow_run`, again with main's workflow and script. A run every ten minutes catches any
 event that never arrives.
 
+That hand-off is the one part of the gate a pull request controls, because
+`pull_request_review` runs the pull request's own copy of it. A pull request that removed
+or changed it could keep a formal review from reaching the gate until the schedule, while
+an earlier success stayed on its head. So the gate fails any pull request that adds,
+changes, renames or removes `cross-track-review-event.yml`, whatever its reviews say, and
+the owner lands such changes. It reads the pull request's changed files to tell. GitHub
+lists at most 3,000 of them, so a pull request with more fails too. The bot's verdicts
+also reach the gate without the hand-off, because the bot edits its summary comment when
+a review finishes.
+
 Every run evaluates every open pull request from GitHub's current data and records one
 status per head commit. One concurrency group serializes the runs, and a newly queued run
 replaces an older queued one, so the last run to write has read the latest reviews. The
@@ -276,7 +286,8 @@ could also remove branch protection outright, so separate GitHub identities woul
 change that unless each agent's credentials were also out of the other's reach. The owner
 accepted this on 2026-12-06 (#283), like the rule against admin bypass. The gate does
 defend against what a pull request itself can do: change the workflow or script that
-judges it, write its own status, or carry reviews over to a new head or base.
+judges it, keep formal reviews from reaching it, write its own status, or carry reviews
+over to a new head or base.
 
 One thing a pull request can do is beyond the gate. A workflow it adds can write 1,000
 statuses to its own head under this context, after which GitHub refuses the gate's next

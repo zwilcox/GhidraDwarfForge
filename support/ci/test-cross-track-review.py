@@ -23,8 +23,8 @@ BOT_SUGGESTIONS = ("<!-- codex-review-receipt:v1 -->\n\n### 💡 Codex Review\n\
     "suggestions for this pull request.\n\n**Reviewed commit:** `{}`\n")
 
 
-def evaluate(pull_request, comments, reviews):
-    return gate.evaluate(pull_request, comments, reviews, 'zwilcox')
+def evaluate(pull_request, comments, reviews, files=()):
+    return gate.evaluate(pull_request, comments, reviews, 'zwilcox', files=files)
 
 
 def pull(body='Fixes #262.\n\nTrack: A\n'):
@@ -438,6 +438,36 @@ class GateTests(unittest.TestCase):
         by_app = written(status['state'], status['description'], target, login='cross-track-review[bot]')
         self.assertTrue(gate.unchanged([by_app], status, target, 'cross-track-review[bot]'))
         self.assertFalse(gate.unchanged([same], status, target, 'cross-track-review[bot]'))
+
+    def test_changing_the_review_handoff_fails_whatever_the_reviews_say(self):
+        approved = [bot_comment(1, HEAD, 1), approval(2, 2)]
+        other = {'filename': '.github/workflows/ci.yml', 'status': 'modified'}
+        self.assertEqual('success', evaluate(pull(), approved, [], [other])['state'])
+        for change in ({'filename': gate.HANDOFF, 'status': 'added'}, {'filename': gate.HANDOFF, 'status': 'modified'},
+                {'filename': gate.HANDOFF, 'status': 'removed'},
+                {'filename': '.github/workflows/event.yml', 'previous_filename': gate.HANDOFF, 'status': 'renamed'}):
+            status = evaluate(pull(), approved, [], [other, change])
+            self.assertEqual('failure', status['state'], change)
+            self.assertIn(gate.HANDOFF, status['description'])
+            self.assertLessEqual(len(status['description']), 140)
+
+    def test_more_files_than_github_lists_fail(self):
+        approved = [bot_comment(1, HEAD, 1), approval(2, 2)]
+        listed = [{'filename': f'src/{index}.c', 'status': 'modified'} for index in range(3)]
+        self.assertEqual('success', evaluate(dict(pull(), changed_files=3), approved, [], listed)['state'])
+        self.assertEqual('failure', evaluate(dict(pull(), changed_files=4), approved, [], listed)['state'])
+
+    def test_record_reads_the_pull_requests_files(self):
+        listings = {'issues/7/comments': [bot_comment(1, HEAD, 1), approval(2, 2)], 'pulls/7/reviews': [],
+            'issues/7/events?per_page=100': [], f'commits/{HEAD}/statuses?per_page=100': [],
+            'pulls/7/files?per_page=100': [{'filename': gate.HANDOFF, 'status': 'modified'}]}
+        options = mock.Mock(agent_login='zwilcox', repo='o/r', writer=gate.WRITER, dry_run=True)
+        output = io.StringIO()
+        with mock.patch.object(gate, 'api', return_value=gate.json.dumps(dict(pull(), number=7, state='open'))), \
+                mock.patch.object(gate, 'listing', side_effect=lambda path: listings[path.split('repos/o/r/', 1)[1]]), \
+                contextlib.redirect_stdout(output):
+            gate.record(options, 'repos/o/r', HEAD, [7])
+        self.assertEqual('failure', gate.json.loads(output.getvalue())['state'])
 
     def test_description_fits_the_status_limit(self):
         status = evaluate(pull(), [approval(1, 1, verdict='requests changes on')], [bot_review(2, HEAD, 2)])
