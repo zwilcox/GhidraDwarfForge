@@ -1,0 +1,60 @@
+name: x64 type layout compiler debugger reference
+
+on:
+    workflow_dispatch:
+    workflow_call:
+    push:
+        branches: [work/pdb-m3-pipeline]
+        paths:
+            - '.github/workflows/pdb-type-reference.yml'
+            - 'src/test/pdb/abi/**'
+            - 'support/ci/install-cdb.ps1'
+
+permissions:
+    contents: read
+
+jobs:
+    reference:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - name: Build the compiler PDB and record the original x64 calling convention and type layouts
+              run: |
+                  sudo apt-get update -qq
+                  sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18
+                  python3 -B src/test/pdb/abi/export_type_fixture.py --compiler-reference-only --out build/type-reference
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: type-compiler-inputs
+                  path: build/type-reference/inputs/
+                  if-no-files-found: error
+                  retention-days: 14
+    debugger:
+        needs: reference
+        runs-on: windows-2025
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: type-compiler-inputs
+                  path: build/type-inputs
+            - name: Display the eight function prototypes and nine type definitions
+              shell: pwsh
+              run: |
+                  ./support/ci/install-cdb.ps1 -Architecture x64
+                  python -B src/test/pdb/abi/type_cdb.py --compiler-reference-only `
+                      --inputs build/type-inputs --out build/debugger
+                  exit $LASTEXITCODE
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: always()
+              with:
+                  name: type-compiler-cdb-x64
+                  path: build/debugger/
+                  if-no-files-found: error
+                  retention-days: 14

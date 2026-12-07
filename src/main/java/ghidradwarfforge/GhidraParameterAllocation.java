@@ -43,7 +43,11 @@ public interface GhidraParameterAllocation {
     }
 
     record Resolution(Map<Integer, VariableStorage> storage, Set<Integer> omittedAutomaticParameters,
-            VariableStorage returnStorage) {
+            VariableStorage returnStorage, VariableStorage addedReturnPointer) {
+        public Resolution(Map<Integer, VariableStorage> storage, Set<Integer> omittedAutomaticParameters, VariableStorage returnStorage) {
+            this(storage, omittedAutomaticParameters, returnStorage, null);
+        }
+
         public Resolution(Map<Integer, VariableStorage> storage, Set<Integer> omittedAutomaticParameters) {
             this(storage, omittedAutomaticParameters, null);
         }

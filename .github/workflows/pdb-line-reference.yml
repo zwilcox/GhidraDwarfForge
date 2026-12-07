@@ -1,0 +1,60 @@
+name: x64 source stepping compiler debugger reference
+
+on:
+    workflow_dispatch:
+    workflow_call:
+    push:
+        branches: [work/pdb-m4-pipeline]
+        paths:
+            - '.github/workflows/pdb-line-reference.yml'
+            - 'src/test/pdb/lines/**'
+            - 'support/ci/install-cdb.ps1'
+
+permissions:
+    contents: read
+
+jobs:
+    reference:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - name: Build the independent compiler PDB and record its four source statements
+              run: |
+                  sudo apt-get update -qq
+                  sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18
+                  python3 -B src/test/pdb/lines/build_line_reference.py --out build/line-reference
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: line-compiler-inputs
+                  path: build/line-reference/inputs/
+                  if-no-files-found: error
+                  retention-days: 14
+    debugger:
+        needs: reference
+        runs-on: windows-2025
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: line-compiler-inputs
+                  path: build/line-inputs
+            - name: Restore relocated source and step through the four assignments
+              shell: pwsh
+              run: |
+                  ./support/ci/install-cdb.ps1 -Architecture x64
+                  python -B src/test/pdb/lines/line_cdb.py --compiler-reference-only `
+                      --inputs build/line-inputs --out build/debugger
+                  exit $LASTEXITCODE
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: always()
+              with:
+                  name: line-compiler-cdb-x64
+                  path: build/debugger/
+                  if-no-files-found: error
+                  retention-days: 14

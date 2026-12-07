@@ -136,6 +136,9 @@ public final class SourceBundle {
                 manifest.parts().stream().map(Part::fileName).toList(), partitions);
         }
 
+        /** The immutable mapping between logical source lines and published part-local lines. */
+        public SourcePartitionPlan partitions() { return partitions; }
+
         private Part part(String name) {
             Part part = byName.get(name);
             if (part == null) throw new IllegalArgumentException("file is outside source generation");

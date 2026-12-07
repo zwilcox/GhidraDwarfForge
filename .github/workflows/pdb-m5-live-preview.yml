@@ -1,0 +1,129 @@
+name: Compare live x64 local values with the published M5 writer
+'on':
+    push:
+        branches:
+            - work/check-pdb-m5-live-preview
+permissions:
+    contents: read
+env:
+    GRADLE_OPTS: -Dorg.gradle.daemon=false
+    GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
+    GHIDRA_ARCHIVE_SHA256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+    GHIDRA_DOWNLOAD_URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+jobs:
+    package:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 40
+        steps:
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+                with:
+                    persist-credentials: false
+            -   uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+                with:
+                    distribution: temurin
+                    java-version: 25
+            -   name: Cache Ghidra 12.2 archive
+                uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+                with:
+                    path: ${{ runner.temp }}/ghidra-download/${{ env.GHIDRA_ARCHIVE }}
+                    key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+            -   name: Install pinned Ghidra
+                run: python3 -B support/ci/install-ghidra.py
+            -   name: Fetch pinned Java coverage tools, JUnit and checker codec
+                run: |
+                    set -euo pipefail
+                    directory="$RUNNER_TEMP/coverage-tools"
+                    while read -r digest artifact; do
+                      destination="$directory/$artifact"
+                      mkdir -p "$(dirname "$destination")"
+                      for repository in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+                        if curl -fsSL --retry 2 --max-time 60 "$repository/$artifact" -o "$destination"; then
+                          break
+                        fi
+                      done
+                      echo "$digest  $destination" | sha256sum -c -
+                    done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256 support/ci/junit.sha256)
+                    {
+                      echo "FORGE_PINNED_COVERAGE_TOOLS=$directory"
+                      echo "FORGE_CHECKER_CODEC_JAR=$directory/$(awk '{print $2}' support/ci/checker-codec.sha256)"
+                      echo "FORGE_JUNIT_JAR=$directory/$(awk '{print $2}' support/ci/junit.sha256)"
+                    } >> "$GITHUB_ENV"
+            -   name: Install the fixture tools and package the extension
+                run: |
+                    bash support/ci/install-target-packages.sh clang-18 lld-18 llvm-18
+                    ./gradlew --no-daemon --offline testClasses portableJUnitTests windowsX64AllocationSmoke buildExtension
+                    unzip -q dist/*.zip -d "$GHIDRA_INSTALL_DIR/Ghidra/Extensions"
+            -   name: Export the five known variables and compare their active CodeView records
+                run: |
+                    python3 -B -m unittest discover -s src/test/pdb/locals -p 'test_*.py'
+                    python3 -B src/test/pdb/locals/export_locals.py --ghidra "$GHIDRA_INSTALL_DIR" \
+                        --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+                        --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-locals
+                    python3 -B - <<'PY'
+                    from hashlib import sha256
+                    import json
+                    import os
+                    from pathlib import Path
+
+                    jar = Path(os.environ['GHIDRA_INSTALL_DIR']) / 'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar'
+                    archive, = Path('dist').glob('*.zip')
+                    result = dict(head=os.environ['GITHUB_SHA'], jarSha256=sha256(jar.read_bytes()).hexdigest(),
+                                  archiveSha256=sha256(archive.read_bytes()).hexdigest())
+                    Path('build/test-results/pdb-locals/distribution.json').write_text(json.dumps(result, indent=4) + '
+                    ')
+                    PY
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                with:
+                    name: pdb-locals-debugger-inputs
+                    path: build/test-results/pdb-locals/inputs/
+                    if-no-files-found: error
+                    retention-days: 7
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                with:
+                    name: recovered-locals-export
+                    path: |
+                        build/test-results/pdb-locals/curate.log
+                        build/test-results/pdb-locals/observe.log
+                        build/test-results/pdb-locals/instructions.json
+                        build/test-results/pdb-locals/exports/first.log
+                        build/test-results/pdb-locals/exports/repeat.log
+                        build/test-results/pdb-locals/exports/export-report.json
+                        build/test-results/pdb-locals/exports/locations.json
+                        build/test-results/pdb-locals/exports/symbols.txt
+                        build/test-results/pdb-locals/reference/locations.json
+                        build/test-results/pdb-locals/reference/instructions.txt
+                        build/test-results/pdb-locals/reference/locals.map
+                        build/test-results/pdb-locals/distribution.json
+                    if-no-files-found: error
+                    retention-days: 7
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                with:
+                    name: m5-preview-package
+                    path: dist/*.zip
+                    if-no-files-found: error
+                    retention-days: 7
+    debugger:
+        needs: package
+        runs-on: windows-2025
+        timeout-minutes: 15
+        steps:
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+                with:
+                    persist-credentials: false
+            -   uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+                with:
+                    name: pdb-locals-debugger-inputs
+                    path: build/pdb-locals-debugger-inputs
+            -   name: Inspect the stack slot, registers and split variable at both original instructions
+                shell: pwsh
+                run: |
+                    ./support/ci/install-cdb.ps1 -Architecture x64
+                    python -B src/test/pdb/locals/locals_cdb.py --inputs build/pdb-locals-debugger-inputs --out build/pdb-cdb-results
+                    exit $LASTEXITCODE
+            -   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+                if: always()
+                with:
+                    name: pdb-locals-cdb-x64
+                    path: build/pdb-cdb-results/
+                    if-no-files-found: error
+                    retention-days: 7

@@ -137,6 +137,16 @@ final class MergedLocalLifetime {
             var storage = other.getVariableStorage();
             if (storage == null || !other.hasAssignedStorage()) continue;
             if (!storage.isValid()) return List.of();
+            // A register parameter binds its incoming value at entry. The dataflow below starts
+            // empty and establishes a local carrier only after a checked, full saved assignment.
+            // Exact reuse of that incoming register therefore preserves both lifetimes.
+            if (other instanceof ghidra.program.model.listing.Parameter && storage.isRegisterStorage() &&
+                    !storage.isForcedIndirect() && storage.getVarnodeCount() == 1 &&
+                    group.mappings().stream().anyMatch(mapping -> mapping.register() == other.getRegister() &&
+                        mapping.variable().getLength() == other.getLength() &&
+                        mapping.variable().getVariableStorage().equals(storage))) {
+                continue;
+            }
             for (var node : storage.getVarnodes()) {
                 for (Register base : locations.keySet()) {
                     if (node.getAddress().getAddressSpace().equals(base.getAddress().getAddressSpace()) &&

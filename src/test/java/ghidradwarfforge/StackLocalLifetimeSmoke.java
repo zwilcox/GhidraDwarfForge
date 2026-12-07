@@ -36,7 +36,8 @@ public final class StackLocalLifetimeSmoke {
         for (boolean x86 : new boolean[] { true, false }) {
             for (int bytes : new int[] { 4, 8 }) {
                 for (String shape : List.of("reuse", "partial", "unknown", "other-slot", "released",
-                        "bad-start", "read-start", "analysis", "zero-owner", "same-start")) {
+                        "bad-start", "read-start", "analysis", "zero-owner", "same-start",
+                        "attributed-write", "attributed-partial", "expired-write", "analysis-write", "unattributed")) {
                     check(x86, bytes, shape);
                 }
             }
@@ -62,8 +63,9 @@ public final class StackLocalLifetimeSmoke {
         code.append(load);
         int loaded = code.length() / 2;
         code.append(nop);
+        if (shape.equals("expired-write")) code.append(overwrite);
         int reuse = code.length() / 2;
-        code.append(shape.equals("partial") ? overwrite : shape.equals("unknown") ? unknown :
+        code.append((shape.equals("partial") || shape.equals("attributed-partial")) ? overwrite : shape.equals("unknown") ? unknown :
             shape.equals("other-slot") ? other : shape.equals("released") ? release : store);
         int retired = code.length() / 2;
         code.append(nop).append(load);
@@ -102,6 +104,15 @@ public final class StackLocalLifetimeSmoke {
                     second.setFirstUseOffset(shape.equals("same-start") ? definition : shape.equals("zero-owner") ? 0 : reuse);
                     require(function.getLocalVariables().length == 2, "two owners retained");
                 }
+                if (List.of("attributed-write", "attributed-partial", "expired-write", "analysis-write").contains(shape)) {
+                    var refs = program.getReferenceManager();
+                    int operand = x86 ? 0 : 1;
+                    var ref = refs.addStackReference(entry.add(reuse), operand, -24,
+                        ghidra.program.model.symbol.RefType.WRITE,
+                        shape.equals("analysis-write") ? SourceType.ANALYSIS : SourceType.USER_DEFINED);
+                    refs.setPrimary(ref, true);
+                    require(refs.getReferencedVariable(ref) == first, description + " explicit stack owner");
+                }
                 var registers = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64");
                 Storage rejected = GhidraVariableStorage.stableLocal(program, function, first, registers, TaskMonitor.DUMMY);
                 var proof = StackLocalLifetime.prove(program, function, first, registers, rejected, TaskMonitor.DUMMY);
@@ -116,9 +127,14 @@ public final class StackLocalLifetimeSmoke {
                         description + " completed STORE in exact slot");
                     require(at(proof, entry.getOffset() + loaded) instanceof RegisterStorage,
                         description + " completed LOAD establishes register copy");
-                    require(at(proof, entry.getOffset() + retired).available() == shape.equals("other-slot"),
+                    boolean retained = shape.equals("other-slot") || shape.equals("attributed-write");
+                    if (shape.equals("attributed-write")) {
+                        require(at(proof, entry.getOffset() + retired) instanceof RegisterRelativeStorage,
+                            description + " newly assigned value must retire the old register copy");
+                    }
+                    require(at(proof, entry.getOffset() + retired).available() == retained,
                         description + " old register must not survive local assignment/reuse");
-                    require(at(proof, entry.getOffset() + reloaded).available() == shape.equals("other-slot"),
+                    require(at(proof, entry.getOffset() + reloaded).available() == retained,
                         description + " retired slot must not reestablish old identity");
                     require(!at(proof, entry.getOffset() + returned).available(), description + " released frame ends local");
                     if (shape.equals("reuse")) {

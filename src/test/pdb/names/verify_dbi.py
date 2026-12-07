@@ -63,6 +63,11 @@ def inspect(case, facts, reference):
             "PE_PDB", "SUCCESS", "RSDS", 7), report
         assert (report["functionsExported"], report["globalsExported"], report["publicNamesExported"]) == (
             counts["procedure"], counts["data"], counts["public"]), (counts, report)
+        assert isinstance(report["omissions"], list)
+        for row in report["omissions"]:
+            assert all(row[key] for key in ("name", "field", "reason", "detail"))
+            if "ownerAddress" in row:
+                assert re.fullmatch(r"0x(?:0|[1-9a-f][0-9a-f]{0,15})", row["ownerAddress"])
         assert report["machine"] == 0x8664 and report["addressBits"] == 64
         assert uuid.UUID(records["guid"].strip("{}")).bytes_le.hex() == report["guidWire"]
         assert (records["age"], records["signature"]) == (report["age"], report["signature"])
