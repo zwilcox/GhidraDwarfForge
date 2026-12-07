@@ -15,6 +15,20 @@ class WindowsTypeTranscriptTest(unittest.TestCase):
         self.assertRaises(ValueError, cdb.prototype, ["prv func   00000001`40001020  3 types!variadic_probe (int, double)"],
             "variadic_probe", 2, 0x140001020)
 
+    def test_recursive_member_is_not_another_type_header(self):
+        expected = {"size": 8, "fields": {"next": {"offset": 0}}}
+        lines = ["struct Chain, 1 elements, 0x8 bytes", "   +0x000 next : Ptr64 to struct Chain, 1 elements, 0x8 bytes"]
+        self.assertEqual(cdb.layout(lines, "Chain", expected)["size"], 8)
+        self.assertRaises(ValueError, cdb.layout, lines + [lines[0]], "Chain", expected)
+
+    def test_variadic_function_has_one_fixed_integer_argument(self):
+        for display in ("int", "int, ..."):
+            row = f"prv func 00000001`40001020 3 types!variadic_probe ({display})"
+            self.assertEqual(cdb.prototype([row], "variadic_probe", 2, 0x140001020), display.split(", "))
+        for display in ("", "double", "int, int", "int, ..., int"):
+            row = f"prv func 00000001`40001020 3 types!variadic_probe ({display})"
+            self.assertRaises(ValueError,cdb.prototype,[row],"variadic_probe",2,0x140001020)
+
     def test_union_overlapping_fields_and_bit_storage(self):
         expected = {"size": 4, "fields": {"prefix": {"offset": 0, "bit": 0, "width": 4},
             "later": {"offset": 1, "bit": 0, "width": 2}}}

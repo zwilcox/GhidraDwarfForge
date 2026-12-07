@@ -41,8 +41,8 @@ def one(matches, what):
 
 def layout(lines, name, expected):
     kind = "union" if name in ("Word", "OddUnion") else "struct"
-    header = one([m for line in lines if (m := re.search(
-        rf"\b{kind}\s+(?:types!)?{name},?\s+(\d+) elements?,\s+(0x[0-9a-f]+|\d+) bytes?\b", line, re.I))], name)
+    header = one([m for line in lines if (m := re.match(
+        rf"^\s*{kind}\s+(?:types!)?{name},?\s+(\d+) elements?,\s+(0x[0-9a-f]+|\d+) bytes?\b", line, re.I))], name)
     size = int(header[2], 0)
     if size != expected["size"] or int(header[1]) != len(expected["fields"]):
         raise ValueError(f"{name} size or field count differs from clang's record layout")
@@ -88,10 +88,13 @@ def prototype(lines, name, arity, expected_address):
     args = [" ".join(x.split()) for x in result[2].split(",")]
     if args == ["void"] or args == [""]:
         args = []
+    if name.endswith("variadic_probe"):
+        # x /f /v can omit the ellipsis. The paired structural check reads it directly from LF_ARGLIST.
+        if args not in (["int"], ["int", "..."]):
+            raise ValueError(f"Incorrect fixed or variadic parameters for {name}: {args}")
+        return args
     if len(args) != arity or any(re.search(r"unknown|<no.?type|^\?$", arg, re.I) for arg in args):
         raise ValueError(f"Incomplete prototype for {name}: {args}")
-    if name.endswith("variadic_probe") and args[-1] != "...":
-        raise ValueError("Lost the variadic argument marker")
     return args
 
 
@@ -102,6 +105,10 @@ def observe(text, pdb, prefix, facts):
     base, end = integer(mod[1]), integer(mod[2])
     if "pdb symbols" not in mod[3].lower() or PureWindowsPath(mod[4]) != PureWindowsPath(pdb):
         raise ValueError(f"Unexpected loaded PDB {mod[4]}")
+    image = one([m for line in sections["MODULE"] if (m := re.fullmatch(
+        r"\s*Loaded symbol image file:\s*(.+?\.exe)\s*", line, re.I))], "loaded executable")
+    if PureWindowsPath(image[1]) != PureWindowsPath(pdb).with_suffix(".exe"):
+        raise ValueError(f"Unexpected loaded executable {image[1]}")
     types = {k: layout(sections[k], k, facts["layouts"][k]) for k in DEFINITIONS}
     types["Color"] = enum_values(sections["Color"])
     functions = {}

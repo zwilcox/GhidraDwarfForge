@@ -101,6 +101,7 @@ def main():
         root.mkdir(parents=True)
         compiler = root / "compiler"
         facts = build_reference(args, compiler)
+        raw_signatures(compiler / "reference.pdb", compiler / "reference.yaml", "", MsfFile)
         write_inputs(compiler, facts, {"compiler": compiler / "reference.pdb"}, root / "inputs")
         return
     if None in (args.ghidra, args.wrapper, args.projects):
