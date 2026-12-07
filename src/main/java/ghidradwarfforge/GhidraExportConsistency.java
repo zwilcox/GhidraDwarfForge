@@ -14,12 +14,14 @@ import ghidradwarfforge.output.FileDigests;
 /** Optimistic evidence checks, not a filesystem snapshot or a Ghidra modification lock. */
 public final class GhidraExportConsistency {
     private final Program program;
+    private final String format;
     private final long modification;
     private final Path selected;
     private final FileDigests.Observation input;
 
     private GhidraExportConsistency(Program program, long modification, Path selected, FileDigests.Observation input) {
         this.program = program;
+        this.format = ghidra.app.util.opinion.PeLoader.PE_NAME.equals(program.getExecutableFormat()) ? "PE" : "ELF";
         this.modification = modification;
         this.selected = selected;
         this.input = input;
@@ -41,15 +43,19 @@ public final class GhidraExportConsistency {
 
     FileDigests.Observation observedInput() { return input; }
 
-    /** The ELF loader saves one complete original FileBytes object before applying relocations or analyst edits. */
     public void requireImportedElf(BooleanSupplier cancelled) throws IOException {
+        requireImportedExecutable(cancelled);
+    }
+
+    /** Compare original import metadata or retained FileBytes, including after analyst edits or rebasing. */
+    public void requireImportedExecutable(BooleanSupplier cancelled) throws IOException {
         checkCancelled(cancelled);
         requireProgramUnchanged();
         String storedSha = program.getExecutableSHA256();
         var digest = input.digest();
         if (hasImportDigest(storedSha)) {
             if (!storedSha.equalsIgnoreCase(digest.sha256())) {
-                throw new IOException("selected original ELF does not match Ghidra's imported executable SHA-256: " + selected);
+                throw new IOException("selected original " + format + " does not match Ghidra's imported executable SHA-256: " + selected);
             }
             return;
         }
@@ -57,7 +63,7 @@ public final class GhidraExportConsistency {
         String storedMd5 = program.getExecutableMD5();
         boolean hasMd5 = hasImportDigest(storedMd5);
         if (originals.isEmpty() || (!hasMd5 && originals.size() != 1)) {
-            throw new IOException("cannot establish original ELF identity: missing imported SHA-256 and unambiguous retained import bytes");
+            throw new IOException("cannot establish original " + format + " identity: missing imported SHA-256 and unambiguous retained import bytes");
         }
 
         // Additional imports can have the same name and layout. Select a complete byte witness
@@ -75,7 +81,7 @@ public final class GhidraExportConsistency {
                 checkCancelled(cancelled);
                 int count = (int)Math.min(buffer.length, bytes.getSize() - offset);
                 if (bytes.getOriginalBytes(offset, buffer, 0, count) != count) {
-                    throw new IOException("incomplete Ghidra original ELF import bytes");
+                    throw new IOException("incomplete Ghidra original " + format + " import bytes");
                 }
                 sha.update(buffer, 0, count);
                 if (md5 != null) md5.update(buffer, 0, count);
@@ -83,11 +89,11 @@ public final class GhidraExportConsistency {
             }
             if (md5 != null && !storedMd5.equalsIgnoreCase(HexFormat.of().formatHex(md5.digest()))) continue;
             if (!digest.sha256().equals(HexFormat.of().formatHex(sha.digest()))) {
-                throw new IOException("selected original ELF does not match Ghidra's retained import bytes: " + selected);
+                throw new IOException("selected original " + format + " does not match Ghidra's retained import bytes: " + selected);
             }
             matched = true;
         }
-        if (!matched) throw new IOException("cannot establish original ELF identity: no complete retained import bytes match the selected length and stored import metadata");
+        if (!matched) throw new IOException("cannot establish original " + format + " identity: no complete retained import bytes match the selected length and stored import metadata");
         requireProgramUnchanged();
         checkCancelled(cancelled);
     }
@@ -110,10 +116,10 @@ public final class GhidraExportConsistency {
         checkCancelled(cancelled);
         requireProgramUnchanged();
         if (!selected.toRealPath().equals(input.path())) {
-            throw new IOException("Original ELF selection changed during export: " + selected);
+            throw new IOException("Original " + format + " selection changed during export: " + selected);
         }
         if (!input.digest().equals(FileDigests.read(input.path(), cancelled))) {
-            throw new IOException("Original ELF changed during export: " + input.path());
+            throw new IOException("Original " + format + " changed during export: " + input.path());
         }
         requireProgramUnchanged();
         checkCancelled(cancelled);

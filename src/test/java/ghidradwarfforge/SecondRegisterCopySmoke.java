@@ -20,7 +20,8 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 
 /** Real decoder boundaries for a second completed backup, including stale copies. */
@@ -94,12 +95,12 @@ public final class SecondRegisterCopySmoke {
                 function.replaceParameters(Function.FunctionUpdateType.CUSTOM_STORAGE, true,
                     SourceType.USER_DEFINED, new ParameterImpl("value", type, register, program, SourceType.USER_DEFINED));
                 var parameter = function.getParameter(0);
-                var mapping = TargetRegisterMap.forTarget(target);
+                var mapping = ElfRegisterProfile.forTarget(target);
                 var rejected = GhidraVariableStorage.stableParameter(program, function, parameter, mapping, TaskMonitor.DUMMY);
                 var intervals = GhidraVariableStorage.parameterPrefix(program, function, parameter, mapping, rejected, TaskMonitor.DUMMY);
                 int secondRegister = x86 ? 11 : 10;
                 var second = intervals.stream().filter(i -> i.storage() instanceof RegisterStorage r &&
-                    r.register().dwarfNumber() == secondRegister).toList();
+                    DwarfRegisterTable.lookup(r.register()).number() == secondRegister).toList();
                 require(available ? second.size() == 1 && second.get(0).start() == 0x1000 + secondStart &&
                     second.get(0).end() == 0x1000 + secondEnd : second.isEmpty(), target + "/" + bytes + " " + hex + " " + intervals);
                 require(!intervals.isEmpty() && !intervals.getLast().storage().available() &&

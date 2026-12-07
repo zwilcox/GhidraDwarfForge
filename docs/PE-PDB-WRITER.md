@@ -187,9 +187,11 @@ A register is its canonical name in the target's Ghidra language plus the bits t
 - a register without a number;
 - a frame-relative location without a frame base for its kind of variable;
 - a range outside the procedure's ranges;
-- overlapping locations of one variable (pieces may overlap only at different offsets);
+- overlapping locations of one variable. Two pieces overlap only if their address ranges meet and they share a byte of the value. A piece covers the value's bytes from its offset, as many as its register's bits fill;
 - a block outside its parent, and sibling blocks that overlap;
 - unknown types.
+
+A `Scope` refuses a function static flagged as global, so every static is written as `S_LDATA32`.
 
 The records follow clang's order: `S_FRAMEPROC`, then each scope's `S_LOCAL`s with their locations, its statics as `S_LDATA32`, and its `S_BLOCK32`s, each closed by `S_END`. Ranges are joined and split the way LLVM's `encodeDefRange` does: touching ranges merge, gaps are kept while the whole span stays within 0xF000 bytes, and a longer range takes several records.
 
@@ -203,7 +205,7 @@ In the hosted check, the writer's PDB for the prototype also carries lld's frame
 - On x64 at line 22, `dv` showed `p`, `factor = 0n5` and `total` at stack addresses from the writer's frame-relative locations.
 - At `scale`'s entry, before the locations' ranges begin, and on ARM64, where there are no locations, cdb showed each variable as `<value unavailable>`. The writer invents no location.
 
-Two more sources are classified, and `mutation-check.py` has 180 PDB mutants.
+Two more sources are classified, and `mutation-check.py` has 185 PDB mutants.
 
 **PRESENT, M6 ([#274](https://github.com/zwilcox/GhidraDwarfForge/issues/274)).** `PdbContent` now carries x86 frame data, and the writer handles x86 and ARM64 images. The seven-argument constructor remains and gives no frame data.
 
@@ -269,7 +271,7 @@ What the hosted runs showed for `scale(point *p, int factor)` and its local `tot
 
 In the hosted check, the writer's ARM64 PDB carries lld's `ARM64_SP`-relative locations as `RegisterRelative` locations on `sp`. On x64, lld measures `scale`'s variables from the frame base, which `S_FRAMEPROC` names as RSP after the prologue; on ARM64, from `ARM64_SP`. The prototype gives the writer those offsets from `RSP` or `sp` over the whole function, so the writer writes all three variables as `S_REGREL32`, parameters first, as MSVC would. The breakpoint is past the prologue, so the variables' addresses are the same there. `forge-writer-names` requires the signature `(struct point *, int)`, and `forge-writer-lines` requires `dv` to show `p`, `factor = 0n5` and `total`, on both lanes. **CONFIRMED** in run 47733878444 at `4047c256`, where both passed on x64 and ARM64. Three scenarios that aren't required rewrite lld's PDB: `total` as `S_REGREL32` after the parameters, ahead of them, and every variable as `S_REGREL32`. Track B's [#275](https://github.com/zwilcox/GhidraDwarfForge/issues/275) owns the x86 lane.
 
-`FrameDataRecords` is in the audited architecture-specific set of `architecture-neutrality.sh`. The frame data stream follows the type hash streams, so a PDB now holds at most 65,520 modules. One more source is classified, and `mutation-check.py` has 249 PDB mutants.
+`FrameDataRecords` is in the audited architecture-specific set of `architecture-neutrality.sh`. The frame data stream follows the type hash streams, so a PDB now holds at most 65,520 modules. One more source is classified, and `mutation-check.py` has 254 PDB mutants.
 
 **PRESENT, M7 ([#276](https://github.com/zwilcox/GhidraDwarfForge/issues/276)).** `PdbTypes` now describes C++ classes. The earlier constructors remain, and C types are written as before. Names carry their namespaces and enclosing classes, such as `shapes::Tagged::Tag`:
 - `Aggregate` gains `cxx`, a `Cxx` holding whether it is a class or a structure, its decorated unique name, and its parts:

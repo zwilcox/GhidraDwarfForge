@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 param(
     [string] $GhidraDirectory = $env:GHIDRA_INSTALL_DIR,
-    [Alias('Input')] [string] $OriginalElf,
+    [Alias('Input', 'OriginalExecutable')] [string] $OriginalElf,
     [string] $Output,
     [switch] $GdbLoader,
     [switch] $Mmio,
@@ -36,7 +36,7 @@ function Exit-Usage([string] $Message) {
 }
 
 if ($Help) {
-    Write-Output 'Import an ELF with -Import <file>, or reopen a saved program with -ProjectDirectory <dir> -ProjectName <name> -Program <path>.'
+    Write-Output 'Import an ELF or PE with -Import <file>, or reopen a saved program with -ProjectDirectory <dir> -ProjectName <name> -Program <path>.'
     Write-Output "$($MyInvocation.MyCommand.Name) $($MyInvocation.MyCommand.ParameterSets[0])"
     exit 0
 }
@@ -203,12 +203,36 @@ function Assert-SafeLogPath {
     if ($LASTEXITCODE -ne 0) { throw 'Java could not verify log file identity' }
 }
 
+function Get-InputMagic([string] $File) {
+    if (-not (Test-Path -LiteralPath $File -PathType Leaf)) { return '' }
+    $stream = [IO.File]::OpenRead((Get-AbsoluteFilesystemPath $File))
+    try {
+        $reader = [IO.BinaryReader]::new($stream)
+        return [Convert]::ToHexString($reader.ReadBytes(4))
+    }
+    finally { $stream.Dispose() }
+}
+
+function Get-PeDefaultLeaf([string] $File) {
+    . (Join-Path $PSScriptRoot 'forge-java-runtime.ps1')
+    $java = Get-ForgeJava $GhidraDirectory $null
+    $classpath = Get-ForgeClasspath $GhidraDirectory $extension
+    $encoded = & $java -cp $classpath ghidradwarfforge.pe.PeOutputName (Get-AbsoluteFilesystemPath $File)
+    if ($LASTEXITCODE -ne 0) { throw "cannot resolve the original PE's default PDB name" }
+    return [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))
+}
+
 function Get-ProtectedLogFiles {
     $selectedInput = if ([string]::IsNullOrWhiteSpace($OriginalElf)) { $Import } else { $OriginalElf }
     $selectedOutput = $Output
     if ([string]::IsNullOrWhiteSpace($selectedOutput) -and
             -not [string]::IsNullOrWhiteSpace($selectedInput)) {
-        $selectedOutput = "$selectedInput.dbg"
+        if (-not $RawFirmware -and (Get-InputMagic $selectedInput) -like '4D5A*') {
+            $selectedOutput = Join-Path (Split-Path -Parent (Get-AbsoluteFilesystemPath $selectedInput)) (Get-PeDefaultLeaf $selectedInput)
+        }
+        else {
+            $selectedOutput = "$selectedInput.dbg"
+        }
     }
     foreach ($protected in @($Import, $OriginalElf, $selectedOutput,
             $Formatters, $headless, $PSCommandPath)) {
@@ -293,7 +317,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $extension 'lib/GhidraDwarfForge.jar
 
 $temporaryRoot = $null
 $temporaryLog = $false
-$requestedProjectLog = $null
+$requestedLog = $null
 if ([string]::IsNullOrWhiteSpace($Log)) {
     $Log = Join-Path ([IO.Path]::GetTempPath()) (
         "ghidra-dwarf-forge-headless-report-$([guid]::NewGuid()).log")
@@ -306,11 +330,11 @@ else {
             Exit-Usage "log directory does not exist: $logParent"
         }
         Assert-SafeLogPath
-        if ($projectMode) {
+        if ($projectMode -or (Get-InputMagic $Import) -like '4D5A*') {
             if (Get-Item -LiteralPath $Log -Force -ErrorAction SilentlyContinue) {
-                Exit-Usage "existing-project mode requires a new log file: $Log"
+                Exit-Usage "existing-project mode or PE import requires a new log file: $Log"
             }
-            $requestedProjectLog = Get-AbsoluteFilesystemPath $Log
+            $requestedLog = Get-AbsoluteFilesystemPath $Log
         }
     }
     catch {
@@ -390,7 +414,12 @@ try {
     }
     if ($importMode) {
         if (-not (Test-Path -LiteralPath $Import -PathType Leaf)) {
-            Exit-Usage "import ELF does not exist: $Import"
+            Exit-Usage "import executable does not exist: $Import"
+        }
+        $loader = switch -Wildcard (Get-InputMagic $Import) {
+            '7F454C46' { 'ElfLoader' }
+            '4D5A*' { 'PeLoader' }
+            default { Exit-Usage 'unsupported executable format for import: expected ELF or PE' }
         }
         if ([string]::IsNullOrWhiteSpace($OriginalElf)) {
             $exportOptions += @('--input', $Import)
@@ -400,7 +429,7 @@ try {
         New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
         $headlessArguments = @(
             $temporaryRoot, 'GhidraDwarfForgeHeadless', '-deleteProject',
-            '-import', $Import, '-loader', 'ElfLoader',
+            '-import', $Import, '-loader', $loader,
             '-analysisTimeoutPerFile', "$AnalysisTimeout",
             '-postScript', 'GhidraDwarfForge.java'
         ) + $exportOptions
@@ -421,13 +450,13 @@ try {
         ) + $exportOptions
     }
 
-    if ($null -ne $requestedProjectLog) {
+    if ($null -ne $requestedLog) {
         $Log = Join-Path $temporaryRoot 'transcript.log'
     }
     & $headless @headlessArguments 2>&1 | Tee-Object -LiteralPath $Log
     $headlessStatus = $LASTEXITCODE
-    if ($null -ne $requestedProjectLog) {
-        [IO.File]::Copy($Log, $requestedProjectLog, $false)
+    if ($null -ne $requestedLog) {
+        [IO.File]::Copy($Log, $requestedLog, $false)
     }
     $reportLines = @(Get-Content -LiteralPath $Log | Where-Object {
         $_ -cmatch '^(?:INFO|ERROR)[ \t]+GhidraDwarfForge\.java>[ \t]+GhidraDwarfForge report: '

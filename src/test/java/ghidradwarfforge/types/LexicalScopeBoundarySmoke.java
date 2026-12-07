@@ -11,7 +11,7 @@ import ghidradwarfforge.model.FunctionRange;
 public final class LexicalScopeBoundarySmoke {
     private static int checks;
     private static final Evidence PROOF = new Evidence(Confidence.ANALYSIS, "independent register proof");
-    private static final RegisterStorage REGISTER = new RegisterStorage(new DwarfRegister("fixture", 3), 0, 32);
+    private static final RegisterStorage REGISTER = new RegisterStorage(new RegisterIdentity("x86_64", "RBX"), 0, 32);
 
     private LexicalScopeBoundarySmoke() { }
 

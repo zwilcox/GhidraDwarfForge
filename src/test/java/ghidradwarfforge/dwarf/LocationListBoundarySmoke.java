@@ -13,7 +13,14 @@ import ghidradwarfforge.locations.VariableStorageModel.*;
 /** Independent decoding of address and LEB boundaries, including fail-closed narrowing. */
 public final class LocationListBoundarySmoke {
     private static final Evidence EVIDENCE = new Evidence(Confidence.USER_DEFINED, "explicit encoding fixture");
+    private static final DwarfRegisterTable REGISTERS = boundaryRegisters();
     private static int checks;
+
+    private static DwarfRegisterTable boundaryRegisters() {
+        var numbers = new java.util.LinkedHashMap<String, Integer>();
+        for (int i = 0; i < 64; i++) numbers.put("slot" + i, 128 + i);
+        return new DwarfRegisterTable("fixture", "explicit ULEB boundary fixture", numbers);
+    }
 
     public static void main(String[] args) {
         for (var order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
@@ -25,7 +32,7 @@ public final class LocationListBoundarySmoke {
                 }
                 for (long offset : new long[] {Long.MIN_VALUE, -8193, -8192, -65, -64, -1,
                         0, 63, 64, 8191, 8192, Long.MAX_VALUE}) {
-                    var storage = new RegisterRelativeStorage(new DwarfRegister("fixture", 128), offset);
+                    var storage = new RegisterRelativeStorage(new RegisterIdentity("fixture", "slot0"), offset);
                     for (byte[] expression : expressions(variable(0x1000, 4, storage), width, order)) {
                         var bytes = ByteBuffer.wrap(expression);
                         require((bytes.get() & 255) == 0x92, "missing bregx");
@@ -36,7 +43,7 @@ public final class LocationListBoundarySmoke {
                 }
                 var pieces = new ArrayList<Piece>();
                 for (int index = 0; index < 64; index++) {
-                    pieces.add(new Piece(new RegisterStorage(new DwarfRegister("fixture", 128 + index), 128, 8), 8));
+                    pieces.add(new Piece(new RegisterStorage(new RegisterIdentity("fixture", "slot" + index), 128, 8), 8));
                 }
                 var variable = variable(0x1000, 64, new CompositeStorage(pieces));
                 for (byte[] expression : expressions(variable, width, order)) {
@@ -103,7 +110,7 @@ public final class LocationListBoundarySmoke {
     }
 
     private static List<byte[]> expressions(VariableLocation variable, int width, ByteOrder order) {
-        var result = Dwarf5LocationLists.build(List.of(variable), width, order);
+        var result = Dwarf5LocationLists.build(List.of(variable), width, order, () -> false, REGISTERS::encoding);
         byte[] encoded = result.section();
         var bytes = ByteBuffer.wrap(encoded).order(order);
         require(Integer.toUnsignedLong(bytes.getInt()) == encoded.length - 4, "section length");
@@ -143,18 +150,19 @@ public final class LocationListBoundarySmoke {
     private static void cancellation(VariableLocation variable, int width, ByteOrder order) {
         var calls = new AtomicInteger();
         var result = Dwarf5LocationLists.build(List.of(variable), width, order,
-            () -> { calls.incrementAndGet(); return false; });
+            () -> { calls.incrementAndGet(); return false; }, REGISTERS::encoding);
         for (int boundary = 1; boundary <= calls.get(); boundary++) {
             int selected = boundary;
             var observed = new AtomicInteger();
             try {
                 Dwarf5LocationLists.build(List.of(variable), width, order,
-                    () -> observed.incrementAndGet() == selected);
+                    () -> observed.incrementAndGet() == selected, REGISTERS::encoding);
                 throw new AssertionError("cancellation returned a partial/final result");
             }
             catch (CancellationException expected) { checks++; }
         }
-        require(Arrays.equals(result.section(), Dwarf5LocationLists.build(List.of(variable), width, order).section()),
+        var retry = Dwarf5LocationLists.build(List.of(variable), width, order, () -> false, REGISTERS::encoding);
+        require(Arrays.equals(result.section(), retry.section()),
             "retry differs after cancelled planning");
     }
 

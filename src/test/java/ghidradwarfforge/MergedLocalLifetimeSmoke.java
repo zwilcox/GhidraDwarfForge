@@ -19,7 +19,8 @@ import ghidra.program.model.listing.LocalVariableImpl;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.model.FunctionSymbol;
 
@@ -108,7 +109,7 @@ public final class MergedLocalLifetimeSmoke {
                 var changed = (LocalVariable) function.addLocalVariable(new LocalVariableImpl("value$2", updatePc, type, second, program, SourceType.USER_DEFINED), SourceType.USER_DEFINED);
                 var diagnostics = new ArrayList<String>();
                 var group = GhidraLocalMappings.extract(program, function, TaskMonitor.DUMMY, diagnostics::add).getFirst();
-                var registers = TargetRegisterMap.forTarget(target);
+                var registers = ElfRegisterProfile.forTarget(target);
                 var intervals = MergedLocalLifetime.prove(program, function, group, registers, TaskMonitor.DUMMY);
                 String context = target + "/" + bytes + "/" + shape + " " + intervals;
                 require(!intervals.isEmpty(), "missing mapping proof " + context);
@@ -148,7 +149,7 @@ public final class MergedLocalLifetimeSmoke {
     private static int location(List<GhidraVariableStorage.StorageInterval> intervals, long offset) {
         for (var interval : intervals) {
             if (interval.start() <= 0x1000 + offset && 0x1000 + offset < interval.end()) {
-                return interval.storage() instanceof RegisterStorage register ? register.register().dwarfNumber() : -1;
+                return interval.storage() instanceof RegisterStorage register ? DwarfRegisterTable.lookup(register.register()).number() : -1;
             }
         }
         return -1;

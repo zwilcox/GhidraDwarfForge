@@ -27,7 +27,7 @@ import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 
 /** Actual conditional transfers and saved slot references must not invent register lifetimes. */
 public final class ClosedFlowBoundarySmoke {
@@ -94,7 +94,7 @@ public final class ClosedFlowBoundarySmoke {
                 == available, name + ": call-free shape policy");
             var parameter = new ParameterImpl("incoming", IntegerDataType.dataType, program.getRegister("r1"), program);
             require(GhidraVariableStorage.stableParameter(program, function, parameter,
-                TargetRegisterMap.forTarget("arm"), TaskMonitor.DUMMY).available() == available,
+                ElfRegisterProfile.forTarget("arm"), TaskMonitor.DUMMY).available() == available,
                 name + ": public stable storage policy");
             if (name.equals("ordinary-return")) {
                 // A non-delayed ISA isolates invalid depth from MIPS's separate
@@ -144,7 +144,7 @@ public final class ClosedFlowBoundarySmoke {
                 == expected, name + ": saved slot flow must be accounted for");
             var parameter = new ParameterImpl("incoming", IntegerDataType.dataType, program.getRegister("a1"), program);
             require(GhidraVariableStorage.stableParameter(program, function, parameter,
-                TargetRegisterMap.forTarget(little ? "mipsel" : "mips"), TaskMonitor.DUMMY).available() == expected,
+                ElfRegisterProfile.forTarget(little ? "mipsel" : "mips"), TaskMonitor.DUMMY).available() == expected,
                 name + ": public stable storage policy");
             if (reference == null) delayOwnership(program, function, decoded, bytes);
             if (reference != null) {

@@ -43,7 +43,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
@@ -99,7 +99,7 @@ public final class TruncatedSpaceStoreSmoke {
             fixture.function().getParameter(0).getVariableStorage().size() == 8,
             "wide parameter did not use computed storage");
         require(stable(fixture, program).available(), "decoded store lost stable wide parameter");
-        var map = TargetRegisterMap.forTarget(big ? "mips" : "mipsel");
+        var map = ElfRegisterProfile.forTarget(big ? "mips" : "mipsel");
         var local = new LocalVariableImpl("local_copy", 0, UnsignedLongLongDataType.dataType,
             program.getRegister("a0"), program);
         require(GhidraVariableStorage.stableLocal(program, fixture.function(), local, map,
@@ -253,7 +253,7 @@ public final class TruncatedSpaceStoreSmoke {
             Storage rejected = stable(fixture, withInstructions(real, List.of(instruction)));
             unknown(rejected);
             require(GhidraVariableStorage.parameterPrefix(real, fixture.function(),
-                fixture.function().getParameter(0), TargetRegisterMap.forTarget(fixture.target()),
+                fixture.function().getParameter(0), ElfRegisterProfile.forTarget(fixture.target()),
                 rejected, TaskMonitor.DUMMY).isEmpty(), "opaque effects acquired a prefix");
         }
         var write = operation(store, PcodeOp.COPY,
@@ -306,7 +306,7 @@ public final class TruncatedSpaceStoreSmoke {
 
     private static Storage stable(Fixture fixture, Program program) throws Exception {
         return GhidraVariableStorage.stableParameter(program, fixture.function(),
-            fixture.function().getParameter(0), TargetRegisterMap.forTarget(fixture.target()),
+            fixture.function().getParameter(0), ElfRegisterProfile.forTarget(fixture.target()),
             TaskMonitor.DUMMY);
     }
 

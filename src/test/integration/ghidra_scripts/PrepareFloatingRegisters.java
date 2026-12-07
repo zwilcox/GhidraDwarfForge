@@ -33,7 +33,7 @@ public class PrepareFloatingRegisters extends GhidraScript {
             var image = ghidradwarfforge.elf.ElfImage.read(Path.of(currentProgram.getExecutablePath()));
             var observed = ghidradwarfforge.elf.MipsAbiFlags.observe(image, monitor::isCancelled);
             var target = image.byteOrder() == java.nio.ByteOrder.BIG_ENDIAN ? "mips" : "mipsel";
-            var map = ghidradwarfforge.locations.TargetRegisterMap.forElf(target, image, monitor::isCancelled);
+            var map = ghidradwarfforge.elf.ElfRegisterProfile.forElf(target, image, monitor::isCancelled);
             if (!observed.fp32PairContract() || map.registerPairs().size() != 16) {
                 throw new AssertionError("FP32 fixture lacks explicit ABI evidence: " + observed);
             }

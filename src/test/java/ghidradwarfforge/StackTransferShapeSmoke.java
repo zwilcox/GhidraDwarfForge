@@ -17,7 +17,8 @@ import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 
 /** Raw p-code transfer contracts; byte windows and BigInteger provide independent oracles. */
@@ -134,7 +135,7 @@ public final class StackTransferShapeSmoke {
         code.op(PcodeOp.COPY, code.destination(8), temporary);
         code.op(PcodeOp.COPY, code.source, code.constant(0, 8));
         require(state.advance(code.instruction(), false, TaskMonitor.DUMMY), "second instruction refused");
-        require(!state.location(TargetRegisterMap.forTarget("x86_64")).available(),
+        require(!state.location(ElfRegisterProfile.forTarget("x86_64")).available(),
             "unique temporary escaped its instruction and fabricated a surviving value");
     }
 
@@ -293,9 +294,9 @@ public final class StackTransferShapeSmoke {
             require(state != null, "missing initial carrier " + context);
             op(PcodeOp.COPY, source, constant(0, 8));
             require(state.advance(instruction(), false, TaskMonitor.DUMMY), "instruction refused " + context);
-            var result = state.location(TargetRegisterMap.forTarget("x86_64"));
+            var result = state.location(ElfRegisterProfile.forTarget("x86_64"));
             require(result.available() == (expectedOffset >= 0), "wrong availability " + context + ": " + result);
-            if (expectedOffset >= 0) require(result instanceof RegisterStorage register && register.register().dwarfNumber() == 0 &&
+            if (expectedOffset >= 0) require(result instanceof RegisterStorage register && DwarfRegisterTable.lookup(register.register()).number() == 0 &&
                 register.bitSize() == bytes * 8 && register.valueBitOffset() == expectedOffset * 8,
                 "wrong destination byte window " + context + ": " + result);
         }

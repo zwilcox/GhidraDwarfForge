@@ -1,5 +1,6 @@
 package ghidradwarfforge;
 
+import java.util.Set;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Map;
@@ -20,6 +21,8 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 
@@ -63,14 +66,14 @@ final class StackCarrierOwnershipSmoke {
                     new ParameterImpl("incoming", type, incoming, program, SourceType.USER_DEFINED));
                 var parameter = function.getParameter(0);
                 var storage = parameter.getVariableStorage();
-                var registers = TargetRegisterMap.forTarget(x86 ? "x86_64" : "aarch64");
+                var registers = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64");
                 var baseline = StackValueFlow.prove(program, function, parameter, registers, TaskMonitor.DUMMY);
                 ParameterProofMetadataSmoke.run("scalar", program, function, parameter,
                     (ownerFunction, value) -> StackValueFlow.prove(program, ownerFunction, value, registers, TaskMonitor.DUMMY));
                 require(baseline.size() == 1 && baseline.getFirst().start() == entry.getOffset()
                     && baseline.getFirst().end() == entry.getOffset() + code.length
                     && baseline.getFirst().storage() instanceof RegisterStorage register
-                    && register.register().dwarfNumber() == (x86 ? 5 : 0) && register.bitSize() == bytes * 8,
+                    && DwarfRegisterTable.lookup(register.register()).number() == (x86 ? 5 : 0) && register.bitSize() == bytes * 8,
                     "complete owned incoming register remains available");
                 var detached = new ParameterImpl("incoming", type, incoming, program, SourceType.USER_DEFINED);
                 require(StackValueFlow.prove(program, other, parameter, registers, TaskMonitor.DUMMY).isEmpty(),
@@ -103,7 +106,7 @@ final class StackCarrierOwnershipSmoke {
                         reasons[i] + " must not provide a scalar value location");
                 }
                 var unmapped = new TargetRegisterMap("missing-incoming", "explicit missing incoming register",
-                    Map.of(x86 ? "RAX" : "x1", x86 ? 0 : 1));
+                    Set.of(x86 ? "RAX" : "x1"));
                 require(StackValueFlow.prove(program, function, parameter, unmapped, TaskMonitor.DUMMY).isEmpty(),
                     "unmapped incoming register must not acquire a DWARF number");
                 require(StackValueFlow.proveIndirect(program, function, parameter,

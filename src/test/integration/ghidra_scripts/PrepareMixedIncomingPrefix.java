@@ -19,7 +19,7 @@ import ghidra.program.model.symbol.SourceType;
 import ghidradwarfforge.AddressNormalizer;
 import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.GhidraVariableStorage;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 
 public class PrepareMixedIncomingPrefix extends GhidraScript {
     @Override
@@ -86,10 +86,10 @@ public class PrepareMixedIncomingPrefix extends GhidraScript {
             }
             row.put("pieces", nodes);
             var storage = GhidraVariableStorage.stableParameter(currentProgram, function, parameter,
-                TargetRegisterMap.forTarget("arm"), monitor);
+                ElfRegisterProfile.forTarget("arm"), monitor);
             row.put("forgeStorage", storage.toString());
             row.put("forgePrefix", GhidraVariableStorage.parameterPrefix(currentProgram, function, parameter,
-                TargetRegisterMap.forTarget("arm"), storage, monitor).toString());
+                ElfRegisterProfile.forTarget("arm"), storage, monitor).toString());
             parameters.add(row);
         }
         result.put("parameters", parameters);

@@ -11,7 +11,7 @@ import ghidradwarfforge.coverage.ExportEmission.NoLocation;
 import ghidradwarfforge.coverage.LocationCoverage.Visibility;
 import ghidradwarfforge.dwarf.Dwarf5LocationLists;
 import ghidradwarfforge.dwarf.Dwarf5LocationLists.PlannedRange;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.*;
 import ghidradwarfforge.model.FunctionRange;
 
@@ -19,7 +19,7 @@ public final class LocationCoverageSmoke {
     private static int checks;
 
     public static void main(String[] args) {
-        var registers = TargetRegisterMap.forTarget("x86_64");
+        var registers = ElfRegisterProfile.forTarget("x86_64");
         var evidence = new Evidence(Confidence.USER_DEFINED, "fixture storage evidence");
         var available = registers.register("RAX", 0, 64);
         var unknown = new UnavailableStorage(OmissionReason.UNKNOWN_LIFETIME, "unproved storage");

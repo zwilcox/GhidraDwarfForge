@@ -24,7 +24,7 @@ public final class LexicalScopeModelSmoke {
             new LexicalScopeModel.Local("two", "inner", "value"));
         var scope = new LexicalScopeModel(0x1000, body, blocks, locals, "analyst record");
         check(scope.blocks().getFirst().id().equals("outer"), "parent precedes child");
-        var storage = new RegisterStorage(new DwarfRegister("fixture", 0), 0, 32);
+        var storage = new RegisterStorage(new RegisterIdentity("x86_64", "RAX"), 0, 32);
         var evidence = new Evidence(Confidence.USER_DEFINED, "independent physical proof");
         var location = new VariableLocation("f", 0x1000, "two", VariableKind.LOCAL, 4,
             List.of(new LocationRange(0x1028, 0x1130, storage, evidence)));

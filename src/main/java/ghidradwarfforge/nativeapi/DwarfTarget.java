@@ -83,6 +83,10 @@ public record DwarfTarget(String name, int addressBytes,
             cancelled, diagnostic);
     }
 
+    static DwarfTarget of(ghidradwarfforge.export.ExportModel.Target target) {
+        return new DwarfTarget(target.name(), target.addressBytes(), target.littleEndian(), target.ghidraProcessor());
+    }
+
     static DwarfTarget of(ghidradwarfforge.elf.DwarfTarget target) {
         return new DwarfTarget(target.name(), target.addressBytes(), target.littleEndian(),
             target.ghidraProcessor());

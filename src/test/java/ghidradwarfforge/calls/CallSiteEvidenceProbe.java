@@ -22,11 +22,11 @@ import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.AddressNormalizer;
 import ghidradwarfforge.GhidraImageBase;
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.unwind.UnwindFlow.Bank;
 import ghidradwarfforge.unwind.UnwindFlow.Cell;
 import ghidradwarfforge.GhidraCallParameters;
 import ghidradwarfforge.GhidraTypeGraph;
-import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.model.FunctionRange;
 import ghidra.program.model.data.IntegerDataType;
@@ -208,7 +208,7 @@ public final class CallSiteEvidenceProbe {
                         symbols.add(new FunctionSymbol(function.getName(),
                             GhidraImageBase.toElfAddress(function.getEntryPoint(), delta), ranges));
                     }
-                    var registers = TargetRegisterMap.forElf(image.machine() == 62 ? "x86_64" : "aarch64", image, () -> false);
+                    var registers = ElfRegisterProfile.forElf(image.machine() == 62 ? "x86_64" : "aarch64", image, () -> false);
                     var allocation = ghidradwarfforge.targets.TargetParameterAllocation.forProgram(program, image, TaskMonitor.DUMMY, ignored -> { });
                     var entries = new ArrayList<GhidraCallParameters.Entry>();
                     var typeDiagnostics = new ArrayList<String>();

@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.Confidence;
 import ghidradwarfforge.locations.VariableStorageModel.Evidence;
@@ -104,7 +104,7 @@ public final class TypeGraphSmoke {
                     "USER_DEFINED")), false, false, "default", "USER_DEFINED");
         VariableLocation analystLocation = new VariableLocation("fixture", 0x800,
             "analyst_local", VariableKind.LOCAL, 4, List.of(new LocationRange(0x800,
-                0x840, TargetRegisterMap.forTarget("x86_64").register("RAX", 0, 32),
+                0x840, ElfRegisterProfile.forTarget("x86_64").register("RAX", 0, 32),
                 new Evidence(Confidence.USER_DEFINED, "type graph smoke"))));
         ProgramTypeModel program = new ProgramTypeModel(first, List.of(signature), List.of(
             new GlobalVariable("later", 0x2000, 4, signedInt, false, "ANALYSIS"),

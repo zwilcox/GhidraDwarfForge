@@ -3,7 +3,7 @@ package ghidradwarfforge.nativeapi;
 import java.nio.file.Path;
 import java.util.List;
 
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.Confidence;
 import ghidradwarfforge.locations.VariableStorageModel.Evidence;
@@ -48,11 +48,11 @@ public final class MinimalDwarfSidecarSmoke {
         VariableLocation registerParameter = new VariableLocation(args[2], address,
             "register_parameter", VariableKind.PARAMETER, 4,
             List.of(new LocationRange(address, Math.addExact(address, 0x40),
-                TargetRegisterMap.forTarget("x86_64").register("RDI", 0, 32),
+                ElfRegisterProfile.forTarget("x86_64").register("RDI", 0, 32),
                 new Evidence(Confidence.USER_DEFINED, "isolated exporter smoke"))));
         var entryValue = new VariableLocation(args[2], address, "entry_value", VariableKind.PARAMETER, 4,
             List.of(new LocationRange(address, address + 4,
-                TargetRegisterMap.forTarget("x86_64").register("RSI", 0, 32),
+                ElfRegisterProfile.forTarget("x86_64").register("RSI", 0, 32),
                 new Evidence(Confidence.USER_DEFINED, "first four bytes only"))));
         ProgramTypeModel typeModel = new ProgramTypeModel(types, List.of(signature),
             List.of(), new VariableStorageModel(List.of(registerParameter, entryValue)));

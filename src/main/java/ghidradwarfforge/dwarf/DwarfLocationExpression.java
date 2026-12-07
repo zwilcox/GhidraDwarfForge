@@ -2,12 +2,14 @@ package ghidradwarfforge.dwarf;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 import ghidradwarfforge.locations.VariableStorageModel.CompositeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.LocationRange;
 import ghidradwarfforge.locations.VariableStorageModel.MemoryStorage;
 import ghidradwarfforge.locations.VariableStorageModel.IndirectMemoryStorage;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
+import ghidradwarfforge.locations.VariableStorageModel.RegisterIdentity;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.StackStorage;
@@ -71,6 +73,11 @@ public final class DwarfLocationExpression {
      * storage. Changing or partially unavailable ranges require a location list.
      */
     public static Result planStable(VariableLocation variable) {
+        return planStable(variable, DwarfRegisterTable::lookup);
+    }
+
+    static Result planStable(VariableLocation variable,
+            Function<RegisterIdentity, DwarfRegisterTable.Encoding> registers) {
         if (variable == null) {
             throw new IllegalArgumentException("variable location is required");
         }
@@ -90,26 +97,36 @@ public final class DwarfLocationExpression {
                 return omitted("register slice does not exactly cover variable " +
                     variable.name());
             }
+            var encoding = registers.apply(register.register());
+            if (encoding == null) return unmapped(register.register());
             if (register.valueBitOffset() != 0) {
                 return new Expression(List.of(new GenericOperation(DW_OP_REGX,
-                    register.register().dwarfNumber(), 0),
+                    encoding.number(), 0),
                     new GenericOperation(DW_OP_BIT_PIECE, expectedBits,
                         register.valueBitOffset())));
             }
             return expression(new GenericOperation(DW_OP_REGX,
-                register.register().dwarfNumber(), 0));
+                encoding.number(), 0));
         }
         if (first instanceof RegisterRelativeStorage relative) {
+            var encoding = registers.apply(relative.register());
+            if (encoding == null) return unmapped(relative.register());
             return expression(new GenericOperation(DW_OP_BREGX,
-                relative.register().dwarfNumber(), relative.byteOffset()));
+                encoding.number(), relative.byteOffset()));
         }
         if (first instanceof MemoryStorage memory) {
             return expression(new AddressOperation(memory.address()));
         }
         if (first instanceof IndirectMemoryStorage indirect) {
-            Operation address = indirect.pointerLocation() instanceof RegisterRelativeStorage relative
-                ? new GenericOperation(DW_OP_BREGX, relative.register().dwarfNumber(), relative.byteOffset())
-                : new AddressOperation(((MemoryStorage) indirect.pointerLocation()).address());
+            Operation address;
+            if (indirect.pointerLocation() instanceof RegisterRelativeStorage relative) {
+                var encoding = registers.apply(relative.register());
+                if (encoding == null) return unmapped(relative.register());
+                address = new GenericOperation(DW_OP_BREGX, encoding.number(), relative.byteOffset());
+            }
+            else {
+                address = new AddressOperation(((MemoryStorage) indirect.pointerLocation()).address());
+            }
             return new Expression(List.of(address, new GenericOperation(DW_OP_DEREF, 0, 0)));
         }
         if (first instanceof StackStorage) {
@@ -121,10 +138,12 @@ public final class DwarfLocationExpression {
             for (var piece : composite.pieces()) {
                 if (piece.storage() instanceof RegisterStorage register &&
                         register.bitSize() == piece.bitSize()) {
+                    var encoding = registers.apply(register.register());
+                    if (encoding == null) return unmapped(register.register());
                     operations.add(new GenericOperation(DW_OP_REGX,
-                        register.register().dwarfNumber(), 0));
+                        encoding.number(), 0));
                     if (register.valueBitOffset() == 0 && piece.bitSize() % Byte.SIZE == 0 &&
-                            piece.bitSize() <= register.register().lowBytePieceBits()) {
+                            piece.bitSize() <= encoding.lowBytePieceBits()) {
                         operations.add(new GenericOperation(DW_OP_PIECE, piece.bitSize() / Byte.SIZE, 0));
                     }
                     else {
@@ -134,8 +153,10 @@ public final class DwarfLocationExpression {
                 }
                 else if (piece.storage() instanceof RegisterRelativeStorage relative &&
                         piece.bitSize() % Byte.SIZE == 0) {
+                    var encoding = registers.apply(relative.register());
+                    if (encoding == null) return unmapped(relative.register());
                     operations.add(new GenericOperation(DW_OP_BREGX,
-                        relative.register().dwarfNumber(), relative.byteOffset()));
+                        encoding.number(), relative.byteOffset()));
                     operations.add(new GenericOperation(DW_OP_PIECE, piece.bitSize() / Byte.SIZE, 0));
                 }
                 else {
@@ -149,6 +170,11 @@ public final class DwarfLocationExpression {
 
     private static Expression expression(Operation operation) {
         return new Expression(List.of(operation));
+    }
+
+    private static Omitted unmapped(RegisterIdentity register) {
+        return new Omitted(OmissionReason.UNMAPPED_REGISTER,
+            "target " + register.target() + " has no audited DWARF mapping for Ghidra register " + register.ghidraName());
     }
 
     private static Omitted omitted(String diagnostic) {

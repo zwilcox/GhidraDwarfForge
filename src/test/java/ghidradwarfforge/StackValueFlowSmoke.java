@@ -19,7 +19,8 @@ import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
@@ -145,7 +146,7 @@ public final class StackValueFlowSmoke {
                 function.replaceParameters(Function.FunctionUpdateType.CUSTOM_STORAGE, true, SourceType.USER_DEFINED,
                     new ParameterImpl("value", type, program.getRegister(x86 ? (bytes == 4 ? "EDI" : "RDI") : (bytes == 4 ? "w0" : "x0")), program, SourceType.USER_DEFINED));
                 var parameter = function.getParameter(0);
-                var map = TargetRegisterMap.forTarget(x86 ? "x86_64" : "aarch64");
+                var map = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64");
                 var intervals = StackValueFlow.prove(program, function, parameter, map, TaskMonitor.DUMMY);
                 String context = (x86 ? "x86" : "arm") + "/" + bytes + "/" + shape + " " + intervals;
                 boolean lostBeforeReload = shape.equals("clobbered-slot") || shape.equals("partial-slot") ||
@@ -172,7 +173,7 @@ public final class StackValueFlowSmoke {
                             "partial reload resurrected full value after memory overwrite: " + context);
                     }
                     else {
-                        require(at(intervals, ready) instanceof RegisterStorage register && register.register().dwarfNumber() == (x86 ? 10 : 9),
+                        require(at(intervals, ready) instanceof RegisterStorage register && DwarfRegisterTable.lookup(register.register()).number() == (x86 ? 10 : 9),
                             "completed load: " + context);
                         require(at(intervals, reused) instanceof RegisterStorage, "slot reuse must preserve register: " + context);
                     }
@@ -182,7 +183,7 @@ public final class StackValueFlowSmoke {
                     else if (!shape.equals("narrow-reload")) {
                         if (shape.equals("respill")) {
                             require(at(intervals, killed) instanceof RegisterRelativeStorage relative && relative.byteOffset() == 16, "second spill: " + context);
-                            require(at(intervals, restored) instanceof RegisterStorage register && register.register().dwarfNumber() == (x86 ? 11 : 10), "second reload: " + context);
+                            require(at(intervals, restored) instanceof RegisterStorage register && DwarfRegisterTable.lookup(register.register()).number() == (x86 ? 11 : 10), "second reload: " + context);
                         }
                         require(at(intervals, returned) instanceof RegisterStorage, "register survives released frame: " + context);
                     }

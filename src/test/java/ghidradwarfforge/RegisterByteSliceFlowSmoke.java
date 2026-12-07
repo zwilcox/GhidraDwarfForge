@@ -1,5 +1,6 @@
 package ghidradwarfforge;
 
+import java.util.Set;
 import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -24,7 +25,9 @@ import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
@@ -157,7 +160,7 @@ public final class RegisterByteSliceFlowSmoke {
     private static void sliceContracts(ProgramDB program, ghidra.program.model.lang.Register register) {
         var base = register.getBaseRegister();
         var full = new Varnode(base.getAddress(), base.getMinimumByteSize());
-        var map = new TargetRegisterMap("raw-slice-contract", "explicit test mapping", java.util.Map.of(base.getName(), 27));
+        var map = new TargetRegisterMap("raw-slice-contract", "explicit test mapping", Set.of(base.getName()));
         for (Varnode invalid : java.util.Arrays.asList(null, new Varnode(base.getAddress(), 0),
                 new Varnode(program.getAddressFactory().getDefaultAddressSpace().getAddress(0x1000), 1))) {
             require(!RegisterByteSlice.contains(base, invalid), "invalid register span acquired containment");
@@ -181,19 +184,19 @@ public final class RegisterByteSliceFlowSmoke {
                 method.getName().equals("getRegister") ? null : method.invoke(program, arguments));
         for (var order : java.util.Arrays.asList(null, ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
             var selected = new TargetRegisterMap("raw-slice-contract", "explicit physical-order test",
-                java.util.Map.of(base.getName(), 27, "not_a_language_register", 28), java.util.Map.of(), java.util.Map.of(), order);
+                Set.of(base.getName(), "not_a_language_register"), java.util.Map.of(), java.util.Map.of(), order);
             for (int offset = 0; offset < full.getSize(); offset++) {
                 var node = new Varnode(base.getAddress().add(offset), 1);
                 var view = RegisterByteSlice.mapped(unnamed, node, selected);
                 boolean big = order == null ? base.isBigEndian() : order == ByteOrder.BIG_ENDIAN;
                 int expected = (big ? full.getSize() - offset - 1 : offset) * 8;
-                require(view != null && view.container().equals(base) && view.storage().register().dwarfNumber() == 27 &&
+                require(view != null && view.container().equals(base) && view.storage().register().ghidraName().equals(base.getName()) &&
                     view.storage().valueBitOffset() == expected && view.storage().bitSize() == 8,
                     "physical byte position changed its logical register bits: " + base.getName() + "/" + order +
                         "/" + offset + " expected=" + expected + " actual=" + view);
             }
         }
-        var unmapped = new TargetRegisterMap("raw-slice-contract", "no matching register", java.util.Map.of("not_a_language_register", 28));
+        var unmapped = new TargetRegisterMap("raw-slice-contract", "no matching register", Set.of("not_a_language_register"));
         require(RegisterByteSlice.mapped(program, full, unmapped) == null, "physical containment fabricated a DWARF register number");
     }
 
@@ -331,7 +334,7 @@ public final class RegisterByteSliceFlowSmoke {
     }
 
     private static TargetRegisterMap targetMap(String target) throws Exception {
-        if (!target.equals("be8")) return TargetRegisterMap.forTarget(target);
+        if (!target.equals("be8")) return ElfRegisterProfile.forTarget(target);
         var file = Files.createTempFile("be8-byte-slice", ".elf");
         try {
             var header = ByteBuffer.allocate(52).order(ByteOrder.BIG_ENDIAN);
@@ -339,7 +342,7 @@ public final class RegisterByteSliceFlowSmoke {
             header.putShort(16, (short) 2).putShort(18, (short) 40).putInt(20, 1);
             header.putInt(36, 0x05800400).putShort(40, (short) 52);
             Files.write(file, header.array());
-            return TargetRegisterMap.forElf("arm", ElfImage.read(file), () -> false);
+            return ElfRegisterProfile.forElf("arm", ElfImage.read(file), () -> false);
         }
         finally { Files.delete(file); }
     }
@@ -350,7 +353,7 @@ public final class RegisterByteSliceFlowSmoke {
     }
 
     private static void expectRegister(Storage storage, int number, int offset, int width, String context) {
-        require(storage instanceof RegisterStorage register && register.register().dwarfNumber() == number &&
+        require(storage instanceof RegisterStorage register && DwarfRegisterTable.lookup(register.register()).number() == number &&
             register.valueBitOffset() == offset && register.bitSize() == width * 8, "wrong register bytes " + context + " got=" + storage);
     }
 

@@ -1,8 +1,10 @@
 package ghidradwarfforge;
 
+import java.util.Set;
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
 import ghidradwarfforge.dwarf.LocationListReader;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -48,6 +50,7 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.GhidraVariableStorage.StorageInterval;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.dwarf.Dwarf5LocationLists;
 import ghidradwarfforge.locations.TargetRegisterMap;
@@ -157,7 +160,7 @@ public final class CompositeRegisterPrefixSmoke {
 
     private static void observe(Program program, Function function, Target target, boolean custom) throws Exception {
         Parameter parameter = function.getParameter(0);
-        var map = TargetRegisterMap.forTarget(target.map());
+        var map = ElfRegisterProfile.forTarget(target.map()).withLanguage(program.getLanguageID().getIdAsString());
         var nodes = parameter.getVariableStorage().getVarnodes();
         require(function.hasCustomVariableStorage() == custom && parameter.hasAssignedStorage() == custom &&
             nodes.length == 2 && nodes[0].getSize() == 8 && nodes[1].getSize() == 8 &&
@@ -170,7 +173,7 @@ public final class CompositeRegisterPrefixSmoke {
         var intervals = GhidraVariableStorage.parameterPrefix(program, function, parameter, map, rejected, TaskMonitor.DUMMY);
         require(!intervals.isEmpty(), "missing composite prefix for actual decoded incoming parameter");
         checkIntervals(intervals, 0x1000, 0x1000 + target.boundary(), function.getBody().getMaxAddress().getOffset() + 1,
-            List.of(map.dwarfNumbers().get(target.first()), map.dwarfNumbers().get(target.second())), List.of(64, 64));
+            List.of(DwarfRegisterTable.numbersFor(map).get(target.first()), DwarfRegisterTable.numbersFor(map).get(target.second())), List.of(64, 64));
         require(Arrays.equals(nodes, parameter.getVariableStorage().getVarnodes()), "prefix mutated effective storage");
         Storage local = GhidraVariableStorage.stableLocal(program, function, parameter, map, TaskMonitor.DUMMY);
         require(local instanceof UnavailableStorage u && u.reason() ==
@@ -185,9 +188,9 @@ public final class CompositeRegisterPrefixSmoke {
             modeled.get(0).locations().get(1).storage() instanceof CompositeStorage migrated &&
             migrated.pieces().size() == 2 && migrated.totalBitSize() == 128 &&
             migrated.pieces().get(0).storage() instanceof RegisterStorage backup &&
-            backup.register().dwarfNumber() == (target.map().equals("x86_64") ? 0 : 2) &&
+            DwarfRegisterTable.lookup(backup.register()).number() == (target.map().equals("x86_64") ? 0 : 2) &&
             migrated.pieces().get(1).storage() instanceof RegisterStorage retained &&
-            retained.register().dwarfNumber() == map.dwarfNumbers().get(target.second()),
+            DwarfRegisterTable.lookup(retained.register()).number() == DwarfRegisterTable.numbersFor(map).get(target.second()),
             "public extractor must retain the complete copied piece after the original is overwritten: " + modeled);
         var ranges = intervals.stream().map(i -> new LocationRange(i.start(), i.end(), i.storage(),
             new Evidence(Confidence.USER_DEFINED, "focused actual decoded composite"))).toList();
@@ -200,8 +203,8 @@ public final class CompositeRegisterPrefixSmoke {
         var entries = LocationListReader.read(buffer, 8);
         require(entries.size() == 1 && entries.getFirst().start() == 0x1000 &&
             entries.getFirst().end() == 0x1000 + target.boundary(), "location-list address range changed");
-        byte[] expression = { (byte) 0x90, map.dwarfNumbers().get(target.first()).byteValue(), (byte) 0x93, 8,
-            (byte) 0x90, map.dwarfNumbers().get(target.second()).byteValue(), (byte) 0x93, 8 };
+        byte[] expression = { (byte) 0x90, DwarfRegisterTable.numbersFor(map).get(target.first()).byteValue(), (byte) 0x93, 8,
+            (byte) 0x90, DwarfRegisterTable.numbersFor(map).get(target.second()).byteValue(), (byte) 0x93, 8 };
         require(Arrays.equals(expression, entries.getFirst().expression()) && !buffer.hasRemaining(),
             "expected one complete object-order expression plus unavailable tail");
     }
@@ -214,7 +217,7 @@ public final class CompositeRegisterPrefixSmoke {
         var pieces = ((CompositeStorage) intervals.get(0).storage()).pieces();
         require(pieces.size() == numbers.size(), "piece count changed");
         for (int i = 0; i < pieces.size(); i++) {
-            require(pieces.get(i).storage() instanceof RegisterStorage r && r.register().dwarfNumber() == numbers.get(i) &&
+            require(pieces.get(i).storage() instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == numbers.get(i) &&
                 r.valueBitOffset() == 0 && r.bitSize() == bits.get(i) && pieces.get(i).bitSize() == bits.get(i), "piece order/slice changed");
         }
         require(intervals.get(1).storage() instanceof UnavailableStorage u && u.reason() == OmissionReason.REGISTER_MODIFIED &&
@@ -251,11 +254,11 @@ public final class CompositeRegisterPrefixSmoke {
                     instruction(real, 0x1004, PcodeOp.COPY, new Varnode(a1.getAddress().add(1), 1)),
                     instruction(real, 0x1008, PcodeOp.COPY, null), instruction(real, 0x100c, PcodeOp.RETURN, null));
                 Program program = withInstructions(real, instructions);
-                var map = TargetRegisterMap.forTarget("mips");
+                var map = ElfRegisterProfile.forTarget("mips");
                 Storage rejected = GhidraVariableStorage.stableParameter(program, function, parameter, map, TaskMonitor.DUMMY);
                 require(rejected instanceof UnavailableStorage u && u.reason() == OmissionReason.REGISTER_MODIFIED,
                     "big-endian first stable piece masked later write");
-                var numbers = List.of(map.dwarfNumbers().get("a0"), map.dwarfNumbers().get("a1"));
+                var numbers = List.of(DwarfRegisterTable.numbersFor(map).get("a0"), DwarfRegisterTable.numbersFor(map).get("a1"));
                 checkIntervals(prefix(program, function, parameter, map, rejected), 0x1000, 0x1008, 0x1010, numbers, List.of(32, 32));
                 function.setCustomVariableStorage(true);
                 checkIntervals(prefix(program, function, function.getParameter(0), map, rejected), 0x1000, 0x1008, 0x1010, numbers, List.of(32, 32));
@@ -263,7 +266,7 @@ public final class CompositeRegisterPrefixSmoke {
                 require(real.getRegister(triple.getVarnodes()[2]) == a2 &&
                     !triple.getVarnodes()[2].getAddress().equals(a2.getAddress()), "BE low-half lookup premise changed");
                 checkIntervals(prefix(program, function, resized(parameter, triple, 10), map, rejected),
-                    0x1000, 0x1008, 0x1010, List.of(numbers.get(0), numbers.get(1), map.dwarfNumbers().get("a2")), List.of(32, 32, 16));
+                    0x1000, 0x1008, 0x1010, List.of(numbers.get(0), numbers.get(1), DwarfRegisterTable.numbersFor(map).get("a2")), List.of(32, 32, 16));
                 reject(withInstructions(real, replace(instructions, 3, proxy(Instruction.class, instructions.get(3),
                     "getDelaySlotDepth", 1))), function, parameter, map, rejected);
             }
@@ -278,7 +281,7 @@ public final class CompositeRegisterPrefixSmoke {
     }
 
     private static void controlled(ProgramDB real, Function actual, Target target) throws Exception {
-        var map = TargetRegisterMap.forTarget(target.map());
+        var map = ElfRegisterProfile.forTarget(target.map());
         var start = actual.getEntryPoint();
         Function function = proxy(Function.class, actual, "getBody", new AddressSet(start, start.add(15)));
         Parameter parameter = actual.getParameter(0);
@@ -291,7 +294,7 @@ public final class CompositeRegisterPrefixSmoke {
             instruction(real, 0x100c, PcodeOp.RETURN, null));
         var program = withInstructions(real, instructions);
         var rejected = new UnavailableStorage(OmissionReason.REGISTER_MODIFIED, "original first-piece diagnostic");
-        List<Integer> numbers = List.of(map.dwarfNumbers().get(target.first()), map.dwarfNumbers().get(target.second()));
+        List<Integer> numbers = List.of(DwarfRegisterTable.numbersFor(map).get(target.first()), DwarfRegisterTable.numbersFor(map).get(target.second()));
         checkIntervals(prefix(program, function, parameter, map, rejected), 0x1000, 0x1008, 0x1010, numbers, List.of(64, 64));
         // Later raw-significance piece writes earlier; the first piece also writes, later.
         var both = replace(instructions, 2, instruction(real, 0x1008, PcodeOp.COPY, new Varnode(second.getAddress(), 8)));
@@ -331,7 +334,7 @@ public final class CompositeRegisterPrefixSmoke {
         }
         reject(program, function, proxy(Parameter.class, parameter, "getFormalDataType", null), map, rejected);
         reject(program, function, proxy(Parameter.class, parameter, "getFormalDataType", IntegerDataType.dataType), map, rejected);
-        var firstOnly = new TargetRegisterMap("focused", "deliberately missing later piece", Map.of(target.second(), numbers.get(1)));
+        var firstOnly = new TargetRegisterMap("focused", "deliberately missing later piece", Set.of(target.second()));
         var writesFirst = withInstructions(real, replace(instructions, 1,
             instruction(real, 0x1004, PcodeOp.COPY, new Varnode(second.getAddress(), 8))));
         Storage hidden = GhidraVariableStorage.stableParameter(writesFirst, function, parameter, firstOnly, TaskMonitor.DUMMY);
@@ -384,7 +387,7 @@ public final class CompositeRegisterPrefixSmoke {
         if (target.map().equals("x86_64")) {
             var triple = new VariableStorage(real, new Varnode(real.getRegister("RDX").getAddress(), 2), nodes[0], nodes[1]);
             checkIntervals(prefix(program, function, resized(parameter, triple, 18), map, rejected),
-                0x1000, 0x1008, 0x1010, List.of(numbers.get(0), numbers.get(1), map.dwarfNumbers().get("RDX")), List.of(64, 64, 16));
+                0x1000, 0x1008, 0x1010, List.of(numbers.get(0), numbers.get(1), DwarfRegisterTable.numbersFor(map).get("RDX")), List.of(64, 64, 16));
             var slices = new VariableStorage(real, real.getRegister("BH"), real.getRegister("AH"));
             var sliceParameter = resized(parameter, slices, 2);
             var sliceBody = replace(instructions, 1, instruction(real, 0x1004, PcodeOp.COPY,
@@ -392,8 +395,8 @@ public final class CompositeRegisterPrefixSmoke {
             var sliceIntervals = prefix(withInstructions(real, sliceBody), function, sliceParameter, map, rejected);
             require(sliceIntervals.size() == 2 && sliceIntervals.get(0).end() == 0x1008, "high-byte slice prefix missing");
             var pieces = ((CompositeStorage) sliceIntervals.get(0).storage()).pieces();
-            require(((RegisterStorage) pieces.get(0).storage()).register().dwarfNumber() == map.dwarfNumbers().get("RAX") &&
-                ((RegisterStorage) pieces.get(1).storage()).register().dwarfNumber() == map.dwarfNumbers().get("RBX") &&
+            require(DwarfRegisterTable.lookup(((RegisterStorage) pieces.get(0).storage()).register()).number() == DwarfRegisterTable.numbersFor(map).get("RAX") &&
+                DwarfRegisterTable.lookup(((RegisterStorage) pieces.get(1).storage()).register()).number() == DwarfRegisterTable.numbersFor(map).get("RBX") &&
                 pieces.stream().allMatch(p -> p.bitSize() == 8 && ((RegisterStorage) p.storage()).valueBitOffset() == 8),
                 "join normalization changed LSB-relative slices");
         }

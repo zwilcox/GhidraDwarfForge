@@ -12,7 +12,8 @@ import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.program.util.DefaultLanguageService;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 
@@ -47,7 +48,7 @@ public final class RegisterAliasSmoke {
             check(id, target, "f12", 4, "f12", 44, 0);
             var language = language(id);
             if (!(GhidraRegisterStorage.map(language.getRegister("f12_13"), 8,
-                    TargetRegisterMap.forTarget(target), "parameter") instanceof
+                    ElfRegisterProfile.forTarget(target), "parameter") instanceof
                     UnavailableStorage)) {
                 throw new AssertionError("unproven paired floating register was mapped");
             }
@@ -63,7 +64,7 @@ public final class RegisterAliasSmoke {
     private static void unavailable(String id, String target, String name, int bytes)
             throws Exception {
         if (!(GhidraRegisterStorage.map(language(id).getRegister(name), bytes,
-                TargetRegisterMap.forTarget(target), "parameter") instanceof UnavailableStorage)) {
+                ElfRegisterProfile.forTarget(target), "parameter") instanceof UnavailableStorage)) {
             throw new AssertionError("unproven broad register was mapped: " + id + " " + name);
         }
     }
@@ -73,10 +74,10 @@ public final class RegisterAliasSmoke {
         var language = language(id);
         var register = language.getRegister(name);
         var storage = GhidraRegisterStorage.map(register, bytes,
-            TargetRegisterMap.forTarget(target), "parameter");
+            ElfRegisterProfile.forTarget(target), "parameter");
         if (!(storage instanceof RegisterStorage mapped) ||
                 !mapped.register().ghidraName().equals(mappedName) ||
-                mapped.register().dwarfNumber() != number || mapped.valueBitOffset() != offset ||
+                DwarfRegisterTable.lookup(mapped.register()).number() != number || mapped.valueBitOffset() != offset ||
                 mapped.bitSize() != bytes * 8) {
             throw new AssertionError(id + " " + name + " mapped incorrectly: " + storage);
         }

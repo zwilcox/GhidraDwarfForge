@@ -11,12 +11,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Consumer;
 
 import ghidradwarfforge.dwarf.DwarfLocationExpression.AddressOperation;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.Expression;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.GenericOperation;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.Operation;
 import ghidradwarfforge.locations.VariableStorageModel.LocationRange;
+import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
+import ghidradwarfforge.locations.VariableStorageModel.RegisterIdentity;
 import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
 
 /** Deterministic DWARF 5 location lists with explicit bases and compact address operands. */
@@ -72,6 +76,17 @@ public final class Dwarf5LocationLists {
 
     public static Result build(List<VariableLocation> variables, int addressBytes,
             ByteOrder order, BooleanSupplier cancelled) {
+        return build(variables, addressBytes, order, cancelled, DwarfRegisterTable::lookup);
+    }
+
+    static Result build(List<VariableLocation> variables, int addressBytes, ByteOrder order,
+            BooleanSupplier cancelled, Function<RegisterIdentity, DwarfRegisterTable.Encoding> registers) {
+        return build(variables, addressBytes, order, cancelled, registers, ignored -> { });
+    }
+
+    static Result build(List<VariableLocation> variables, int addressBytes, ByteOrder order,
+            BooleanSupplier cancelled, Function<RegisterIdentity, DwarfRegisterTable.Encoding> registers,
+            Consumer<String> diagnostic) {
         Objects.requireNonNull(variables);
         Objects.requireNonNull(order);
         Objects.requireNonNull(cancelled);
@@ -82,7 +97,7 @@ public final class Dwarf5LocationLists {
         List<PlannedList> listed = new java.util.ArrayList<>();
         for (VariableLocation variable : variables) {
             checkCancelled(cancelled);
-            PlannedList planned = plan(variable, cancelled);
+            PlannedList planned = plan(variable, cancelled, registers, diagnostic);
             if (planned != null) listed.add(planned);
         }
         if (listed.isEmpty()) {
@@ -114,7 +129,8 @@ public final class Dwarf5LocationLists {
         return new Result(section.toByteArray(), offsets, plans);
     }
 
-    private static PlannedList plan(VariableLocation variable, BooleanSupplier cancelled) {
+    private static PlannedList plan(VariableLocation variable, BooleanSupplier cancelled,
+            Function<RegisterIdentity, DwarfRegisterTable.Encoding> registers, Consumer<String> diagnostic) {
         java.util.ArrayList<PlannedRange> ranges = new java.util.ArrayList<>();
         for (LocationRange range : variable.locations()) {
             checkCancelled(cancelled);
@@ -124,9 +140,14 @@ public final class Dwarf5LocationLists {
             VariableLocation oneRange = new VariableLocation(variable.functionName(),
                 variable.functionAddress(), variable.name(), variable.kind(),
                 variable.byteSize(), List.of(range));
-            if (!(DwarfLocationExpression.planStable(oneRange) instanceof Expression expression)) {
-                return null;
+            var planned = DwarfLocationExpression.planStable(oneRange, registers);
+            if (planned instanceof DwarfLocationExpression.Omitted omitted &&
+                    omitted.reason() == OmissionReason.UNMAPPED_REGISTER) {
+                diagnostic.accept("Omitted location for %s.%s at [0x%x, 0x%x): %s".formatted(
+                    variable.functionName(), variable.name(), range.start(), range.end(), omitted.diagnostic()));
+                continue;
             }
+            if (!(planned instanceof Expression expression)) return null;
             ranges.add(new PlannedRange(range, expression));
         }
         return ranges.isEmpty() ? null : new PlannedList(variable, List.copyOf(ranges));
