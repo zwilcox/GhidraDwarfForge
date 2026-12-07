@@ -193,6 +193,52 @@ CALL_VALUE_ORACLE = REPO / "src/test/integration/check-call-values.py"
 REPORT_LEXICAL = "ghidradwarfforge/output/ReportJsonReader.java"
 REPORT_LEXICAL_TEST = JUNIT + "ghidradwarfforge.output.ReportValueReaderTest"
 UNWIND_OPTIONS_TEST = JUNIT + "ghidradwarfforge.unwind.UnwindOptionsTest"
+PDB_TEST = JUNIT + "ghidradwarfforge.pdb.PdbWriterTest"
+PDB_HASH = "ghidradwarfforge/pdb/PdbHash.java"
+PDB_NAMED = "ghidradwarfforge/pdb/NamedStreamMap.java"
+PDB_STRINGS = "ghidradwarfforge/pdb/PdbStringTable.java"
+PDB_MSF = "ghidradwarfforge/pdb/MsfWriter.java"
+PDB_STREAMS = "ghidradwarfforge/pdb/PdbStreams.java"
+PDB_IDENTITY = "ghidradwarfforge/pdb/PdbIdentity.java"
+PDB_WRITER = "ghidradwarfforge/pdb/PdbWriter.java"
+PDB_OUTPUT = "ghidradwarfforge/pdb/LittleEndianOutput.java"
+PDB_WRITER_MUTANTS = [
+    ("pdb-hash-omits-case-mask", PDB_HASH, PDB_TEST, "result |= 0x20202020;", "result |= 0;"),
+    ("pdb-hash-sign-extends-tail-byte", PDB_HASH, PDB_TEST, "result ^= bytes[index] & 0xff;", "result ^= bytes[index];"),
+    ("pdb-hash-shifts-wrong-width", PDB_HASH, PDB_TEST, "result ^= result >>> 11;", "result ^= result >>> 12;"),
+    ("named-map-probes-backward", PDB_NAMED, PDB_TEST,
+     "bucket = (bucket + 1) % buckets.length;", "bucket = (bucket + buckets.length - 1) % buckets.length;"),
+    ("named-map-miscounts-present-words", PDB_NAMED, PDB_TEST,
+     "output.u32(words.length);", "output.u32(words.length + 1);"),
+    ("named-map-grows-to-odd-capacity", PDB_NAMED, PDB_TEST,
+     "rehash(buckets, maxLoad(buckets.length) * 2);", "rehash(buckets, maxLoad(buckets.length) * 2 + 1);"),
+    ("info-omits-nimac-word", PDB_STREAMS, PDB_TEST,
+     "return output.u32(0).u32(FEATURE_VC140).toByteArray();", "return output.u32(FEATURE_VC140).toByteArray();"),
+    ("info-writes-fixed-age", PDB_STREAMS, PDB_TEST,
+     ".u32(identity.signature()).u32(identity.age())", ".u32(identity.signature()).u32(1)"),
+    ("dbi-writes-signature-as-age", PDB_STREAMS, PDB_TEST,
+     ".u32(DBI_VERSION_V70).u32(identity.age())", ".u32(DBI_VERSION_V70).u32(identity.signature())"),
+    ("dbi-drops-machine", PDB_STREAMS, PDB_TEST, ".u16(0).u16(machine).u32(0);", ".u16(0).u16(0).u32(0);"),
+    ("dbi-accepts-wide-machine", PDB_STREAMS, PDB_TEST, "machine > 0xffff", "machine > 0x10000"),
+    ("string-table-grows-late", PDB_STRINGS, PDB_TEST, "if (buckets * 3 / 4 < count) {", "if (buckets * 3 / 4 <= count) {"),
+    ("string-table-overwrites-collisions", PDB_STRINGS, PDB_TEST,
+     "while (buckets[slot] != 0) {", "while (false && buckets[slot] != 0) {"),
+    ("string-table-drops-count", PDB_STRINGS, PDB_TEST,
+     "return output.u32(offsets.size()).toByteArray();", "return output.u32(0).toByteArray();"),
+    ("msf-uses-alternate-map-blocks", PDB_MSF, PDB_TEST,
+     "return position == 1 || position == 2;", "return position == 1;"),
+    ("msf-leaves-used-blocks-free", PDB_MSF, PDB_TEST,
+     "file.put(position, (byte) (file.get(position) & ~(1 << bit)));", "file.put(position, file.get(position));"),
+    ("msf-fills-only-first-interval-maps", PDB_MSF, PDB_TEST,
+     "for (int block = 1; block < blockCount; block += BLOCK_SIZE) {", "for (int block = 1; block < 2; block += BLOCK_SIZE) {"),
+    ("msf-omits-stream-count-from-directory", PDB_MSF, PDB_TEST,
+     "long directoryBytes = 4L + 4L * streams.size();", "long directoryBytes = 4L * streams.size();"),
+    ("identity-accepts-wide-age", PDB_IDENTITY, PDB_TEST, "age < 0 || age > U32_MAX", "age < 0"),
+    ("identity-shares-guid", PDB_IDENTITY, PDB_TEST, "this.guid = guid.clone();", "this.guid = guid;"),
+    ("writer-maps-names-to-link-info", PDB_WRITER, PDB_TEST,
+     '.put("/names", NAMES_STREAM)', '.put("/names", LINK_INFO_STREAM)'),
+    ("output-writes-u16-big-endian", PDB_OUTPUT, PDB_TEST, "return u8(value).u8(value >>> 8);", "return u8(value >>> 8).u8(value);"),
+]
 REPORT_LEXICAL_MUTANTS = [
     ("report-limit-accepts-zero-" + field, REPORT_LEXICAL, REPORT_LEXICAL_TEST,
      field + " < 1", field + " < 0")
@@ -1449,24 +1495,24 @@ PE_CONTEXT = "ghidradwarfforge/pe/PeWriterContext.java"
 PE_CONTEXT_TEST = JUNIT + "ghidradwarfforge.pe.PeWriterContextTest"
 DWARF_INVENTORY_TEST = JUNIT + "ghidradwarfforge.dwarf.DwarfSymbolInventoryTest"
 PE_BACKEND_MUTANTS = [
-    ("inventory-reports-staged-input-as-emitted", "ghidradwarfforge/pe/PdbBackend.java", JUNIT + "ghidradwarfforge.pe.PdbBackendTest",
-     'new ExportInventory(0, 0, 0, 0, 0, omissions)', 'new ExportInventory(model.program().functions().size(), 0, 0, 0, 0, omissions)'),
+    ("inventory-reports-staged-input-as-emitted", "ghidradwarfforge/pe/PdbSymbolPlan.java", JUNIT + "ghidradwarfforge.pe.PdbBackendTest",
+     'new ExportInventory(procedures.size(), globals.size()', 'new ExportInventory(model.program().functions().size(), globals.size()'),
     ("inventory-substitutes-parameter-ordinal", "ghidradwarfforge/export/ExportInventory.java", DWARF_INVENTORY_TEST,
      '"parameter[" + ordinal', '"parameter[" + (ordinal + 1)'),
     ("inventory-drops-source-failure", "ghidradwarfforge/dwarf/DwarfSymbolInventory.java", DWARF_INVENTORY_TEST,
      'if (function.failureDiagnostic() != null)', 'if (false)'),
     ("inventory-reports-local-as-static", "ghidradwarfforge/dwarf/DwarfSymbolInventory.java", DWARF_INVENTORY_TEST,
      'case LOCAL -> locals++;', 'case LOCAL -> statics++;'),
-    ("pe-backend-uses-fixed-machine", "ghidradwarfforge/pe/PdbBackend.java", JUNIT + "ghidradwarfforge.pe.PdbBackendTest",
-     'context.machine());', '0x14c);'),
-    ("pe-backend-swaps-identity-components", "ghidradwarfforge/pe/PdbBackend.java", JUNIT + "ghidradwarfforge.pe.PdbBackendTest",
+    ("pe-backend-uses-fixed-machine", "ghidradwarfforge/pe/PdbSymbolPlan.java", JUNIT + "ghidradwarfforge.pe.PdbBackendTest",
+     'context.machine(), context.preferredImageBase(), sections', '0x14c, context.preferredImageBase(), sections'),
+    ("pe-backend-swaps-identity-components", "ghidradwarfforge/pe/PdbSymbolPlan.java", JUNIT + "ghidradwarfforge.pe.PdbBackendTest",
      'identity.age(), identity.signature()', 'identity.signature(), identity.age()'),
     ("pe-backend-keeps-trailing-bytes", "ghidradwarfforge/pe/PdbBackend.java", JUNIT + "ghidradwarfforge.pe.PdbBackendTest",
      'StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS', 'LinkOption.NOFOLLOW_LINKS'),
     ("pe-backend-publishes-wrong-target", "ghidradwarfforge/pe/PdbBackend.java", JUNIT + "ghidradwarfforge.pe.PdbBackendTest",
      'if (!target.equals(model.target()))', 'if (false)'),
-    ("pe-chooses-recorded-name-for-nb10", "ghidradwarfforge/pe/PeOutputName.java", JUNIT + "ghidradwarfforge.pe.PeOutputPolicyTest",
-     'identity.source() == PeImage.IdentitySource.RSDS', 'identity.source() != PeImage.IdentitySource.IMAGE_SHA256'),
+    ("pe-ignores-recorded-name-for-nb10", "ghidradwarfforge/pe/PeOutputName.java", JUNIT + "ghidradwarfforge.pe.PeOutputPolicyTest",
+     'identity.source() != PeImage.IdentitySource.IMAGE_SHA256', 'identity.source() == PeImage.IdentitySource.RSDS'),
     ("pe-allows-reserved-device-name", "ghidradwarfforge/pe/PeOutputName.java", JUNIT + "ghidradwarfforge.pe.PeOutputPolicyTest",
      'return !base.matches', 'return true || !base.matches'),
     ("pe-ignores-leaf-utf8-limit", "ghidradwarfforge/pe/PeOutputName.java", JUNIT + "ghidradwarfforge.pe.PeOutputPolicyTest",
@@ -1476,8 +1522,91 @@ PE_BACKEND_MUTANTS = [
     ("pe-ignores-machine-width", "ghidradwarfforge/pe/PeTarget.java", JUNIT + "ghidradwarfforge.pe.PeOutputPolicyTest",
      'image.is64Bit() != (target.addressBytes() == 8)', 'false'),
 ]
+PE_SYMBOL_PLAN = "ghidradwarfforge/pe/PdbSymbolPlan.java"
+PE_PLAN_TEST = JUNIT + "ghidradwarfforge.pe.PdbSymbolPlanTest"
+PE_OWNERSHIP_TEST = JUNIT + "ghidradwarfforge.pe.PdbOwnershipTest"
+PE_SECTION_TEST = JUNIT + "ghidradwarfforge.pe.PeSectionMappingTest"
+WINDOWS_X64_ABI = "ghidradwarfforge/targets/WindowsX64CallingConvention.java"
+WINDOWS_X64_TEST = "ghidradwarfforge.WindowsX64AllocationSmoke"
+WINDOWS_X64_ABI_MUTANTS = [
+    ("win64-drops-clangwindows", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
+     'compiler.equals("windows") || compiler.equals("clangwindows")', 'compiler.equals("windows")'),
+    ("win64-first-home-overlaps-return", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
+     "OptionalInt.of(i * slotBytes)", "OptionalInt.of((i - 1) * slotBytes)"),
+    ("win64-drops-last-home", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
+     "i <= INTEGER_SLOTS.size()", "i < INTEGER_SLOTS.size()"),
+    ("win64-duplicates-fixed-floats", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
+     "if (variadic && floating != null", "if (floating != null"),
+    ("win64-duplicates-to-first-integer-register", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
+     "program.getRegister(INTEGER_SLOTS.get(i - 1))", "program.getRegister(INTEGER_SLOTS.getFirst())"),
+    ("win64-treats-five-byte-union-as-scalar", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
+     "case 3, 5, 6, 7 -> true", "case 3, 6, 7 -> true"),
+    ("win64-leaves-typedef-union-unadjusted", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
+     "while (type instanceof TypeDef alias) type = alias.getBaseDataType();", ""),
+    ("win64-drops-computed-result-pointer", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
+     "new Resolution(changes, Set.of(), revised.result(), extra)", "new Resolution(changes, Set.of(), revised.result(), null)"),
+    ("win64-drops-return-adjustment", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
+     "new Resolution(changes, Set.of(), revised.result(), extra)", "new Resolution(changes, Set.of(), null, extra)"),
+    ("win64-drops-final-simd-container", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
+     "for (int i = 0; i < 16; i++)", "for (int i = 0; i < 15; i++)"),
+]
+PE_TYPE_LINK_MUTANTS = [
+    ("pe-type-drops-formal-name", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "new PdbContent.Local(parameter.name(),", "new PdbContent.Local(\"\","),
+    ("pe-type-relabels-formal-as-local", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "new PdbContent.Local(parameter.name(), parameter.type().key(), true)",
+     "new PdbContent.Local(parameter.name(), parameter.type().key(), parameter.name().isEmpty())"),
+    ("pe-type-lists-hidden-result-as-formal", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "if (!parameter.returnStorage())", "if (true)"),
+    ("pe-type-loses-qualified-procedure-signature", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "new FunctionKey(symbol.address(), symbol.name())", "new FunctionKey(symbol.address(), name)"),
+    ("pe-type-drops-global-type", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "global.address(), global.type().key()", "global.address(), null"),
+    ("pe-type-indexes-signatures-at-zero", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "new FunctionKey(function.address(), function.name())", "new FunctionKey(0, function.name())"),
+]
+
+PE_NAMES_MUTANTS = [
+    ("pe-names-measures-utf16-units", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "name.getBytes(StandardCharsets.UTF_8).length", "name.length()"),
+    ("pe-names-rejects-largest-fitting-name", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "bytes <= maxBytes", "bytes < maxBytes"),
+    ("pe-names-ignores-entry-prefix", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "long size = range.size() - prefix;", "long size = range.size();"),
+    ("pe-names-marks-every-procedure-local", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "publicCode.contains(symbol.address())", "false"),
+    ("pe-names-marks-every-global-local", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "publicData.contains(global.address())", "false"),
+    ("pe-names-accepts-code-in-data", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "(!executable || context.sections().get(result.get().sectionNumber() - 1).isExecutable())", "true"),
+    ("pe-names-drops-public-alias-deduplication", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "publicNames().stream().distinct()", "publicNames().stream()"),
+    ("pe-names-forgets-discontiguous-range", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "omissions.add(rangeOmission(name, symbol.address(), range.address(), range.size()));", ""),
+    ("pe-names-forces-c-language", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "model.moduleLanguage() == ExportModel.Language.CXX", "false"),
+    ("pe-section-allows-crossing-end", PE_IMAGE, PE_SECTION_TEST,
+     "length <= section.virtualExtent() - offset", "true"),
+    ("pe-section-mixes-preferred-rva", PE_IMAGE, PE_SECTION_TEST,
+     "long rva = preferredAddress - imageBase;", "long rva = preferredAddress;"),
+    ("pe-section-uses-array-index-as-coff-number", PE_IMAGE, PE_SECTION_TEST,
+     "new SectionAddress(section.number(), offset)", "new SectionAddress(section.number() - 1, offset)"),
+    ("pe-marker-disregards-source", "ghidradwarfforge/pe/PdbOwnership.java", PE_OWNERSHIP_TEST,
+     ".put(hashBytes(sourceSha256))", ".put(new byte[HASH_BYTES])"),
+    ("pe-marker-disregards-file-snapshot", "ghidradwarfforge/pe/PdbOwnership.java", PE_OWNERSHIP_TEST,
+     "!MessageDigest.isEqual(observed.digest(), hashBytes(previousPdbSha256))", "false"),
+    ("pe-marker-disregards-sealed-contents", "ghidradwarfforge/pe/PdbOwnership.java", PE_OWNERSHIP_TEST,
+     "!Arrays.equals(stored, SEAL, SIZE, computed, 0, HASH_BYTES)", "false"),
+]
+
 PE_REPORT_TEST = JUNIT + "ghidradwarfforge.output.PdbExportReportTest"
 PE_REPORT_MUTANTS = [
+    ("pe-report-discards-symbol-omissions", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     "result.publicNamesExported(), result.inventory().omissions()", "result.publicNamesExported(), List.of()"),
+    ("pe-report-rebases-omission-address-to-zero", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     "Long.toHexString(value)", 'Long.toHexString(0)'),
+    ("pe-report-drops-omitted-name-suffix", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     "start = end;", "start = name.length();"),
     ("pe-report-admits-unbounded-age", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
      'Long.parseLong(number) <= 0xffff_ffffL', 'true'),
     ("pe-report-ignores-artifact-digest", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
@@ -1537,8 +1666,10 @@ PE_IMAGE_MUTANTS = [
      "return header.array().clone();", "return header.array();"),
     ("pe-mutable-guid", PE_IMAGE, PE_IMAGE_TEST,
      "return guid.clone();", "return guid;"),
+    ("pe-rejects-nameless-codeview", PE_IMAGE, PE_IMAGE_TEST,
+     "end >= data.limit()", "end == pathStart || end >= data.limit()"),
     ("pe-does-not-check-path-end", PE_IMAGE, PE_IMAGE_TEST,
-     "end == data.limit() || end - pathStart > MAX_PATH_BYTES", "end - pathStart > MAX_PATH_BYTES"),
+     "end >= data.limit() || end - pathStart > MAX_PATH_BYTES", "end - pathStart > MAX_PATH_BYTES"),
 ]
 
 MUTANTS = [
@@ -2316,11 +2447,11 @@ def main():
         raise ValueError("compiled production and test directories are required")
     output.mkdir(parents=True, exist_ok=False)
     java, javac = args.java_home.resolve() / "bin/java", args.java_home.resolve() / "bin/javac"
-    mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + NATIVEAPI_FACADE_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + ELF_BUILD_ID_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + CORTEX_M_CODE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + REPORT_TEXT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS if args.ghidra else [])
+    mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + NATIVEAPI_FACADE_MUTANTS + PDB_WRITER_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + ELF_BUILD_ID_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + CORTEX_M_CODE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + REPORT_TEXT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS if args.ghidra else [])
     if args.portable_tests and args.junit:
-        mutants += PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
+        mutants += PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
         if args.ghidra:
-            mutants += PE_REPORT_MUTANTS
+            mutants += PE_REPORT_MUTANTS + WINDOWS_X64_ABI_MUTANTS
     if args.only:
         selected = set(args.only)
         unknown = selected - {row[0] for row in mutants}
@@ -2364,7 +2495,7 @@ def main():
                 FIRMWARE_INPUT_TEST,
                 STACK_TRANSFER_TEST, ARM_ABI_METADATA_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, CORTEX_M_CODE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, TARGET_DESCRIPTOR_TEST, TYPE_IDENTITY_TEST, STORAGE_REFINEMENT_TEST, REPORT_LEXICAL_TEST, PROTECT_TEST, UNWIND_REPORT_TEST, MMIO_TEST, CXX_SELECTION_TEST,
                 SOURCE_FILES_TEST, SOURCE_BUNDLE_TEST,
-                REPORT_CLAIMS_TEST, TYPE_CLAIMS_TEST, MIPS_ALLOCATION_TEST, STACK_FLOW_TEST, VTABLE_BINDINGS_TEST, STATIC_RECOVERY_TEST, STATIC_BINDING_TEST, LEXICAL_RECORD_TEST, BOUNDED_SWITCH_TEST, ARM_MODE_INVENTORY_TEST, CURATED_TYPES_TEST, CALL_MEMORY_TEST, CALL_PARAMETERS_TEST, CXX_PROFILE_TEST, CALL_VALUE_TEST, I386_ALLOCATION_TEST, AARCH64_ALLOCATION_TEST, MERGED_LIFETIME_TEST, STACK_CARRIER_TEST, STACK_LOCAL_TEST, INDIRECT_METADATA_TEST, REGISTER_PROFILE_TEST, DYNAMIC_STORAGE_TEST, CALL_EVIDENCE_TEST, ALLOCATION_OVERRIDE_TEST, CLOSED_FLOW_TEST, COMPOSITE_FLOW_TEST, MIXED_PREFIX_TEST, REPORT_TEXT_TEST, STACK_SPILL_TEST, TRUNCATED_DEPTH_TEST, LOCAL_OWNERSHIP_TEST, LOCAL_PREFIX_TEST) else []
+                REPORT_CLAIMS_TEST, TYPE_CLAIMS_TEST, MIPS_ALLOCATION_TEST, STACK_FLOW_TEST, VTABLE_BINDINGS_TEST, STATIC_RECOVERY_TEST, STATIC_BINDING_TEST, LEXICAL_RECORD_TEST, BOUNDED_SWITCH_TEST, ARM_MODE_INVENTORY_TEST, CURATED_TYPES_TEST, CALL_MEMORY_TEST, CALL_PARAMETERS_TEST, CXX_PROFILE_TEST, CALL_VALUE_TEST, WINDOWS_X64_TEST, I386_ALLOCATION_TEST, AARCH64_ALLOCATION_TEST, MERGED_LIFETIME_TEST, STACK_CARRIER_TEST, STACK_LOCAL_TEST, INDIRECT_METADATA_TEST, REGISTER_PROFILE_TEST, DYNAMIC_STORAGE_TEST, CALL_EVIDENCE_TEST, ALLOCATION_OVERRIDE_TEST, CLOSED_FLOW_TEST, COMPOSITE_FLOW_TEST, MIXED_PREFIX_TEST, REPORT_TEXT_TEST, STACK_SPILL_TEST, TRUNCATED_DEPTH_TEST, LOCAL_OWNERSHIP_TEST, LOCAL_PREFIX_TEST) else []
             if test == FRAME_REREAD_TEST:
                 codec = REPO / "build/resources/test/test-runtime/frame-codec.jar"
                 if not codec.is_file():
@@ -2396,7 +2527,7 @@ def main():
             if test in (GDB_COMPANION_TEST, FORMATTER_SELECTION_TEST):
                 # Rendering requires the same checked-in runtime resources packaged by CI.
                 classpath += os.pathsep + str(REPO / "src/main/resources")
-            test_args = [args.ghidra.resolve()] if test in (RECOVERY_CONTRACT_TEST, FUNCTION_EXTRACTION_TEST, REGISTER_SLICE_TEST, DIRECT_CALL_SHAPE_TEST, MMIO_PROFILE_TEST, UNWIND_PROFILE_METADATA_TEST, DELAY_CONTRACT_TEST,COPY_CHAIN_IDENTITY_TEST,TRUNCATED_AFFINE_TEST, REGISTER_CONTROL_TEST, STACK_TRANSFER_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, CORTEX_M_CODE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, PROTECT_TEST, MIPS_ALLOCATION_TEST, STACK_FLOW_TEST, VTABLE_BINDINGS_TEST, STATIC_RECOVERY_TEST, STATIC_BINDING_TEST, LEXICAL_RECORD_TEST, BOUNDED_SWITCH_TEST, CURATED_TYPES_TEST, CALL_MEMORY_TEST, CALL_PARAMETERS_TEST, CXX_PROFILE_TEST, I386_ALLOCATION_TEST, AARCH64_ALLOCATION_TEST, MERGED_LIFETIME_TEST, STACK_CARRIER_TEST, STACK_LOCAL_TEST, INDIRECT_METADATA_TEST, REGISTER_PROFILE_TEST, DYNAMIC_STORAGE_TEST, CALL_EVIDENCE_TEST, ALLOCATION_OVERRIDE_TEST, CLOSED_FLOW_TEST, COMPOSITE_FLOW_TEST, MIXED_PREFIX_TEST, STACK_SPILL_TEST, TRUNCATED_DEPTH_TEST, LOCAL_OWNERSHIP_TEST, LOCAL_PREFIX_TEST) else []
+            test_args = [args.ghidra.resolve()] if test in (RECOVERY_CONTRACT_TEST, FUNCTION_EXTRACTION_TEST, REGISTER_SLICE_TEST, DIRECT_CALL_SHAPE_TEST, MMIO_PROFILE_TEST, UNWIND_PROFILE_METADATA_TEST, DELAY_CONTRACT_TEST,COPY_CHAIN_IDENTITY_TEST,TRUNCATED_AFFINE_TEST, REGISTER_CONTROL_TEST, STACK_TRANSFER_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, CORTEX_M_CODE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, PROTECT_TEST, MIPS_ALLOCATION_TEST, STACK_FLOW_TEST, VTABLE_BINDINGS_TEST, STATIC_RECOVERY_TEST, STATIC_BINDING_TEST, LEXICAL_RECORD_TEST, BOUNDED_SWITCH_TEST, CURATED_TYPES_TEST, CALL_MEMORY_TEST, CALL_PARAMETERS_TEST, CXX_PROFILE_TEST, WINDOWS_X64_TEST, I386_ALLOCATION_TEST, AARCH64_ALLOCATION_TEST, MERGED_LIFETIME_TEST, STACK_CARRIER_TEST, STACK_LOCAL_TEST, INDIRECT_METADATA_TEST, REGISTER_PROFILE_TEST, DYNAMIC_STORAGE_TEST, CALL_EVIDENCE_TEST, ALLOCATION_OVERRIDE_TEST, CLOSED_FLOW_TEST, COMPOSITE_FLOW_TEST, MIXED_PREFIX_TEST, STACK_SPILL_TEST, TRUNCATED_DEPTH_TEST, LOCAL_OWNERSHIP_TEST, LOCAL_PREFIX_TEST) else []
             if test == UNWIND_PROFILE_METADATA_TEST:
                 test_args.append(root / "profiles")
             if test == CALL_EVIDENCE_TEST:

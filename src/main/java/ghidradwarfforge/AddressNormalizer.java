@@ -1,12 +1,12 @@
 package ghidradwarfforge;
 
-/** Inverse of the ELF loader's modular target-address translation. Extent sizes are checked separately. */
+/** Modular translation between the loaded program and the preferred image address space. Extent sizes are checked separately. */
 public final class AddressNormalizer {
     private AddressNormalizer() {
     }
 
-    public static long rebaseDelta(long ghidraImageBase, long elfImageBase) {
-        return ghidraImageBase - elfImageBase;
+    public static long rebaseDelta(long ghidraImageBase, long preferredImageBase) {
+        return ghidraImageBase - preferredImageBase;
     }
 
     /** 64-bit compatibility overload. Use the width-aware overload for a target address. */
@@ -31,8 +31,13 @@ public final class AddressNormalizer {
         return (elfAddress + rebaseDelta) & mask;
     }
 
-    public static long toElfAddress(long ghidraAddress, long rebaseDelta, int addressBits) {
+    /** Normalize a Ghidra address at the target width, preserving unsigned high addresses. */
+    public static long toPreferredAddress(long ghidraAddress, long rebaseDelta, int addressBits) {
         return toGhidraAddress(ghidraAddress, -rebaseDelta, addressBits);
+    }
+
+    public static long toElfAddress(long ghidraAddress, long rebaseDelta, int addressBits) {
+        return toPreferredAddress(ghidraAddress, rebaseDelta, addressBits);
     }
 
     public static long toElfExclusiveEnd(long ghidraEnd, long rebaseDelta, int addressBits) {

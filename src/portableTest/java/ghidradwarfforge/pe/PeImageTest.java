@@ -169,6 +169,23 @@ class PeImageTest {
         }
     }
 
+    @Test
+    void preservesCodeViewIdentityWhenOnlyTheTerminatingNulFollowsTheHeader() throws Exception {
+        for (boolean rsds : new boolean[]{true, false}) {
+            var b = fixture(true, rsds);
+            int start = rsds ? 24 : 16;
+            b.putInt(DEBUG + 16, start + 1).put(PAYLOAD + start, (byte) 0);
+            var id = assertDoesNotThrow(() -> read(b)).identity();
+            assertEquals(rsds ? PeImage.IdentitySource.RSDS : PeImage.IdentitySource.NB10, id.source());
+            assertEquals(rsds ? 0x80000000L : 0x80000001L, id.age());
+            assertEquals(rsds ? 0xbeefcafeL : 0xfeedcafeL, id.signature());
+            if (rsds) assertArrayEquals(GUID, id.guidWireBytes());
+            assertArrayEquals(new byte[0], id.recordedPathBytes());
+            b.putInt(DEBUG + 16, start);
+            assertThrows(IOException.class, () -> read(b));
+        }
+    }
+
     private void rejects(Consumer<ByteBuffer> change) {
         var b = fixture(false, true);
         change.accept(b);
@@ -201,7 +218,7 @@ class PeImageTest {
         rejects(b -> b.putInt(DEBUG + 16, 21));
         rejects(b -> b.putInt(PAYLOAD, 0));
         rejects(b -> b.putInt(DEBUG + 16, 24 + PATH.length));
-        rejects(b -> b.put(PAYLOAD + 24, (byte) 0));
+        rejects(b -> b.putInt(DEBUG + 16, 24));
     }
 
     @Test

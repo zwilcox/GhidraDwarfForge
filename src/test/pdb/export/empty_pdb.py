@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "prototype"))
 from build_prototype import HERE, MsfFile, PeImage, TARGETS
 
 PDB_NAME = "analysis-symbols.pdb"
+NB10_NAME = "legacy.pdb"
 NB10_AGE = 7
 NB10_SIGNATURE = 0xD19A3205
 REPORT = re.compile(r"^INFO\s+GhidraDwarfForge\.java> GhidraDwarfForge report: (\{.*\})", re.MULTILINE)
@@ -35,16 +36,25 @@ def verify_pdb(path, target, guid, age, signature):
     assert info[12:28] == guid and struct.unpack_from("<II", info, 4) == (signature, age)
     assert struct.unpack_from("<I", dbi, 8)[0] == age
     assert struct.unpack_from("<H", dbi, 58)[0] == target
-    assert struct.unpack_from("<i", dbi, 24)[0] == 0, "unexpected module debug information"
+    assert struct.unpack_from("<i", dbi, 24)[0] > 0, "missing recovered module debug information"
     for stream in (2, 4):
-        first, end = struct.unpack_from("<II", pdb.read(stream), 8)
-        assert first == end, "unexpected type or ID records"
+        data = pdb.read(stream)
+        header, first, end, record_bytes = struct.unpack_from("<IIII", data, 4)
+        assert header >= 56 and first == 0x1000 and end >= first and header + record_bytes == len(data)
+        offset = header
+        for index in range(first, end):
+            length = struct.unpack_from("<H", data, offset)[0]
+            assert length >= 2 and offset + length + 2 <= len(data), (stream, index)
+            offset += length + 2
+        assert offset == len(data)
+        if stream == 2:
+            assert end > first, "missing type records for recovered functions"
 
 
-def export_case(args, root, pe, origin, guid, age, signature, leaf):
+def export_case(args, root, pe, origin, guid, age, signature, leaf, *, variant=None):
     files = {}
     for execution in ("first", "repeat"):
-        case = root / origin / execution
+        case = root / (variant or origin) / execution
         case.mkdir(parents=True)
         original = case / "fixture.exe"
         original.write_bytes(pe.data)
@@ -56,8 +66,9 @@ def export_case(args, root, pe, origin, guid, age, signature, leaf):
         assert len(matches) == 1, transcript
         report = json.loads(matches[0])
         assert (report["status"], report["format"], report["identitySource"], report["machine"],
-                report["guidWire"], report["age"], report["signature"], report["functionsExported"]) == (
-                    "SUCCESS", "PE_PDB", origin, pe.machine, guid.hex(), age, signature, 0), report
+                report["guidWire"], report["age"], report["signature"]) == (
+                    "SUCCESS", "PE_PDB", origin, pe.machine, guid.hex(), age, signature), report
+        assert report["functionsExported"] >= 2 and report["publicNamesExported"] >= 1, report
         pdb = case / leaf
         source = case / (leaf + ".c")
         assert source.stat().st_size and before == sha(original), original
@@ -89,9 +100,18 @@ def build(args, arch, output):
     header = struct.unpack_from("<I", pe.data, 60)[0]
     timestamp = struct.unpack_from("<I", pe.data, header + 8)[0]
     rsds_files = export_case(args, work, pe, "RSDS", guid, age, timestamp, leaf)
-    nb10 = pe.with_nb10(NB10_SIGNATURE, NB10_AGE).with_pdb_path("fixture.pdb")
+    nb10 = pe.with_nb10(NB10_SIGNATURE, NB10_AGE).with_pdb_path(NB10_NAME)
     nb10_files = export_case(args, work, nb10, "NB10", hashlib.sha256(nb10.data).digest()[:16],
-        NB10_AGE, NB10_SIGNATURE, "fixture.pdb")
+        NB10_AGE, NB10_SIGNATURE, NB10_NAME)
+    run([args.linker, "/entry:entry", "/subsystem:console", "/nodefaultlib", "/build-id", "/Brepro",
+         "/out:build-id.exe", "fixture.obj"], work, work / "link-build-id.log")
+    build_id = PeImage((work / "build-id.exe").read_bytes())
+    build_guid, build_age, build_name = build_id.rsds()
+    assert build_name == "" and build_id.codeview()[2] == 25, "expected a build-ID-only RSDS record"
+    build_header = struct.unpack_from("<I", build_id.data, 60)[0]
+    build_timestamp = struct.unpack_from("<I", build_id.data, build_header + 8)[0]
+    build_files = export_case(args, work, build_id, "RSDS", build_guid, build_age, build_timestamp,
+        "fixture.pdb", variant="RSDS-build-id")
     bare = pe.without_debug_directory()
     hashed = hashlib.sha256(bare.data).digest()
     bare_files = export_case(args, work, bare, "IMAGE_SHA256", hashed[:16],
@@ -103,7 +123,9 @@ def build(args, arch, output):
     manifest = {}
     for label, pdb_name, files, symbols in (
             ("matched-rsds", leaf, rsds_files, rsds_files[leaf]),
-            ("matched-nb10", "fixture.pdb", nb10_files, nb10_files["fixture.pdb"]),
+            ("matched-nb10", NB10_NAME, nb10_files, nb10_files[NB10_NAME]),
+            ("build-id-match", "fixture.pdb", build_files, build_files["fixture.pdb"]),
+            ("build-id-mismatch", "fixture.pdb", build_files, bare_files["fixture.pdb"]),
             ("forced-no-directory", "fixture.pdb", bare_files, bare_files["fixture.pdb"]),
             ("wrong-identity", leaf, rsds_files, bare_files["fixture.pdb"])):
         directory = payload / label
@@ -128,4 +150,4 @@ if __name__ == "__main__":
     options.wrapper = options.wrapper.resolve(strict=True)
     for architecture in TARGETS:
         build(options, architecture, options.out.resolve())
-        print(f"{architecture}: repeated RSDS, NB10 and PE-hash exports passed", flush=True)
+        print(f"{architecture}: repeated named and nameless RSDS, NB10 and PE-hash exports passed", flush=True)

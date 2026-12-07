@@ -37,7 +37,7 @@ The writer also depends on how WinDbg finds the PDB and the source:
 | Is the source found at the recorded Windows path? | **CONFIRMED,** with no source path set. | `D:\a\...\fixture.dbg.c(22)`, `>   22:     total = p->x * factor;` |
 | Does a source path find it? | **CONFIRMED.** `.srcpath <directory>` finds `fixture.dbg.c` in that directory when the PDB records a Linux absolute path, and when it records only the file name. | `>   22:     total = p->x * factor;` |
 
-Track B chooses the recorded string ([#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263)), and the writer records exactly the name it is given. Track A recommends the published source's absolute path as the exporting host sees it. A session on that host then needs no setup, and a session elsewhere adds `.srcpath+ <directory of the source>`. The PDB file takes the leaf name recorded in the image's CodeView record, and the module stem only when there is none.
+Track B chooses the recorded string, and the writer records exactly the name it is given. The [export contract](PE-PDB-CONTRACT.md) ([#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263)) records each source's published leaf name, such as `probe.pdb.c`, so the PDB doesn't depend on the directory or host that exported it. A session sets `.srcpath+ <directory of the source>`, which the last row above confirms. The PDB file takes the leaf name recorded in the image's CodeView record, and the module stem only when there is none.
 
 ## Streams and records by milestone
 
@@ -53,6 +53,22 @@ Each milestone adds to the streams of the previous one. lld's PDB for the fixtur
 | M6 [#274](https://github.com/zwilcox/GhidraDwarfForge/issues/274) | x86 `DEBUG_S_FRAMEDATA` and the frame data stream named in the optional debug header. `S_BPREL32` and `S_REGREL32`. x86 and ARM64 register tables and machine types. |
 | M7 [#276](https://github.com/zwilcox/GhidraDwarfForge/issues/276) | C++ class, base, virtual table, nested type, static member and member function records, `LF_MFUNC_ID`, and unique names. |
 | M8 [#278](https://github.com/zwilcox/GhidraDwarfForge/issues/278) | Register tables and machine types for ARM32, MIPS, PowerPC and SH4. |
+
+## What the writer writes now
+
+**PRESENT, M1 ([#264](https://github.com/zwilcox/GhidraDwarfForge/issues/264)).** `PdbWriter.writeEmpty(identity, machine)` writes the M1 row above:
+- the MSF container, with 4096-byte blocks, both free page maps at every 4096-block interval, and the stream directory with its block map;
+- stream 0 empty, then the PDB info stream, empty TPI and IPI streams, the DBI header with the same age, an empty `/LinkInfo` and an empty `/names` table.
+
+`PdbIdentity` takes the 16 GUID bytes as they appear on the wire, an unsigned 32-bit age of at least 1, and the info stream's signature.
+
+`PdbWriterTest` covers the following, with `llvm-pdbutil` required on hosted Linux runners:
+- each encoding, and a second write giving the same bytes;
+- identity validation;
+- streams that cross a free page map interval;
+- `llvm-pdbutil dump` of the summary, streams, string table, modules, files, types, ids, globals and publics, which reads back the GUID and age, names the info and `/names` streams and reports no error.
+
+`PdbPackageBoundaryTest` keeps the package free of Ghidra and of the project's other packages. The sources are classified as binary correctness in `critical-sources.json`, and `mutation-check.py` has 22 mutants for them, each detected by a JUnit assertion.
 
 ## Determinism rules
 

@@ -6,7 +6,22 @@ import java.util.Objects;
 
 /** Original PE fields and published source identities supplied to the PDB backend. */
 public record PeWriterContext(int machine, long preferredImageBase, PeImage.Identity identity,
-        List<PeImage.Section> sections, String moduleName, String objectName, List<SourceFile> sources) {
+        List<PeImage.Section> sections, String moduleName, String objectName, List<SourceFile> sources, Ownership ownership) {
+    /** A production export binds the marker to the original image and the exact staged source. */
+    public record Ownership(String imageSha256, String sourceSha256) {
+        public Ownership {
+            if (imageSha256 == null || !imageSha256.matches("[0-9a-f]{64}") ||
+                    sourceSha256 == null || !sourceSha256.matches("[0-9a-f]{64}")) {
+                throw new IllegalArgumentException("Invalid SHA-256 for a sealed PDB generation");
+            }
+        }
+    }
+
+    public PeWriterContext(int machine, long preferredImageBase, PeImage.Identity identity,
+            List<PeImage.Section> sections, String moduleName, String objectName, List<SourceFile> sources) {
+        this(machine, preferredImageBase, identity, sections, moduleName, objectName, sources, null);
+    }
+
     /** CodeView's SHA-256 checksum kind. */
     public static final int SHA256 = 3;
 

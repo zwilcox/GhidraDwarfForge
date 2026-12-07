@@ -238,8 +238,7 @@ public final class GhidraTypeGraph {
                     var physical = correctedStorage.getOrDefault(parameter.getOrdinal(), parameter.getVariableStorage());
                     Storage storage = GhidraVariableStorage.stableParameter(program, function,
                         parameter, physical, registerMap, monitor);
-                    boolean indirect = parameter.getVariableStorage() != null &&
-                        parameter.getVariableStorage().isForcedIndirect();
+                    boolean indirect = parameter.isForcedIndirect() || (physical != null && physical.isForcedIndirect());
                     var prefix = indirect
                         ? StackValueFlow.proveIndirect(program, function, parameter, physical, registerMap, monitor)
                         : ParameterPrefixes.parameterPrefix(program, function,
