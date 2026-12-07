@@ -65,9 +65,10 @@ formal reviews. The newest decides, so an older clean summary gives way to later
 and a newer clean code review clears older ones. A clean verdict tied with findings in the
 same second fails closed. The bot edits one summary for both reviews, and an edit for the
 security review carries the code record over unchanged, so the summary's update time
-doesn't date a clean code record. The newest clean receipt for the head's prefix does,
-since the bot posts one when a code review finds nothing; without one, the summary's
-creation does.
+doesn't date a clean code record. Nor does a receipt, which names only a prefix that
+another commit can share. A clean code record therefore dates from the summary's creation:
+it counts while no later findings on the head exist, and once a formal code review finds
+something, only a clean verdict naming the full commit clears it.
 """
 
 import argparse
@@ -210,10 +211,6 @@ def bot_verdict(comments, reviews, head, since=None):
         review["user"]["login"] == BOT and review.get("commit_id") == head and review["submitted_at"] > since
         and review.get("state") != "DISMISSED" and BOT_CLEAN in (review.get("body") or "")
         and BOT_SECURITY not in (review.get("body") or "") for review in reviews)
-    # When the bot last finished a clean code review of the head: its receipts name a prefix.
-    receipts = [comment["created_at"] for comment in comments if comment["user"]["login"] == BOT
-        and not BOT_STATE.search(comment.get("body") or "") and BOT_CLEAN in (comment.get("body") or "")
-        and head.startswith(bot_commit(comment["body"]) or "-")]
     code, security = [], []
     for comment in comments:
         if comment["user"]["login"] != BOT:
@@ -224,12 +221,11 @@ def bot_verdict(comments, reviews, head, since=None):
         if summary:
             if summary[0] == "suggestions":
                 code.append((updated, "suggestions", comment))
-            elif summary[0] == "clean":
-                # An edit for the security review carries the code record over, so a clean
-                # record dates from the code review's receipt, not from the summary's edit.
-                dated = max(receipts, default=comment["created_at"])
-                if fresh and not stale(dated):
-                    code.append((dated, "clean", comment))
+            elif summary[0] == "clean" and fresh and not stale(comment["created_at"]):
+                # An edit for the security review carries the code record over, and a receipt
+                # names only a prefix, so neither dates a clean record: it never outranks later
+                # findings on the head.
+                code.append((comment["created_at"], "clean", comment))
             if summary[1]:
                 security.append((updated, summary[1], comment))
         elif (BOT_CLEAN in (comment.get("body") or "") and bot_commit(comment["body"]) == head

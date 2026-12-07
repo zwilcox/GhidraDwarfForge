@@ -227,12 +227,13 @@ outcome as the commit status `cross-track-review` instead.
   bot's receipts show a ten-digit prefix, which a different commit can share, so in
   practice they don't count by themselves. The summary, the receipts and the bot's formal
   code reviews are read in time order, and the newest decides. An edit for the security
-  review carries the summary's code record over unchanged, so a clean code record dates
-  from the newest clean receipt for the head's prefix, the one the code review posted, and
-  without one from the summary's creation. A security-only edit therefore can't put an
-  old clean record ahead of later findings. A findings record dates from the summary's
-  last update. A clean verdict tied with findings in the same second fails closed, and so
-  does a summary with unresolved findings.
+  review carries the summary's code record over unchanged, and a receipt names only a
+  prefix, so neither dates a clean code record; it dates from the summary's creation. A
+  clean summary therefore counts while no later findings on the head exist. Once a formal
+  code review finds something on the head, only a clean verdict naming the full commit
+  clears it, which in practice means a new commit. A findings record dates from the
+  summary's last update. A clean verdict tied with findings in the same second fails
+  closed, and so does a summary with unresolved findings.
 - **Security review.** The bot's security review is a separate gate that no code review
   overrides. Findings on the head, in the summary or in a formal security review, fail
   the gate. While the summary shows a security review of the head running, the gate

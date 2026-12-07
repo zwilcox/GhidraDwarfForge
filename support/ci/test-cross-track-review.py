@@ -236,27 +236,32 @@ class GateTests(unittest.TestCase):
         status = evaluate(pull(), older_clean, findings)
         self.assertEqual('failure', status['state'])
         self.assertEqual('https://example.invalid/review/3', status['target'])
-        # A clean summary record dates from the bot's clean receipt for the head, not from its edit.
+        # A clean summary record dates from the summary's creation, not from its last edit.
         self.assertEqual('failure', evaluate(pull(), [bot_summary(1, HEAD, 1, 9), approval(2, 2)], findings)['state'])
-        newer_clean = [bot_summary(1, HEAD, 1, 9), bot_comment(5, HEAD, 9, digits=10), approval(2, 2)]
-        self.assertEqual('success', evaluate(pull(), newer_clean, findings)['state'])
         later_receipt = [bot_comment(4, HEAD, 9), bot_summary(1, HEAD, 1, 2, findings=True), approval(2, 2)]
         self.assertEqual('success', evaluate(pull(), later_receipt, [])['state'])
-        tied = [bot_summary(1, HEAD, 1, 3), bot_comment(5, HEAD, 3, digits=10), approval(2, 2)]
+        self.assertEqual('success', evaluate(pull(), later_receipt, findings)['state'])
+        tied = [bot_comment(5, HEAD, 3), approval(2, 2)]
         self.assertEqual('failure', evaluate(pull(), tied, findings)['state'])
 
     def test_security_edits_to_the_summary_do_not_refresh_its_code_record(self):
         findings = [bot_review(3, HEAD, 3)]
         before = [bot_comment(4, HEAD, 2, digits=10), approval(2, 2)]
+        # With no findings, the clean summary counts on its own.
+        self.assertEqual('success', evaluate(pull(), [bot_summary(1, HEAD, 1, 2)] + before, [])['state'])
         self.assertEqual('failure', evaluate(pull(), [bot_summary(1, HEAD, 1, 2)] + before, findings)['state'])
-        # The bot edits only the security record at 20:04; the clean code record is still from 20:02.
+        # The bot edits only the security record at 20:04; the clean code record is still the old one.
         self.assertEqual('failure', evaluate(pull(), [bot_summary(1, HEAD, 1, 4)] + before, findings)['state'])
-        # Neither a receipt for another commit nor the summary itself dates a new code review.
-        other = [bot_summary(1, HEAD, 1, 6), bot_comment(5, OLD, 5, digits=10)] + before
-        self.assertEqual('failure', evaluate(pull(), other, findings)['state'])
-        # A new clean code review of the head does.
-        again = [bot_summary(1, HEAD, 1, 6), bot_comment(5, HEAD, 5, digits=10)] + before
-        self.assertEqual('success', evaluate(pull(), again, findings)['state'])
+        # A later receipt names only a prefix, which TWIN shares, so it can't clear the findings either.
+        twin = [bot_summary(1, HEAD, 1, 6), bot_comment(5, TWIN, 5, digits=10)] + before
+        self.assertEqual('failure', evaluate(pull(), twin, findings)['state'])
+        # A summary first written after the findings dates from then.
+        self.assertEqual('success', evaluate(pull(), [bot_summary(1, HEAD, 4, 6), approval(2, 2)], findings)['state'])
+        # A clean verdict naming the full head commit does.
+        full = [bot_summary(1, HEAD, 1, 6), bot_comment(5, HEAD, 5)] + before
+        self.assertEqual('success', evaluate(pull(), full, findings)['state'])
+        clean_review = [bot_review(5, HEAD, 5, body=BOT_CLEAN)]
+        self.assertEqual('success', evaluate(pull(), [bot_summary(1, HEAD, 1, 6)] + before, findings + clean_review)['state'])
 
     def test_unresolved_findings_block_a_summary(self):
         summary = bot_summary(1, HEAD, 1, 3)
