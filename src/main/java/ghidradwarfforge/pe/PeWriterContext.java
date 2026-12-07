@@ -4,11 +4,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import ghidradwarfforge.source.SourcePartitionPlan;
+import ghidradwarfforge.targets.MsvcClassHierarchy;
 
 /** Original PE fields and published source identities supplied to the PDB backend. */
 public record PeWriterContext(int machine, long preferredImageBase, PeImage.Identity identity,
         List<PeImage.Section> sections, String moduleName, String objectName, List<SourceFile> sources, Ownership ownership,
-        SourcePartitionPlan partitions) {
+        SourcePartitionPlan partitions, List<MsvcClassHierarchy> classLayouts) {
     /** A production export binds the marker to the original image and the exact staged source. */
     public record Ownership(String imageSha256, String sourceSha256) {
         public Ownership {
@@ -31,6 +32,12 @@ public record PeWriterContext(int machine, long preferredImageBase, PeImage.Iden
 
     /** CodeView's SHA-256 checksum kind. */
     public static final int SHA256 = 3;
+
+    public PeWriterContext(int machine, long preferredImageBase, PeImage.Identity identity,
+            List<PeImage.Section> sections, String moduleName, String objectName, List<SourceFile> sources,
+            Ownership ownership, SourcePartitionPlan partitions) {
+        this(machine, preferredImageBase, identity, sections, moduleName, objectName, sources, ownership, partitions, List.of());
+    }
 
     public record SourceFile(String logicalName, String recordedName, byte[] sha256) {
         public SourceFile {
@@ -59,6 +66,7 @@ public record PeWriterContext(int machine, long preferredImageBase, PeImage.Iden
             }
         }
         sources = List.copyOf(sources);
+        classLayouts = List.copyOf(classLayouts);
         if (partitions != null && partitions.parts().size() != sources.size()) {
             throw new IllegalArgumentException("Every published source part needs a file checksum");
         }

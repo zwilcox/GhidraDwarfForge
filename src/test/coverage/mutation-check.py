@@ -1178,7 +1178,7 @@ CALL_MEMORY_MUTANTS = [
     ("call-memory-retains-instruction-temporaries", CALL_MEMORY, CALL_MEMORY_TEST,
      "state.keySet().removeIf(Varnode::isUnique);", ""),
     ("call-memory-ignores-memory-output", CALL_MEMORY, CALL_MEMORY_TEST,
-     "if (destination.getAddress().getAddressSpace().isMemorySpace()) return null;", ""),
+     "if (!fixedData) return null;", ""),
     ("call-memory-wraps-affine-addition", CALL_MEMORY, CALL_MEMORY_TEST,
      "Math.addExact(left.offset(), right.offset())", "(left.offset() + right.offset())"),
     ("call-memory-wraps-affine-subtraction", CALL_MEMORY, CALL_MEMORY_TEST,
@@ -1713,7 +1713,7 @@ PE_NAMES_MUTANTS = [
     ("pe-names-accepts-code-in-data", PE_SYMBOL_PLAN, PE_PLAN_TEST,
      "(!executable || context.sections().get(result.get().sectionNumber() - 1).isExecutable())", "true"),
     ("pe-names-drops-public-alias-deduplication", PE_SYMBOL_PLAN, PE_PLAN_TEST,
-     "publicNames().stream().distinct()", "publicNames().stream()"),
+     "allPublicNames.stream().distinct()", "allPublicNames.stream()"),
     ("pe-names-forgets-discontiguous-range", PE_SYMBOL_PLAN, PE_PLAN_TEST,
      "separated.add(new PdbContent.Range(range.address(), range.address() + separateLength));", ""),
     ("pe-names-forces-c-language", PE_SYMBOL_PLAN, PE_PLAN_TEST,
@@ -2560,6 +2560,71 @@ def verify_junit_outcome(label, run, mutant):
     return "baseline-pass"
 
 
+PE_CLASS_HIERARCHY = "ghidradwarfforge/targets/MsvcClassHierarchy.java"
+PE_CLASS_HIERARCHY_TEST = JUNIT + "ghidradwarfforge.targets.MsvcClassHierarchyTest"
+PE_CLASS_LAYOUT = "ghidradwarfforge/pdbmodel/PdbClassLayouts.java"
+PE_CLASS_METHOD = "ghidradwarfforge/pdbmodel/PdbMemberFunctions.java"
+PE_CLASS_LAYOUT_TEST = JUNIT + "ghidradwarfforge.pdbmodel.PdbClassLayoutsTest"
+PE_NAMED_EXPORT = "ghidradwarfforge/pe/PeExportNames.java"
+PE_NAMED_EXPORT_TEST = JUNIT + "ghidradwarfforge.pe.PeExportNamesTest"
+PE_IMAGE_STORES = "ghidradwarfforge/targets/WindowsImageStores.java"
+PE_IMAGE_STORES_TEST = JUNIT + "ghidradwarfforge.targets.WindowsImageStoresTest"
+PE_CLASS_PIPELINE_MUTANTS = [
+    ("pe-class-misses-rip-instruction-end", PE_IMAGE_STORES, PE_IMAGE_STORES_TEST,
+     "instructionRva + bytes.length + displacement", "instructionRva + displacement"),
+    ("pe-class-forgets-store-width", PE_IMAGE_STORES, PE_IMAGE_STORES_TEST,
+     '(rex & 8) == 0 ? 4 : 8', '4'),
+    ("pe-class-loses-page-sign", PE_IMAGE_STORES, PE_IMAGE_STORES_TEST,
+     "immediate << 11 >> 11", "immediate"),
+    ("pe-class-retains-clobbered-page", PE_IMAGE_STORES, PE_IMAGE_STORES_TEST,
+     "pages.remove(operand);", "/* clobber ignored */"),
+    ("pe-class-uses-unscaled-store-offset", PE_IMAGE_STORES, PE_IMAGE_STORES_TEST,
+     "((word >>> 10) & 4095) * width", "((word >>> 10) & 4095)"),
+    ("pe-class-keeps-page-across-unknown-instruction", PE_IMAGE_STORES, PE_IMAGE_STORES_TEST,
+     "            clear();", "            /* unknown instruction ignored */"),
+    ("pe-class-crossing-subtree", PE_CLASS_HIERARCHY, PE_CLASS_HIERARCHY_TEST,
+     "end > open.peek().end()", "end > raw.size()"),
+    ("pe-class-flattened-base", PE_CLASS_HIERARCHY, PE_CLASS_HIERARCHY_TEST,
+     "open.isEmpty() ? -1 : open.peek().index()", "open.isEmpty() ? -1 : 0"),
+    ("pe-class-misaligned-vbtable", PE_CLASS_HIERARCHY, PE_CLASS_HIERARCHY_TEST,
+     "(descriptor.vbtableDisplacement() & 3) != 0", "false"),
+    ("pe-class-accepts-virtual-root", PE_CLASS_HIERARCHY, PE_CLASS_HIERARCHY_TEST,
+     "root.memberDisplacement() != 0 || root.virtual()", "root.memberDisplacement() != 0"),
+    ("pe-class-publishes-hidden-base", PE_CLASS_LAYOUT, PE_CLASS_LAYOUT_TEST,
+     "(descriptor.attributes() & 0x0d) != 0", "false"),
+    ("pe-class-uses-vbtable-bytes-as-slot", PE_CLASS_LAYOUT, PE_CLASS_LAYOUT_TEST,
+     "descriptor.vbtableDisplacement() / 4", "descriptor.vbtableDisplacement()"),
+    ("pe-class-indirect-base-as-direct", PE_CLASS_LAYOUT, PE_CLASS_LAYOUT_TEST,
+     "new PdbTypes.VirtualBase(key, base.parent() != 0", "new PdbTypes.VirtualBase(key, false"),
+    ("pe-class-starts-base-at-end", PE_CLASS_LAYOUT, PE_CLASS_LAYOUT_TEST,
+     "descriptor.memberDisplacement() < aggregate.size()", "descriptor.memberDisplacement() <= aggregate.size()"),
+    ("pe-class-starts-vbptr-at-end", PE_CLASS_LAYOUT, PE_CLASS_LAYOUT_TEST,
+     "descriptor.vbptrDisplacement() >= aggregate.size()", "descriptor.vbptrDisplacement() > aggregate.size()"),
+    ("pe-class-invents-introduced-vfptr", PE_CLASS_LAYOUT, PE_CLASS_LAYOUT_TEST,
+     "slots > 0 && layout.bases().size() == 1", "slots > 0"),
+    ("pe-class-retains-conflicting-rtti", PE_CLASS_LAYOUT, PE_CLASS_LAYOUT_TEST,
+     "conflicts.forEach(hierarchies::remove);", "conflicts.clear();"),
+    ("pe-class-loses-type-namespace", PE_CLASS_LAYOUT, PE_CLASS_LAYOUT_TEST,
+     "parent + \"::\" + scope.name()", "scope.name()"),
+    ("pe-class-lists-this-as-argument", PE_CLASS_METHOD, PE_CLASS_LAYOUT_TEST,
+     "!p.objectPointer() && !p.returnStorage()", "!p.returnStorage()"),
+    ("pe-class-promotes-secondary-virtual-method", PE_CLASS_METHOD, PE_CLASS_LAYOUT_TEST,
+     "filter(table -> table.objectOffset() == 0)", "filter(table -> table.objectOffset() >= 0)"),
+    ("pe-class-removes-method-const", PE_CLASS_METHOD, PE_CLASS_LAYOUT_TEST,
+     "new PdbTypes.Qualified(qualifiers, entry.isConst(),", "new PdbTypes.Qualified(qualifiers, false,"),
+    ("pe-class-loses-method-access", PE_CLASS_METHOD, PE_CLASS_LAYOUT_TEST,
+     "PdbTypes.Access.valueOf(entry.access().name())", "PdbTypes.Access.PUBLIC"),
+    ("pe-export-indexes-name-order", PE_NAMED_EXPORT, PE_NAMED_EXPORT_TEST,
+     "functionTable + 4 * ordinal", "functionTable + 4 * i"),
+    ("pe-export-emits-forwarder", PE_NAMED_EXPORT, PE_NAMED_EXPORT_TEST,
+     "rva == 0 || (rva >= directoryRva && rva - directoryRva < bytes.limit())", "rva == 0"),
+    ("pe-export-overruns-ordinal-table", PE_NAMED_EXPORT, PE_NAMED_EXPORT_TEST,
+     "ordinal >= functions", "ordinal > functions"),
+    ("pe-export-ignores-cancel", PE_NAMED_EXPORT, PE_NAMED_EXPORT_TEST,
+     "if (cancelled.getAsBoolean())", "if (false)"),
+]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--classes", type=Path, required=True)
@@ -2582,7 +2647,7 @@ def main():
     java, javac = args.java_home.resolve() / "bin/java", args.java_home.resolve() / "bin/javac"
     mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + NATIVEAPI_FACADE_MUTANTS + PDB_WRITER_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + ELF_BUILD_ID_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + CORTEX_M_CODE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + REPORT_TEXT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS if args.ghidra else [])
     if args.portable_tests and args.junit:
-        mutants += PE_MACHINE_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
+        mutants += PE_CLASS_PIPELINE_MUTANTS + PE_MACHINE_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
         if args.ghidra:
             mutants += PE_REPORT_MUTANTS + WINDOWS_X64_ABI_MUTANTS
     if args.only:

@@ -74,7 +74,7 @@ final class StackValueFlow {
     static List<StorageInterval> prove(Program program, Function function, Parameter parameter,
             ghidra.program.model.listing.VariableStorage storage, TargetRegisterMap registers, TaskMonitor monitor)
             throws CancelledException {
-        return proveCarrier(program, function, parameter, storage, registers, false, monitor);
+        return proveCarrier(program, function, parameter, storage, registers, false, null, monitor);
     }
 
     /** Track the ABI pointer, then describe the formal object at its current address. */
@@ -86,7 +86,7 @@ final class StackValueFlow {
     static List<StorageInterval> proveIndirect(Program program, Function function, Parameter parameter,
             ghidra.program.model.listing.VariableStorage storage, TargetRegisterMap registers, TaskMonitor monitor)
             throws CancelledException {
-        var carrier = proveCarrier(program, function, parameter, storage, registers, true, monitor);
+        var carrier = proveCarrier(program, function, parameter, storage, registers, true, null, monitor);
         var result = new ArrayList<StorageInterval>();
         for (var interval : carrier) {
             monitor.checkCancelled();
@@ -104,9 +104,15 @@ final class StackValueFlow {
         return List.copyOf(result);
     }
 
+    static List<StorageInterval> proveObjectPointer(Program program, Function function, Parameter parameter,
+            ghidra.program.model.listing.VariableStorage storage, TargetRegisterMap registers,
+            CallMemoryEffects.ImageStores imageStores, TaskMonitor monitor) throws CancelledException {
+        return proveCarrier(program, function, parameter, storage, registers, false, imageStores, monitor);
+    }
+
     private static List<StorageInterval> proveCarrier(Program program, Function function,
             Parameter parameter, ghidra.program.model.listing.VariableStorage storage,
-            TargetRegisterMap registers, boolean indirect, TaskMonitor monitor)
+            TargetRegisterMap registers, boolean indirect, CallMemoryEffects.ImageStores imageStores, TaskMonitor monitor)
             throws CancelledException {
         monitor.checkCancelled();
         Register pointer = program.getCompilerSpec().getStackPointer();
@@ -143,7 +149,7 @@ final class StackValueFlow {
                 RegisterByteSlice.mapped(program, incoming, registers) == null)) return List.of();
         var decoded = RegisterDefinitionFlow.decodedInstructions(program, function, true, true, true, monitor);
         if (decoded.isEmpty()) return List.of();
-        var calls = DirectLeafCalls.inspect(program, List.copyOf(decoded.values()), monitor);
+        var calls = DirectLeafCalls.inspect(program, List.copyOf(decoded.values()), imageStores, monitor);
         if (calls == null) return List.of();
         var analysis = new StackValueFlow(program, pointer, memory, bytes, containers);
         analysis.calls = calls;
