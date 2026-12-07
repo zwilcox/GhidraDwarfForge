@@ -2,10 +2,21 @@
  * Reference C++ class records for the PDB writer's tests: single, multiple and virtual
  * inheritance, virtual functions, overloads, static members, nested types, namespaces, a
  * class with private and protected members, a constructor and a static method.
+ *
+ * PdbClassesTest compares the writer with the PDBs this builds with clang 16.0.6 and
+ * lld-link 18.1.3, for TARGET x86_64 and i686:
+ *
+ *     clang-16 --target=TARGET-pc-windows-msvc -fno-exceptions -fno-rtti -gcodeview -g -O0 \
+ *         -c classes.cpp -o classes.obj
+ *     lld-link /nologo /debug /nodefaultlib /entry:entry /subsystem:console \
+ *         /out:classes.exe /pdb:classes.pdb classes.obj
+ *
+ * classes-TARGET.layout is TypeLayouts' "--cxx" listing of that PDB, and
+ * classes-TARGET.symbols is ProcedureSymbols' listing.
  */
 // No C runtime is linked, so the deleting destructors' operator delete is defined here.
 void operator delete(void *) noexcept {}
-void operator delete(void *, unsigned long long) noexcept {}
+void operator delete(void *, __SIZE_TYPE__) noexcept {}
 extern "C" int _fltused = 0;
 
 namespace shapes {

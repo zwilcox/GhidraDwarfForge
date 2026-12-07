@@ -15,35 +15,65 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
  * C++ classes: bases, virtual bases, virtual function tables, methods, overloads, static
- * members, nested types, access and member function ids. The reference is clang 16's -O0
- * build of {@code src/test/pdb/classes/classes.cpp}, linked by lld 18. Beside it,
- * {@code classes.layout} holds its types in {@link TypeLayouts}'s C++ form and
- * {@code classes.symbols} holds its procedures in {@link ProcedureSymbols} form.
+ * members, nested types, access and member function ids. The references are clang 16's -O0
+ * builds of {@code src/test/pdb/classes/classes.cpp} for x86_64 and i686, linked by lld 18.
+ * Beside it, {@code classes-TARGET.layout} holds each one's types in {@link TypeLayouts}'s
+ * C++ form and {@code classes-TARGET.symbols} holds its procedures in
+ * {@link ProcedureSymbols} form.
  */
 class PdbClassesTest {
     private static final Path REFERENCE = Path.of("src/test/pdb/classes");
     private static final HexFormat HEX = HexFormat.of();
     private static final PdbIdentity IDENTITY =
         new PdbIdentity(HEX.parseHex("5a1e3c7d0b9f4e2a8c6d1f3b5e7a9c0d"), 1, 0x7d3c1e5aL);
-    private static final long BASE = 0x140000000L;
-    private static final long TEXT = BASE + 0x1000;
     private static final PdbTypes.CallingConvention CDECL = PdbTypes.CallingConvention.CDECL;
+    private static final Pattern PROCEDURE = Pattern.compile("#0 S_GPROC32 \\[size = \\d+\\] `(.*)`\\n"
+        + " +parent = 0, end = #\\d+, addr = 0001:(\\d+), code size = (\\d+)\\n +type = `(.*)`, debug start");
 
-    private static PdbTypes.MemberFunction function(String key, String returnType, String owner, String self,
-            int adjust, boolean constructor, String... parameters) {
-        return new PdbTypes.MemberFunction(key, returnType, owner, self, List.of(parameters), false, CDECL, adjust,
-            constructor);
+    /**
+     * What differs between the reference builds: the machine, image base and sections, the
+     * pointer size, {@code size_t}, and the calling convention of methods that take
+     * {@code this}.
+     */
+    record Target(String name, int machine, long base, int pointer, String sizeType,
+            PdbTypes.CallingConvention methods, List<PdbSection> sections) {
+        /** Rounds up to a multiple of the pointer size, the classes' alignment. */
+        long aligned(long size) {
+            return (size + pointer - 1) / pointer * pointer;
+        }
+    }
+
+    static final Target X64 = new Target("x86_64", CodeViewRegisters.AMD64, 0x140000000L, 8, "unsigned long long",
+        CDECL, List.of(PdbSymbolsTest.section(".text", 0x1000, 0x918, 0x60000020L),
+            PdbSymbolsTest.section(".rdata", 0x2000, 0x290, 0x40000040L),
+            PdbSymbolsTest.section(".data", 0x3000, 8, 0xc0000040L),
+            PdbSymbolsTest.section(".pdata", 0x4000, 0x1c8, 0x40000040L),
+            PdbSymbolsTest.section(".reloc", 0x5000, 0x28, 0x42000040L)));
+    static final Target X86 = new Target("i686", CodeViewRegisters.I386, 0x400000L, 4, "unsigned int",
+        PdbTypes.CallingConvention.THISCALL, List.of(PdbSymbolsTest.section(".text", 0x1000, 0x87d, 0x60000020L),
+            PdbSymbolsTest.section(".rdata", 0x2000, 0x116, 0x40000040L),
+            PdbSymbolsTest.section(".data", 0x3000, 8, 0xc0000040L),
+            PdbSymbolsTest.section(".reloc", 0x4000, 0x50, 0x42000040L)));
+    static final List<Target> TARGETS = List.of(X64, X86);
+
+    /** A member function; one without {@code this} is static and uses the C convention. */
+    private static PdbTypes.MemberFunction function(Target target, String key, String returnType, String owner,
+            String self, long adjust, boolean constructor, String... parameters) {
+        return new PdbTypes.MemberFunction(key, returnType, owner, self, List.of(parameters), false,
+            self == null ? CDECL : target.methods(), (int) adjust, constructor);
     }
 
     /** A constructor and a destructor, whose this adjustment is {@code adjust}. */
-    private static List<PdbTypes.Type> structors(String owner, int adjust) {
-        return List.of(function(owner + "::" + owner, "void", owner, owner + "*", 0, true),
-            function(owner + "::~" + owner, "void", owner, owner + "*", adjust, false));
+    private static List<PdbTypes.Type> structors(Target target, String owner, long adjust) {
+        return List.of(function(target, owner + "::" + owner, "void", owner, owner + "*", 0, true),
+            function(target, owner + "::~" + owner, "void", owner, owner + "*", adjust, false));
     }
 
     private static PdbTypes.Cxx cxx(boolean isClass, String unique, List<PdbTypes.BaseClass> bases,
@@ -63,9 +93,16 @@ class PdbClassesTest {
         return new PdbTypes.Method(name, type, Access.PUBLIC, kind, offset);
     }
 
-    /** A class with a virtual base {@code Base} and one {@code int} member at 8. */
-    private static PdbTypes.Aggregate virtualOnly(String key, String member) {
-        return structure(key, 32, List.of(new PdbTypes.Member(member, "int", 8)),
+    private static PdbTypes.BaseClass base(String type, long offset) {
+        return new PdbTypes.BaseClass(type, offset, Access.PUBLIC);
+    }
+
+    /**
+     * A class with a virtual base {@code Base} and one {@code int} member: its virtual base
+     * table pointer, the member and then {@code Base}, at twice the pointer size.
+     */
+    private static PdbTypes.Aggregate virtualOnly(Target target, String key, String member) {
+        return structure(key, 4L * target.pointer(), List.of(new PdbTypes.Member(member, "int", target.pointer())),
             cxx(false, ".?AU" + key + "@shapes@@", List.of(), List.of(virtualBase(false)), 0, false, List.of(),
                 List.of(), List.of(), true));
     }
@@ -74,60 +111,66 @@ class PdbClassesTest {
         return new PdbTypes.VirtualBase("Base", indirect, 0, 1, Access.PUBLIC);
     }
 
-    static PdbTypes types() {
+    /**
+     * classes.cpp's types for a target. Base and Named are a table pointer and a
+     * pointer-aligned field; Square, Tagged and Diamond place their bases first and their
+     * own fields after. A virtual base comes last, and a destructor of a class with one
+     * adjusts {@code this} by its offset.
+     */
+    static PdbTypes types(Target target) {
+        int p = target.pointer();
+        long diamondBase = target.aligned(4L * p + 4);
         List<PdbTypes.Type> types = new ArrayList<>(List.of(
             new PdbTypes.Void("void"),
             new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
             new PdbTypes.Base("double", "double", 8, PdbTypes.Encoding.FLOAT),
             new PdbTypes.Base("char", "char", 1, PdbTypes.Encoding.SIGNED_CHAR),
-            new PdbTypes.Base("unsigned long long", "unsigned long long", 8, PdbTypes.Encoding.UNSIGNED),
-            new PdbTypes.Pointer("void*", 8, PdbTypes.PointerKind.POINTER, "void"),
+            new PdbTypes.Base(target.sizeType(), target.sizeType(), p, PdbTypes.Encoding.UNSIGNED),
+            new PdbTypes.Pointer("void*", p, PdbTypes.PointerKind.POINTER, "void"),
             new PdbTypes.Qualified("const char", true, false, false, "char"),
-            new PdbTypes.Pointer("const char*", 8, PdbTypes.PointerKind.POINTER, "const char"),
+            new PdbTypes.Pointer("const char*", p, PdbTypes.PointerKind.POINTER, "const char"),
             new PdbTypes.Procedure("delete", "void", List.of("void*"), false, CDECL),
-            new PdbTypes.Procedure("sized delete", "void", List.of("void*", "unsigned long long"), false, CDECL),
+            new PdbTypes.Procedure("sized delete", "void", List.of("void*", target.sizeType()), false, CDECL),
             new PdbTypes.Procedure("use", "int", List.of("Base*"), false, CDECL),
             new PdbTypes.Procedure("entry", "int", List.of(), false, CDECL),
-            structure("Base", 16, List.of(new PdbTypes.Member("id", "int", 8)),
+            structure("Base", 2L * p, List.of(new PdbTypes.Member("id", "int", p)),
                 cxx(false, ".?AUBase@shapes@@", List.of(), List.of(), 2, true,
                     List.of(new PdbTypes.StaticMember("count", "int", Access.PUBLIC)),
                     List.of(method("~Base", "Base::~Base", MethodKind.INTRODUCING_VIRTUAL, 0),
-                        method("area", "Base::area", MethodKind.INTRODUCING_VIRTUAL, 8)),
+                        method("area", "Base::area", MethodKind.INTRODUCING_VIRTUAL, p)),
                     List.of(), true)),
-            function("Base::area", "int", "Base", "const Base*", 0, false),
-            structure("Named", 16, List.of(new PdbTypes.Member("name", "const char*", 8)),
+            function(target, "Base::area", "int", "Base", "const Base*", 0, false),
+            structure("Named", 2L * p, List.of(new PdbTypes.Member("name", "const char*", p)),
                 cxx(false, ".?AUNamed@shapes@@", List.of(), List.of(), 1, true, List.of(),
                     List.of(method("label", "Named::label", MethodKind.INTRODUCING_VIRTUAL, 0)), List.of(), true)),
-            function("Named::label", "const char*", "Named", "const Named*", 0, false),
-            structure("Square", 24, List.of(new PdbTypes.Member("side", "int", 16)),
-                cxx(false, ".?AUSquare@shapes@@", List.of(new PdbTypes.BaseClass("Base", 0, Access.PUBLIC)),
-                    List.of(), 2, false, List.of(),
+            function(target, "Named::label", "const char*", "Named", "const Named*", 0, false),
+            structure("Square", target.aligned(2L * p + 4), List.of(new PdbTypes.Member("side", "int", 2L * p)),
+                cxx(false, ".?AUSquare@shapes@@", List.of(base("Base", 0)), List.of(), 2, false, List.of(),
                     List.of(method("area", "Square::area", MethodKind.VIRTUAL, -1),
                         method("grow", "Square::grow(int)", MethodKind.VANILLA, -1),
                         method("grow", "Square::grow(double)", MethodKind.VANILLA, -1)),
                     List.of(), true)),
-            function("Square::area", "int", "Square", "const Square*", 0, false),
-            function("Square::grow(int)", "void", "Square", "Square*", 0, false, "int"),
-            function("Square::grow(double)", "void", "Square", "Square*", 0, false, "double"),
+            function(target, "Square::area", "int", "Square", "const Square*", 0, false),
+            function(target, "Square::grow(int)", "void", "Square", "Square*", 0, false, "int"),
+            function(target, "Square::grow(double)", "void", "Square", "Square*", 0, false, "double"),
             structure("Tag", 4, List.of(new PdbTypes.Member("value", "int", 0)),
                 cxx(false, ".?AUTag@Tagged@shapes@@", List.of(), List.of(), 0, false, List.of(), List.of(),
                     List.of(), false)),
             new PdbTypes.Enum("Kind", "shapes::Tagged::Kind", 4, true, false,
                 List.of(new PdbTypes.Enumerator("PLAIN", 0), new PdbTypes.Enumerator("FANCY", 1)),
                 ".?AW4Kind@Tagged@shapes@@"),
-            structure("Tagged", 40, List.of(new PdbTypes.Member("tag", "Tag", 32), new PdbTypes.Member("kind", "Kind", 36)),
-                cxx(false, ".?AUTagged@shapes@@", List.of(new PdbTypes.BaseClass("Base", 0, Access.PUBLIC),
-                    new PdbTypes.BaseClass("Named", 16, Access.PUBLIC)), List.of(), 2, false, List.of(),
-                    List.of(method("area", "Tagged::area", MethodKind.VIRTUAL, -1)),
+            structure("Tagged", 4L * p + 8, List.of(new PdbTypes.Member("tag", "Tag", 4L * p),
+                    new PdbTypes.Member("kind", "Kind", 4L * p + 4)),
+                cxx(false, ".?AUTagged@shapes@@", List.of(base("Base", 0), base("Named", 2L * p)), List.of(), 2, false,
+                    List.of(), List.of(method("area", "Tagged::area", MethodKind.VIRTUAL, -1)),
                     List.of(new PdbTypes.NestedType("Tag", "Tag"), new PdbTypes.NestedType("Kind", "Kind")), true)),
-            function("Tagged::area", "int", "Tagged", "const Tagged*", 0, false),
-            virtualOnly("Shared", "shared"),
-            virtualOnly("Left", "left"),
-            virtualOnly("Right", "right"),
-            structure("Diamond", 56, List.of(new PdbTypes.Member("diamond", "int", 32)),
-                cxx(false, ".?AUDiamond@shapes@@", List.of(new PdbTypes.BaseClass("Left", 0, Access.PUBLIC),
-                    new PdbTypes.BaseClass("Right", 16, Access.PUBLIC)), List.of(virtualBase(true)), 0, false,
-                    List.of(), List.of(), List.of(), true)),
+            function(target, "Tagged::area", "int", "Tagged", "const Tagged*", 0, false),
+            virtualOnly(target, "Shared", "shared"),
+            virtualOnly(target, "Left", "left"),
+            virtualOnly(target, "Right", "right"),
+            structure("Diamond", diamondBase + 2L * p, List.of(new PdbTypes.Member("diamond", "int", 4L * p)),
+                cxx(false, ".?AUDiamond@shapes@@", List.of(base("Left", 0), base("Right", 2L * p)),
+                    List.of(virtualBase(true)), 0, false, List.of(), List.of(), List.of(), true)),
             new PdbTypes.Aggregate("Counter", "shapes::Counter", 8, false, false, List.of(
                 new PdbTypes.Member("hidden", "int", 0, 0, 0, Access.PRIVATE),
                 new PdbTypes.Member("seen", "int", 4, 0, 0, Access.PROTECTED)),
@@ -136,89 +179,62 @@ class PdbClassesTest {
                         method("limit", "Counter::limit", MethodKind.STATIC, -1),
                         method("next", "Counter::next", MethodKind.VANILLA, -1)),
                     List.of(), true)),
-            function("Counter::Counter", "void", "Counter", "Counter*", 0, true),
-            function("Counter::limit", "int", "Counter", null, 0, false),
-            function("Counter::next", "int", "Counter", "Counter*", 0, false)));
+            function(target, "Counter::Counter", "void", "Counter", "Counter*", 0, true),
+            function(target, "Counter::limit", "int", "Counter", null, 0, false),
+            function(target, "Counter::next", "int", "Counter", "Counter*", 0, false)));
         for (String owner : List.of("Base", "Named", "Square", "Tagged", "Shared", "Left", "Right", "Diamond",
                 "Counter")) {
-            types.add(new PdbTypes.Pointer(owner + "*", 8, PdbTypes.PointerKind.POINTER, owner));
+            types.add(new PdbTypes.Pointer(owner + "*", p, PdbTypes.PointerKind.POINTER, owner));
             types.add(new PdbTypes.Qualified("const " + owner, true, false, false, owner));
-            types.add(new PdbTypes.Pointer("const " + owner + "*", 8, PdbTypes.PointerKind.POINTER, "const " + owner));
+            types.add(new PdbTypes.Pointer("const " + owner + "*", p, PdbTypes.PointerKind.POINTER, "const " + owner));
         }
-        types.addAll(structors("Base", 0));
-        types.addAll(structors("Square", 0));
-        types.addAll(structors("Tagged", 0));
-        // A destructor of a class with a virtual base adjusts this from the virtual base.
-        types.addAll(structors("Shared", 16));
-        types.addAll(structors("Left", 16));
-        types.addAll(structors("Right", 16));
-        types.addAll(structors("Diamond", 40));
+        types.addAll(structors(target, "Base", 0));
+        types.addAll(structors(target, "Square", 0));
+        types.addAll(structors(target, "Tagged", 0));
+        types.addAll(structors(target, "Shared", 2L * p));
+        types.addAll(structors(target, "Left", 2L * p));
+        types.addAll(structors(target, "Right", 2L * p));
+        types.addAll(structors(target, "Diamond", diamondBase));
         // Named's destructor is never called, so it has no code and no type.
-        types.add(function("Named::Named", "void", "Named", "Named*", 0, true));
+        types.add(function(target, "Named::Named", "void", "Named", "Named*", 0, true));
         return new PdbTypes(types);
     }
 
-    /** The procedures of lld's image, in address order: start, length, name and type. */
-    private static final Object[][] PROCEDURES = {
-        {0x000, 7, "operator delete", "delete"},
-        {0x010, 18, "operator delete", "sized delete"},
-        {0x030, 26, "use", "use"},
-        {0x050, 389, "entry", "entry"},
-        {0x1e0, 44, "shapes::Square::Square", "Square::Square"},
-        {0x210, 31, "shapes::Square::grow", "Square::grow(int)"},
-        {0x230, 35, "shapes::Square::grow", "Square::grow(double)"},
-        {0x260, 69, "shapes::Tagged::Tagged", "Tagged::Tagged"},
-        {0x2b0, 139, "shapes::Diamond::Diamond", "Diamond::Diamond"},
-        {0x340, 100, "shapes::Shared::Shared", "Shared::Shared"},
-        {0x3b0, 24, "shapes::Counter::Counter", "Counter::Counter"},
-        {0x3d0, 18, "shapes::Counter::next", "Counter::next"},
-        {0x3f0, 6, "shapes::Counter::limit", "Counter::limit"},
-        {0x400, 48, "shapes::Shared::~Shared", "Shared::~Shared"},
-        {0x430, 48, "shapes::Diamond::~Diamond", "Diamond::~Diamond"},
-        {0x460, 25, "shapes::Tagged::~Tagged", "Tagged::~Tagged"},
-        {0x480, 25, "shapes::Square::~Square", "Square::~Square"},
-        {0x4a0, 21, "shapes::Base::Base", "Base::Base"},
-        {0x4c0, 74, "shapes::Square::~Square", "Square::~Square"},
-        {0x510, 18, "shapes::Square::area", "Square::area"},
-        {0x530, 74, "shapes::Base::~Base", "Base::~Base"},
-        {0x580, 9, "shapes::Base::area", "Base::area"},
-        {0x590, 7, "shapes::Base::~Base", "Base::~Base"},
-        {0x5a0, 21, "shapes::Named::Named", "Named::Named"},
-        {0x5c0, 74, "shapes::Tagged::~Tagged", "Tagged::~Tagged"},
-        {0x610, 14, "shapes::Tagged::area", "Tagged::area"},
-        {0x620, 15, "shapes::Named::label", "Named::label"},
-        {0x630, 100, "shapes::Left::Left", "Left::Left"},
-        {0x6a0, 100, "shapes::Right::Right", "Right::Right"},
-        {0x710, 78, "shapes::Diamond::~Diamond", "Diamond::~Diamond"},
-        {0x760, 78, "shapes::Left::~Left", "Left::~Left"},
-        {0x7b0, 48, "shapes::Left::~Left", "Left::~Left"},
-        {0x7e0, 7, "shapes::Left::~Left", "Left::~Left"},
-        {0x7f0, 78, "shapes::Right::~Right", "Right::~Right"},
-        {0x840, 48, "shapes::Right::~Right", "Right::~Right"},
-        {0x870, 7, "shapes::Right::~Right", "Right::~Right"},
-        {0x880, 78, "shapes::Shared::~Shared", "Shared::~Shared"},
-        {0x8d0, 7, "shapes::Shared::~Shared", "Shared::~Shared"},
-        {0x8e0, 56, "shapes::Diamond::~Diamond", "Diamond::~Diamond"},
-    };
-
-    static PdbContent content(PdbTypes types) {
+    /**
+     * The procedures of a reference listing: their names, addresses and sizes, and the keys of
+     * their types, from their names and signatures.
+     */
+    static List<PdbContent.Procedure> procedures(Target target, String symbols) {
         List<PdbContent.Procedure> procedures = new ArrayList<>();
-        for (Object[] procedure : PROCEDURES) {
-            procedures.add(new PdbContent.Procedure((String) procedure[2], true, TEXT + (int) procedure[0],
-                (int) procedure[1], (String) procedure[3]));
+        Matcher procedure = PROCEDURE.matcher(symbols);
+        while (procedure.find()) {
+            String name = procedure.group(1);
+            String signature = procedure.group(4);
+            String key = name.startsWith("shapes::") ? name.substring("shapes::".length()) : name;
+            if (key.equals("Square::grow")) {
+                key += signature.endsWith("(int)") ? "(int)" : "(double)";
+            } else if (key.equals("operator delete")) {
+                key = signature.contains(",") ? "sized delete" : "delete";
+            }
+            procedures.add(new PdbContent.Procedure(name, true, target.base() + 0x1000
+                + Long.parseLong(procedure.group(2)), Long.parseLong(procedure.group(3)), key));
         }
-        List<PdbSection> sections = List.of(PdbSymbolsTest.section(".text", 0x1000, 0x918, 0x60000020L),
-            PdbSymbolsTest.section(".rdata", 0x2000, 0x284, 0x40000040L),
-            PdbSymbolsTest.section(".data", 0x3000, 8, 0xc0000040L),
-            PdbSymbolsTest.section(".pdata", 0x4000, 0x1c8, 0x40000040L),
-            PdbSymbolsTest.section(".reloc", 0x5000, 0x28, 0x42000040L));
-        var module = new PdbContent.Module("classes.obj", "classes.obj", PdbContent.Language.CXX, procedures,
-            List.of());
-        return new PdbContent(IDENTITY, CodeViewRegisters.AMD64, BASE, sections, List.of(module), List.of(), types);
+        return procedures;
     }
 
-    private static Path write(Path directory, PdbContent content) throws IOException {
-        Path pdb = directory.resolve("classes.pdb");
+    private static String reference(Target target, String extension) throws IOException {
+        return Files.readString(REFERENCE.resolve("classes-" + target.name() + "." + extension));
+    }
+
+    static PdbContent content(Target target, PdbTypes types) throws IOException {
+        var module = new PdbContent.Module("classes.obj", "classes.obj", PdbContent.Language.CXX,
+            procedures(target, reference(target, "symbols")), List.of());
+        return new PdbContent(IDENTITY, target.machine(), target.base(), target.sections(), List.of(module), List.of(),
+            types);
+    }
+
+    private static Path write(Path directory, Target target, PdbContent content) throws IOException {
+        Path pdb = directory.resolve("classes-" + target.name() + ".pdb");
         Files.write(pdb, PdbWriter.write(content));
         return pdb;
     }
@@ -241,30 +257,40 @@ class PdbClassesTest {
     @Test
     void layoutsMatchClangForSingleMultipleAndVirtualInheritance(@TempDir Path directory)
             throws IOException, InterruptedException {
-        String expected = Files.readString(REFERENCE.resolve("classes.layout"));
-        TypeLayouts.assertSameLayouts(expected, TypeLayouts.cxxLayoutsOf(write(directory, content(types())).toString()));
+        for (Target target : TARGETS) {
+            String pdb = write(directory, target, content(target, types(target))).toString();
+            TypeLayouts.assertSameLayouts(reference(target, "layout"), TypeLayouts.cxxLayoutsOf(pdb));
+        }
     }
 
     @Test
     void procedureRecordsMatchClang(@TempDir Path directory) throws IOException, InterruptedException {
-        List<String> expected = procedureRecords(Files.readString(REFERENCE.resolve("classes.symbols")));
-        List<String> actual = procedureRecords(ProcedureSymbols.of(write(directory, content(types())).toString()));
-        assertEquals(39 * 3, expected.size());
-        TypeLayouts.assertSameLayouts(expected, actual);
+        for (Target target : TARGETS) {
+            List<String> expected = procedureRecords(reference(target, "symbols"));
+            assertEquals(39, procedures(target, reference(target, "symbols")).size(), target.name());
+            assertEquals(39 * 3, expected.size(), target.name());
+            String pdb = write(directory, target, content(target, types(target))).toString();
+            TypeLayouts.assertSameLayouts(expected, procedureRecords(ProcedureSymbols.of(pdb)));
+        }
     }
 
     @Test
-    void llvmPdbutilReadsTheClassesPdb(@TempDir Path directory) throws IOException, InterruptedException {
-        String pdb = write(directory, content(types())).toString();
-        String dump = PdbWriterTest.pdbutil("dump", "-all", pdb);
-        assertTrue(dump.contains("LF_IVBCLASS") && dump.contains("LF_MFUNC_ID") && dump.contains("LF_METHODLIST"),
-            "the dump has the class records");
-        assertTrue(PdbWriterTest.pdbutil("pdb2yaml", "-tpi-stream", "-ipi-stream", pdb).contains("LF_VTSHAPE"));
+    void llvmPdbutilReadsTheClassesPdbs(@TempDir Path directory) throws IOException, InterruptedException {
+        for (Target target : TARGETS) {
+            String pdb = write(directory, target, content(target, types(target))).toString();
+            String dump = PdbWriterTest.pdbutil("dump", "-all", pdb);
+            assertTrue(dump.contains("LF_IVBCLASS") && dump.contains("LF_MFUNC_ID") && dump.contains("LF_METHODLIST"),
+                "the dump has the class records");
+            assertTrue(PdbWriterTest.pdbutil("pdb2yaml", "-tpi-stream", "-ipi-stream", pdb).contains("LF_VTSHAPE"));
+        }
     }
 
     @Test
-    void outputIsDeterministic() {
-        assertArrayEquals(PdbWriter.write(content(types())), PdbWriter.write(content(types())));
+    void outputIsDeterministic() throws IOException {
+        for (Target target : TARGETS) {
+            assertArrayEquals(PdbWriter.write(content(target, types(target))),
+                PdbWriter.write(content(target, types(target))));
+        }
     }
 
     /**
@@ -307,13 +333,13 @@ class PdbClassesTest {
     }
 
     private static PdbTypes replace(String key, PdbTypes.Type replacement) {
-        List<PdbTypes.Type> types = new ArrayList<>(types().types());
+        List<PdbTypes.Type> types = new ArrayList<>(types(X64).types());
         types.replaceAll(type -> type.key().equals(key) ? replacement : type);
         return new PdbTypes(types);
     }
 
     private static PdbTypes.Aggregate withCxx(String key, PdbTypes.Cxx cxx) {
-        var aggregate = (PdbTypes.Aggregate) types().types().stream().filter(type -> type.key().equals(key))
+        var aggregate = (PdbTypes.Aggregate) types(X64).types().stream().filter(type -> type.key().equals(key))
             .findFirst().orElseThrow();
         return new PdbTypes.Aggregate(key, aggregate.name(), aggregate.size(), aggregate.union(), aggregate.scoped(),
             aggregate.members(), cxx);
@@ -321,9 +347,9 @@ class PdbClassesTest {
 
     @Test
     void classModelsAreChecked() {
-        assertDoesNotThrow(PdbClassesTest::types);
+        assertDoesNotThrow(() -> types(X64));
         // Procedures may have member function types.
-        assertDoesNotThrow(() -> content(types()));
+        assertDoesNotThrow(() -> content(X64, types(X64)));
         List<Supplier<Object>> rejected = List.of(
             // A method whose type belongs to another class.
             () -> replace("Square", withCxx("Square", cxx(false, null, List.of(), List.of(), 0, false, List.of(),
@@ -344,8 +370,8 @@ class PdbClassesTest {
                 List.of(new PdbTypes.VirtualBase("Kind", false, 0, 1, Access.PUBLIC)), 0, false, List.of(),
                 List.of(), List.of(), false))),
             // A member function of something that is not a class, and a this type that is not a pointer.
-            () -> small(function("f", "int", "int", null, 0, false)),
-            () -> replace("Counter::next", function("Counter::next", "int", "Counter", "Counter", 0, false)),
+            () -> small(function(X64, "f", "int", "int", null, 0, false)),
+            () -> replace("Counter::next", function(X64, "Counter::next", "int", "Counter", "Counter", 0, false)),
             // A union with a base.
             () -> replace("Tag", new PdbTypes.Aggregate("Tag", "shapes::Tagged::Tag", 4, true, false, List.of(),
                 cxx(false, null, List.of(new PdbTypes.BaseClass("Base", 0, Access.PUBLIC)), List.of(), 0, false,
@@ -368,7 +394,7 @@ class PdbClassesTest {
             () -> small(new PdbTypes.Aggregate("D", "D", 4, false, false, List.of(), cxx(false, null, List.of(),
                 List.of(), 0, false, List.of(), List.of(), List.of(new PdbTypes.NestedType("N", "missing")), false))),
             () -> small(new PdbTypes.Aggregate("D", "D", 4, false, false, List.of(), null),
-                function("D::f", "int", "D", null, 0, false, "missing")));
+                function(X64, "D::f", "int", "D", null, 0, false, "missing")));
         for (Supplier<Object> model : rejected) {
             assertThrows(IllegalArgumentException.class, model::get);
         }
@@ -388,9 +414,9 @@ class PdbClassesTest {
                 List.of(), 0, false, List.of(), List.of(method("f", "D::f", MethodKind.STATIC, -1)), List.of(), false)),
             new PdbTypes.MemberFunction("D::f", "int", "D", null, List.of("int"), true, CDECL, 0, false));
         var module = new PdbContent.Module("classes.obj", "classes.obj", PdbContent.Language.CXX, List.of(), List.of());
-        var content = new PdbContent(IDENTITY, CodeViewRegisters.AMD64, BASE,
+        var content = new PdbContent(IDENTITY, X64.machine(), X64.base(),
             List.of(PdbSymbolsTest.section(".text", 0x1000, 0x10, 0x60000020L)), List.of(module), List.of(), types);
-        String dump = PdbWriterTest.pdbutil("dump", "-types", write(directory, content).toString());
+        String dump = PdbWriterTest.pdbutil("dump", "-types", write(directory, X64, content).toString());
         assertTrue(dump.contains("return type = 0x0074 (int), # args = 2"), dump);
         assertTrue(dump.contains("0x0074 (int): `int`\n           <no type>: ``"), dump);
     }
