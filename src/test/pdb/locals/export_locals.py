@@ -96,7 +96,8 @@ def verify(args, root, projects):
     if runs[0] != runs[1]:
         raise ValueError("Repeated PE export changed the files or per-variable coverage")
     tool([args.pdbutil, "dump", "-symbols", "locals.pdb"], case, "symbols.txt")
-    locations = locations_at_stops(MsfFile(pdb.read_bytes()), pe, machine)
+    _, inventory = runs[0]
+    locations = locations_at_stops(MsfFile(pdb.read_bytes()), pe, machine, omissions=inventory["omissions"])
     write_json(case / "locations.json", locations)
     verify_values(locations, machine, oracle)
     package_inputs(root, image, original, machine, pdb)

@@ -73,12 +73,13 @@ def active_spans(record, start, pe, machine):
         yield rva + cursor, rva + length
 
 
-def locations_at_stops(pdb, pe, machine):
+def locations_at_stops(pdb, pe, machine, *, omissions=None):
     local = None
     declared = {}
     frame = None
     stops = [machine["rva"][name] for name in ("forge_locals_stop_one", "forge_locals_stop_two")]
     result = [{} for _ in stops]
+    ranges = []
     for kind, data in procedure(pdb, pe, machine):
         if kind == 0x1012:  # S_FRAMEPROC
             if frame is not None:
@@ -110,6 +111,7 @@ def locations_at_stops(pdb, pe, machine):
                         raise ValueError("Unexpected register-relative base in the fixture")
                     location = ("stack", struct.unpack_from("<i", data, 4)[0])
             for start, end in active_spans(data, 8 if kind in (SUBFIELD, REGISTER_RELATIVE) else 4, pe, machine):
+                ranges.append((local, start, end, location))
                 for at, seen in zip(stops, result):
                     if start <= at < end:
                         seen.setdefault(local, []).append(location)
@@ -118,7 +120,59 @@ def locations_at_stops(pdb, pe, machine):
     expected = {name: name in PARAMETERS for name in (*PARAMETERS, *LOCALS)}
     if declared != expected:
         raise ValueError(f"Missing or incorrectly scoped fixture declarations: {declared}")
+    if omissions is not None:
+        verify_location_report(ranges, omissions, pe.image_base, machine)
     return result
+
+
+def verify_location_report(ranges, omissions, image_base, machine):
+    entry, end = machine["rva"]["track_values"], machine["end"]
+    # These curated locals first acquire their values when their defining instructions complete.
+    after = {ins["rva"]: ins["rva"] + len(bytes.fromhex(ins["bytes"])) for ins in machine["instructions"]}
+    first_value = {
+        "stack_value": after[machine["stackDefinition"]],
+        "changing": after[machine["changingDefinition"]],
+        "split_value": max(after[machine["lowDefinition"]], after[machine["highDefinition"]]),
+    }
+    live = {name: {} for name in (*PARAMETERS, *LOCALS)}
+    missing = {name: set() for name in live}
+    for name, start, limit, location in ranges:
+        if start < first_value.get(name, entry):
+            raise ValueError(f"{name} has storage before its definition completed at {start:#x}")
+        piece = location[1] if location[0] == "piece" else None
+        for rva in range(start, limit):
+            pieces = live[name].setdefault(rva, set())
+            if piece in pieces:
+                raise ValueError(f"{name} has overlapping CodeView locations at {rva:#x}")
+            pieces.add(piece)
+    reported_names = {f"parameter[{i}] {name}": name for i, name in enumerate(PARAMETERS)}
+    reported_names.update({name: name for name in LOCALS})
+    for row in omissions:
+        if row["function"] != "track_values":
+            continue
+        name = reported_names.get(row["variable"])
+        if name is None or row["kind"] != ("parameter" if name in PARAMETERS else "local"):
+            raise ValueError(f"Incorrect fixture variable in omission: {row}")
+        if int(row["ownerAddress"], 16) != image_base + entry or row["block"]:
+            raise ValueError(f"Wrong owning scope for {name}")
+        if not all(isinstance(row[k], str) and row[k].strip() for k in ("reason", "detail", "evidence")):
+            raise ValueError(f"Missing omission reason or evidence for {name}")
+        start, limit = (int(row[k], 16) - image_base for k in ("start", "end"))
+        if not entry <= start < limit <= end:
+            raise ValueError(f"Invalid omission interval for {name}")
+        interval = range(start, limit)
+        if not missing[name].isdisjoint(interval):
+            raise ValueError(f"Duplicate omission for {name}")
+        missing[name].update(interval)
+    extent = set(range(entry, end))
+    for name, emitted in live.items():
+        if not missing[name].isdisjoint(emitted):
+            raise ValueError(f"{name} has a location in an interval reported unavailable")
+        if set(emitted) | missing[name] != extent:
+            raise ValueError(f"Unexplained gap in the location report for {name}")
+        expected = {0, 4} if name == "split_value" else {None}
+        if any(pieces != expected for pieces in emitted.values()):
+            raise ValueError(f"Incomplete or conflicting storage for {name}")
 
 
 def verify_values(locations, machine, compiler):
