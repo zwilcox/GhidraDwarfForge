@@ -1,0 +1,65 @@
+name: Verify exact ARM64 floating-point debugger comparisons
+
+on:
+    push:
+        branches: [work/check-m6-fractional-values]
+
+permissions:
+    contents: read
+
+jobs:
+    reference:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - name: Build the two compiler PDBs and inspect the linked programs
+              run: |
+                  sudo apt-get update -qq
+                  sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18
+                  python3 -B src/test/pdb/machines/build_machines.py --out build/machine-reference \
+                      --clang clang-18 --linker lld-link-18 --pdbutil llvm-pdbutil-18 --objdump llvm-objdump-18 --readobj llvm-readobj-18
+                  python3 -B src/test/pdb/machines/machine_debugger_input.py --reference build/machine-reference \
+                      --out build/machine-inputs --pdbutil llvm-pdbutil-18
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: machine-compiler-inputs
+                  path: build/machine-inputs/
+                  if-no-files-found: error
+                  retention-days: 14
+    debugger:
+        needs: reference
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - architecture: arm64
+                      runner: windows-11-arm
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+                  fetch-depth: 3
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: machine-compiler-inputs
+                  path: build/machine-inputs
+            - name: Require rejection of the two incorrect fractional values by native cdb
+              shell: pwsh
+              env:
+                  DEBUGGER_ARCH: ${{ matrix.architecture }}
+              run: |
+                  ./support/ci/install-cdb.ps1 -Architecture $env:DEBUGGER_ARCH
+                  python -B support/ci/check-arm64-fraction-control.py
+                  exit $LASTEXITCODE
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: always()
+              with:
+                  name: machine-compiler-cdb-${{ matrix.architecture }}
+                  path: build/debugger/
+                  if-no-files-found: error
+                  retention-days: 14

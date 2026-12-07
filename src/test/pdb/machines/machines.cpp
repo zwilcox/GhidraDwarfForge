@@ -58,7 +58,7 @@ extern "C" EXPORTED int __cdecl entry() {
     Accumulator accumulator = { value };
     return accumulator.bump(11);
 #elif defined(_M_ARM64)
-    return arm_arguments(value, 4.0, { 1.0f, 2.0f }, 11, 3, 4, 5, 6, 7, 8, 9);
+    return arm_arguments(value, 4.0, { 1.5f, 2.5f }, 11, 3, 4, 5, 6, 7, 8, 9);
 #else
 #error This fixture requires a Windows x86 or ARM64 target.
 #endif
