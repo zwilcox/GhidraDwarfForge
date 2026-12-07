@@ -1,0 +1,84 @@
+name: Compare LLVM semantic and structural results on both hosts
+on:
+  push:
+    branches: [ work/check-pdb-semantic-release ]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: '16038109441'
+          run-id: '47770252376'
+          github-token: ${{ github.token }}
+          path: build/input/names
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: '16031553526'
+          run-id: '47755662582'
+          github-token: ${{ github.token }}
+          path: build/input/identities
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: '16035694188'
+          run-id: '47765873808'
+          github-token: ${{ github.token }}
+          path: build/input/machines
+      - name: Verify the semantic and structural results for the installed and compiler symbols
+        run: |
+          bash support/ci/install-target-packages.sh llvm-18
+          python3 -B -m unittest discover -s src/test/pdb/release -p 'test_check_pretty.py'
+          python3 -B support/ci/collect-semantic-controls.py
+          python3 -B src/test/pdb/release/check_pretty.py --pdbutil llvm-pdbutil-18 --bundle build/pdb-semantic-inputs --results build/pdb-semantic-inputs/linux.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-semantic-inputs
+          path: build/pdb-semantic-inputs/
+          if-no-files-found: error
+          retention-days: 7
+  windows:
+    needs: linux
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      FORGE_WINDOWS_TEST_RESULTS: build/test-results
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the same MinGW LLVM tools as protected CI
+        id: msys2
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-llvm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pdb-semantic-inputs
+          path: build/pdb-semantic-inputs
+      - name: Cross-check LLVM's semantic results on the same PDBs on Windows
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
+          $env:PATH = "$bin;$env:PATH"
+          python -B src/test/pdb/release/check_pretty.py --pdbutil "$bin/llvm-pdbutil.exe" `
+              --bundle build/pdb-semantic-inputs --compare-with build/pdb-semantic-inputs/linux.json `
+              --results "$env:FORGE_WINDOWS_TEST_RESULTS/pdb-semantic.json"
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-pdb-semantic-result
+          path: build/test-results/pdb-semantic.json
+          if-no-files-found: error
+          retention-days: 7
