@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "095f315c6339df7a61ab66ab5e6e9eb338bdce63",
-    "runId": 47713828727,
+    "commit": "35a2ee4cdf17417cff2bdf0a57e8619c86a45b76",
+    "runId": 47773959230,
     "metric": "LINE",
-    "covered": 24602,
-    "missed": 2973,
-    "percent": "89.2",
+    "covered": 24810,
+    "missed": 2974,
+    "percent": "89.3",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "833f59ae61115848b73d078cd7a4572e068d1d051c15c1755d9a933a638e6a98",
+    "xmlSha256": "c77d3d2d8c60ab3dfe3a6317c281577c394a36f6477f207823e2e2a8c8db9da4",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -1462,6 +1462,54 @@
             "covered": 0,
             "missed": 70,
             "percent": "0.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/LittleEndianOutput.java",
+            "covered": 10,
+            "missed": 1,
+            "percent": "90.9"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/MsfWriter.java",
+            "covered": 53,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/NamedStreamMap.java",
+            "covered": 52,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/PdbHash.java",
+            "covered": 13,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/PdbIdentity.java",
+            "covered": 18,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/PdbStreams.java",
+            "covered": 24,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/PdbStringTable.java",
+            "covered": 34,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/PdbWriter.java",
+            "covered": 4,
+            "missed": 0,
+            "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/performance/ExportPhase.java",

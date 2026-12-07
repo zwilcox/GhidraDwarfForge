@@ -1,7 +1,7 @@
 {
     "schema": 1,
-    "productionJarSha256": "a2334aa9057d30332bf2fb7b88abccb4335595bde63286a71ec4a095c64e7ee9",
-    "xmlSha256": "2b268d1d47465722e97ff987f7ebfc12f50728e2a189d3d9b430ca7fd8d39e8a",
+    "productionJarSha256": "94a88b9f8c4068f4ee7fb0db4d6e46bea9f0003885442556d0826e5fb0287f53",
+    "xmlSha256": "b5ba45bba7ad5982ffa7fae38fa4b4cba67a0d2fa9b3092755c0efbb9aeabbf8",
     "meaning": "Unexecuted lines or decision outcomes in this measurement. This alone does not establish missing tests or missing assertions. JaCoCo excludes exception-handler edges.",
     "groups": {
         "binaryAndLocationCorrectness": {
@@ -9935,6 +9935,36 @@
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
+                }
+            ],
+            "ghidradwarfforge/pdb/LittleEndianOutput.java": [
+                {
+                    "line": 34,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                }
+            ],
+            "ghidradwarfforge/pdb/MsfWriter.java": [
+                {
+                    "line": 99,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                }
+            ],
+            "ghidradwarfforge/pdb/PdbIdentity.java": [
+                {
+                    "line": 50,
+                    "lineCovered": true,
+                    "coveredBranches": 4,
+                    "missedBranches": 2
+                },
+                {
+                    "line": 51,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
                 }
             ],
             "ghidradwarfforge/source/AnnotatedSourceFile.java": [
