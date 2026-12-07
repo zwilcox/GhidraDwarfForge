@@ -1,4 +1,4 @@
-name: Validate all six compiler controls against their PE identities
+name: Check native Windows exports with the release PDB reader
 on:
   push:
     branches: [ work/check-pdb-compiler-controls ]
@@ -6,79 +6,64 @@ permissions:
   contents: read
   actions: read
 jobs:
-  linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: pdb-semantic-inputs
-          run-id: '47771549966'
-          github-token: ${{ github.token }}
-          path: build/pdb-semantic-inputs
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: msvc-class-reference-x64
-          run-id: '47741746335'
-          github-token: ${{ github.token }}
-          path: build/pdb-class-reference/x64
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: msvc-class-reference-arm64
-          run-id: '47741746335'
-          github-token: ${{ github.token }}
-          path: build/pdb-class-reference/arm64
-      - name: Verify the semantic and structural results for the installed and compiler symbols
-        run: |
-          bash support/ci/install-target-packages.sh clang-18 lld-18 llvm-18
-          python3 -B -m unittest discover -s src/test/pdb/release -p 'test_check_pretty.py'
-          python3 -B support/ci/extend-compiler-controls.py
-          python3 -B src/test/pdb/release/check_pretty.py --pdbutil llvm-pdbutil-18 --bundle build/pdb-semantic-inputs --results build/pdb-semantic-inputs/linux.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: pdb-semantic-inputs
-          path: build/pdb-semantic-inputs/
-          if-no-files-found: error
-          retention-days: 7
-  windows:
-    needs: linux
-    runs-on: windows-2025
+  read-fixtures:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ ubuntu-24.04, windows-2025 ]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
-    env:
-      FORGE_WINDOWS_TEST_RESULTS: build/test-results
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Install the same MinGW LLVM tools as protected CI
+      - name: Fetch the existing cross-platform release controls
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pdb-semantic-inputs
+          run-id: '47776939338'
+          github-token: ${{ github.token }}
+          path: build/previous
+      - name: Fetch the original Windows-hosted Ghidra exports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: m2-windows-export
+          run-id: '47813630332'
+          github-token: ${{ github.token }}
+          path: build/windows-export
+      - name: Install the Linux LLVM reader
+        if: runner.os == 'Linux'
+        run: bash support/ci/install-target-packages.sh llvm-18
+      - name: Install the Windows LLVM reader
+        if: runner.os == 'Windows'
         id: msys2
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
         with:
           msystem: MINGW64
           update: true
           install: mingw-w64-x86_64-llvm
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: pdb-semantic-inputs
-          path: build/pdb-semantic-inputs
-      - name: Cross-check LLVM's semantic results on the same PDBs on Windows
+      - name: Check the restored controls and Windows PDBs
         shell: pwsh
         env:
           MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
         run: |
-          $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
-          $env:PATH = "$bin;$env:PATH"
-          python -B src/test/pdb/release/check_pretty.py --pdbutil "$bin/llvm-pdbutil.exe" `
-              --bundle build/pdb-semantic-inputs --compare-with build/pdb-semantic-inputs/linux.json `
-              --results "$env:FORGE_WINDOWS_TEST_RESULTS/pdb-semantic.json"
+          $tool = "llvm-pdbutil-18"
+          if ($IsWindows) {
+              $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
+              $env:PATH = "$bin;$env:PATH"
+              $tool = Join-Path $bin 'llvm-pdbutil.exe'
+          }
+          python -B -m unittest discover -s src/test/pdb/release -p test_check_pretty.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B support/ci/check-native-names.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B src/test/pdb/release/check_pretty.py --pdbutil $tool --bundle build/windows-names-bundle --results build/results/windows-produced.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B src/test/pdb/release/check_pretty.py --pdbutil $tool --bundle build/previous --compare-with build/previous/linux.json --results build/results/previous.json
           exit $LASTEXITCODE
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: windows-pdb-semantic-result
-          path: build/test-results/pdb-semantic.json
+          name: native-release-reader-${{ matrix.runner }}
+          path: build/results/
           if-no-files-found: error
           retention-days: 7
