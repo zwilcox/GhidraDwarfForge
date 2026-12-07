@@ -11,6 +11,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / n) for n in ("names", "prototype")]
 from export_dbi_fixture import export, run
+from check_fixture_symbols import inspect
 
 PROFILES = {
     "arm32": ("ARM:LE:32:v8", "windows"),
@@ -64,6 +65,14 @@ def run_profile(args, name):
         generations.append(hashes)
     if generations[0] != generations[1]:
         raise ValueError(f"Non-deterministic paired export for {name}")
+    image = original.read_bytes()
+    observed = inspect(image, pdb.read_bytes(), facts)
+    compiler_sha = None
+    if name == "arm32":
+        compiler_pdb = (reference / "compiler.pdb").read_bytes()
+        if inspect(image, compiler_pdb, facts, compiler=True) != observed:
+            raise ValueError("The ARM compiler and recovered PDB disagree on the leaf or its global")
+        compiler_sha = hashlib.sha256(compiler_pdb).hexdigest()
     dump = run([args.pdbutil, "dump", "--summary", "--streams", "--modules", "--symbols", "--types", "--publics",
                 "--files", "-l", pdb], out/"llvm-pdbutil.txt")
     if re.search(r"(?im)^\s*(?:error|warning):", dump) or any(word not in dump for word in
@@ -74,6 +83,7 @@ def run_profile(args, name):
     if f"EXPERIMENTAL_STATIC_ROUND_TRIP {language}" not in result or sha(original) != facts["imageSha256"]:
         raise ValueError(f"Fresh Ghidra PDB application did not confirm all {name} assertions")
     (out/"result.json").write_text(json.dumps({"profile": name, "hashes": generations[0], "machine": facts["machine"],
+        "staticSymbols": observed, "compilerPdbSha256": compiler_sha,
         "language": language, "targetScope": report["targetScope"], "functionRva": facts["functionRva"],
         "globalRva": facts["globalRva"], "pdbutil": sha(out/"llvm-pdbutil.txt"),
         "ghidra": sha(out/"fresh-import.log")}, indent=4) + "\n")

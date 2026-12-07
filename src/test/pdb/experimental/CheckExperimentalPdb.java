@@ -63,7 +63,7 @@ public class CheckExperimentalPdb extends GhidraScript {
                 if (!function.getBody().contains(row.getBaseAddress())) continue;
                 int line = row.getLineNumber();
                 if (line < 1 || line > text.size()) throw new AssertionError("Source row outside the published file");
-                if (text.get(line - 1).contains("return")) lines.add(line);
+                if (text.get(line - 1).strip().equals("return 7;")) lines.add(line);
             }
         }
         if (lines.isEmpty()) throw new AssertionError("No imported source row locates the leaf's return statement");

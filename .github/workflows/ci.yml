@@ -3433,6 +3433,7 @@ jobs:
 
       - name: Build four experimental Windows targets and check their PDBs in a fresh Ghidra import
         run: |
+          python3 -B -m unittest discover -s src/test/pdb/experimental -p 'test_*.py'
           python3 -B src/test/pdb/experimental/build_experimental.py --llvm-suffix=-18 \
               --out build/test-results/pdb-experimental-reference
           python3 -B src/test/pdb/experimental/export_experimental.py --ghidra "$GHIDRA_INSTALL_DIR" \
@@ -3446,6 +3447,7 @@ jobs:
           path: |
             build/test-results/pdb-experimental-reference/*/legacy.exe
             build/test-results/pdb-experimental-reference/*/original.json
+            build/test-results/pdb-experimental-reference/arm32/compiler.pdb
           if-no-files-found: error
           retention-days: 14
 
@@ -3523,6 +3525,9 @@ jobs:
             build/test-results/pdb-experimental/**/*.log
             build/test-results/pdb-experimental/**/*.json
             build/test-results/pdb-experimental/**/llvm-pdbutil.txt
+            build/test-results/pdb-experimental/*/generated/legacy.pdb
+            build/test-results/pdb-experimental/*/generated/legacy.pdb.c
+            build/test-results/pdb-experimental/*/original/legacy.exe
             build/test-results/pdb-experimental-reference/**/*.txt
             build/test-results/pdb-machines/**/*.log
             build/test-results/pdb-machines/**/*.json
@@ -4011,6 +4016,9 @@ jobs:
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-experimental/**/*.log
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-experimental/**/*.json
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-experimental/**/llvm-pdbutil.txt
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-experimental/*/generated/legacy.pdb
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-experimental/*/generated/legacy.pdb.c
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-experimental/*/original/legacy.exe
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-names/**/*.log
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-names/**/*.json
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-types/**/*.log
