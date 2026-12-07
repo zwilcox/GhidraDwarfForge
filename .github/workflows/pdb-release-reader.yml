@@ -1,0 +1,64 @@
+name: Apply compiler PDB controls to fresh Ghidra programs
+on:
+  push:
+    branches: [ work/check-pdb-ghidra-import ]
+permissions:
+  contents: read
+  actions: read
+env:
+  GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
+  GHIDRA_ARCHIVE_SHA256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+  GHIDRA_DOWNLOAD_URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+jobs:
+  import:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ ubuntu-24.04, windows-2025 ]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/ghidra-download/${{ env.GHIDRA_ARCHIVE }}
+          key: ${{ runner.os == 'Windows' && 'ghidra-windows' || 'ghidra' }}-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+      - name: Install pinned Ghidra
+        shell: pwsh
+        run: python -B support/ci/install-ghidra.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: type-compiler-inputs
+          run-id: '47747175696'
+          github-token: ${{ github.token }}
+          path: build/controls/types
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: machine-compiler-inputs
+          run-id: '47765873808'
+          github-token: ${{ github.token }}
+          path: build/controls/original-machines
+      - name: Read compiler names, parameter types and structure layout in three fresh PE imports
+        shell: pwsh
+        run: |
+          foreach ($arch in @("x86","arm64")) {
+              New-Item -ItemType Directory -Force "build/controls/machines/$arch/inputs" | Out-Null
+              Copy-Item -Recurse "build/controls/original-machines/$arch/compiler" "build/controls/machines/$arch/inputs/"
+          }
+          python -B src/test/pdb/release/check_round_trip.py --compiler-only --ghidra $env:GHIDRA_INSTALL_DIR `
+              --projects "$env:RUNNER_TEMP/fresh-projects" --out build/import-results `
+              --types build/controls/types --machines build/controls/machines
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: fresh-import-${{ matrix.runner }}
+          path: build/import-results/
+          if-no-files-found: warn
+          retention-days: 7
