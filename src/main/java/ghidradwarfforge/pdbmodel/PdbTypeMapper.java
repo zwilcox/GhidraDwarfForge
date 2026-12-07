@@ -23,8 +23,10 @@ import java.util.Set;
  * <li>a pointer that is not 4 or 8 bytes, or an enum that is not 1, 2, 4 or 8 bytes,
  * becomes an opaque type;
  * <li>the atomic qualifier is dropped;
- * <li>a floating type keeps only its value bytes, so an x87 extended value padded to 16 bytes
- * is the 80-bit base type (the containing layout keeps the padding);
+ * <li>a floating type whose value is narrower than its storage, such as an x87 extended
+ * value padded to 12 or 16 bytes, becomes an opaque type of its full size, so an array of it
+ * keeps its stride: CodeView's 80-bit type is 10 bytes, and its 128-bit type would read the
+ * value as a different format;
  * <li>a bit field is placed in a storage unit the size of its declared type, as compilers
  * place it, when it fits in one; otherwise it keeps Ghidra's storage bytes.
  * </ul>
@@ -93,9 +95,9 @@ public final class PdbTypeMapper {
         String key = node.key();
         return switch (node) {
             case TypeGraph.VoidType ignored -> new PdbTypes.Void(key);
-            case TypeGraph.BaseType base -> new PdbTypes.Base(key, base.name(),
-                base.encoding() == TypeGraph.BaseEncoding.FLOAT ? base.valueByteSize() : base.byteSize(),
-                encoding(base.encoding()));
+            case TypeGraph.BaseType base -> base.valueByteSize() == base.byteSize()
+                ? new PdbTypes.Base(key, base.name(), base.byteSize(), encoding(base.encoding()))
+                : new PdbTypes.Opaque(key, base.name(), base.byteSize());
             case TypeGraph.IndirectionType pointer -> pointer.byteSize() == 4 || pointer.byteSize() == 8
                 ? new PdbTypes.Pointer(key, pointer.byteSize(), kind(pointer.kind()), pointer.target().key())
                 : new PdbTypes.Opaque(key, pointer.name(), pointer.byteSize());
