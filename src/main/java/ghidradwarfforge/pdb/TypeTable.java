@@ -93,6 +93,16 @@ final class TypeTable {
         return List.copyOf(udts);
     }
 
+    /**
+     * The number of parameters of a procedure type, or -1 for no type, a type that isn't a
+     * procedure, or a procedure with a variable argument list, whose argument list has one
+     * more entry than its named parameters.
+     */
+    int parameters(String key) {
+        return key != null && types.get(key) instanceof PdbTypes.Procedure procedure && !procedure.variadic()
+            ? procedure.parameters().size() : -1;
+    }
+
     /** The index of a type's definition, or {@code T_NOTYPE} for no type. */
     int index(String key) {
         return key == null ? T_NOTYPE : complete(key);
