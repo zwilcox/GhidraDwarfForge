@@ -1,0 +1,105 @@
+"""Exercise transcript acceptance for both debugger machines and both address widths."""
+from copy import deepcopy
+from pathlib import PureWindowsPath
+import unittest
+
+from machines_cdb import commands, decode
+
+
+class MachineDebuggerTest(unittest.TestCase):
+    root = PureWindowsPath(r"D:\fixture\forge")
+
+    def fixture(self, arch):
+        arm = arch == "arm64"
+        base = 0x7ff600000000 if arm else 0x04000000
+
+        def hexaddr(value):
+            digits = f"{value:016x}" if arm else f"{value:08x}"
+            return digits[:8] + "`" + digits[8:] if arm else digits
+
+        leaf = "cdecl_calc" if arm else "_cdecl_calc"
+        caller = "arm_arguments" if arm else "_entry"
+        symbols = {
+            leaf: {"display":"cdecl_calc", "rva":0x1000, "parameters":[0x74, 0x74]},
+            caller: {"display":caller.lstrip("_"), "rva":0x1030, "parameters":[0] * 11 if arm else []},
+        }
+        facts = {
+            "architecture":arch,
+            "symbols":symbols,
+            "code":{
+                "stops":{"forge_cdecl_stop":0x1004},
+                "chain":[caller, leaf],
+                "calls":{caller:[{"target":leaf, "return":0x1045}]},
+            },
+            "steps":[
+                {"rva":0x1004,"line":14,"file":"machines.pdb.c","text":"total = first + second;"},
+                {"rva":0x1008,"line":15,"file":"machines.pdb.c","text":"return total;"},
+            ],
+        }
+        text = [
+            "FORGE-MACHINE-MODULE",
+            f"{hexaddr(base)} {hexaddr(base+0x8000)} machines (private pdb symbols) {self.root/'machines.pdb'}",
+            f"Loaded symbol image file: {self.root/'machines.exe'}",
+            "FORGE-MACHINE-NAMES",
+            f"prv func {hexaddr(base+0x1000)} 12 machines!cdecl_calc (int, int)",
+        ]
+        argtypes = ", ".join(["int", "double", "struct FloatPair"] + ["int"] * 8) if arm else "void"
+        text.append(f"prv func {hexaddr(base+0x1030)} 38 machines!{symbols[caller]['display']} ({argtypes})")
+        if arm:
+            facts["code"]["stops"]["forge_arm_arguments_stop"] = 0x1038
+            text.extend(["FORGE-MACHINE-ARGUMENTS",f"MACHINE-PC {hexaddr(base+0x1038)}",
+                        "@d0 double scale = 4.0",f"{hexaddr(0x9000)} struct FloatPair weight = struct FloatPair",
+                        "MACHINE-LOW 1", "MACHINE-HIGH 2"])
+            for idx, (name,value) in enumerate(zip(("first","second","third","fourth","fifth","sixth","seventh","eighth","ninth"),
+                                                  (7,11,3,4,5,6,7,8,9))):
+                location = f"@w{idx}" if idx < 8 else hexaddr(0x9200)
+                text.append(f"{location} int {name} = 0n{value}")
+        text.extend(["FORGE-MACHINE-LEAF",f"MACHINE-PC {hexaddr(base+0x1004)}",
+                     f"{hexaddr(0x9104)} int first = 0n7",f"{hexaddr(0x9108)} int second = 0n11"])
+        if not arm:
+            text.extend(["FORGE-MACHINE-STACK","0019ee10 04001045 machines!cdecl_calc+0x4",
+                         "0019ee20 77000000 machines!entry+0x15"])
+        for index, step in enumerate(facts["steps"]):
+            text.extend([f"FORGE-MACHINE-STEP{index}",f"MACHINE-PC {hexaddr(base+step['rva'])}",
+                         f"{self.root/step['file']}({step['line']})","MACHINE-LISTING",
+                         f">  {step['line']}: {step['text']}","MACHINE-LISTING-END"])
+        text.append("FORGE-MACHINE-END")
+        return facts,"\n".join(text)
+
+    def test_requires_name_types_locations_return_addresses_and_two_source_statements(self):
+        for arch in ("x86","arm64"):
+            facts, log = self.fixture(arch)
+            with self.subTest(architecture=arch):
+                observation = decode(log,self.root,facts)
+                self.assertEqual(observation["sourceSteps"], facts["steps"])
+                prompt_log = "\n".join("0:000> 0:000> " + line for line in log.splitlines())
+                self.assertEqual(observation, decode(prompt_log, self.root, facts))
+                script = commands(facts,self.root)
+                self.assertEqual(script.count("p"),1)
+                self.assertEqual("k" in script, arch == "x86")
+                self.assertEqual("bp machines+0x1038" in script, arch == "arm64")
+            corrupt = [
+                ("machines.exe","other.exe"), ("machines.pdb\n","other.pdb\n"),
+                ("machines!cdecl_calc (int, int)", "machines!cdecl_calc (float, int)"),
+                ("int first = 0n7", "int first = 0n17"),
+                (">  15: return total;", "   15: return total;"),
+                (">  15: return total;", ">  15: return first;"),
+                ("FORGE-MACHINE-STEP1","FORGE-MACHINE-STEP0"),
+            ]
+            if arch == "arm64":
+                corrupt.extend([("MACHINE-LOW 1","MACHINE-LOW 2"), ("double scale = 4.0","double scale = 8.0"),
+                                ("int ninth = 0n9","int ninth = 0n11")])
+            else:
+                corrupt.append(("0019ee10 04001045", "0019ee10 04001041"))
+            for good, bad in corrupt:
+                with self.subTest(architecture=arch, change=bad), self.assertRaises(ValueError):
+                    self.assertIn(good,log)
+                    decode(log.replace(good,bad),self.root,facts)
+            wrong_pc = deepcopy(facts)
+            wrong_pc["steps"][1]["rva"] += 1
+            with self.assertRaises(ValueError):
+                decode(log,self.root,wrong_pc)
+
+
+if __name__ == "__main__":
+    unittest.main()
