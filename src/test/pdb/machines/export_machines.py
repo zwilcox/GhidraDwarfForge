@@ -61,7 +61,8 @@ def execute(args, arch, projects):
     for name,location,report,source in (
             ("compiler",reference/"compiler.pdb",compiled,HERE/"machines.cpp"),
             ("forge",pdb,generated,out/"machines.pdb.c")):
-        prepare(arch, args.pdbutil, target, location, source, report, inputs / name, root / (name + "-lines"))
+        prepare(arch, args.pdbutil, target, location, source, report, inputs / name, root / (name + "-lines"),
+                linker_evidence=reference if name == "compiler" else None)
     print(f"{arch}: paired exports verified with the original linker symbols, calling conventions and code bytes")
 
 

@@ -2,8 +2,9 @@
 from copy import deepcopy
 from pathlib import PureWindowsPath
 import unittest
+from unittest.mock import patch
 
-from machines_cdb import check_pair, commands, decode
+from machines_cdb import check_pair, commands, decode, verify_linked_input
 
 
 class MachineDebuggerTest(unittest.TestCase):
@@ -92,6 +93,17 @@ class MachineDebuggerTest(unittest.TestCase):
         script = commands(facts, self.root)
         self.assertIn('.printf "MACHINE-LOW-MATCH %d\\n", @@c++(weight.low == 1)', script)
         self.assertIn('.printf "MACHINE-HIGH-MATCH %d\\n", @@c++(weight.high == 2)', script)
+
+    def test_rechecks_the_manifest_against_the_linker_and_pdb(self):
+        returned = {"code": {"calls": [4101]}, "locationsAtStops": {"first": [(0x1141, None)]}}
+        manifest = {"architecture": "x86", "code": {"calls": [4101]},
+                    "locationsAtStops": {"first": [[0x1141, None]]}}
+        with patch("machines_cdb.verify", return_value=returned) as linked:
+            verify_linked_input(self.root, self.root / "machines.pdb", manifest)
+            linked.assert_called_once_with(self.root, "x86", self.root / "machines.pdb")
+            for key, wrong in (("code", {"calls": [4102]}), ("locationsAtStops", {})):
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                    verify_linked_input(self.root, self.root / "machines.pdb", dict(manifest, **{key: wrong}))
 
     def test_binds_the_compiler_and_forge_sessions_to_one_image_with_distinct_pdbs(self):
         compiler = {"imageSha256": "a" * 64, "pdbSha256": "b" * 64, "code": {"stops": {"leaf": 42}}}
