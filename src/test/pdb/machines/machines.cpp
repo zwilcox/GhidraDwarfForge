@@ -3,12 +3,18 @@
 extern "C" {
     volatile int seed = 7;
     volatile int observed;
+    __declspec(align(16)) volatile int observed_plus_one;
+    __declspec(align(16)) volatile int observed_plus_two;
+    __declspec(align(16)) volatile int observed_plus_three;
     int _fltused = 0;
 }
 
 extern "C" EXPORTED int __cdecl cdecl_calc(int first, int second) {
     __asm__ volatile("nop" ::: "memory");
     volatile int subtotal = first + second;
+    observed_plus_one = subtotal + 1;
+    observed_plus_two = subtotal + 2;
+    observed_plus_three = subtotal + 3;
     observed = subtotal;
     return subtotal + 1;
 }
