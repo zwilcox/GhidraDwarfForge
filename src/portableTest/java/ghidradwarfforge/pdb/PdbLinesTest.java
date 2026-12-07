@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -14,12 +15,14 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
+import java.util.concurrent.CancellationException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -352,9 +355,74 @@ class PdbLinesTest {
         var overlapping = new PdbContent.Procedure("f", true, TEXT, 0x10, null, List.of(range(0x8, 0x18)));
         assertThrows(IllegalArgumentException.class, () -> content(List.of(new PdbContent.Module("m.obj", "m.obj",
             PdbContent.Language.C, List.of(overlapping), List.of())), 0x100));
+        var second = new PdbContent.Procedure("g", true, TEXT + 0xc, 0x10, null);
+        var separatedIntoFirst = new PdbContent.Procedure("g", true, TEXT + 0x40, 0x10, null,
+            List.of(range(0x28, 0x38)));
+        for (PdbContent.Procedure other : List.of(second, separatedIntoFirst)) {
+            var module = new PdbContent.Module("m.obj", "m.obj", PdbContent.Language.C, List.of(procedure, other),
+                List.of());
+            var error = assertThrows(IllegalArgumentException.class, () -> content(List.of(module), 0x100));
+            assertTrue(error.getMessage().startsWith("the ranges of "), error.getMessage());
+        }
+        var later = new PdbContent.Procedure("h", true, TEXT + 0x40, 0x10, null);
+        var before = new PdbContent.Module("m.obj", "m.obj", PdbContent.Language.C, List.of(later), List.of(),
+            List.of(file), List.of(line("a.c", 1, 0x0, 0x4)));
+        assertThrows(IllegalArgumentException.class, () -> content(List.of(before), 0x100), "before every range");
+        var touching = new PdbContent.Procedure("g", true, TEXT + 0x10, 0x10, null, List.of(range(0x30, 0x40)));
+        assertDoesNotThrow(() -> content(List.of(new PdbContent.Module("m.obj", "m.obj", PdbContent.Language.C,
+            List.of(touching, procedure), List.of(), List.of(file), List.of(line("a.c", 1, 0x10, 0x20),
+            line("a.c", 2, 0x20, 0x30), line("a.c", 3, 0x30, 0x40)))), 0x100));
         var outside = new PdbContent.Procedure("f", true, TEXT, 0x10, null, List.of(range(0xf8, 0x108)));
         assertThrows(IllegalArgumentException.class, () -> content(List.of(new PdbContent.Module("m.obj", "m.obj",
             PdbContent.Language.C, List.of(outside), List.of())), 0x100));
+    }
+
+    @Test
+    void cancellationIsCheckedForEachProcedureLineAndRun() {
+        int[] checks = {0};
+        byte[] written = PdbWriter.write(content(gaps(), 0x100), () -> {
+            checks[0]++;
+            return false;
+        });
+        assertArrayEquals(PdbWriter.write(content(gaps(), 0x100)), written);
+        // Start, two modules, four procedures, 14 lines in six runs, and assembly.
+        int expected = 1 + 2 + 4 + 14 + 6 + 1;
+        assertEquals(expected, checks[0]);
+        for (int stop = 1; stop <= expected; stop++) {
+            int[] calls = {0};
+            int at = stop;
+            assertThrows(CancellationException.class,
+                () -> PdbWriter.write(content(gaps(), 0x100), () -> ++calls[0] == at));
+            assertEquals(stop, calls[0]);
+        }
+    }
+
+    /**
+     * 100,000 procedures with four lines each. When each line's range was found by searching
+     * every range, half as many took over 10 s to check and write on a developer machine; walking
+     * the sorted ranges and lines together takes well under a second for all of them.
+     */
+    @Test
+    void lineWorkGrowsLinearlyWithTheModule() {
+        int count = 100_000;
+        var file = new PdbContent.SourceFile("big.c", PdbContent.ChecksumKind.NONE, new byte[0]);
+        List<PdbContent.Procedure> procedures = new ArrayList<>();
+        List<PdbContent.Line> lines = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            long start = 0x10L * index;
+            procedures.add(new PdbContent.Procedure("f" + index, true, TEXT + start, 0x10, null));
+            for (int part = 0; part < 4; part++) {
+                lines.add(line("big.c", 1 + 4 * index + part, start + 4 * part, start + 4 * part + 4));
+            }
+        }
+        var module = new PdbContent.Module("big.obj", "big.obj", PdbContent.Language.C, procedures, List.of(),
+            List.of(file), lines);
+        byte[] written = assertTimeoutPreemptively(Duration.ofSeconds(10),
+            () -> PdbWriter.write(content(List.of(module), 0x10L * count)));
+        // Each procedure's four lines are one run: a subsection header, the lines header, one
+        // file block header and four entries. The checksum subsection follows.
+        int run = 8 + LineRecords.LINES_HEADER + LineRecords.BLOCK_HEADER + 4 * LineRecords.LINE_ENTRY;
+        assertEquals(count * run + 8 + 8, new Reader(written).modules.get(0)[2], "C13 bytes");
     }
 
     @Test
