@@ -414,11 +414,14 @@ class PdbTypesTest {
             new PdbTypes.Enum("tiny", "tiny", 1, true, false, List.of(new PdbTypes.Enumerator("BYTE", 0xFF),
                 new PdbTypes.Enumerator("LOW", -128))),
             new PdbTypes.Enum("quad", "quad", 8, true, false,
-                List.of(new PdbTypes.Enumerator("MIN", Long.MIN_VALUE)))));
+                List.of(new PdbTypes.Enumerator("MIN", Long.MIN_VALUE))),
+            new PdbTypes.Enum("long", "long", 4, true, false, List.of(new PdbTypes.Enumerator("SHORT_LEAF", -129),
+                new PdbTypes.Enumerator("LONG_LEAF", -40000)))));
         String dump = PdbWriterTest.pdbutil("dump", "-types", file(write(model, 0x8664), "enumerators.pdb").toString());
         // clang 16 gives TOP, ALL, SHORT, ONES and HIGH these values; a signed enumeration keeps its sign.
         for (String expected : List.of("TOP = 9223372036854775808", "ALL = 18446744073709551615", "SHORT = 32768",
-                "ONES = 4294967295", "HIGH = 2147483648", "BYTE = -1", "LOW = -128", "MIN = -9223372036854775808")) {
+                "ONES = 4294967295", "HIGH = 2147483648", "BYTE = -1", "LOW = -128", "MIN = -9223372036854775808",
+                "SHORT_LEAF = -129", "LONG_LEAF = -40000")) {
             assertTrue(dump.contains("- LF_ENUMERATE [" + expected + "]"), expected + " in\n" + dump);
         }
     }
@@ -447,6 +450,233 @@ class PdbTypesTest {
             new PdbTypes.Pointer("node(*)[2]", 8, PdbTypes.PointerKind.POINTER, "node[2]")));
         // Field list, definition, array and pointer: no second array through a forward reference.
         assertEquals(4, new TypeTable(model, 8).typeRecords().size());
+    }
+
+    @Test
+    void baseTypesUseCodeViewsSimpleTypes() {
+        record Simple(PdbTypes.Encoding encoding, String name, int size, int expected) {
+        }
+        // LLVM's SimpleTypeKind values; -1 means CodeView has no base type of that encoding and size.
+        var boolean8 = PdbTypes.Encoding.BOOLEAN;
+        var real = PdbTypes.Encoding.FLOAT;
+        var character = PdbTypes.Encoding.CHARACTER;
+        var signed = PdbTypes.Encoding.SIGNED;
+        var unsigned = PdbTypes.Encoding.UNSIGNED;
+        List<Simple> cases = List.of(new Simple(boolean8, "bool", 1, 0x30), new Simple(boolean8, "bool16", 2, 0x31),
+            new Simple(boolean8, "bool32", 4, 0x32), new Simple(boolean8, "bool64", 8, 0x33),
+            new Simple(boolean8, "bool24", 3, -1),
+            new Simple(real, "half", 2, 0x46), new Simple(real, "float", 4, 0x40), new Simple(real, "double", 8, 0x41),
+            new Simple(real, "float80", 10, 0x42), new Simple(real, "float128", 16, 0x43),
+            new Simple(real, "float24", 3, -1),
+            new Simple(PdbTypes.Encoding.SIGNED_CHAR, "char", 1, 0x70),
+            new Simple(PdbTypes.Encoding.SIGNED_CHAR, "signed char", 1, 0x10),
+            new Simple(PdbTypes.Encoding.SIGNED_CHAR, "char16", 2, -1),
+            new Simple(PdbTypes.Encoding.UNSIGNED_CHAR, "unsigned char", 1, 0x20),
+            new Simple(PdbTypes.Encoding.UNSIGNED_CHAR, "uchar16", 2, -1),
+            new Simple(character, "char8_t", 1, 0x7c), new Simple(character, "wchar_t", 2, 0x71),
+            new Simple(character, "char16_t", 2, 0x7a), new Simple(character, "char32_t", 4, 0x7b),
+            new Simple(character, "char64", 8, -1),
+            new Simple(signed, "int8_t", 1, 0x10), new Simple(signed, "short", 2, 0x11),
+            new Simple(signed, "int", 4, 0x74), new Simple(signed, "long", 4, 0x12),
+            new Simple(signed, "signed long int", 4, 0x12), new Simple(signed, "long signed int", 4, 0x12),
+            new Simple(signed, "long long", 8, 0x13), new Simple(signed, "__int128", 16, 0x78),
+            new Simple(signed, "int24", 3, -1),
+            new Simple(unsigned, "uint8_t", 1, 0x20), new Simple(unsigned, "unsigned short", 2, 0x21),
+            new Simple(unsigned, "unsigned int", 4, 0x75), new Simple(unsigned, "unsigned long", 4, 0x22),
+            new Simple(unsigned, "ulong", 4, 0x22), new Simple(unsigned, "long unsigned int", 4, 0x22),
+            new Simple(unsigned, "unsigned long long", 8, 0x23), new Simple(unsigned, "unsigned __int128", 16, 0x79),
+            new Simple(unsigned, "uint24", 3, -1),
+            new Simple(PdbTypes.Encoding.ADDRESS, "address", 8, 0x23),
+            new Simple(PdbTypes.Encoding.ADDRESS, "address32", 4, 0x75));
+        for (Simple simple : cases) {
+            var base = new PdbTypes.Base("key", simple.name(), simple.size(), simple.encoding());
+            assertEquals(simple.expected(), TypeTable.simple(base), simple.toString());
+        }
+    }
+
+    @Test
+    void aBaseTypeWithoutASimpleTypeIsAnOpaqueStructure() throws Exception {
+        var model = new PdbTypes(List.of(new PdbTypes.Base("int24", "int24", 3, PdbTypes.Encoding.SIGNED),
+            new PdbTypes.Aggregate("holder", "holder", 4, false, false,
+                List.of(new PdbTypes.Member("value", "int24", 0)))));
+        String layouts = TypeLayouts.layoutsOf(file(write(model, 0x8664), "int24.pdb").toString());
+        TypeLayouts.assertListed(layouts, "struct int24 = 3 {}");
+        TypeLayouts.assertListed(layouts, "struct holder = 4 {value@0 struct int24}");
+    }
+
+    @Test
+    void pointerRecordsCarryTheirModeQualifiersAndSize() {
+        var pointer = PdbTypes.PointerKind.POINTER;
+        var model = new PdbTypes(List.of(new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
+            new PdbTypes.Aggregate("node", "node", 4, false, false, List.of(new PdbTypes.Member("v", "int", 0))),
+            new PdbTypes.Pointer("int&", 8, PdbTypes.PointerKind.LVALUE_REFERENCE, "int"),
+            new PdbTypes.Pointer("node*", 4, pointer, "node"),
+            new PdbTypes.Qualified("node* const volatile restrict", true, true, true, "node*"),
+            new PdbTypes.Qualified("node* volatile", false, true, false, "node*"),
+            new PdbTypes.Qualified("node* restrict", false, false, true, "node*"),
+            new PdbTypes.Qualified("node* unqualified", false, false, false, "node*"),
+            new PdbTypes.Pointer("int*", 8, pointer, "int"),
+            new PdbTypes.Pointer("int**", 8, pointer, "int*"),
+            new PdbTypes.Qualified("volatile int", false, true, false, "int"),
+            new PdbTypes.Qualified("restrict int", false, false, true, "int")));
+        var table = new TypeTable(model, 8);
+        // LF_POINTER attributes: kind in bits 0-4 (0x0a 32-bit, 0x0c 64-bit), mode in bits 5-7
+        // (1 for an lvalue reference), volatile bit 9, const bit 10, restrict bit 12, size from bit 13.
+        assertEquals(List.of(TypeRecords.LF_POINTER, 0x74, 0x0c | 1 << 5 | 8 << 13), fields(table, "int&"));
+        int node = fields(table, "node*").get(1);
+        assertEquals(List.of(TypeRecords.LF_POINTER, node, 0x0a | 4 << 13), fields(table, "node*"));
+        assertEquals(List.of(TypeRecords.LF_POINTER, node, 0x0a | 1 << 9 | 1 << 10 | 1 << 12 | 4 << 13),
+            fields(table, "node* const volatile restrict"));
+        assertEquals(List.of(TypeRecords.LF_POINTER, node, 0x0a | 1 << 9 | 4 << 13), fields(table, "node* volatile"));
+        assertEquals(List.of(TypeRecords.LF_POINTER, node, 0x0a | 1 << 12 | 4 << 13), fields(table, "node* restrict"));
+        assertEquals(table.index("node*"), table.index("node* unqualified"));
+        // A plain pointer to a base type is a simple type; a pointer to that needs a record.
+        assertEquals(0x0674, table.index("int*"));
+        assertEquals(List.of(TypeRecords.LF_POINTER, 0x0674, 0x0c | 8 << 13), fields(table, "int**"));
+        // LF_MODIFIER: modifiers are const bit 0 and volatile bit 1; restrict alone qualifies nothing.
+        assertEquals(List.of(TypeRecords.LF_MODIFIER, 0x74, 2), fields(table, "volatile int"));
+        assertEquals(0x74, table.index("restrict int"));
+    }
+
+    @Test
+    void proceduresRecordTheirCallingConvention() {
+        var conventions = Map.of(PdbTypes.CallingConvention.DEFAULT, 0x00, PdbTypes.CallingConvention.CDECL, 0x00,
+            PdbTypes.CallingConvention.FASTCALL, 0x04, PdbTypes.CallingConvention.STDCALL, 0x07,
+            PdbTypes.CallingConvention.THISCALL, 0x0b, PdbTypes.CallingConvention.VECTORCALL, 0x18);
+        List<PdbTypes.Type> types = new ArrayList<>(List.of(new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED)));
+        conventions.keySet().forEach(convention -> types.add(new PdbTypes.Procedure(convention.name(), "int",
+            List.of("int"), false, convention)));
+        var table = new TypeTable(new PdbTypes(types), 8);
+        conventions.forEach((convention, code) -> {
+            ByteBuffer record = ByteBuffer.wrap(record(table, convention.name())).order(ByteOrder.LITTLE_ENDIAN);
+            assertEquals(TypeRecords.LF_PROCEDURE, record.getShort(2) & 0xFFFF, convention.name());
+            assertEquals(code, record.get(8) & 0xFF, convention.name());
+        });
+    }
+
+    @Test
+    void aSignatureThatReachesItselfThroughAPointerPointsToVoidThere() {
+        // f returns a pointer to f: CodeView records refer only to earlier ones, so that pointer is void *.
+        var model = new PdbTypes(List.of(
+            new PdbTypes.Procedure("f", "f*", List.of(), false, PdbTypes.CallingConvention.DEFAULT),
+            new PdbTypes.Pointer("f*", 8, PdbTypes.PointerKind.POINTER, "f")));
+        var table = new TypeTable(model, 8);
+        ByteBuffer record = ByteBuffer.wrap(record(table, "f")).order(ByteOrder.LITTLE_ENDIAN);
+        assertEquals(TypeTable.T_VOID | TypeTable.MODE_POINTER_64, record.getInt(4));
+    }
+
+    @Test
+    void enumsUseTheBaseTypeOfTheirSizeAndSignedness() {
+        Map<String, Integer> expected = new HashMap<>();
+        List<PdbTypes.Type> types = new ArrayList<>();
+        int[] sizes = {1, 2, 4, 8};
+        int[] signedTypes = {0x10, 0x11, 0x74, 0x13};
+        int[] unsignedTypes = {0x20, 0x21, 0x75, 0x23};
+        for (int i = 0; i < sizes.length; i++) {
+            for (boolean isSigned : List.of(true, false)) {
+                String key = (isSigned ? "s" : "u") + sizes[i];
+                types.add(new PdbTypes.Enum(key, key, sizes[i], isSigned, false,
+                    List.of(new PdbTypes.Enumerator("ONE", 1))));
+                expected.put(key, isSigned ? signedTypes[i] : unsignedTypes[i]);
+            }
+        }
+        types.add(new PdbTypes.Enum("f::local", "f::local", 4, true, true, List.of(new PdbTypes.Enumerator("A", 0))));
+        var table = new TypeTable(new PdbTypes(types), 8);
+        expected.forEach((key, underlying) -> {
+            ByteBuffer record = ByteBuffer.wrap(record(table, key)).order(ByteOrder.LITTLE_ENDIAN);
+            assertEquals(TypeRecords.LF_ENUM, record.getShort(2) & 0xFFFF, key);
+            assertEquals(0, record.getShort(6) & 0xFFFF, key);
+            assertEquals(underlying, record.getInt(8), key);
+        });
+        ByteBuffer scoped = ByteBuffer.wrap(record(table, "f::local")).order(ByteOrder.LITTLE_ENDIAN);
+        assertEquals(TypeRecords.PROPERTY_SCOPED, scoped.getShort(6) & 0xFFFF);
+    }
+
+    @Test
+    void pointersToOpaqueOrScopedTypesUseForwardReferences() throws Exception {
+        var model = new PdbTypes(List.of(new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
+            new PdbTypes.Opaque("handle", "handle", 16),
+            new PdbTypes.Aggregate("f::local", "f::local", 4, false, true, List.of(new PdbTypes.Member("v", "int", 0))),
+            new PdbTypes.Pointer("handle*", 8, PdbTypes.PointerKind.POINTER, "handle"),
+            new PdbTypes.Pointer("local*", 8, PdbTypes.PointerKind.POINTER, "f::local")));
+        var table = new TypeTable(model, 8);
+        for (var entry : Map.of("handle*", TypeRecords.PROPERTY_FORWARD_REFERENCE,
+                "local*", TypeRecords.PROPERTY_FORWARD_REFERENCE | TypeRecords.PROPERTY_SCOPED).entrySet()) {
+            int referent = fields(table, entry.getKey()).get(1);
+            ByteBuffer forward = ByteBuffer.wrap(table.typeRecords().get(referent - TypeTable.FIRST_INDEX))
+                .order(ByteOrder.LITTLE_ENDIAN);
+            assertEquals(TypeRecords.LF_STRUCTURE, forward.getShort(2) & 0xFFFF, entry.getKey());
+            assertEquals(entry.getValue(), forward.getShort(6) & 0xFFFF & ~TypeRecords.PROPERTY_UNIQUE_NAME,
+                entry.getKey());
+        }
+        String layouts = TypeLayouts.layoutsOf(file(write(model, 0x8664), "opaque.pdb").toString());
+        TypeLayouts.assertListed(layouts, "struct handle = 16 {}");
+    }
+
+    @Test
+    void typedefCyclesAndFlattenedOffsetsPastFourGigabytesAreRejected() {
+        var cycle = new PdbTypes(List.of(new PdbTypes.Pointer("a*", 8, PdbTypes.PointerKind.POINTER, "a"),
+            new PdbTypes.Typedef("a", "a", "b"), new PdbTypes.Typedef("b", "b", "a")));
+        var error = assertThrows(IllegalArgumentException.class, () -> new TypeTable(cycle, 8));
+        assertTrue(error.getMessage().contains("refers to itself"), error.getMessage());
+        var far = new PdbTypes(List.of(new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
+            new PdbTypes.Aggregate("inner", "inner", 0x40, false, false, List.of(new PdbTypes.Member("x", "int", 0x20))),
+            new PdbTypes.Aggregate("outer", "outer", 0x1_0000_0030L, false, false,
+                List.of(new PdbTypes.Member("", "inner", 0xFFFF_FFF0L)))));
+        error = assertThrows(IllegalArgumentException.class, () -> new TypeTable(far, 8));
+        assertTrue(error.getMessage().contains("past 4 GB"), error.getMessage());
+    }
+
+    @Test
+    void definitionsWithWideSizesAreHashedByTheirName() {
+        // The size before the name may be a numeric leaf of 2, 4 or 8 bytes.
+        for (long size : List.of(0x8000L, 0x1_0000L, 0x1_0000_0000L)) {
+            byte[] definition = TypeRecords.aggregate(false, 0, 0, 0x1000, size, "wide");
+            assertEquals(PdbHash.stringV1("wide".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                TypeStream.hash(definition), "size " + size);
+        }
+    }
+
+    @Test
+    void malformedTypesAreRejected() {
+        var integer = new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED);
+        List<org.junit.jupiter.api.function.Executable> malformed = List.of(
+            () -> new PdbTypes(List.of(integer, integer)),
+            () -> new PdbTypes(List.of(new PdbTypes.Typedef("t", "t", "missing"))),
+            () -> new PdbTypes.Base("b", "b", 0, PdbTypes.Encoding.SIGNED),
+            () -> new PdbTypes.Base("", "b", 4, PdbTypes.Encoding.SIGNED),
+            () -> new PdbTypes.Base(null, "b", 4, PdbTypes.Encoding.SIGNED),
+            () -> new PdbTypes.Base("b\0", "b", 4, PdbTypes.Encoding.SIGNED),
+            () -> new PdbTypes.Pointer("p", 2, PdbTypes.PointerKind.POINTER, "int"),
+            () -> new PdbTypes.Array("a", -1, "int", 1),
+            () -> new PdbTypes.Array("a", 4, "int", -1),
+            () -> new PdbTypes.Enum("e", "e", 3, true, false, List.of()),
+            () -> new PdbTypes.Member(null, "int", 0),
+            () -> new PdbTypes.Member("m\0", "int", 0),
+            () -> new PdbTypes.Member("m", "int", -1),
+            () -> new PdbTypes.Member("m", "int", 0x1_0000_0000L),
+            () -> new PdbTypes.Member("m", "int", 0, -1, 0),
+            () -> new PdbTypes.Member("m", "int", 0, 0x100, 0),
+            () -> new PdbTypes.Member("m", "int", 0, 1, -1),
+            () -> new PdbTypes.Member("m", "int", 0, 1, 0x100),
+            () -> new PdbTypes.Member("m", "int", 0, 0, 1),
+            () -> new PdbTypes.Aggregate("s", "s", -1, false, false, List.of()),
+            () -> new PdbTypes.Opaque("o", "o", -1));
+        for (int i = 0; i < malformed.size(); i++) {
+            assertThrows(IllegalArgumentException.class, malformed.get(i), "case " + i);
+        }
+    }
+
+    private static byte[] record(TypeTable table, String key) {
+        return table.typeRecords().get(table.index(key) - TypeTable.FIRST_INDEX);
+    }
+
+    /** A pointer's or modifier's kind, referent and attributes. */
+    private static List<Integer> fields(TypeTable table, String key) {
+        ByteBuffer record = ByteBuffer.wrap(record(table, key)).order(ByteOrder.LITTLE_ENDIAN);
+        int kind = record.getShort(2) & 0xFFFF;
+        int attributes = kind == TypeRecords.LF_MODIFIER ? record.getShort(8) & 0xFFFF : record.getInt(8);
+        return List.of(kind, record.getInt(4), attributes);
     }
 
     @Test

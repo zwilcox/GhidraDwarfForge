@@ -244,6 +244,35 @@ class PdbTypeMapperTest {
     }
 
     @Test
+    void everyGraphNodeKindMapsToItsPdbType() {
+        var nodes = new ArrayList<TypeNode>(List.of(new BaseType("int", "int", 4, BaseEncoding.SIGNED),
+            new BaseType("uintptr", "uintptr", 8, BaseEncoding.ADDRESS),
+            new BaseType("char16_t", "char16_t", 2, BaseEncoding.UTF),
+            new BaseType("__int128", "__int128", 16, BaseEncoding.SIGNED),
+            new IndirectionType("int &", "int &", 8, IndirectionKind.LVALUE_REFERENCE, ref("int")),
+            new EnumType("e1", "e1", 1, true, List.of(new Enumerator("A", 1))),
+            new EnumType("e2", "e2", 2, false, List.of(new Enumerator("B", 2))),
+            new EnumType("e8", "e8", 8, true, List.of(new Enumerator("C", 3))),
+            new TypeGraph.OpaqueType("blob", "blob", 24, "no layout"),
+            new AggregateType("wide", "wide", 16, AggregateKind.STRUCTURE,
+                List.of(new Member("bits", ref("__int128"), 0, 3, 70, 16)))));
+        var types = PdbTypeMapper.map(model(nodes, List.of())).types();
+        assertEquals(new PdbTypes.Base("uintptr", "uintptr", 8, PdbTypes.Encoding.ADDRESS), find(types, "uintptr"));
+        assertEquals(new PdbTypes.Base("char16_t", "char16_t", 2, PdbTypes.Encoding.CHARACTER), find(types, "char16_t"));
+        assertEquals(new PdbTypes.Pointer("int &", 8, PdbTypes.PointerKind.LVALUE_REFERENCE, "int"),
+            find(types, "int &"));
+        for (String key : List.of("e1", "e2", "e8")) {
+            assertTrue(find(types, key) instanceof PdbTypes.Enum, key);
+        }
+        assertEquals(1, ((PdbTypes.Enum) find(types, "e1")).size());
+        assertEquals(new PdbTypes.Opaque("blob", "blob", 24), find(types, "blob"));
+        // A storage unit wider than 8 bytes has no CodeView bit field position, so Ghidra's storage stays.
+        assertEquals(new PdbTypes.Member("bits", "__int128", 0, 3, 70),
+            ((PdbTypes.Aggregate) find(types, "wide")).members().get(0));
+        PdbTypesTest.write(types, 0x8664);
+    }
+
+    @Test
     void signatureKeysAvoidTheGraphsKeys() {
         var nodes = new ArrayList<>(graphOfTypesC(8));
         nodes.add(new TypedefType("pdb-signature:0", "taken", 4, ref("int")));
