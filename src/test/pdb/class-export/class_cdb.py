@@ -46,6 +46,8 @@ def commands(target, rva):
 
 
 def observe(log, root, rva):
+    # Redirected cdb prints some answers on the same line as its process/thread prompt.
+    log = re.sub(r"(?m)^(?:[0-9a-fA-F]+:[0-9a-fA-F]+> *)+", "", log)
     module = unique(rf"^\s*({ADDRESS})\s+({ADDRESS})\s+classes\s+(?:[A-Z]\s+)?\(private pdb symbols\)\s+(.+?\.pdb)\s*$", log)
     binary = unique(r"^\s*Loaded symbol image file:\s*(.+?\.exe)\s*$", log)
     if PureWindowsPath(module[3]) != PureWindowsPath(root / "classes.pdb") or PureWindowsPath(binary[1]) != PureWindowsPath(root / "classes.exe"):
@@ -114,7 +116,11 @@ def main():
         subprocess.run([str(debugger), "-G", "-y", str(root), str(root / "classes.exe")], cwd=out, env=env,
                        input=args_path.read_bytes(), stdout=log, stderr=subprocess.STDOUT, timeout=180, check=True)
     raw = (out / "cdb.log").read_text(encoding="utf-8", errors="replace")
-    results = observe(raw, root, rva)
+    try:
+        results = observe(raw, root, rva)
+    except ValueError:
+        print(raw, file=sys.stderr)
+        raise
     if digest(root / "classes.exe") != report["imageSha256"] or digest(root / "classes.pdb") != pdb_sha:
         raise ValueError("A debugger input changed")
     results.update(pdbSha256=pdb_sha, imageSha256=report["imageSha256"], debuggerSha256=digest(debugger))
