@@ -109,7 +109,7 @@ Eleven more sources are classified, and `mutation-check.py` has 62 PDB mutants, 
 
 **PRESENT, M3 ([#268](https://github.com/zwilcox/GhidraDwarfForge/issues/268)).** `PdbContent` now carries `PdbTypes`: void, base, pointer and reference, qualified, array, typedef, enum, structure and union, procedure and opaque types, each under a caller's key. Procedures, variables and type names refer to types by key, and null means no type. `TypeTable` gives each key a type index:
 - Base types use simple type indices, and a plain pointer to a base type uses the simple pointer modes.
-- A pointer, qualifier or signature refers to a structure, union or opaque type through a forward reference, as compilers write them. The definition follows once the current top-level type is done, so types may refer to each other in cycles. A member or array element held by value refers to the definition itself, and an enum is always written complete.
+- A pointer, qualifier or signature refers to a structure, union or opaque type through a forward reference, as compilers write them. The definition follows once the current top-level type is done, so types may refer to each other in cycles. An array they refer to before it is complete refers to its elements the same way, so `struct S { S (*p)[2]; }` keeps its member's type whichever type comes first. Otherwise a member or array element held by value refers to the definition itself, and an enum is always written complete.
 - Each enumerator is read in its enum's size and signedness. A signed enum's enumerators get signed numeric leaves, so a negative value reads back negative. An unsigned enum's get unsigned leaves, so `0x8000000000000000` and `0xffffffffffffffff` in an 8-byte unsigned enum read back as clang 16 writes them, not as negative numbers.
 - Identical records share one index.
 - A field list that would exceed the record limit continues through `LF_INDEX`.
@@ -120,7 +120,7 @@ The TPI stream holds `LF_POINTER`, `LF_MODIFIER`, `LF_ARRAY`, `LF_STRUCTURE`, `L
 
 A procedure also has a `Scope`, which lists its parameters and locals in order. Each `Local` has a name, a type key and a parameter flag. It becomes an `S_LOCAL` record between the procedure record and its `S_END`, with no location, so a debugger can list the variable and its type but can't show its value. A parameter may be unnamed: as clang writes one, its `S_LOCAL` keeps its type and position under an empty name. An unknown type key is rejected.
 
-`ghidradwarfforge.pdbmodel.PdbTypeMapper` builds `PdbTypes` from a program's `ProgramTypeModel`. Each node of the type graph becomes one PDB type with the same key, in graph order, and signatures with the same shape share one procedure type. Where CodeView can't express a node exactly, the mapper keeps its name and size. It is the one class of the writer that depends on the project's other packages, which is why it sits outside `ghidradwarfforge.pdb`.
+`ghidradwarfforge.pdbmodel.PdbTypeMapper` builds `PdbTypes` from a program's `ProgramTypeModel`. Each node of the type graph becomes one PDB type with the same key, in graph order, and signatures with the same shape share one procedure type. Where CodeView can't express a node exactly, the mapper keeps its name and size. For example, a floating type whose value is narrower than its storage, such as an x87 extended value padded to 12 or 16 bytes, becomes an opaque type of its full size. An array of it keeps its stride, which CodeView's 10-byte 80-bit type would lose; clang 16 writes `__float128` for a 16-byte one and no type for a 12-byte one. It is the one class of the writer that depends on the project's other packages, which is why it sits outside `ghidradwarfforge.pdb`.
 
 `PdbTypesTest` and `PdbTypeMapperTest` compare with clang 16 and lld 18 PDBs of `src/test/pdb/types/types.c` on x86_64 and i686, and of `unique.cpp` for unique names:
 - `TypeLayouts`, a test-side reader of `llvm-pdbutil dump -types`, prints each type's members, offsets, sizes and bit positions; the writer's layouts equal the `.layout` files from clang's PDBs;
@@ -134,7 +134,7 @@ In the hosted check, the writer's PDB for the prototype also carries `fixture.c`
 
 cdb's `x` builds a function's parameter list from its parameters' `S_LOCAL` records, not from its `LF_PROCEDURE`. In [run 47717666934](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47717666934), with type records but no parameter records, `x` printed `scale (void)` for the writer's PDB, while lld's PDB gave `scale (struct point *, int)`. In [run 47718501389](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718501389) of a later branch, the writer's PDB had parameter records, some without locations, and `x` printed the signature on x64 and ARM64. **CONFIRMED** on both machines. That's why parameter records come with the types.
 
-The TPI and IPI hash streams follow the module streams, so a PDB now holds at most 65,521 modules. Five more sources are classified, and `mutation-check.py` has 104 PDB mutants.
+The TPI and IPI hash streams follow the module streams, so a PDB now holds at most 65,521 modules. Five more sources are classified, and `mutation-check.py` has 108 PDB mutants.
 
 ## Determinism rules
 

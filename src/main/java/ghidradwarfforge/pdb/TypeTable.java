@@ -15,7 +15,8 @@ import java.util.Set;
  * <p>Each type is emitted after the types it needs. A pointer, a qualifier or a function
  * signature refers to a structure or union through a forward reference, as compilers do,
  * so recursive types need no cycle; the definition follows once the current top-level
- * type is done. A member or array element held by value refers to the definition itself.
+ * type is done. An array they refer to before it is complete refers to its elements the same
+ * way. Otherwise a member or array element held by value refers to the definition itself.
  * The order depends only on the order of the input types, and identical records share one
  * index.
  *
@@ -46,6 +47,7 @@ final class TypeTable {
     private final Map<String, Integer> complete = new HashMap<>();
     private final Map<String, Integer> forward = new HashMap<>();
     private final Set<String> defining = new HashSet<>();
+    private final Set<String> referencedArrays = new HashSet<>();
     private final ArrayDeque<String> pending = new ArrayDeque<>();
     private final List<Udt> udts = new ArrayList<>();
     private final Map<String, Integer> strings = new HashMap<>();
@@ -174,12 +176,29 @@ final class TypeTable {
         if (type instanceof PdbTypes.Opaque opaque) {
             return forward(opaque.key(), false, false, opaque.name());
         }
+        if (type instanceof PdbTypes.Array array && !complete.containsKey(resolved)) {
+            return referencedArray(resolved, array);
+        }
         if (defining.contains(resolved)) {
             // A signature that reaches itself through a pointer, as Ghidra can describe; CodeView
             // records must refer to earlier records, so the inner reference becomes void.
             return T_VOID;
         }
         return complete(resolved);
+    }
+
+    /**
+     * An array a pointer, qualifier or signature refers to before the array itself is complete.
+     * Its elements are referred to the same way, so a structure that points to an array of
+     * itself, such as {@code struct S { S (*p)[2]; }}, keeps that type whichever comes first.
+     */
+    private int referencedArray(String key, PdbTypes.Array array) {
+        if (!referencedArrays.add(key)) {
+            throw new IllegalArgumentException("type " + key + " contains itself by value");
+        }
+        int element = reference(array.element());
+        referencedArrays.remove(key);
+        return add(tpi, TypeRecords.array(element, indexType, array.size()));
     }
 
     private String withoutTypedefs(String key) {
