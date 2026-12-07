@@ -27,8 +27,8 @@ def evaluate(pull_request, comments, reviews, files=()):
     return gate.evaluate(pull_request, comments, reviews, 'zwilcox', files=files)
 
 
-def pull(body='Fixes #262.\n\nTrack: A\n'):
-    return {'head': {'sha': HEAD}, 'body': body}
+def pull(body='Fixes #262.\n\nTrack: A\n', base='main'):
+    return {'head': {'sha': HEAD}, 'base': {'ref': base}, 'body': body}
 
 
 def comment(number, body, minute, user='zwilcox', association='OWNER'):
@@ -236,11 +236,27 @@ class GateTests(unittest.TestCase):
         status = evaluate(pull(), older_clean, findings)
         self.assertEqual('failure', status['state'])
         self.assertEqual('https://example.invalid/review/3', status['target'])
-        self.assertEqual('success', evaluate(pull(), [bot_summary(1, HEAD, 1, 9), approval(2, 2)], findings)['state'])
+        # A clean summary record dates from the bot's clean receipt for the head, not from its edit.
+        self.assertEqual('failure', evaluate(pull(), [bot_summary(1, HEAD, 1, 9), approval(2, 2)], findings)['state'])
+        newer_clean = [bot_summary(1, HEAD, 1, 9), bot_comment(5, HEAD, 9, digits=10), approval(2, 2)]
+        self.assertEqual('success', evaluate(pull(), newer_clean, findings)['state'])
         later_receipt = [bot_comment(4, HEAD, 9), bot_summary(1, HEAD, 1, 2, findings=True), approval(2, 2)]
         self.assertEqual('success', evaluate(pull(), later_receipt, [])['state'])
-        tied = [bot_summary(1, HEAD, 1, 3), approval(2, 2)]
+        tied = [bot_summary(1, HEAD, 1, 3), bot_comment(5, HEAD, 3, digits=10), approval(2, 2)]
         self.assertEqual('failure', evaluate(pull(), tied, findings)['state'])
+
+    def test_security_edits_to_the_summary_do_not_refresh_its_code_record(self):
+        findings = [bot_review(3, HEAD, 3)]
+        before = [bot_comment(4, HEAD, 2, digits=10), approval(2, 2)]
+        self.assertEqual('failure', evaluate(pull(), [bot_summary(1, HEAD, 1, 2)] + before, findings)['state'])
+        # The bot edits only the security record at 20:04; the clean code record is still from 20:02.
+        self.assertEqual('failure', evaluate(pull(), [bot_summary(1, HEAD, 1, 4)] + before, findings)['state'])
+        # Neither a receipt for another commit nor the summary itself dates a new code review.
+        other = [bot_summary(1, HEAD, 1, 6), bot_comment(5, OLD, 5, digits=10)] + before
+        self.assertEqual('failure', evaluate(pull(), other, findings)['state'])
+        # A new clean code review of the head does.
+        again = [bot_summary(1, HEAD, 1, 6), bot_comment(5, HEAD, 5, digits=10)] + before
+        self.assertEqual('success', evaluate(pull(), again, findings)['state'])
 
     def test_unresolved_findings_block_a_summary(self):
         summary = bot_summary(1, HEAD, 1, 3)
@@ -461,13 +477,44 @@ class GateTests(unittest.TestCase):
         listings = {'issues/7/comments': [bot_comment(1, HEAD, 1), approval(2, 2)], 'pulls/7/reviews': [],
             'issues/7/events?per_page=100': [], f'commits/{HEAD}/statuses?per_page=100': [],
             'pulls/7/files?per_page=100': [{'filename': gate.HANDOFF, 'status': 'modified'}]}
-        options = mock.Mock(agent_login='zwilcox', repo='o/r', writer=gate.WRITER, dry_run=True)
+        options = mock.Mock(agent_login='zwilcox', repo='o/r', writer=gate.WRITER, dry_run=True, branch='main')
         output = io.StringIO()
         with mock.patch.object(gate, 'api', return_value=gate.json.dumps(dict(pull(), number=7, state='open'))), \
                 mock.patch.object(gate, 'listing', side_effect=lambda path: listings[path.split('repos/o/r/', 1)[1]]), \
                 contextlib.redirect_stdout(output):
             gate.record(options, 'repos/o/r', HEAD, [7])
         self.assertEqual('failure', gate.json.loads(output.getvalue())['state'])
+
+    def test_only_pull_requests_into_main_pass(self):
+        approved = [bot_comment(1, HEAD, 1), approval(2, 2)]
+        self.assertEqual('success', evaluate(pull(), approved, [])['state'])
+        status = evaluate(pull(base='feature'), approved, [])
+        self.assertEqual('pending', status['state'])
+        self.assertIn('feature', status['description'])
+        self.assertEqual('success', gate.evaluate(pull(base='feature'), approved, [], 'zwilcox', branch='feature')['state'])
+
+    def test_pull_requests_into_main_decide_a_shared_head(self):
+        def run(pulls):
+            listings = {f'commits/{HEAD}/statuses?per_page=100': []}
+            for number, base, comments in pulls:
+                listings.update({f'issues/{number}/comments': comments, f'pulls/{number}/reviews': [],
+                    f'issues/{number}/events?per_page=100': [], f'pulls/{number}/files?per_page=100': []})
+            bases = {number: base for number, base, _ in pulls}
+            options = mock.Mock(agent_login='zwilcox', repo='o/r', writer=gate.WRITER, dry_run=True, branch='main')
+            output = io.StringIO()
+            fetch = lambda path: gate.json.dumps(dict(pull(base=bases[int(path.rsplit('/', 1)[1])]),
+                number=int(path.rsplit('/', 1)[1]), state='open'))
+            with mock.patch.object(gate, 'api', side_effect=fetch), \
+                    mock.patch.object(gate, 'listing', side_effect=lambda path: listings[path.split('repos/o/r/', 1)[1]]), \
+                    contextlib.redirect_stdout(output):
+                gate.record(options, 'repos/o/r', HEAD, sorted(bases))
+            return gate.json.loads(output.getvalue())
+        approved = [bot_comment(1, HEAD, 1), approval(2, 2)]
+        self.assertEqual('success', run([(3, 'main', approved), (4, 'feature', [])])['state'])
+        self.assertEqual('pending', run([(3, 'main', []), (4, 'feature', approved)])['state'])
+        alone = run([(4, 'feature', approved)])
+        self.assertEqual('pending', alone['state'])
+        self.assertIn('feature', alone['description'])
 
     def test_description_fits_the_status_limit(self):
         status = evaluate(pull(), [approval(1, 1, verdict='requests changes on')], [bot_review(2, HEAD, 2)])

@@ -225,10 +225,14 @@ outcome as the commit status `cross-track-review` instead.
   show a completed code review of the full head commit ID with no findings. A "Didn't
   find any major issues" receipt counts only if it names the full head commit ID. The
   bot's receipts show a ten-digit prefix, which a different commit can share, so in
-  practice they don't count. The summary at its last update, the receipts and the bot's
-  formal code reviews are read in time order, and the newest decides. An older clean
-  summary gives way to later findings. A clean verdict tied with findings in the same
-  second fails closed, and so does a summary with unresolved findings.
+  practice they don't count by themselves. The summary, the receipts and the bot's formal
+  code reviews are read in time order, and the newest decides. An edit for the security
+  review carries the summary's code record over unchanged, so a clean code record dates
+  from the newest clean receipt for the head's prefix, the one the code review posted, and
+  without one from the summary's creation. A security-only edit therefore can't put an
+  old clean record ahead of later findings. A findings record dates from the summary's
+  last update. A clean verdict tied with findings in the same second fails closed, and so
+  does a summary with unresolved findings.
 - **Security review.** The bot's security review is a separate gate that no code review
   overrides. Findings on the head, in the summary or in a formal security review, fail
   the gate. While the summary shows a security review of the head running, the gate
@@ -244,9 +248,14 @@ outcome as the commit status `cross-track-review` instead.
   full commit ID, or an undismissed clean formal code review. The bot's receipts show only
   a prefix, so in practice a retargeted pull request passes only after a clean formal code
   review, or as a new pull request. Change requests and findings still count.
+- **Base branch.** Only pull requests into main can pass; one into another base is
+  pending. A status belongs to a commit, so a success for a head reviewed against another
+  base would otherwise carry over to a pull request into main with the same head, whose
+  diff nobody reviewed.
 - **Shared heads.** GitHub keeps one status per commit. When several open pull requests
-  have the same head, the status passes only if each of them would, and otherwise names
-  the first one blocking.
+  into main have the same head, the status passes only if each of them would, and
+  otherwise names the first one blocking. Pull requests into other bases decide a head
+  only when no pull request into main shares it.
 
 The workflow runs on `pull_request_target` and `issue_comment` events. Both run main's
 copy of the workflow with a write token, and the job checks out main's copy of

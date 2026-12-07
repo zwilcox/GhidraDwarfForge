@@ -33,6 +33,12 @@ Each run evaluates every open pull request from GitHub's current data and record
 status per head commit, so a run started by any event, or by the schedule, brings every
 status up to date. The workflow runs one evaluation at a time.
 
+Only pull requests into main can pass. A status belongs to a commit, not a pull request, so
+a success for a head reviewed against another base would carry over to a pull request into
+main with that head, whose diff nobody reviewed. A pull request into another base is
+pending, and when a pull request into main shares its head, only the pull requests into
+main decide that head's status.
+
 A changed base changes what the head's review covered, so after the pull request's base
 last changed, an approval or clean bot verdict counts only if it is newer than the change.
 The bot edits its summary in place and an edit may carry over an older record, so a clean
@@ -54,10 +60,14 @@ what a pull request itself can do: change the workflow or script that judges it,
 formal reviews from reaching it, write its own status, or carry reviews over to a new head
 or base.
 
-The bot's verdicts on the head are read in time order: its summary at its last update,
-its receipts and its formal reviews. The newest decides, so an older clean summary gives
-way to later findings and an updated clean summary clears older ones. A clean verdict
-tied with findings in the same second fails closed.
+The bot's verdicts on the head are read in time order: its summary, its receipts and its
+formal reviews. The newest decides, so an older clean summary gives way to later findings
+and a newer clean code review clears older ones. A clean verdict tied with findings in the
+same second fails closed. The bot edits one summary for both reviews, and an edit for the
+security review carries the code record over unchanged, so the summary's update time
+doesn't date a clean code record. The newest clean receipt for the head's prefix does,
+since the bot posts one when a code review finds nothing; without one, the summary's
+creation does.
 """
 
 import argparse
@@ -80,6 +90,8 @@ BOT_COMMIT = re.compile(r"Reviewed commit:\**\s*`([0-9a-f]{7,40})`")
 BOT_SECURITY = "Codex Security Review"
 # The workflow that hands formal reviews to the gate, which runs a pull request's own copy.
 HANDOFF = ".github/workflows/cross-track-review-event.yml"
+# The branch that requires the status; pull requests into any other base never pass.
+BRANCH = "main"
 BOT_STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
 DESCRIPTION_LIMIT = 140
 # The account statuses appear under when written with the workflow's own token; --writer
@@ -198,6 +210,10 @@ def bot_verdict(comments, reviews, head, since=None):
         review["user"]["login"] == BOT and review.get("commit_id") == head and review["submitted_at"] > since
         and review.get("state") != "DISMISSED" and BOT_CLEAN in (review.get("body") or "")
         and BOT_SECURITY not in (review.get("body") or "") for review in reviews)
+    # When the bot last finished a clean code review of the head: its receipts name a prefix.
+    receipts = [comment["created_at"] for comment in comments if comment["user"]["login"] == BOT
+        and not BOT_STATE.search(comment.get("body") or "") and BOT_CLEAN in (comment.get("body") or "")
+        and head.startswith(bot_commit(comment["body"]) or "-")]
     code, security = [], []
     for comment in comments:
         if comment["user"]["login"] != BOT:
@@ -206,8 +222,14 @@ def bot_verdict(comments, reviews, head, since=None):
         # The bot edits its summary in place as reviews finish.
         updated = comment.get("updated_at") or comment["created_at"]
         if summary:
-            if summary[0] == "suggestions" or (summary[0] == "clean" and fresh and not stale(updated)):
-                code.append((updated, summary[0], comment))
+            if summary[0] == "suggestions":
+                code.append((updated, "suggestions", comment))
+            elif summary[0] == "clean":
+                # An edit for the security review carries the code record over, so a clean
+                # record dates from the code review's receipt, not from the summary's edit.
+                dated = max(receipts, default=comment["created_at"])
+                if fresh and not stale(dated):
+                    code.append((dated, "clean", comment))
             if summary[1]:
                 security.append((updated, summary[1], comment))
         elif (BOT_CLEAN in (comment.get("body") or "") and bot_commit(comment["body"]) == head
@@ -246,14 +268,18 @@ def changes_handoff(pull, files):
     return HANDOFF in names or pull.get("changed_files", 0) > len(files)
 
 
-def evaluate(pull, comments, reviews, agent_login, since=None, files=()):
+def evaluate(pull, comments, reviews, agent_login, since=None, files=(), branch=BRANCH):
     """The commit status for a pull request: state, description and the comment it rests on.
 
     `since` is when the pull request's base last changed, or None if it never did. `files`
-    is GitHub's list of its changed files.
+    is GitHub's list of its changed files, and `branch` the only base that can pass.
     """
     head = pull["head"]["sha"]
     short = head[:8]
+    target = (pull.get("base") or {}).get("ref")
+    if target != branch:
+        return {"state": "pending", "target": None,
+            "description": f"Targets {target}; only pull requests into {branch} can pass"[:DESCRIPTION_LIMIT]}
     author = author_track(pull.get("body"))
     if author is None:
         return {"state": "failure", "target": None,
@@ -345,10 +371,12 @@ def record(options, base, head, numbers):
         reviews = listing(f"{base}/pulls/{number}/reviews")
         since = base_changed(listing(f"{base}/issues/{number}/events?per_page=100"))
         files = listing(f"{base}/pulls/{number}/files?per_page=100")
-        results.append((number, evaluate(pull, comments, reviews, options.agent_login, since, files)))
+        status = evaluate(pull, comments, reviews, options.agent_login, since, files, options.branch)
+        results.append((number, status, pull["base"]["ref"] == options.branch))
     if not results:
         return
-    number, status = combine(results)
+    # A pull request into another base never decides a head that one into main shares.
+    number, status = combine([item[:2] for item in results if item[2]] or [item[:2] for item in results])
     # A stable link when no comment decides, so an unchanged verdict needs no new status.
     target = status["target"] or f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{options.repo}/pull/{number}"
     same = unchanged(listing(f"{base}/commits/{head}/statuses?per_page=100"), status, target, options.writer)
@@ -365,6 +393,7 @@ def main():
     parser.add_argument("--agent-login", required=True, help="the account both agents post decisions from")
     parser.add_argument("--pull-request", type=int, help="only the head of this pull request, for a local check")
     parser.add_argument("--writer", default=WRITER, help="the account the gate's statuses appear under")
+    parser.add_argument("--branch", default=BRANCH, help="the protected branch, the only base that can pass")
     parser.add_argument("--dry-run", action="store_true", help="print the statuses without recording them")
     options = parser.parse_args()
     base = f"repos/{options.repo}"
