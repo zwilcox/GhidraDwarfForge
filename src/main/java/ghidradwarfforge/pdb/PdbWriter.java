@@ -47,8 +47,9 @@ public final class PdbWriter {
     }
 
     /**
-     * Writes the PDB, asking {@code cancelled} before starting, before each module and before
-     * assembling the file, so a caller can stop a large export between bounded units of work.
+     * Writes the PDB, asking {@code cancelled} before starting, before each module, procedure,
+     * line and run of lines, and before assembling the file, so a caller can stop a large export
+     * between bounded units of work.
      *
      * @throws CancellationException when {@code cancelled} returns true
      */
@@ -93,6 +94,7 @@ public final class PdbWriter {
             stream.bytes(SymbolRecords.buildInfo(types.buildInfo(SymbolRecords.PRODUCER, module.objectName())));
             DbiStream.Contribution first = null;
             for (PdbContent.Procedure procedure : module.procedures()) {
+                checkCancelled(cancelled);
                 SectionTable.Location location = table.locate(procedure.address(), procedure.length());
                 List<SectionTable.Location> separated = new ArrayList<>();
                 for (PdbContent.Range range : procedure.separated()) {
@@ -127,7 +129,7 @@ public final class PdbWriter {
                 symbols.bytes(record);
             }
             int symbolBytes = stream.size();
-            byte[] lines = LineRecords.encode(module, table, names);
+            byte[] lines = LineRecords.encode(module, table, names, () -> checkCancelled(cancelled));
             moduleStreams.add(stream.bytes(lines).u32(0).toByteArray());
             modules.add(new DbiStream.Module(module.name(), module.objectName(), FIRST_MODULE_STREAM + index,
                 symbolBytes, lines.length, module.files().stream().map(PdbContent.SourceFile::name).toList(), first));

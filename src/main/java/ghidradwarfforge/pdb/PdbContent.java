@@ -332,8 +332,10 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
      * A compiland: one module stream and one module entry in the DBI stream.
      *
      * <p>Each line must lie inside the primary or a separated range of one of the module's
-     * procedures, and no two lines may share an address. Contiguous lines with the same file
-     * and number are written as one line entry. An address that no line covers has no line.
+     * procedures, and no two lines may share an address. No two ranges of the module's
+     * procedures may overlap, as no two Ghidra function bodies do. Contiguous lines with the
+     * same file and number are written as one line entry. An address that no line covers has
+     * no line.
      *
      * @param name the module name
      * @param objectName the object file name recorded in {@code S_OBJNAME}
@@ -558,20 +560,13 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         for (Module module : modules) {
             for (Procedure procedure : module.procedures()) {
                 table.locate(procedure.address(), procedure.length());
-                List<Range> ranges = procedure.ranges();
-                for (int index = 1; index < ranges.size(); index++) {
-                    Range range = ranges.get(index);
+                for (Range range : procedure.separated()) {
                     table.locate(range.start(), range.end() - range.start());
-                    for (Range other : ranges.subList(0, index)) {
-                        if (Long.compareUnsigned(range.start(), other.end()) < 0
-                            && Long.compareUnsigned(other.start(), range.end()) < 0) {
-                            throw new IllegalArgumentException("the ranges of " + procedure.name() + " overlap");
-                        }
-                    }
                 }
             }
             module.data().forEach(data -> table.locate(data.address()));
-            LineRecords.runs(module, table);
+            // Also rejects overlapping procedure ranges.
+            LineRecords.runs(module, table, () -> { });
             for (Procedure procedure : module.procedures()) {
                 LocalRecords.check(procedure, machine, keyed.keySet(), table);
             }
