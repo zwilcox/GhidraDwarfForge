@@ -36,7 +36,7 @@ def verify_pdb(path, target, guid, age, signature):
     assert info[12:28] == guid and struct.unpack_from("<II", info, 4) == (signature, age)
     assert struct.unpack_from("<I", dbi, 8)[0] == age
     assert struct.unpack_from("<H", dbi, 58)[0] == target
-    assert struct.unpack_from("<i", dbi, 24)[0] == 0, "unexpected module debug information"
+    assert struct.unpack_from("<i", dbi, 24)[0] > 0, "missing recovered module debug information"
     for stream in (2, 4):
         first, end = struct.unpack_from("<II", pdb.read(stream), 8)
         assert first == end, "unexpected type or ID records"
@@ -57,8 +57,9 @@ def export_case(args, root, pe, origin, guid, age, signature, leaf, *, variant=N
         assert len(matches) == 1, transcript
         report = json.loads(matches[0])
         assert (report["status"], report["format"], report["identitySource"], report["machine"],
-                report["guidWire"], report["age"], report["signature"], report["functionsExported"]) == (
-                    "SUCCESS", "PE_PDB", origin, pe.machine, guid.hex(), age, signature, 0), report
+                report["guidWire"], report["age"], report["signature"]) == (
+                    "SUCCESS", "PE_PDB", origin, pe.machine, guid.hex(), age, signature), report
+        assert report["functionsExported"] >= 2 and report["publicNamesExported"] >= 1, report
         pdb = case / leaf
         source = case / (leaf + ".c")
         assert source.stat().st_size and before == sha(original), original

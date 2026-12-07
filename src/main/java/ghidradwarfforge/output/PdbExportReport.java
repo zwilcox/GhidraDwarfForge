@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
@@ -21,8 +20,9 @@ import ghidradwarfforge.pe.PeWriterContext;
 /** A completed PE/PDB generation. ELF installation and coverage readers do not accept this schema. */
 public record PdbExportReport(int schemaVersion, String format, String status, String producer,
         String architecture, int addressBits, int machine, String identitySource, String guidWire,
-        long age, long signature, int functionsExported, String validation, ExportReport.Artifacts artifacts) {
-    private static final int SCHEMA = 5;
+        long age, long signature, int functionsExported, int globalsExported, int publicNamesExported,
+        String validation, ExportReport.Artifacts artifacts) {
+    private static final int SCHEMA = 6;
     private static final Gson JSON = new Gson();
 
     public static PdbExportReport completed(PdbBackend.Result result, PeWriterContext context,
@@ -31,7 +31,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
         return new PdbExportReport(SCHEMA, result.format().name(), "SUCCESS", result.producer(), result.target().name(),
             result.target().addressBytes() * Byte.SIZE, context.machine(), result.identitySource(),
             HexFormat.of().formatHex(identity.guidWireBytes()), identity.age(), identity.signature(),
-            result.functionCount(), "NOT_RUN", artifacts);
+            result.functionCount(), result.inventory().globals(), result.publicNamesExported(), "NOT_RUN", artifacts);
     }
 
     /** Read back the exact report while both files are staged. */
@@ -54,16 +54,22 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
     }
 
     private static final class Parser extends ReportValueReader {
+        private int schemaVersion;
+
         Parser(JsonReader json, BooleanSupplier cancelled, ReportJsonReader.Limits limits) {
             super(json, cancelled, limits);
         }
 
         void read() throws IOException {
-            object("PE/PDB report", Set.of("schemaVersion", "format", "status", "producer", "architecture",
+            var counts = Set.of("globalsExported", "publicNamesExported");
+            var fields = object("PE/PDB report", Set.of("schemaVersion", "format", "status", "producer", "architecture",
                 "addressBits", "machine", "identitySource", "guidWire", "age", "signature", "functionsExported",
-                "validation", "artifacts"), field -> {
+                "validation", "artifacts"), counts, field -> {
                 switch (field) {
-                    case "schemaVersion" -> require(integer() == SCHEMA, field);
+                    case "schemaVersion" -> {
+                        schemaVersion = integer();
+                        require(schemaVersion == 5 || schemaVersion == SCHEMA, field);
+                    }
                     case "format" -> require(text(true).equals("PE_PDB"), field);
                     case "status" -> require(text(true).equals("SUCCESS"), field);
                     case "producer", "architecture" -> text(true);
@@ -79,7 +85,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                         String number = json.nextString();
                         require(number.matches("0|[1-9][0-9]{0,9}") && Long.parseLong(number) <= 0xffff_ffffL, field);
                     }
-                    case "functionsExported" -> require(integer() >= 0, field);
+                    case "functionsExported", "globalsExported", "publicNamesExported" -> require(integer() >= 0, field);
                     case "validation" -> require(text(true).equals("NOT_RUN"), field);
                     case "artifacts" -> object("PE artifacts", Set.of("inputPath", "inputSha256", "outputPath",
                         "outputSha256", "sourcePath", "sourceSha256"), key -> {
@@ -89,6 +95,8 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                     default -> throw invalid("unknown PE/PDB field");
                 }
             });
+            require(schemaVersion == SCHEMA ? fields.containsAll(counts) :
+                java.util.Collections.disjoint(fields, counts), "symbol inventory");
             if (json.peek() != JsonToken.END_DOCUMENT) throw invalid("trailing PE/PDB report data");
         }
 

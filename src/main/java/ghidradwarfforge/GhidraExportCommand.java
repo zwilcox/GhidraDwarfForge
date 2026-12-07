@@ -509,7 +509,7 @@ public final class GhidraExportCommand {
             GhidraExportConsistency consistency) throws Exception {
         for (String option : options.keySet()) {
             if (!Set.of("export", "input", "output", "packaged-natives").contains(option)) {
-                throw new IllegalArgumentException("The symbol-free PDB exporter does not support --" + option);
+                throw new IllegalArgumentException("The PE/PDB exporter does not support --" + option);
             }
         }
         consistency.requireImportedExecutable(monitor::isCancelled);
@@ -520,34 +520,36 @@ public final class GhidraExportCommand {
         GhidraProjectOutputProtection.requireSafeOutputs(currentProgram, outputs, monitor);
         var protectedInputs = collectProtectedInputs(paths.input(), null, null);
         CompanionArtifactPublisher.validate(consistency.inputPath(), outputs, protectedInputs.toArray(Path[]::new));
-        String languageId = currentProgram.getLanguageID().getIdAsString();
-        var source = ghidradwarfforge.source.SyntheticSourceFile.build(currentProgram.getName(), languageId, List.of());
         String sourceName = paths.source().getFileName().toString();
-        var model = new ExportModel(target, languageId, currentProgram.getCompilerSpec().getCompilerSpecID().getIdAsString(),
-            ExportModel.Language.C, new ExportRequest(List.of(), source, null, sourceName, null));
+        var model = GhidraPeSymbols.extract(currentProgram, image, target, sourceName, monitor, script::println);
+        var source = model.program().syntheticSource();
         String module = input.getFileName().toString();
-        var context = new PeWriterContext(image.machine(), image.preferredImageBase(), image.identity(), image.sections(),
-            module, module, List.of());
-        var backend = new PdbBackend(context);
         var control = new ExportControl(monitor::isCancelled, script::println);
         class Generation implements CompanionArtifactPublisher.GenerationWriter {
             String report;
 
             @Override public void write(List<Path> stages) throws IOException {
-                var result = backend.write(model, stages.get(0), control);
                 control.checkCancelled();
                 source.writeAtomically(stages.get(1));
+                var sourceDigest = FileDigests.read(stages.get(1), control.cancelled()).sha256();
+                var ownership = new PeWriterContext.Ownership(consistency.inputSha256(), sourceDigest);
+                var sourceFile = new PeWriterContext.SourceFile(sourceName, sourceName,
+                    java.util.HexFormat.of().parseHex(sourceDigest));
+                var context = new PeWriterContext(image.machine(), image.preferredImageBase(), image.identity(), image.sections(),
+                    module, module + ".obj", List.of(sourceFile), ownership);
+                var result = new PdbBackend(context).write(model, stages.get(0), control);
                 var artifacts = new ExportReport.Artifacts(paths.input().toString(), consistency.inputSha256(),
                     paths.artifact().toString(), FileDigests.read(stages.get(0), control.cancelled()).sha256(),
-                    paths.source().toString(), FileDigests.read(stages.get(1), control.cancelled()).sha256());
+                    paths.source().toString(), sourceDigest);
                 report = PdbExportReport.completed(result, context, artifacts).checkedJson(control.cancelled());
             }
         }
         var generation = new Generation();
         consistency.requireUnchanged(control.cancelled());
-        // M1 writes a symbol-free PDB. Only the later ownership-marker protocol can authorize replacement.
-        var cleanup = CompanionArtifactPublisher.stageAndPublishNewPair(consistency.inputPath(), paths.artifact(),
-            paths.source(), generation, () -> consistency.requireUnchanged(control.cancelled()), monitor::checkCancelled);
+        var cleanup = CompanionArtifactPublisher.stageAndPublishOwnedPair(consistency.inputPath(), paths.artifact(),
+            paths.source(), generation, (existing, previousPdb, previousSource) ->
+                PdbBackend.verifyOwnership(existing, consistency.inputSha256(), previousPdb, previousSource, control.cancelled()),
+            () -> consistency.requireUnchanged(control.cancelled()), monitor::checkCancelled);
         committedPdbReport = generation.report;
         cleanup.ifPresent(problem -> publicationWarnings.add(problem.getMessage()));
         script.println("GhidraDwarfForge symbol export PASS");
