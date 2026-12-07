@@ -46,6 +46,8 @@ final class SymbolRecords {
         0x01a6, 0x53); // SH4: CV_CFL_SH4
 
     static final String PRODUCER = "GhidraDwarfForge";
+    /** The longest CodeView record, length and kind included, as LLVM's {@code MaxRecordLength}. */
+    static final int MAX_RECORD_LENGTH = 0xff00;
 
     private SymbolRecords() {
     }
@@ -53,6 +55,10 @@ final class SymbolRecords {
     static byte[] record(int kind, LittleEndianOutput fields) {
         byte[] body = fields.toByteArray();
         int padded = (4 + body.length + 3) & ~3;
+        if (padded > MAX_RECORD_LENGTH) {
+            throw new IllegalArgumentException("symbol record of " + padded + " bytes exceeds the CodeView limit of "
+                + MAX_RECORD_LENGTH);
+        }
         var output = new LittleEndianOutput().u16(padded - 2).u16(kind).bytes(body);
         while (output.size() < padded) {
             output.u8(0);

@@ -78,7 +78,17 @@ Each milestone adds to the streams of the previous one. lld's PDB for the fixtur
 
 Addresses are preferred-image virtual addresses. `SectionTable` turns each into a one-based section number and an offset, as the contract's rebasing example does. It rejects an address outside every section, a procedure that runs past its section's end, and overlapping sections. Until M3 writes type records, a procedure or variable takes a built-in type index or none. The constructors without a type argument mean none.
 
-Each module stream holds `S_OBJNAME`, `S_COMPILE3`, then each procedure's `S_GPROC32` or `S_LPROC32` through `S_END`, then `S_LDATA32` for each variable without external linkage. The globals stream refers to each procedure with `S_PROCREF` or `S_LPROCREF` and holds the variables' `S_GDATA32` and `S_LDATA32`. The publics stream holds `S_PUB32` with its address map. Both hash tables use LLVM's bucket count and order within a bucket, so names that share a bucket are each found.
+Each module stream holds `S_OBJNAME`, `S_COMPILE3`, then each procedure's `S_GPROC32` or `S_LPROC32` through `S_END`, then `S_LDATA32` for each variable without external linkage. The globals stream refers to each procedure with `S_PROCREF` or `S_LPROCREF` and holds the variables' `S_GDATA32` and `S_LDATA32`. The publics stream holds `S_PUB32` with its address map.
+
+Both hash tables use LLVM's bucket count. The reference reader searches a bucket in order and stops at the first name that compares above the one it wants. Its comparison puts shorter names first, then compares two ASCII names without case and any other pair byte by byte. Within a bucket, records are sorted by that comparison and then by record offset, as LLVM sorts them. ASCII names that differ only in case go in byte order instead; the reader returns the first of them either way.
+
+Between ASCII names and other names of one length the comparison isn't transitive. In bucket 60, `azkkvkbo` sorts before `Bjscwfzj` without case, `Bjscwfzj` before `Zépjvvz` by bytes, and `Zépjvvz` before `azkkvkbo`. In every order of those three, the search stops before one of them. So in a mixed bucket:
+- ASCII names keep their sorted order, and other names keep theirs;
+- each other name goes right after the last ASCII name that compares below it.
+
+The search then finds every ASCII name. It misses another name only when that name and two ASCII names form such a cycle. Java's sort would reject that comparison, and LLVM's sort leaves the order unspecified.
+
+A symbol record longer than LLVM's `MaxRecordLength`, 0xff00 bytes, is rejected; its 16-bit length field couldn't hold one much longer. A PDB holds at most 65,523 modules, so module streams and an ownership stream after them stay below stream 0xffff, which DBI uses to mean no stream.
 
 Two overloads serve the exporter:
 - `write(content, cancelled)` asks the supplier before starting, before each module and before assembling the file, and throws `CancellationException` when it returns true.
@@ -89,11 +99,13 @@ Two overloads serve the exporter:
 - the contract's rebasing example, and section and content validation;
 - `llvm-pdbutil` listing every symbol and finding each by name, including names that share a bucket;
 - the processor name for every machine the contract lists;
-- repeated writes, cancellation points and the ownership stream.
+- repeated writes, cancellation points and the ownership stream;
+- the bucket order: a test-side model of the reference search finds every name in buckets without a cycle, and every ASCII name in a bucket of 64 mixed names whose sort with the reference comparison made Java's sort throw. `llvm-pdbutil` finds all 67 names of that bucket and the cycle;
+- the record length limit and the module limit.
 
 The `pdb-prototype` workflow compiles the writer. It writes a PDB for the prototype's matched x64 and ARM64 images from the procedures, variables and publics in lld's PDB. Its required `forge-writer-names` scenario loads that PDB in cdb and checks four things: `x` lists `entry`, `scale` and `global_counter`; `ln` names `scale`; a breakpoint set by that name stops there; and `k` names it in the top frame. `test_windbg_checks.py` grades a recorded transcript the same way. **CONFIRMED** in [run 47716642143](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47716642143): cdb loaded the writer's PDB with private PDB symbols on x64 and ARM64, and the scenario passed on both. `k` also showed `entry` below `scale`.
 
-Eleven more sources are classified, and `mutation-check.py` has 56 PDB mutants, each detected by a JUnit assertion.
+Eleven more sources are classified, and `mutation-check.py` has 62 PDB mutants, each detected by a JUnit assertion.
 
 **PRESENT, M3 ([#268](https://github.com/zwilcox/GhidraDwarfForge/issues/268)).** `PdbContent` now carries `PdbTypes`: void, base, pointer and reference, qualified, array, typedef, enum, structure and union, procedure and opaque types, each under a caller's key. Procedures, variables and type names refer to types by key, and null means no type. `TypeTable` gives each key a type index:
 - Base types use simple type indices, and a plain pointer to a base type uses the simple pointer modes.
@@ -121,7 +133,7 @@ In the hosted check, the writer's PDB for the prototype also carries `fixture.c`
 
 cdb's `x` builds a function's parameter list from its parameters' `S_LOCAL` records, not from its `LF_PROCEDURE`. In [run 47717666934](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47717666934), with type records but no parameter records, `x` printed `scale (void)` for the writer's PDB, while lld's PDB gave `scale (struct point *, int)`. In [run 47718501389](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718501389) of a later branch, the writer's PDB had parameter records, some without locations, and `x` printed the signature on x64 and ARM64. **CONFIRMED** on both machines. That's why parameter records come with the types.
 
-Five more sources are classified, and `mutation-check.py` has 93 PDB mutants.
+The TPI and IPI hash streams follow the module streams, so a PDB now holds at most 65,521 modules. Five more sources are classified, and `mutation-check.py` has 100 PDB mutants.
 
 **PRESENT, M4 ([#270](https://github.com/zwilcox/GhidraDwarfForge/issues/270)).** A module now lists its source files and its lines:
 - `SourceFile(name, kind, checksum)` gives the name to record and the caller's checksum kind (none, MD5, SHA-1 or SHA-256) and bytes. Names must be unique within a module.
@@ -147,7 +159,7 @@ Lines are sorted by address and cut into runs at each gap and at each change of 
 
 In the hosted check, the writer's PDB for the prototype also carries lld's line ranges, renumbered for the synthetic source and recorded as `fixture.dbg.c` with its MD5. A second required scenario, `forge-writer-lines`, breaks at the line's address. Like the patched PDBs' scenarios, it requires `lsa` to show `fixture.dbg.c:22` and its text. **CONFIRMED** in [run 47718220309](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718220309): on x64 and ARM64, cdb showed `fixture.dbg.c:22`, `total = p->x * factor;`. At the breakpoint set by name, the names scenario showed `scale`'s opening line, 19.
 
-One more source is classified, and `mutation-check.py` has 121 PDB mutants.
+One more source is classified, and `mutation-check.py` has 128 PDB mutants.
 
 ## Determinism rules
 
