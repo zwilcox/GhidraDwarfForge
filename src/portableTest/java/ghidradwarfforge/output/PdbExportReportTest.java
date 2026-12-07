@@ -11,6 +11,7 @@ import java.util.concurrent.CancellationException;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import ghidradwarfforge.export.ExportInventory;
 import ghidradwarfforge.export.ExportModel;
 import ghidradwarfforge.pe.PdbBackend;
@@ -89,9 +90,12 @@ class PdbExportReportTest {
             "public name", "UNMAPPED_PUBLIC_ADDRESS", "Outside the original PE"));
         var json = JsonParser.parseString(report(rows).checkedJson(() -> false)).getAsJsonObject();
         var summary = json.getAsJsonObject("omissionSummary");
-        assertEquals(220_000, summary.getAsJsonObject("namesOnly").get("local").getAsInt());
-        assertEquals(1, summary.getAsJsonObject("namesOnly").get("parameter").getAsInt());
-        assertEquals(0, summary.get("additionalDetailRows").getAsInt());
+        assertNotNull(summary, "Missing the omission summary");
+        var namesOnly = summary.getAsJsonObject("namesOnly");
+        assertNotNull(namesOnly, "Missing the names-only counts");
+        assertEquals(new JsonPrimitive(220_000), namesOnly.get("local"));
+        assertEquals(new JsonPrimitive(1), namesOnly.get("parameter"));
+        assertEquals(new JsonPrimitive(0), summary.get("additionalDetailRows"));
         assertEquals(1, json.getAsJsonArray("omissions").size());
         assertEquals("outside", json.getAsJsonArray("omissions").get(0).getAsJsonObject().get("name").getAsString());
         var path = temp.resolve("large.json");
@@ -101,7 +105,7 @@ class PdbExportReportTest {
         Files.writeString(path, json.toString());
         assertEquals(1, terminalStatus(path));
         summary.addProperty("additionalDetailRows", 0);
-        summary.getAsJsonObject("namesOnly").addProperty("local", -1);
+        namesOnly.addProperty("local", -1);
         Files.writeString(path, json.toString());
         assertEquals(1, terminalStatus(path));
     }
@@ -117,11 +121,13 @@ class PdbExportReportTest {
 
         var longName = new ExportInventory.Omission("symbol" + "\u2028".repeat(65_000), OptionalLong.of(1), "public name",
             "CODEVIEW_NAME_TOO_LONG", "Record limit");
-        String reportText = report(java.util.Collections.nCopies(180, longName)).checkedJson(() -> false);
+        // This input exceeds the detail budget while fitting the reader's whole-document budget.
+        int wideRows = 40;
+        String reportText = report(java.util.Collections.nCopies(wideRows, longName)).checkedJson(() -> false);
         var wide = JsonParser.parseString(reportText).getAsJsonObject();
         int retained = wide.getAsJsonArray("omissions").size();
-        assertTrue(retained > 0 && retained < 180);
-        assertEquals(180 - retained, wide.getAsJsonObject("omissionSummary").get("additionalDetailRows").getAsInt());
+        assertTrue(retained > 0 && retained < wideRows, "Encoded detail rows exceeded the byte budget");
+        assertEquals(wideRows - retained, wide.getAsJsonObject("omissionSummary").get("additionalDetailRows").getAsInt());
         assertTrue(reportText.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 9 * 1024 * 1024);
 
         var oversizedDetail = new ExportInventory.Omission("wide", OptionalLong.empty(), "local", "NAMES_ONLY_PDB",
