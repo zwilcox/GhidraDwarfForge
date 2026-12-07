@@ -320,7 +320,7 @@ The writer adds no other records for these targets. lld's ARM32 PDBs carry no fr
 
 **UNVERIFIED:** no debugger has read a PDB for these targets. They are statically checked, as #261 decides.
 
-M8 adds no source file. `mutation-check.py` has 323 PDB mutants.
+M8 adds no source file. `mutation-check.py` has 331 PDB mutants.
 
 ## Determinism rules
 
