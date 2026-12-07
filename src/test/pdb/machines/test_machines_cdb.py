@@ -45,6 +45,9 @@ class MachineDebuggerTest(unittest.TestCase):
         ]
         argtypes = ", ".join(["int", "double", "struct FloatPair"] + ["int"] * 8) if arm else "void"
         text.append(f"prv func {hexaddr(base+0x1030)} 38 machines!{symbols[caller]['display']} ({argtypes})")
+        text.extend(["FORGE-MACHINE-LAYOUT", "struct FloatPair, 2 elements, 0x8 bytes",
+                     "   +0x000 low  : Float", "   +0x004 high : Float"] if arm else
+                    ["FORGE-MACHINE-LAYOUT", "struct Accumulator, 1 element, 0x4 bytes", "   +0x000 base : Int4B"])
         if arm:
             facts["code"]["stops"]["forge_arm_arguments_stop"] = 0x1038
             text.extend(["FORGE-MACHINE-ARGUMENTS",f"MACHINE-PC {hexaddr(base+0x1038)}",
@@ -65,6 +68,24 @@ class MachineDebuggerTest(unittest.TestCase):
                          f">  {step['line']}: {step['text']}","MACHINE-LISTING-END"])
         text.append("FORGE-MACHINE-END")
         return facts,"\n".join(text)
+
+    def test_checks_layout_name_size_offsets_and_scalar_types_in_each_debugger(self):
+        for arch, name in (("x86", "Accumulator"), ("arm64", "FloatPair")):
+            facts, log = self.fixture(arch)
+            self.assertIn("dt -v machines!" + name, commands(facts, self.root))
+            layout = decode(log, self.root, facts)["layout"]
+            self.assertEqual(name, layout["name"])
+            changes = [("struct " + name, "struct Elsewhere")]
+            if arch == "x86":
+                changes += [("0x4 bytes", "0x8 bytes"), ("base : Int4B", "base : Uint4B"),
+                            ("+0x000 base", "+0x004 base")]
+            else:
+                changes += [("0x8 bytes", "0x10 bytes"), ("high : Float", "high : Int4B"),
+                            ("+0x004 high", "+0x000 high"), ("+0x004 high", "+0x004 low")]
+            for expected, wrong in changes:
+                with self.subTest(architecture=arch, change=wrong), self.assertRaises(ValueError):
+                    self.assertIn(expected, log)
+                    decode(log.replace(expected, wrong), self.root, facts)
 
     def test_compares_floating_members_before_any_integer_conversion(self):
         facts, _ = self.fixture("arm64")

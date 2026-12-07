@@ -15,11 +15,37 @@ from machine_stack import ADDRESS, number, verify_stack
 from windbg_checks import find_cdb
 
 
+# Values come from the two structures declared in machines.cpp.
+LAYOUTS = {
+    "x86": ("Accumulator", 4, {"base": [0, "Int4B"]}),
+    "arm64": ("FloatPair", 8, {"low": [0, "Float"], "high": [4, "Float"]}),
+}
+
+
+def aggregate_layout(lines, architecture):
+    name, expected_size, expected_fields = LAYOUTS[architecture]
+    header = match_one(lines, rf"struct (?:machines!)?{name},?\s+\d+ elements?,\s+(0x[0-9a-f]+|\d+) bytes?\b.*",
+                       f"{name} layout")
+    size = int(header[1], 0)
+    fields = {}
+    for line in lines:
+        member = re.fullmatch(r"\s*\+0x([0-9a-f]+)\s+(\w+)\s*:\s*(\S.*?)\s*", line, re.IGNORECASE)
+        if member:
+            offset, field, kind = member.groups()
+            if field in fields:
+                raise ValueError(f"Duplicate {name}.{field} in debugger layout")
+            fields[field] = [int(offset, 16), kind]
+    if size != expected_size or fields != expected_fields:
+        raise ValueError(f"Incorrect {name} layout: {size} bytes, fields {fields}")
+    return {"name": name, "size": size, "fields": fields}
+
+
 def commands(facts, directory):
     code = facts["code"]
     out = [".lines -e","l+t","l+s",f".srcpath {directory}",".symopt-0x40",".symopt+0x400",
            ".reload /f machines.exe",".echo FORGE-MACHINE-MODULE","lm v m machines",
-           ".echo FORGE-MACHINE-NAMES","x /f /v machines!*"]
+           ".echo FORGE-MACHINE-NAMES","x /f /v machines!*", ".echo FORGE-MACHINE-LAYOUT",
+           "dt -v machines!" + LAYOUTS[facts["architecture"]][0]]
     pc = '.printf "MACHINE-PC %p\\n", @$ip'
     if facts["architecture"] == "arm64":
         out.extend([f'bp machines+0x{code["stops"]["forge_arm_arguments_stop"]:x}',"g",
@@ -42,7 +68,7 @@ def commands(facts, directory):
 
 
 def groups(text, arch):
-    expected = ["MODULE","NAMES",*(["ARGUMENTS"] if arch=="arm64" else []),"LEAF",*(["STACK"] if arch=="x86" else []),"STEP0","STEP1","END"]
+    expected = ["MODULE","NAMES","LAYOUT",*(["ARGUMENTS"] if arch=="arm64" else []),"LEAF",*(["STACK"] if arch=="x86" else []),"STEP0","STEP1","END"]
     data = {}
     current = None
     for raw in text.splitlines():
@@ -67,6 +93,7 @@ def decode(text, directory, facts):
     root = PureWindowsPath(directory)
     if PureWindowsPath(mod[3]) != root/"machines.pdb" or PureWindowsPath(image[1]) != root/"machines.exe":
         raise ValueError("Unexpected PDB or executable path")
+    layout = aggregate_layout(parts["LAYOUT"], facts["architecture"])
     base, end = number(mod[1]), number(mod[2])
     for link, symbol in facts["symbols"].items():
         spelling = "(?:"+"|".join(re.escape(s) for s in (link,symbol["display"]))+")"
@@ -118,7 +145,7 @@ def decode(text, directory, facts):
         if (PureWindowsPath(position[1]).name!=row["file"] or int(position[2])!=row["line"] or
                 int(listing[1])!=row["line"] or listing[2].strip()!=row["text"].strip()):
             raise ValueError("Displayed source differs from the independent line table and original source bytes")
-    return {"stack":stack,"sourceSteps":facts["steps"],"breakpoints":stops}
+    return {"stack":stack,"sourceSteps":facts["steps"],"breakpoints":stops,"layout":layout}
 
 
 def check_pair(compiler, forge):
