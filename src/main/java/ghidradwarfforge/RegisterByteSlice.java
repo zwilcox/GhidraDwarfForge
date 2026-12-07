@@ -72,7 +72,7 @@ final class RegisterByteSlice {
         Register direct = program.getRegister(node);
         if (direct != null) names.add(direct.getName());
         names.addAll(registers.registerSlices().keySet());
-        names.addAll(registers.dwarfNumbers().keySet());
+        names.addAll(registers.registerNames());
         View best = null;
         for (String name : names) {
             Register candidate = program.getLanguage().getRegister(name);

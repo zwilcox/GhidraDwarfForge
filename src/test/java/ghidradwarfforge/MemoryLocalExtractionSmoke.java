@@ -1,5 +1,6 @@
 package ghidradwarfforge;
 
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -22,6 +23,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
@@ -49,7 +51,7 @@ final class MemoryLocalExtractionSmoke {
         require(description.contains("dwarf=\"0\" ghidra=\"W0\"") &&
             description.contains("dwarf=\"15\" ghidra=\"W15\""), "pinned dsPIC register subset changed");
         var registers = new TargetRegisterMap("dspic30f", "Rejection-only subset from " + mapping,
-            Map.of("W0", 0, "W15", 15));
+            Set.of("W0", "W15"));
         var language = DefaultLanguageService.getLanguageService().getLanguage(new LanguageID("dsPIC30F:LE:24:default"));
         require(language.getRegister("W0") != null && language.getRegister("W15") != null,
             "pinned dsPIC registers are unavailable");
@@ -156,7 +158,7 @@ final class MemoryLocalExtractionSmoke {
                     mode.equals("wrong-inferred-width") ? LongLongDataType.dataType : IntegerDataType.dataType);
                 Map<Long, GhidraStaticRecovery.Result> recovery = mode.equals("no-evidence") ? Map.of() :
                     Map.of(entry.getOffset() - delta, new GhidraStaticRecovery.Result(List.of(candidate), List.of()));
-                var registers = TargetRegisterMap.forTarget(profile[1]);
+                var registers = ElfRegisterProfile.forTarget(profile[1]);
                 if (mode.equals("root")) {
                     checkMissingStorage(program, function, local, symbols, registers);
                 }

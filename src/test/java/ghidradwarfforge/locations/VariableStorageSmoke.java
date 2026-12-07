@@ -9,6 +9,8 @@ import ghidradwarfforge.dwarf.DwarfLocationExpression.AddressOperation;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.Expression;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.GenericOperation;
 import ghidradwarfforge.dwarf.DwarfLocationExpression.Omitted;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.CompositeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.Confidence;
 import ghidradwarfforge.locations.VariableStorageModel.Evidence;
@@ -33,26 +35,26 @@ public final class VariableStorageSmoke {
     public static void main(String[] args) {
         VariableLocationContractSmoke.check();
         RegisterMapContractSmoke.check();
-        TargetRegisterMap i386 = TargetRegisterMap.forTarget("x86");
+        TargetRegisterMap i386 = ElfRegisterProfile.forTarget("x86");
         var i386Expected = new java.util.LinkedHashMap<>(java.util.Map.of("EAX", 0, "ECX", 1, "EDX", 2, "EBX", 3,
             "ESP", 4, "EBP", 5, "ESI", 6, "EDI", 7, "EIP", 8, "eflags", 9));
         for (int index = 0; index < 8; index++) {
             i386Expected.put("XMM" + index, 21 + index);
             assertRegister(i386.register("XMM" + index, 0, 128), 21 + index);
         }
-        if (!i386.dwarfNumbers().equals(i386Expected) || i386.register("ST0", 0, 80).available() ||
+        if (!DwarfRegisterTable.numbersFor(i386).equals(i386Expected) || i386.register("ST0", 0, 80).available() ||
                 i386.register("XMM8", 0, 128).available() || i386.register("YMM0", 0, 256).available()) {
             throw new AssertionError("i386 selected register boundary changed");
         }
-        TargetRegisterMap x86 = TargetRegisterMap.forTarget("x86_64");
-        TargetRegisterMap arm = TargetRegisterMap.forTarget("aarch64");
-        TargetRegisterMap arm32 = TargetRegisterMap.forTarget("arm");
-        TargetRegisterMap mipsBe = TargetRegisterMap.forTarget("mips");
-        TargetRegisterMap mipsLe = TargetRegisterMap.forTarget("mipsel");
-        if (x86.dwarfNumbers().size() != 59 || arm.dwarfNumbers().size() != 64 ||
-                arm32.dwarfNumbers().size() != 48 ||
-                mipsBe.dwarfNumbers().size() != 64 ||
-                !mipsBe.dwarfNumbers().equals(mipsLe.dwarfNumbers())) {
+        TargetRegisterMap x86 = ElfRegisterProfile.forTarget("x86_64");
+        TargetRegisterMap arm = ElfRegisterProfile.forTarget("aarch64");
+        TargetRegisterMap arm32 = ElfRegisterProfile.forTarget("arm");
+        TargetRegisterMap mipsBe = ElfRegisterProfile.forTarget("mips");
+        TargetRegisterMap mipsLe = ElfRegisterProfile.forTarget("mipsel");
+        if (DwarfRegisterTable.numbersFor(x86).size() != 59 || DwarfRegisterTable.numbersFor(arm).size() != 64 ||
+                DwarfRegisterTable.numbersFor(arm32).size() != 48 ||
+                DwarfRegisterTable.numbersFor(mipsBe).size() != 64 ||
+                !DwarfRegisterTable.numbersFor(mipsBe).equals(DwarfRegisterTable.numbersFor(mipsLe))) {
             throw new AssertionError("target mapping table is incomplete");
         }
         assertRegister(x86.register("RAX", 0, 64), 0);
@@ -69,11 +71,11 @@ public final class VariableStorageSmoke {
         assertRegister(mipsBe.register("sp", 0, 32), 29);
         assertRegister(mipsLe.register("f31", 0, 32), 63);
         for (String name : java.util.List.of("mips64", "mips64el")) {
-            var map = TargetRegisterMap.forTarget(name);
+            var map = ElfRegisterProfile.forTarget(name);
             assertRegister(map.register("a0", 0, 64), 4);
             assertRegister(map.register("sp", 0, 64), 29);
             assertRegister(map.register("f31", 0, 64), 63);
-            if (!map.dwarfNumbers().equals(mipsBe.dwarfNumbers()) || !map.registerPairs().isEmpty()) {
+            if (!DwarfRegisterTable.numbersFor(map).equals(DwarfRegisterTable.numbersFor(mipsBe)) || !map.registerPairs().isEmpty()) {
                 throw new AssertionError("MIPS64 physical numbering or unexpected FP32 pair policy");
             }
         }
@@ -99,7 +101,7 @@ public final class VariableStorageSmoke {
 
         Storage baseRelative = x86.registerRelative("RSP", 24);
         if (!(baseRelative instanceof RegisterRelativeStorage relative) ||
-                relative.register().dwarfNumber() != 7 || relative.byteOffset() != 24) {
+                DwarfRegisterTable.lookup(relative.register()).number() != 7 || relative.byteOffset() != 24) {
             throw new AssertionError("register-relative storage failed");
         }
         CompositeStorage composite = new CompositeStorage(List.of(
@@ -160,7 +162,7 @@ public final class VariableStorageSmoke {
                 x86.register("RAX", 0, 31), x86.register("XMM0", 0, 32),
                 arm.register("q0", 0, 32), arm32.register("r0", 0, 32),
                 mipsBe.register("a0", 0, 32), new RegisterStorage(
-                    new VariableStorageModel.DwarfRegister("unclassified", 0), 0, 32))) {
+                    new VariableStorageModel.RegisterIdentity("x86_64", "RIP"), 0, 32))) {
             RegisterStorage register = (RegisterStorage) candidate;
             int missing = 64 - register.bitSize();
             var location = new VariableLocation("function_a", 0x1000, "explicit-bits",
@@ -235,13 +237,13 @@ public final class VariableStorageSmoke {
                 new CompositeStorage(List.of(
                     new Piece(x86.register("RAX", 0, 32), 32))), analysis))));
         expectFailure(() -> new CompositeStorage(List.of(new Piece(unknown, 64))));
-        expectFailure(() -> TargetRegisterMap.forTarget("unsupported"));
+        expectFailure(() -> ElfRegisterProfile.forTarget("unsupported"));
         System.out.println("variable-storage-smoke=PASS");
     }
 
     private static void assertRegister(Storage storage, int expectedNumber) {
         if (!(storage instanceof RegisterStorage register) ||
-                register.register().dwarfNumber() != expectedNumber) {
+                DwarfRegisterTable.lookup(register.register()).number() != expectedNumber) {
             throw new AssertionError("unexpected register mapping " + storage);
         }
     }

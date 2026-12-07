@@ -25,6 +25,8 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
@@ -103,7 +105,7 @@ public final class RegisterCopyChainSmoke {
                 function.replaceParameters(Function.FunctionUpdateType.CUSTOM_STORAGE, true,
                     SourceType.USER_DEFINED, new ParameterImpl("value", type, register, program, SourceType.USER_DEFINED));
                 var parameter = function.getParameter(0);
-                var mapping = TargetRegisterMap.forTarget(target);
+                var mapping = ElfRegisterProfile.forTarget(target);
                 var rejected = GhidraVariableStorage.stableParameter(program, function, parameter, mapping, TaskMonitor.DUMMY);
                 var intervals = GhidraVariableStorage.parameterPrefix(program, function, parameter, mapping, rejected, TaskMonitor.DUMMY);
                 String context = target + "/" + bytes + "/" + handoffs + "/lost=" + loseLast + " " + intervals;
@@ -115,7 +117,7 @@ public final class RegisterCopyChainSmoke {
                         (x86 ? (index % 2 == 1 ? 10 : 11) : (index % 2 == 1 ? 9 : 10));
                     require(interval.start() == start && interval.end() == 0x1000 + boundaries.get(index),
                         "instruction boundary " + context);
-                    require(interval.storage() instanceof RegisterStorage r && r.register().dwarfNumber() == dwarf,
+                    require(interval.storage() instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == dwarf,
                         "register identity " + context);
                     start = interval.end();
                 }

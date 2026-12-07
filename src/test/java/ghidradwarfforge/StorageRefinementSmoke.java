@@ -3,7 +3,7 @@ package ghidradwarfforge;
 import java.util.ArrayList;
 import java.util.List;
 import ghidradwarfforge.GhidraVariableStorage.StorageInterval;
-import ghidradwarfforge.locations.VariableStorageModel.DwarfRegister;
+import ghidradwarfforge.locations.VariableStorageModel.RegisterIdentity;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
@@ -13,8 +13,8 @@ import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 /** Finite-domain oracle for refining locations without inventing lifetime coverage. */
 public final class StorageRefinementSmoke {
     private static int checks;
-    private static final Storage REGISTER = new RegisterStorage(new DwarfRegister("RDI", 5), 0, 32);
-    private static final Storage STACK = new RegisterRelativeStorage(new DwarfRegister("RSP", 7), -24);
+    private static final Storage REGISTER = new RegisterStorage(new RegisterIdentity("x86_64", "RDI"), 0, 32);
+    private static final Storage STACK = new RegisterRelativeStorage(new RegisterIdentity("x86_64", "RSP"), -24);
     private static final Storage ORIGINAL_UNKNOWN = new UnavailableStorage(OmissionReason.UNKNOWN_LIFETIME, "original gap");
     private static final Storage EXTRA_UNKNOWN = new UnavailableStorage(OmissionReason.REGISTER_MODIFIED, "new evidence unavailable");
     private static final int[] ORIGINAL_EDGES = {2, 4, 6, 8, 10};

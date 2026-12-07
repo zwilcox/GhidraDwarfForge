@@ -1,5 +1,6 @@
 package ghidradwarfforge;
 
+import java.util.Set;
 import java.io.File;
 import java.math.BigInteger;
 import java.util.Arrays;
@@ -28,6 +29,8 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.CompositeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
@@ -111,7 +114,7 @@ public final class MixedParameterPrefixSmoke {
                 Parameter parameter = function.getParameter(3);
                 require(parameter.getVariableStorage().toString().equals(bigEndian ? "r3:4,Stack[0x0]:4" : "Stack[0x0]:4,r3:4"),
                     "actual computed join changed: " + parameter.getVariableStorage());
-                var map = TargetRegisterMap.forTarget("arm");
+                var map = ElfRegisterProfile.forTarget("arm");
                 var rejected = GhidraVariableStorage.stableParameter(program, function, parameter, map, TaskMonitor.DUMMY);
                 require(!rejected.available(), "mixed storage unexpectedly stable");
                 var intervals = GhidraVariableStorage.parameterPrefix(program, function, parameter, map, rejected, TaskMonitor.DUMMY);
@@ -136,11 +139,11 @@ public final class MixedParameterPrefixSmoke {
                     require(interval.storage() instanceof CompositeStorage, "mixed value not composite");
                     var pieces = ((CompositeStorage) interval.storage()).pieces();
                     require(pieces.size() == 2 && pieces.stream().allMatch(piece -> piece.bitSize() == 32), "wrong sizes");
-                    require(pieces.get(0).storage() instanceof RegisterStorage r && r.register().dwarfNumber() == 3,
+                    require(pieces.get(0).storage() instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == 3,
                         "register half not first in object memory order");
                     long offset = adjustsStack && interval.start() > 0x1000 ? 8 : 0;
                     require(pieces.get(1).storage() instanceof RegisterRelativeStorage r &&
-                        r.register().dwarfNumber() == 13 && r.byteOffset() == offset, "SP coordinate was not adjusted");
+                        DwarfRegisterTable.lookup(r.register()).number() == 13 && r.byteOffset() == offset, "SP coordinate was not adjusted");
                     require(interval.end() <= 0x1000 + boundary, "location crosses possible write");
                 }
                 require(expected == 0x1000 + bytes.length, "missing explicit tail");
@@ -222,8 +225,8 @@ public final class MixedParameterPrefixSmoke {
                 require(ParameterPrefixes.parameterPrefix(program, function, parameter, invalid[index], map,
                     rejected, TaskMonitor.DUMMY).isEmpty(), reasons[index] + " acquired mixed proof");
             }
-            for (var numbers : List.of(Map.of("sp", 13), Map.of("r3", 3))) {
-                var missing = new TargetRegisterMap("incomplete-arm", "explicit absent carrier mapping", numbers);
+            for (var names : List.of(Set.of("sp"), Set.of("r3"))) {
+                var missing = new TargetRegisterMap("incomplete-arm", "explicit absent carrier mapping", names);
                 require(ParameterPrefixes.parameterPrefix(program, function, parameter, storage, missing, rejected,
                     TaskMonitor.DUMMY).isEmpty(), "unmapped register or stack base acquired mixed proof");
             }

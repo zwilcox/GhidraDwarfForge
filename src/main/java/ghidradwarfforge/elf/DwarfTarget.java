@@ -14,6 +14,12 @@ import ghidradwarfforge.model.FunctionSymbol;
 /** Table-driven DWARF target description derived from the original ELF. */
 public record DwarfTarget(String name, int addressBytes,
         boolean littleEndian, String ghidraProcessor) {
+    public ghidradwarfforge.export.ExportModel.Target description(ElfImage image) {
+        return new ghidradwarfforge.export.ExportModel.Target(name, addressBytes, littleEndian, ghidraProcessor,
+            image.loadImageBase(), "ELF machine=%d, e_flags=0x%x, OSABI=%d".formatted(
+                image.machine(), image.flags(), image.osAbi()));
+    }
+
     private static final int EM_386 = 3;
     private static final int EM_MIPS = 8;
     private static final int EM_ARM = 40;

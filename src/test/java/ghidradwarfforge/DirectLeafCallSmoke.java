@@ -32,7 +32,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 
 /** Actual decoded calls and adversarial effects; ABI declarations alone never suffice. */
@@ -266,7 +266,7 @@ public final class DirectLeafCallSmoke {
     private static void expect(Fixture f, Program program, long backupEnd) throws Exception {
         var parameter = new ParameterImpl("value", IntegerDataType.dataType,
             program.getRegister(f.target().equals("x86_64") ? "EDI" : "w0"), program);
-        var map = TargetRegisterMap.forTarget(f.target());
+        var map = ElfRegisterProfile.forTarget(f.target());
         var rejected = GhidraVariableStorage.stableParameter(program, f.caller(), parameter, map, TaskMonitor.DUMMY);
         var intervals = GhidraVariableStorage.parameterPrefix(program, f.caller(), parameter,
             map, rejected, TaskMonitor.DUMMY);
@@ -283,7 +283,7 @@ public final class DirectLeafCallSmoke {
             "unsupported call proof accepted");
         var parameter = new ParameterImpl("value", IntegerDataType.dataType,
             program.getRegister(f.target().equals("x86_64") ? "EDI" : "w0"), program);
-        var map = TargetRegisterMap.forTarget(f.target());
+        var map = ElfRegisterProfile.forTarget(f.target());
         var original = GhidraVariableStorage.stableParameter(program, f.caller(), parameter, map, TaskMonitor.DUMMY);
         require(GhidraVariableStorage.parameterPrefix(program, f.caller(), parameter, map,
             original, TaskMonitor.DUMMY).isEmpty(), "public extraction bypassed rejected call evidence");
