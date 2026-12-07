@@ -181,7 +181,7 @@ public class VerifyEquateEvidence extends GhidraScript {
         var image = ghidradwarfforge.elf.ElfImage.read(Path.of(currentProgram.getExecutablePath()));
         var target = ghidradwarfforge.GhidraTargetAgreement.requireAgreement(currentProgram, image);
         var allFunctions = GhidraFunctionSymbols.extract(currentProgram, monitor, ignored -> { }, 0);
-        var registers = ghidradwarfforge.locations.TargetRegisterMap.forElf(target.name(), image, monitor::isCancelled);
+        var registers = ghidradwarfforge.elf.ElfRegisterProfile.forElf(target.name(), image, monitor::isCancelled);
         var types = ghidradwarfforge.GhidraTypeGraph.extract(currentProgram, allFunctions, registers,
             0, monitor, ignored -> { }, Map.of(), Map.of());
         var reserved = ghidradwarfforge.elf.EquateNameReservations.read(image, types, allFunctions, List.of(),

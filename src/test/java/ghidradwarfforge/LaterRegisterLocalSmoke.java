@@ -23,6 +23,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
 
@@ -66,7 +67,7 @@ public final class LaterRegisterLocalSmoke {
                 var register = program.getRegister(x86 ? (width == 4 ? "R10D" : "R10") : (width == 4 ? "w9" : "x9"));
                 LocalVariable local = (LocalVariable) function.addLocalVariable(new LocalVariableImpl(
                     "held", 4, type, register, program, SourceType.USER_DEFINED), SourceType.USER_DEFINED);
-                var mapping = TargetRegisterMap.forTarget(target);
+                var mapping = ElfRegisterProfile.forTarget(target);
                 Storage rejected = GhidraVariableStorage.stableLocal(program, function, local, mapping, TaskMonitor.DUMMY);
                 var intervals = GhidraVariableStorage.localPrefix(program, function, local, mapping, rejected, TaskMonitor.DUMMY);
                 long boundary = entry.getOffset() + (x86 ? 10 : 12);
@@ -96,7 +97,7 @@ public final class LaterRegisterLocalSmoke {
                 require(GhidraVariableStorage.localPrefix(program, function, detached, mapping, rejected,
                     TaskMonitor.DUMMY).isEmpty(), "detached local accepted");
                 require(GhidraVariableStorage.localPrefix(program, function, local,
-                    new TargetRegisterMap(target, "unmapped", java.util.Map.of("unrelated", 0)), rejected,
+                    new TargetRegisterMap(target, "unmapped", java.util.Set.of("unrelated")), rejected,
                     TaskMonitor.DUMMY).isEmpty(), "unmapped local accepted");
                 var read = program.getListing().getInstructionAt(entry.add(4));
                 read.setFlowOverride(FlowOverride.CALL);

@@ -84,7 +84,7 @@ final class GhidraRegisterStorage {
         // write detection still checks the entire base alias in the caller.
         for (Register candidate = register; candidate != null;
                 candidate = candidate.getParentRegister()) {
-            if (registers.dwarfNumbers().containsKey(candidate.getName())) {
+            if (registers.registerNames().contains(candidate.getName())) {
                 int offset = Math.subtractExact(register.getLeastSignificantBitInBaseRegister(),
                     candidate.getLeastSignificantBitInBaseRegister());
                 if (offset < 0 || Math.addExact((long) offset, requiredBits) >

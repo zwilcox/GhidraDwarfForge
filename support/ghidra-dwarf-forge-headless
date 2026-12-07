@@ -4,18 +4,19 @@ set -uo pipefail
 usage() {
     cat >&2 <<'EOF'
 Usage:
-  ghidra-dwarf-forge-headless --import=<elf> [options]
+  ghidra-dwarf-forge-headless --import=<executable> [options]
   ghidra-dwarf-forge-headless --project-dir=<dir> --project-name=<name> \
       --program=<project-path> [options]
 
 Common options:
   --ghidra-dir=<dir>      Ghidra installation (or GHIDRA_INSTALL_DIR)
-  --input=<elf>           Original ELF override (defaults to --import value)
+  --input=<executable>    Original ELF or PE override (defaults to --import value)
   --target-profile=cortex-m3  Require the bounded ARMv7-M Thumb/base-PCS profile
   --raw-firmware=<profile>   Export an existing saved raw-firmware program for
                           one Cortex-M core (see "Raw firmware profiles")
   --firmware-inputs=<json>   Bind its FileBytes to original inputs (raw mode only)
-  --output=<path>         Sidecar path (default: <input>.dbg)
+  --output=<path>         ELF defaults to <input>.dbg. PE uses the recorded PDB leaf
+                          or <module-stem>.pdb
   --source-lines=<n>      Optional source lines per file; whole functions stay together
                           Default: one synthetic source file
   --formatters=<json>    Explicit canonical-type selections for GDB/LLDB formatters
@@ -58,6 +59,7 @@ handle. A basename selects a root file; /folder/program selects a nested file.
 Analysis is disabled. The saved project and program are never deleted or saved.
 In existing-project mode, --log requires --input and a new filename. The
 wrapper captures the transcript privately and copies it without overwriting.
+PE imports also require a new log file and use the same exclusive copy.
 Raw mode requires existing-project mode and --input. Its memory map comes from
 the saved program. With --firmware-inputs, omit --log: only a private transcript
 is safe before Java validates every input path in that descriptor.
@@ -158,6 +160,21 @@ reject_log_source_bundle() {
     done
 }
 
+# Compare fixed-length signatures as hex so shell strings never contain a NUL.
+input_magic() {
+    [[ -f "$1" ]] || return 0
+    od -An -N4 -tx1 -- "$1" | tr -d '[:space:]'
+}
+
+pe_default_leaf() {
+    source "$support_dir/forge-java-runtime.sh"
+    local java_path classpath encoded
+    java_path=$(forge_java "$ghidra_dir" "") || return 1
+    classpath=$(forge_classpath "$ghidra_dir" "$extension_dir") || return 1
+    encoded=$("$java_path" -cp "$classpath" ghidradwarfforge.pe.PeOutputName "$1") || return 1
+    printf '%s' "$encoded" | base64 --decode
+}
+
 validate_log_path() {
     local selected_input selected_output script_directory protected formatter_hash formatter_directory
     if ((project_mode)) && [[ -z "$input" ]]; then
@@ -171,7 +188,13 @@ validate_log_path() {
     selected_input=${input:-$import_path}
     selected_output=$output
     if [[ -z "$selected_output" && -n "$selected_input" ]]; then
-        selected_output="$selected_input.dbg"
+        if [[ -z "$raw_firmware" && $(input_magic "$selected_input") == 4d5a* ]]; then
+            local leaf
+            leaf=$(pe_default_leaf "$selected_input") || die_usage "cannot resolve the original PE's default PDB name"
+            selected_output="${selected_input%"${selected_input##*/}"}$leaf"
+        else
+            selected_output="$selected_input.dbg"
+        fi
     fi
     for protected in "$import_path" "$input" "$selected_output" \
             "$formatter_selection" "$headless" "$0"; do
@@ -328,9 +351,14 @@ headless="$ghidra_dir/support/analyzeHeadless"
 
 command -v python3 >/dev/null || { echo "Python 3 is required to read the export report" >&2; exit 12; }
 
+support_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
+extension_dir="$support_dir/.."
+if [[ ! -f "$extension_dir/lib/GhidraDwarfForge.jar" ]]; then
+    extension_dir="$ghidra_dir/Ghidra/Extensions/GhidraDwarfForge"
+fi
 temporary_root=
 temporary_log=0
-requested_project_log=
+requested_log=
 temporary_base=${FORGE_GHIDRA_PROJECT_TMPDIR:-${TMPDIR:-/tmp}}
 [[ -d "$temporary_base" ]] || die_usage "temporary directory does not exist: $temporary_base"
 temporary_base=$(cd "$temporary_base" && pwd -P)
@@ -364,11 +392,11 @@ else
     [[ -d "$log_parent" && -w "$log_parent" ]] ||
         die_usage "log directory is not writable: $log_parent"
     validate_log_path
-    if ((project_mode)); then
+    if ((project_mode)) || [[ $(input_magic "$import_path") == 4d5a* ]]; then
         if [[ -e "$log_path" || -L "$log_path" ]]; then
-            die_usage "existing-project mode requires a new log file: $log_path"
+            die_usage "existing-project mode or PE import requires a new log file: $log_path"
         fi
-        requested_project_log=$log_path
+        requested_log=$log_path
     fi
 fi
 
@@ -388,7 +416,12 @@ export_options=(--export)
 export_options+=("${annotation_options[@]}" "${unwind_options[@]}")
 
 if ((import_mode)); then
-    [[ -f "$import_path" ]] || die_usage "import ELF does not exist: $import_path"
+    [[ -f "$import_path" ]] || die_usage "import executable does not exist: $import_path"
+    case "$(input_magic "$import_path")" in
+        7f454c46) loader=ElfLoader ;;
+        4d5a*) loader=PeLoader ;;
+        *) die_usage "unsupported executable format for import: expected ELF or PE" ;;
+    esac
     if [[ -z "$input" ]]; then
         export_options+=("--input=$import_path")
     fi
@@ -396,7 +429,7 @@ if ((import_mode)); then
         "$temporary_base/ghidra-dwarf-forge-headless-wrapper.XXXXXXXX") || exit 12
     headless_arguments=(
         "$temporary_root" GhidraDwarfForgeHeadless -deleteProject
-        -import "$import_path" -loader ElfLoader -analysisTimeoutPerFile "$analysis_timeout"
+        -import "$import_path" -loader "$loader" -analysisTimeoutPerFile "$analysis_timeout"
         -postScript GhidraDwarfForge.java "${export_options[@]}"
     )
 else
@@ -404,14 +437,15 @@ else
     [[ "$program" == /* ]] || program="/$program"
     temporary_root=$(mktemp -d \
         "$temporary_base/ghidra-dwarf-forge-headless-wrapper.XXXXXXXX") || exit 12
-    if [[ -n "$requested_project_log" ]]; then
-        log_path="$temporary_root/transcript.log"
-    fi
     headless_arguments=(
         "$temporary_root" GhidraDwarfForgeHeadless -deleteProject -noanalysis
         -postScript GhidraDwarfForgeReadOnly.java "$project_dir" "$project_name" "$program"
         "${export_options[@]}"
     )
+fi
+
+if [[ -n "$requested_log" ]]; then
+    log_path="$temporary_root/transcript.log"
 fi
 
 # Ghidra's Unix launcher sets its own umask before starting the export JVM.
@@ -424,10 +458,10 @@ if ((pipeline_status[1] != 0)); then
     exit 12
 fi
 
-if [[ -n "$requested_project_log" ]]; then
+if [[ -n "$requested_log" ]]; then
     # The saved program may name a different original than the supplied --input.
     # Exclusive creation also protects a destination created while Ghidra ran.
-    python3 - "$log_path" "$requested_project_log" <<'PYLOG' || exit 12
+    python3 - "$log_path" "$requested_log" <<'PYLOG' || exit 12
 import shutil
 import sys
 
@@ -464,11 +498,6 @@ except (ValueError, OSError) as error:
     sys.exit("ghidra-dwarf-forge-headless: " + str(error))
 PYTHON
 
-support_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
-extension_dir="$support_dir/.."
-if [[ ! -f "$extension_dir/lib/GhidraDwarfForge.jar" ]]; then
-    extension_dir="$ghidra_dir/Ghidra/Extensions/GhidraDwarfForge"
-fi
 report_status=0
 "$support_dir/ghidra-dwarf-forge-report" --ghidra-dir="$ghidra_dir" --extension-dir="$extension_dir" \
     --report="$report_file" --terminal-status || report_status=$?

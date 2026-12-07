@@ -30,7 +30,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
@@ -136,7 +136,7 @@ public final class StackControlFlowSmoke {
                             (bytes == 4 ? "w0" : "x0")), program, SourceType.USER_DEFINED));
                     variable = function.getParameter(0);
                 }
-                var registers = TargetRegisterMap.forTarget(x86 ? "x86_64" : "aarch64");
+                var registers = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64");
                 var rejected = local ? GhidraVariableStorage.stableLocal(program, function, variable, registers, TaskMonitor.DUMMY) : null;
                 var intervals = local ? StackLocalLifetime.prove(program, function, variable, registers, rejected, TaskMonitor.DUMMY) :
                     StackValueFlow.prove(program, function, function.getParameter(0), registers, TaskMonitor.DUMMY);

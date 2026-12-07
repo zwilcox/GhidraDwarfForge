@@ -36,7 +36,7 @@ public final class LexicalScopeSmoke {
         var signature = new ProgramTypeModel.FunctionSignature("scoped", entry, type, List.of(), List.of(
             new ProgramTypeModel.LocalVariable("outer_saved", 4, type, 0, true, "USER_DEFINED"),
             new ProgramTypeModel.LocalVariable("inner_saved", 4, type, 0, true, "USER_DEFINED")), false, false, "default", "USER_DEFINED");
-        var storage = new RegisterStorage(new DwarfRegister("fixture_register", 0), 0, 32);
+        var storage = new RegisterStorage(new RegisterIdentity("x86_64", "RAX"), 0, 32);
         var evidence = new Evidence(Confidence.USER_DEFINED, "isolated serialization fixture");
         var locations = new VariableStorageModel(List.of(
             new VariableLocation("scoped", entry, "outer_saved", VariableKind.LOCAL, 4,

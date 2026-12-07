@@ -30,7 +30,7 @@ import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 
@@ -68,7 +68,7 @@ public final class DelayedReturnPrefixSmoke {
                         function.replaceParameters(Function.FunctionUpdateType.DYNAMIC_STORAGE_ALL_PARAMS, true,
                             SourceType.USER_DEFINED, new ParameterImpl("value", type, program));
                         var parameter = function.getParameter(0);
-                        var registers = TargetRegisterMap.forTarget(wide && !variant.endsWith("32addr") ?
+                        var registers = ElfRegisterProfile.forTarget(wide && !variant.endsWith("32addr") ?
                             (big ? "mips64" : "mips64el") : (big ? "mips" : "mipsel"));
                         var stable = GhidraVariableStorage.stableParameter(program, function, parameter, registers, TaskMonitor.DUMMY);
                         require(stable instanceof UnavailableStorage, "write incorrectly stable");
