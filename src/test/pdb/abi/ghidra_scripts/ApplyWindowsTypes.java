@@ -116,7 +116,7 @@ public class ApplyWindowsTypes extends GhidraScript {
         signature("entry", integer, false);
         signature("copy_odd", oddUnion, false, arg("input", oddUnion), arg("increment", integer));
         signature("box_float", boxed, false, arg("input", boxed), arg("increment", new FloatDataType(manager)));
-        var pe = PeImage.read(Path.of(currentProgram.getExecutablePath()), monitor::isCancelled);
+        var pe = PeImage.read(Path.of(getScriptArgs()[1]), monitor::isCancelled);
         var convention = WindowsX64CallingConvention.forProgram(currentProgram, pe).orElseThrow();
         var real = new DoubleDataType(manager);
         var floating = new FloatDataType(manager);

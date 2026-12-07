@@ -53,7 +53,7 @@ def verify_exports(args, work, project):
     shutil.copyfile(compiler / image.name, image)
     headless = args.ghidra / "support" / ("analyzeHeadless.bat" if os.name == "nt" else "analyzeHeadless")
     curation = run([headless, project, "Types", "-import", image, "-scriptPath", HERE / "ghidra_scripts",
-        "-postScript", "ApplyWindowsTypes.java", compiler / "facts.json"], exported / "curation.log")
+        "-postScript", "ApplyWindowsTypes.java", compiler / "facts.json", image], exported / "curation.log")
     if "ApplyWindowsTypes.java> Saved the typed x64 fixture and eight analyst signatures" not in curation:
         raise ValueError("Ghidra did not save the curated signatures")
     for attempt in ("first", "repeat"):
