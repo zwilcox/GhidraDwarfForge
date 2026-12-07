@@ -33,10 +33,13 @@ def pointer(text):
     return int(text.replace("`", ""), 16)
 
 
-def commands(target, rva):
+def commands(target, rva, member):
     first = "@rcx" if target == "x64" else "@x0"
     lines = [".symopt-0x40", ".symopt+0x400", ".reload /f classes.exe", "lm v m classes",
-             f"bp classes+0x{rva:x}", "g", f"r @$t0={first}", '.printf "CLASS-STOP %p %p\\n", @$ip, @$t0',
+             f"bp classes+0x{member:x}", f"bp classes+0x{rva:x}", "g", "pc",
+             ".echo CLASS-ACTIVE", "dv /t /v this",
+             f'.printf "CLASS-MEMBER %p %p %p\\n", @$ip, {first}, @@c++(this)',
+             "g", f"r @$t0={first}", '.printf "CLASS-STOP %p %p\\n", @$ip, @$t0',
              ".echo CLASS-LAYOUT", "dt -r1 classes!shapes::Drawing @$t0", ".echo CLASS-LEFT",
              "dt classes!left::Tag", ".echo CLASS-RIGHT", "dt classes!right::Tag", ".echo CLASS-FRAME",
              "k 3", ".frame /r 1", "dv /t /v this", '.printf "CLASS-THIS %p\\n", @@c++(this)']
@@ -49,7 +52,24 @@ def commands(target, rva):
     return [*lines, ".echo CLASS-END", "q"]
 
 
-def observe(log, root, rva):
+def direct_observation_call(pe, instruction, sink, arch):
+    if arch == "x64":
+        raw = pe.data[pe.file_offset(instruction):pe.file_offset(instruction + 4) + 1]
+        if len(raw) == 5 and raw[0] == 0xe8:
+            return instruction + 5 + int.from_bytes(raw[1:], "little", signed=True) == sink
+    elif arch == "arm64" and instruction % 4 == 0:
+        raw = pe.data[pe.file_offset(instruction):pe.file_offset(instruction + 3) + 1]
+        if len(raw) == 4:
+            word = int.from_bytes(raw, "little")
+            if word >> 26 == 0b100101:
+                delta = word & 0x03ffffff
+                if delta & 0x02000000:
+                    delta -= 0x04000000
+                return instruction + 4 * delta == sink
+    return False
+
+
+def observe(log, root, rva, pe, arch, member):
     # Redirected cdb prints some answers on the same line as its process/thread prompt.
     log = re.sub(r"(?m)^(?:[0-9a-fA-F]+:[0-9a-fA-F]+> *)+", "", log)
     module = unique(rf"^\s*({ADDRESS})\s+({ADDRESS})\s+classes\s+(?:[A-Z]\s+)?\(private pdb symbols\)\s+(.+?\.pdb)\s*$", log)
@@ -60,6 +80,17 @@ def observe(log, root, rva):
     address = pointer(stop[2])
     if pointer(stop[1]) != pointer(module[1]) + rva or not address:
         raise ValueError("cdb stopped at the wrong instruction or received a null object")
+    active = unique(rf"^CLASS-MEMBER ({ADDRESS}) ({ADDRESS}) ({ADDRESS})\s*$", log)
+    instruction = pointer(active[1]) - pointer(module[1])
+    if not member <= instruction < pointer(module[2]) - pointer(module[1]) or not direct_observation_call(pe, instruction, rva, arch):
+        raise ValueError("The active member did not stop at the original call to record_class_values")
+    if pointer(active[2]) != address or pointer(active[3]) != address:
+        raise ValueError("The active member's this differs from the actual object passed to the callee")
+    active_start = unique(r"^CLASS-ACTIVE\s*$", log)
+    active_this = unique(r"(?:class|struct)\s+shapes::Drawing\s*\*\s*this\s*=\s*0x(" + ADDRESS + ")",
+                         log[active_start.end():active.start()])
+    if pointer(active_this[1]) != address:
+        raise ValueError("The typed object in the active method differs from the argument")
     actual = pointer(unique(rf"^CLASS-THIS ({ADDRESS})\s*$", log)[1])
     if actual != address:
         raise ValueError("The member's this differs from the object passed to record_class_values")
@@ -88,7 +119,8 @@ def observe(log, root, rva):
     if pointer(member_this[1]) != address:
         raise ValueError("The typed this displayed by dv differs from the object argument")
     for field in ("left_tag", "right_tag"):
-        unique(r"^\s*\+0x[0-9a-f]+\s+" + field + r"\s*:.*$", layout)
+        row = unique(r"^\s*\+0x([0-9a-f]+)\s+" + field + r"\s*:.*$", layout)
+        layout_values[field] = int(row[1], 16)
     left = section("LEFT", "RIGHT")
     right = section("RIGHT", "FRAME")
     unique(r"^\s*\+0x000\s+value\s*:\s*Int4B\s*$", left)
@@ -96,7 +128,16 @@ def observe(log, root, rva):
     unique(r"^\s*\+0x004\s+generation\s*:\s*Int4B\s*$", right)
     if re.search(r"\bgeneration\s*:", left) or "shapes::Drawing::measure" not in section("FRAME", "END"):
         raise ValueError("The debugger confused the two Tag types or selected the wrong member")
-    return {"stopRva": rva, "thisMatchesObject": True, "fields": fields, "memberOffsets": layout_values}
+    return {"stopRva": rva, "activeMemberCallRva": instruction, "thisMatchesObject": True, "fields": fields, "memberOffsets": layout_values}
+
+
+def compare_reference(results, reference, compiler_sha):
+    if reference["pdbSha256"] != compiler_sha or results["pdbSha256"] == compiler_sha:
+        raise ValueError("Expected independently generated Forge and compiler PDBs for the class comparison")
+    for key in ("imageSha256", "debuggerSha256", "stopRva", "activeMemberCallRva", "thisMatchesObject", "memberOffsets", "fields"):
+        if results[key] != reference[key]:
+            raise ValueError(f"The Forge and compiler class observations differ for {key}")
+    return dict(results, compilerPdbSha256=compiler_sha)
 
 
 def main():
@@ -104,6 +145,8 @@ def main():
     parser.add_argument("--reference", required=True, type=Path)
     parser.add_argument("--pdb", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--compiler-observations", type=Path,
+                        help="The native cdb result for the compiler PDB on the same original image")
     parser.add_argument("--architecture", choices=("x64", "arm64"), required=True)
     args = parser.parse_args()
     directory = args.reference.resolve()
@@ -120,6 +163,9 @@ def main():
         raise ValueError("Expected the native debugger and fixture for the selected host")
     match = unique(r"^\s*[0-9a-f]+:[0-9a-f]+\s+record_class_values\s+([0-9a-f]+)\s+f\s+.*$", link_map.read_text())
     rva = int(match[1], 16) - pe.image_base
+    method = unique(r"^\s*[0-9a-f]+:[0-9a-f]+\s+\?measure@Drawing@shapes@@\S+\s+([0-9a-f]+)\s+f\s+classes\.obj\s*$", link_map.read_text())
+    member = int(method[1], 16) - pe.image_base
+    pe.file_offset(member)
     pe.file_offset(rva)
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -129,7 +175,7 @@ def main():
     shutil.copyfile(args.pdb, root / "classes.pdb")
     pdb_sha = digest(args.pdb)
     args_path = out / "commands.cdb"
-    args_path.write_bytes(("\r\n".join(commands(args.architecture, rva)) + "\r\n").encode())
+    args_path.write_bytes(("\r\n".join(commands(args.architecture, rva, member)) + "\r\n").encode())
     env = {k: v for k, v in os.environ.items() if k.upper() not in
            {"_NT_SYMBOL_PATH", "_NT_ALT_SYMBOL_PATH", "_NT_SOURCE_PATH", "_NT_EXECUTABLE_IMAGE_PATH"}}
     with (out / "cdb.log").open("wb") as log:
@@ -137,13 +183,18 @@ def main():
                        input=args_path.read_bytes(), stdout=log, stderr=subprocess.STDOUT, timeout=180, check=True)
     raw = (out / "cdb.log").read_text(encoding="utf-8", errors="replace")
     try:
-        results = observe(raw, root, rva)
+        results = observe(raw, root, rva, pe, args.architecture, member)
     except ValueError:
         print(raw, file=sys.stderr)
         raise
     if digest(root / "classes.exe") != report["imageSha256"] or digest(root / "classes.pdb") != pdb_sha:
         raise ValueError("A debugger input changed")
     results.update(pdbSha256=pdb_sha, imageSha256=report["imageSha256"], debuggerSha256=digest(debugger))
+    if pdb_sha != report["pdbSha256"] or args.compiler_observations is not None:
+        if args.compiler_observations is None:
+            raise ValueError("The Forge class check requires --compiler-observations from the same debugger")
+        reference = json.loads(args.compiler_observations.read_text(encoding="utf-8"))
+        results = compare_reference(results, reference, report["pdbSha256"])
     (out / "result.json").write_text(json.dumps(results, indent=4) + "\n")
 
 
