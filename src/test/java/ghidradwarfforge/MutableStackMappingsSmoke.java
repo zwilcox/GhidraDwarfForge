@@ -21,7 +21,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
@@ -115,7 +115,7 @@ public final class MutableStackMappingsSmoke {
                 var groups = GhidraLocalMappings.extract(program, function, TaskMonitor.DUMMY, diagnostics::add);
                 require(groups.size() == 1, "saved identity " + context + diagnostics);
                 var group = groups.getFirst();
-                var registers = TargetRegisterMap.forTarget(x86 ? "x86_64" : "aarch64");
+                var registers = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64");
                 var proof = MergedLocalLifetime.prove(program, function, group, registers, TaskMonitor.DUMMY);
                 boolean negative = shape.equals("offcut") || shape.equals("other-owner");
                 if (negative) require(proof.isEmpty(), "unproved mapping must be omitted " + context);

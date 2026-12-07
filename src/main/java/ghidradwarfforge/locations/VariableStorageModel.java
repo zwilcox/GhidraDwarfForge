@@ -26,20 +26,18 @@ public record VariableStorageModel(List<VariableLocation> variables) {
     }
 
     /**
-     * A verified Ghidra-to-DWARF register mapping. lowBytePieceBits is the
-     * maximum low-bit byte piece whose ABI placement is known, or zero when
-     * only explicitly offset bit pieces are justified.
+     * Target profile and canonical Ghidra register name. An extracted program also supplies
+     * its concrete Ghidra language ID. RegisterStorage carries the selected physical bit slice.
      */
-    public record DwarfRegister(String ghidraName, int dwarfNumber, int lowBytePieceBits) {
-        public DwarfRegister(String ghidraName, int dwarfNumber) {
-            this(ghidraName, dwarfNumber, 0);
+    public record RegisterIdentity(String target, String languageId, String ghidraName) {
+        public RegisterIdentity(String target, String ghidraName) {
+            this(target, null, ghidraName);
         }
 
-        public DwarfRegister {
+        public RegisterIdentity {
+            requireText(target, "register target");
+            if (languageId != null) requireText(languageId, "register language");
             requireText(ghidraName, "Ghidra register name");
-            if (dwarfNumber < 0 || lowBytePieceBits < 0 || lowBytePieceBits % Byte.SIZE != 0) {
-                throw new IllegalArgumentException("invalid DWARF register or byte-piece contract");
-            }
         }
     }
 
@@ -56,7 +54,7 @@ public record VariableStorageModel(List<VariableLocation> variables) {
     }
 
     /** A register or an explicitly described slice of its value. */
-    public record RegisterStorage(DwarfRegister register, int valueBitOffset,
+    public record RegisterStorage(RegisterIdentity register, int valueBitOffset,
             int bitSize) implements Storage {
         public RegisterStorage {
             if (register == null || valueBitOffset < 0 || bitSize <= 0) {
@@ -66,7 +64,7 @@ public record VariableStorageModel(List<VariableLocation> variables) {
     }
 
     /** Memory addressed by a mapped target register plus a signed byte offset. */
-    public record RegisterRelativeStorage(DwarfRegister register,
+    public record RegisterRelativeStorage(RegisterIdentity register,
             long byteOffset) implements Storage {
         public RegisterRelativeStorage {
             if (register == null) {

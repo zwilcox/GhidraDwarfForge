@@ -26,6 +26,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
@@ -102,7 +103,7 @@ public final class LocalDefinitionFlowSmoke {
                     (bytes == 4 ? "w9" : "x9"));
                 var local = (LocalVariable) function.addLocalVariable(new LocalVariableImpl("held", firstUse,
                     type, register, program, SourceType.USER_DEFINED), SourceType.USER_DEFINED);
-                var map = TargetRegisterMap.forTarget(target);
+                var map = ElfRegisterProfile.forTarget(target);
                 var rejected = GhidraVariableStorage.stableLocal(program, function, local, map, TaskMonitor.DUMMY);
                 var intervals = RegisterDefinitionFlow.prove(program, function, local, map, rejected, TaskMonitor.DUMMY);
                 String context = target + "/" + bytes + "/" + shape + "/kill=" + kill + " " + intervals;
@@ -225,7 +226,7 @@ public final class LocalDefinitionFlowSmoke {
         require(RegisterDefinitionFlow.prove(program, function, local, map, rejected, TaskMonitor.DUMMY).isEmpty(),
             "entry local acquired an unproved initial value");
         local.setFirstUseOffset(firstUse);
-        require(RegisterDefinitionFlow.prove(program, function, local, TargetRegisterMap.forTarget("mips"),
+        require(RegisterDefinitionFlow.prove(program, function, local, ElfRegisterProfile.forTarget("mips"),
             rejected, TaskMonitor.DUMMY).isEmpty(), "unmapped register acquired a location");
 
         // Saved variables may reuse storage at different first-use offsets. A

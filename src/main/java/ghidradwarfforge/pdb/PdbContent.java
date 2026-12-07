@@ -296,7 +296,8 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
      * The variables and nested scopes of a procedure or block.
      *
      * @param locals the parameters and locals, in the order a debugger lists them
-     * @param statics static variables declared in the scope: {@code S_LDATA32} or {@code S_GDATA32}
+     * @param statics static variables declared in the scope, each written as {@code S_LDATA32};
+     *     none may be global
      * @param blocks nested lexical scopes, which may not overlap each other
      */
     public record Scope(List<Local> locals, List<Data> statics, List<Block> blocks) {
@@ -307,6 +308,11 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             locals = List.copyOf(locals);
             statics = List.copyOf(statics);
             blocks = List.copyOf(blocks);
+            for (Data data : statics) {
+                if (data.global()) {
+                    throw new IllegalArgumentException("the function static " + data.name() + " is global");
+                }
+            }
         }
 
         /** Variables with no static variables or blocks. */

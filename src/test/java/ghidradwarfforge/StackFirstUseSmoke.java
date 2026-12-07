@@ -31,7 +31,7 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.exception.InvalidInputException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.StackStorage;
@@ -113,7 +113,7 @@ public final class StackFirstUseSmoke {
                 function.replaceParameters(Function.FunctionUpdateType.CUSTOM_STORAGE, true,
                     SourceType.USER_DEFINED, parameter);
                 require(GhidraVariableStorage.stableParameter(program, function, parameter,
-                    TargetRegisterMap.forTarget(target.map()), TaskMonitor.DUMMY).equals(new StackStorage(16)),
+                    ElfRegisterProfile.forTarget(target.map()), TaskMonitor.DUMMY).equals(new StackStorage(16)),
                     "stack parameter convention changed");
                 var baseline = extract(program, function, target, 0);
                 if (program.getDefaultPointerSize() == 8) {

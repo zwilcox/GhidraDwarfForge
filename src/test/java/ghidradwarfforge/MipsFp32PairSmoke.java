@@ -25,8 +25,9 @@ import ghidra.program.model.symbol.SourceType;
 import ghidra.program.model.symbol.RefType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.CompositeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
@@ -47,9 +48,9 @@ public final class MipsFp32PairSmoke {
                 var language = DefaultLanguageService.getLanguageService()
                     .getLanguage(new LanguageID("MIPS:" + (big ? "BE" : "LE") + ":32:default"));
                 metadata(elf, big, 1);
-                var mapped = TargetRegisterMap.forElf(target, ElfImage.read(elf), () -> false);
+                var mapped = ElfRegisterProfile.forElf(target, ElfImage.read(elf), () -> false);
                 require(mapped.registerPairs().size() == 16, "missing explicit FP32 map");
-                require(TargetRegisterMap.forElf(big ? "mipsel" : "mips", ElfImage.read(elf),
+                require(ElfRegisterProfile.forElf(big ? "mipsel" : "mips", ElfImage.read(elf),
                     () -> false).registerPairs().isEmpty(), "endian mismatch accepted");
                 for (int first = 0; first < 32; first += 2) {
                     var alias = language.getRegister("f" + first + "_" + (first + 1));
@@ -60,13 +61,13 @@ public final class MipsFp32PairSmoke {
                         var piece = pieces.get(i);
                         int number = first + (big ? 1 - i : i);
                         require(piece.bitSize() == 32 && piece.storage() instanceof RegisterStorage r &&
-                            r.register().dwarfNumber() == 32 + number && r.valueBitOffset() == 0,
+                            DwarfRegisterTable.lookup(r.register()).number() == 32 + number && r.valueBitOffset() == 0,
                             "pair not in object-memory order");
                     }
                     require(!GhidraRegisterStorage.map(alias, 4, mapped, "partial").available(),
                         "partial pair invented a slice");
                     require(!GhidraRegisterStorage.map(alias, 8,
-                        TargetRegisterMap.forTarget(target), "unclassified").available(),
+                        ElfRegisterProfile.forTarget(target), "unclassified").available(),
                         "unclassified target enabled pair");
                 }
                 for (int write : new int[] { 0, 0x44846000, 0x44846800 }) {
@@ -120,7 +121,7 @@ public final class MipsFp32PairSmoke {
                             require(joinedLocation instanceof CompositeStorage composite && composite.totalBitSize() == 128,
                                 "incomplete joined FP32 value: " + joinedLocation);
                             var numbers = ((CompositeStorage) joinedLocation).pieces().stream()
-                                .map(piece -> ((RegisterStorage) piece.storage()).register().dwarfNumber()).toList();
+                                .map(piece -> DwarfRegisterTable.lookup(((RegisterStorage) piece.storage()).register()).number()).toList();
                             require(numbers.equals(big ? List.of(47, 46, 45, 44) : List.of(44, 45, 46, 47)),
                                 "joined register order differs from object memory order: " + numbers);
                             if (write != 0) {
@@ -147,7 +148,7 @@ public final class MipsFp32PairSmoke {
                 }
                 for (int abi : new int[] { 0, 3, 5, 6, 7 }) {
                     metadata(elf, big, abi);
-                    require(TargetRegisterMap.forElf(target, ElfImage.read(elf), () -> false)
+                    require(ElfRegisterProfile.forElf(target, ElfImage.read(elf), () -> false)
                         .registerPairs().isEmpty(), "other FP ABI enabled pairs");
                 }
             }

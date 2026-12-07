@@ -61,6 +61,17 @@ public final class CoverageReportTool {
                 catch (ExportReportClaims.TerminalReportException terminal) {
                     return terminal.status() == ExportReport.Status.FATAL ? 10 : 11;
                 }
+                catch (java.io.IOException dwarfFailure) {
+                    // JSON object fields may arrive in any order. Confirm the complete PE schema.
+                    try {
+                        PdbExportReport.validate(path, cancelled);
+                        return 0;
+                    }
+                    catch (java.io.IOException pdbFailure) {
+                        dwarfFailure.addSuppressed(pdbFailure);
+                        throw dwarfFailure;
+                    }
+                }
             }
             var report = ExportReportClaims.readWithCoverage(path, cancelled);
             if (options.containsKey("--before")) {

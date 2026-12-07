@@ -17,7 +17,7 @@ import ghidra.program.model.listing.LocalVariableImpl;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.model.FunctionSymbol;
 
 /** Real saved identities and listing conflicts; actual decompiler evidence is tested headlessly. */
@@ -57,7 +57,7 @@ public final class StaticRecoverySmoke {
                 admissionBoundaries(program, function, label, object, candidate);
                 var recovery = new GhidraStaticRecovery.Result(List.of(candidate), List.of());
                 var symbols = List.of(new FunctionSymbol("owner", entry.getOffset(), 64));
-                var registers = TargetRegisterMap.forTarget(profile[1]);
+                var registers = ElfRegisterProfile.forTarget(profile[1]);
                 var diagnostics = new ArrayList<String>();
                 var model = GhidraTypeGraph.extract(program, symbols, registers, 0, TaskMonitor.DUMMY, diagnostics::add,
                     Map.of(), Map.of(), Map.of(entry.getOffset(), recovery));

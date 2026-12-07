@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
 import ghidradwarfforge.locations.TargetRegisterMap.PairPiece;
 import ghidradwarfforge.locations.TargetRegisterMap.RegisterSlice;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
@@ -66,28 +67,29 @@ final class RegisterMapContractSmoke {
 
     private static void mapBounds() {
         for (String bad : new String[] {null, "", " \t"}) {
-            reject(() -> new TargetRegisterMap(bad, "explicit fixture", NUMBERS));
-            reject(() -> new TargetRegisterMap("fixture", bad, NUMBERS));
+            reject(() -> new TargetRegisterMap(bad, "explicit fixture", NUMBERS.keySet()));
+            reject(() -> new TargetRegisterMap("fixture", bad, NUMBERS.keySet()));
         }
         reject(() -> new TargetRegisterMap("fixture", "explicit fixture", null));
-        reject(() -> new TargetRegisterMap("fixture", "explicit fixture", Map.of()));
-        reject(() -> new TargetRegisterMap("fixture", "explicit fixture", NUMBERS, null));
-        reject(() -> new TargetRegisterMap("fixture", "explicit fixture", NUMBERS, Map.of(), null, null));
+        reject(() -> new TargetRegisterMap("fixture", "explicit fixture", java.util.Set.of()));
+        reject(() -> new TargetRegisterMap("fixture", "explicit fixture", NUMBERS.keySet(), null));
+        reject(() -> new TargetRegisterMap("fixture", "explicit fixture", NUMBERS.keySet(), Map.of(), null, null));
         for (String bad : new String[] {null, "", " \t"}) {
             var numbers = new HashMap<>(NUMBERS);
             numbers.put(bad, 2);
-            reject(() -> new TargetRegisterMap("fixture", "explicit fixture", numbers));
+            reject(() -> new TargetRegisterMap("fixture", "explicit fixture", numbers.keySet()));
         }
         for (Integer bad : new Integer[] {null, -1, Integer.MIN_VALUE}) {
             var numbers = new HashMap<>(NUMBERS);
             numbers.put("other", bad);
-            reject(() -> new TargetRegisterMap("fixture", "explicit fixture", numbers));
+            reject(() -> new DwarfRegisterTable("fixture", "explicit fixture", numbers));
         }
         // Different physical names may share a DWARF number (register aliases).
-        var aliases = new TargetRegisterMap("fixture", "explicit alias", Map.of("lo", 0, "alias", 0));
-        require(aliases.dwarfNumbers().equals(Map.of("lo", 0, "alias", 0)), "valid numeric alias rejected");
+        var aliases = new DwarfRegisterTable("fixture", "explicit alias", Map.of("lo", 0, "alias", 0));
+        require(aliases.numbers().equals(Map.of("lo", 0, "alias", 0)), "valid numeric alias rejected");
+        var physical = new TargetRegisterMap("fixture", "explicit alias", aliases.numbers().keySet());
         for (String missing : new String[] {null, "", "absent"}) {
-            for (var storage : List.of(aliases.register(missing, 0, 32), aliases.registerRelative(missing, -8))) {
+            for (var storage : List.of(physical.register(missing, 0, 32), physical.registerRelative(missing, -8))) {
                 require(storage instanceof UnavailableStorage omitted &&
                     omitted.reason() == OmissionReason.UNMAPPED_REGISTER && !omitted.available() &&
                     omitted.diagnostic().contains(missing == null ? "<null>" : missing),
@@ -143,23 +145,23 @@ final class RegisterMapContractSmoke {
         var slice = new RegisterSlice("lo", 64, 4, 32, 0);
         var slices = new HashMap<>(Map.of("slice", slice));
         for (ByteOrder order : new ByteOrder[] {null, ByteOrder.BIG_ENDIAN, ByteOrder.LITTLE_ENDIAN}) {
-            var map = new TargetRegisterMap("fixture", "explicit fixture", numbers, pairs, slices, order);
+            var map = new TargetRegisterMap("fixture", "explicit fixture", numbers.keySet(), pairs, slices, order);
             require(map.registerStorageByteOrder() == order, "register storage order changed");
-            immutable(() -> map.dwarfNumbers().put("new", 2));
+            immutable(() -> map.registerNames().add("new"));
             immutable(() -> map.registerPairs().clear());
             immutable(() -> map.registerPairs().get("pair").clear());
             immutable(() -> map.registerSlices().clear());
         }
-        var map = new TargetRegisterMap("fixture", "explicit fixture", numbers, pairs, slices, ByteOrder.BIG_ENDIAN);
+        var map = new TargetRegisterMap("fixture", "explicit fixture", numbers.keySet(), pairs, slices, ByteOrder.BIG_ENDIAN);
         numbers.clear(); pieces.clear(); pairs.clear(); slices.clear();
-        require(map.dwarfNumbers().equals(NUMBERS) && map.registerPairs().equals(Map.of("pair", List.of(HIGH, LOW))) &&
+        require(map.registerNames().equals(NUMBERS.keySet()) && map.registerPairs().equals(Map.of("pair", List.of(HIGH, LOW))) &&
             map.registerSlices().equals(Map.of("slice", slice)), "caller changed retained register descriptions");
-        require(new ArrayList<>(map.dwarfNumbers().keySet()).equals(List.of("hi", "lo")),
+        require(new ArrayList<>(map.registerNames()).equals(List.of("hi", "lo")),
             "register metadata order is nondeterministic");
     }
 
     private static TargetRegisterMap map(Map<String, List<PairPiece>> pairs, Map<String, RegisterSlice> slices) {
-        return new TargetRegisterMap("fixture", "explicit fixture", NUMBERS, pairs, slices, null);
+        return new TargetRegisterMap("fixture", "explicit fixture", NUMBERS.keySet(), pairs, slices, null);
     }
 
     private static void reject(Runnable action) {

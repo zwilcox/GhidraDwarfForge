@@ -4,8 +4,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.elf.FixtureTextRange;
-import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.Confidence;
 import ghidradwarfforge.locations.VariableStorageModel.Evidence;
@@ -41,7 +41,7 @@ public final class FloatingRegisterSliceSmoke {
             false, false, "default", "USER_DEFINED");
         var location = new VariableLocation("scalar_slice", address, "upper_float",
             VariableKind.PARAMETER, 4, List.of(new LocationRange(address, address + 16,
-                TargetRegisterMap.forTarget("arm").register("d0", 32, 32),
+                ElfRegisterProfile.forTarget("arm").register("d0", 32, 32),
                 new Evidence(Confidence.USER_DEFINED, "isolated scalar slice producer smoke"))));
         var model = new ProgramTypeModel(types, List.of(signature), List.of(),
             new VariableStorageModel(List.of(location)));

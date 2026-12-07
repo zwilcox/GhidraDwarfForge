@@ -30,7 +30,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.targets.I386ParameterAllocation;
 import ghidradwarfforge.types.ProgramTypeModel;
@@ -128,7 +128,7 @@ public final class AllocationOmissionAuthoritySmoke {
     private static ProgramTypeModel extract(ProgramDB program, Function function, GhidraParameterAllocation policy,
             List<GhidraCallParameters.Entry> entries) throws CancelledException {
         return GhidraTypeGraph.extract(program, List.of(new FunctionSymbol(function.getName(), 0x1000, 2)),
-            TargetRegisterMap.forTarget("x86"), 0, TaskMonitor.DUMMY, ignored -> { }, Map.of(), Map.of(), Map.of(),
+            ElfRegisterProfile.forTarget("x86"), 0, TaskMonitor.DUMMY, ignored -> { }, Map.of(), Map.of(), Map.of(),
             policy, entries::add);
     }
 

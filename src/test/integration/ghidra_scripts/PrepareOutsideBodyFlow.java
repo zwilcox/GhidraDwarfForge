@@ -11,7 +11,7 @@ import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.symbol.SourceType;
 import ghidradwarfforge.GhidraVariableStorage;
 import ghidradwarfforge.GhidraImageBase;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -52,7 +52,7 @@ public class PrepareOutsideBodyFlow extends GhidraScript {
             throw new IllegalArgumentException("unknown operation");
         }
         var parameter = function.getParameter(1);
-        var registers = TargetRegisterMap.forTarget(args[3]);
+        var registers = ElfRegisterProfile.forTarget(args[3]);
         var storage = GhidraVariableStorage.stableParameter(currentProgram, function, parameter, registers, monitor);
         var result = new LinkedHashMap<String, Object>();
         result.put("mode", args[2]);

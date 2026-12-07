@@ -6,9 +6,19 @@ import ghidra.program.model.listing.Program;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.dwarf.DwarfSidecarExporter;
-import ghidradwarfforge.dwarf.ExportRequest;
+import ghidradwarfforge.export.ExportRequest;
+import ghidradwarfforge.export.ExportModel;
+import ghidradwarfforge.export.ExportControl;
+import ghidradwarfforge.export.ExportBackend;
+import ghidradwarfforge.pe.PeImage;
+import ghidradwarfforge.pe.PdbBackend;
+import ghidradwarfforge.pe.PeOutputName;
+import ghidradwarfforge.pe.PeWriterContext;
+import ghidradwarfforge.output.PdbExportReport;
+import ghidradwarfforge.elf.ElfExportOptions;
 import ghidradwarfforge.dwarf.ExportResult;
 import ghidradwarfforge.elf.DwarfTarget;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.output.CompanionArtifactPublisher;
 import ghidradwarfforge.output.SourceBundleStore;
 import ghidradwarfforge.output.ExportReport;
@@ -48,6 +58,7 @@ public final class GhidraExportCommand {
     private final TaskMonitor monitor;
 
     private PreparedReport committed;
+    private String committedPdbReport;
     private final List<String> publicationWarnings = new ArrayList<>();
 
     private GhidraExportCommand(GhidraScript script, GhidraState state, Program program, TaskMonitor monitor) {
@@ -69,7 +80,7 @@ public final class GhidraExportCommand {
             });
         }
         catch (Exception failure) {
-            if (committed == null) {
+            if (committed == null && committedPdbReport == null) {
                 boolean cancelled = failure instanceof CancelledException || failure instanceof CancellationException;
                 script.printerr("GhidraDwarfForge report: " +
                     ExportReport.terminal(cancelled ? ExportReport.Status.CANCELLED : ExportReport.Status.FATAL,
@@ -79,6 +90,10 @@ public final class GhidraExportCommand {
             publicationWarnings.add("Export committed. Post-publication processing failed: " + failure);
         }
         if (committed != null) finishReport();
+        if (committedPdbReport != null) {
+            for (String warning : publicationWarnings) script.printerr("GhidraDwarfForge: " + warning);
+            script.println("GhidraDwarfForge report: " + committedPdbReport);
+        }
     }
 
     private void finishReport() {
@@ -132,7 +147,28 @@ public final class GhidraExportCommand {
             script.println("--packaged-natives is deprecated. DWARF export uses the Java producer.");
         }
         if (!options.containsKey("export")) {
-            script.println("Symbol export was not requested. Pass --export to write the DWARF sidecar and generated source.");
+            script.println("Symbol export was not requested. Pass --export to write the debug sidecar and generated source.");
+            return;
+        }
+
+        String executablePath = options.getOrDefault("input", currentProgram.getExecutablePath());
+        if (executablePath == null || executablePath.isBlank()) {
+            throw new IllegalStateException("The current program has no executable path; supply --input=<original executable>");
+        }
+        Path requestedInput = hostPath(executablePath);
+        Path requestedOutput = options.containsKey("output") ? hostPath(options.get("output")) : null;
+        GhidraExportConsistency consistency;
+        try {
+            consistency = GhidraExportConsistency.capture(currentProgram, requestedInput, monitor::isCancelled);
+        }
+        catch (IOException unavailable) {
+            throw new IOException("Cannot read original executable " + requestedInput +
+                "; supply --input=<path> when Ghidra's executable path is stale", unavailable);
+        }
+        var format = ExporterPreflight.select(currentProgram.getExecutableFormat(), consistency.observedInput(),
+            options.containsKey("raw-firmware"));
+        if (format == ExportBackend.Format.PE_PDB) {
+            runPeExport(requestedInput, requestedOutput, arguments, options, consistency);
             return;
         }
 
@@ -172,18 +208,7 @@ public final class GhidraExportCommand {
                 "Automatic loaders, formatters and optional unwind synthesis are not selected by this mode");
         }
         script.println("DWARF producer: " + DwarfSidecarExporter.PRODUCER_VERSION);
-        String executablePath = options.getOrDefault("input",
-            currentProgram.getExecutablePath());
-        if (executablePath == null || executablePath.isBlank()) {
-            throw new IllegalStateException(
-                "The current program has no executable path; supply --input=<original-ELF>");
-        }
-        Path requestedInput = hostPath(executablePath);
-        Path requestedOutput = options.containsKey("output")
-                ? hostPath(options.get("output")) : null;
-        var paths = selectOutputPaths(requestedInput, requestedOutput, arguments);
-        var consistency = ghidradwarfforge.GhidraExportConsistency.capture(
-            currentProgram, requestedInput, monitor::isCancelled);
+        var paths = selectOutputPaths(requestedInput, requestedOutput, arguments, null);
         Path input = consistency.inputPath();
         Path reportedInput = paths.input();
         Path output = paths.artifact();
@@ -205,7 +230,7 @@ public final class GhidraExportCommand {
         String inputHash = consistency.inputSha256();
         String importedHash = currentProgram.getExecutableSHA256();
         if (rawTarget == null) {
-            consistency.requireImportedElf(monitor::isCancelled);
+            consistency.requireImportedExecutable(monitor::isCancelled);
         }
         else if (importedHash != null && !importedHash.isBlank() &&
                 !importedHash.equalsIgnoreCase(inputHash)) {
@@ -289,9 +314,9 @@ public final class GhidraExportCommand {
                         }
                     }, decompileTimeout));
             monitor.checkCancelled();
-            var elfRegisters = ghidradwarfforge.locations.TargetRegisterMap.forElf(
-                target.name(), originalElf, monitor::isCancelled);
-            var registers = firmware == null ? elfRegisters : elfRegisters.withArmVfpBank(
+            var elfRegisters = ElfRegisterProfile.forElf(
+                target.name(), originalElf, monitor::isCancelled).withLanguage(currentProgram.getLanguageID().getIdAsString());
+            var registers = firmware == null ? elfRegisters : ElfRegisterProfile.withArmVfpBank(elfRegisters,
                 firmware.image().target().codeLimits().vfpDoubleRegisters(),
                 "raw firmware profile " + firmware.image().target().profile() + " FPU register bank");
             var callEntries = new ArrayList<ghidradwarfforge.GhidraCallParameters.Entry>();
@@ -348,10 +373,16 @@ public final class GhidraExportCommand {
             sourceProtectedPaths.addAll(protectedInputs);
             var formatterPlan = formatterSelection == null ? null :
                 ghidradwarfforge.formatters.FormatterPlan.prepare(typeModel, formatterSelection.selection(), monitor::isCancelled);
-            var request = new ExportRequest(functions,
-                source, typeModel, sourceOutput.getFileName().toString(), monitor::isCancelled,
-                modeCues, aliases, aliasModeCues, sectionModes, annotated.constants(), diagnostic,
+            var model = new ExportModel(target.description(originalElf), currentProgram.getLanguageID().getIdAsString(),
+                currentProgram.getCompilerSpec().getCompilerSpecID().getIdAsString(), ExportModel.Language.C,
+                new ExportRequest(functions, source, typeModel, sourceOutput.getFileName().toString(), annotated.constants()));
+            var control = new ExportControl(monitor::isCancelled, diagnostic);
+            var elfOptions = new ElfExportOptions(modeCues, aliases, aliasModeCues, sectionModes,
                 firmware == null && recovered != null ? recovered.plan().orElse(null) : null);
+            var dwarfWriter = new DwarfSidecarExporter(compression, formatterPlan == null ? Map.of() : formatterPlan.aliases(),
+                sourceBundle == null ? null : sourceBundle.fileLayout(), callSites.plan());
+            var backend = firmware == null ? dwarfWriter.bind(consistency.observedInput(), elfOptions)
+                : dwarfWriter.bind(firmware.image(), elfOptions);
             class Generation implements CompanionArtifactPublisher.GenerationWriter {
                 private SourceBundleStore.Installed sourceDependencies;
                 private PreparedGeneration prepared;
@@ -379,11 +410,7 @@ public final class GhidraExportCommand {
                 @Override public void write(List<Path> stages) throws Exception {
                     Path stagedOutput = stages.get(0);
                     Path stagedSource = stages.get(1);
-                    var exporter = new DwarfSidecarExporter(compression,
-                        formatterPlan == null ? Map.of() : formatterPlan.aliases(),
-                        sourceBundle == null ? null : sourceBundle.fileLayout(), callSites.plan());
-                    var result = firmware == null ? exporter.exportStaged(consistency.observedInput(), stagedOutput, request)
-                        : exporter.exportFirmware(firmware.image(), stagedOutput, request);
+                    var result = backend.write(model, stagedOutput, control);
                     if (sourceBundle != null) sourceDependencies.synchronizeSidecarTime(stagedOutput, monitor::isCancelled);
                     if (sourceBundle == null) source.writeAtomically(stagedSource);
                     else Files.write(stagedSource, sourceBundle.indexBytes(monitor::isCancelled));
@@ -397,7 +424,7 @@ public final class GhidraExportCommand {
                         currentProgram.getCompilerSpec().getCompilerSpecID().getIdAsString());
                     String outputHash = FileDigests.read(stagedOutput, monitor::isCancelled).sha256();
                     String sourceHash = FileDigests.read(stagedSource, monitor::isCancelled).sha256();
-                    ExportReport report = ExportReport.completed(result.target(), result.producer(),
+                    ExportReport report = ExportReport.completed(target, result.producer(),
                         reportedInput, inputHash, output, outputHash, sourceOutput, sourceHash,
                         result.functionCount(), result.sectionNames(), source, typeModel,
                         extraction.skippedFunctions(), diagnostics);
@@ -478,10 +505,61 @@ public final class GhidraExportCommand {
         }
     }
 
+    private void runPeExport(Path input, Path requestedOutput, String[] arguments, Map<String, String> options,
+            GhidraExportConsistency consistency) throws Exception {
+        for (String option : options.keySet()) {
+            if (!Set.of("export", "input", "output", "packaged-natives").contains(option)) {
+                throw new IllegalArgumentException("The symbol-free PDB exporter does not support --" + option);
+            }
+        }
+        consistency.requireImportedExecutable(monitor::isCancelled);
+        var image = PeImage.readObserved(consistency.observedInput(), monitor::isCancelled);
+        var target = ExporterPreflight.requirePeAgreement(currentProgram, image);
+        var paths = selectOutputPaths(input, requestedOutput, arguments, image.identity());
+        var outputs = List.of(paths.artifact(), paths.source());
+        GhidraProjectOutputProtection.requireSafeOutputs(currentProgram, outputs, monitor);
+        var protectedInputs = collectProtectedInputs(paths.input(), null, null);
+        CompanionArtifactPublisher.validate(consistency.inputPath(), outputs, protectedInputs.toArray(Path[]::new));
+        String languageId = currentProgram.getLanguageID().getIdAsString();
+        var source = ghidradwarfforge.source.SyntheticSourceFile.build(currentProgram.getName(), languageId, List.of());
+        String sourceName = paths.source().getFileName().toString();
+        var model = new ExportModel(target, languageId, currentProgram.getCompilerSpec().getCompilerSpecID().getIdAsString(),
+            ExportModel.Language.C, new ExportRequest(List.of(), source, null, sourceName, null));
+        String module = input.getFileName().toString();
+        var context = new PeWriterContext(image.machine(), image.preferredImageBase(), image.identity(), image.sections(),
+            module, module, List.of());
+        var backend = new PdbBackend(context);
+        var control = new ExportControl(monitor::isCancelled, script::println);
+        class Generation implements CompanionArtifactPublisher.GenerationWriter {
+            String report;
+
+            @Override public void write(List<Path> stages) throws IOException {
+                var result = backend.write(model, stages.get(0), control);
+                control.checkCancelled();
+                source.writeAtomically(stages.get(1));
+                var artifacts = new ExportReport.Artifacts(paths.input().toString(), consistency.inputSha256(),
+                    paths.artifact().toString(), FileDigests.read(stages.get(0), control.cancelled()).sha256(),
+                    paths.source().toString(), FileDigests.read(stages.get(1), control.cancelled()).sha256());
+                report = PdbExportReport.completed(result, context, artifacts).checkedJson(control.cancelled());
+            }
+        }
+        var generation = new Generation();
+        consistency.requireUnchanged(control.cancelled());
+        // M1 writes a symbol-free PDB. Only the later ownership-marker protocol can authorize replacement.
+        var cleanup = CompanionArtifactPublisher.stageAndPublishNewPair(consistency.inputPath(), paths.artifact(),
+            paths.source(), generation, () -> consistency.requireUnchanged(control.cancelled()), monitor::checkCancelled);
+        committedPdbReport = generation.report;
+        cleanup.ifPresent(problem -> publicationWarnings.add(problem.getMessage()));
+        script.println("GhidraDwarfForge symbol export PASS");
+        script.println("  PDB: " + paths.artifact());
+        script.println("  identity: " + image.identity().source() + ", age " + image.identity().age());
+    }
+
     private OutputPathPolicy.ExportPaths selectOutputPaths(Path requestedInput, Path requestedOutput,
-            String[] arguments) throws IOException, CancelledException {
+            String[] arguments, PeImage.Identity peIdentity) throws IOException, CancelledException {
         try {
-            return OutputPathPolicy.resolve(requestedInput, requestedOutput);
+            return peIdentity == null ? OutputPathPolicy.resolve(requestedInput, requestedOutput)
+                : OutputPathPolicy.resolvePe(requestedInput, requestedOutput, peIdentity);
         }
         catch (IOException defaultFailure) {
             if (requestedOutput != null || script.isRunningHeadless() ||
@@ -502,9 +580,11 @@ public final class GhidraExportCommand {
             finally {
                 script.setScriptArgs(arguments);
             }
-            Path selectedOutput = selectedDirectory.resolve(
-                requestedInput.getFileName() + ".dbg");
-            return OutputPathPolicy.resolve(requestedInput, selectedOutput);
+            String module = requestedInput.getFileName().toString();
+            Path selectedOutput = selectedDirectory.resolve(peIdentity == null ? module + ".dbg"
+                : PeOutputName.forModule(module, peIdentity));
+            return peIdentity == null ? OutputPathPolicy.resolve(requestedInput, selectedOutput)
+                : OutputPathPolicy.resolvePe(requestedInput, selectedOutput, peIdentity);
         }
     }
 

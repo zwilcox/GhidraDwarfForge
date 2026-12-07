@@ -1,5 +1,6 @@
 package ghidradwarfforge;
 
+import java.util.Set;
 import java.io.File;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -39,6 +40,8 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
@@ -79,7 +82,7 @@ public final class RegisterCopySmoke {
             // D0 starts at the low end of Q0 in BE8 register storage. D1 starts halfway through.
             if (destination.equals("d0")) {
                 require(backup != null && backup.start() == 0x1008 && backup.end() == 0x100c &&
-                    f.node("s0").equals(backup.bits()) && backup.storage().register().dwarfNumber() == 256,
+                    f.node("s0").equals(backup.bits()) && DwarfRegisterTable.lookup(backup.storage().register()).number() == 256,
                     "BE8 widened copy lost the low S0 bits of D0: " + backup);
             }
             else {
@@ -378,7 +381,7 @@ public final class RegisterCopySmoke {
                 "high destination slice acquired a low-slice copy fact");
         }
         var unmapped = new TargetRegisterMap("test", "negative unmapped backup",
-            Map.of(f.program().getRegister(f.incoming()).getBaseRegister().getName(), 99));
+            Set.of(f.program().getRegister(f.incoming()).getBaseRegister().getName()));
         require(RegisterCopyLifetime.prove(f.program(), 0x1000, 0x1018, good,
             original, f.bytes(), unmapped, TaskMonitor.DUMMY) == null,
             "unmapped copied register acquired a location");
@@ -484,7 +487,7 @@ public final class RegisterCopySmoke {
             return target.equals("x86_64") ? (bytes == 4 ? "EAX" : "RAX")
                 : (bytes == 4 ? "w1" : "x1");
         }
-        TargetRegisterMap map() { return TargetRegisterMap.forTarget(target); }
+        TargetRegisterMap map() { return ElfRegisterProfile.forTarget(target); }
         Parameter parameter() throws Exception {
             return new ParameterImpl("value", bytes == 4 ? IntegerDataType.dataType
                 : LongLongDataType.dataType, program.getRegister(incoming()), program);

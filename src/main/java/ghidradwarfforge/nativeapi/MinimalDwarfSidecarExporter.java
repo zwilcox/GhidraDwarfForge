@@ -189,15 +189,22 @@ public final class MinimalDwarfSidecarExporter {
             sectionModes = List.copyOf(sectionModes);
         }
 
-        ghidradwarfforge.dwarf.ExportRequest internal() {
-            return new ghidradwarfforge.dwarf.ExportRequest(FunctionSymbol.internal(functions),
-                syntheticSource, typeModel, sourceFileName, cancelled, modeCues, aliases, aliasModeCues,
-                sectionModes, syntheticConstants, diagnostic, framePlan);
+        ghidradwarfforge.export.ExportRequest internal() {
+            return new ghidradwarfforge.export.ExportRequest(FunctionSymbol.internal(functions),
+                syntheticSource, typeModel, sourceFileName, syntheticConstants);
+        }
+
+        ghidradwarfforge.elf.ElfExportOptions elfOptions() {
+            return new ghidradwarfforge.elf.ElfExportOptions(modeCues, aliases, aliasModeCues, sectionModes, framePlan);
+        }
+
+        ghidradwarfforge.export.ExportControl control() {
+            return new ghidradwarfforge.export.ExportControl(cancelled, diagnostic);
         }
     }
 
     public ExportResult export(Path input, Path output, ExportRequest request) throws IOException {
-        return ExportResult.of(exporter.export(input, output, request.internal()));
+        return ExportResult.of(exporter.export(input, output, request.internal(), request.elfOptions(), request.control()));
     }
 
     public ExportResult export(Path input, Path output, List<FunctionSymbol> functions) throws IOException {
@@ -344,6 +351,6 @@ public final class MinimalDwarfSidecarExporter {
      */
     public ExportResult exportFirmware(ghidradwarfforge.firmware.FirmwareExportImage firmware,
             Path output, ExportRequest request) throws IOException {
-        return ExportResult.of(exporter.exportFirmware(firmware, output, request.internal()));
+        return ExportResult.of(exporter.exportFirmware(firmware, output, request.internal(), request.elfOptions(), request.control()));
     }
 }

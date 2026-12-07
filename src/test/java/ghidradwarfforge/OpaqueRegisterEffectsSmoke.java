@@ -37,7 +37,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
@@ -110,7 +110,7 @@ public final class OpaqueRegisterEffectsSmoke {
 
     private static void checkSyscall(Fixture fixture) throws Exception {
         ProgramDB real = fixture.program();
-        var map = TargetRegisterMap.forTarget("aarch64");
+        var map = ElfRegisterProfile.forTarget("aarch64");
         var incoming = real.getRegister("w0");
         Parameter parameter = new ParameterImpl("value", IntegerDataType.dataType, incoming, real);
         var local = new LocalVariableImpl("copy", 0, IntegerDataType.dataType, incoming, real);
@@ -186,7 +186,7 @@ public final class OpaqueRegisterEffectsSmoke {
             Parameter floating = new ParameterImpl("floating", FloatDataType.dataType,
                 real.getRegister(name), real);
             require(GhidraVariableStorage.stableParameter(real, fixture.function(), floating,
-                TargetRegisterMap.forTarget("arm"), TaskMonitor.DUMMY).available(),
+                ElfRegisterProfile.forTarget("arm"), TaskMonitor.DUMMY).available(),
                 "pre-return scalar floating slice lost its valid location: " + name);
         }
         var invalidMetadata = List.of(
@@ -246,7 +246,7 @@ public final class OpaqueRegisterEffectsSmoke {
         Parameter parameter = new ParameterImpl("value", IntegerDataType.dataType,
             fixture.program().getRegister(name), fixture.program());
         return GhidraVariableStorage.stableParameter(program, fixture.function(), parameter,
-            TargetRegisterMap.forTarget(target), TaskMonitor.DUMMY);
+            ElfRegisterProfile.forTarget(target), TaskMonitor.DUMMY);
     }
 
     private static void checkTerminalPrefix(Fixture fixture) throws Exception {
@@ -304,7 +304,7 @@ public final class OpaqueRegisterEffectsSmoke {
 
     private static void prefix(Fixture fixture, Program program, boolean available) throws Exception {
         var real = fixture.program();
-        var map = TargetRegisterMap.forTarget("arm");
+        var map = ElfRegisterProfile.forTarget("arm");
         for (Parameter parameter : List.of(
                 new ParameterImpl("scalar", IntegerDataType.dataType, real.getRegister("r0"), real),
                 new ParameterImpl("pair", LongLongDataType.dataType,

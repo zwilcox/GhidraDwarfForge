@@ -30,7 +30,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
@@ -105,7 +105,7 @@ public final class RegisterBodyCoverageSmoke {
                         cancelled.cancel();
                         try {
                             GhidraVariableStorage.stableParameter(fixture.program(), fixture.function(),
-                                parameter(fixture), TargetRegisterMap.forTarget(profile.target()), cancelled);
+                                parameter(fixture), ElfRegisterProfile.forTarget(profile.target()), cancelled);
                             throw new AssertionError("empty listing swallowed cancellation");
                         }
                         catch (CancelledException expected) { checks++; }
@@ -128,7 +128,7 @@ public final class RegisterBodyCoverageSmoke {
 
     private static void checkAll(Fixture fixture, Program program, boolean available, String diagnostic) throws Exception {
         var real = fixture.program();
-        var map = TargetRegisterMap.forTarget(fixture.profile().target());
+        var map = ElfRegisterProfile.forTarget(fixture.profile().target());
         var first = real.getRegister(fixture.profile().first());
         var second = real.getRegister(fixture.profile().second());
         var pair = new VariableStorage(real, first, second);

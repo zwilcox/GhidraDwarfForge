@@ -32,6 +32,8 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
@@ -62,12 +64,12 @@ final class MergedLocalOwnershipSmoke {
         require(!at(baseline, f.firstPc).available(), "definition has not executed");
         var initial = at(baseline, f.firstReady);
         require(f.stack ? initial instanceof RegisterRelativeStorage :
-            initial instanceof RegisterStorage r && r.register().dwarfNumber() == (f.x86 ? 10 : 9),
+            initial instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == (f.x86 ? 10 : 9),
             "initial carrier matches independently encoded instructions");
         int latest = f.x86 ? (f.stack ? 10 : 11) : (f.stack ? 9 : 10);
-        require(at(baseline, f.secondReady) instanceof RegisterStorage r && r.register().dwarfNumber() == latest,
+        require(at(baseline, f.secondReady) instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == latest,
             "saved handoff uses the new register");
-        require(at(baseline, f.thirdReady) instanceof RegisterStorage r && r.register().dwarfNumber() == latest,
+        require(at(baseline, f.thirdReady) instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == latest,
             "updated logical value uses the current register");
         require(!at(baseline, f.lost).available(), "clobbered value cannot reappear from a stale physical backup");
         metadata(f, group, baseline);
@@ -94,7 +96,7 @@ final class MergedLocalOwnershipSmoke {
         }
         String stackName = f.x86 ? "RSP" : "sp";
         var incomplete = new TargetRegisterMap(f.registers.target(), "fixture omits local registers",
-            Map.of(stackName, f.x86 ? 7 : 31));
+            java.util.Set.of(stackName));
         require(MergedLocalLifetime.prove(f.program, f.function, group, incomplete, TaskMonitor.DUMMY).isEmpty(),
             "an unmapped carrier cannot be assigned a guessed DWARF register");
 
@@ -307,7 +309,7 @@ final class MergedLocalOwnershipSmoke {
             type = bytes == 4 ? IntegerDataType.dataType : LongLongDataType.dataType;
             first = program.getRegister(x86 ? (bytes == 4 ? "R10D" : "R10") : (bytes == 4 ? "w9" : "x9"));
             second = stack ? first : program.getRegister(x86 ? (bytes == 4 ? "R11D" : "R11") : (bytes == 4 ? "w10" : "x10"));
-            registers = TargetRegisterMap.forTarget(x86 ? "x86_64" : "aarch64");
+            registers = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64");
             int tx = program.startTransaction("actual saved assignments");
             try {
                 var body = new AddressSet(entry, entry.add(machine.length - 1));

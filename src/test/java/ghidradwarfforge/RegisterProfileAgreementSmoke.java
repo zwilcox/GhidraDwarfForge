@@ -8,6 +8,8 @@ import ghidra.program.model.lang.Language;
 import ghidra.program.model.lang.LanguageID;
 import ghidra.program.model.lang.Register;
 import ghidra.program.util.DefaultLanguageService;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.TargetRegisterMap.PairPiece;
 import ghidradwarfforge.locations.TargetRegisterMap.RegisterSlice;
@@ -22,10 +24,10 @@ final class RegisterProfileAgreementSmoke {
     private static int checks;
 
     static void check() throws Exception {
-        refused(mapped(null, 4, TargetRegisterMap.forTarget("arm")), "unresolved language register must stay unavailable");
+        refused(mapped(null, 4, ElfRegisterProfile.forTarget("arm")), "unresolved language register must stay unavailable");
         for (String id : List.of("ARM:LE:32:v8", "ARM:LEBE:32:v8LEInstruction")) {
             Language language = language(id);
-            var arm = TargetRegisterMap.forTarget("arm");
+            var arm = ElfRegisterProfile.forTarget("arm");
             for (String name : List.of("cpsr", "fpsr")) {
                 Register status = language.getRegister(name);
                 require(status != null && status.getBitLength() == 32, "missing Ghidra status register " + name);
@@ -47,36 +49,36 @@ final class RegisterProfileAgreementSmoke {
 
     /** Raw firmware FPU banks against the actual Cortex and v8-M register files. */
     private static void firmwareBanks(Language language) {
-        var full = TargetRegisterMap.forTarget("arm");
-        var none = full.withArmVfpBank(0, "test no FPU");
-        var d16 = full.withArmVfpBank(16, "test D16 FPU");
+        var full = ElfRegisterProfile.forTarget("arm");
+        var none = ElfRegisterProfile.withArmVfpBank(full, 0, "test no FPU");
+        var d16 = ElfRegisterProfile.withArmVfpBank(full, 16, "test D16 FPU");
         require(none.provenance().endsWith("; test no FPU") && d16.provenance().endsWith("; test D16 FPU"),
             "FPU bank basis is recorded");
-        require(none.dwarfNumbers().values().stream().noneMatch(number -> number >= 256),
+        require(DwarfRegisterTable.numbersFor(none).values().stream().noneMatch(number -> number >= 256),
             "no-FPU bank keeps no VFP register");
-        require(d16.dwarfNumbers().get("d15") == 271 && !d16.dwarfNumbers().containsKey("d16") &&
-            full.dwarfNumbers().get("d16") == 272, "D16 bank keeps exactly d0-d15");
+        require(DwarfRegisterTable.numbersFor(d16).get("d15") == 271 && !DwarfRegisterTable.numbersFor(d16).containsKey("d16") &&
+            DwarfRegisterTable.numbersFor(full).get("d16") == 272, "D16 bank keeps exactly d0-d15");
         for (var map : List.of(none, d16)) {
             var core = mapped(language.getRegister("r0"), 4, map);
-            require(core instanceof RegisterStorage r && r.register().dwarfNumber() == 0 && r.bitSize() == 32,
+            require(core instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == 0 && r.bitSize() == 32,
                 "core registers survive every FPU bank");
         }
         unmapped(mapped(language.getRegister("s0"), 4, none), "single-precision storage without an FPU");
         unmapped(mapped(language.getRegister("d0"), 8, none), "double-precision storage without an FPU");
         var single = mapped(language.getRegister("s31"), 4, d16);
-        require(single instanceof RegisterStorage r && r.register().dwarfNumber() == 271 &&
+        require(single instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == 271 &&
             r.valueBitOffset() == 32 && r.bitSize() == 32, "s31 is the upper half of d15");
         var wide = mapped(language.getRegister("d15"), 8, d16);
-        require(wide instanceof RegisterStorage r && r.register().dwarfNumber() == 271 && r.bitSize() == 64,
+        require(wide instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == 271 && r.bitSize() == 64,
             "d15 is the last D16 register");
         Register upper = language.getRegister("d16");
         require(upper != null, "the language decodes d16");
         unmapped(mapped(upper, 8, d16), "d16 is outside a D16 FPU");
         for (int count : new int[] {-1, 33}) {
-            rejected(() -> full.withArmVfpBank(count, "test"), "bank size is bounded");
+            rejected(() -> ElfRegisterProfile.withArmVfpBank(full, count, "test"), "bank size is bounded");
         }
-        rejected(() -> full.withArmVfpBank(16, " "), "bank basis is explicit");
-        rejected(() -> TargetRegisterMap.forTarget("aarch64").withArmVfpBank(16, "test"), "bank is ARM32 only");
+        rejected(() -> ElfRegisterProfile.withArmVfpBank(full, 16, " "), "bank basis is explicit");
+        rejected(() -> ElfRegisterProfile.withArmVfpBank(ElfRegisterProfile.forTarget("aarch64"), 16, "test"), "bank is ARM32 only");
     }
 
     private static void unmapped(Storage storage, String message) {
@@ -101,10 +103,10 @@ final class RegisterProfileAgreementSmoke {
      */
     private static void riscv(Language language) throws Exception {
         int xlen = language.getDefaultSpace().getPointerSize() * 8;
-        var map = TargetRegisterMap.forTarget(xlen == 32 ? "riscv32" : "riscv64");
+        var map = ElfRegisterProfile.forTarget(xlen == 32 ? "riscv32" : "riscv64");
         var sdk = ghidra.app.util.bin.format.dwarf.DWARFRegisterMappingsManager.readMappingForLang(language);
-        require(map.dwarfNumbers().size() == 64, "RISC-V map must cover x0-x31 and f0-f31");
-        for (var entry : map.dwarfNumbers().entrySet()) {
+        require(DwarfRegisterTable.numbersFor(map).size() == 64, "RISC-V map must cover x0-x31 and f0-f31");
+        for (var entry : DwarfRegisterTable.numbersFor(map).entrySet()) {
             Register register = language.getRegister(entry.getKey());
             int number = entry.getValue();
             require(register != null && register == register.getBaseRegister(),
@@ -115,10 +117,10 @@ final class RegisterProfileAgreementSmoke {
         }
         for (int number = 0; number < 64; number++) {
             Register register = sdk.getGhidraReg(number);
-            require(register != null && map.dwarfNumbers().get(register.getName()) == number,
+            require(register != null && DwarfRegisterTable.numbersFor(map).get(register.getName()) == number,
                 "SDK DWARF register " + number + " is absent from the RISC-V map");
         }
-        require(sdk.getDWARFStackPointerRegNum() == map.dwarfNumbers().get("sp"), "RISC-V stack pointer changed");
+        require(sdk.getDWARFStackPointerRegNum() == DwarfRegisterTable.numbersFor(map).get("sp"), "RISC-V stack pointer changed");
         lowBits(mapped(language.getRegister("a0"), 4, map), 10, 32, "int in a0");
         lowBits(mapped(language.getRegister("a1"), xlen / 8, map), 11, xlen, "XLEN value in a1");
         lowBits(mapped(language.getRegister("fa0"), 4, map), 42, 32, "float in fa0");
@@ -131,7 +133,7 @@ final class RegisterProfileAgreementSmoke {
     }
 
     private static void lowBits(Storage storage, int number, int bits, String message) {
-        require(storage instanceof RegisterStorage r && r.register().dwarfNumber() == number &&
+        require(storage instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == number &&
             r.valueBitOffset() == 0 && r.bitSize() == bits, "wrong RISC-V location for " + message + ": " + storage);
     }
 
@@ -151,13 +153,13 @@ final class RegisterProfileAgreementSmoke {
         for (int split : new int[] {8, 16}) {
             String second = split == 8 ? "cr6" : "cr5";
             var wrong = new TargetRegisterMap("test-only-profile", "deliberately incompatible child widths",
-                Map.of("cr7", 0, second, 1), Map.of("crall", List.of(
+                java.util.Set.of("cr7", second), Map.of("crall", List.of(
                     new PairPiece("cr7", 0, split), new PairPiece(second, split, 64 - split))));
             refused(mapped(register, 8, wrong), "paired child cannot absorb unrelated physical siblings");
         }
         // Both listed children are physically correct, but six others remain unrepresented.
         var incomplete = new TargetRegisterMap("test-only-profile", "incomplete real child coverage",
-            Map.of("cr7", 0, "cr6", 1), Map.of("crall", List.of(
+            java.util.Set.of("cr7", "cr6"), Map.of("crall", List.of(
                 new PairPiece("cr7", 0, 8), new PairPiece("cr6", 8, 8))));
         Storage missing = mapped(register, 8, incomplete);
         refused(missing, "two valid children cannot represent the entire eight-child container");
@@ -172,7 +174,7 @@ final class RegisterProfileAgreementSmoke {
         var good = new RegisterSlice(parent, 64, offset, 32, offset * 8);
         var map = sliceMap(name, good);
         Storage expected = mapped(register, 4, map);
-        require(expected instanceof RegisterStorage r && r.register().dwarfNumber() == 256 + index / 2 &&
+        require(expected instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == 256 + index / 2 &&
             r.bitSize() == 32 && r.valueBitOffset() == offset * 8, "known VFP half has incorrect logical bits");
         for (var wrong : List.of(
                 new RegisterSlice("d" + ((index / 2 + 1) % 16), 64, offset, 32, offset * 8),
@@ -191,8 +193,8 @@ final class RegisterProfileAgreementSmoke {
     }
 
     private static TargetRegisterMap sliceMap(String name, RegisterSlice slice) {
-        var ordinary = TargetRegisterMap.forTarget("arm");
-        return new TargetRegisterMap("arm", "test-only logical slice agreement", ordinary.dwarfNumbers(),
+        var ordinary = ElfRegisterProfile.forTarget("arm");
+        return new TargetRegisterMap("arm", "test-only logical slice agreement", ordinary.registerNames(),
             Map.of(), Map.of(name, slice), ByteOrder.LITTLE_ENDIAN);
     }
 
@@ -213,7 +215,7 @@ final class RegisterProfileAgreementSmoke {
         for (int index = 0; index < 2; index++) {
             int number = first + (big ? 1 - index : index);
             require(pieces.get(index).bitSize() == 32 && pieces.get(index).storage() instanceof RegisterStorage r &&
-                r.register().dwarfNumber() == 32 + number && r.bitSize() == 32 && r.valueBitOffset() == 0,
+                DwarfRegisterTable.lookup(r.register()).number() == 32 + number && r.bitSize() == 32 && r.valueBitOffset() == 0,
                 "pair does not follow independent object-memory order");
         }
         for (var wrong : List.of(
@@ -237,7 +239,7 @@ final class RegisterProfileAgreementSmoke {
     private static TargetRegisterMap pairMap(String name, List<PairPiece> pieces, boolean big) {
         String target = big ? "mips" : "mipsel";
         return new TargetRegisterMap(target, "test-only physical pair agreement",
-            TargetRegisterMap.forTarget(target).dwarfNumbers(), Map.of(name, pieces));
+            ElfRegisterProfile.forTarget(target).registerNames(), Map.of(name, pieces));
     }
 
     private static Storage mapped(Register register, int bytes, TargetRegisterMap map) {

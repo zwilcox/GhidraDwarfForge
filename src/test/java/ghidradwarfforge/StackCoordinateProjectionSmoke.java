@@ -7,6 +7,8 @@ import java.util.List;
 import ghidradwarfforge.GhidraVariableStorage.StackDepthInterval;
 import ghidradwarfforge.GhidraVariableStorage.StackDepthProfile;
 import ghidradwarfforge.GhidraVariableStorage.StorageInterval;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
@@ -34,7 +36,7 @@ public final class StackCoordinateProjectionSmoke {
             Long.MAX_VALUE - 4096, Long.MAX_VALUE - 1, Long.MAX_VALUE};
         int[] depths = {-1048576, -4096, -128, -1, 0, 1, 127, 4096, 1048576};
         for (Target target : TARGETS) {
-            var map = TargetRegisterMap.forTarget(target.name());
+            var map = ElfRegisterProfile.forTarget(target.name());
             for (long slot : slots) {
                 for (int depth : depths) {
                     coordinates(target, map, slot, depth);
@@ -77,7 +79,7 @@ public final class StackCoordinateProjectionSmoke {
                 if (input.known()) {
                     require(actual.storage() instanceof RegisterRelativeStorage, "known offset omitted");
                     var relative = (RegisterRelativeStorage) actual.storage();
-                    require(relative.register().dwarfNumber() == target.number(), "wrong stack register");
+                    require(DwarfRegisterTable.lookup(relative.register()).number() == target.number(), "wrong stack register");
                     require(currentPointer.add(BigInteger.valueOf(relative.byteOffset())).equals(objectAddress),
                         "debugger effective address disagrees with entry-relative object");
                 }

@@ -177,21 +177,24 @@ class CompatibilityFacadeTest {
         functions.clear();
         var internal = request.internal();
         require(internal.functions().equals(List.of(function.internal())) && internal.sourceFileName().equals("unit.c") &&
-            internal.cancelled() == cancelled && internal.diagnostic() == diagnostic &&
-            internal.framePlan() == null && internal.modeCues().isEmpty() && internal.aliases().isEmpty(),
+            request.control().cancelled() == cancelled && request.control().diagnostic() == diagnostic &&
+            request.elfOptions().framePlan() == null && request.elfOptions().modeCues().isEmpty() &&
+            request.elfOptions().aliases().isEmpty(),
             "request conversion is lossy");
         for (var nulls : List.of("cancelled", "diagnostic")) {
             var facade = outcome(() -> new MinimalDwarfSidecarExporter.ExportRequest(List.of(function), null, null,
                 "unit.c", nulls.equals("cancelled") ? null : cancelled, List.of(), List.of(), List.of(), List.of(), null,
                 nulls.equals("diagnostic") ? null : diagnostic, null));
-            var model = outcome(() -> new ghidradwarfforge.dwarf.ExportRequest(List.of(function.internal()), null, null,
-                "unit.c", nulls.equals("cancelled") ? null : cancelled, List.of(), List.of(), List.of(), List.of(), null,
-                nulls.equals("diagnostic") ? null : diagnostic, null));
+            var model = outcome(() -> new ghidradwarfforge.export.ExportControl(
+                nulls.equals("cancelled") ? null : cancelled, nulls.equals("diagnostic") ? null : diagnostic));
             same(facade, model, "request without " + nulls);
         }
 
         var target = new ghidradwarfforge.elf.DwarfTarget("x86_64", 8, true, "x86");
-        var result = new ghidradwarfforge.dwarf.ExportResult(target, 1, List.of(".debug_info"), "producer", null);
+        var description = new ghidradwarfforge.export.ExportModel.Target("x86_64", 8, true, "x86", java.util.OptionalLong.of(0), "fixture");
+        var result = new ghidradwarfforge.dwarf.ExportResult(description,
+            new ghidradwarfforge.export.ExportInventory(1, 0, 0, 0, 0, List.of()), List.of(".debug_info"),
+            "producer", "ORIGINAL_ELF", null);
         var facadeResult = MinimalDwarfSidecarExporter.ExportResult.of(result);
         require(facadeResult.equals(new MinimalDwarfSidecarExporter.ExportResult(DwarfTarget.of(target), 1,
             List.of(".debug_info"), "producer", null)), "result conversion is lossy");

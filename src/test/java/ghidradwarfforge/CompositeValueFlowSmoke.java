@@ -27,7 +27,8 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.GhidraVariableStorage.StorageInterval;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.CompositeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
@@ -118,13 +119,14 @@ public final class CompositeValueFlowSmoke {
                 function.replaceParameters(Function.FunctionUpdateType.CUSTOM_STORAGE, true, SourceType.USER_DEFINED,
                     new ParameterImpl("pair", type, storage, program, SourceType.USER_DEFINED));
                 Parameter parameter = function.getParameter(0);
-                var map = TargetRegisterMap.forTarget(x86 ? "x86_64" : "aarch64");
+                var map = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64")
+                    .withLanguage(language.getLanguageID().getIdAsString());
                 var intervals = CompositeValueFlow.prove(program, function, parameter, map, TaskMonitor.DUMMY);
                 String context = (x86 ? "x86" : "arm") + "/" + bytes + "/" + mixed + "/" + shape + " " + intervals;
                 var incoming = composite(at(intervals, base), context);
                 require(incoming.totalBitSize() == bytes * 16L && incoming.pieces().size() == 2, "exact size: " + context);
                 require(incoming.pieces().get(0).storage() instanceof RegisterStorage register &&
-                    register.register().dwarfNumber() == (x86 ? 5 : 0), "memory order: " + context);
+                    DwarfRegisterTable.lookup(register.register()).number() == (x86 ? 5 : 0), "memory order: " + context);
                 require(mixed == (incoming.pieces().get(1).storage() instanceof RegisterRelativeStorage), "incoming carrier: " + context);
                 require(composite(at(intervals, base + stackLoaded), context).pieces().get(1).storage() instanceof RegisterStorage,
                     "completed incoming stack load: " + context);
@@ -133,7 +135,7 @@ public final class CompositeValueFlowSmoke {
                 boolean valid = shape.equals("reload") || shape.equals("other") || shape.equals("late-load") || (mixed && shape.equals("second-backup"));
                 require(at(intervals, base + reloaded).available() == valid, "all pieces required: " + context);
                 if (valid) require(composite(at(intervals, base + reloaded), context).pieces().get(0).storage() instanceof RegisterStorage register &&
-                    register.register().dwarfNumber() == (x86 ? 10 : 9), "piece reload: " + context);
+                    DwarfRegisterTable.lookup(register.register()).number() == (x86 ? 10 : 9), "piece reload: " + context);
                 require(!at(intervals, base + lost).available() && !at(intervals, base + stale).available(), "lost piece/stale bytes: " + context);
                 var model = GhidraTypeGraph.extract(program, List.of(new FunctionSymbol("pieces", base,
                     body.getNumAddresses())), x86 ? "x86_64" : "aarch64", 0, TaskMonitor.DUMMY, ignored -> { });
@@ -196,7 +198,7 @@ public final class CompositeValueFlowSmoke {
                 function.replaceParameters(Function.FunctionUpdateType.CUSTOM_STORAGE, true, SourceType.USER_DEFINED,
                     new ParameterImpl("pair", type, storage, program, SourceType.USER_DEFINED));
                 var intervals = CompositeValueFlow.prove(program, function, function.getParameter(0),
-                    TargetRegisterMap.forTarget("arm"), TaskMonitor.DUMMY);
+                    ElfRegisterProfile.forTarget("arm"), TaskMonitor.DUMMY);
                 if (intervals.isEmpty()) {
                     System.out.println("empty ARM proof bigEndian=" + bigEndian + " mixed=" + mixed + " storage=" + storage);
                     System.out.println("decoded=" + RegisterDefinitionFlow.decodedInstructions(program, function, true, TaskMonitor.DUMMY).size());
@@ -207,8 +209,8 @@ public final class CompositeValueFlowSmoke {
                 int prefix = mixed ? 4 : 0;
                 var moved = composite(at(intervals, 0x1000 + prefix + 16), "ARM order " + bigEndian + "/" + mixed);
                 require(moved.pieces().size() == 2 && moved.totalBitSize() == 64 &&
-                    moved.pieces().get(0).storage() instanceof RegisterStorage low && low.register().dwarfNumber() == 4 &&
-                    moved.pieces().get(1).storage() instanceof RegisterStorage high && high.register().dwarfNumber() == 5,
+                    moved.pieces().get(0).storage() instanceof RegisterStorage low && DwarfRegisterTable.lookup(low.register()).number() == 4 &&
+                    moved.pieces().get(1).storage() instanceof RegisterStorage high && DwarfRegisterTable.lookup(high.register()).number() == 5,
                     "Ghidra significance order must become DWARF memory order: " + moved);
                 require(!at(intervals, 0x1000 + prefix + 20).available(), "retained half cannot stand for whole object");
             }

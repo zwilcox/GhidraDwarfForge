@@ -10,7 +10,7 @@ import ghidra.program.model.listing.Program;
 import java.util.Arrays;
 import ghidradwarfforge.*;
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.output.ArtifactPairPublisher;
@@ -68,7 +68,7 @@ public class InheritanceDecompilerFailureExport extends GhidraScript {
                 source.functions().stream().noneMatch(row -> row.decompiled() && row.address() > failed.getFirst().address())) {
             throw new AssertionError("native failure was not isolated from later functions");
         }
-        var registers = TargetRegisterMap.forElf(target.name(), elf, monitor::isCancelled);
+        var registers = ElfRegisterProfile.forElf(target.name(), elf, monitor::isCancelled);
         var extractionOptions = new GhidraTypeGraph.ExtractionOptions(registers, delta);
         var extracted = GhidraTypeGraph.extractFromDecompilation(currentProgram, functions,
             decompilation, extractionOptions, monitor, this::println);

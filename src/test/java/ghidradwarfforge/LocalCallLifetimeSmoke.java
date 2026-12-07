@@ -18,7 +18,7 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 
 /** Later-local call boundaries using actual caller/callee instructions and selected ABIs. */
 public final class LocalCallLifetimeSmoke {
@@ -85,7 +85,7 @@ public final class LocalCallLifetimeSmoke {
                 var local = (LocalVariable) function.addLocalVariable(new LocalVariableImpl("held",
                     callDefinition ? (x86 ? 10 : 12) : (x86 ? 3 : 8),
                     LongLongDataType.dataType, register, program, SourceType.USER_DEFINED), SourceType.USER_DEFINED);
-                var registers = TargetRegisterMap.forTarget(x86 ? "x86_64" : "aarch64");
+                var registers = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64");
                 var rejected = GhidraVariableStorage.stableLocal(program, function, local, registers, TaskMonitor.DUMMY);
                 var locations = RegisterDefinitionFlow.prove(program, function, local, registers, rejected, TaskMonitor.DUMMY);
                 String context = (x86 ? "x86" : "arm") + "/" + mode + " " + locations;
@@ -196,7 +196,7 @@ public final class LocalCallLifetimeSmoke {
                 if (merged) function.addLocalVariable(new LocalVariableImpl("held$1", transfer,
                     LongLongDataType.dataType, program.getRegister(x86 ? "R12" : "x19"), program,
                     SourceType.USER_DEFINED), SourceType.USER_DEFINED);
-                var registers = TargetRegisterMap.forTarget(x86 ? "x86_64" : "aarch64");
+                var registers = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64");
                 List<GhidraVariableStorage.StorageInterval> locations;
                 if (merged) {
                     var group = GhidraLocalMappings.extract(program, function, TaskMonitor.DUMMY, unused -> {}).getFirst();

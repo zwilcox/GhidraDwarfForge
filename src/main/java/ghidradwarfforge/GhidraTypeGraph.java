@@ -33,6 +33,7 @@ import ghidra.program.model.symbol.SymbolIterator;
 import ghidra.program.model.symbol.SymbolType;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.Confidence;
@@ -103,7 +104,7 @@ public final class GhidraTypeGraph {
             Map<Long, DataType> recoveredReturns,
             Map<Long, GhidraSyntheticSource.ParameterRecovery> recoveredParameters)
             throws CancelledException {
-        return extract(program, exportedFunctions, TargetRegisterMap.forTarget(targetName),
+        return extract(program, exportedFunctions, ElfRegisterProfile.forTarget(targetName).withLanguage(program.getLanguageID().getIdAsString()),
             rebaseDelta, monitor, diagnostic, recoveredReturns, recoveredParameters);
     }
 

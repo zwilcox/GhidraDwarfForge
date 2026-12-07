@@ -18,7 +18,7 @@ import ghidra.program.model.listing.LocalVariableImpl;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 
 /** Actual machine definitions must complete before a curated local acquires a location. */
 public final class DefinedRegisterLocalSmoke {
@@ -58,7 +58,7 @@ public final class DefinedRegisterLocalSmoke {
                 var type = width == 4 ? IntegerDataType.dataType : LongLongDataType.dataType;
                 var local = (LocalVariable) function.addLocalVariable(new LocalVariableImpl("held", 4,
                     type, register, program, SourceType.USER_DEFINED), SourceType.USER_DEFINED);
-                var mapping = TargetRegisterMap.forTarget(target);
+                var mapping = ElfRegisterProfile.forTarget(target);
                 var rejected = GhidraVariableStorage.stableLocal(program, function, local, mapping, TaskMonitor.DUMMY);
                 var ranges = GhidraVariableStorage.localPrefix(program, function, local, mapping, rejected, TaskMonitor.DUMMY);
                 require(ranges.size() == 3 && ranges.get(0).start() == 0x1000 && ranges.get(0).end() == 0x1008 &&

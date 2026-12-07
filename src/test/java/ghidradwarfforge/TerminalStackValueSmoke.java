@@ -18,7 +18,7 @@ import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 
 /** Opaque terminal effects cannot erase proven earlier stack values or escape into callers. */
@@ -65,7 +65,7 @@ public final class TerminalStackValueSmoke {
                 function.replaceParameters(Function.FunctionUpdateType.DYNAMIC_STORAGE_FORMAL_PARAMS, true,
                     SourceType.USER_DEFINED, new ParameterImpl("value", UnsignedIntegerDataType.dataType,
                         program, SourceType.USER_DEFINED));
-                var map = TargetRegisterMap.forTarget("arm");
+                var map = ElfRegisterProfile.forTarget("arm");
                 var intervals = StackValueFlow.prove(program, function, function.getParameter(0), map, TaskMonitor.DUMMY);
                 if (shape.equals("middle-opaque") || shape.equals("conditional-return")) {
                     require(intervals.isEmpty(), "nonterminal/conditional opacity must reject: " + shape);
