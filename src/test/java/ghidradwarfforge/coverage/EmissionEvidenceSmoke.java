@@ -13,7 +13,7 @@ import com.google.gson.GsonBuilder;
 
 import ghidradwarfforge.coverage.ExportEmission.*;
 import ghidradwarfforge.dwarf.TypeEmissionCancellation;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.*;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
@@ -72,7 +72,7 @@ public final class EmissionEvidenceSmoke {
             List.of(new Parameter("hidden", scalar, false)), List.of(), false, false, "default", "USER_DEFINED");
         var empty = new FunctionSignature("empty", symbols.get("empty"), voidType,
             List.of(), List.of(), false, false, "default", "USER_DEFINED");
-        var registers = TargetRegisterMap.forTarget("x86_64");
+        var registers = ElfRegisterProfile.forTarget("x86_64");
         var evidence = new Evidence(Confidence.USER_DEFINED, "fixture instruction and register oracle");
         var rdi = registers.register("RDI", 0, 64);
         var rax = registers.register("RAX", 0, 64);

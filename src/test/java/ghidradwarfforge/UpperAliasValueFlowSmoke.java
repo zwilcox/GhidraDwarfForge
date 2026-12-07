@@ -16,6 +16,8 @@ import ghidra.program.model.listing.ParameterImpl;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
@@ -69,7 +71,7 @@ public final class UpperAliasValueFlowSmoke {
                             new TargetRegisterMap.RegisterSlice("d1", 64, 4, 32, 32))) {
                         var slices = new java.util.HashMap<>(map.registerSlices());
                         slices.put("s1", invalid);
-                        var wrong = new TargetRegisterMap(map.target(), map.provenance(), map.dwarfNumbers(),
+                        var wrong = new TargetRegisterMap(map.target(), map.provenance(), map.registerNames(),
                             map.registerPairs(), slices, map.registerStorageByteOrder());
                         require(!GhidraRegisterStorage.map(program.getRegister("s1"), 4, wrong,
                             "contradictory physical alias").available(), "mismatched language slice accepted");
@@ -79,13 +81,13 @@ public final class UpperAliasValueFlowSmoke {
                 require(!intervals.isEmpty(), "upper slice rejected " + id + "/" + shape);
                 for (int offset = 0; offset <= 32; offset += 4) {
                     Storage value = at(intervals, offset);
-                    require(value instanceof RegisterStorage r && r.register().dwarfNumber() == 256 &&
+                    require(value instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == 256 &&
                         r.valueBitOffset() == 32 && r.bitSize() == 32, "upper slice before write " + id + "/" + shape + " " + value);
                 }
                 for (int offset : new int[] {36, 40, 44}) {
                     Storage value = at(intervals, offset);
                     if (shape.equals("neighbor")) {
-                        require(value instanceof RegisterStorage r && r.register().dwarfNumber() == 256 &&
+                        require(value instanceof RegisterStorage r && DwarfRegisterTable.lookup(r.register()).number() == 256 &&
                             r.valueBitOffset() == 32, "disjoint write killed upper bits " + value);
                     }
                     else if (!shape.equals("reused") && offset == 36) {
@@ -122,7 +124,7 @@ public final class UpperAliasValueFlowSmoke {
                 if (shape.equals("neighbor")) {
                     var joinedValue = (ghidradwarfforge.locations.VariableStorageModel.CompositeStorage) at(pieces, 44);
                     require(joinedValue.pieces().get(0).storage() instanceof RegisterStorage backup &&
-                        backup.register().dwarfNumber() == 263 && backup.valueBitOffset() == 0,
+                        DwarfRegisterTable.lookup(backup.register()).number() == 263 && backup.valueBitOffset() == 0,
                         "completed s14 backup lost after frame release");
                 }
 
@@ -138,7 +140,7 @@ public final class UpperAliasValueFlowSmoke {
     }
 
     static TargetRegisterMap targetMap(String id) throws Exception {
-        if (!id.contains("LEBE")) return TargetRegisterMap.forTarget("arm");
+        if (!id.contains("LEBE")) return ElfRegisterProfile.forTarget("arm");
         var file = java.nio.file.Files.createTempFile("be8-register-map-", ".elf");
         try {
             var header = java.nio.ByteBuffer.allocate(52).order(java.nio.ByteOrder.BIG_ENDIAN);
@@ -146,7 +148,7 @@ public final class UpperAliasValueFlowSmoke {
             header.putShort(16, (short) 2).putShort(18, (short) 40).putInt(20, 1);
             header.putInt(36, 0x05800400).putShort(40, (short) 52);
             java.nio.file.Files.write(file, header.array());
-            return TargetRegisterMap.forElf("arm", ghidradwarfforge.elf.ElfImage.read(file), () -> false);
+            return ElfRegisterProfile.forElf("arm", ghidradwarfforge.elf.ElfImage.read(file), () -> false);
         }
         finally { java.nio.file.Files.delete(file); }
     }

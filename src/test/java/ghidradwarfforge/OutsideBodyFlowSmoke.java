@@ -19,7 +19,7 @@ import ghidra.program.model.listing.ParameterImpl;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 
@@ -89,7 +89,7 @@ public final class OutsideBodyFlowSmoke {
                 var function = program.getFunctionManager().createFunction("fixture", start, fullBody, SourceType.USER_DEFINED);
                 var register = program.getRegister(profile.register());
                 var parameter = new ParameterImpl("value", IntegerDataType.dataType, register, program);
-                var map = TargetRegisterMap.forTarget(profile.target());
+                var map = ElfRegisterProfile.forTarget(profile.target());
                 if (profile.hiddenStart() >= 0 && !profile.available() && !profile.name().contains("orphan")) {
                     var complete = GhidraVariableStorage.stableParameter(program, function, parameter, map, TaskMonitor.DUMMY);
                     require(complete instanceof UnavailableStorage unavailable &&

@@ -3,12 +3,33 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import sys
 
 
+def pe_log_fixture():
+    """PE32 with one read-only section and an RSDS name distinct from the executable stem."""
+    image = bytearray(1024)
+    image[:2] = b'MZ'
+    struct.pack_into('<I', image, 60, 128)
+    struct.pack_into('<4sHHIIIHH', image, 128, b'PE\0\0', 0x14c, 1, 0, 0, 0, 224, 2)
+    optional = 152
+    struct.pack_into('<H', image, optional, 0x10b)
+    struct.pack_into('<III', image, optional + 28, 0x400000, 0x1000, 0x200)
+    struct.pack_into('<II', image, optional + 56, 0x2000, 512)
+    struct.pack_into('<I', image, optional + 92, 16)
+    struct.pack_into('<II', image, optional + 96 + 6 * 8, 0x1000, 28)
+    struct.pack_into('<8sIIII', image, optional + 224, b'.rdata', 512, 0x1000, 512, 512)
+    record = b'RSDS' + bytes(range(16)) + struct.pack('<I', 1) + 'C:/build/symbols-λ.pdb\0'.encode('utf-8')
+    struct.pack_into('<IIII', image, 512 + 12, 2, len(record), 0x1020, 544)
+    image[544:544 + len(record)] = record
+    return image
+
+
 def prepare(ghidra, jar, fake):
+    (fake / 'format-probe').write_bytes(pe_log_fixture())
     files = {'Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar': jar}
     for path in ('support/LaunchSupport.jar', 'support/launch.properties', 'Ghidra/application.properties',
                  'Ghidra/Framework/Pty/lib/jna-5.14.0.jar', 'Ghidra/Framework/Generic/lib/gson-2.13.2.jar'):
@@ -77,7 +98,7 @@ def split_java(fake, powershell):
         version = subprocess.run([legacy, "-version"], capture_output=True, text=True, check=True)
         assert 'version "21.' in version.stderr, version.stderr
         source = work / "fixture.elf"
-        source.write_bytes(b"fixture")
+        source.write_bytes(b"\x7fELFfixture")
         log = work / "existing transcript.log"
         log.write_text("previous transcript", encoding="utf-8")
         if powershell:

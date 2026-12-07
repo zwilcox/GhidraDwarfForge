@@ -53,7 +53,7 @@ REQUIRED = {
     'linux_arm32': ('target-coverage', {'headless', 'native-java'}, {'location-width-producer', 'context-boundaries'}),
     'linux_mips32be': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_mips32le': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
-    'linux_host': ('linux-x86-export-reference', {'headless'}, {'host-elf-export'}),
+    'linux_host': ('linux-x86-export-reference', {'headless'}, {'host-elf-export', 'host-pe-export'}),
     'firmware': ('cortex-m-profile', {'headless'}, {'raw-firmware'}),
     'windows': ('windows-host', {'windows'}, {'host-elf-export', 'windows-publication'}),
 }
@@ -87,6 +87,28 @@ def host_export_oracle(record, oracle):
             or not re.fullmatch(r'[0-9a-f]{40}', str(oracle.get('inputBuildId', '')))
             or oracle['inputBuildId'] != oracle.get('sidecarBuildId')):
         raise ValueError('host export requires one measured analyzer, both outputs and preserved input identity')
+
+
+def host_pe_export_oracle(record, oracle):
+    architectures = ('x64', 'arm64')
+    variants = ('RSDS', 'NB10', 'RSDS-build-id', 'IMAGE_SHA256')
+    names = {'matched-rsds': 'analysis-symbols.pdb', 'matched-nb10': 'legacy.pdb',
+        'build-id-match': 'fixture.pdb', 'forced-no-directory': 'fixture.pdb'}
+    labels = [f'{arch}-{variant}-{attempt}' for arch in architectures for variant in variants
+        for attempt in ('first', 'repeat')]
+    exports = oracle.get('exports')
+    if (oracle.get('status') != 'PASS_HOST_PE_EXPORT'
+            or [session.get('label') for session in record['sessions']] != labels
+            or not isinstance(exports, dict) or set(exports) != set(architectures)):
+        raise ValueError('host PE coverage requires both architectures and every repeated identity export')
+    for entries in exports.values():
+        if not isinstance(entries, dict) or set(entries) != set(names):
+            raise ValueError('host PE coverage is missing a debugger input')
+        for variant, row in entries.items():
+            if (not isinstance(row, dict) or row.get('pdb') != names[variant]
+                    or any(not re.fullmatch(r'[0-9a-f]{64}', str(row.get(field, '')))
+                        for field in ('imageSha256', 'pdbSha256', 'sourceSha256'))):
+                raise ValueError('host PE coverage lacks the original image, PDB or source evidence')
 
 
 def windows_publication_oracle(record, oracle):
@@ -429,6 +451,8 @@ def load_job(root, jar, kind, commit, run, *, run_attempt=None):
                 raise ValueError('integration execution host, layer or class population mismatch')
             if record['suite'] == 'host-elf-export':
                 host_export_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'host-pe-export':
+                host_pe_export_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'windows-publication':
                 windows_publication_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'multifile-bundle':

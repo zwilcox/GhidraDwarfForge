@@ -21,7 +21,8 @@ import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
-import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.IndirectMemoryStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
@@ -77,7 +78,7 @@ public final class IndirectParameterStorageSmoke {
                 var parameter = function.getParameter(incomingStack ? 8 : 0);
                 require(parameter.getVariableStorage().isForcedIndirect() && parameter.getLength() == 8 &&
                     parameter.getFormalDataType().getLength() == 24, "fixture lacks a genuine ABI pointer");
-                var registers = TargetRegisterMap.forTarget("aarch64");
+                var registers = ElfRegisterProfile.forTarget("aarch64");
                 var intervals = StackValueFlow.proveIndirect(program, function, parameter, registers, TaskMonitor.DUMMY);
                 if (!overwrite) {
                     ParameterProofMetadataSmoke.run("indirect", program, function, parameter,
@@ -87,21 +88,21 @@ public final class IndirectParameterStorageSmoke {
                 if (incomingStack) {
                     require(at(intervals, 0) instanceof IndirectMemoryStorage memory &&
                         memory.pointerLocation() instanceof RegisterRelativeStorage relative &&
-                        relative.register().dwarfNumber() == 31 && relative.byteOffset() == 0,
+                        DwarfRegisterTable.lookup(relative.register()).number() == 31 && relative.byteOffset() == 0,
                         "incoming pointer slot is not the formal object's bytes: " + intervals);
                     require(overwrite ? !at(intervals, 8).available() :
                         at(intervals, 8) instanceof RegisterRelativeStorage relative &&
-                            relative.register().dwarfNumber() == 9 && relative.byteOffset() == 0,
+                            DwarfRegisterTable.lookup(relative.register()).number() == 9 && relative.byteOffset() == 0,
                         "incoming slot load boundary: " + intervals);
                 }
                 else {
                     require(at(intervals, 0) instanceof RegisterRelativeStorage relative &&
-                        relative.register().dwarfNumber() == 0 && relative.byteOffset() == 0, "register pointer entry");
+                        DwarfRegisterTable.lookup(relative.register()).number() == 0 && relative.byteOffset() == 0, "register pointer entry");
                     require(at(intervals, 12) instanceof IndirectMemoryStorage memory &&
                         memory.pointerLocation() instanceof RegisterRelativeStorage relative && relative.byteOffset() == 8,
                         "pointer spill must add a dereference: " + intervals);
                     require(overwrite ? !at(intervals, 20).available() :
-                        at(intervals, 20) instanceof RegisterRelativeStorage relative && relative.register().dwarfNumber() == 9,
+                        at(intervals, 20) instanceof RegisterRelativeStorage relative && DwarfRegisterTable.lookup(relative.register()).number() == 9,
                         "pointer reload or partial overwrite: " + intervals);
                 }
                 require(StackValueFlow.prove(program, function, parameter, registers, TaskMonitor.DUMMY).isEmpty(),
