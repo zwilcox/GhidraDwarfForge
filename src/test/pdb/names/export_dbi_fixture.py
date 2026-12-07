@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -82,6 +83,40 @@ def verify_publication(args, headless, project, image, case, compiler_pdb, resul
     return outcomes
 
 
+def replace_owned_pair(args, headless, project, case, out, facts):
+    folder = out / "owned-replacement"
+    folder.mkdir()
+    image = case / "fixture.exe"
+    pdb = folder / "fixture.pdb"
+    source = folder / "fixture.pdb.c"
+    original = digest(image)
+    export(args, project, image, folder / "before.log", pdb)
+    before_pdb, before_source = digest(pdb), digest(source)
+    assert "curated_scale" in source.read_text(encoding="utf-8")
+    expected = reader(headless, project, image, pdb, folder, "original-inventory")["symbols"]
+    previous, = [s for s in expected if s["kind"] == "procedure" and s["name"] == "curated_scale"]
+    rva = facts["rvas"]["curated_scale"]
+    edit = run([headless, project, "Names", "-process", image.name, "-noanalysis", "-scriptPath", HERE,
+        "-postScript", "RenameDbiFixture.java", str(rva)], folder / "rename.log")
+    assert "Renamed the recovered callee to revised_scale" in edit
+    log = export(args, project, image, folder / "after.log", pdb)
+    report, = [json.loads(row) for row in re.findall(r"GhidraDwarfForge report: (\{[^\n]+\})", log)]
+    after_pdb, after_source = digest(pdb), digest(source)
+    assert report["status"] == "SUCCESS" and report["format"] == "PE_PDB"
+    assert original == digest(image) == report["artifacts"]["inputSha256"]
+    assert before_pdb != after_pdb == report["artifacts"]["outputSha256"]
+    assert before_source != after_source == report["artifacts"]["sourceSha256"]
+    text = source.read_text(encoding="utf-8")
+    assert "revised_scale" in text and "curated_scale" not in text
+    inventory = reader(headless, project, image, pdb, folder, "replaced-inventory")["symbols"]
+    revised, = [s for s in inventory if s["kind"] == "procedure" and s["name"] == "revised_scale"]
+    assert all(revised[k] == previous[k] for k in ("section", "offset", "length"))
+    assert not any(s["kind"] == "procedure" and s["name"] == "curated_scale" for s in inventory)
+    return {"beforePdbSha256": before_pdb, "afterPdbSha256": after_pdb,
+            "beforeSourceSha256": before_source, "afterSourceSha256": after_source,
+            "oldName": previous["name"], "newName": revised["name"], "rva": rva}
+
+
 def run_fixture(args, project_root):
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -120,7 +155,8 @@ def run_fixture(args, project_root):
         shutil.copyfile(out / "case-0" / name, payload / name)
         hashes[name] = digest(payload / name)
     write_json(payload.parent / "manifest.json", {"pdb":"fixture.pdb", "rvas":facts["rvas"], "sha256":hashes})
-    write_json(out / "validation.json", {"fixture":facts, "runs":reports, "publication":controls})
+    changed = replace_owned_pair(args, headless, project_root / "case-0", out / "case-0", out, facts)
+    write_json(out / "validation.json", {"ownedReplacement":changed, "fixture":facts, "runs":reports, "publication":controls})
     print("Verified both recovered functions, data and public names, repeat exports, rebasing, replacement and cancellation.")
 
 
