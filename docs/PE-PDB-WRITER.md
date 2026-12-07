@@ -272,7 +272,7 @@ In the hosted check, the writer's ARM64 PDB now carries lld's `ARM64_SP`-relativ
 
 **UNVERIFIED:** no debugger has read the writer's C++ records yet. Track B's [#277](https://github.com/zwilcox/GhidraDwarfForge/issues/277) fills the model from Ghidra's RTTI analysis and checks it on Windows.
 
-M7 adds no source file. `mutation-check.py` has 288 PDB mutants.
+M7 adds no source file. `mutation-check.py` has 282 PDB mutants.
 
 ## Determinism rules
 
