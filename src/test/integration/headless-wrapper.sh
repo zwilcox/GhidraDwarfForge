@@ -21,7 +21,7 @@ python3 "$repository_dir/src/test/integration/headless-wrapper-fixture.py" \
 input="$work/fixture.elf"
 output="$work/fixture.elf.dbg"
 argument_log="$work/arguments.txt"
-printf 'input sentinel\n' >"$input"
+printf '\177ELFinput sentinel\n' >"$input"
 
 run_status() {
     local expected=$1 report_status=$2 launcher_status=$3
@@ -51,6 +51,21 @@ grep -Fxq -- '-analysisTimeoutPerFile' "$argument_log"
 grep -Fxq -- '45' "$argument_log"
 grep -Fxq -- "--input=$input" "$argument_log"
 grep -Fxq -- "--output=$output" "$argument_log"
+pe="$fake_ghidra/format-probe"
+run_status 0 SUCCESS 0 --import="$pe" --log="$work/pe.log"
+awk '$0 == "-loader" { getline; if ($0 == "PeLoader") found = 1 }
+    END { exit !found }' "$argument_log"
+test -s "$work/pe.log"
+for name in symbols-λ.pdb symbols-λ.pdb.c; do
+    run_status 64 SUCCESS 0 --import="$pe" --log="$fake_ghidra/$name"
+    test ! -e "$fake_ghidra/$name"
+done
+printf 'foreign PDB' >"$work/other.pdb"
+run_status 64 SUCCESS 0 --import="$pe" --output="$work/selected.pdb" --log="$work/other.pdb"
+grep -Fxq 'foreign PDB' "$work/other.pdb"
+printf 'unknown format' >"$work/unknown"
+run_status 64 NONE 0 --import="$work/unknown"
+grep -Fq 'unsupported executable format' "$work/error.txt"
 run_status 0 SUCCESS 0 --import="$input" --output="$output" --analysis-timeout=2147483647
 grep -Fxq -- '2147483647' "$argument_log"
 for timeout in 0 2147483648 18446744073709551617; do
@@ -219,7 +234,7 @@ done
 rm -f -- "$argument_log"
 run_status 64 NONE 0 "${raw_options[@]}" --firmware-inputs="$selection" --log="$input"
 test ! -e "$argument_log"
-grep -Fxq 'input sentinel' "$input"
+grep -Fxq $'\177ELFinput sentinel' "$input"
 run_status 64 NONE 0 "${raw_options[@]}" --output="$output" --log="$output.firmware.json"
 test ! -e "$output.firmware.json"
 run_status 64 NONE 0 "${raw_options[@]}" --output="$output" --mmio --log="$output.mmio.json"

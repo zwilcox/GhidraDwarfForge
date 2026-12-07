@@ -119,7 +119,8 @@ public final class CompositeValueFlowSmoke {
                 function.replaceParameters(Function.FunctionUpdateType.CUSTOM_STORAGE, true, SourceType.USER_DEFINED,
                     new ParameterImpl("pair", type, storage, program, SourceType.USER_DEFINED));
                 Parameter parameter = function.getParameter(0);
-                var map = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64");
+                var map = ElfRegisterProfile.forTarget(x86 ? "x86_64" : "aarch64")
+                    .withLanguage(language.getLanguageID().getIdAsString());
                 var intervals = CompositeValueFlow.prove(program, function, parameter, map, TaskMonitor.DUMMY);
                 String context = (x86 ? "x86" : "arm") + "/" + bytes + "/" + mixed + "/" + shape + " " + intervals;
                 var incoming = composite(at(intervals, base), context);

@@ -30,7 +30,7 @@ class PeImageTest {
 
     @TempDir Path tmp;
 
-    private static ByteBuffer fixture(boolean wide, boolean rsds) {
+    static ByteBuffer fixture(boolean wide, boolean rsds) {
         ByteBuffer b = ByteBuffer.allocate(0x500).order(ByteOrder.LITTLE_ENDIAN);
         b.putShort(0, (short) 0x5a4d).putInt(60, PE).putInt(PE, 0x4550);
         int optionalSize = wide ? 240 : 224;
@@ -77,7 +77,8 @@ class PeImageTest {
                 ByteBuffer b = fixture(wide, rsds);
                 byte[] before = b.array().clone();
                 Path input = save(b);
-                PeImage pe = PeImage.read(input, () -> false);
+                PeImage pe = assertDoesNotThrow(() -> PeImage.read(input, () -> false),
+                    "PE headers with unsigned CodeView fields must be readable");
                 assertArrayEquals(before, Files.readAllBytes(input));
                 assertEquals(wide, pe.is64Bit());
                 assertEquals(wide ? 0x8664 : 0x014c, pe.machine());

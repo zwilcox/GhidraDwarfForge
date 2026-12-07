@@ -24,6 +24,7 @@ audited = {
     "ghidradwarfforge/targets/DwarfValidationProfile.java",
     "ghidradwarfforge/elf/DwarfTarget.java",
     "ghidradwarfforge/elf/ElfRegisterProfile.java",
+    "ghidradwarfforge/pe/PeTarget.java",
     "ghidradwarfforge/firmware/FirmwareTarget.java",
     "ghidradwarfforge/elf/Arm32EndianProfile.java",
     "ghidradwarfforge/dwarf/DwarfRegisterTable.java",

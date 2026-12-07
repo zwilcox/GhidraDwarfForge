@@ -40,12 +40,16 @@ public final class PeImage {
         private final long age;
         private final byte[] recordedPath;
 
-        private Identity(IdentitySource source, byte[] guid, long signature, long age, byte[] recordedPath) {
+        public Identity(IdentitySource source, byte[] guid, long signature, long age, byte[] recordedPath) {
+            if (source == null || guid == null || guid.length != 16 || recordedPath == null ||
+                    (signature >>> 32) != 0 || (age >>> 32) != 0) {
+                throw new IllegalArgumentException("Invalid CodeView identity");
+            }
             this.source = source;
-            this.guid = guid;
+            this.guid = guid.clone();
             this.signature = signature;
             this.age = age;
-            this.recordedPath = recordedPath;
+            this.recordedPath = recordedPath.clone();
         }
 
         public IdentitySource source() { return source; }
@@ -67,9 +71,12 @@ public final class PeImage {
         private final int number;
         private final ByteBuffer header;
 
-        private Section(int number, byte[] headerBytes) {
+        public Section(int number, byte[] headerBytes) {
+            if (number < 1 || number > MAX_SECTIONS || headerBytes == null || headerBytes.length != COFF_SECTION_SIZE) {
+                throw new IllegalArgumentException("Invalid original COFF section header or section number");
+            }
             this.number = number;
-            this.header = littleEndian(headerBytes);
+            this.header = littleEndian(headerBytes.clone());
         }
 
         public int number() { return number; }

@@ -3310,7 +3310,7 @@ jobs:
 
       - name: Install reference fixture and validation tools
         run: |
-          bash support/ci/install-target-packages.sh --install-recommends gcc binutils llvm gdb
+          bash support/ci/install-target-packages.sh --install-recommends gcc binutils llvm gdb clang-18 lld-18 llvm-18
 
       - name: Cache Ghidra 12.2 archive
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -3343,6 +3343,30 @@ jobs:
           export FORGE_INTEGRATION_COVERAGE_OUTPUT="$PWD/build/host-integration-coverage/collections"
           python3 -B src/test/integration/host-export-coverage.py --ghidra "$GHIDRA_INSTALL_DIR" \
               --fixture build/fixtures/x86_64 --results build/test-results/headless-symbol-export
+
+      - name: Export the Windows debugger fixtures with the installed extension
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/export -p 'test_*.py'
+          python3 -B src/test/pdb/export/empty_pdb.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --out build/test-results/pdb-export
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-debugger-inputs
+          path: build/test-results/pdb-export/inputs/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: pdb-export-diagnostics
+          path: |
+            build/test-results/pdb-export/diagnostics/**/*.log
+            build/test-results/pdb-export/inputs/*/manifest.json
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Verify installed Linux export coverage
         run: |
@@ -3405,6 +3429,43 @@ jobs:
           path: |
             build/test-results/headless-symbol-export/
             build/test-results/windows-unwind-reference/
+          if-no-files-found: warn
+          retention-days: 14
+
+  pdb-cdb:
+    needs: linux-x86-export-reference
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pdb-debugger-inputs
+          path: build/pdb-debugger-inputs
+      - name: Load the production PDB and reject the mismatched identity in cdb
+        shell: pwsh
+        env:
+          DEBUGGER_ARCH: ${{ matrix.arch }}
+        run: |
+          ./support/ci/install-cdb.ps1 -Architecture $env:DEBUGGER_ARCH
+          python -B src/test/pdb/export/empty_pdb_cdb.py --arch $env:DEBUGGER_ARCH `
+              --inputs "build/pdb-debugger-inputs/$env:DEBUGGER_ARCH" --results build/pdb-cdb-results
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: pdb-cdb-${{ matrix.arch }}
+          path: build/pdb-cdb-results/
           if-no-files-found: warn
           retention-days: 14
 
@@ -3991,6 +4052,7 @@ jobs:
       - target-coverage
       - target-group-validation
       - linux-x86-export-reference
+      - pdb-cdb
       - cortex-m-profile
       - cortex-m-profiles
       - riscv-profile
@@ -4014,6 +4076,7 @@ jobs:
           CORTEX_M_PROFILES_RESULT: ${{ needs.cortex-m-profiles.result }}
           RISCV_RESULT: ${{ needs.riscv-profile.result }}
           LINUX_REFERENCE_RESULT: ${{ needs.linux-x86-export-reference.result }}
+          PDB_CDB_RESULT: ${{ needs.pdb-cdb.result }}
           WINDOWS_HOST_RESULT: ${{ needs.windows-host.result }}
           WINDOWS_EXPORT_GDB_RESULT: ${{ needs.windows-export-gdb.result }}
           COMBINED_COVERAGE_RESULT: ${{ needs.combined-java-coverage.result }}
@@ -4023,7 +4086,7 @@ jobs:
           for result in "$WORKFLOW_LINT_RESULT" "$NATIVE_LINUX_RESULT" \
               "$NATIVE_WINDOWS_RESULT" "$EXTENSION_BUILD_RESULT" \
               "$RELEASE_PACKAGE_RESULT" "$TARGET_INTEGRATION_RESULT" "$TARGET_COVERAGE_RESULT" "$TARGET_GROUP_VALIDATION_RESULT" \
-              "$LINUX_REFERENCE_RESULT" "$WINDOWS_HOST_RESULT" \
+              "$LINUX_REFERENCE_RESULT" "$PDB_CDB_RESULT" "$WINDOWS_HOST_RESULT" \
               "$WINDOWS_EXPORT_GDB_RESULT" "$CORTEX_M_RESULT" "$CORTEX_M_PROFILES_RESULT" "$RISCV_RESULT" \
               "$COMBINED_COVERAGE_RESULT"; do
             if [[ "$result" != success ]]; then
