@@ -29,6 +29,7 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.GhidraCallParameters;
 import ghidradwarfforge.GhidraParameterAllocation;
 import ghidradwarfforge.GhidraTypeGraph;
@@ -158,7 +159,7 @@ public final class GhidraCallArgumentFlowSmoke {
                 boolean known = !List.of("load", "call-kill", "join-conflict", "save-reload", "unknown-select").contains(shape);
                 require((value != null) == known, "wrong availability: " + shape + " " + value);
                 var entries = new ArrayList<GhidraCallParameters.Entry>();
-                var registers = TargetRegisterMap.forElf(arm ? "aarch64" : "x86_64", image, () -> false);
+                var registers = ElfRegisterProfile.forElf(arm ? "aarch64" : "x86_64", image, () -> false);
                 var types = GhidraTypeGraph.extract(program, List.of(new FunctionSymbol("callee", 0x2000, leaf.length)),
                     registers, delta, TaskMonitor.DUMMY, ignored -> { }, java.util.Map.of(), java.util.Map.of(),
                     java.util.Map.of(), GhidraParameterAllocation.UNCHANGED, entries::add);

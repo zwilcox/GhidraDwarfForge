@@ -114,6 +114,8 @@ exit /b %FAKE_HEADLESS_EXIT%
             $database)) {
         Preserve-File $path
     }
+    [IO.File]::WriteAllBytes($inputElf, [byte[]] @(0x7f, 0x45, 0x4c, 0x46))
+    $protectedHashes[$inputElf] = (Get-FileHash -LiteralPath $inputElf -Algorithm SHA256).Hash
     $protectedHashes[$packagedLibrary] = (Get-FileHash -LiteralPath $packagedLibrary -Algorithm SHA256).Hash
     $protectedHashes[$launcher] = (Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash
     $importOptions = @('-Import', $inputElf)
@@ -206,6 +208,23 @@ exit /b %FAKE_HEADLESS_EXIT%
     $launchedArguments = Get-Content -LiteralPath $argumentLog -Raw
     Assert-Condition ($launchedArguments -match '(?:^|\s)"?-loader"?\s+"?ElfLoader"?(?:\s|$)') `
         'import wrapper did not select the ELF loader'
+    $pe = Join-Path $fakeGhidra 'format-probe'
+    $peLog = Join-Path $work 'pe.log'
+    $null = Invoke-Wrapper 0 @('-Import', $pe, '-Log', $peLog)
+    Assert-Condition ((Get-Content -LiteralPath $argumentLog -Raw) -match '(?:^|\s)"?-loader"?\s+"?PeLoader"?(?:\s|$)') 'PE loader selection failed'
+    Assert-Condition ((Get-Item -LiteralPath $peLog).Length -gt 0) 'missing PE transcript'
+    foreach ($name in @('symbols-λ.pdb', 'symbols-λ.pdb.c')) {
+        $protected = Join-Path $fakeGhidra $name
+        $null = Invoke-Wrapper 64 @('-Import', $pe, '-Log', $protected)
+        Assert-Condition (-not (Test-Path -LiteralPath $protected)) 'transcript aliased PE output'
+    }
+    $foreign = Join-Path $work 'foreign.pdb'
+    Preserve-File $foreign
+    $null = Invoke-Wrapper 64 @('-Import', $pe, '-Output', $output, '-Log', $foreign)
+    Assert-Preserved
+    $unknown = Join-Path $work 'unknown'
+    Preserve-File $unknown
+    $null = Invoke-Wrapper 64 @('-Import', $unknown)
     $null = Invoke-Wrapper 0 $importOptions
     Assert-Condition (-not (Get-Content -LiteralPath $argumentLog -Raw).Contains('--source-lines=')) 'default selected multiple sources'
     $null = Invoke-Wrapper 0 ($importOptions + @('-TargetProfile', 'cortex-m3'))

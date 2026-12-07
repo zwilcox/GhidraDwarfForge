@@ -264,6 +264,11 @@ public final class ElfImage {
         return readSourceRange(section.offset, section.size, "section " + section.name);
     }
 
+    /** EI_OSABI in the original ELF identification bytes. */
+    public int osAbi() {
+        return Byte.toUnsignedInt(header[7]);
+    }
+
     public int machine() {
         return unsignedShort(18);
     }
@@ -281,6 +286,10 @@ public final class ElfImage {
      * recorded import base, which is authoritative for database rebasing.
      */
     public long preferredImageBase() {
+        return loadImageBase().orElseThrow(() -> new IllegalArgumentException("ELF has no PT_LOAD image base"));
+    }
+
+    public java.util.OptionalLong loadImageBase() {
         long result = -1L; // Largest unsigned ELF64 address.
         boolean foundLoad = false;
         for (Segment segment : segments) {
@@ -290,10 +299,7 @@ public final class ElfImage {
             foundLoad = true;
             if (Long.compareUnsigned(segment.virtualAddress, result) < 0) result = segment.virtualAddress;
         }
-        if (!foundLoad) {
-            throw new IllegalArgumentException("ELF has no PT_LOAD image base");
-        }
-        return result;
+        return foundLoad ? java.util.OptionalLong.of(result) : java.util.OptionalLong.empty();
     }
 
     private Section readSection(ByteBuffer table, int offset, int index) {

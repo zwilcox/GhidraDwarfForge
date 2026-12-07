@@ -12,7 +12,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 
+import ghidradwarfforge.export.ExportBackend;
+import ghidradwarfforge.export.ExportControl;
+import ghidradwarfforge.export.ExportModel;
+import ghidradwarfforge.export.ExportRequest;
+import ghidradwarfforge.elf.ElfExportOptions;
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.firmware.FirmwareExportImage;
 import ghidradwarfforge.elf.MatchedElfSidecarWriter;
 import ghidradwarfforge.elf.ElfLocalFunctionSymbol;
 import ghidradwarfforge.elf.ElfFunctionAlias;
@@ -56,38 +62,48 @@ public final class DwarfSidecarExporter {
         }
     }
 
-    public ExportResult export(Path input, Path output, ExportRequest request) throws IOException {
-        return exportInternal(input, output, request, null, null);
+    public ExportResult export(Path input, Path output, ExportRequest request,
+            ElfExportOptions options, ExportControl control) throws IOException {
+        return exportInternal(input, output, request, options, control, null, null, null);
     }
 
-    /** Write a private stage for a caller that rechecks the observed ELF before publication. */
-    public ExportResult exportStaged(FileDigests.Observation input, Path output, ExportRequest request) throws IOException {
-        return exportInternal(input.path(), output, request, null, input);
+    public ExportBackend<ExportResult> bind(FileDigests.Observation input, ElfExportOptions options) {
+        Objects.requireNonNull(input, "original ELF observation");
+        return (model, stage, control) -> exportInternal(input.path(), stage, model.program(), options,
+            control, null, input, model.target());
     }
 
-    /**
-     * Produce DWARF from a private firmware byte witness and synthetic allocation metadata.
-     * The caller owns the image, supplies a staging output, and publishes the provenance
-     * manifest with the output pair after final consistency checks.
-     */
-    public ExportResult exportFirmware(ghidradwarfforge.firmware.FirmwareExportImage firmware,
-            Path output, ExportRequest request) throws IOException {
+    public ExportBackend<ExportResult> bind(FirmwareExportImage firmware, ElfExportOptions options) {
+        Objects.requireNonNull(firmware, "explicit firmware image");
+        return (model, stage, control) -> exportFirmware(firmware, stage, model.program(), options,
+            control, model.target());
+    }
+
+    public ExportResult exportFirmware(FirmwareExportImage firmware, Path output, ExportRequest request,
+            ElfExportOptions options, ExportControl control) throws IOException {
+        return exportFirmware(firmware, output, request, options, control, null);
+    }
+
+    private ExportResult exportFirmware(FirmwareExportImage firmware, Path output, ExportRequest request,
+            ElfExportOptions options, ExportControl control, ExportModel.Target expectedTarget) throws IOException {
         Objects.requireNonNull(firmware, "explicit firmware image");
         firmware.requireSafeOutput(output);
-        firmware.requireInputsUnchanged(request.cancelled());
-        var result = exportInternal(firmware.witnessPath(), output, request, firmware, null);
-        firmware.requireInputsUnchanged(request.cancelled());
+        firmware.requireInputsUnchanged(control.cancelled());
+        var result = exportInternal(firmware.witnessPath(), output, request, options, control,
+            firmware, null, expectedTarget);
+        firmware.requireInputsUnchanged(control.cancelled());
         return result;
     }
 
-    private ExportResult exportInternal(Path input, Path output, ExportRequest request,
-            ghidradwarfforge.firmware.FirmwareExportImage firmware, FileDigests.Observation observed) throws IOException {
-        var cancelled = request.cancelled();
-        var diagnostic = request.diagnostic();
+    private ExportResult exportInternal(Path input, Path output, ExportRequest request, ElfExportOptions options,
+            ExportControl control, FirmwareExportImage firmware, FileDigests.Observation observed,
+            ExportModel.Target expectedTarget) throws IOException {
+        var cancelled = control.cancelled();
+        var diagnostic = control.diagnostic();
         var typeModel = request.typeModel();
         var syntheticSource = request.syntheticSource();
-        var aliases = request.aliases();
-        var framePlan = request.framePlan();
+        var aliases = options.aliases();
+        var framePlan = options.framePlan();
         var syntheticConstants = request.syntheticConstants();
         var constants = syntheticConstants.values();
         var constantNames = new java.util.HashSet<String>();
@@ -110,6 +126,10 @@ public final class DwarfSidecarExporter {
 
         ElfImage elf = observed == null ? ElfImage.readForExport(source) : ElfImage.readObservedForExport(observed);
         DwarfTarget target = DwarfTarget.fromElf(elf);
+        var description = target.description(elf);
+        if (expectedTarget != null && !description.equals(expectedTarget)) {
+            throw new IOException("Export model target differs from the bound ELF image");
+        }
         if (typeModel != null && typeModel.classScopes().inheritance().abi() !=
                 ghidradwarfforge.targets.CxxAbiProfile.UNSPECIFIED) {
             typeModel.classScopes().inheritance().abi().requireTarget(elf.machine(), target.addressBytes(), elf.byteOrder());
@@ -149,16 +169,16 @@ public final class DwarfSidecarExporter {
             }
         }
         List<ElfLocalFunctionSymbol> modeSymbols = target.planFunctionModeSymbols(
-            elf, request.modeCues(), ordered, cancelled, diagnostic);
+            elf, options.modeCues(), ordered, cancelled, diagnostic);
         List<ghidradwarfforge.elf.ElfLocalSymbol> supplemental = new ArrayList<>(modeSymbols);
         supplemental.addAll(vtables.symbols());
         var plannedAliases = target.planFunctionAliases(elf, aliases, ordered, modeSymbols,
-            request.aliasModeCues(), cancelled, diagnostic);
+            options.aliasModeCues(), cancelled, diagnostic);
         supplemental.addAll(plannedAliases);
         var reservedFunctions = new ArrayList<>(modeSymbols);
         reservedFunctions.addAll(plannedAliases);
         supplemental.addAll(ghidradwarfforge.elf.Arm32SectionModes.plan(
-            elf, request.sectionModes(), reservedFunctions, cancelled, diagnostic));
+            elf, options.sectionModes(), reservedFunctions, cancelled, diagnostic));
         callSites.validate(ordered, typeModel, target.addressBytes());
         var originReserved = new java.util.HashSet<>(constantNames);
         originReserved.addAll(formatterAliases.values());
@@ -247,7 +267,7 @@ public final class DwarfSidecarExporter {
             }
         }
         Dwarf5LocationLists.Result locationLists = Dwarf5LocationLists.build(boundedVariables,
-            target.addressBytes(), elf.byteOrder(), cancelled);
+            target.addressBytes(), elf.byteOrder(), cancelled, DwarfRegisterTable::lookup, diagnostic);
         ProductionResult production;
         try (var phase = ExportPhase.start("dwarf-production")) {
             production = DwarfUnitProducer.produce(target, ordered,
@@ -271,8 +291,9 @@ public final class DwarfSidecarExporter {
         }
         var emittedSections = new ArrayList<>(sections.keySet());
         if (framePlan != null && !framePlan.frames().isEmpty()) emittedSections.add(".debug_frame");
-        return new ExportResult(target, ordered.size(), List.copyOf(emittedSections),
-            PRODUCER_VERSION, production.emission());
+        var inventory = DwarfSymbolInventory.from(production.emission(), typeModel, syntheticSource, control);
+        return new ExportResult(description, inventory, emittedSections, PRODUCER_VERSION,
+            firmware == null ? "ORIGINAL_ELF" : "FIRMWARE_WITNESS", production.emission());
     }
 
     private static Path requireFile(Path value, String description) throws IOException {

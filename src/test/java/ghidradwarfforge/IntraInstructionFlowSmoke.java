@@ -21,6 +21,8 @@ import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
+import ghidradwarfforge.dwarf.DwarfRegisterTable;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
@@ -110,14 +112,14 @@ public final class IntraInstructionFlowSmoke {
                 require(IntraInstructionFlow.targets(instruction, TaskMonitor.DUMMY) != null, "predicate rejected " + instruction + " flow=" + instruction.getFlowType() + " default=" + java.util.Arrays.toString(instruction.getDefaultFlows()) + " refs=" + java.util.Arrays.toString(instruction.getFlows()) + " pcode=" + java.util.Arrays.toString(instruction.getPcode()));
                 require(RegisterDefinitionFlow.decodedInstructions(program, function, true, true, TaskMonitor.DUMMY).isEmpty(),
                     "callee/local decoder acquired unproved conditional effects");
-                var map = TargetRegisterMap.forTarget("arm");
+                var map = ElfRegisterProfile.forTarget("arm");
                 var intervals = StackValueFlow.prove(program, function, function.getParameter(0), map, TaskMonitor.DUMMY);
                 String context = id + "/" + shape + ": " + intervals;
                 require(!intervals.isEmpty() && at(intervals, 0) instanceof RegisterStorage, "incoming value missing " + context);
                 Storage after = at(intervals, observedOffset);
                 require(after.available() == survives, "must-path availability " + context);
                 if (survives) require(after instanceof RegisterStorage register &&
-                    register.register().dwarfNumber() == expectedRegister, "wrong surviving register " + context);
+                    DwarfRegisterTable.lookup(register.register()).number() == expectedRegister, "wrong surviving register " + context);
                 instruction.setFlowOverride(FlowOverride.RETURN);
                 require(StackValueFlow.prove(program, function, function.getParameter(0), map, TaskMonitor.DUMMY).isEmpty(),
                     "flow override accepted");
@@ -175,7 +177,7 @@ public final class IntraInstructionFlowSmoke {
             require(state.advance(instruction, false, TaskMonitor.DUMMY), "forward DAG transfer rejected");
             Storage value = state.location(map);
             require(value.available() == !disagreement, "conditional facts were unioned or lost");
-            if (!disagreement) require(value instanceof RegisterStorage register && register.register().dwarfNumber() == 5,
+            if (!disagreement) require(value instanceof RegisterStorage register && DwarfRegisterTable.lookup(register.register()).number() == 5,
                 "temporary/merge/forward branch did not preserve the common copy");
         }
     }

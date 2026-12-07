@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.List;
 
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.VariableStorageModel.Confidence;
 import ghidradwarfforge.locations.VariableStorageModel.IndirectMemoryStorage;
 import ghidradwarfforge.locations.VariableStorageModel.CompositeStorage;
@@ -28,7 +29,7 @@ class Dwarf5LocationListsTest {
     @Test
     void locationLists() {
         Evidence analysis = new Evidence(Confidence.ANALYSIS, "fixture stack depth");
-        TargetRegisterMap registers = TargetRegisterMap.forTarget("x86_64");
+        TargetRegisterMap registers = ElfRegisterProfile.forTarget("x86_64");
         VariableLocation local = new VariableLocation("function", 0x1000, "local",
             VariableKind.LOCAL, 4, List.of(
                 new LocationRange(0x1000, 0x1001,

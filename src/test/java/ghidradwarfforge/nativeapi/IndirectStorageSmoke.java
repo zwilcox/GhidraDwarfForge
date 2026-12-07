@@ -4,8 +4,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 import ghidradwarfforge.elf.ElfImage;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.elf.FixtureTextRange;
-import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.Confidence;
 import ghidradwarfforge.locations.VariableStorageModel.Evidence;
@@ -34,7 +34,7 @@ public final class IndirectStorageSmoke {
             throw new IllegalArgumentException("indirect smoke requires the AArch64 fixture");
         }
         long address = FixtureTextRange.start(elf, 16);
-        var registers = TargetRegisterMap.forTarget("aarch64");
+        var registers = ElfRegisterProfile.forTarget("aarch64");
         var evidence = new Evidence(Confidence.USER_DEFINED, "isolated pointer carrier emission test");
         var scalar = new TypeRef("word");
         var types = new TypeGraph(List.of(new BaseType("word", "long long", 8, BaseEncoding.SIGNED)));
