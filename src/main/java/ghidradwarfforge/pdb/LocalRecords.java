@@ -6,12 +6,22 @@ import java.util.Set;
 
 /**
  * The records inside a procedure, in clang's order: {@code S_FRAMEPROC}, then each scope's
- * {@code S_LOCAL} records with their locations, its static variables, and its
- * {@code S_BLOCK32} scopes, each closed by {@code S_END}.
+ * variables, its static variables, and its {@code S_BLOCK32} scopes, each closed by
+ * {@code S_END}.
+ *
+ * <p>A variable is {@code S_LOCAL} followed by a record for each location, except a local
+ * of the procedure's own scope whose one location holds over exactly the procedure's code.
+ * MSVC writes such a local as a single record, and so does this writer: {@code S_REGREL32}
+ * for an offset from a register, and on x86 {@code S_BPREL32} for an offset from EBP, the
+ * base {@link PdbContent.FrameBase#FRAME_POINTER} names there. Variables in blocks stay
+ * {@code S_LOCAL}, as clang writes them. A parameter is always {@code S_LOCAL}, since only
+ * that record marks a parameter and cdb builds a function's signature from those marks.
  */
 final class LocalRecords {
     static final int S_FRAMEPROC = 0x1012;
     static final int S_BLOCK32 = 0x1103;
+    static final int S_BPREL32 = 0x110b;
+    static final int S_REGREL32 = 0x1111;
     static final int S_LOCAL = 0x113e;
     static final int S_DEFRANGE_REGISTER = 0x1141;
     static final int S_DEFRANGE_FRAMEPOINTER_REL = 0x1142;
@@ -133,14 +143,24 @@ final class LocalRecords {
             output.bytes(SymbolRecords.record(S_FRAMEPROC, new LittleEndianOutput().u32(frame.size()).u32(0).u32(0)
                 .u32(frame.calleeSavedBytes()).u32(0).u16(0).u32(flags)));
         }
-        output.bytes(scope(procedure.scope(), machine, types, table, parent, start + output.size()));
+        output.bytes(scope(procedure.scope(), procedure.ranges(), frame, machine, types, table, parent,
+            start + output.size()));
         return output.toByteArray();
     }
 
-    private static byte[] scope(PdbContent.Scope scope, int machine, TypeTable types, SectionTable table,
-            long parent, long start) {
+    /**
+     * The records of a scope; {@code code} is the procedure's code for its own scope and null
+     * for a block.
+     */
+    private static byte[] scope(PdbContent.Scope scope, List<PdbContent.Range> code, PdbContent.Frame frame,
+            int machine, TypeTable types, SectionTable table, long parent, long start) {
         var output = new LittleEndianOutput();
         for (PdbContent.Local local : scope.locals()) {
+            byte[] whole = wholeFunction(local, code, frame, machine, types.index(local.type()));
+            if (whole != null) {
+                output.bytes(whole);
+                continue;
+            }
             int flags = (local.parameter() ? LOCAL_PARAMETER : 0) | (local.optimizedOut() ? LOCAL_OPTIMIZED_OUT : 0);
             output.bytes(SymbolRecords.record(S_LOCAL, new LittleEndianOutput().u32(types.index(local.type()))
                 .u16(flags).cString(local.name())));
@@ -153,13 +173,35 @@ final class LocalRecords {
         }
         for (PdbContent.Block block : scope.blocks()) {
             long at = start + output.size();
-            byte[] children = scope(block.scope(), machine, types, table, at, at + BLOCK_LENGTH);
+            byte[] children = scope(block.scope(), null, frame, machine, types, table, at, at + BLOCK_LENGTH);
             SectionTable.Location location = table.locate(block.start(), block.end() - block.start());
             output.bytes(SymbolRecords.record(S_BLOCK32, new LittleEndianOutput().u32(parent)
                 .u32(at + BLOCK_LENGTH + children.length).u32(block.end() - block.start()).u32(location.offset())
                 .u16(location.section()).cString(""))).bytes(children).bytes(SymbolRecords.end());
         }
         return output.toByteArray();
+    }
+
+    /**
+     * The one record for a local whose location holds over all of the procedure's
+     * {@code code}, or null if the local needs {@code S_LOCAL}.
+     */
+    private static byte[] wholeFunction(PdbContent.Local local, List<PdbContent.Range> code, PdbContent.Frame frame,
+            int machine, int type) {
+        if (code == null || local.parameter() || local.locations().size() != 1
+            || !local.locations().get(0).ranges().equals(code)) {
+            return null;
+        }
+        return switch (local.locations().get(0)) {
+            case PdbContent.RegisterRelative relative -> SymbolRecords.record(S_REGREL32, new LittleEndianOutput()
+                .u32(relative.offset()).u32(type).u16(CodeViewRegisters.number(machine, relative.base()))
+                .cString(local.name()));
+            case PdbContent.FrameRelative relative when machine == CodeViewRegisters.I386
+                && frame.locals() == PdbContent.FrameBase.FRAME_POINTER ->
+                SymbolRecords.record(S_BPREL32, new LittleEndianOutput().u32(relative.offset()).u32(type)
+                    .cString(local.name()));
+            default -> null;
+        };
     }
 
     private static void location(LittleEndianOutput output, PdbContent.Location location, int machine,
