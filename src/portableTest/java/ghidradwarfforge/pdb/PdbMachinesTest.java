@@ -636,12 +636,8 @@ class PdbMachinesTest {
             #15 S_END [size = 4]
             #16 S_END [size = 4]
             """, ProcedureSymbols.of(write(directory, "vframe.pdb", vframe).toString()));
-        var sp = register("sp", 64);
-        List<PdbContent.Range> whole = ARM.code(0, 0x40);
-        PdbContent arm = content(CodeViewRegisters.ARM64, ARM, 0x40, 0x10, 0x10, List.of(new PdbContent.Procedure(
-            "whole", true, ARM.text(0), 0x40, null, List.of(), frame(16, 0, FP, FP), scope(List.of(
-                local("a", "int", false, new PdbContent.RegisterRelative(sp, 8, whole)),
-                local("f", "int", false, new PdbContent.FrameRelative(12, whole)))))), List.of());
+        // On x64, the image base and section layout match ARM64's.
+        PdbContent x64 = content(CodeViewRegisters.AMD64, ARM, 0x40, 0x10, 0x10, List.of(wholeOnly("RSP")), List.of());
         assertEquals("""
             #0 S_GPROC32 [size = 48] `whole`
                 parent = 0, end = #5, addr = 0001:0000, code size = 64
@@ -649,16 +645,46 @@ class PdbMachinesTest {
             #1 S_FRAMEPROC [size = 32]
                 size = 16, padding size = 0, offset to padding = 0
                 bytes of callee saved registers = 0, exception handler addr = 0000:0000
-                local fp reg = ARM64_NOREG, param fp reg = ARM64_NOREG
+                local fp reg = RSP, param fp reg = RSP
             #2 S_REGREL32 [size = 16] `a`
-                type = `int`, register = ARM64_SP, offset = 8
+                type = `int`, register = RSP, offset = 8
             #3 S_LOCAL [size = 12] `f`
                 type = `int`, flags = none
             #4 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
                 offset = 12, range = [0001:0000,+64)
                 gaps = []
             #5 S_END [size = 4]
+            """, ProcedureSymbols.of(write(directory, "x64.pdb", x64).toString()));
+        // ARM64 cdb shows no variable for S_REGREL32, so ARM64 keeps clang's records.
+        PdbContent arm = content(CodeViewRegisters.ARM64, ARM, 0x40, 0x10, 0x10, List.of(wholeOnly("sp")), List.of());
+        assertEquals("""
+            #0 S_GPROC32 [size = 48] `whole`
+                parent = 0, end = #6, addr = 0001:0000, code size = 64
+                type = `<no type>`, debug start = 0, debug end = 0, flags = none
+            #1 S_FRAMEPROC [size = 32]
+                size = 16, padding size = 0, offset to padding = 0
+                bytes of callee saved registers = 0, exception handler addr = 0000:0000
+                local fp reg = ARM64_NOREG, param fp reg = ARM64_NOREG
+            #2 S_LOCAL [size = 12] `a`
+                type = `int`, flags = none
+            #3 S_DEFRANGE_REGISTER_REL [size = 20]
+                register = ARM64_SP, offset = 8, offset in parent = 0, has spilled udt = false
+                range = [0001:0000,+64), gaps = []
+            #4 S_LOCAL [size = 12] `f`
+                type = `int`, flags = none
+            #5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+                offset = 12, range = [0001:0000,+64)
+                gaps = []
+            #6 S_END [size = 4]
             """, ProcedureSymbols.of(write(directory, "arm.pdb", arm).toString()));
+    }
+
+    /** A procedure at the start of a 64-bit image whose locals' locations cover all of it. */
+    private static PdbContent.Procedure wholeOnly(String stackPointer) {
+        List<PdbContent.Range> whole = ARM.code(0, 0x40);
+        return new PdbContent.Procedure("whole", true, ARM.text(0), 0x40, null, List.of(), frame(16, 0, SP, SP),
+            scope(List.of(local("a", "int", false, new PdbContent.RegisterRelative(register(stackPointer, 64), 8, whole)),
+                local("f", "int", false, new PdbContent.FrameRelative(12, whole)))));
     }
 
     @Test
