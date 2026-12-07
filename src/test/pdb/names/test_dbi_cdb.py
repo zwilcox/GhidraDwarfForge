@@ -5,6 +5,8 @@ from dbi_cdb import NAMES, observe
 PDB = PureWindowsPath("D:/symbols/fixture.pdb")
 RVAS = dict(zip(NAMES, (0x1050, 0x1000, 0x3000))) | {"entryLength": 0x45}
 LOG = r"""
+CommandLine: D:\symbols\fixture.exe
+ModLoad: 00007ff6Qf6910000 00007ff6Qf6914000   fixture.exe
 0:000> .echo FORGE-LOAD
 FORGE-LOAD
 FORGE-LM
@@ -38,6 +40,8 @@ class PdbNames(unittest.TestCase):
 
     def test_rejects_each_missing_or_misleading_observation(self):
         for before, after in (
+                ("CommandLine: D:\\symbols", "CommandLine: D:\\other"),
+                ("ModLoad: 00007ff6", "ModLoad: 00000001"),
                 ("FORGE-END\n", ""), ("\nFORGE-HIT\n", "\nFORGE-HIT\nFORGE-HIT\n"),
                 ("private pdb symbols", "export symbols"), ("symbols\\fixture.pdb", "vendor\\fixture.pdb"),
                 ("f6911050 fixture!curated_scale", "f6911051 fixture!curated_scale"),

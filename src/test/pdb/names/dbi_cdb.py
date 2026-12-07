@@ -32,6 +32,14 @@ def observe(text, expected_pdb, rvas):
     if len(loaded) != 1 or "pdb symbols" not in loaded[0][3].lower() or PureWindowsPath(loaded[0][4]) != expected_pdb:
         raise ValueError("the expected Forge PDB was not loaded for the fixture")
     base, limit = address(loaded[0][1]), address(loaded[0][2])
+    lines = text.splitlines()
+    startup = lines[:lines.index("FORGE-LOAD")]
+    images = [PureWindowsPath(line.removeprefix("CommandLine: ").strip().strip('"')) for line in startup
+        if line.startswith("CommandLine: ")]
+    loader = next((re.fullmatch(rf"ModLoad:\s+({ADDRESS})\s+({ADDRESS})\s+.+", line, re.I)
+        for line in startup if line.startswith("ModLoad: ")), None)
+    if images != [expected_pdb.with_name("fixture.exe")] or not loader or (address(loader[1]), address(loader[2])) != (base, limit):
+        raise ValueError("the symbol listing does not describe the launched executable at its runtime base")
     locations = {name: base + rvas[name] for name in NAMES}
     if any(value < base or value >= limit for value in locations.values()):
         raise ValueError("expected fixture RVA outside the live module")
