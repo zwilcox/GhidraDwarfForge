@@ -2,6 +2,7 @@
 import contextlib
 import importlib.util
 import io
+from operator import itemgetter
 from pathlib import Path
 import subprocess
 import unittest
@@ -74,7 +75,7 @@ class RunTests(unittest.TestCase):
             for number, sha in ((5, OLD), (7, HEAD), (9, TWIN))]
         recorded = []
 
-        def record(options, base, head, numbers):
+        def record(options, base, head, numbers, bases=None):
             if head == OLD:
                 raise subprocess.CalledProcessError(1, ['gh'], stderr='HTTP 422: too many statuses')
             recorded.append((head, numbers))
@@ -91,11 +92,15 @@ class RunTests(unittest.TestCase):
             self.assertEqual(0, gate.main())
 
 
-def github_expression(expression, github):
+def github_expression(expression, github, **contexts):
     """Evaluates a GitHub Actions expression of the kinds the gate's workflow uses."""
     import json
     import re
     text = ' '.join(expression.split())
+    if '${{' in text and not (text.startswith('${{') and text.endswith('}}') and text.count('${{') == 1):
+        # A string with expressions in it.
+        return re.sub(r'\$\{\{(.*?)\}\}', lambda match: str(github_expression(match.group(1), github, **contexts)), text)
+    contexts['github'] = github
     if text.startswith('${{'):
         text = text[3:-2]
     code = []
@@ -104,13 +109,17 @@ def github_expression(expression, github):
             code.append(repr(part[1:-1].replace("''", "'")))
             continue
         part = re.sub(r'\b(fromJSON|contains|format)\(', r'_\1(', part)
-        part = re.sub(r'\bgithub((?:\.[A-Za-z_][\w-]*)+)', lambda match: f'_get({match.group(1)[1:]!r})', part)
+        part = re.sub(r'\b(github|matrix|inputs|needs)((?:\.[A-Za-z_][\w-]*|\[\d+\])*)',
+            lambda match: f'_get({match.group(1)!r}, {match.group(2)!r})', part)
         code.append(re.sub(r'!(?!=)', ' not ', part.replace('&&', ' and ').replace('||', ' or ')))
 
-    def get(path):
-        node = github
-        for name in path.split('.'):
-            node = node.get(name) if isinstance(node, dict) else None
+    def get(root, path):
+        node = contexts.get(root, {})
+        for name in re.findall(r'[A-Za-z_][\w-]*|\d+', path):
+            if isinstance(node, list):
+                node = node[int(name)] if name.isdigit() and int(name) < len(node) else None
+            else:
+                node = node.get(name) if isinstance(node, dict) else None
         return node
 
     functions = {'_get': get, '_fromJSON': json.loads, '_format': lambda text, *values: text.format(*values),
@@ -126,7 +135,7 @@ class HeadTests(unittest.TestCase):
         recorded = []
         output = io.StringIO()
         with mock.patch.object(gate, 'listing', return_value=self.PULLS), \
-                mock.patch.object(gate, 'record', lambda options, base, head, numbers: recorded.append((head, numbers))), \
+                mock.patch.object(gate, 'record', lambda options, base, head, numbers, bases=None: recorded.append((head, numbers))), \
                 mock.patch('sys.argv', ['gate', '--repo', 'o/r', '--agent-login', 'zwilcox', *arguments]), \
                 contextlib.redirect_stdout(output):
             self.assertEqual(0, gate.main())
@@ -138,6 +147,15 @@ class HeadTests(unittest.TestCase):
         recorded, output = self.run_gate('--head', 'f' * 40)
         self.assertEqual([], recorded)
         self.assertIn('No open pull request has head', output)
+
+    def test_record_learns_each_pull_requests_base(self):
+        pulls = [dict(item, base={'ref': ref}) for item, ref in zip(self.PULLS, ('main', 'feature', 'main'))]
+        seen = []
+        with mock.patch.object(gate, 'listing', return_value=pulls), \
+                mock.patch.object(gate, 'record', lambda options, base, head, numbers, bases=None: seen.append(bases)), \
+                mock.patch('sys.argv', ['gate', '--repo', 'o/r', '--agent-login', 'zwilcox', '--head', HEAD]):
+            self.assertEqual(0, gate.main())
+        self.assertEqual([{5: 'main', 7: 'feature', 9: 'main'}], seen)
 
     def test_head_takes_only_a_full_commit_id(self):
         for text in (HEAD[:10], HEAD.upper(), HEAD + '0', ''):
@@ -162,26 +180,83 @@ class HeadTests(unittest.TestCase):
         self.assertIn(f'More than {gate.SHARED_LIMIT} open pull requests share this head', status['description'])
         self.assertTrue(status['target'].endswith('/o/r/pull/10'))
         self.assertEqual([f'repos/o/r/commits/{HEAD}/statuses?per_page=100'], paths)
+        # Only the pull requests that decide the head count: those into main, when there are any.
+        read = []
+
+        def fetch(path):
+            read.append(path)
+            return gate.json.dumps(dict(pull(), number=int(path.rsplit('/', 1)[1]), state='open'))
+
+        bases = dict.fromkeys(numbers, 'feature') | {numbers[1]: 'main', numbers[3]: 'main'}
+        output = io.StringIO()
+        with mock.patch.object(gate, 'api', side_effect=fetch), mock.patch.object(gate, 'listing', return_value=[]), \
+                contextlib.redirect_stdout(output):
+            gate.record(options, 'repos/o/r', HEAD, numbers, bases)
+        self.assertEqual([f'repos/o/r/pulls/{numbers[1]}', f'repos/o/r/pulls/{numbers[3]}'], read)
+        self.assertEqual(('pending', [numbers[1], numbers[3]]),
+            itemgetter('state', 'pull_requests')(gate.json.loads(output.getvalue())))
+        # With none into main, they all decide, so the limit counts them all.
+        output = io.StringIO()
+        with mock.patch.object(gate, 'api', side_effect=AssertionError('read a pull request')), \
+                mock.patch.object(gate, 'listing', return_value=[]), contextlib.redirect_stdout(output):
+            gate.record(options, 'repos/o/r', HEAD, numbers, dict.fromkeys(numbers, 'feature'))
+        self.assertEqual('failure', gate.json.loads(output.getvalue())['state'])
         # At the limit, each pull request is read.
         with mock.patch.object(gate, 'api', side_effect=RuntimeError('read')), mock.patch.object(gate, 'listing',
                 return_value=[]), contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, 'read'):
             gate.record(options, 'repos/o/r', HEAD, numbers[:gate.SHARED_LIMIT])
 
 
-def top_level(expression, operator='||'):
-    """Splits an expression at the operators outside parentheses and string literals."""
-    parts, depth, quoted, start = [], 0, False, 0
-    for index, character in enumerate(expression):
-        if character == "'":
-            quoted = not quoted
-        elif not quoted and character in '([':
-            depth += 1
-        elif not quoted and character in ')]':
-            depth -= 1
-        elif not quoted and depth == 0 and expression.startswith(operator, index):
-            parts.append(expression[start:index].strip())
-            start = index + len(operator)
-    return parts + [expression[start:].strip()]
+class ListHeadsTests(unittest.TestCase):
+    def run_gate(self, *arguments, pulls=HeadTests.PULLS, pull=None):
+        output, errors, calls = io.StringIO(), io.StringIO(), []
+
+        def api(*args):
+            calls.append(args)
+            return gate.json.dumps(pull)
+
+        with mock.patch.object(gate, 'listing', return_value=pulls), mock.patch.object(gate, 'api', side_effect=api), \
+                mock.patch.object(gate, 'record', side_effect=AssertionError('recorded a status')), \
+                mock.patch('sys.argv', ['gate', '--repo', 'o/r', '--agent-login', 'zwilcox', '--list-heads', *arguments]), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            self.assertEqual(0, gate.main())
+        return output.getvalue(), calls, errors.getvalue()
+
+    def test_lists_the_heads_an_event_concerns_and_records_nothing(self):
+        shared = HeadTests.PULLS + [{'number': 11, 'state': 'open', 'head': {'sha': HEAD}}]
+        self.assertEqual((f'heads=["{OLD}", "{HEAD}", "{TWIN}"]\n', [], ''), self.run_gate(pulls=shared))
+        self.assertEqual((f'heads=["{OLD}"]\n', [], ''), self.run_gate('--head', OLD))
+        output, calls, _ = self.run_gate('--pull-request', '9', pull={'state': 'open', 'head': {'sha': TWIN}})
+        self.assertEqual((f'heads=["{TWIN}"]\n', [('repos/o/r/pulls/9',)]), (output, calls))
+        self.assertEqual('heads=[]\n', self.run_gate('--pull-request', '9', pull={'state': 'closed', 'head': {'sha': TWIN}})[0])
+
+    def test_lists_no_more_heads_than_a_matrix_runs(self):
+        pulls = [{'number': number, 'state': 'open', 'head': {'sha': f'{number:040x}'}} for number in range(300)]
+        output, _, errors = self.run_gate(pulls=pulls)
+        self.assertEqual([f'{number:040x}' for number in range(gate.MATRIX_LIMIT)], gate.json.loads(output[len('heads='):]))
+        self.assertIn(f'300 open heads; evaluating the first {gate.MATRIX_LIMIT}', errors)
+
+
+class ReserveTests(unittest.TestCase):
+    def run_gate(self, remaining, *arguments):
+        recorded, errors = [], io.StringIO()
+        quota = gate.json.dumps({'resources': {'core': {'limit': 5000, 'remaining': remaining}}})
+        with mock.patch.object(gate, 'api', return_value=quota) as api, \
+                mock.patch.object(gate, 'listing', return_value=HeadTests.PULLS), \
+                mock.patch.object(gate, 'record', lambda options, base, head, numbers, bases=None: recorded.append(head)), \
+                mock.patch('sys.argv', ['gate', '--repo', 'o/r', '--agent-login', 'zwilcox', '--head', HEAD, *arguments]), \
+                contextlib.redirect_stderr(errors):
+            self.assertEqual(0, gate.main())
+        return recorded, errors.getvalue(), api.call_args_list
+
+    def test_other_peoples_events_leave_half_the_quota(self):
+        self.assertEqual([HEAD], self.run_gate(2500, '--reserve', '0.5')[0])
+        recorded, errors, calls = self.run_gate(2499, '--reserve', '0.5')
+        self.assertEqual(([], [mock.call('rate_limit')]), (recorded, calls))
+        self.assertIn('2499 of 5000 API calls left', errors)
+        # Without a reserve, the quota isn't read.
+        self.assertEqual(([HEAD], []), self.run_gate(0, '--reserve', '0')[::2])
+        self.assertEqual(([HEAD], []), self.run_gate(0)[::2])
 
 
 class WorkflowTests(unittest.TestCase):
@@ -191,32 +266,51 @@ class WorkflowTests(unittest.TestCase):
         import yaml
         return yaml.safe_load(self.PATH.read_text(encoding='utf-8'))
 
-    def test_the_concurrency_group_follows_the_jobs_condition(self):
+    def test_status_writes_for_one_head_take_turns(self):
         workflow = self.workflow()
-        trusted, outside = top_level(' '.join(workflow['jobs']['evaluate-reviews']['if'].split()))
-        # An event that doesn't evaluate runs in a group of its own, so it can't replace a queued evaluation.
-        self.assertEqual(f"${{{{ {trusted} && 'cross-track-review' || {outside} && 'cross-track-review-outside' || "
-            "format('cross-track-review-skipped-{0}', github.run_id) }}", ' '.join(workflow['concurrency']['group'].split()))
+        self.assertEqual({}, workflow['permissions'])
+        self.assertNotIn('concurrency', workflow)
         self.assertEqual({'pull_request_target', 'issue_comment', 'workflow_run', 'schedule', 'workflow_dispatch'},
             set(workflow[True]))
+        find, evaluate = workflow['jobs']['find-heads'], workflow['jobs']['evaluate-reviews']
+        self.assertEqual({'find-heads', 'evaluate-reviews'}, set(workflow['jobs']))
+        # Listing heads writes nothing, so it needs no group.
+        self.assertNotIn('statuses', find['permissions'])
+        self.assertNotIn('concurrency', find)
+        self.assertIn('--list-heads', find['steps'][-1]['run'])
+        # Every run that writes a head's status does it in that head's group, from main's script.
+        self.assertEqual('write', evaluate['permissions']['statuses'])
+        self.assertEqual('find-heads', evaluate['needs'])
+        self.assertEqual('${{ fromJSON(needs.find-heads.outputs.heads) }}', evaluate['strategy']['matrix']['head'])
+        self.assertIs(False, evaluate['concurrency']['cancel-in-progress'])
+        group = evaluate['concurrency']['group']
+        self.assertEqual(f'cross-track-review-{HEAD}', github_expression(group, {}, matrix={'head': HEAD}))
+        # Each head keeps its own pending run, so queued work for one never discards another's.
+        self.assertEqual(f'cross-track-review-{TWIN}', github_expression(group, {}, matrix={'head': TWIN}))
+        step = evaluate['steps'][-1]
+        self.assertEqual('${{ matrix.head }}', step['env']['HEAD_SHA'])
+        self.assertIn('--head "$HEAD_SHA"', step['run'])
+        self.assertNotIn('--list-heads', step['run'])
+        for job in workflow['jobs'].values():
+            for each in job['steps']:
+                if 'cross-track-review.py' in each.get('run', '') and '--list-heads' not in each['run']:
+                    self.assertIs(evaluate, job)
+        self.assertEqual("needs.find-heads.outputs.heads != '[]'", evaluate['if'])
 
     def test_every_trusted_login_list_names_the_agents_and_the_bot(self):
         import json
         import re
         workflow = self.workflow()
         agent = workflow['jobs']['evaluate-reviews']['steps'][-1]['env']['AGENT_LOGIN']
+        self.assertEqual(agent, workflow['jobs']['find-heads']['steps'][-1]['env']['AGENT_LOGIN'])
         lists = re.findall(r"fromJSON\('(\[[^']*\])'\)", self.PATH.read_text(encoding='utf-8'))
-        self.assertEqual([[agent, gate.BOT]] * 8, [json.loads(found) for found in lists])
+        self.assertEqual([[agent, gate.BOT]] * 4, [json.loads(found) for found in lists])
 
-    def test_who_starts_an_evaluation(self):
+    def test_who_starts_an_evaluation_of_which_heads(self):
         workflow = self.workflow()
-        job = workflow['jobs']['evaluate-reviews']
-        wait = next(step for step in job['steps'] if step.get('run', '').startswith('sleep'))
-        # Other people's pull request events start at most one evaluation per wait: about 30 an hour.
-        self.assertEqual('sleep 120', wait['run'])
-        self.assertLess(job['steps'].index(wait), [step.get('id') for step in job['steps']].index('app'))
-        evaluation = job['steps'][-1]
-        self.assertIn('${HEAD_ONLY:+--head "$HEAD_ONLY"}', evaluation['run'])
+        find = workflow['jobs']['find-heads']
+        listed = find['steps'][-1]['env']
+        reserve = workflow['jobs']['evaluate-reviews']['steps'][-1]['env']['RESERVE']
         stranger, agent = 'someone', 'zwilcox'
         pull_request = {'number': 7, 'head': {'sha': HEAD}}
 
@@ -224,52 +318,53 @@ class WorkflowTests(unittest.TestCase):
             issue = {'number': 7, 'pull_request': {'url': 'u'}} if on_pull_request else {'number': 7}
             return 'issue_comment', {'action': 'created', 'issue': issue, 'comment': {'user': {'login': user}}}
 
-        def handoff(user, event='pull_request_review'):
-            return 'workflow_run', {'workflow_run': {'event': event, 'triggering_actor': {'login': user}}}
+        def handoff(user, event='pull_request_review', pulls=({'number': 7, 'head': {'sha': HEAD}},)):
+            return 'workflow_run', {'workflow_run': {'event': event, 'triggering_actor': {'login': user},
+                'pull_requests': list(pulls), 'head_sha': OLD}}
 
         def changed(user, action='edited', **changes):
             return 'pull_request_target', {'action': action, 'sender': {'login': user}, 'pull_request': pull_request,
                 'changes': {name: {'from': 'old'} for name in changes}}
 
-        full, outside, skipped = 'full', 'outside', 'skipped'
+        every, skipped = ('', ''), None
+        # (event, inputs, the head and pull request it lists from, or None when nothing runs, quota reserve)
         cases = [
-            (('schedule', {}), full),
-            (('workflow_dispatch', {}), full),
-            (comment(agent), full),
-            (comment(gate.BOT), full),
-            (comment(stranger), skipped),
-            (comment(agent, on_pull_request=False), skipped),
-            (handoff(gate.BOT), full),
-            (handoff(agent), full),
-            (handoff(stranger), skipped),
-            (handoff(agent, event='pull_request'), skipped),
-            (changed(agent, 'synchronize'), full),
-            (changed(agent, 'opened'), full),
-            (changed(agent, title=True), full),
-            (changed(stranger, title=True), skipped),
+            (('schedule', {}), {}, every, '0'),
+            (('workflow_dispatch', {}), {'head': ''}, every, '0'),
+            (('workflow_dispatch', {}), {'head': OLD}, (OLD, ''), '0'),
+            (comment(agent), {}, ('', 7), '0'),
+            (comment(gate.BOT), {}, ('', 7), '0'),
+            (comment(stranger), {}, skipped, None),
+            (comment(agent, on_pull_request=False), {}, skipped, None),
+            (handoff(gate.BOT), {}, (HEAD, ''), '0'),
+            (handoff(agent), {}, (HEAD, ''), '0'),
+            # A hand-off from a fork names no pull request, only the reviewed commit.
+            (handoff(agent, pulls=()), {}, (OLD, ''), '0'),
+            (handoff(stranger), {}, skipped, None),
+            (handoff(agent, event='pull_request'), {}, skipped, None),
+            (changed(agent, 'synchronize'), {}, (HEAD, ''), '0'),
+            (changed(agent, 'opened'), {}, (HEAD, ''), '0'),
+            (changed(agent, title=True), {}, (HEAD, ''), '0'),
+            (changed(stranger, title=True), {}, skipped, None),
             # Someone else's new base or description can change the verdict of a green head, and
             # so can a pull request that joins or leaves the set sharing a head.
-            (changed(stranger, 'opened'), outside),
-            (changed(stranger, 'reopened'), outside),
-            (changed(stranger, 'synchronize'), outside),
-            (changed(stranger, 'closed'), outside),
-            (changed(stranger, 'ready_for_review'), outside),
-            (changed(stranger, base=True), outside),
-            (changed(stranger, body=True), outside),
-            (changed(stranger, title=True, body=True), outside),
+            (changed(stranger, 'opened'), {}, (HEAD, ''), '0.5'),
+            (changed(stranger, 'reopened'), {}, (HEAD, ''), '0.5'),
+            (changed(stranger, 'synchronize'), {}, (HEAD, ''), '0.5'),
+            (changed(stranger, 'closed'), {}, (HEAD, ''), '0.5'),
+            (changed(stranger, 'ready_for_review'), {}, (HEAD, ''), '0.5'),
+            (changed(stranger, base=True), {}, (HEAD, ''), '0.5'),
+            (changed(stranger, body=True), {}, (HEAD, ''), '0.5'),
+            (changed(stranger, title=True, body=True), {}, (HEAD, ''), '0.5'),
         ]
-        groups = {full: 'cross-track-review', outside: 'cross-track-review-outside',
-            skipped: 'cross-track-review-skipped-42'}
-        for (name, payload), kind in cases:
+        for (name, payload), inputs, scope, share in cases:
             github = {'event_name': name, 'run_id': 42, 'event': payload}
-            with self.subTest(event=name, payload=payload):
-                self.assertEqual(kind != skipped, bool(github_expression(job['if'], github)))
-                self.assertEqual(groups[kind], github_expression(workflow['concurrency']['group'], github))
-                if kind != skipped:
-                    self.assertEqual(kind == outside, bool(github_expression(wait['if'], github)))
-                    # Only other people's events confine the run to one head.
-                    self.assertEqual(HEAD if kind == outside else '',
-                        github_expression(evaluation['env']['HEAD_ONLY'], github))
+            with self.subTest(event=name, payload=payload, inputs=inputs):
+                self.assertEqual(scope is not None, bool(github_expression(find['if'], github, inputs=inputs)))
+                if scope is not None:
+                    self.assertEqual(scope, (github_expression(listed['HEAD_SHA'], github, inputs=inputs) or '',
+                        github_expression(listed['PULL_REQUEST'], github, inputs=inputs) or ''))
+                    self.assertEqual(share, github_expression(reserve, github, inputs=inputs))
 
 
 class AuthorTrackTests(unittest.TestCase):

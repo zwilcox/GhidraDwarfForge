@@ -29,13 +29,17 @@ fails too, since the hand-off could be among the rest. To replace the hand-off, 
 requests add a successor beside it, move HANDOFF and the gate's trigger to it, and then
 remove the old one; support/ci/INTEGRATION.md gives the steps.
 
-Each run evaluates every open pull request from GitHub's current data and records one
-status per head commit, so a run started by any event, or by the schedule, brings every
-status up to date. The workflow runs one evaluation at a time. With --head, a run
-evaluates only the pull requests whose head is that commit; the workflow runs those for
-other people's pull request events, so what such a run costs doesn't grow with the
-number of open pull requests. A head that more than SHARED_LIMIT open pull requests share
-fails without reading their reviews, which bounds what one head costs.
+A run evaluates the open pull requests with one head commit, given by --head, from
+GitHub's current data, and records that head's status. The workflow first lists the heads
+an event concerns (--list-heads), writing nothing, and then evaluates each in that head's
+own concurrency group, so the runs that write one head's status take turns and the last
+to write read the latest data. Without --head, a run evaluates every open pull request,
+for a local check. Only the pull requests that decide a head are read: those into main,
+or all of them when none is. When more than SHARED_LIMIT of them share the head, it fails
+without their reviews being read, which bounds what one head costs. With --reserve, a run
+evaluates nothing once the token has less than that share of its hourly API quota left;
+the workflow passes it for other people's events, so they can't spend the share that the
+agents' and the bot's events need.
 
 Only pull requests into main can pass. A status belongs to a commit, not a pull request, so
 a success for a head reviewed against another base would carry over to a pull request into
@@ -101,6 +105,8 @@ BOT_STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
 DESCRIPTION_LIMIT = 140
 # More open pull requests than this with one head fail it unread, to bound a run's API calls.
 SHARED_LIMIT = 5
+# GitHub runs at most this many jobs from one matrix.
+MATRIX_LIMIT = 256
 # The account statuses appear under when written with the workflow's own token; --writer
 # names the gate's app instead when the workflow writes with the app's token.
 WRITER = "github-actions[bot]"
@@ -362,7 +368,10 @@ def unchanged(statuses, status, target, writer=WRITER):
         and latest.get("target_url") == target)
 
 
-def record(options, base, head, numbers):
+def record(options, base, head, numbers, bases=None):
+    if bases:
+        # A pull request into another base never decides a head that one into main shares.
+        numbers = [number for number in numbers if bases.get(number) == options.branch] or numbers
     if len(numbers) > SHARED_LIMIT:
         status = {"state": "failure", "target": None,
             "description": f"More than {SHARED_LIMIT} open pull requests share this head; close the extra ones"}
@@ -399,6 +408,30 @@ def write(options, base, head, numbers, number, status):
             "-f", f"context={CONTEXT}", "-f", f"description={status['description']}", "-f", f"target_url={target}")
 
 
+def list_heads(options, base):
+    """The heads to evaluate, as a GitHub Actions output: a JSON list of full commit IDs."""
+    if options.head is not None:
+        found = [options.head]
+    elif options.pull_request is not None:
+        pull = json.loads(api(f"{base}/pulls/{options.pull_request}"))
+        found = [pull["head"]["sha"]] if pull["state"] == "open" else []
+    else:
+        found = list(heads(listing(f"{base}/pulls?state=open&per_page=100")))
+    if len(found) > MATRIX_LIMIT:
+        print(f"::warning::{len(found)} open heads; evaluating the first {MATRIX_LIMIT}", file=sys.stderr)
+    print(f"heads={json.dumps(found[:MATRIX_LIMIT])}")
+
+
+def short_of_quota(fraction):
+    """Whether the token has less than `fraction` of its hourly API quota left. Reading it costs none."""
+    core = json.loads(api("rate_limit"))["resources"]["core"]
+    if core["remaining"] >= core["limit"] * fraction:
+        return False
+    print(f"::warning::{core['remaining']} of {core['limit']} API calls left; keeping the rest for the agents' "
+        "and the bot's events, so the schedule records this head", file=sys.stderr)
+    return True
+
+
 def full_commit(text):
     if not re.fullmatch(r"[0-9a-f]{40}", text):
         raise argparse.ArgumentTypeError(f"not a full commit ID: {text!r}")
@@ -414,9 +447,20 @@ def main():
     parser.add_argument("--writer", default=WRITER, help="the account the gate's statuses appear under")
     parser.add_argument("--branch", default=BRANCH, help="the protected branch, the only base that can pass")
     parser.add_argument("--dry-run", action="store_true", help="print the statuses without recording them")
+    parser.add_argument("--list-heads", action="store_true",
+        help="print the heads to evaluate as a GitHub Actions output, and record nothing")
+    parser.add_argument("--reserve", type=float, default=0.0,
+        help="evaluate nothing when less than this share of the hourly API quota is left")
     options = parser.parse_args()
     base = f"repos/{options.repo}"
-    groups = heads(listing(f"{base}/pulls?state=open&per_page=100"))
+    if options.list_heads:
+        list_heads(options, base)
+        return 0
+    if options.reserve and short_of_quota(options.reserve):
+        return 0
+    pulls = listing(f"{base}/pulls?state=open&per_page=100")
+    bases = {pull["number"]: (pull.get("base") or {}).get("ref") for pull in pulls}
+    groups = heads(pulls)
     if options.pull_request is not None:
         groups = {head: numbers for head, numbers in groups.items() if options.pull_request in numbers}
         if not groups:
@@ -431,7 +475,7 @@ def main():
         # a success that new findings should revoke. GitHub refuses a status past 1,000 per
         # commit and context, a limit a pull request's own workflow can reach for its head.
         try:
-            record(options, base, head, numbers)
+            record(options, base, head, numbers, bases)
         except Exception as error:  # noqa: BLE001 - reported, and the run still fails
             failed.append(head)
             detail = getattr(error, "stderr", None) or traceback.format_exc()
