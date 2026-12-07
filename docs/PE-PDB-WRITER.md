@@ -136,6 +136,41 @@ cdb's `x` builds a function's parameter list from its parameters' `S_LOCAL` reco
 
 The TPI and IPI hash streams follow the module streams, so a PDB now holds at most 65,521 modules. Five more sources are classified, and `mutation-check.py` has 108 PDB mutants.
 
+**PRESENT, M4 ([#270](https://github.com/zwilcox/GhidraDwarfForge/issues/270)).** A module now lists its source files and its lines:
+- `SourceFile(name, kind, checksum)` gives the name to record and the caller's checksum kind (none, MD5, SHA-1 or SHA-256) and bytes. Names must be unique within a module.
+- `Line(file, number, start, end)` maps the half-open address range [start, end) to a line of one of the module's files. Several `Line`s may name the same line, so one source line can map to discontiguous code.
+- A `Procedure` can list separated ranges for the rest of a discontiguous body.
+
+`LineRecords` checks the lines:
+- every line names a known file;
+- no two lines overlap;
+- no two ranges of a module's procedures overlap, as no two Ghidra function bodies do;
+- each range lies inside one range of a procedure in the same module.
+
+The lines and the procedure ranges are each sorted once and walked together, so the work grows with their number. In Track B's measurement of the first version, which searched every range for each line, 64,000 functions with eight lines each took 28 s to check and write. The current version takes under half a second. The writer asks `cancelled` before each procedure, each line and each run of lines as well as before each module, because an export can put every procedure in one module.
+
+Lines are sorted by address and cut into runs at each gap and at each change of procedure range. Adjacent rows with the same file and line become one entry. Each module stream then holds, after its symbols, one `DEBUG_S_LINES` subsection per run and a `DEBUG_S_FILECHKSMS` subsection, in lld's order. A module without files writes neither. The file names go into `/names` with its hash table, and the DBI file info lists each module's files. A separated range becomes an `S_SEPCODE` and its own `S_END`, right after its procedure's `S_END` at the module's top level, where Microsoft's PDBs put it. Its parent pointer is 0, and it names its procedure by the procedure's address. It also has a section contribution of its own, so an address lookup reaches the module's lines. The procedure's variables stay inside the procedure.
+
+`PdbLinesTest` compares with clang 16 and lld 18 on `src/test/pdb/lines/lines.c` and its two headers:
+- The line and checksum subsections match lld's byte for byte, apart from the `/names` offsets.
+- `llvm-pdbutil dump -l` lists exactly the model's address and line pairs.
+- A reader independent of the writer looks up every byte of `.text`. A mapped address finds the model's line and no other, and an unmapped address finds none.
+- No record exists for a line the model didn't map. A file without lines is still listed, and a module without files has no line information.
+- Separated code follows its procedure at the top level and has its own section contribution.
+- Content the records can't express is rejected, and the output is deterministic.
+
+LLVM 18 doesn't decode `S_SEPCODE`'s fields. The writer follows `SEPCODESYM` in Microsoft's `cvinfo.h`, and only the test's reader checks the fields. Its placement follows two sources:
+- In [Microsoft's PDB sources](https://github.com/microsoft/microsoft-pdb/blob/master/PDB/dbi/mod.cpp), the linker's `EnterLevel` sets each scope's parent pointer to the scope that encloses it.
+- A [parser of a Microsoft-built PDB](https://auscitte.github.io/posts/Code-Fragments-With-Pdbparse) finds each `S_SEPCODE` right after its procedure's `S_END`.
+
+Track B checked the placement on hosted x64 cdb with a fixture whose procedure has a hot range at RVA `0x1020` and a separated range at `0x1040`, with another function between them:
+- **HISTORICAL**, [run 47852223007](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47852223007): with `S_SEPCODE` nested inside its procedure, cdb showed the right line in the separated range, but `ln` and `k` named the intervening function, `gap_control+0x1d`. All four values of the two flag bits gave the same result.
+- **CONFIRMED**, [run 47855741416](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47855741416): with `S_SEPCODE` at the top level and flags 0, cdb stopped at the same address, RVA `0x1045`, and showed line 21. `ln` and the top frame of `k` named `curated_split_body+0x25`.
+
+In the hosted check, the writer's PDB for the prototype also carries lld's line ranges, renumbered for the synthetic source and recorded as `fixture.dbg.c` with its MD5. A second required scenario, `forge-writer-lines`, breaks at the line's address. Like the patched PDBs' scenarios, it requires `lsa` to show `fixture.dbg.c:22` and its text. **CONFIRMED** in [run 47718220309](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718220309): on x64 and ARM64, cdb showed `fixture.dbg.c:22`, `total = p->x * factor;`. At the breakpoint set by name, the names scenario showed `scale`'s opening line, 19.
+
+One more source is classified, and `mutation-check.py` has 144 PDB mutants.
+
 ## Determinism rules
 
 - The same model and writer context give the same bytes. A JUnit test writes each case twice and compares, and golden digests guard the encodings.

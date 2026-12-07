@@ -812,7 +812,7 @@ class PdbTypesTest {
         assertThrows(IllegalArgumentException.class,
             () -> new PdbContent(IDENTITY, 0x8664, base, sections, List.of(unknownVariable), List.of(), model));
         assertThrows(IllegalArgumentException.class,
-            () -> new PdbContent.Procedure("f", true, base + 0x1000, 1, "callback", null));
+            () -> new PdbContent.Procedure("f", true, base + 0x1000, 1, "callback", (PdbContent.Scope) null));
         // Only a parameter may be unnamed, as clang writes one.
         assertThrows(IllegalArgumentException.class, () -> new PdbContent.Local("", "int", false));
         assertThrows(IllegalArgumentException.class, () -> new PdbContent.Local(null, "int", true));

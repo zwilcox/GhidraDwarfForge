@@ -11,7 +11,8 @@ import java.util.function.BooleanSupplier;
  * <p>The stream numbers are fixed: 0 is the empty old directory, 1 the PDB info stream,
  * 2 TPI, 3 DBI, 4 IPI, 5 {@code /LinkInfo}, 6 {@code /names}, 7 the globals hash, 8 the
  * publics stream, 9 the symbol records and 10 the section headers. Module streams follow
- * in module order, then the TPI and IPI hash streams when those streams have records. An
+ * in module order, then the TPI and IPI hash streams when those streams have records. A
+ * module stream holds the module's symbols, then its line and file checksum subsections. An
  * ownership marker, when a caller supplies one, is always the last stream. The output
  * depends only on the content and the marker.
  */
@@ -45,8 +46,9 @@ public final class PdbWriter {
     }
 
     /**
-     * Writes the PDB, asking {@code cancelled} before starting, before each module and before
-     * assembling the file, so a caller can stop a large export between bounded units of work.
+     * Writes the PDB, asking {@code cancelled} before starting, before each module, procedure,
+     * line and run of lines, and before assembling the file, so a caller can stop a large export
+     * between bounded units of work.
      *
      * @throws CancellationException when {@code cancelled} returns true
      */
@@ -68,6 +70,7 @@ public final class PdbWriter {
         byte[] marker = ownership == null ? null : ownership.clone();
         checkCancelled(cancelled);
         var types = new TypeTable(content.types(), content.pointerSize());
+        var names = new PdbStringTable();
         var table = new SectionTable(content.imageBase(), content.sections());
         var symbols = new LittleEndianOutput();
         List<PublicsStream.Entry> publics = new ArrayList<>();
@@ -90,14 +93,23 @@ public final class PdbWriter {
             stream.bytes(SymbolRecords.buildInfo(types.buildInfo(SymbolRecords.PRODUCER, module.objectName())));
             DbiStream.Contribution first = null;
             for (PdbContent.Procedure procedure : module.procedures()) {
+                checkCancelled(cancelled);
                 SectionTable.Location location = table.locate(procedure.address(), procedure.length());
+                List<SectionTable.Location> separated = new ArrayList<>();
+                for (PdbContent.Range range : procedure.separated()) {
+                    SectionTable.Location part = table.locate(range.start(), range.end() - range.start());
+                    separated.add(part);
+                    contributions.add(new DbiStream.Contribution(part.section(), part.offset(),
+                        range.end() - range.start(), content.sections().get(part.section() - 1).characteristics(),
+                        index));
+                }
                 long start = stream.size();
                 int type = types.index(procedure.type());
                 if (type != TypeTable.T_NOTYPE) {
                     types.functionId(procedure.name(), type);
                 }
-                stream.bytes(SymbolRecords.procedure(procedure, type, location, start,
-                    SymbolRecords.locals(procedure.scope(), types)));
+                stream.bytes(SymbolRecords.procedure(procedure, type, location, separated, start,
+                    body -> SymbolRecords.locals(procedure.scope(), types)));
                 globals.add(new GlobalSymbolHash.Entry(procedure.name(), symbols.size()));
                 symbols.bytes(SymbolRecords.procedureReference(procedure, start, index + 1));
                 var contribution = new DbiStream.Contribution(location.section(), location.offset(), procedure.length(),
@@ -116,9 +128,10 @@ public final class PdbWriter {
                 symbols.bytes(record);
             }
             int symbolBytes = stream.size();
-            moduleStreams.add(stream.u32(0).toByteArray());
+            byte[] lines = LineRecords.encode(module, table, names, () -> checkCancelled(cancelled));
+            moduleStreams.add(stream.bytes(lines).u32(0).toByteArray());
             modules.add(new DbiStream.Module(module.name(), module.objectName(), FIRST_MODULE_STREAM + index,
-                symbolBytes, first));
+                symbolBytes, lines.length, module.files().stream().map(PdbContent.SourceFile::name).toList(), first));
         }
 
         for (TypeTable.Udt udt : types.udts()) {
@@ -148,7 +161,7 @@ public final class PdbWriter {
             tpi.stream(),
             DbiStream.encode(content.identity(), content.machine(), content.sections(), modules, contributions,
                 streams),
-            ipi.stream(), new byte[0], new PdbStringTable().encode(), GlobalSymbolHash.encode(globals),
+            ipi.stream(), new byte[0], names.encode(), GlobalSymbolHash.encode(globals),
             PublicsStream.encode(publics), symbols.toByteArray(), sectionHeaders.toByteArray()));
         all.addAll(moduleStreams);
         all.addAll(hashStreams);

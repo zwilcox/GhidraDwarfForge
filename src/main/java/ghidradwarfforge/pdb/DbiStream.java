@@ -1,7 +1,9 @@
 package ghidradwarfforge.pdb;
 
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The DBI stream: a 64-byte header, then the module info, section contribution, section
@@ -31,8 +33,14 @@ final class DbiStream {
     record Contribution(int section, long offset, long size, long characteristics, int module) {
     }
 
-    /** A module's DBI entry; its first contribution, if any, is repeated in the entry. */
-    record Module(String name, String objectName, int stream, long symbolBytes, Contribution first) {
+    /**
+     * A module's DBI entry; its first contribution, if any, is repeated in the entry.
+     *
+     * @param lineBytes the size of the C13 line information after the symbols
+     * @param files the names of the module's source files
+     */
+    record Module(String name, String objectName, int stream, long symbolBytes, long lineBytes, List<String> files,
+            Contribution first) {
     }
 
     /** The streams the DBI header and optional debug header name. */
@@ -47,7 +55,7 @@ final class DbiStream {
         byte[] moduleInfo = moduleInfo(modules);
         byte[] sectionContributions = sectionContributions(contributions);
         byte[] sectionMap = sectionMap(sections);
-        byte[] fileInfo = fileInfo(modules.size());
+        byte[] fileInfo = fileInfo(modules);
         byte[] editAndContinueNames = new PdbStringTable().encode();
         var optional = new LittleEndianOutput();
         for (int slot = 0; slot < OPTIONAL_DEBUG_STREAMS; slot++) {
@@ -66,8 +74,9 @@ final class DbiStream {
         for (Module module : modules) {
             output.u32(0);
             contribution(output, module.first());
-            output.u16(0).u16(module.stream()).u32(module.symbolBytes()).u32(0).u32(0).u16(0).u16(0).u32(0).u32(0)
-                .u32(0).cString(module.name()).cString(module.objectName());
+            output.u16(0).u16(module.stream()).u32(module.symbolBytes()).u32(0).u32(module.lineBytes())
+                .u16(module.files().size()).u16(0).u32(0).u32(0).u32(0).cString(module.name())
+                .cString(module.objectName());
             while (output.size() % 4 != 0) {
                 output.u8(0);
             }
@@ -123,12 +132,32 @@ final class DbiStream {
         return flags;
     }
 
-    /** No module lists a source file until the line records arrive. */
-    private static byte[] fileInfo(int modules) {
-        var output = new LittleEndianOutput().u16(modules).u16(0);
-        for (int module = 0; module < 2 * modules; module++) {
-            output.u16(0);
+    /**
+     * Each module's source file names: the module count and, as lld writes it, the number of
+     * distinct names; each module's first index into the name offsets and its file count; one
+     * offset per module and file into the name buffer; then the names, each written once.
+     * Readers sum the counts, so the 16-bit totals may saturate.
+     */
+    private static byte[] fileInfo(List<Module> modules) {
+        Map<String, Integer> offsets = new LinkedHashMap<>();
+        var names = new LittleEndianOutput();
+        int references = 0;
+        for (Module module : modules) {
+            for (String file : module.files()) {
+                if (!offsets.containsKey(file)) {
+                    offsets.put(file, names.size());
+                    names.cString(file);
+                }
+            }
         }
+        var output = new LittleEndianOutput().u16(modules.size()).u16(Math.min(offsets.size(), 0xffff));
+        for (Module module : modules) {
+            output.u16(references & 0xffff);
+            references += module.files().size();
+        }
+        modules.forEach(module -> output.u16(module.files().size()));
+        modules.forEach(module -> module.files().forEach(file -> output.u32(offsets.get(file))));
+        output.bytes(names.toByteArray());
         while (output.size() % 4 != 0) {
             output.u8(0);
         }
