@@ -47,9 +47,10 @@ final class LocalRecords {
             if (local.type() != null && !types.contains(local.type())) {
                 throw new IllegalArgumentException("the type of " + local.name() + " is not in the types");
             }
+            // Each held entry is {first byte, end byte, range start, range end}; a whole value has first byte -1.
             List<long[]> held = new ArrayList<>();
             for (PdbContent.Location location : local.locations()) {
-                long slot = switch (location) {
+                long first = switch (location) {
                     case PdbContent.InRegister register -> {
                         CodeViewRegisters.number(machine, register.register());
                         yield -1;
@@ -73,6 +74,9 @@ final class LocalRecords {
                         yield -1;
                     }
                 };
+                // A piece holds the bytes of the value that its register's bits cover.
+                long last = location instanceof PdbContent.RegisterPiece piece
+                    ? first + (piece.register().bitSize() + 7) / 8 : -1;
                 for (PdbContent.Range range : location.ranges()) {
                     if (!inside(procedure.ranges(), range)) {
                         throw new IllegalArgumentException(String.format("a location of %s at 0x%s is outside %s",
@@ -80,15 +84,15 @@ final class LocalRecords {
                     }
                     table.locate(range.start(), range.end() - range.start());
                     for (long[] other : held) {
-                        // A whole-value location excludes every other; pieces exclude only the same piece.
-                        if ((slot < 0 || other[0] < 0 || slot == other[0])
-                            && Long.compareUnsigned(range.start(), other[2]) < 0
-                            && Long.compareUnsigned(other[1], range.end()) < 0) {
+                        // A whole-value location excludes every other; pieces exclude pieces sharing a byte.
+                        if ((first < 0 || other[0] < 0 || first < other[1] && other[0] < last)
+                            && Long.compareUnsigned(range.start(), other[3]) < 0
+                            && Long.compareUnsigned(other[2], range.end()) < 0) {
                             throw new IllegalArgumentException("locations of " + local.name() + " overlap");
                         }
                     }
                 }
-                location.ranges().forEach(range -> held.add(new long[] {slot, range.start(), range.end()}));
+                location.ranges().forEach(range -> held.add(new long[] {first, last, range.start(), range.end()}));
             }
         }
         for (PdbContent.Data data : scope.statics()) {

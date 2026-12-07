@@ -187,9 +187,11 @@ A register is its canonical name in the target's Ghidra language plus the bits t
 - a register without a number;
 - a frame-relative location without a frame base for its kind of variable;
 - a range outside the procedure's ranges;
-- overlapping locations of one variable (pieces may overlap only at different offsets);
+- overlapping locations of one variable. Two pieces overlap only if their address ranges meet and they share a byte of the value. A piece covers the value's bytes from its offset, as many as its register's bits fill;
 - a block outside its parent, and sibling blocks that overlap;
 - unknown types.
+
+A `Scope` refuses a function static flagged as global, so every static is written as `S_LDATA32`.
 
 The records follow clang's order: `S_FRAMEPROC`, then each scope's `S_LOCAL`s with their locations, its statics as `S_LDATA32`, and its `S_BLOCK32`s, each closed by `S_END`. Ranges are joined and split the way LLVM's `encodeDefRange` does: touching ranges merge, gaps are kept while the whole span stays within 0xF000 bytes, and a longer range takes several records.
 
@@ -203,7 +205,7 @@ In the hosted check, the writer's PDB for the prototype also carries lld's frame
 - On x64 at line 22, `dv` showed `p`, `factor = 0n5` and `total` at stack addresses from the writer's frame-relative locations.
 - At `scale`'s entry, before the locations' ranges begin, and on ARM64, where there are no locations, cdb showed each variable as `<value unavailable>`. The writer invents no location.
 
-Two more sources are classified, and `mutation-check.py` has 180 PDB mutants.
+Two more sources are classified, and `mutation-check.py` has 185 PDB mutants.
 
 ## Determinism rules
 
