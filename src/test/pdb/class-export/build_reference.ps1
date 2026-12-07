@@ -16,6 +16,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'MSVC failed to link the RTTI fixture' }
     & .\classes.exe
     if ($LASTEXITCODE -ne 0) { throw 'Virtual calls or member values differ in the original executable' }
+    $layoutSource = Join-Path $PSScriptRoot 'measure_layout.cpp'
+    & cl.exe /nologo /GR /Od /Ob0 /GS- /MD /W4 /WX /Femeasure_layout.exe $layoutSource
+    if ($LASTEXITCODE -ne 0) { throw 'MSVC failed to build the class layout probe' }
+    $layout = @(& .\measure_layout.exe)
+    if ($LASTEXITCODE -ne 0 -or @($layout -like 'type *').Count -ne 9 -or @($layout -like 'field *').Count -ne 11) {
+        throw 'The class layout probe omitted a class or field'
+    }
+    $layout | Set-Content -Encoding ascii 'curated-fields.txt'
     $image = [System.IO.File]::ReadAllBytes((Join-Path $directory.FullName 'classes.exe'))
     $pe = [BitConverter]::ToInt32($image, 0x3c)
     $machine = [BitConverter]::ToUInt16($image, $pe + 4)
@@ -26,6 +34,8 @@ try {
         target = $env:VSCMD_ARG_TGT_ARCH
         machine = $machine
         sourceSha256 = (Get-FileHash $source -Algorithm SHA256).Hash.ToLowerInvariant()
+        fieldProbeSha256 = (Get-FileHash $layoutSource -Algorithm SHA256).Hash.ToLowerInvariant()
+        fieldsSha256 = (Get-FileHash 'curated-fields.txt' -Algorithm SHA256).Hash.ToLowerInvariant()
         imageSha256 = (Get-FileHash 'classes.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
         pdbSha256 = (Get-FileHash 'compiler.pdb' -Algorithm SHA256).Hash.ToLowerInvariant()
         mapSha256 = (Get-FileHash 'classes.map' -Algorithm SHA256).Hash.ToLowerInvariant()

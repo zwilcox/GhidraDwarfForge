@@ -58,6 +58,7 @@ jobs:
                       build/pdb-class-reference/${{ matrix.architecture }}/compiler.pdb
                       build/pdb-class-reference/${{ matrix.architecture }}/classes.map
                       build/pdb-class-reference/${{ matrix.architecture }}/reference.json
+                      build/pdb-class-reference/${{ matrix.architecture }}/curated-fields.txt
                       build/pdb-class-reference/${{ matrix.architecture }}/debugger/cdb.log
                       build/pdb-class-reference/${{ matrix.architecture }}/debugger/commands.cdb
                       build/pdb-class-reference/${{ matrix.architecture }}/debugger/result.json
