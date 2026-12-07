@@ -13,15 +13,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "prototype"))
 from windbg_checks import find_cdb
 
 CASES = ("matched-rsds", "matched-nb10", "matched-build-id", "forced-build-id", "forced-no-directory", "wrong-identity")
-COMMANDS = """!sym noisy
+COMMANDS = r"""!sym noisy
 .symopt-0x40
 {symbol_options}
 .echo FORGE-RELOAD
-.reload {reload_option} fixture.exe
+as /x ForgeImageBase poi(@$peb+0x10)
+{reload_command}
 .echo FORGE-LM
-lm v m fixture
+lm v a (poi(@$peb+0x10))
 .echo FORGE-LMI
-!lmi fixture
+!lmi poi(@$peb+0x10)
 .echo FORGE-END
 q
 """
@@ -34,17 +35,27 @@ def observe(log, image, pdb, label):
     if [line for line in lines if line in markers] != list(markers):
         raise ValueError("incomplete or out-of-order cdb transcript")
     reload_start, lm, lmi = (lines.index(marker) for marker in markers[:3])
-    module = image.stem
-    row_pattern = re.compile(r"[0-9a-f`]+\s+[0-9a-f`]+\s+" + re.escape(module) +
-        r"\s+(?:[A-Z]\s+)?\(([^)]+)\)\s*(.*?)\s*$", re.IGNORECASE)
-    rows = [match.groups() for line in lines[lm + 1:lmi] if (match := row_pattern.fullmatch(line.strip()))]
-    if len(rows) != 1:
-        raise ValueError(f"expected one loaded module row for {module}, got {rows}")
-    state, filename = rows[0]
-    loaded_images = [PureWindowsPath(match[1].strip()) for line in lines[lm + 1:lmi]
+    # DbgEng can name the executable after its CodeView PDB, including an empty name.
+    # Bind the listing to the launched image and the first loader event's actual address range.
+    launched = [PureWindowsPath(line.removeprefix("CommandLine: ").strip().strip('"'))
+        for line in lines[:reload_start] if line.startswith("CommandLine: ")]
+    if launched != [image]:
+        raise ValueError(f"unexpected debugger command line for {image}: {launched}")
+    address_pair = r"([0-9a-f`]+)\s+([0-9a-f`]+)"
+    loader = next((re.fullmatch(r"ModLoad:\s+" + address_pair + r"\s+(.+)", line.strip(), re.IGNORECASE)
+        for line in lines[:reload_start] if line.startswith("ModLoad: ")), None)
+    if not loader:
+        raise ValueError("missing initial image loader event")
+    def bounds(match):
+        return tuple(int(match[n].replace("`", ""), 16) for n in (1, 2))
+    runtime = bounds(loader)
+    pattern = re.compile(address_pair + r"\s+[^()]*\(([^)]+)\)\s*(.*?)\s*$", re.IGNORECASE)
+    rows = [m for line in lines[lm + 1:lmi] if (m := pattern.fullmatch(line.strip()))]
+    if len(rows) != 1 or bounds(rows[0]) != runtime or runtime[0] >= runtime[1]:
+        raise ValueError(f"expected the loaded module at its actual range {runtime}")
+    state, filename = rows[0].group(3, 4)
+    loaded_images = [match[1].strip() for line in lines[lm + 1:lmi]
         if (match := re.fullmatch(r"\s*Loaded symbol image file:\s*(.+)", line, re.IGNORECASE))]
-    if loaded_images != [image]:
-        raise ValueError(f"Expected {image} in the loaded module row, got {loaded_images}")
     mismatch = any(
         PureWindowsPath(match[1]) == pdb
         for line in lines[reload_start + 1:lm]
@@ -55,7 +66,8 @@ def observe(log, image, pdb, label):
         passed = (state.lower() in ("pdb symbols", "private pdb symbols", "public pdb symbols") and
             PureWindowsPath(filename) == pdb and
             (label in ("forced-no-directory", "forced-build-id") or not mismatch))
-    return {"state": state, "loadedImage": str(loaded_images[0]), "loadedFile": filename,
+    return {"state": state, "loadedImage": str(launched[0]), "imageBase": runtime[0],
+        "imageEnd": runtime[1], "symbolImageFiles": loaded_images, "loadedFile": filename,
         "matchingPathRejected": mismatch, "passed": passed}
 
 
@@ -72,7 +84,14 @@ def test_case(cdb, inputs, manifest, label, results):
     script = results / (label + ".cdb")
     forced = label in ("forced-no-directory", "forced-build-id")
     reload_option = "/i" if forced else "/f"
-    script.write_text(COMMANDS.format(reload_option=reload_option,
+    # On these PE32+ x64/ARM64 fixtures the PEB exposes ImageBaseAddress at offset 0x10.
+    # Supply the runtime base explicitly when overriding an absent debugger filename.
+    reload_command = ".reload " + reload_option
+    if label == "forced-build-id":
+        reload_command += " fixture.exe=${ForgeImageBase}"
+    elif label == "forced-no-directory":
+        reload_command += " fixture.exe"
+    script.write_text(COMMANDS.format(reload_command=reload_command,
         symbol_options=".symopt-0x400" if forced else ".symopt+0x400"), encoding="ascii")
     env = {key: value for key, value in os.environ.items()
         if key.upper() not in {"_NT_SYMBOL_PATH", "_NT_ALT_SYMBOL_PATH", "_NT_EXECUTABLE_IMAGE_PATH"}}

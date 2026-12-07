@@ -15,7 +15,8 @@ class EmptyPdbDebuggerTest(unittest.TestCase):
         cls.pdb = cls.image.with_suffix(".pdb")
         # Retain the original lm output between the executed markers in the hosted transcript.
         listing = text.split("\nFORGE-LM\n", 1)[1].split("\nFORGE-LN\n", 1)[0]
-        cls.transcript = "FORGE-RELOAD\nFORGE-LM\n" + listing + "\nFORGE-LMI\nFORGE-END\n"
+        prefix = text.split("\nFORGE-LM\n", 1)[0].split("\n0:000>")[0]
+        cls.transcript = prefix + "\nFORGE-RELOAD\nFORGE-LM\n" + listing + "\nFORGE-LMI\nFORGE-END\n"
 
     def test_matches_only_the_loaded_image_and_pdb(self):
         for label in ("matched-rsds", "matched-nb10", "matched-build-id", "forced-build-id", "forced-no-directory"):
@@ -23,8 +24,15 @@ class EmptyPdbDebuggerTest(unittest.TestCase):
                 self.assertTrue(observe(self.transcript, self.image, self.pdb, label)["passed"])
         self.assertFalse(observe(self.transcript, self.image, self.pdb.parent / "other.pdb", "matched-rsds")["passed"])
         other = self.image.parent / "other" / self.image.name
-        with self.assertRaisesRegex(ValueError, "loaded module"):
+        with self.assertRaisesRegex(ValueError, "debugger command line"):
             observe(self.transcript, other, self.pdb, "matched-rsds")
+
+    def test_checks_the_runtime_range_even_when_debugger_renames_the_module(self):
+        alias = self.transcript.replace("   fixture  C (", "   legacy  C (")
+        self.assertTrue(observe(alias, self.image, self.pdb, "matched-nb10")["passed"])
+        forged = re.sub(r"(?m)^[a-f0-9`]+ [a-f0-9`]+(   legacy)", r"00000001`40000000 00000001`40004000\1", alias)
+        with self.assertRaisesRegex(ValueError, "actual range"):
+            observe(forged, self.image, self.pdb, "matched-nb10")
 
     def test_strict_and_forced_loads_have_separate_evidence(self):
         note = "DBGHELP: " + str(self.pdb) + " - mismatched pdb\n"

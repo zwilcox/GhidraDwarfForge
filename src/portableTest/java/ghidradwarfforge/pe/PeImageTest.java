@@ -175,7 +175,7 @@ class PeImageTest {
             var b = fixture(true, rsds);
             int start = rsds ? 24 : 16;
             b.putInt(DEBUG + 16, start + 1).put(PAYLOAD + start, (byte) 0);
-            var id = read(b).identity();
+            var id = assertDoesNotThrow(() -> read(b)).identity();
             assertEquals(rsds ? PeImage.IdentitySource.RSDS : PeImage.IdentitySource.NB10, id.source());
             assertEquals(rsds ? 0x80000000L : 0x80000001L, id.age());
             assertEquals(rsds ? 0xbeefcafeL : 0xfeedcafeL, id.signature());
