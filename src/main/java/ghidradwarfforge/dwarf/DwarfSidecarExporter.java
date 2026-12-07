@@ -280,6 +280,11 @@ public final class DwarfSidecarExporter {
         if (sections.putIfAbsent(".debug_aranges", addressRanges) != null) {
             throw new IllegalStateException("producer supplied an unexpected address lookup");
         }
+        var emittedSections = new ArrayList<>(sections.keySet());
+        if (framePlan != null && !framePlan.frames().isEmpty()) emittedSections.add(".debug_frame");
+        var inventory = DwarfSymbolInventory.from(production.emission(), typeModel, syntheticSource, control);
+        var result = new ExportResult(description, inventory, emittedSections, PRODUCER_VERSION,
+            firmware == null ? "ORIGINAL_ELF" : "FIRMWARE_WITNESS", production.emission());
         try (var phase = ExportPhase.start("elf-packaging")) {
             var writer = new MatchedElfSidecarWriter(compression, ordered);
             // Synthetic allocations have the same section indices as the checked byte
@@ -289,11 +294,7 @@ public final class DwarfSidecarExporter {
             else writer.writeWithFrames(packaging, destination, sections, supplemental, framePlan, cancelled, diagnostic);
             phase.completed = true;
         }
-        var emittedSections = new ArrayList<>(sections.keySet());
-        if (framePlan != null && !framePlan.frames().isEmpty()) emittedSections.add(".debug_frame");
-        var inventory = DwarfSymbolInventory.from(production.emission(), typeModel, syntheticSource, control);
-        return new ExportResult(description, inventory, emittedSections, PRODUCER_VERSION,
-            firmware == null ? "ORIGINAL_ELF" : "FIRMWARE_WITNESS", production.emission());
+        return result;
     }
 
     private static Path requireFile(Path value, String description) throws IOException {

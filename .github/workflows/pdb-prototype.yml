@@ -1,12 +1,14 @@
 name: PDB prototype WinDbg checks
 
 # Issue #262: check how WinDbg loads and displays prototype PDBs on hosted
-# Windows runners. Test-only; nothing here ships in the extension.
+# Windows runners, and since #266 the Java writer's own PDB. Test-only; nothing
+# here ships in the extension.
 on:
     push:
         branches: [ 'work/pdb-*' ]
         paths:
             - '.github/workflows/pdb-prototype.yml'
+            - 'src/main/java/ghidradwarfforge/pdb/**'
             - 'src/test/pdb/**'
     workflow_dispatch:
 
@@ -31,10 +33,19 @@ jobs:
               run: |
                   sudo apt-get update
                   sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18
+            - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+              with:
+                  distribution: temurin
+                  java-version: '25'
+            - name: Compile the Java PDB writer
+              run: |
+                  javac --release 21 -Werror -d build/pdb-writer \
+                      src/main/java/ghidradwarfforge/pdb/*.java src/test/pdb/prototype/WriterPrototype.java
             - name: Build fixtures and prototype PDBs
               run: |
                   python3 -B src/test/pdb/prototype/build_prototype.py --out build/pdb-prototype \
-                      --clang clang-18 --lld-link lld-link-18 --pdbutil llvm-pdbutil-18
+                      --clang clang-18 --lld-link lld-link-18 --pdbutil llvm-pdbutil-18 \
+                      --writer-classpath build/pdb-writer --java java
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: pdb-prototype
