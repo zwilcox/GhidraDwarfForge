@@ -218,24 +218,29 @@ class PdbTypeMapperTest {
     }
 
     @Test
-    void typesCodeViewCannotExpressKeepTheirNameAndSize() {
+    void typesCodeViewCannotExpressKeepTheirNameAndSize() throws Exception {
         var nodes = new ArrayList<TypeNode>(List.of(new BaseType("int", "int", 4, BaseEncoding.SIGNED),
             new BaseType("longdouble", "longdouble", 16, BaseEncoding.FLOAT, 10),
+            new ArrayType("longdouble[2]", "longdouble[2]", 32, ref("longdouble"), 2),
+            new AggregateType("pair", "pair", 32, AggregateKind.STRUCTURE,
+                List.of(new Member("values", ref("longdouble[2]"), 0))),
             new IndirectionType("near *", "int * __near", 2, IndirectionKind.POINTER, ref("int")),
             new EnumType("odd", "odd", 3, false, List.of(new Enumerator("ONE", 1))),
             new QualifiedType("atomic int", "_Atomic int", 4, List.of(Qualifier.ATOMIC), ref("int")),
             new IndirectionType("int &&", "int &&", 8, IndirectionKind.RVALUE_REFERENCE, ref("int"))));
         // PdbTypes rejects what CodeView cannot express, so a node mapped without a fallback fails here.
         var types = assertDoesNotThrow(() -> PdbTypeMapper.map(model(nodes, List.of()))).types();
-        assertEquals(new PdbTypes.Base("longdouble", "longdouble", 10, PdbTypes.Encoding.FLOAT),
-            find(types, "longdouble"));
+        assertEquals(new PdbTypes.Opaque("longdouble", "longdouble", 16), find(types, "longdouble"));
         assertEquals(new PdbTypes.Opaque("near *", "int * __near", 2), find(types, "near *"));
         assertEquals(new PdbTypes.Opaque("odd", "odd", 3), find(types, "odd"));
         assertEquals(new PdbTypes.Qualified("atomic int", false, false, false, "int"), find(types, "atomic int"));
         assertEquals(new PdbTypes.Pointer("int &&", 8, PdbTypes.PointerKind.RVALUE_REFERENCE, "int"),
             find(types, "int &&"));
-        // The writer accepts the result.
-        PdbTypesTest.write(types, 0x8664);
+        // The writer accepts the result, and an array of padded floats keeps its 16-byte stride.
+        Path pdb = Files.write(directory.resolve("fallbacks.pdb"), PdbTypesTest.write(types, 0x8664));
+        String layouts = TypeLayouts.layoutsOf(pdb.toString());
+        TypeLayouts.assertListed(layouts, "struct longdouble = 16 {}");
+        TypeLayouts.assertListed(layouts, "struct pair = 32 {values@0 [32]struct longdouble}");
     }
 
     @Test
