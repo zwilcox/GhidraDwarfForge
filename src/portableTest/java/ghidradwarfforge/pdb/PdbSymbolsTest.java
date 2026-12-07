@@ -107,7 +107,7 @@ class PdbSymbolsTest {
         List<PdbSection> sections = List.of(section(".text", 0x1000, 0x86, CODE),
             section(".rdata", 0x2000, 0x6c, CONSTANTS), section(".data", 0x3000, 4, DATA));
         byte[] dbi = DbiStream.encode(IDENTITY, 0x8664, sections, List.of(), List.of(),
-            new DbiStream.Streams(7, 8, 9, 10));
+            new DbiStream.Streams(7, 8, 9, 10, DbiStream.NO_STREAM));
         ByteBuffer header = ByteBuffer.wrap(dbi).order(ByteOrder.LITTLE_ENDIAN);
         int start = 64 + header.getInt(24) + header.getInt(28);
         assertEquals(LLD_SECTION_MAP, HEX.formatHex(Arrays.copyOfRange(dbi, start, start + header.getInt(32))));

@@ -11,7 +11,8 @@ import java.util.function.BooleanSupplier;
  * <p>The stream numbers are fixed: 0 is the empty old directory, 1 the PDB info stream,
  * 2 TPI, 3 DBI, 4 IPI, 5 {@code /LinkInfo}, 6 {@code /names}, 7 the globals hash, 8 the
  * publics stream, 9 the symbol records and 10 the section headers. Module streams follow
- * in module order, then the TPI and IPI hash streams when those streams have records. A
+ * in module order, then the TPI and IPI hash streams when those streams have records, then
+ * the frame data stream when there is x86 frame data. A
  * module stream holds the module's symbols, then its line and file checksum subsections. An
  * ownership marker, when a caller supplies one, is always the last stream. The output
  * depends only on the content and the marker.
@@ -137,6 +138,8 @@ public final class PdbWriter {
             symbols.bytes(SymbolRecords.userDefinedType(udt));
         }
 
+        byte[] frameData = FrameDataRecords.encode(content.frames(), content.imageBase(), names);
+
         checkCancelled(cancelled);
         int nextStream = FIRST_MODULE_STREAM + moduleStreams.size();
         List<byte[]> hashStreams = new ArrayList<>();
@@ -150,11 +153,15 @@ public final class PdbWriter {
         }
         var sectionHeaders = new LittleEndianOutput();
         content.sections().forEach(section -> sectionHeaders.bytes(section.header()));
+        int frameDataStream = frameData.length == 0 ? DbiStream.NO_STREAM
+            : FIRST_MODULE_STREAM + moduleStreams.size() + hashStreams.size();
         var named = new NamedStreamMap().put("/LinkInfo", LINK_INFO_STREAM).put("/names", NAMES_STREAM);
         if (marker != null) {
-            named.put(OWNERSHIP_STREAM, FIRST_MODULE_STREAM + moduleStreams.size() + hashStreams.size());
+            named.put(OWNERSHIP_STREAM, FIRST_MODULE_STREAM + moduleStreams.size() + hashStreams.size()
+                + (frameData.length == 0 ? 0 : 1));
         }
-        var streams = new DbiStream.Streams(GLOBALS_STREAM, PUBLICS_STREAM, SYMBOLS_STREAM, SECTION_HEADERS_STREAM);
+        var streams = new DbiStream.Streams(GLOBALS_STREAM, PUBLICS_STREAM, SYMBOLS_STREAM, SECTION_HEADERS_STREAM,
+            frameDataStream);
         List<byte[]> all = new ArrayList<>(List.of(new byte[0], PdbStreams.info(content.identity(), named),
             tpi.stream(),
             DbiStream.encode(content.identity(), content.machine(), content.sections(), modules, contributions,
@@ -163,6 +170,9 @@ public final class PdbWriter {
             PublicsStream.encode(publics), symbols.toByteArray(), sectionHeaders.toByteArray()));
         all.addAll(moduleStreams);
         all.addAll(hashStreams);
+        if (frameData.length != 0) {
+            all.add(frameData);
+        }
         if (marker != null) {
             all.add(marker);
         }

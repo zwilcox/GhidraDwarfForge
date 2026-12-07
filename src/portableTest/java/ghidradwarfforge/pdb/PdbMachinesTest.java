@@ -1,0 +1,530 @@
+package ghidradwarfforge.pdb;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.OptionalInt;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * x86 and ARM64: their register tables, x86 frame data, and procedures with 32-bit
+ * addresses. The references are clang 16's -O0 and -O2 builds of
+ * {@code src/test/pdb/locals/locals.c} for i686 and aarch64, linked by lld 18. The
+ * {@code .symbols} files beside it hold their procedures as {@link ProcedureSymbols} prints
+ * them, and the {@code .fpo} files the frame data {@code llvm-pdbutil dump -fpo} prints.
+ */
+class PdbMachinesTest {
+    private static final Path REFERENCE = Path.of("src/test/pdb/locals");
+    private static final PdbIdentity IDENTITY =
+        new PdbIdentity(HexFormat.of().parseHex("0f1e2d3c4b5a69788796a5b4c3d2e1f0"), 1, 0x3c2d1e0fL);
+    private static final long X86_BASE = 0x400000L;
+    private static final long ARM64_BASE = 0x140000000L;
+    private static final PdbContent.FrameBase NONE = PdbContent.FrameBase.NONE;
+    private static final PdbContent.FrameBase SP = PdbContent.FrameBase.STACK_POINTER;
+    private static final PdbContent.FrameBase FP = PdbContent.FrameBase.FRAME_POINTER;
+
+    /** Addresses in one image, by offset from the start of its text section. */
+    private record Image(long base) {
+        long text(long offset) {
+            return base + 0x1000 + offset;
+        }
+
+        List<PdbContent.Range> code(long start, long end) {
+            return List.of(new PdbContent.Range(text(start), text(end)));
+        }
+
+        PdbContent.Block block(long start, long end, PdbContent.Scope scope) {
+            return new PdbContent.Block(text(start), text(end), scope);
+        }
+
+        PdbContent.Procedure procedure(String name, long start, long length, PdbContent.Frame frame,
+                PdbContent.Scope scope) {
+            return new PdbContent.Procedure(name, true, text(start), length, name, List.of(), frame, scope);
+        }
+
+        PdbContent.Data calls() {
+            return new PdbContent.Data("calls", false, base + 0x3000, "int");
+        }
+    }
+
+    private static final Image X86 = new Image(X86_BASE);
+    private static final Image ARM = new Image(ARM64_BASE);
+
+    private static PdbContent.Register register(String name, int bits) {
+        return new PdbContent.Register(name, 0, bits);
+    }
+
+    private static PdbContent.Frame frame(long size, long calleeSaved, PdbContent.FrameBase locals,
+            PdbContent.FrameBase parameters) {
+        return new PdbContent.Frame(size, calleeSaved, locals, parameters);
+    }
+
+    private static PdbContent.Local local(String name, String type, boolean parameter, PdbContent.Location... at) {
+        return new PdbContent.Local(name, type, parameter, List.of(at));
+    }
+
+    private static PdbContent.Scope scope(List<PdbContent.Local> locals, PdbContent.Block... blocks) {
+        return new PdbContent.Scope(locals, List.of(), List.of(blocks));
+    }
+
+    private static PdbContent.Scope scope(List<PdbContent.Local> locals, PdbContent.Data calls,
+            PdbContent.Block... blocks) {
+        return new PdbContent.Scope(locals, List.of(calls), List.of(blocks));
+    }
+
+    /** A frame-relative variable on x86, over [start, end) of the text section. */
+    private static PdbContent.Local x86(String name, String type, boolean parameter, int offset, long start,
+            long end) {
+        return local(name, type, parameter, new PdbContent.FrameRelative(offset, X86.code(start, end)));
+    }
+
+    /** A variable at an offset from ARM64's stack pointer. */
+    private static PdbContent.Local arm(String name, String type, boolean parameter, int offset, long start,
+            long end) {
+        return local(name, type, parameter,
+            new PdbContent.RegisterRelative(register("sp", 64), offset, ARM.code(start, end)));
+    }
+
+    /** clang -O0 on x86: EBP-relative variables, except a local behind a realigned stack. */
+    private static List<PdbContent.Procedure> x86OptimizationZero() {
+        return List.of(
+            X86.procedure("scopes", 0, 139, frame(24, 0, FP, FP), scope(
+                List.of(x86("count", "int", true, 8, 12, 139), x86("step", "int", true, 12, 12, 139),
+                    x86("total", "int", false, -4, 12, 139)),
+                X86.calls(),
+                X86.block(32, 89, scope(List.of(x86("i", "int", false, -8, 32, 89)),
+                    X86.block(51, 75, scope(List.of(x86("total", "int", false, -12, 51, 75)))))),
+                X86.block(89, 125, scope(List.of(x86("i", "int", false, -16, 89, 125)),
+                    X86.block(95, 116, scope(List.of(x86("i", "int", false, -20, 95, 116)))))))),
+            X86.procedure("split", 144, 49, frame(20, 0, FP, FP), scope(List.of(
+                x86("value", "pair", true, -8, 162, 193), x86("copy", "pair", false, -16, 162, 193)))),
+            X86.procedure("aligned", 208, 85, frame(92, 0, SP, FP), scope(
+                List.of(x86("seed", "int", true, 8, 220, 293), x86("block", "int[8]", false, -64, 220, 293)),
+                X86.block(220, 270, scope(List.of(x86("i", "int", false, -68, 220, 270)))))),
+            X86.procedure("entry", 304, 99, frame(28, 0, FP, FP),
+                scope(List.of(x86("value", "pair", false, -8, 310, 403)))));
+    }
+
+    /**
+     * clang -O2 on x86: variables relative to the virtual frame and in registers. clang
+     * places {@code split}'s argument in pieces relative to {@code VFRAME}, which the content
+     * has no form for, so the comparison leaves {@code split} out.
+     */
+    private static List<PdbContent.Procedure> x86OptimizationTwo() {
+        return List.of(
+            X86.procedure("scopes", 0, 71, frame(0, 12, SP, SP), scope(
+                List.of(x86("count", "int", true, 4, 3, 71), x86("step", "int", true, 8, 3, 71)),
+                X86.calls(),
+                X86.block(30, 55, PdbContent.Scope.EMPTY),
+                X86.block(55, 63, scope(List.of(local("i", "int", false,
+                        new PdbContent.InRegister(register("ESI", 32), X86.code(55, 68)))),
+                    X86.block(55, 63, scope(List.of(local("i", "int", false,
+                        new PdbContent.InRegister(register("EDI", 32), X86.code(55, 69)))))))))),
+            X86.procedure("split", 80, 14, frame(0, 0, NONE, NONE), PdbContent.Scope.EMPTY),
+            X86.procedure("aligned", 96, 82, frame(60, 0, SP, FP), scope(
+                List.of(x86("seed", "int", true, 8, 105, 178), x86("block", "int[8]", false, -64, 108, 178)),
+                X86.block(108, 160, PdbContent.Scope.EMPTY))),
+            X86.procedure("entry", 192, 55, frame(0, 8, SP, SP), PdbContent.Scope.EMPTY));
+    }
+
+    /** clang -O0 on ARM64: every variable at an offset from SP. */
+    private static List<PdbContent.Procedure> armOptimizationZero() {
+        return List.of(
+            ARM.procedure("scopes", 0, 196, frame(32, 0, NONE, NONE), scope(
+                List.of(arm("count", "int", true, 24, 12, 196), arm("step", "int", true, 28, 12, 196),
+                    arm("total", "int", false, 20, 12, 196)),
+                ARM.calls(),
+                ARM.block(32, 120, scope(List.of(arm("i", "int", false, 16, 32, 120)),
+                    ARM.block(64, 104, scope(List.of(arm("total", "int", false, 12, 64, 104)))))),
+                ARM.block(120, 172, scope(List.of(arm("i", "int", false, 8, 120, 172)),
+                    ARM.block(128, 156, scope(List.of(arm("i", "int", false, 4, 128, 156)))))))),
+            ARM.procedure("split", 196, 48, frame(16, 0, NONE, NONE), scope(List.of(
+                arm("value", "pair", true, 8, 204, 244), arm("copy", "pair", false, 0, 204, 244)))),
+            ARM.procedure("aligned", 244, 132, frame(96, 0, NONE, NONE), scope(
+                List.of(arm("seed", "int", true, 76, 264, 376), arm("block", "int[8]", false, 32, 264, 376)),
+                ARM.block(264, 336, scope(List.of(arm("i", "int", false, 28, 264, 336)))))),
+            ARM.procedure("entry", 376, 104, frame(48, 0, NONE, NONE),
+                scope(List.of(arm("value", "pair", false, 24, 392, 480)))));
+    }
+
+    /** clang -O2 on ARM64: W registers, variables optimized away, and no blocks. */
+    private static List<PdbContent.Procedure> armOptimizationTwo() {
+        Function<Integer, PdbContent.Register> w = index -> new PdbContent.Register("x" + index, 0, 32);
+        return List.of(
+            ARM.procedure("scopes", 0, 72, frame(0, 0, NONE, NONE), new PdbContent.Scope(
+                List.of(local("count", "int", true, new PdbContent.InRegister(w.apply(0), ARM.code(0, 64))),
+                    local("step", "int", true, new PdbContent.InRegister(w.apply(1), ARM.code(0, 72))),
+                    local("i", "int", false, new PdbContent.InRegister(w.apply(1), ARM.code(52, 72))),
+                    local("i", "int", false, new PdbContent.InRegister(w.apply(0), ARM.code(52, 64)))),
+                List.of(ARM.calls()), List.of())),
+            ARM.procedure("split", 72, 12, frame(0, 0, NONE, NONE), scope(List.of(
+                new PdbContent.Local("value", "pair", true, List.of(), true),
+                new PdbContent.Local("copy", "pair", false, List.of(), true)))),
+            ARM.procedure("aligned", 84, 100, frame(64, 0, NONE, NONE), scope(List.of(
+                local("seed", "int", true, new PdbContent.InRegister(w.apply(0), ARM.code(84, 184))),
+                arm("block", "int[8]", false, 0, 108, 184)))),
+            ARM.procedure("entry", 184, 68, frame(32, 0, NONE, NONE), PdbContent.Scope.EMPTY));
+    }
+
+    // x86 frame data, as clang writes it: rows at each prologue instruction, and a search for
+    // the return address until a frame pointer holds the CFA.
+
+    private static final PdbContent.Register EBP = register("EBP", 32);
+
+    private static PdbContent.FrameRow search(long address, PdbContent.SavedRegister... saved) {
+        return new PdbContent.FrameRow(address, null, 0, List.of(saved), 0, null);
+    }
+
+    private static PdbContent.FrameRow framePointer(long address, PdbContent.Realignment realignment,
+            PdbContent.SavedRegister... saved) {
+        return new PdbContent.FrameRow(address, EBP, 8, List.of(saved), 0, realignment);
+    }
+
+    private static PdbContent.SavedRegister saved(String name, long offset) {
+        return new PdbContent.SavedRegister(register(name, 32), offset);
+    }
+
+    /** push ebp; mov ebp, esp; and, for {@code aligned}, and esp, -32. */
+    private static PdbContent.FrameData ebpFrame(long start, long size, long parameters, long prologue,
+            boolean realigned) {
+        long at = X86.text(start);
+        List<PdbContent.FrameRow> rows = new ArrayList<>(List.of(search(at), search(at + 1, saved("EBP", -8)),
+            framePointer(at + 3, null, saved("EBP", -8))));
+        if (realigned) {
+            rows.add(framePointer(at + 6, new PdbContent.Realignment(8, 32), saved("EBP", -8)));
+        }
+        return new PdbContent.FrameData(at, size, parameters, at + prologue, rows);
+    }
+
+    private static List<PdbContent.FrameData> x86FramesAtOptimizationZero() {
+        return List.of(ebpFrame(0, 139, 8, 6, false), ebpFrame(0x90, 49, 8, 6, false),
+            ebpFrame(0xd0, 85, 4, 9, true), ebpFrame(0x130, 99, 0, 6, false));
+    }
+
+    private static List<PdbContent.FrameData> x86FramesAtOptimizationTwo() {
+        long scopes = X86.text(0);
+        long entry = X86.text(0xc0);
+        return List.of(
+            new PdbContent.FrameData(scopes, 71, 8, scopes + 3, List.of(search(scopes),
+                search(scopes + 1, saved("EBX", -8)), search(scopes + 2, saved("EBX", -8), saved("EDI", -12)),
+                search(scopes + 3, saved("EBX", -8), saved("EDI", -12), saved("ESI", -16)))),
+            new PdbContent.FrameData(X86.text(0x50), 14, 8, X86.text(0x50), List.of(search(X86.text(0x50)))),
+            ebpFrame(0x60, 82, 4, 9, true),
+            new PdbContent.FrameData(entry, 55, 0, entry + 2, List.of(search(entry),
+                search(entry + 1, saved("EDI", -8)), search(entry + 2, saved("EDI", -8), saved("ESI", -12)))));
+    }
+
+    private static PdbContent content(int machine, Image image, long textSize, long rdataSize, long fourth,
+            List<PdbContent.Procedure> procedures, List<PdbContent.FrameData> frames) {
+        List<PdbSection> sections = List.of(PdbSymbolsTest.section(".text", 0x1000, textSize, 0x60000020L),
+            PdbSymbolsTest.section(".rdata", 0x2000, rdataSize, 0x40000040L),
+            PdbSymbolsTest.section(".data", 0x3000, 8, 0xc0000040L),
+            PdbSymbolsTest.section(machine == CodeViewRegisters.I386 ? ".reloc" : ".pdata", 0x4000, fourth,
+                machine == CodeViewRegisters.I386 ? 0x42000040L : 0x40000040L));
+        var module = new PdbContent.Module("locals.obj", "locals.obj", PdbContent.Language.C, procedures, List.of());
+        return new PdbContent(IDENTITY, machine, image.base(), sections, List.of(module), List.of(),
+            PdbLocalsTest.TYPES, frames);
+    }
+
+    private static PdbContent x86(boolean optimized) {
+        return optimized
+            ? content(CodeViewRegisters.I386, X86, 0xf7, 0xae, 0x18, x86OptimizationTwo(), x86FramesAtOptimizationTwo())
+            : content(CodeViewRegisters.I386, X86, 0x193, 0xae, 0x20, x86OptimizationZero(),
+                x86FramesAtOptimizationZero());
+    }
+
+    private static PdbContent arm(boolean optimized) {
+        return optimized ? content(CodeViewRegisters.ARM64, ARM, 0xfc, 0xcc, 0x10, armOptimizationTwo(), List.of())
+            : content(CodeViewRegisters.ARM64, ARM, 0x1e0, 0xbc, 0x20, armOptimizationZero(), List.of());
+    }
+
+    private static Path write(Path directory, String name, PdbContent content) throws IOException {
+        Path pdb = directory.resolve(name);
+        Files.write(pdb, PdbWriter.write(content));
+        return pdb;
+    }
+
+    /** The procedures of a {@link ProcedureSymbols} listing, by name. */
+    private static String without(String symbols, String procedure) {
+        return Arrays.stream(symbols.split("\n\n"))
+            .filter(part -> !part.startsWith("#0 S_GPROC32 [size = 48] `" + procedure + "`"))
+            .collect(Collectors.joining("\n\n"));
+    }
+
+    @Test
+    void x86ProceduresMatchClang(@TempDir Path directory) throws IOException, InterruptedException {
+        assertEquals(Files.readString(REFERENCE.resolve("locals-i686-O0.symbols")),
+            ProcedureSymbols.of(write(directory, "x86-O0.pdb", x86(false)).toString()));
+        assertEquals(without(Files.readString(REFERENCE.resolve("locals-i686-O2.symbols")), "split"),
+            without(ProcedureSymbols.of(write(directory, "x86-O2.pdb", x86(true)).toString()), "split"));
+    }
+
+    @Test
+    void arm64ProceduresMatchClang(@TempDir Path directory) throws IOException, InterruptedException {
+        assertEquals(Files.readString(REFERENCE.resolve("locals-aarch64-O0.symbols")),
+            ProcedureSymbols.of(write(directory, "arm64-O0.pdb", arm(false)).toString()));
+        assertEquals(Files.readString(REFERENCE.resolve("locals-aarch64-O2.symbols")),
+            ProcedureSymbols.of(write(directory, "arm64-O2.pdb", arm(true)).toString()));
+    }
+
+    /** The rows of {@code llvm-pdbutil dump -fpo}'s new frame data table, without trailing spaces. */
+    static String frameData(String dump) {
+        int table = dump.indexOf("New FPO Data");
+        assertTrue(table >= 0, PdbWriterTest.brief(dump));
+        return dump.substring(table).lines().skip(2).map(String::stripTrailing).filter(line -> !line.isEmpty())
+            .collect(Collectors.joining("\n")) + "\n";
+    }
+
+    @Test
+    void x86FrameDataMatchesClang(@TempDir Path directory) throws IOException, InterruptedException {
+        for (String level : List.of("O0", "O2")) {
+            Path pdb = write(directory, "x86-" + level + ".pdb", x86(level.equals("O2")));
+            assertEquals(Files.readString(REFERENCE.resolve("locals-i686-" + level + ".fpo")),
+                frameData(PdbWriterTest.pdbutil("dump", "-fpo", pdb.toString())), level);
+        }
+    }
+
+    @Test
+    void frameDataIsSortedAndStoredInTheDbiStream() {
+        List<PdbContent.FrameData> reversed = new ArrayList<>(x86FramesAtOptimizationTwo());
+        java.util.Collections.reverse(reversed);
+        PdbContent ordered = x86(true);
+        byte[] bytes = PdbWriter.write(ordered);
+        assertArrayEquals(bytes, PdbWriter.write(new PdbContent(IDENTITY, ordered.machine(), ordered.imageBase(),
+            ordered.sections(), ordered.modules(), ordered.publics(), ordered.types(), reversed)));
+        var msf = new MsfReader(bytes);
+        byte[] dbi = msf.streams.get(PdbWriter.DBI_STREAM);
+        int optional = dbi.length - 2 * DbiStream.OPTIONAL_DEBUG_STREAMS;
+        int stream = (dbi[optional + 2 * DbiStream.FRAME_DATA_SLOT] & 0xff)
+            | (dbi[optional + 2 * DbiStream.FRAME_DATA_SLOT + 1] & 0xff) << 8;
+        assertEquals(msf.streams.size() - 1, stream, "the frame data stream comes last");
+        assertEquals(12 * FrameDataRecords.RECORD_LENGTH, msf.streams.get(stream).length);
+        // Without frame data, no stream is added and the slot names none.
+        var plain = new MsfReader(PdbWriter.write(arm(true)));
+        byte[] plainDbi = plain.streams.get(PdbWriter.DBI_STREAM);
+        int plainOptional = plainDbi.length - 2 * DbiStream.OPTIONAL_DEBUG_STREAMS;
+        assertEquals(0xffff, (plainDbi[plainOptional + 18] & 0xff) | (plainDbi[plainOptional + 19] & 0xff) << 8);
+        // An ownership marker still comes after every other stream.
+        byte[] marker = {1, 2, 3};
+        var owned = new MsfReader(PdbWriter.write(ordered, () -> false, marker));
+        assertEquals(msf.streams.size() + 1, owned.streams.size());
+        assertArrayEquals(marker, owned.streams.get(msf.streams.size()));
+        assertArrayEquals(msf.streams.get(stream), owned.streams.get(stream));
+    }
+
+    @Test
+    void llvmPdbutilReadsX86AndArm64Pdbs(@TempDir Path directory) throws IOException, InterruptedException {
+        for (boolean optimized : new boolean[] {false, true}) {
+            for (PdbContent content : List.of(x86(optimized), arm(optimized))) {
+                Path pdb = write(directory, "all.pdb", content);
+                String all = PdbWriterTest.pdbutil("dump", "-all", pdb.toString());
+                assertFalse(all.toLowerCase(Locale.ROOT).matches("(?s).*(error|invalid|corrupt|unknown).*"),
+                    PdbWriterTest.brief(all));
+                String machine = content.machine() == CodeViewRegisters.I386 ? "x86" : "Arm64";
+                assertTrue(PdbWriterTest.pdbutil("pdb2yaml", "-dbi-stream", pdb.toString())
+                    .contains("MachineType:     " + machine), machine);
+            }
+        }
+    }
+
+    /** The register names llvm-pdbutil prints for each slice, as {@code S_DEFRANGE_REGISTER} records. */
+    private static List<String> registerNames(Path directory, int machine, Image image, String[][] cases)
+            throws IOException, InterruptedException {
+        List<PdbContent.Local> locals = new ArrayList<>();
+        for (String[] row : cases) {
+            locals.add(local("v" + locals.size(), null, false, new PdbContent.InRegister(
+                new PdbContent.Register(row[0], Integer.parseInt(row[1]), Integer.parseInt(row[2])),
+                image.code(0, 4))));
+        }
+        var procedure = new PdbContent.Procedure("registers", true, image.text(0), 4, null, List.of(), null,
+            scope(locals));
+        String symbols = ProcedureSymbols.of(write(directory, "registers.pdb",
+            content(machine, image, 0x10, 0x10, 0x10, List.of(procedure), List.of())).toString());
+        Matcher matcher = Pattern.compile("register = (\\w+),").matcher(symbols);
+        List<String> found = new ArrayList<>();
+        while (matcher.find()) {
+            found.add(matcher.group(1));
+        }
+        return found;
+    }
+
+    @Test
+    void x86RegisterTableMatchesLlvmsNames(@TempDir Path directory) throws IOException, InterruptedException {
+        String[][] cases = {
+            {"EAX", "0", "32", "EAX"}, {"EAX", "0", "16", "AX"}, {"EAX", "0", "8", "AL"}, {"EAX", "8", "8", "AH"},
+            {"ECX", "0", "32", "ECX"}, {"ECX", "8", "8", "CH"}, {"EDX", "0", "8", "DL"}, {"EBX", "8", "8", "BH"},
+            {"EBX", "0", "16", "BX"}, {"ESP", "0", "32", "ESP"}, {"ESP", "0", "16", "SP"}, {"EBP", "0", "32", "EBP"},
+            {"EBP", "0", "16", "BP"}, {"ESI", "0", "32", "ESI"}, {"ESI", "0", "16", "SI"}, {"EDI", "0", "32", "EDI"},
+            {"EDI", "0", "16", "DI"}, {"ST0", "0", "80", "ST0"}, {"ST7", "0", "80", "ST7"},
+            {"ZMM0", "0", "32", "XMM0"}, {"YMM7", "0", "64", "XMM7"}, {"XMM3", "0", "128", "XMM3"}};
+        assertEquals(Arrays.stream(cases).map(row -> row[3]).toList(),
+            registerNames(directory, CodeViewRegisters.I386, X86, cases));
+    }
+
+    @Test
+    void arm64RegisterTableMatchesLlvmsNames(@TempDir Path directory) throws IOException, InterruptedException {
+        String[][] cases = {
+            {"x0", "0", "64", "ARM64_X0"}, {"x0", "0", "32", "ARM64_W0"}, {"x28", "0", "64", "ARM64_X28"},
+            {"x28", "0", "32", "ARM64_W28"}, {"x29", "0", "64", "ARM64_FP"}, {"x29", "0", "32", "ARM64_W29"},
+            {"x30", "0", "64", "ARM64_LR"}, {"x30", "0", "32", "ARM64_W30"}, {"xzr", "0", "64", "ARM64_ZR"},
+            {"xzr", "0", "32", "ARM64_WZR"}, {"sp", "0", "64", "ARM64_SP"}, {"z0", "0", "128", "ARM64_Q0"},
+            {"z31", "0", "128", "ARM64_Q31"}, {"z1", "0", "64", "ARM64_D1"}, {"z31", "0", "64", "ARM64_D31"},
+            {"z2", "0", "32", "ARM64_S2"}, {"z31", "0", "32", "ARM64_S31"}, {"z3", "0", "16", "ARM64_H3"},
+            {"z31", "0", "16", "ARM64_H31"}, {"z4", "0", "8", "ARM64_B4"}, {"z31", "0", "8", "ARM64_B31"}};
+        assertEquals(Arrays.stream(cases).map(row -> row[3]).toList(),
+            registerNames(directory, CodeViewRegisters.ARM64, ARM, cases));
+    }
+
+    @Test
+    void registersOutsideAMachinesTableAreReported() {
+        String[][] missing = {
+            {"14c", "RAX", "0", "64"}, {"14c", "EAX", "16", "16"}, {"14c", "ESI", "0", "8"}, {"14c", "XMM8", "0", "128"},
+            {"14c", "YMM0", "0", "256"}, {"aa64", "sp", "0", "32"}, {"aa64", "z0", "0", "256"},
+            {"aa64", "x0", "8", "8"}, {"aa64", "x31", "0", "64"}, {"aa64", "X0", "0", "64"}, {"8664", "x0", "0", "64"},
+            {"aa64", "EAX", "0", "32"}};
+        for (String[] row : missing) {
+            var register = new PdbContent.Register(row[1], Integer.parseInt(row[2]), Integer.parseInt(row[3]));
+            int machine = Integer.parseInt(row[0], 16);
+            assertEquals(OptionalInt.empty(), CodeViewRegisters.find(machine, register), String.join(" ", row));
+            assertEquals(OptionalInt.empty(), CodeViewRegisters.bits(machine, register), String.join(" ", row));
+        }
+        assertEquals(OptionalInt.of(128),
+            CodeViewRegisters.bits(CodeViewRegisters.I386, new PdbContent.Register("ZMM2", 0, 32)));
+        assertEquals(OptionalInt.of(32),
+            CodeViewRegisters.bits(CodeViewRegisters.ARM64, new PdbContent.Register("x5", 0, 32)));
+        assertEquals(OptionalInt.of(128),
+            CodeViewRegisters.bits(CodeViewRegisters.ARM64, new PdbContent.Register("z5", 0, 128)));
+    }
+
+    @Test
+    void frameDataPrograms() {
+        var plain = new PdbContent.FrameRow(0, null, 0, List.of(), 0, null);
+        assertEquals("$T0 .raSearch = $eip $T0 ^ = $esp $T0 4 + = ", FrameDataRecords.program(plain));
+        var exact = new PdbContent.FrameRow(0, register("ESP", 32), 16, List.of(saved("ESI", -8),
+            new PdbContent.SavedRegister(register("ECX", 16), -12)), 0, null);
+        assertEquals("$T0 $esp 12 + = $eip $T0 ^ = $esp $T0 4 + = $esi $T0 4 - ^ = $10 $T0 8 - ^ = ",
+            FrameDataRecords.program(exact));
+        var realigned = new PdbContent.FrameRow(0, EBP, 8, List.of(saved("EBX", -12)), 0,
+            new PdbContent.Realignment(16, 64));
+        assertEquals("$T1 $ebp 4 + = $T0 $T1 12 - 64 @ = $eip $T1 ^ = $esp $T1 4 + = $ebx $T1 8 - ^ = ",
+            FrameDataRecords.program(realigned));
+    }
+
+    @Test
+    void frameDataFieldsFollowTheRows() {
+        long start = X86.text(0);
+        var frames = List.of(new PdbContent.FrameData(start, 0x40, 12, start + 5, List.of(search(start),
+            new PdbContent.FrameRow(start + 4, EBP, 8, List.of(saved("EBP", -8), saved("ESI", -12)), 0x20, null),
+            search(start + 0x30))));
+        var names = new PdbStringTable();
+        var records = java.nio.ByteBuffer.wrap(FrameDataRecords.encode(frames, X86_BASE, names))
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        List<List<Long>> fields = new ArrayList<>();
+        for (int at = 0; at < records.capacity(); at += FrameDataRecords.RECORD_LENGTH) {
+            fields.add(List.of(records.getInt(at) & 0xffffffffL, (long) records.getInt(at + 4),
+                (long) records.getInt(at + 8), (long) records.getInt(at + 12), (long) records.getInt(at + 16),
+                (long) records.getShort(at + 24), (long) records.getShort(at + 26), (long) records.getInt(at + 28)));
+        }
+        // RVA, code size to the function's end, locals, parameters, maximum stack, prologue left,
+        // saved register bytes and the function-start flag.
+        assertEquals(List.of(List.of(0x1000L, 0x40L, 0L, 12L, 0L, 5L, 0L, 4L),
+            List.of(0x1004L, 0x3cL, 0x20L, 12L, 0L, 1L, 8L, 0L),
+            List.of(0x1030L, 0x10L, 0L, 12L, 0L, 0L, 0L, 0L)), fields);
+        // Rows with the same program share a string.
+        assertEquals(records.getInt(20), records.getInt(2 * FrameDataRecords.RECORD_LENGTH + 20));
+    }
+
+    private static final long START = X86.text(0);
+
+    private static PdbContent x86Frames(PdbContent.FrameData... frames) {
+        return content(CodeViewRegisters.I386, X86, 0x100, 0x10, 0x10, List.of(), List.of(frames));
+    }
+
+    private static PdbContent.FrameData function(long size, long parameters, long prologueEnd,
+            PdbContent.FrameRow... rows) {
+        return new PdbContent.FrameData(START, size, parameters, prologueEnd, List.of(rows));
+    }
+
+    /** An image with only a text section, long enough for a prologue past what a record holds. */
+    private static PdbContent longText(PdbContent.FrameData frame) {
+        return new PdbContent(IDENTITY, CodeViewRegisters.I386, X86_BASE,
+            List.of(PdbSymbolsTest.section(".text", 0x1000, 0x20000, 0x60000020L)), List.of(), List.of(),
+            PdbLocalsTest.TYPES, List.of(frame));
+    }
+
+    /** A function whose second row is {@code row}. */
+    private static PdbContent x86Row(PdbContent.FrameRow row) {
+        return x86Frames(function(0x20, 0, START, search(START), row));
+    }
+
+    private static PdbContent.FrameRow row(long offset, PdbContent.Register cfa, long cfaOffset, long localBytes,
+            PdbContent.Realignment realignment) {
+        return new PdbContent.FrameRow(START + offset, cfa, cfaOffset, List.of(), localBytes, realignment);
+    }
+
+    @Test
+    void frameDataRejectsWhatItCannotWrite() {
+        var valid = function(0x20, 4, START + 3, search(START), new PdbContent.FrameRow(START + 3, EBP, 8,
+            List.of(saved("EBP", -8)), 16, new PdbContent.Realignment(8, 16)));
+        x86Frames(valid);
+        var aligned = new PdbContent.Realignment(8, 16);
+        PdbContent.SavedRegister[] tooMany = java.util.Collections.nCopies(0x4000, saved("EBX", -8))
+            .toArray(PdbContent.SavedRegister[]::new);
+        List<Runnable> invalid = List.of(
+            () -> content(CodeViewRegisters.ARM64, ARM, 0x100, 0x10, 0x10, List.of(), List.of(new PdbContent.FrameData(
+                ARM.text(0), 0x20, 0, ARM.text(0), List.of(search(ARM.text(0)))))),
+            () -> x86Frames(function(0, 0, START, search(START))),
+            () -> x86Frames(function(0x200, 0, START, search(START))),
+            () -> x86Frames(function(0x20, -1, START, search(START))),
+            () -> x86Frames(function(0x20, 0x100000000L, START, search(START))),
+            () -> x86Frames(function(0x20, 0, START + 0x21, search(START))),
+            () -> x86Frames(function(0x20, 0, START - 1, search(START))),
+            () -> x86Frames(function(0x20, 0, START)),
+            () -> x86Frames(function(0x20, 0, START, search(START + 1))),
+            () -> x86Frames(valid, new PdbContent.FrameData(START + 0x1f, 0x10, 0, START + 0x1f,
+                List.of(search(START + 0x1f)))),
+            () -> x86Row(search(START)),
+            () -> x86Row(search(START + 0x20)),
+            () -> x86Row(row(1, null, 4, 0, null)),
+            () -> x86Row(row(1, null, 0, 0, aligned)),
+            () -> x86Row(row(1, EBP, 3, 0, null)),
+            () -> x86Row(row(1, register("RBP", 64), 8, 0, null)),
+            () -> x86Row(search(START + 1, saved("EBX", -4))),
+            () -> x86Row(search(START + 1, saved("R8", -8))),
+            () -> x86Row(row(1, null, 0, -1, null)),
+            () -> x86Row(row(1, EBP, 8, 0, new PdbContent.Realignment(8, 24))),
+            () -> x86Row(row(1, EBP, 8, 0, new PdbContent.Realignment(3, 16))),
+            () -> x86Row(row(1, EBP, 8, 0, new PdbContent.Realignment(8, 1))),
+            () -> x86Row(search(START + 1, tooMany)),
+            () -> longText(function(0x20000, 0, START + 0x10000, search(START))));
+        for (int index = 0; index < invalid.size(); index++) {
+            assertThrows(IllegalArgumentException.class, invalid.get(index)::run, "case " + index);
+        }
+        // A prologue of 0xffff bytes is the longest the record holds.
+        longText(function(0x20000, 0, START + 0xffff, search(START)));
+        assertThrows(IllegalArgumentException.class, () -> new PdbContent.SavedRegister(null, -8));
+    }
+
+    @Test
+    void outputIsDeterministic() {
+        for (PdbContent content : List.of(x86(false), x86(true), arm(false), arm(true))) {
+            assertArrayEquals(PdbWriter.write(content), PdbWriter.write(content));
+        }
+    }
+}

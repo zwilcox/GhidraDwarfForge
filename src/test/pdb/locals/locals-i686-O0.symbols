@@ -1,0 +1,122 @@
+#0 S_GPROC32 [size = 48] `scopes`
+    parent = 0, end = #25, addr = 0001:0000, code size = 139
+    type = `int (int, int)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 24, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = EBP, param fp reg = EBP
+#2 S_LOCAL [size = 16] `count`
+    type = `int`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 8, range = [0001:0012,+127)
+    gaps = []
+#4 S_LOCAL [size = 16] `step`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 12, range = [0001:0012,+127)
+    gaps = []
+#6 S_LOCAL [size = 16] `total`
+    type = `int`, flags = none
+#7 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = -4, range = [0001:0012,+127)
+    gaps = []
+#8 S_LDATA32 [size = 20] `calls`
+    type = `int`, addr = 0003:0000
+#9 S_BLOCK32 [size = 24] ``
+    parent = #0, end = #16
+    code size = 57, addr = 0001:0032
+#10 S_LOCAL [size = 12] `i`
+    type = `int`, flags = none
+#11 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = -8, range = [0001:0032,+57)
+    gaps = []
+#12 S_BLOCK32 [size = 24] ``
+    parent = #9, end = #15
+    code size = 24, addr = 0001:0051
+#13 S_LOCAL [size = 16] `total`
+    type = `int`, flags = none
+#14 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = -12, range = [0001:0051,+24)
+    gaps = []
+#15 S_END [size = 4]
+#16 S_END [size = 4]
+#17 S_BLOCK32 [size = 24] ``
+    parent = #0, end = #24
+    code size = 36, addr = 0001:0089
+#18 S_LOCAL [size = 12] `i`
+    type = `int`, flags = none
+#19 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = -16, range = [0001:0089,+36)
+    gaps = []
+#20 S_BLOCK32 [size = 24] ``
+    parent = #17, end = #23
+    code size = 21, addr = 0001:0095
+#21 S_LOCAL [size = 12] `i`
+    type = `int`, flags = none
+#22 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = -20, range = [0001:0095,+21)
+    gaps = []
+#23 S_END [size = 4]
+#24 S_END [size = 4]
+#25 S_END [size = 4]
+
+#0 S_GPROC32 [size = 48] `split`
+    parent = 0, end = #6, addr = 0001:0144, code size = 49
+    type = `__int64 (pair)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 20, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = EBP, param fp reg = EBP
+#2 S_LOCAL [size = 16] `value`
+    type = `pair`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = -8, range = [0001:0162,+31)
+    gaps = []
+#4 S_LOCAL [size = 16] `copy`
+    type = `pair`, flags = none
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = -16, range = [0001:0162,+31)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 48] `aligned`
+    parent = 0, end = #10, addr = 0001:0208, code size = 85
+    type = `int (int)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 92, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = VFRAME, param fp reg = EBP
+#2 S_LOCAL [size = 16] `seed`
+    type = `int`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 8, range = [0001:0220,+73)
+    gaps = []
+#4 S_LOCAL [size = 16] `block`
+    type = ``, flags = none
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = -64, range = [0001:0220,+73)
+    gaps = []
+#6 S_BLOCK32 [size = 24] ``
+    parent = #0, end = #9
+    code size = 50, addr = 0001:0220
+#7 S_LOCAL [size = 12] `i`
+    type = `int`, flags = none
+#8 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = -68, range = [0001:0220,+50)
+    gaps = []
+#9 S_END [size = 4]
+#10 S_END [size = 4]
+
+#0 S_GPROC32 [size = 48] `entry`
+    parent = 0, end = #4, addr = 0001:0304, code size = 99
+    type = `int ()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 28, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = EBP, param fp reg = EBP
+#2 S_LOCAL [size = 16] `value`
+    type = `pair`, flags = none
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = -8, range = [0001:0310,+93)
+    gaps = []
+#4 S_END [size = 4]
