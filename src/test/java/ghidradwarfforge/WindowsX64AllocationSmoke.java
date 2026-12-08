@@ -4,9 +4,12 @@ import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 
 import ghidra.GhidraApplicationLayout;
+import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.framework.Application;
 import ghidra.framework.HeadlessGhidraApplicationConfiguration;
 import ghidra.program.database.ProgramDB;
@@ -48,6 +51,7 @@ public final class WindowsX64AllocationSmoke {
                         try {
                             checkSlots(program, profile.get());
                             checkUnions(program, profile.get());
+                            checkUnknownConventionDecompiles(program, profile.get());
                         }
                         finally { program.endTransaction(transaction, false); }
                     }
@@ -129,6 +133,43 @@ public final class WindowsX64AllocationSmoke {
         var explicit = profile.resolve(function, TaskMonitor.DUMMY, ignored -> { });
         require(explicit.addedReturnPointer() == null && explicit.returnStorage() == null && explicit.storage().isEmpty(),
             "preserved custom storage");
+    }
+
+    private static void checkUnknownConventionDecompiles(Program program, WindowsX64CallingConvention profile)
+            throws Exception {
+        var entry = program.getAddressFactory().getDefaultAddressSpace().getAddress(0x4000);
+        // Copy a three-byte union from RDX to RCX, adding R8D to its first byte, and return RCX.
+        var code = HexFormat.of().parseHex("0fb6024401c088010fb74201668941014889c8c3");
+        var body = new AddressSet(entry, entry.add(code.length - 1));
+        program.getMemory().createInitializedBlock(".text", entry, code.length, (byte) 0,
+            TaskMonitor.DUMMY, false).setExecute(true);
+        program.getMemory().setBytes(entry, code);
+        require(new DisassembleCommand(entry, body, true).applyTo(program, TaskMonitor.DUMMY), "union disassembly");
+        var function = program.getFunctionManager().createFunction("copy_union", entry, body, SourceType.USER_DEFINED);
+        var manager = program.getDataTypeManager();
+        var union = new UnionDataType(CategoryPath.ROOT, "CopyBytes", manager);
+        union.setPackingEnabled(true);
+        union.add(new ArrayDataType(new UnsignedCharDataType(manager), 3, 1, manager), "bytes", null);
+        function.updateFunction(Function.UNKNOWN_CALLING_CONVENTION_STRING, new ReturnParameterImpl(union, program),
+            Function.FunctionUpdateType.DYNAMIC_STORAGE_ALL_PARAMS, true, SourceType.USER_DEFINED,
+            new ParameterImpl("input", union, program), new ParameterImpl("increment", new IntegerDataType(manager), program));
+        var diagnostics = new ArrayList<String>();
+        var decompiler = new GhidraAllocationDecompiler(profile, TaskMonitor.DUMMY, diagnostics::add);
+        try {
+            require(decompiler.openProgram(program), "open union decompiler: " + decompiler.getLastMessage());
+            var result = decompiler.decompileFunction(function, 30, TaskMonitor.DUMMY);
+            require(result.decompileCompleted() && result.getHighFunction() != null && result.getDecompiledFunction() != null,
+                "decompile unassigned calling convention: " + result.getErrorMessage());
+            require(diagnostics.stream().anyMatch(message -> message.startsWith(
+                "Applied validated allocation to read-only decompiler input for copy_union")),
+                "decompiler consumed the corrected union signature");
+            require(function.getCallingConvention() == null && !function.hasCustomVariableStorage() &&
+                function.getParameterCount() == 2 && function.getReturn().getFormalDataType().isEquivalent(union),
+                "decompilation preserved the unassigned convention and saved signature");
+        }
+        finally {
+            decompiler.dispose();
+        }
     }
 
     private static void require(boolean value, String description) {
