@@ -101,25 +101,34 @@ public final class WindowsX64AllocationSmoke {
                 "hidden result for " + width);
             var input = formals.inputs().get(1).primary();
             require(input.isForcedIndirect() && input.getRegister().equals(program.getRegister("RDX")), "indirect input");
-            var entry = program.getAddressFactory().getDefaultAddressSpace().getAddress(0x1000 + width);
-            var function = program.getFunctionManager().createFunction("odd" + width, entry, new AddressSet(entry, entry),
-                SourceType.USER_DEFINED);
-            function.updateFunction("__fastcall", new ReturnParameterImpl(alias, program),
-                Function.FunctionUpdateType.DYNAMIC_STORAGE_ALL_PARAMS, true, SourceType.USER_DEFINED,
-                new ParameterImpl("input", alias, program), new ParameterImpl("increment", integer, program));
-            var resolution = profile.resolve(function, TaskMonitor.DUMMY, ignored -> { });
-            require(resolution.addedReturnPointer() != null && resolution.addedReturnPointer().getRegister().getName().equals("RCX"),
-                "corrected hidden return");
-            require(resolution.returnStorage() != null && resolution.returnStorage().isForcedIndirect(), "corrected return type");
-            require(resolution.storage().get(0).isForcedIndirect() && resolution.storage().get(1).getRegister().getName().equals("R8D"),
-                "shifted formal parameter registers");
-            require(function.getParameterCount() == 2 && function.getReturn().getFormalDataType().isEquivalent(alias),
-                "preserved analyst signature");
-            function.setCustomVariableStorage(true);
-            var explicit = profile.resolve(function, TaskMonitor.DUMMY, ignored -> { });
-            require(explicit.addedReturnPointer() == null && explicit.returnStorage() == null && explicit.storage().isEmpty(),
-                "preserved custom storage");
+            checkUnionFunction(program, profile, alias, integer, 0x1000 + width, "__fastcall");
+            checkUnionFunction(program, profile, alias, integer, 0x2000 + width, Function.UNKNOWN_CALLING_CONVENTION_STRING);
         }
+    }
+
+    private static void checkUnionFunction(Program program, WindowsX64CallingConvention profile,
+            DataType alias, DataType integer, long offset, String callingConvention) throws Exception {
+        var entry = program.getAddressFactory().getDefaultAddressSpace().getAddress(offset);
+        var function = program.getFunctionManager().createFunction("odd_" + Long.toHexString(offset),
+            entry, new AddressSet(entry, entry), SourceType.USER_DEFINED);
+        function.updateFunction(callingConvention, new ReturnParameterImpl(alias, program),
+            Function.FunctionUpdateType.DYNAMIC_STORAGE_ALL_PARAMS, true, SourceType.USER_DEFINED,
+            new ParameterImpl("input", alias, program), new ParameterImpl("increment", integer, program));
+        require(callingConvention.equals(function.getCallingConventionName()), "saved calling convention");
+        require((function.getCallingConvention() == null) == callingConvention.equals(Function.UNKNOWN_CALLING_CONVENTION_STRING),
+            "calling convention model for " + callingConvention);
+        var resolution = profile.resolve(function, TaskMonitor.DUMMY, ignored -> { });
+        require(resolution.addedReturnPointer() != null && resolution.addedReturnPointer().getRegister().getName().equals("RCX"),
+            "corrected hidden return for " + callingConvention);
+        require(resolution.returnStorage() != null && resolution.returnStorage().isForcedIndirect(), "corrected return type");
+        require(resolution.storage().get(0).isForcedIndirect() && resolution.storage().get(1).getRegister().getName().equals("R8D"),
+            "shifted formal parameter registers");
+        require(function.getParameterCount() == 2 && function.getReturn().getFormalDataType().isEquivalent(alias),
+            "preserved analyst signature");
+        function.setCustomVariableStorage(true);
+        var explicit = profile.resolve(function, TaskMonitor.DUMMY, ignored -> { });
+        require(explicit.addedReturnPointer() == null && explicit.returnStorage() == null && explicit.storage().isEmpty(),
+            "preserved custom storage");
     }
 
     private static void require(boolean value, String description) {
