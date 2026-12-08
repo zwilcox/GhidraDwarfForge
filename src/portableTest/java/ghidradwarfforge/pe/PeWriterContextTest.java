@@ -88,4 +88,16 @@ class PeWriterContextTest {
         }
         assertThrows(IllegalArgumentException.class, () -> new PeWriterContext.SourceFile("index", "unit.c", null));
     }
+
+    @Test
+    void requiresCanonicalHashesForBothArtifactsInAnOwnedPublication() {
+        String hash = "a3".repeat(32);
+        for (String invalid : new String[]{null, "a3", "A3".repeat(32), "g3".repeat(32)}) {
+            assertThrows(IllegalArgumentException.class, () -> new PeWriterContext.Ownership(invalid, hash));
+            assertThrows(IllegalArgumentException.class, () -> new PeWriterContext.Ownership(hash, invalid));
+        }
+        var owned = new PeWriterContext.Ownership(hash, "b4".repeat(32));
+        assertEquals(hash, owned.imageSha256());
+        assertEquals("b4".repeat(32), owned.sourceSha256());
+    }
 }

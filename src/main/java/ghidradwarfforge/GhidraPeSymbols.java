@@ -1,0 +1,68 @@
+package ghidradwarfforge;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeSet;
+import java.util.function.Consumer;
+
+import ghidra.program.model.listing.Program;
+import ghidra.program.model.symbol.SourceType;
+import ghidra.util.exception.CancelledException;
+import ghidra.util.task.TaskMonitor;
+import ghidradwarfforge.export.ExportModel;
+import ghidradwarfforge.export.ExportRequest;
+import ghidradwarfforge.locations.TargetRegisterMap;
+import ghidradwarfforge.pe.PeImage;
+
+/** Takes one snapshot of the current listing and produces the synthetic C projection for a PE image. */
+final class GhidraPeSymbols {
+    private GhidraPeSymbols() { }
+
+    static ExportModel extract(Program program, PeImage image, ExportModel.Target target, String sourceName,
+            TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException {
+        String languageId = program.getLanguageID().getIdAsString();
+        long delta = AddressNormalizer.rebaseDelta(program.getImageBase().getOffset(), image.preferredImageBase());
+        var extraction = GhidraFunctionSymbols.extractDetailed(program, monitor, diagnostic, delta);
+        var functions = extraction.functions();
+        var decompiled = GhidraSyntheticSource.decompileDetailed(program, functions, delta, monitor,
+            GhidraParameterAllocation.UNCHANGED, diagnostic);
+        // M2 records symbol names only. Other backends' ABI register maps do not establish Windows storage.
+        var names = new TreeSet<String>();
+        for (var register : program.getLanguage().getRegisters()) {
+            monitor.checkCancelled();
+            if (register.isBaseRegister()) names.add(register.getName());
+        }
+        var registers = new TargetRegisterMap("pe-" + target.name(), "Ghidra language " + languageId, names)
+            .withLanguage(languageId);
+        var types = GhidraTypeGraph.extractFromDecompilation(program, functions, decompiled,
+            new GhidraTypeGraph.ExtractionOptions(registers, delta), monitor, diagnostic);
+        var request = new ExportRequest(functions, decompiled.source(), types, sourceName, null,
+            publicNames(program, delta, monitor));
+        return new ExportModel(target, languageId, program.getCompilerSpec().getCompilerSpecID().getIdAsString(),
+            ExportModel.Language.C, request);
+    }
+
+    private static List<ExportRequest.PublicName> publicNames(Program program, long delta, TaskMonitor monitor)
+            throws CancelledException {
+        var table = program.getSymbolTable();
+        var space = program.getAddressFactory().getDefaultAddressSpace();
+        var addresses = table.getExternalEntryPointIterator();
+        var names = new ArrayList<ExportRequest.PublicName>();
+        while (addresses.hasNext()) {
+            monitor.checkCancelled();
+            var address = addresses.next();
+            var block = program.getMemory().getBlock(address);
+            if (!space.equals(address.getAddressSpace()) || block == null || !block.isLoaded() ||
+                    block.isMapped() || block.isOverlay()) continue;
+            long preferred = AddressNormalizer.toPreferredAddress(address.getOffset(), delta, space.getSize());
+            boolean isFunction = program.getFunctionManager().getFunctionAt(address) != null;
+            for (var symbol : table.getSymbols(address)) {
+                monitor.checkCancelled();
+                if (symbol.isPrimary() || symbol.getSource() == SourceType.IMPORTED) {
+                    names.add(new ExportRequest.PublicName(symbol.getName(true), preferred, isFunction));
+                }
+            }
+        }
+        return names;
+    }
+}
