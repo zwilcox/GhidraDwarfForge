@@ -109,7 +109,7 @@ public final class PdbWriter {
                     types.functionId(procedure.name(), type);
                 }
                 stream.bytes(SymbolRecords.procedure(procedure, type, location, separated, start,
-                    body -> SymbolRecords.locals(procedure.scope(), types)));
+                    body -> LocalRecords.encode(procedure, content.machine(), types, table, start, body)));
                 globals.add(new GlobalSymbolHash.Entry(procedure.name(), symbols.size()));
                 symbols.bytes(SymbolRecords.procedureReference(procedure, start, index + 1));
                 var contribution = new DbiStream.Contribution(location.section(), location.offset(), procedure.length(),
