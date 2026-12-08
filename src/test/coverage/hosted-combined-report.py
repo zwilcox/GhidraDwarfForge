@@ -53,7 +53,7 @@ REQUIRED = {
     'linux_arm32': ('target-coverage', {'headless', 'native-java'}, {'location-width-producer', 'context-boundaries'}),
     'linux_mips32be': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_mips32le': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
-    'linux_host': ('linux-x86-export-reference', {'headless'}, {'host-elf-export', 'host-pe-export'}),
+    'linux_host': ('linux-x86-export-reference', {'headless'}, {'host-elf-export', 'host-pe-export', 'host-pe-names'}),
     'firmware': ('cortex-m-profile', {'headless'}, {'raw-firmware'}),
     'windows': ('windows-host', {'windows'}, {'host-elf-export', 'windows-publication'}),
 }
@@ -109,6 +109,36 @@ def host_pe_export_oracle(record, oracle):
                     or any(not re.fullmatch(r'[0-9a-f]{64}', str(row.get(field, '')))
                         for field in ('imageSha256', 'pdbSha256', 'sourceSha256'))):
                 raise ValueError('host PE coverage lacks the original image, PDB or source evidence')
+
+
+def host_pe_names_oracle(record, oracle):
+    labels = ['case-0-first', 'case-0-repeat', 'foreign-error', 'edited-source-error', 'orphan-source-error',
+        'cancelled-staged-source', 'case-0x2000000-first', 'case-0x2000000-repeat',
+        'owned-replacement-before', 'owned-replacement-after']
+    if (oracle.get('status') != 'PASS_HOST_PE_NAMES' or [row.get('label') for row in record['sessions']] != labels
+            or oracle.get('publication') != {'foreign': 'FATAL', 'edited-source': 'FATAL',
+                'orphan-source': 'FATAL', 'cancelled': 'CANCELLED'}):
+        raise ValueError('PE names coverage requires repeat, rebased, cancellation and ownership checks')
+    runs = oracle.get('runs', {})
+    fixture = oracle.get('fixture', {})
+    if (not isinstance(runs, dict) or set(runs) != {'0', '0x2000000'} or not isinstance(fixture, dict)
+            or not re.fullmatch(r'[0-9a-f]{64}', str(fixture.get('inputSha256', '')))):
+        raise ValueError('PE names coverage lacks the original image or the rebased export')
+    for run in runs.values():
+        if (not isinstance(run, dict) or run.get('recordCounts') != {'procedure': 2, 'data': 1, 'public': 1}
+                or any(not re.fullmatch(r'[0-9a-f]{64}', str(run.get(key, ''))) for key in ('debugSha256', 'sourceSha256'))):
+            raise ValueError('PE names coverage lacks recovered symbols or their published pair')
+    original, rebased = (runs[case].get('coordinates') for case in ('0', '0x2000000'))
+    if not isinstance(original, dict) or set(original) != {'curated_entry', 'curated_scale', 'curated_counter'} or original != rebased:
+        raise ValueError('Rebasing changed the recovered PE symbol coordinates')
+    replacement = oracle.get('ownedReplacement', {})
+    if (not isinstance(replacement, dict) or replacement.get('oldName') != 'curated_scale'
+            or replacement.get('newName') != 'revised_scale'
+            or any(not re.fullmatch(r'[0-9a-f]{64}', str(replacement.get(prefix + kind + 'Sha256', '')))
+                for kind in ('Pdb', 'Source') for prefix in ('before', 'after'))
+            or any(replacement['before' + kind + 'Sha256'] == replacement['after' + kind + 'Sha256']
+                for kind in ('Pdb', 'Source'))):
+        raise ValueError('PE names coverage lacks the distinct replacement PDB and source')
 
 
 def windows_publication_oracle(record, oracle):
@@ -453,6 +483,8 @@ def load_job(root, jar, kind, commit, run, *, run_attempt=None):
                 host_export_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'host-pe-export':
                 host_pe_export_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'host-pe-names':
+                host_pe_names_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'windows-publication':
                 windows_publication_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'multifile-bundle':
