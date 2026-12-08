@@ -12,6 +12,7 @@ import ghidradwarfforge.export.ExportRequest.PublicName;
 import ghidradwarfforge.model.FunctionRange;
 import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.pdb.PdbContent;
+import ghidradwarfforge.pdb.PdbTypes;
 import ghidradwarfforge.pdb.PdbWriter;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.ProgramTypeModel.GlobalVariable;
@@ -70,7 +71,7 @@ final class PdbSymbolPlanTest {
         var module = payload.modules().getFirst();
         assertEquals(PdbContent.Language.CXX, module.language());
         assertEquals(List.of(new PdbContent.Procedure("code::entry", true, ENTRY, 12)), module.procedures());
-        assertEquals(List.of(new PdbContent.Data("data::value", true, DATA)), module.data());
+        assertEquals(List.of(new PdbContent.Data("data::value", true, DATA, "int")), module.data());
         assertEquals(List.of(new PdbContent.Public("exported_entry", ENTRY, true),
             new PdbContent.Public("datum", DATA, false)), payload.publics());
         assertArrayEquals(context.sections().getFirst().headerBytes(), payload.sections().getFirst().header());
@@ -80,7 +81,47 @@ final class PdbSymbolPlanTest {
         var omissions = plan.inventory().omissions().stream().map(o -> o.name() + "/" + o.reason()).sorted().toList();
         assertEquals(List.of("bad_entry/UNMAPPED_PROCEDURE", "code::entry/SEPARATE_CODE_RANGE",
             "code::entry/SEPARATE_CODE_RANGE", "crosses_boundary/UNMAPPED_GLOBAL", "external/DECLARATION_ONLY",
-            "int/NAMES_ONLY_PDB", "invalid_code/UNMAPPED_PUBLIC_ADDRESS"), omissions);
+            "invalid_code/UNMAPPED_PUBLIC_ADDRESS"), omissions);
+    }
+
+    @Test
+    void attachesTheFormalSignatureToItsNamedFunctionAndTheOriginalTypeToData() {
+        var original = model();
+        var program = original.program();
+        var pair = new TypeGraph.TypeRef("pair");
+        var pairPointer = new TypeGraph.TypeRef("pairPointer");
+        var nodes = new java.util.ArrayList<TypeGraph.TypeNode>(program.typeModel().types().nodes());
+        nodes.add(new TypeGraph.AggregateType("pair", "Pair", 16, TypeGraph.AggregateKind.STRUCTURE, List.of()));
+        nodes.add(new TypeGraph.IndirectionType("pairPointer", "Pair *", 8, TypeGraph.IndirectionKind.POINTER, pair));
+        var graph = new TypeGraph(nodes);
+        var integer = new TypeGraph.TypeRef("int");
+        var formal = new TypeGraph.Parameter("listed", integer, false);
+        var hidden = new TypeGraph.Parameter("return_storage", pairPointer, true, true);
+        var function = new ProgramTypeModel.FunctionSignature("entry", ENTRY, pair,
+            List.of(hidden, formal, new TypeGraph.Parameter("", pairPointer, false)),
+            List.of(), true, false, "__fastcall", "USER_DEFINED");
+        var alias = new ProgramTypeModel.FunctionSignature("alias", ENTRY, integer,
+            List.of(new TypeGraph.Parameter("aliasOnly", integer, false)), List.of(), false, false, "__fastcall", "USER_DEFINED");
+        var signatures = new ProgramTypeModel(graph, List.of(function, alias), program.typeModel().globals());
+        var input = new ExportRequest(program.functions(), program.syntheticSource(), signatures, "fixture.pdb.c", null, program.publicNames());
+        var model = new ExportModel(original.target(), original.languageId(), original.compilerSpecId(), original.moduleLanguage(), input);
+        var plan = PdbSymbolPlan.build(context(), model, new ExportControl(() -> false, ignored -> { }));
+        var module = plan.content().modules().getFirst();
+        var procedure = module.procedures().getFirst();
+        assertNotNull(procedure.type());
+        var signature = assertInstanceOf(PdbTypes.Procedure.class, plan.content().types().types().stream()
+            .filter(type -> type.key().equals(procedure.type())).findFirst().orElseThrow());
+        assertEquals("pair", signature.returnType());
+        assertEquals(List.of("int", "pairPointer"), signature.parameters());
+        assertEquals(List.of(new PdbContent.Local("listed", "int", true),
+            new PdbContent.Local("", "pairPointer", true)), procedure.scope().locals());
+        assertTrue(signature.variadic());
+        assertEquals("int", module.data().getFirst().type());
+        assertEquals(2, plan.inventory().parameters());
+        var reasons = plan.inventory().omissions().stream().map(item -> item.name() + "/" + item.reason()).toList();
+        assertTrue(reasons.contains("parameter[0] return_storage/HIDDEN_RETURN_STORAGE"));
+        assertTrue(reasons.contains("parameter[0] aliasOnly/NO_PROCEDURE_RECORD"));
+        assertTrue(reasons.contains("parameter[2]/NO_LOCATION_RECORD"));
     }
 
     @Test
@@ -102,7 +143,7 @@ final class PdbSymbolPlanTest {
         var module = payload.modules().getFirst();
         assertTrue(module.procedures().equals(List.of(new PdbContent.Procedure(procedure, true, ENTRY, 4))),
             "only the procedure whose full UTF-8 name fits should be emitted");
-        assertTrue(module.data().equals(List.of(new PdbContent.Data(global, true, DATA))),
+        assertTrue(module.data().equals(List.of(new PdbContent.Data(global, true, DATA, "int"))),
             "only the global whose full UTF-8 name fits should be emitted");
         assertTrue(payload.publics().equals(List.of(new PdbContent.Public("short_alias", ENTRY + 4, true),
             new PdbContent.Public(global, DATA, false))), "both fitting public names should survive");

@@ -80,10 +80,17 @@ class PdbExportReportTest {
     }
 
     @Test
-    void summarizesLargeNamesOnlyInventoryAndKeepsActionableDetails() throws Exception {
-        var local = new ExportInventory.Omission("saved", OptionalLong.of(0x140001000L),
-            "local", "NAMES_ONLY_PDB", "The names-only PDB has no type or local records");
-        var rows = new java.util.ArrayList<>(java.util.Collections.nCopies(220_000, local));
+    void summarizesLargeVariableOmissionInventoryAndKeepsActionableDetails() throws Exception {
+        var address = OptionalLong.of(0x140001000L);
+        var local = new ExportInventory.Omission("saved", address,
+            "local", "NO_NAMED_VARIABLE_RECORD", "The PDB has no local symbol");
+        var parameter = new ExportInventory.Omission("argument", address,
+            "parameter location", "NO_LOCATION_RECORD", "The parameter has no value location");
+        var functionStatic = new ExportInventory.Omission("staticValue", address,
+            "function static", "NO_NAMED_VARIABLE_RECORD", "The PDB has no static symbol");
+        var rows = new java.util.ArrayList<>(java.util.Collections.nCopies(120_000, local));
+        rows.addAll(java.util.Collections.nCopies(100_000, parameter));
+        rows.add(functionStatic);
         rows.add(new ExportInventory.Omission("arg", OptionalLong.of(0x140001000L),
             "parameter", "NAMES_ONLY_PDB", "The names-only PDB has no type or local records"));
         rows.add(new ExportInventory.Omission("outside", OptionalLong.of(-1L),
@@ -93,8 +100,14 @@ class PdbExportReportTest {
         assertNotNull(summary, "Missing the omission summary");
         var namesOnly = summary.getAsJsonObject("namesOnly");
         assertNotNull(namesOnly, "Missing the names-only counts");
-        assertEquals(new JsonPrimitive(220_000), namesOnly.get("local"));
         assertEquals(new JsonPrimitive(1), namesOnly.get("parameter"));
+        var byReason = summary.getAsJsonObject("byReason");
+        assertNotNull(byReason, "Missing the grouped variable counts");
+        var noVariable = byReason.getAsJsonObject("NO_NAMED_VARIABLE_RECORD");
+        var noLocation = byReason.getAsJsonObject("NO_LOCATION_RECORD");
+        assertEquals(120_000, noVariable.get("local").getAsInt());
+        assertEquals(1, noVariable.get("function static").getAsInt());
+        assertEquals(100_000, noLocation.get("parameter location").getAsInt());
         assertEquals(new JsonPrimitive(0), summary.get("additionalDetailRows"));
         assertEquals(1, json.getAsJsonArray("omissions").size());
         assertEquals("outside", json.getAsJsonArray("omissions").get(0).getAsJsonObject().get("name").getAsString());
@@ -105,9 +118,22 @@ class PdbExportReportTest {
         Files.writeString(path, json.toString());
         assertEquals(1, terminalStatus(path));
         summary.addProperty("additionalDetailRows", 0);
-        namesOnly.addProperty("local", -1);
+        namesOnly.addProperty("parameter", -1);
         Files.writeString(path, json.toString());
         assertEquals(1, terminalStatus(path));
+        namesOnly.addProperty("parameter", 1);
+        noLocation.addProperty("parameter location", 0);
+        Files.writeString(path, json.toString());
+        assertEquals(1, terminalStatus(path));
+        noLocation.addProperty("parameter location", 100_000);
+        noLocation.addProperty("local", 1);
+        Files.writeString(path, json.toString());
+        assertEquals(1, terminalStatus(path));
+
+        var groupedOnly = JsonParser.parseString(report(List.of(parameter)).checkedJson(() -> false)).getAsJsonObject();
+        assertEquals(1, groupedOnly.getAsJsonObject("omissionSummary").getAsJsonObject("byReason")
+            .getAsJsonObject("NO_LOCATION_RECORD").get("parameter location").getAsInt());
+        assertEquals(0, groupedOnly.getAsJsonArray("omissions").size());
     }
 
     @Test

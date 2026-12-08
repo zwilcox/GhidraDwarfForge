@@ -3365,6 +3365,21 @@ jobs:
               --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
               --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-names
 
+      - name: Compare recovered Windows x64 layouts and function prototypes with the compiler PDB
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/abi -p 'test_*.py'
+          python3 -B src/test/pdb/abi/export_type_fixture.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --reader-classes "$FORGE_COVERAGE_TOOLS_BUNDLE/collection/test-classes.jar" \
+              --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-types
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-types-debugger-inputs
+          path: build/test-results/pdb-types/inputs/
+          if-no-files-found: error
+          retention-days: 14
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pdb-names-debugger-inputs
@@ -3389,6 +3404,10 @@ jobs:
             build/test-results/pdb-names/**/*.log
             build/test-results/pdb-names/**/*.txt
             build/test-results/pdb-names/**/*.json
+            build/test-results/pdb-types/**/*.log
+            build/test-results/pdb-types/**/*.json
+            build/test-results/pdb-types/compiler/instructions.txt
+            build/test-results/pdb-types/compiler/layouts.txt
           if-no-files-found: warn
           retention-days: 14
 
@@ -3496,6 +3515,18 @@ jobs:
         run: |
           python -B src/test/pdb/names/dbi_cdb.py --inputs build/pdb-names-debugger-inputs `
               --results build/pdb-cdb-results/recovered-names
+          exit $LASTEXITCODE
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: matrix.arch == 'x64'
+        with:
+          name: pdb-types-debugger-inputs
+          path: build/pdb-types-debugger-inputs
+      - name: Compare WinDbg layouts and recovered function prototypes on the original x64 image
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          python -B src/test/pdb/abi/type_cdb.py --inputs build/pdb-types-debugger-inputs `
+              --out build/pdb-cdb-results/recovered-types
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -3724,6 +3755,22 @@ jobs:
           python -B src/test/pdb/names/dbi_cdb.py --inputs "$results/inputs" --results "$results/debugger"
           exit $LASTEXITCODE
 
+      - name: Export Windows x64 types and compare them with the compiler PDB in WinDbg
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
+          $wrapper = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless.ps1'
+          $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'pdb-types'
+          python -B src/test/pdb/abi/export_type_fixture.py --ghidra $env:GHIDRA_INSTALL_DIR --wrapper $wrapper `
+              --reader-classes "$env:FORGE_COVERAGE_TOOLS_BUNDLE/collection/test-classes.jar" `
+              --projects "$env:RUNNER_TEMP/pdb-projects" --out $results --clang "$bin/clang.exe" `
+              --linker "$bin/lld-link.exe" --pdbutil "$bin/llvm-pdbutil.exe" --objdump "$bin/llvm-objdump.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B src/test/pdb/abi/type_cdb.py --inputs "$results/inputs" --out "$results/debugger"
+          exit $LASTEXITCODE
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -3731,6 +3778,10 @@ jobs:
           path: |
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-names/**/*.log
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-names/**/*.json
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-types/**/*.log
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-types/**/*.json
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-types/compiler/instructions.txt
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-types/compiler/layouts.txt
           if-no-files-found: warn
           retention-days: 14
 

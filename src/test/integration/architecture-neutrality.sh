@@ -17,6 +17,7 @@ audited = {
     "ghidradwarfforge/targets/UnwindRelocationProfile.java",
     "ghidradwarfforge/targets/UnwindSectionProfile.java",
     "ghidradwarfforge/targets/I386ParameterAllocation.java",
+    "ghidradwarfforge/targets/WindowsX64CallingConvention.java",
     "ghidradwarfforge/targets/Aarch64ParameterAllocation.java",
     "ghidradwarfforge/targets/ArmHfaParameterAllocation.java",
     "ghidradwarfforge/targets/ArmCompositeParameterAllocation.java",
