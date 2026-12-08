@@ -88,6 +88,26 @@ class CohortAdmission(unittest.TestCase):
         coverage.save(oracle, self.pe_oracle)
         pe.finish(oracle)
         self.records['host-pe-export'] = pe
+        names = coverage.Collection('host-pe-names', self.jar, 'headless', environment={
+            'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
+            'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
+        names.record['host'] = 'posix'
+        labels = ('case-0-first', 'case-0-repeat', 'foreign-error', 'edited-source-error', 'orphan-source-error',
+            'cancelled-staged-source', 'case-0x2000000-first', 'case-0x2000000-repeat',
+            'owned-replacement-before', 'owned-replacement-after')
+        for label in labels:
+            with names.jvm_option(label):
+                (names.root / names.record['sessions'][-1]['file']).write_bytes(b'not real probes')
+        names_run = {'coordinates': {'curated_entry': [1, 0], 'curated_scale': [1, 80], 'curated_counter': [3, 0]},
+            'recordCounts': {'procedure': 2, 'data': 1, 'public': 1}, 'debugSha256': '8' * 64, 'sourceSha256': '9' * 64}
+        self.names_oracle = {'status': 'PASS_HOST_PE_NAMES', 'fixture': {'inputSha256': 'a' * 64},
+            'runs': {'0': names_run, '0x2000000': copy.deepcopy(names_run)},
+            'publication': {'foreign': 'FATAL', 'edited-source': 'FATAL', 'orphan-source': 'FATAL', 'cancelled': 'CANCELLED'},
+            'ownedReplacement': {'oldName': 'curated_scale', 'newName': 'revised_scale', 'beforePdbSha256': '8' * 64,
+                'afterPdbSha256': 'b' * 64, 'beforeSourceSha256': '9' * 64, 'afterSourceSha256': 'c' * 64}}
+        coverage.save(oracle, self.names_oracle)
+        names.finish(oracle)
+        self.records['host-pe-names'] = names
         report = self.job / 'report'
         report.mkdir()
         xml = report / 'headless.xml'
@@ -95,7 +115,7 @@ class CohortAdmission(unittest.TestCase):
         self.summary = {'schema': 1, 'status': 'PASS', 'commit': 'a' * 40,
             'productionJarSha256': coverage.digest(self.jar),
             'cohort': {'commit': 'a' * 40, 'run': '7', 'job': 'linux-x86-export-reference'},
-            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 17, 'productionClasses': 1,
+            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 27, 'productionClasses': 1,
                 'suites': sorted(self.records), 'unmeasuredForcedHalts': [],
                 'receipts': {record.root.name: coverage.digest(record.root / 'receipt.json')
                     for record in self.records.values()}}}}
@@ -110,7 +130,7 @@ class CohortAdmission(unittest.TestCase):
 
     def test_complete_same_cohort_inventory(self):
         rows, origin = self.load()
-        self.assertEqual(len(rows), 17)
+        self.assertEqual(len(rows), 27)
         self.assertEqual(origin['run'], '7')
         self.assertEqual(origin['job'], 'linux-x86-export-reference')
 
@@ -152,6 +172,22 @@ class CohortAdmission(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'source evidence'):
             hosted.host_pe_export_oracle(record, self.pe_oracle)
 
+    def test_names_coverage_requires_rebase_cancellation_and_replacement(self):
+        record = self.records['host-pe-names'].record
+        hosted.host_pe_names_oracle(record, self.names_oracle)
+        with self.assertRaisesRegex(ValueError, 'repeat, rebased, cancellation and ownership'):
+            hosted.host_pe_names_oracle({**record, 'sessions': record['sessions'][:-1]}, self.names_oracle)
+        with self.assertRaisesRegex(ValueError, 'rebased export'):
+            hosted.host_pe_names_oracle(record, {**self.names_oracle, 'runs': {'0': self.names_oracle['runs']['0']}})
+        changed = copy.deepcopy(self.names_oracle)
+        changed['runs']['0x2000000']['coordinates']['curated_scale'][1] = 88
+        with self.assertRaisesRegex(ValueError, 'symbol coordinates'):
+            hosted.host_pe_names_oracle(record, changed)
+        changed = copy.deepcopy(self.names_oracle)
+        changed['ownedReplacement']['afterPdbSha256'] = changed['ownedReplacement']['beforePdbSha256']
+        with self.assertRaisesRegex(ValueError, 'distinct replacement'):
+            hosted.host_pe_names_oracle(record, changed)
+
     def test_missing_collection_rejected(self):
         record = self.records['host-elf-export']
         del self.summary['layers']['headless']['receipts'][record.root.name]
@@ -162,7 +198,7 @@ class CohortAdmission(unittest.TestCase):
         record = self.records['host-elf-export']
         record.record['suite'] = 'unrelated'
         self.rebind(record)
-        self.summary['layers']['headless']['suites'] = ['host-pe-export', 'unrelated']
+        self.summary['layers']['headless']['suites'] = ['host-pe-export', 'host-pe-names', 'unrelated']
         with self.assertRaisesRegex(ValueError, 'required CI integration suite'):
             self.load()
 

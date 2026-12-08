@@ -32,17 +32,48 @@ def run(command, directory, transcript, env=None):
         subprocess.run(command, cwd=directory, stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=300, env=env)
 
 
-def verify_pdb(path, target, guid, age, signature):
+def verify_module_build_info(ipi, symbols, object_name, *, required):
+    # Resolve the module symbol through IPI, including all five build arguments.
+    links = re.findall(r"S_BUILDINFO \[size = \d+\] BuildId = `(0x[0-9A-Fa-f]+)`", symbols)
+    header, first, end, size = struct.unpack_from("<IIII", ipi, 4)
+    assert header >= 56 and first == 0x1000 and end >= first and header + size == len(ipi)
+    if first == end:
+        assert not required and "S_BUILDINFO" not in symbols and size == 0, "missing or inconsistent module build information"
+        return
+    symbol_id, = links
+    lf_buildinfo, lf_string_id = 0x1603, 0x1605
+    records = {}
+    offset = header
+    for index in range(first, end):
+        length, kind = struct.unpack_from("<HH", ipi, offset)
+        following = offset + 2 + length
+        assert length >= 2 and following <= len(ipi), (index, length)
+        records[index] = kind, ipi[offset + 4:following]
+        offset = following
+    assert offset == len(ipi)
+    build_id = int(symbol_id, 16)
+    assert [index for index, (kind, _) in records.items() if kind == lf_buildinfo] == [build_id], symbol_id
+    count, *arguments = struct.unpack_from("<H5I", records[build_id][1])
+    assert count == 5
+    values = []
+    for argument in arguments:
+        kind, data = records[argument]
+        assert kind == lf_string_id and struct.unpack_from("<I", data)[0] == 0, argument
+        values.append(data[4:data.index(b"\0", 4)].decode("utf-8"))
+    assert values == ["", "GhidraDwarfForge", object_name, "", ""], values
+
+
+def verify_pdb(path, target, guid, age, signature, symbols, object_name):
     pdb = MsfFile(path.read_bytes())
     info = pdb.read(1)
     dbi = pdb.read(3)
     assert info[12:28] == guid and struct.unpack_from("<II", info, 4) == (signature, age)
     assert struct.unpack_from("<I", dbi, 8)[0] == age
     assert struct.unpack_from("<H", dbi, 58)[0] == target
-    assert struct.unpack_from("<i", dbi, 24)[0] == 0, "unexpected module debug information"
-    for stream in (2, 4):
-        first, end = struct.unpack_from("<II", pdb.read(stream), 8)
-        assert first == end, "unexpected type or ID records"
+    assert struct.unpack_from("<i", dbi, 24)[0] > 0, "missing recovered module debug information"
+    assert struct.unpack_from("<II", pdb.read(2), 8) == (0x1000, 0x1000), "unexpected type records"
+    assert struct.unpack_from("<II", pdb.read(4), 8) in ((0x1000, 0x1000), (0x1000, 0x1004)), "unexpected ID records"
+    verify_module_build_info(pdb.read(4), symbols, object_name, required=False)
 
 
 def export_case(args, root, pe, origin, guid, age, signature, leaf, collection, *, variant=None):
@@ -67,17 +98,19 @@ def export_case(args, root, pe, origin, guid, age, signature, leaf, collection, 
         assert len(matches) == 1, transcript
         report = json.loads(matches[0])
         assert (report["status"], report["format"], report["identitySource"], report["machine"],
-                report["guidWire"], report["age"], report["signature"], report["functionsExported"]) == (
-                    "SUCCESS", "PE_PDB", origin, pe.machine, guid.hex(), age, signature, 0), report
+                report["guidWire"], report["age"], report["signature"]) == (
+                    "SUCCESS", "PE_PDB", origin, pe.machine, guid.hex(), age, signature), report
+        assert report["functionsExported"] >= 2 and report["publicNamesExported"] >= 1, report
         pdb = case / leaf
         source = case / (leaf + ".c")
         assert source.stat().st_size and before == sha(original), original
         for name, path in (("input", original), ("output", pdb), ("source", source)):
             assert Path(report["artifacts"][name + "Path"]).samefile(path)
             assert report["artifacts"][name + "Sha256"] == sha(path)
-        verify_pdb(pdb, pe.machine, guid, age, signature)
-        run([args.pdbutil, "dump", "-summary", "-streams", "-modules", "-types", "-ids", pdb],
-            case, case / "pdbutil.log")
+        transcript = case / "pdbutil.log"
+        run([args.pdbutil, "dump", "-summary", "-streams", "-modules", "-types", "-ids", "-symbols", pdb],
+            case, transcript)
+        verify_pdb(pdb, pe.machine, guid, age, signature, transcript.read_text(encoding="utf-8"), original.name + ".obj")
         if execution == "first":
             files = {"fixture.exe": original, leaf: pdb, source.name: source}
         else:
