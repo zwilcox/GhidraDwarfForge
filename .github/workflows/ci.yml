@@ -46,6 +46,7 @@ jobs:
           python3 -B support/ci/test-integration-coverage-groups.py
           python3 -B support/ci/test-hosted-groups.py
           python3 -B support/ci/test-numbered-release.py
+          python3 -B support/ci/test-cross-track-review.py
           python3 -B support/test-storage-guard.py
           python3 -OB support/validation/test-build-arm-qemu.py
 
@@ -3345,6 +3346,9 @@ jobs:
               --fixture build/fixtures/x86_64 --results build/test-results/headless-symbol-export
 
       - name: Export the Windows debugger fixtures with the installed extension
+        env:
+          FORGE_INTEGRATION_COVERAGE_AGENT: ${{ github.workspace }}/build/test-coverage-tools/jacocoagent.jar
+          FORGE_INTEGRATION_COVERAGE_OUTPUT: ${{ github.workspace }}/build/host-integration-coverage/collections
         run: |
           python3 -B -m unittest discover -s src/test/pdb/export -p 'test_*.py'
           python3 -B src/test/pdb/export/empty_pdb.py --ghidra "$GHIDRA_INSTALL_DIR" \
@@ -3352,6 +3356,9 @@ jobs:
               --out build/test-results/pdb-export
 
       - name: Validate the recovered PE names against the compiler and Ghidra PDB readers
+        env:
+          FORGE_INTEGRATION_COVERAGE_AGENT: ${{ github.workspace }}/build/test-coverage-tools/jacocoagent.jar
+          FORGE_INTEGRATION_COVERAGE_OUTPUT: ${{ github.workspace }}/build/host-integration-coverage/collections
         run: |
           python3 -B -m unittest discover -s src/test/pdb/names -p 'test_*.py'
           python3 -B src/test/pdb/names/export_dbi_fixture.py --ghidra "$GHIDRA_INSTALL_DIR" \
@@ -3411,7 +3418,7 @@ jobs:
               --collections build/host-integration-coverage/collections --output build/host-integration-coverage/report \
               --java "$JAVA_HOME/bin/java" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt \
               --sources src/main/java --commit "$GITHUB_SHA" \
-              --require-suite host-elf-export
+              --require-suite host-elf-export --require-suite host-pe-export --require-suite host-pe-names
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -4069,7 +4076,7 @@ jobs:
           include-hidden-files: true
 
   combined-java-coverage:
-    needs: [ extension-build, target-coverage, target-group-validation, cortex-m-profile, windows-host ]
+    needs: [ extension-build, target-coverage, target-group-validation, cortex-m-profile, linux-x86-export-reference, windows-host ]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

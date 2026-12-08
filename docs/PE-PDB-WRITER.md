@@ -70,6 +70,107 @@ Each milestone adds to the streams of the previous one. lld's PDB for the fixtur
 
 `PdbPackageBoundaryTest` keeps the package free of Ghidra and of the project's other packages. The sources are classified as binary correctness in `critical-sources.json`, and `mutation-check.py` has 22 mutants for them, each detected by a JUnit assertion.
 
+**PRESENT, M2 ([#266](https://github.com/zwilcox/GhidraDwarfForge/issues/266)).** `PdbWriter.write(content)` writes the M2 row above from a `PdbContent`. The content holds:
+- the caller's identity, the COFF machine and the preferred image base;
+- the image's sections as `PdbSection`s, each with its original 40-byte header, which the section header stream copies unchanged;
+- modules with their procedures and fixed-address variables;
+- public symbols.
+
+Addresses are preferred-image virtual addresses. `SectionTable` turns each into a one-based section number and an offset, as the contract's rebasing example does. It rejects an address outside every section, a procedure that runs past its section's end, and overlapping sections. Until M3 writes type records, a procedure or variable takes a built-in type index or none. The constructors without a type argument mean none.
+
+Each module stream holds `S_OBJNAME`, `S_COMPILE3`, then each procedure's `S_GPROC32` or `S_LPROC32` through `S_END`, then `S_LDATA32` for each variable without external linkage. The globals stream refers to each procedure with `S_PROCREF` or `S_LPROCREF` and holds the variables' `S_GDATA32` and `S_LDATA32`. The publics stream holds `S_PUB32` with its address map.
+
+Both hash tables use LLVM's bucket count. The reference reader searches a bucket in order and stops at the first name that compares above the one it wants. Its comparison puts shorter names first, then compares two ASCII names without case and any other pair byte by byte. Within a bucket, records are sorted by that comparison and then by record offset, as LLVM sorts them. ASCII names that differ only in case go in byte order instead; the reader returns the first of them either way.
+
+Between ASCII names and other names of one length the comparison isn't transitive. In bucket 60, `azkkvkbo` sorts before `Bjscwfzj` without case, `Bjscwfzj` before `Zépjvvz` by bytes, and `Zépjvvz` before `azkkvkbo`. In every order of those three, the search stops before one of them. So in a mixed bucket:
+- ASCII names keep their sorted order, and other names keep theirs;
+- each other name goes right after the last ASCII name that compares below it.
+
+The search then finds every ASCII name. It misses another name only when that name and two ASCII names form such a cycle. Java's sort would reject that comparison, and LLVM's sort leaves the order unspecified.
+
+A symbol record longer than LLVM's `MaxRecordLength`, 0xff00 bytes, is rejected; its 16-bit length field couldn't hold one much longer. A PDB holds at most 65,523 modules, so module streams and an ownership stream after them stay below stream 0xffff, which DBI uses to mean no stream.
+
+Two overloads serve the exporter:
+- `write(content, cancelled)` asks the supplier before starting, before each module and before assembling the file, and throws `CancellationException` when it returns true.
+- `write(content, cancelled, ownership)` adds the caller's marker as the named stream `/GhidraDwarfForge/ownership`, after every other stream, so no other stream changes number. The writer doesn't interpret the marker; its contents are designed in [#267](https://github.com/zwilcox/GhidraDwarfForge/issues/267). A null marker gives exactly the bytes of `write(content, cancelled)`.
+
+`PdbSymbolsTest` covers:
+- the symbol records, the globals and publics hash tables and the section map, which match lld's for the prototype fixture;
+- the contract's rebasing example, and section and content validation;
+- `llvm-pdbutil` listing every symbol and finding each by name, including names that share a bucket;
+- the processor name for every machine the contract lists;
+- repeated writes, cancellation points and the ownership stream;
+- the bucket order: a test-side model of the reference search finds every name in buckets without a cycle, and every ASCII name in a bucket of 64 mixed names whose sort with the reference comparison made Java's sort throw. `llvm-pdbutil` finds all 67 names of that bucket and the cycle;
+- the record length limit and the module limit.
+
+The `pdb-prototype` workflow compiles the writer. It writes a PDB for the prototype's matched x64 and ARM64 images from the procedures, variables and publics in lld's PDB. Its required `forge-writer-names` scenario loads that PDB in cdb and checks four things: `x` lists `entry`, `scale` and `global_counter`; `ln` names `scale`; a breakpoint set by that name stops there; and `k` names it in the top frame. `test_windbg_checks.py` grades a recorded transcript the same way. **CONFIRMED** in [run 47716642143](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47716642143): cdb loaded the writer's PDB with private PDB symbols on x64 and ARM64, and the scenario passed on both. `k` also showed `entry` below `scale`.
+
+Eleven more sources are classified, and `mutation-check.py` has 62 PDB mutants, each detected by a JUnit assertion.
+
+**PRESENT, M3 ([#268](https://github.com/zwilcox/GhidraDwarfForge/issues/268)).** `PdbContent` now carries `PdbTypes`: void, base, pointer and reference, qualified, array, typedef, enum, structure and union, procedure and opaque types, each under a caller's key. Procedures, variables and type names refer to types by key, and null means no type. `TypeTable` gives each key a type index:
+- Base types use simple type indices, and a plain pointer to a base type uses the simple pointer modes.
+- A pointer, qualifier or signature refers to a structure, union or opaque type through a forward reference, as compilers write them. The definition follows once the current top-level type is done, so types may refer to each other in cycles. An array they refer to before it is complete refers to its elements the same way, so `struct S { S (*p)[2]; }` keeps its member's type whichever type comes first. Otherwise a member or array element held by value refers to the definition itself, and an enum is always written complete.
+- Each enumerator is read in its enum's size and signedness. A signed enum's enumerators get signed numeric leaves, so a negative value reads back negative. An unsigned enum's get unsigned leaves, so `0x8000000000000000` and `0xffffffffffffffff` in an 8-byte unsigned enum read back as clang 16 writes them, not as negative numbers.
+- Identical records share one index.
+- A field list that would exceed the record limit continues through `LF_INDEX`.
+- Unnamed structure and union members are flattened into the enclosing type, as compilers write them.
+- A type that contains itself by value, or an unnamed member that isn't a structure or union, is rejected.
+
+The TPI stream holds `LF_POINTER`, `LF_MODIFIER`, `LF_ARRAY`, `LF_STRUCTURE`, `LF_UNION`, `LF_ENUM`, `LF_FIELDLIST`, `LF_BITFIELD`, `LF_PROCEDURE` and `LF_ARGLIST`. The IPI stream holds `LF_FUNC_ID` for each function with a signature, and `LF_STRING_ID` and `LF_BUILDINFO` for each module. Both streams have hash streams with the reference hash values, index offsets at the first record and at each 8 KiB crossing, and an empty adjuster table. As LLVM's `hashTypeRecord` does, a structure, union or enum definition is hashed by its name, or by its unique name when it is scoped. A forward reference, an anonymous type with a unique name and every other record are hashed by their bytes. The globals stream gains `S_UDT` for each named type and typedef, and each procedure, variable and `S_UDT` record carries its type index.
+
+A procedure also has a `Scope`, which lists its parameters and locals in order. Each `Local` has a name, a type key and a parameter flag. It becomes an `S_LOCAL` record between the procedure record and its `S_END`, with no location, so a debugger can list the variable and its type but can't show its value. A parameter may be unnamed: as clang writes one, its `S_LOCAL` keeps its type and position under an empty name. An unknown type key is rejected.
+
+`ghidradwarfforge.pdbmodel.PdbTypeMapper` builds `PdbTypes` from a program's `ProgramTypeModel`. Each node of the type graph becomes one PDB type with the same key, in graph order, and signatures with the same shape share one procedure type. Where CodeView can't express a node exactly, the mapper keeps its name and size. For example, a floating type whose value is narrower than its storage, such as an x87 extended value padded to 12 or 16 bytes, becomes an opaque type of its full size. An array of it keeps its stride, which CodeView's 10-byte 80-bit type would lose; clang 16 writes `__float128` for a 16-byte one and no type for a 12-byte one. It is the one class of the writer that depends on the project's other packages, which is why it sits outside `ghidradwarfforge.pdb`.
+
+`PdbTypesTest` and `PdbTypeMapperTest` compare with clang 16 and lld 18 PDBs of `src/test/pdb/types/types.c` on x86_64 and i686, and of `unique.cpp` for unique names:
+- `TypeLayouts`, a test-side reader of `llvm-pdbutil dump -types`, prints each type's members, offsets, sizes and bit positions; the writer's layouts equal the `.layout` files from clang's PDBs;
+- records without type indices match clang byte for byte, and definitions match apart from their field list's index;
+- the TPI and IPI hash streams and index offsets match the reference PDBs;
+- recursive and mutually recursive structures, anonymous members, same-named types in different scopes and a field list that needs continuation records;
+- procedures' variables, including an unnamed parameter and an untyped local, are written in order before the `S_END` the procedure record points to;
+- `llvm-pdbutil` reads types and ids with no errors, and the output is deterministic.
+
+In the hosted check, the writer's PDB for the prototype also carries `fixture.c`'s types and lld's parameters and locals. The names scenario lists the functions with `x /f /v`, and it requires `x` to print `scale (struct point *, int)` and `entry (void)`. It also requires `dt fixture!point` to show `x`, `y` and `next` at offsets 0, 4 and 8 as `Int4B`, `Int4B` and `Ptr64 point`. With the M2 writer, `dt` found no `point`. **CONFIRMED** in [run 47718202455](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718202455) on x64 and ARM64.
+
+cdb's `x` builds a function's parameter list from its parameters' `S_LOCAL` records, not from its `LF_PROCEDURE`. In [run 47717666934](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47717666934), with type records but no parameter records, `x` printed `scale (void)` for the writer's PDB, while lld's PDB gave `scale (struct point *, int)`. In [run 47718501389](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718501389) of a later branch, the writer's PDB had parameter records, some without locations, and `x` printed the signature on x64 and ARM64. **CONFIRMED** on both machines. That's why parameter records come with the types.
+
+The TPI and IPI hash streams follow the module streams, so a PDB now holds at most 65,521 modules. Five more sources are classified, and `mutation-check.py` has 108 PDB mutants.
+
+**PRESENT, M4 ([#270](https://github.com/zwilcox/GhidraDwarfForge/issues/270)).** A module now lists its source files and its lines:
+- `SourceFile(name, kind, checksum)` gives the name to record and the caller's checksum kind (none, MD5, SHA-1 or SHA-256) and bytes. Names must be unique within a module.
+- `Line(file, number, start, end)` maps the half-open address range [start, end) to a line of one of the module's files. Several `Line`s may name the same line, so one source line can map to discontiguous code.
+- A `Procedure` can list separated ranges for the rest of a discontiguous body.
+
+`LineRecords` checks the lines:
+- every line names a known file;
+- no two lines overlap;
+- no two ranges of a module's procedures overlap, as no two Ghidra function bodies do;
+- each range lies inside one range of a procedure in the same module.
+
+The lines and the procedure ranges are each sorted once and walked together, so the work grows with their number. In Track B's measurement of the first version, which searched every range for each line, 64,000 functions with eight lines each took 28 s to check and write. The current version takes under half a second. The writer asks `cancelled` before each procedure, each line and each run of lines as well as before each module, because an export can put every procedure in one module.
+
+Lines are sorted by address and cut into runs at each gap and at each change of procedure range. Adjacent rows with the same file and line become one entry. Each module stream then holds, after its symbols, one `DEBUG_S_LINES` subsection per run and a `DEBUG_S_FILECHKSMS` subsection, in lld's order. A module without files writes neither. The file names go into `/names` with its hash table, and the DBI file info lists each module's files. A separated range becomes an `S_SEPCODE` and its own `S_END`, right after its procedure's `S_END` at the module's top level, where Microsoft's PDBs put it. Its parent pointer is 0, and it names its procedure by the procedure's address. It also has a section contribution of its own, so an address lookup reaches the module's lines. The procedure's variables stay inside the procedure.
+
+`PdbLinesTest` compares with clang 16 and lld 18 on `src/test/pdb/lines/lines.c` and its two headers:
+- The line and checksum subsections match lld's byte for byte, apart from the `/names` offsets.
+- `llvm-pdbutil dump -l` lists exactly the model's address and line pairs.
+- A reader independent of the writer looks up every byte of `.text`. A mapped address finds the model's line and no other, and an unmapped address finds none.
+- No record exists for a line the model didn't map. A file without lines is still listed, and a module without files has no line information.
+- Separated code follows its procedure at the top level and has its own section contribution.
+- Content the records can't express is rejected, and the output is deterministic.
+
+LLVM 18 doesn't decode `S_SEPCODE`'s fields. The writer follows `SEPCODESYM` in Microsoft's `cvinfo.h`, and only the test's reader checks the fields. Its placement follows two sources:
+- In [Microsoft's PDB sources](https://github.com/microsoft/microsoft-pdb/blob/master/PDB/dbi/mod.cpp), the linker's `EnterLevel` sets each scope's parent pointer to the scope that encloses it.
+- A [parser of a Microsoft-built PDB](https://auscitte.github.io/posts/Code-Fragments-With-Pdbparse) finds each `S_SEPCODE` right after its procedure's `S_END`.
+
+Track B checked the placement on hosted x64 cdb with a fixture whose procedure has a hot range at RVA `0x1020` and a separated range at `0x1040`, with another function between them:
+- **HISTORICAL**, [run 47852223007](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47852223007): with `S_SEPCODE` nested inside its procedure, cdb showed the right line in the separated range, but `ln` and `k` named the intervening function, `gap_control+0x1d`. All four values of the two flag bits gave the same result.
+- **CONFIRMED**, [run 47855741416](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47855741416): with `S_SEPCODE` at the top level and flags 0, cdb stopped at the same address, RVA `0x1045`, and showed line 21. `ln` and the top frame of `k` named `curated_split_body+0x25`.
+
+In the hosted check, the writer's PDB for the prototype also carries lld's line ranges, renumbered for the synthetic source and recorded as `fixture.dbg.c` with its MD5. A second required scenario, `forge-writer-lines`, breaks at the line's address. Like the patched PDBs' scenarios, it requires `lsa` to show `fixture.dbg.c:22` and its text. **CONFIRMED** in [run 47718220309](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718220309): on x64 and ARM64, cdb showed `fixture.dbg.c:22`, `total = p->x * factor;`. At the breakpoint set by name, the names scenario showed `scale`'s opening line, 19.
+
+One more source is classified, and `mutation-check.py` has 144 PDB mutants.
+
 ## Determinism rules
 
 - The same model and writer context give the same bytes. A JUnit test writes each case twice and compares, and golden digests guard the encodings.

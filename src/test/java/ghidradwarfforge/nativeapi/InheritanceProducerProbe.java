@@ -129,10 +129,14 @@ public final class InheritanceProducerProbe {
         var visits = new java.util.concurrent.atomic.AtomicInteger();
         exporter.export(input, output, functions, null, model,
             output.getFileName() + ".c", () -> { visits.incrementAndGet(); return false; });
+        Path previousOutput = output.resolveSibling("prior-generation.dbg");
+        exporter.export(input, previousOutput, functions, null, model, "prior-generation.c");
+        byte[] previous = Files.readAllBytes(previousOutput);
+        if (java.util.Arrays.equals(first, previous)) throw new AssertionError("prior generation must be distinct");
         for (boolean existing : List.of(false, true)) {
-            Path destination = existing ? output : output.resolveSibling("cancelled.dbg");
+            Path destination = existing ? previousOutput : output.resolveSibling("cancelled.dbg");
             if (!existing && Files.exists(destination)) throw new IllegalArgumentException("cancel destination must be new");
-            for (int stop : List.of(1, visits.get() / 2, visits.get() - 5)) {
+            for (int stop : List.of(1, visits.get() / 2, visits.get() - 5, visits.get())) {
                 var counter = new java.util.concurrent.atomic.AtomicInteger();
                 try {
                     exporter.export(input, destination, functions, null, model,
@@ -140,8 +144,8 @@ public final class InheritanceProducerProbe {
                     throw new AssertionError("native export ignored cancellation");
                 }
                 catch (java.util.concurrent.CancellationException expected) {
-                    if (existing ? !java.util.Arrays.equals(first, Files.readAllBytes(output)) : Files.exists(destination)) {
-                        throw new AssertionError("cancelled native export published output");
+                    if (existing ? !java.util.Arrays.equals(previous, Files.readAllBytes(destination)) : Files.exists(destination)) {
+                        throw new AssertionError("cancelled native export published " + destination + " at check " + stop);
                     }
                 }
             }

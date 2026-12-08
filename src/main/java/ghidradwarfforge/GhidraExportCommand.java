@@ -548,7 +548,7 @@ public final class GhidraExportCommand {
         consistency.requireUnchanged(control.cancelled());
         var cleanup = CompanionArtifactPublisher.stageAndPublishOwnedPair(consistency.inputPath(), paths.artifact(),
             paths.source(), generation, (existing, previousPdb, previousSource) ->
-                PdbBackend.verifyOwnership(existing, consistency.inputSha256(), previousPdb, previousSource, control.cancelled()),
+                PdbBackend.verifyOwnership(existing, previousPdb, previousSource, control.cancelled()),
             () -> consistency.requireUnchanged(control.cancelled()), monitor::checkCancelled);
         committedPdbReport = generation.report;
         cleanup.ifPresent(problem -> publicationWarnings.add(problem.getMessage()));

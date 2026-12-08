@@ -22,6 +22,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class PdbSymbolPlanTest {
+    @Test
+    void rejectsAnExternalEntryPointWithoutAUsableName() {
+        assertThrows(IllegalArgumentException.class, () -> new ExportRequest.PublicName(null, 17, true));
+        assertThrows(IllegalArgumentException.class, () -> new ExportRequest.PublicName(" \t", 17, true));
+        assertThrows(IllegalArgumentException.class, () -> new ExportRequest.PublicName("fn\0suffix", 17, false));
+    }
     private static final long BASE = 0x140000000L;
     private static final long CODE = BASE + 0x1000;
     private static final long DATA = BASE + 0x3000;

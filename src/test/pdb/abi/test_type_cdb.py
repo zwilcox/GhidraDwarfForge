@@ -51,6 +51,22 @@ class WindowsTypeTranscriptTest(unittest.TestCase):
         self.assertEqual(cdb.declared_arguments(shown, {}), shown)
         self.assertRaises(ValueError, cdb.declared_arguments, {"transform": ["struct Pair **", "int"]}, carriers)
 
+    def test_same_executable_can_show_the_compiler_abi_pointer_with_either_pdb(self):
+        carriers = {"compiler": {"transform": {"0": "Pair"}}, "forge": {}}
+        shown = {"transform": ["struct Pair *", "int"], "score": ["struct Chain *", "unsigned short"]}
+        observations = {"compiler": {"prototypes": shown}, "forge": {"prototypes": dict(shown)}}
+        result = cdb.compare_declared_arguments(observations, carriers)
+        self.assertEqual(result["compiler"], result["forge"])
+        self.assertEqual(result["forge"]["transform"], ["struct Pair", "int"])
+        self.assertEqual(result["forge"]["score"], shown["score"])
+        observations["forge"]["prototypes"]["score"] = ["struct Chain **", "unsigned short"]
+        result = cdb.compare_declared_arguments(observations, carriers)
+        self.assertNotEqual(result["compiler"], result["forge"])
+        observations["forge"]["prototypes"]["transform"] = ["struct Pair **", "int"]
+        self.assertRaises(ValueError, cdb.compare_declared_arguments, observations, carriers)
+        contradictory = {"compiler": carriers["compiler"], "forge": {"score": {"0": "Chain"}}}
+        self.assertRaises(ValueError, cdb.compare_declared_arguments, observations, contradictory)
+
     def test_union_overlapping_fields_and_bit_storage(self):
         expected = {"size": 4, "fields": {"prefix": {"offset": 0, "bit": 0, "width": 4},
             "later": {"offset": 1, "bit": 0, "width": 2}}}
