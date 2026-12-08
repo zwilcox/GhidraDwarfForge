@@ -22,8 +22,6 @@ final class SymbolRecords {
     static final int S_LPROCREF = 0x1127;
     static final int S_COMPILE3 = 0x113c;
     static final int S_SEPCODE = 0x1132;
-    static final int S_LOCAL = 0x113e;
-    static final int LOCAL_PARAMETER = 0x1;
 
     static final int PUBLIC_FUNCTION = 2;
     /** The offset of a procedure record's end pointer: length, kind and parent pointer come first. */
@@ -120,16 +118,6 @@ final class SymbolRecords {
             block[PROCEDURE_END_FIELD + index] = (byte) (end >>> (8 * index));
         }
         return block;
-    }
-
-    /** An {@code S_LOCAL} record for each variable, with no location. */
-    static byte[] locals(PdbContent.Scope scope, TypeTable types) {
-        var output = new LittleEndianOutput();
-        for (PdbContent.Local local : scope.locals()) {
-            output.bytes(record(S_LOCAL, new LittleEndianOutput().u32(types.index(local.type()))
-                .u16(local.parameter() ? LOCAL_PARAMETER : 0).cString(local.name())));
-        }
-        return output.toByteArray();
     }
 
     static byte[] end() {

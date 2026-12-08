@@ -195,6 +195,10 @@ def observe(log, scenario, exit_code):
     else:
         shown = (result["hit"] and result["shown_file"] == expect["file"] and result["shown_line"] == expect["line"]
             and result["source_text"] is not None and result["source_text"].startswith(expect["text"]))
+    if "locals" in expect:
+        # Each expected variable is a prefix of what dv prints after the variable's address.
+        shown = shown and all(any(line.split(" ", 1)[-1].startswith(variable) for line in result["locals"])
+            for variable in expect["locals"])
     # A required scenario also needs the whole breakpoint run and a clean exit, so a session that
     # timed out or failed after printing what it expects cannot pass.
     complete = result["ended"] and exit_code == 0

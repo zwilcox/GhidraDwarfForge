@@ -29,10 +29,13 @@ import java.util.Map;
  * public FUNCTION ADDRESS-HEX NAME
  * file CHECKSUM-KIND CHECKSUM-HEX NAME
  * line NUMBER START-HEX END-HEX FILE
+ * frame SIZE CALLEE-SAVED-BYTES LOCALS-BASE PARAMETERS-BASE
  * local PARAMETER TYPE NAME
+ * framerel OFFSET START-HEX END-HEX
  * </pre>
  *
- * <p>Variables belong to the procedure before them.
+ * <p>A frame and variables belong to the procedure before them, and a location to the
+ * variable before it.
  */
 public final class WriterPrototype {
     /** The types of {@code fixture.c} that the debugger checks; both targets have 8-byte pointers. */
@@ -52,13 +55,15 @@ public final class WriterPrototype {
     private WriterPrototype() {
     }
 
-    /** A procedure whose variables are still being read. */
+    /** A procedure whose frame and variables are still being read. */
     private static final class Pending {
         final String name;
         final boolean global;
         final long address;
         final long length;
+        PdbContent.Frame frame;
         final List<String[]> locals = new ArrayList<>();
+        final List<List<PdbContent.Location>> locations = new ArrayList<>();
 
         Pending(String name, boolean global, long address, long length) {
             this.name = name;
@@ -69,11 +74,12 @@ public final class WriterPrototype {
 
         PdbContent.Procedure build() {
             List<PdbContent.Local> variables = new ArrayList<>();
-            for (String[] local : locals) {
-                variables.add(new PdbContent.Local(local[2], local[1], "1".equals(local[0])));
+            for (int index = 0; index < locals.size(); index++) {
+                String[] local = locals.get(index);
+                variables.add(new PdbContent.Local(local[2], local[1], "1".equals(local[0]), locations.get(index)));
             }
-            return new PdbContent.Procedure(name, global, address, length, FIXTURE_SYMBOLS.get(name),
-                new PdbContent.Scope(variables));
+            return new PdbContent.Procedure(name, global, address, length, FIXTURE_SYMBOLS.get(name), List.of(),
+                frame, new PdbContent.Scope(variables, List.of(), List.of()));
         }
     }
 
@@ -131,7 +137,16 @@ public final class WriterPrototype {
                     pending = new Pending(fields[4], "1".equals(fields[1]), Long.parseUnsignedLong(fields[2], 16),
                         Long.parseLong(fields[3]));
                 }
-                case "local" -> pending.locals.add(line.substring("local ".length()).split(" ", 3));
+                case "frame" -> pending.frame = new PdbContent.Frame(Long.parseLong(fields[1]),
+                    Long.parseLong(fields[2]), PdbContent.FrameBase.valueOf(fields[3]),
+                    PdbContent.FrameBase.valueOf(fields[4]));
+                case "local" -> {
+                    pending.locals.add(line.substring("local ".length()).split(" ", 3));
+                    pending.locations.add(new ArrayList<>());
+                }
+                case "framerel" -> pending.locations.get(pending.locations.size() - 1).add(
+                    new PdbContent.FrameRelative(Integer.parseInt(fields[1]), List.of(new PdbContent.Range(
+                        Long.parseUnsignedLong(fields[2], 16), Long.parseUnsignedLong(fields[3], 16)))));
                 case "data" -> {
                     String[] parts = line.split(" ", 4);
                     data.add(new PdbContent.Data(parts[3], "1".equals(parts[1]), Long.parseUnsignedLong(parts[2], 16),

@@ -145,6 +145,188 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
     }
 
     /**
+     * A register: its canonical name in the target's Ghidra language and the bits a value
+     * occupies, counted from the register's least significant bit. The writer maps it to a
+     * CodeView register number for the machine.
+     *
+     * @param name the canonical register name
+     * @param bitOffset the first bit of the value
+     * @param bitSize the number of bits
+     */
+    public record Register(String name, int bitOffset, int bitSize) {
+        public Register {
+            requireName(name, "register");
+            if (bitOffset < 0 || bitSize < 1) {
+                throw new IllegalArgumentException(String.format("invalid bits %d+%d of %s", bitOffset, bitSize, name));
+            }
+        }
+    }
+
+    /**
+     * Where a variable's value is over some half-open address ranges. The ranges must be
+     * sorted and disjoint; the code between two of them is a gap where the location doesn't
+     * hold. Each range must lie inside the procedure's primary or a separated range.
+     */
+    public sealed interface Location permits InRegister, FrameRelative, RegisterRelative, RegisterPiece {
+        /** The ranges where the location holds. */
+        List<Range> ranges();
+    }
+
+    /** The whole value is in a register: {@code S_DEFRANGE_REGISTER}. */
+    public record InRegister(Register register, List<Range> ranges) implements Location {
+        public InRegister {
+            requireRegister(register);
+            ranges = requireRanges(ranges);
+        }
+    }
+
+    /**
+     * The value is in memory at a signed offset from the frame base that the procedure's
+     * {@link Frame} names for parameters or for locals: {@code S_DEFRANGE_FRAMEPOINTER_REL}.
+     */
+    public record FrameRelative(int offset, List<Range> ranges) implements Location {
+        public FrameRelative {
+            ranges = requireRanges(ranges);
+        }
+    }
+
+    /** The value is in memory at a signed offset from a register: {@code S_DEFRANGE_REGISTER_REL}. */
+    public record RegisterRelative(Register base, int offset, List<Range> ranges) implements Location {
+        public RegisterRelative {
+            requireRegister(base);
+            ranges = requireRanges(ranges);
+        }
+    }
+
+    /**
+     * Part of the value, starting {@code byteOffset} bytes into it, is in a register:
+     * {@code S_DEFRANGE_SUBFIELD_REGISTER}. CodeView keeps 12 bits of the offset.
+     */
+    public record RegisterPiece(Register register, int byteOffset, List<Range> ranges) implements Location {
+        /** The largest offset of a piece. */
+        public static final int LAST_OFFSET = 0xfff;
+
+        public RegisterPiece {
+            requireRegister(register);
+            if (byteOffset < 0 || byteOffset > LAST_OFFSET) {
+                throw new IllegalArgumentException("piece offset out of range: " + byteOffset);
+            }
+            ranges = requireRanges(ranges);
+        }
+    }
+
+    /**
+     * A parameter or local variable: {@code S_LOCAL}, then a record for each location. A
+     * variable with no locations has no value a debugger can show. Only one known to be
+     * optimized away carries the optimized-out flag.
+     *
+     * @param name the variable name; empty for an unnamed parameter, as clang writes one
+     * @param type the key of the variable's type in {@link PdbContent#types}, or null for none
+     * @param parameter whether the variable is a parameter
+     * @param locations where the value is; one location's ranges may not overlap another's
+     * @param optimizedOut whether the evidence shows the value was optimized away; such a
+     *     variable has no locations
+     */
+    public record Local(String name, String type, boolean parameter, List<Location> locations,
+            boolean optimizedOut) {
+        public Local {
+            if (!(parameter && "".equals(name))) {
+                requireName(name, "variable");
+            }
+            locations = List.copyOf(locations);
+            if (optimizedOut && !locations.isEmpty()) {
+                throw new IllegalArgumentException(name + " is optimized out but has a location");
+            }
+        }
+
+        /** A variable not known to be optimized away. */
+        public Local(String name, String type, boolean parameter, List<Location> locations) {
+            this(name, type, parameter, locations, false);
+        }
+
+        /** A variable with no location, not known to be optimized away. */
+        public Local(String name, String type, boolean parameter) {
+            this(name, type, parameter, List.of());
+        }
+    }
+
+    /**
+     * The register a frame-relative location is measured from, as {@code S_FRAMEPROC}
+     * encodes it. Each machine assigns its own register to each base; see
+     * {@link CodeViewRegisters}.
+     */
+    public enum FrameBase {
+        NONE(0), STACK_POINTER(1), FRAME_POINTER(2), BASE_POINTER(3);
+
+        final int code;
+
+        FrameBase(int code) {
+            this.code = code;
+        }
+    }
+
+    /**
+     * A procedure's frame: {@code S_FRAMEPROC}.
+     *
+     * @param size the fixed frame size in bytes
+     * @param calleeSavedBytes the bytes of callee-saved registers
+     * @param locals the base of locals' frame-relative locations
+     * @param parameters the base of parameters' frame-relative locations
+     */
+    public record Frame(long size, long calleeSavedBytes, FrameBase locals, FrameBase parameters) {
+        public Frame {
+            if (size < 0 || size > 0xffffffffL || calleeSavedBytes < 0 || calleeSavedBytes > 0xffffffffL) {
+                throw new IllegalArgumentException("frame size out of range");
+            }
+            if (locals == null || parameters == null) {
+                throw new IllegalArgumentException("use FrameBase.NONE for an unknown frame base");
+            }
+        }
+    }
+
+    /**
+     * The variables and nested scopes of a procedure or block.
+     *
+     * @param locals the parameters and locals, in the order a debugger lists them
+     * @param statics static variables declared in the scope, each written as {@code S_LDATA32};
+     *     none may be global
+     * @param blocks nested lexical scopes, which may not overlap each other
+     */
+    public record Scope(List<Local> locals, List<Data> statics, List<Block> blocks) {
+        /** A scope with nothing in it. */
+        public static final Scope EMPTY = new Scope(List.of(), List.of(), List.of());
+
+        public Scope {
+            locals = List.copyOf(locals);
+            statics = List.copyOf(statics);
+            blocks = List.copyOf(blocks);
+            for (Data data : statics) {
+                if (data.global()) {
+                    throw new IllegalArgumentException("the function static " + data.name() + " is global");
+                }
+            }
+        }
+
+        /** Variables with no static variables or blocks. */
+        public Scope(List<Local> locals) {
+            this(locals, List.of(), List.of());
+        }
+    }
+
+    /**
+     * A lexical scope in the half-open range [start, end), inside its parent's code:
+     * {@code S_BLOCK32}.
+     */
+    public record Block(long start, long end, Scope scope) {
+        public Block {
+            requireRange(start, end, "block");
+            if (scope == null) {
+                throw new IllegalArgumentException("use Scope.EMPTY for a block with nothing in it");
+            }
+        }
+    }
+
+    /**
      * A compiland: one module stream and one module entry in the DBI stream.
      *
      * <p>Each line must lie inside the primary or a separated range of one of the module's
@@ -199,10 +381,11 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
      * @param type the key of the function's signature in {@link PdbContent#types}, or null for none
      * @param separated the rest of a discontiguous body, each part written as {@code S_SEPCODE};
      *     parts must not overlap each other or [address, address + length)
-     * @param scope the function's parameters and locals
+     * @param frame the frame, or null when it isn't known
+     * @param scope the function's variables and lexical scopes
      */
     public record Procedure(String name, boolean global, long address, long length, String type,
-            List<Range> separated, Scope scope) {
+            List<Range> separated, Frame frame, Scope scope) {
         public Procedure {
             requireName(name, "procedure");
             separated = List.copyOf(separated);
@@ -211,10 +394,16 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             }
         }
 
-        /** A function with no variables. */
+        /** A function with no known frame and no variables. */
         public Procedure(String name, boolean global, long address, long length, String type,
                 List<Range> separated) {
-            this(name, global, address, length, type, separated, Scope.EMPTY);
+            this(name, global, address, length, type, separated, null, Scope.EMPTY);
+        }
+
+        /** A function with no known frame. */
+        public Procedure(String name, boolean global, long address, long length, String type,
+                List<Range> separated, Scope scope) {
+            this(name, global, address, length, type, separated, null, scope);
         }
 
         /** A function with a contiguous body. */
@@ -238,38 +427,6 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             ranges.add(new Range(address, address + length));
             ranges.addAll(separated);
             return ranges;
-        }
-    }
-
-    /**
-     * A parameter or local variable: {@code S_LOCAL}, with no location, so a debugger can list
-     * the variable and its type but not show its value. WinDbg builds a function's parameter
-     * list from its parameters' records, not from its type, so a function's signature shows
-     * only the parameters given here.
-     *
-     * @param name the variable name; empty for an unnamed parameter, as clang writes one
-     * @param type the key of the variable's type in {@link PdbContent#types}, or null for none
-     * @param parameter whether the variable is a parameter
-     */
-    public record Local(String name, String type, boolean parameter) {
-        public Local {
-            if (!(parameter && "".equals(name))) {
-                requireName(name, "variable");
-            }
-        }
-    }
-
-    /**
-     * The variables of a procedure.
-     *
-     * @param locals the parameters and locals, in the order a debugger lists them
-     */
-    public record Scope(List<Local> locals) {
-        /** A scope with nothing in it. */
-        public static final Scope EMPTY = new Scope(List.of());
-
-        public Scope {
-            locals = List.copyOf(locals);
         }
     }
 
@@ -325,11 +482,6 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
                 if (procedure.type() != null && !(withoutTypedefs(keyed, procedure.type()) instanceof PdbTypes.Procedure)) {
                     throw new IllegalArgumentException("the type of " + procedure.name() + " is not a function type");
                 }
-                for (Local local : procedure.scope().locals()) {
-                    if (local.type() != null && !keyed.containsKey(local.type())) {
-                        throw new IllegalArgumentException("the type of " + local.name() + " is not in the types");
-                    }
-                }
             }
             for (Data data : module.data()) {
                 if (data.type() != null && !keyed.containsKey(data.type())) {
@@ -357,8 +509,30 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             module.data().forEach(data -> table.locate(data.address()));
             // Also rejects overlapping procedure ranges.
             LineRecords.runs(module, table, () -> { });
+            for (Procedure procedure : module.procedures()) {
+                LocalRecords.check(procedure, machine, keyed.keySet(), table);
+            }
         }
         publics.forEach(symbol -> table.locate(symbol.address()));
+    }
+
+    private static void requireRegister(Register register) {
+        if (register == null) {
+            throw new IllegalArgumentException("a register location needs a register");
+        }
+    }
+
+    private static List<Range> requireRanges(List<Range> ranges) {
+        ranges = List.copyOf(ranges);
+        if (ranges.isEmpty()) {
+            throw new IllegalArgumentException("a location needs at least one range");
+        }
+        for (int index = 1; index < ranges.size(); index++) {
+            if (Long.compareUnsigned(ranges.get(index).start(), ranges.get(index - 1).end()) < 0) {
+                throw new IllegalArgumentException("a location's ranges must be sorted and disjoint");
+            }
+        }
+        return ranges;
     }
 
     private static void requireRange(long start, long end, String what) {

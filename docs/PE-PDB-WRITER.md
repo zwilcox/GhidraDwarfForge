@@ -171,6 +171,42 @@ In the hosted check, the writer's PDB for the prototype also carries lld's line 
 
 One more source is classified, and `mutation-check.py` has 144 PDB mutants.
 
+**PRESENT, M5 ([#272](https://github.com/zwilcox/GhidraDwarfForge/issues/272)).** A `Procedure` now has a `Frame`, and M3's `Scope` and `Local` grow. The earlier constructors remain:
+- `Frame(size, calleeSavedBytes, locals, parameters)` becomes `S_FRAMEPROC`. Locals and parameters each name a frame base: none, stack pointer, frame pointer or base pointer. A null frame writes no `S_FRAMEPROC`.
+- A `Scope` holds parameters and locals, static variables and nested `Block`s, each block with a half-open range and a scope of its own.
+- A `Local` has a name, a type key, a parameter flag, its locations and an optimized-out flag. A local with no locations has no value to show. Only one the caller marks as optimized away carries that flag, and such a local can't have a location.
+- A location holds over sorted, disjoint half-open ranges. It is one of four kinds:
+  - `InRegister`, written as `S_DEFRANGE_REGISTER`;
+  - `FrameRelative`, a signed offset from the frame base for that kind of variable, written as `S_DEFRANGE_FRAMEPOINTER_REL`;
+  - `RegisterRelative`, a signed offset from a register, written as `S_DEFRANGE_REGISTER_REL`;
+  - `RegisterPiece`, part of the value at a byte offset held in a register, written as `S_DEFRANGE_SUBFIELD_REGISTER`.
+
+A register is its canonical name in the target's Ghidra language plus the bits the value occupies, as the contract has it. `CodeViewRegisters` maps these to CodeView numbers for AMD64, from `cvconst.h`: the general purpose registers and their 32-, 16- and 8-bit parts, AH to DH, R8 to R15 and their parts, ST0 to ST7, XMM0 to XMM15 and YMM0 to YMM15. As in clang, a scalar in an XMM, YMM or ZMM register's low 32, 64 or 128 bits uses the XMM register. `find` and `bits` are public, so an exporter can report a register slice the writer can't express, or one written as a wider register, instead of failing. The table is part of the audited architecture-specific boundary in `architecture-neutrality.sh`.
+
+`LocalRecords` rejects:
+- a register without a number;
+- a frame-relative location without a frame base for its kind of variable;
+- a range outside the procedure's ranges;
+- overlapping locations of one variable. Two pieces overlap only if their address ranges meet and they share a byte of the value. A piece covers the value's bytes from its offset, as many as its register's bits fill;
+- a block outside its parent, and sibling blocks that overlap;
+- unknown types.
+
+A `Scope` refuses a function static flagged as global, so every static is written as `S_LDATA32`.
+
+The records follow clang's order: `S_FRAMEPROC`, then each scope's `S_LOCAL`s with their locations, its statics as `S_LDATA32`, and its `S_BLOCK32`s, each closed by `S_END`. Ranges are joined and split the way LLVM's `encodeDefRange` does: touching ranges merge, gaps are kept while the whole span stays within 0xF000 bytes, and a longer range takes several records.
+
+`PdbLocalsTest` compares with clang 16 and lld 18 PDBs of `src/test/pdb/locals/locals.c` at `-O0` and `-O2`:
+- `ProcedureSymbols` numbers the records inside each procedure and names types and scope pointers. It drops what the writer doesn't write: `S_CONSTANT` and the compiler flags in `S_FRAMEPROC`. In that form, `llvm-pdbutil` prints the writer's procedures as it prints lld's, which the `.symbols` files hold.
+- Two procedure bodies match lld's bytes, apart from type indices, compiler flags and absolute scope pointers.
+- The fixture covers parameters, locals, a function static, nested and sibling scopes that shadow names, a realigned frame, registers and a value split across registers.
+- Further tests cover gaps and long ranges, piece offsets, the register table against LLVM's names, the `find` and `bits` queries and every rejection.
+
+In the hosted check, the writer's PDB for the prototype also carries lld's frames, variables and frame-relative locations. On x64 the `forge-writer-lines` scenario also requires `dv` at the breakpoint to show `struct point * p`, `int factor = 0n5` and `int total`. lld's ARM64 PDB places them relative to `ARM64_SP`, and the ARM64 register table comes in M6 ([#274](https://github.com/zwilcox/GhidraDwarfForge/issues/274)). So on ARM64 the writer's PDB declares the variables without locations, and the scenario doesn't check them. **CONFIRMED** in [run 47718501389](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47718501389):
+- On x64 at line 22, `dv` showed `p`, `factor = 0n5` and `total` at stack addresses from the writer's frame-relative locations.
+- At `scale`'s entry, before the locations' ranges begin, and on ARM64, where there are no locations, cdb showed each variable as `<value unavailable>`. The writer invents no location.
+
+Two more sources are classified, and `mutation-check.py` has 185 PDB mutants.
+
 ## Determinism rules
 
 - The same model and writer context give the same bytes. A JUnit test writes each case twice and compares, and golden digests guard the encodings.
