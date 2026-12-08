@@ -17,6 +17,7 @@ final class DbiStream {
     static final int NO_STREAM = 0xffff;
     static final int OPTIONAL_DEBUG_STREAMS = 11;
     static final int SECTION_HEADER_SLOT = 5;
+    static final int FRAME_DATA_SLOT = 9;
 
     static final int MAP_READ = 0x1;
     static final int MAP_WRITE = 0x2;
@@ -43,8 +44,8 @@ final class DbiStream {
             Contribution first) {
     }
 
-    /** The streams the DBI header and optional debug header name. */
-    record Streams(int globals, int publics, int symbols, int sectionHeaders) {
+    /** The streams the DBI header and optional debug header name; {@link #NO_STREAM} for none. */
+    record Streams(int globals, int publics, int symbols, int sectionHeaders, int frameData) {
     }
 
     private DbiStream() {
@@ -59,7 +60,8 @@ final class DbiStream {
         byte[] editAndContinueNames = new PdbStringTable().encode();
         var optional = new LittleEndianOutput();
         for (int slot = 0; slot < OPTIONAL_DEBUG_STREAMS; slot++) {
-            optional.u16(slot == SECTION_HEADER_SLOT ? streams.sectionHeaders() : NO_STREAM);
+            optional.u16(slot == SECTION_HEADER_SLOT ? streams.sectionHeaders()
+                : slot == FRAME_DATA_SLOT ? streams.frameData() : NO_STREAM);
         }
         return new LittleEndianOutput().u32(0xffffffffL).u32(VERSION_V70).u32(identity.age())
             .u16(streams.globals()).u16(BUILD_NUMBER).u16(streams.publics()).u16(0).u16(streams.symbols()).u16(0)

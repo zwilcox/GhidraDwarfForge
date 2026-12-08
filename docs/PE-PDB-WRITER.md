@@ -50,7 +50,7 @@ Each milestone adds to the streams of the previous one. lld's PDB for the fixtur
 | M3 [#268](https://github.com/zwilcox/GhidraDwarfForge/issues/268) | TPI records from `LF_POINTER` to `LF_ARGLIST`, with forward references and later definitions. IPI `LF_FUNC_ID`, `LF_STRING_ID` and `LF_BUILDINFO`. TPI and IPI hash streams with hash values, index offsets and an empty adjuster table. `S_UDT` in globals, and each procedure's type index. |
 | M4 [#270](https://github.com/zwilcox/GhidraDwarfForge/issues/270) | `DEBUG_S_FILECHKSMS` and `DEBUG_S_LINES` in each module's C13 data, the `/names` strings and hash table, and DBI file info listing each module's sources. Several sources per module, and a line at several disjoint ranges. |
 | M5 [#272](https://github.com/zwilcox/GhidraDwarfForge/issues/272) | `S_FRAMEPROC`, `S_LOCAL` with `S_DEFRANGE_REGISTER`, `S_DEFRANGE_FRAMEPOINTER_REL`, `S_DEFRANGE_REGISTER_REL` and `S_DEFRANGE_SUBFIELD_REGISTER` with gaps, `S_BLOCK32` and function-scope `S_LDATA32`. The AMD64 register table. |
-| M6 [#274](https://github.com/zwilcox/GhidraDwarfForge/issues/274) | x86 `DEBUG_S_FRAMEDATA` and the frame data stream named in the optional debug header. `S_BPREL32` and `S_REGREL32`. x86 and ARM64 register tables and machine types. |
+| M6 [#274](https://github.com/zwilcox/GhidraDwarfForge/issues/274) | x86 frame data records, in `DEBUG_S_FRAMEDATA`'s record format, in the frame data stream named in the optional debug header. `S_REGREL32`, and on x86 `S_BPREL32`, for variables whose location holds for the whole function, parameters first, in scopes where MSVC's order allows them. x86 and ARM64 register tables and machine types. |
 | M7 [#276](https://github.com/zwilcox/GhidraDwarfForge/issues/276) | C++ class, base, virtual table, nested type, static member and member function records, `LF_MFUNC_ID`, and unique names. |
 | M8 [#278](https://github.com/zwilcox/GhidraDwarfForge/issues/278) | Register tables and machine types for ARM32, MIPS, PowerPC and SH4. |
 
@@ -206,6 +206,72 @@ In the hosted check, the writer's PDB for the prototype also carries lld's frame
 - At `scale`'s entry, before the locations' ranges begin, and on ARM64, where there are no locations, cdb showed each variable as `<value unavailable>`. The writer invents no location.
 
 Two more sources are classified, and `mutation-check.py` has 185 PDB mutants.
+
+**PRESENT, M6 ([#274](https://github.com/zwilcox/GhidraDwarfForge/issues/274)).** `PdbContent` now carries x86 frame data, and the writer handles x86 and ARM64 images. The seven-argument constructor remains and gives no frame data.
+
+`FrameData(address, size, parameterBytes, prologueEnd, rows)` describes one function. Its rows hold what a `CallFramePlan` frame's rows hold, each from its address until the next row:
+- `FrameRow(address, cfa, cfaOffset, saved, localBytes, realignment)`. The CFA is a register plus an offset. A null register means the debugger has to search for the return address, which clang asks for until a frame pointer holds the CFA.
+- Each `SavedRegister` has its offset from the CFA.
+- `Realignment(offset, alignment)` records that the stack pointer, `offset` bytes below the CFA, was rounded down to a multiple of `alignment`.
+
+`FrameDataRecords` writes one 32-byte record per row, sorted by address. Each record holds:
+- the RVA and the bytes to the function's end;
+- the local and parameter bytes;
+- 0 for the maximum stack, as LLVM writes it;
+- the program's `/names` offset;
+- the prologue bytes left;
+- 4 bytes per saved register;
+- the function-start flag, on each function's first row.
+
+The programs are phrased as LLVM's `X86WinCOFFTargetStreamer` phrases them. `$T0` is where the return address is, so a row after `push ebp; mov ebp, esp` reads `$T0 $ebp 4 + = $eip $T0 ^ = $esp $T0 4 + = $ebp $T0 4 - ^ =`. In a realigned frame `$T1` takes that role and `$T0` is the virtual frame.
+
+The records get their own stream, after the hash streams and before any ownership marker. Slot 9 (`NewFPO`) of the DBI optional debug header names it. Like lld, the writer puts no `DEBUG_S_FRAMEDATA` subsection in the module streams.
+
+`FrameDataRecords` rejects:
+- frame data on any machine but x86;
+- a function outside the sections, of zero length or overlapping another;
+- a prologue ending outside its function;
+- a first row that isn't at the function's start;
+- rows out of order or outside the function;
+- a searching row with a CFA offset or a realignment;
+- a CFA less than 4 bytes above its register;
+- a saved register less than 8 bytes below the CFA;
+- a register without an x86 number;
+- more saved registers or prologue bytes than a record holds;
+- a realignment that isn't a power of two from 2 to 2^31, or that starts less than 4 bytes below the CFA.
+
+`CodeViewRegisters` gains the x86 and ARM64 tables. The numbers come from `cvconst.h` and LLVM 18's `CodeViewRegisters.def`, and the names from Ghidra 12.2's `ia.sinc` and `AARCH64instructions.sinc`:
+- x86: EAX to EDI with their 16-bit parts, AL to BL and AH to BH, and ST0 to ST7. The low 32, 64 or 128 bits of XMMn, YMMn or ZMMn map to XMM0 to XMM7, since LLVM lists no x86 YMM register.
+- ARM64: x0 to x30 and their 32-bit parts W0 to W30; LLVM names X29 and X30 FP and LR. Also xzr and wzr, and sp; CodeView has no WSP. The 128-, 64-, 32-, 16- and 8-bit parts of z0 to z31 map to Q, D, S, H and B.
+
+A variable in the procedure's own scope can become a single record, as MSVC writes it, when its one location holds over exactly the procedure's code:
+- a register-relative location becomes `S_REGREL32`;
+- on x86, when the variable's frame base is EBP, a frame-relative location becomes `S_BPREL32`. `CodeViewRegisters.framePointerRecord` makes that choice, from the parameters' frame base for a parameter and the locals' for a local. Other frame bases keep `S_LOCAL` and `S_DEFRANGE_FRAMEPOINTER_REL`.
+
+A single record has no parameter flag, so cdb reads these records only in MSVC's order. `LocalRecords.singleRecords` lets a scope have them only when all of these hold:
+- the scope's parameters come before its other variables;
+- every parameter is a single record;
+- the procedure's type has exactly that many parameters and no variable argument list.
+
+Then the parameters come first, followed by the other single records, then the scope's `S_LOCAL` records. Any other scope keeps `S_LOCAL` for every variable. Variables in blocks keep `S_LOCAL`, as clang writes them. `llvm-pdbutil` reads both forms.
+
+What the hosted runs showed for `scale(point *p, int factor)` and its local `total`:
+- **CONFIRMED:** with `total` as `S_REGREL32` after the parameters' `S_LOCAL` records, `dv` showed `p` and `factor` but not `total`. That happened on ARM64 ([run 47724170977](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47724170977)) and on x64 ([run 47726922364](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47726922364)), and in lld's own PDB rewritten the same way ([run 47728880861](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47728880861)). `llvm-pdbutil` read the record as lld's location: `RSP` + 4 and `ARM64_SP` + 12.
+- **CONFIRMED:** with `total` first, `dv` showed all three variables, but `x` gave `scale` the signature `(int, struct point *, int)`. cdb took the leading record as a parameter. That happened in the writer's PDB (run 47728880861 and [run 47732241537](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47732241537)) and in lld's ([run 47733878444](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47733878444)).
+- **CONFIRMED:** with every variable as `S_REGREL32`, parameters first, `dv` showed all three at lld's addresses and `x` gave `(struct point *, int)`, on both lanes, in lld's PDB and in the writer's (run 47728880861). The procedure flags and the debug range made no difference.
+- **UNCERTAIN:** why. These results fit a reader that takes a scope's leading records as the parameters, as many as the type has, and stops reading single records at the first `S_LOCAL`. The writer's rule produces only the confirmed form, whatever the reason.
+
+**UNVERIFIED**: cdb reading `S_BPREL32` needs an x86 lane, which [#275](https://github.com/zwilcox/GhidraDwarfForge/issues/275) adds.
+
+`PdbMachinesTest` compares with clang 16 and lld 18 PDBs of `locals.c` for i686 and aarch64, at `-O0` and `-O2`. `locals.c` gives the commands:
+- The procedures, in `ProcedureSymbols` form, match lld's `.symbols` files, with 32-bit addresses from the i686 images' 0x400000 base. The one exception is x86 `-O2`'s `split`: clang places its argument in pieces relative to `VFRAME`, which the content has no form for, so the comparison leaves it out.
+- The frame data matches the new FPO table that `llvm-pdbutil dump -fpo` prints for lld's PDBs, held in `locals-i686-O0.fpo` and `locals-i686-O2.fpo`. That includes the realigned `aligned`.
+- `llvm-pdbutil dump -all` reads all four PDBs without errors, and `pdb2yaml` reports the machine as `x86` and `Arm64`.
+- Further tests cover the register tables against LLVM's names, registers outside a table, programs, record fields, the stream in slot 9 with and without an ownership marker, every rejection, whole-function variables, the conditions on single records, and determinism.
+
+In the hosted check, the writer's ARM64 PDB carries lld's `ARM64_SP`-relative locations as `RegisterRelative` locations on `sp`. On x64, lld measures `scale`'s variables from the frame base, which `S_FRAMEPROC` names as RSP after the prologue; on ARM64, from `ARM64_SP`. The prototype gives the writer those offsets from `RSP` or `sp` over the whole function, so the writer writes all three variables as `S_REGREL32`, parameters first, as MSVC would. The breakpoint is past the prologue, so the variables' addresses are the same there. `forge-writer-names` requires the signature `(struct point *, int)`, and `forge-writer-lines` requires `dv` to show `p`, `factor = 0n5` and `total`, on both lanes. **CONFIRMED** in run 47733878444 at `4047c256`, where both passed on x64 and ARM64. Three scenarios that aren't required rewrite lld's PDB: `total` as `S_REGREL32` after the parameters, ahead of them, and every variable as `S_REGREL32`. Track B's [#275](https://github.com/zwilcox/GhidraDwarfForge/issues/275) owns the x86 lane.
+
+`FrameDataRecords` is in the audited architecture-specific set of `architecture-neutrality.sh`. The frame data stream follows the type hash streams, so a PDB now holds at most 65,520 modules. One more source is classified, and `mutation-check.py` has 254 PDB mutants.
 
 ## Determinism rules
 

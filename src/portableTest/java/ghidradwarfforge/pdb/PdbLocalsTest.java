@@ -39,7 +39,7 @@ class PdbLocalsTest {
         new PdbContent.Frame(0, 0, PdbContent.FrameBase.NONE, PdbContent.FrameBase.NONE);
     private static final PdbContent.FrameBase SP = PdbContent.FrameBase.STACK_POINTER;
     private static final PdbContent.FrameBase FP = PdbContent.FrameBase.FRAME_POINTER;
-    private static final PdbTypes TYPES = new PdbTypes(List.of(
+    static final PdbTypes TYPES = new PdbTypes(List.of(
         new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
         new PdbTypes.Base("long long", "long long", 8, PdbTypes.Encoding.SIGNED),
         new PdbTypes.Aggregate("pair", "pair", 8, false, false, List.of(

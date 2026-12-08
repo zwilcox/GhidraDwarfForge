@@ -109,7 +109,7 @@ class PdbSymbolsTest {
         List<PdbSection> sections = List.of(section(".text", 0x1000, 0x86, CODE),
             section(".rdata", 0x2000, 0x6c, CONSTANTS), section(".data", 0x3000, 4, DATA));
         byte[] dbi = DbiStream.encode(IDENTITY, 0x8664, sections, List.of(), List.of(),
-            new DbiStream.Streams(7, 8, 9, 10));
+            new DbiStream.Streams(7, 8, 9, 10, DbiStream.NO_STREAM));
         ByteBuffer header = ByteBuffer.wrap(dbi).order(ByteOrder.LITTLE_ENDIAN);
         int start = 64 + header.getInt(24) + header.getInt(28);
         assertEquals(LLD_SECTION_MAP, HEX.formatHex(Arrays.copyOfRange(dbi, start, start + header.getInt(32))));
@@ -181,9 +181,9 @@ class PdbSymbolsTest {
 
     @Test
     void everyStreamNumberStaysBelowTheNoStreamValue() {
-        // Modules take streams 11 to 65531, which leaves 65532 to 65534 for the TPI and IPI hash
-        // streams and an ownership stream.
-        assertEquals(65521, PdbContent.MAX_MODULES);
+        // Modules take streams 11 to 65530, which leaves 65531 to 65534 for the TPI and IPI hash
+        // streams, the frame data stream and an ownership stream.
+        assertEquals(65520, PdbContent.MAX_MODULES);
         var module = new PdbContent.Module("m.obj", "m.obj", PdbContent.Language.C, List.of(), List.of());
         assertEquals(PdbContent.MAX_MODULES, new PdbContent(IDENTITY, 0x8664, BASE, List.of(),
             Collections.nCopies(PdbContent.MAX_MODULES, module), List.of()).modules().size());
