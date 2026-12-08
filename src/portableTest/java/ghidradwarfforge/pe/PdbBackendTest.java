@@ -13,6 +13,7 @@ import ghidradwarfforge.export.ExportControl;
 import ghidradwarfforge.export.ExportModel;
 import ghidradwarfforge.export.ExportRequest;
 import ghidradwarfforge.pdb.PdbIdentity;
+import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.pdb.PdbWriter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,7 +44,9 @@ class PdbBackendTest {
             assertEquals(source.name(), result.identitySource());
             assertEquals(0, result.functionCount());
             assertEquals(model.target(), result.target());
-            byte[] expected = PdbWriter.writeEmpty(new PdbIdentity(guid, 0xa2345678L, 0xfedcba98L), 0x8664);
+            var module = new PdbContent.Module("probe", "probe.obj", PdbContent.Language.C, List.of(), List.of());
+            byte[] expected = PdbWriter.write(new PdbContent(new PdbIdentity(guid, 0xa2345678L, 0xfedcba98L),
+                0x8664, 0x140000000L, List.of(), List.of(module), List.of()));
             assertArrayEquals(expected, Files.readAllBytes(stage));
             Files.write(stage, Arrays.copyOf(expected, expected.length + 513));
             backend.write(model, stage, RUN);
@@ -52,7 +55,7 @@ class PdbBackendTest {
     }
 
     @Test
-    void symbolFreeWriterCountsOnlyEmittedSymbolsAndIdentifiesEachOmittedFunction() throws Exception {
+    void countsOnlyMappedProceduresAndIdentifiesTheUnmappedFunction() throws Exception {
         var id = new PeImage.Identity(PeImage.IdentitySource.IMAGE_SHA256, new byte[16], 7, 1, new byte[0]);
         var target = PeTarget.forMachine(0x8664).describe(0);
         var backend = new PdbBackend(new PeWriterContext(0x8664, 0, id, List.of(), "p", "p.obj", List.of()));
@@ -66,7 +69,7 @@ class PdbBackendTest {
         var omission = result.inventory().omissions().getFirst();
         assertEquals("curated", omission.name());
         assertEquals(OptionalLong.of(0x1020), omission.ownerAddress());
-        assertEquals("SYMBOL_FREE_PDB", omission.reason());
+        assertEquals("UNMAPPED_PROCEDURE", omission.reason());
     }
 
     @Test

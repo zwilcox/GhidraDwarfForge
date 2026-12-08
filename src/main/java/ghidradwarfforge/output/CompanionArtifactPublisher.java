@@ -30,6 +30,12 @@ public final class CompanionArtifactPublisher {
         default void installSourceFiles(SourceBundleStore.Installer installer) throws Exception { }
     }
 
+    /** Called while the journal holds both destination claims and the observed prior pair still exists. */
+    @FunctionalInterface
+    public interface PairOwnership {
+        void verify(Path sidecar, String sidecarSha256, String sourceSha256) throws IOException;
+    }
+
     @FunctionalInterface
     interface InstallHook {
         void afterInstall(int index) throws Exception;
@@ -123,6 +129,14 @@ public final class CompanionArtifactPublisher {
         return publishResolved(resolve(input, List.of(sidecar, source)), true, StagePermissions.EXPORT, writer, check, pollCancellation, index -> { });
     }
 
+    /** Create a new pair or verify ownership of both existing regular files before exchanging them. */
+    public static Optional<IOException> stageAndPublishOwnedPair(Path input, Path sidecar, Path source,
+            GenerationWriter writer, PairOwnership ownership, ArtifactPairPublisher.PrePublishCheck check,
+            ArtifactPairPublisher.PrePublishCheck pollCancellation) throws Exception {
+        return publishResolved(resolve(input, List.of(sidecar, source)), false, StagePermissions.EXPORT,
+            writer, check, pollCancellation, index -> { }, Objects.requireNonNull(ownership));
+    }
+
     static Optional<IOException> stageAndPublish(Path input, List<Path> outputs, GenerationWriter writer,
             ArtifactPairPublisher.PrePublishCheck check, InstallHook hook) throws Exception {
         // The original overload accepts one combined monitor/consistency callback.
@@ -140,6 +154,13 @@ public final class CompanionArtifactPublisher {
             GenerationWriter writer,
             ArtifactPairPublisher.PrePublishCheck check, ArtifactPairPublisher.PrePublishCheck pollCancellation,
             InstallHook hook) throws Exception {
+        return publishResolved(targets, exclusive, permissions, writer, check, pollCancellation, hook, null);
+    }
+
+    private static Optional<IOException> publishResolved(List<Path> targets, boolean exclusive, StagePermissions permissions,
+            GenerationWriter writer, ArtifactPairPublisher.PrePublishCheck check,
+            ArtifactPairPublisher.PrePublishCheck pollCancellation, InstallHook hook, PairOwnership ownership)
+            throws Exception {
         Objects.requireNonNull(writer, "writer");
         Objects.requireNonNull(pollCancellation, "pollCancellation");
         Objects.requireNonNull(check, "check");
@@ -225,6 +246,14 @@ public final class CompanionArtifactPublisher {
             check.check();
             for (int index = 0; index < targets.size(); index++) {
                 requireUnchanged(targets.get(index), previous.get(index), pollCancellation);
+            }
+            if (ownership != null && (previous.get(0) != null || previous.get(1) != null)) {
+                State artifact = previous.get(0);
+                State sourceFile = previous.get(1);
+                if (artifact == null || sourceFile == null || artifact.link() != null || sourceFile.link() != null) {
+                    throw new IOException("Replacing an owned generation requires both previous regular files");
+                }
+                ownership.verify(targets.get(0), artifact.sha256(), sourceFile.sha256());
             }
             for (int index = 0; index < targets.size(); index++) {
                 pollCancellation.check();

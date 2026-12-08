@@ -3355,6 +3355,23 @@ jobs:
               --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
               --out build/test-results/pdb-export
 
+      - name: Validate the recovered PE names against the compiler and Ghidra PDB readers
+        env:
+          FORGE_INTEGRATION_COVERAGE_AGENT: ${{ github.workspace }}/build/test-coverage-tools/jacocoagent.jar
+          FORGE_INTEGRATION_COVERAGE_OUTPUT: ${{ github.workspace }}/build/host-integration-coverage/collections
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/names -p 'test_*.py'
+          python3 -B src/test/pdb/names/export_dbi_fixture.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-names
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-names-debugger-inputs
+          path: build/test-results/pdb-names/inputs/
+          if-no-files-found: error
+          retention-days: 14
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pdb-debugger-inputs
@@ -3369,6 +3386,9 @@ jobs:
           path: |
             build/test-results/pdb-export/diagnostics/**/*.log
             build/test-results/pdb-export/inputs/*/manifest.json
+            build/test-results/pdb-names/**/*.log
+            build/test-results/pdb-names/**/*.txt
+            build/test-results/pdb-names/**/*.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -3379,7 +3399,7 @@ jobs:
               --collections build/host-integration-coverage/collections --output build/host-integration-coverage/report \
               --java "$JAVA_HOME/bin/java" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt \
               --sources src/main/java --commit "$GITHUB_SHA" \
-              --require-suite host-elf-export --require-suite host-pe-export
+              --require-suite host-elf-export --require-suite host-pe-export --require-suite host-pe-names
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -3465,6 +3485,18 @@ jobs:
           python -B src/test/pdb/export/empty_pdb_cdb.py --arch $env:DEBUGGER_ARCH `
               --inputs "build/pdb-debugger-inputs/$env:DEBUGGER_ARCH" --results build/pdb-cdb-results
           exit $LASTEXITCODE
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: matrix.arch == 'x64'
+        with:
+          name: pdb-names-debugger-inputs
+          path: build/pdb-names-debugger-inputs
+      - name: Resolve recovered names and stop in the renamed function under x64 WinDbg
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          python -B src/test/pdb/names/dbi_cdb.py --inputs build/pdb-names-debugger-inputs `
+              --results build/pdb-cdb-results/recovered-names
+          exit $LASTEXITCODE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -3514,6 +3546,8 @@ jobs:
             binutils
             mingw-w64-x86_64-binutils
             mingw-w64-x86_64-llvm
+            mingw-w64-x86_64-clang
+            mingw-w64-x86_64-lld
             mingw-w64-x86_64-gcc
 
       - name: Cache Ghidra 12.2 archive
@@ -3673,6 +3707,32 @@ jobs:
           }
           'windows-file-lock-publication=PASS' |
             Set-Content -Path (Join-Path $lockDirectory 'result.txt') -Encoding utf8
+
+      - name: Build and export the recovered x64 PE fixture on Windows
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
+          $wrapper = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless.ps1'
+          $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'pdb-names'
+          python -B src/test/pdb/names/export_dbi_fixture.py --ghidra $env:GHIDRA_INSTALL_DIR --wrapper $wrapper `
+              --projects "$env:RUNNER_TEMP/pdb-projects" --out $results --clang "$bin/clang.exe" `
+              --linker "$bin/lld-link.exe" --pdbutil "$bin/llvm-pdbutil.exe" --readobj "$bin/llvm-readobj.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./support/ci/install-cdb.ps1 -Architecture x64
+          python -B src/test/pdb/names/dbi_cdb.py --inputs "$results/inputs" --results "$results/debugger"
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: windows-pdb-names
+          path: |
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-names/**/*.log
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-names/**/*.json
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Validate Windows Java producer, firmware export and installed JAR
         shell: pwsh
