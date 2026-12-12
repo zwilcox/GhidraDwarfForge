@@ -19,7 +19,10 @@ PDB in place, changing one thing:
 - no-safe-buffers: S_FRAMEPROC flags lose fSafeBuffers, the only flag the Java writer's lack;
 - no-linker-symbols: the "* Linker *" module has no symbol stream, as the Java writer's PDB
   has no such module;
-- linker-version-0: that module's S_COMPILE3 front and back end are 0.0.0.0.
+- linker-version-0: that module's S_COMPILE3 front and back end are 0.0.0.0;
+- writerish: all of language-c, version-0, no-procedure-flags, no-safe-buffers and
+  no-linker-symbols at once;
+- writerish-no-location: writerish and no-location at once.
 
 `build` writes the variants; `run` loads each in cdb, prints `x /f /v` for the four
 aggregate functions, and breaks where each formal's location starts to record
@@ -191,7 +194,20 @@ VARIANTS = {
     "no-safe-buffers": safe_buffers_off,
     "no-linker-symbols": no_linker_symbols,
     "linker-version-0": ("linker", compile_record(version=(0, 0, 0, 0, 0, 0, 0, 0))),
+    "writerish": "writerish",
+    "writerish-no-location": "writerish-no-location",
 }
+
+
+def writerish(data, locations):
+    """Every symbol-level difference from the Java writer's PDBs that the variants test singly."""
+    def change(symbols):
+        compile_record(language=0, version=(0, 0, 0, 0, 0, 0, 0, 0))(symbols)
+        procedures(clear_flags=True)(symbols)
+        safe_buffers_off(symbols)
+        if not locations:
+            drop_locations(symbols)
+    return no_linker_symbols(patch(data, change))
 
 
 def formal_breaks(image, data):
@@ -223,6 +239,8 @@ def build(options):
         (directory / "types.exe").write_bytes(image_bytes)
         if change is None:
             patched = pdb_bytes
+        elif change in ("writerish", "writerish-no-location"):
+            patched = writerish(pdb_bytes, change == "writerish")
         elif change is no_linker_symbols:
             patched = no_linker_symbols(pdb_bytes)
         elif isinstance(change, tuple):

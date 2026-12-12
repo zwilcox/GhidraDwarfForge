@@ -17,13 +17,14 @@ image's PDB four ways, changing only the locations of each function's `input`, w
 
 lld-value is lld's own PDB with only the type of each `input` changed, from pair& to the complete
 pair by value; its location still names the spill slot, which holds the address. cdb shows it
-by value, and the writer's PDBs as pointers, so the rest look for the difference:
+by value, and the writer's PDBs as pointers, so the rest look for the difference. lld sets
+noinline and CV_PFLAG_OPTDBGINFO on each procedure and fSafeBuffers on each S_FRAMEPROC, and
+the writer sets none of them:
 
-- the -lines twin of each writer variant adds lld's line table and source checksum;
-- none-fwd-first swaps the writer's two `pair` type records, so that the forward reference
-  comes first, as lld's does, and remaps every reference to them;
-- lld-value-no-lines hides lld's line table and checksums;
-- lld-value-no-linker hides the "* Linker *" module's symbols.
+- the -optdbg twin of each writer variant sets CV_PFLAG_OPTDBGINFO on each procedure;
+- none-lld-flags and indirect-lld-flags set all three as lld does;
+- lld-value-no-flags clears the procedure flags;
+- lld-value-writerish also clears fSafeBuffers and hides the line table and the linker module.
 
 lld's own PDB is the control. `build` runs on Linux and writes the probe; `run` runs cdb on
 Windows. It breaks at each function's entry, where RCX holds the address, and in its body,
@@ -39,7 +40,6 @@ import shutil
 import struct
 import subprocess
 import sys
-import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -50,9 +50,9 @@ TARGET = "x86_64-pc-windows-msvc"
 MODULE = "indirect"
 OBJECT = "indirect.obj"
 S_LPROC32, S_GPROC32, S_LOCAL, S_END = 0x110F, 0x1110, 0x113E, 0x0006
-S_UDT, S_LDATA32, S_GDATA32 = 0x1108, 0x110C, 0x110D
-LF_FIELDLIST, LF_STRUCTURE, LF_ARGLIST, LF_PROCEDURE = 0x1203, 0x1505, 0x1201, 0x1008
-TPI_STREAM = 2
+S_FRAMEPROC = 0x1012
+CV_PFLAG_NOINLINE, CV_PFLAG_OPTDBGINFO, FRAME_SAFE_BUFFERS = 0x40, 0x80, 0x2000
+DEBUG_S_IGNORE = 0x80000000
 LINKER = "* Linker *"
 S_DEFRANGE_REGISTER_REL, S_DEFRANGE_REGISTER_REL_INDIR = 0x1145, 0x1177
 FUNCTIONS = ("by_register", "by_spill")
@@ -188,17 +188,44 @@ def module_stream(pdb):
 
 
 def hide_module_part(data, linker):
-    """Hide indirect.obj's line and checksum subsections, or the linker module's symbols."""
+    """Mark indirect.obj's line and checksum subsections DEBUG_S_IGNORE, or hide the linker module's symbols."""
     pdb = MsfFile(data)
     dbi = bytearray(pdb.read(DBI_STREAM))
     entry = module_entry(dbi, linker)
     if linker:
         struct.pack_into("<H", dbi, entry + 34, 0xFFFF)
-    else:
-        if struct.unpack_from("<I", dbi, entry + 44)[0] == 0:
-            raise ValueError("indirect.obj has no line subsections")
-        struct.pack_into("<I", dbi, entry + 44, 0)
-    pdb.write(DBI_STREAM, 0, bytes(dbi))
+        pdb.write(DBI_STREAM, 0, bytes(dbi))
+        return bytes(pdb.data)
+    stream, symbol_bytes, c11_bytes, c13_bytes = struct.unpack_from("<HIII", dbi, entry + 34)
+    module = bytearray(pdb.read(stream))
+    cursor, end, hidden = symbol_bytes + c11_bytes, symbol_bytes + c11_bytes + c13_bytes, 0
+    while cursor < end:
+        kind, length = struct.unpack_from("<II", module, cursor)
+        struct.pack_into("<I", module, cursor, kind | DEBUG_S_IGNORE)
+        cursor += 8 + ((length + 3) & ~3)
+        hidden += 1
+    if hidden == 0:
+        raise ValueError("indirect.obj has no line subsections")
+    pdb.write(stream, 0, bytes(module))
+    return bytes(pdb.data)
+
+
+def set_flags(data, set_procedure=0, clear_procedure=0, set_frame=0, clear_frame=0):
+    """Set and clear bits of every procedure's flags and every S_FRAMEPROC's flags, in place."""
+    pdb = MsfFile(data)
+    stream = module_stream(pdb)
+    symbols = bytearray(pdb.read(stream))
+    procedures = 0
+    for cursor, _, kind in symbol_records(symbols, 4):
+        if kind in (S_LPROC32, S_GPROC32):
+            symbols[cursor + 38] = (symbols[cursor + 38] | set_procedure) & ~clear_procedure & 0xFF
+            procedures += 1
+        elif kind == S_FRAMEPROC:
+            flags = struct.unpack_from("<I", symbols, cursor + 26)[0]
+            struct.pack_into("<I", symbols, cursor + 26, (flags | set_frame) & ~clear_frame & 0xFFFFFFFF)
+    if procedures != len(FUNCTIONS) + 2:
+        raise ValueError(f"found {procedures} procedures")
+    pdb.write(stream, 0, bytes(symbols))
     return bytes(pdb.data)
 
 
@@ -210,88 +237,6 @@ def symbol_records(symbols, start):
             return
         yield cursor, length, kind
         cursor += 2 + length
-
-
-def remap_symbols(symbols, start, remap):
-    """Remap the type index of each record that has one, among the kinds the writer emits."""
-    for cursor, _, kind in symbol_records(symbols, start):
-        at = {S_LOCAL: 4, S_UDT: 4, S_LDATA32: 4, S_GDATA32: 4, S_LPROC32: 28, S_GPROC32: 28}.get(kind)
-        if at is not None:
-            struct.pack_into("<I", symbols, cursor + at, remap(struct.unpack_from("<I", symbols, cursor + at)[0]))
-
-
-def forward_first(data):
-    """Swap the writer's complete `pair` and its forward reference, which follows it, and remap
-    every reference to either, so that the forward reference comes first, as lld's does."""
-    pdb = MsfFile(data)
-    tpi = bytearray(pdb.read(TPI_STREAM))
-    header, begin = struct.unpack_from("<II", tpi, 4)
-    hash_stream, buckets = struct.unpack_from("<H", tpi, 20)[0], struct.unpack_from("<I", tpi, 28)[0]
-    values_at = struct.unpack_from("<i", tpi, 32)[0]
-    listing = list(symbol_records(tpi, header))
-    if {kind for _, _, kind in listing} - {LF_FIELDLIST, LF_STRUCTURE, LF_ARGLIST, LF_PROCEDURE}:
-        raise ValueError("unexpected type records")
-    pairs = [index for index, (cursor, _, kind) in enumerate(listing)
-        if kind == LF_STRUCTURE and tpi[cursor + 22:tpi.index(b"\0", cursor + 22)] == b"pair"]
-    if len(pairs) != 2 or pairs[1] != pairs[0] + 1:
-        raise ValueError(f"pair records at {pairs}")
-    (complete, length, _), (forward, forward_length, _) = listing[pairs[0]], listing[pairs[1]]
-    if length != forward_length or struct.unpack_from("<H", tpi, complete + 6)[0] & 0x80 \
-            or not struct.unpack_from("<H", tpi, forward + 6)[0] & 0x80:
-        raise ValueError("pair records are not a complete type followed by its forward reference")
-    first, second = begin + pairs[0], begin + pairs[1]
-
-    def remap(index):
-        return {first: second, second: first}.get(index, index)
-
-    tpi[complete:forward + 2 + length] = tpi[forward:forward + 2 + length] + tpi[complete:complete + 2 + length]
-    hashes = bytearray(pdb.read(hash_stream))
-    changed = []
-    for index, (cursor, length, kind) in enumerate(listing):
-        if kind == LF_ARGLIST:
-            count = struct.unpack_from("<I", tpi, cursor + 4)[0]
-            for slot in range(cursor + 8, cursor + 8 + 4 * count, 4):
-                struct.pack_into("<I", tpi, slot, remap(struct.unpack_from("<I", tpi, slot)[0]))
-            changed.append(index)
-        elif kind == LF_PROCEDURE:
-            for slot in (cursor + 4, cursor + 12):
-                if remap(struct.unpack_from("<I", tpi, slot)[0]) != struct.unpack_from("<I", tpi, slot)[0]:
-                    raise ValueError("a procedure returns pair")
-    for index in changed:
-        cursor, length, _ = listing[index]
-        crc = ~zlib.crc32(bytes(tpi[cursor:cursor + 2 + length]), 0xFFFFFFFF) & 0xFFFFFFFF
-        struct.pack_into("<I", hashes, values_at + 4 * index, crc % buckets)
-    first_hash, second_hash = struct.unpack_from("<II", hashes, values_at + 4 * pairs[0])
-    struct.pack_into("<II", hashes, values_at + 4 * pairs[0], second_hash, first_hash)
-    pdb.write(TPI_STREAM, 0, bytes(tpi))
-    pdb.write(hash_stream, 0, bytes(hashes))
-    stream = module_stream(pdb)
-    symbols = bytearray(pdb.read(stream))
-    remap_symbols(symbols, 4, remap)
-    pdb.write(stream, 0, bytes(symbols))
-    dbi = pdb.read(DBI_STREAM)
-    record_stream = struct.unpack_from("<H", dbi, 20)[0]
-    records = bytearray(pdb.read(record_stream))
-    remap_symbols(records, 0, remap)
-    pdb.write(record_stream, 0, bytes(records))
-    return bytes(pdb.data)
-
-
-def line_input(lines_dump, image):
-    """WriterPrototype's file and line records for lld's line table."""
-    source = re.search(r"^(\S*indirect\.c) \(MD5: ([0-9A-F]+)\)$", lines_dump, re.MULTILINE)
-    if source is None:
-        raise ValueError("lld's line table names no indirect.c")
-    output = [f"file MD5 {source.group(2).lower()} indirect.c"]
-    for block in re.finditer(r"^\s*(\d+):([0-9A-F]+)-([0-9A-F]+), line/addr entries = \d+\n((?:\s+\d+ [0-9A-F]+ !.*\n)+)",
-            lines_dump, re.MULTILINE):
-        at = image.image_base + image.sections[int(block.group(1)) - 1]["address"]
-        entries = [(int(number), int(offset, 16)) for number, offset in re.findall(r"(\d+) ([0-9A-F]+) !", block.group(4))]
-        ends = [offset for _, offset in entries[1:]] + [int(block.group(3), 16)]
-        output += [f"line {number} {at + start:x} {at + end:x} indirect.c" for (number, start), end in zip(entries, ends)]
-    if len(output) < 2:
-        raise ValueError("lld's line table has no lines")
-    return output
 
 
 def make_indirect(data, expected):
@@ -416,25 +361,30 @@ def build(options):
     breaks = break_addresses(disassembly, procedures)
 
     pdbs = {"lld": work / "lld.pdb"}
-    line_records = line_input(run([options.pdbutil, "dump", "-l", "lld.pdb"], cwd=work), image)
     for variant in VARIANTS:
-        for name, extra in ((variant, []), (f"{variant}-lines", line_records)):
-            text = writer_input(image, guid, age, procedures, data, publics, variant)
-            (work / f"{name}.txt").write_text(text + "".join(f"{line}\n" for line in extra), encoding="utf-8")
-            run([options.java, "-cp", str(Path(options.writer_classpath).resolve()), "WriterPrototype",
-                f"{name}.txt", f"{name}.pdb", "indirect"], cwd=work)
-            if variant in ("indirect", "both"):
-                path = work / f"{name}.pdb"
-                path.write_bytes(make_indirect(path.read_bytes(), len(FUNCTIONS)))
-            pdbs[name] = work / f"{name}.pdb"
-    (work / "none-fwd-first.pdb").write_bytes(forward_first((work / "none.pdb").read_bytes()))
-    pdbs["none-fwd-first"] = work / "none-fwd-first.pdb"
+        (work / f"{variant}.txt").write_text(writer_input(image, guid, age, procedures, data, publics, variant),
+            encoding="utf-8")
+        run([options.java, "-cp", str(Path(options.writer_classpath).resolve()), "WriterPrototype",
+            f"{variant}.txt", f"{variant}.pdb", "indirect"], cwd=work)
+        path = work / f"{variant}.pdb"
+        if variant in ("indirect", "both"):
+            path.write_bytes(make_indirect(path.read_bytes(), len(FUNCTIONS)))
+        pdbs[variant] = path
+    lld_flags = {"set_procedure": CV_PFLAG_NOINLINE | CV_PFLAG_OPTDBGINFO, "set_frame": FRAME_SAFE_BUFFERS}
+    changes = [(f"{variant}-optdbg", variant, {"set_procedure": CV_PFLAG_OPTDBGINFO}) for variant in VARIANTS]
+    changes += [("none-lld-flags", "none", lld_flags), ("indirect-lld-flags", "indirect", lld_flags)]
+    for name, base, flags in changes:
+        (work / f"{name}.pdb").write_bytes(set_flags(pdbs[base].read_bytes(), **flags))
+        pdbs[name] = work / f"{name}.pdb"
     pair = complete_pair(run([options.pdbutil, "dump", "-types", "lld.pdb"], cwd=work))
     (work / "lld-value.pdb").write_bytes(by_value((work / "lld.pdb").read_bytes(), pair))
     pdbs["lld-value"] = work / "lld-value.pdb"
-    for name, linker in (("lld-value-no-lines", False), ("lld-value-no-linker", True)):
-        (work / f"{name}.pdb").write_bytes(hide_module_part((work / "lld-value.pdb").read_bytes(), linker))
-        pdbs[name] = work / f"{name}.pdb"
+    value = (work / "lld-value.pdb").read_bytes()
+    (work / "lld-value-no-flags.pdb").write_bytes(set_flags(value, clear_procedure=0xFF))
+    writerish = set_flags(value, clear_procedure=0xFF, clear_frame=FRAME_SAFE_BUFFERS)
+    (work / "lld-value-writerish.pdb").write_bytes(hide_module_part(hide_module_part(writerish, False), True))
+    pdbs["lld-value-no-flags"] = work / "lld-value-no-flags.pdb"
+    pdbs["lld-value-writerish"] = work / "lld-value-writerish.pdb"
     for name, path in pdbs.items():
         run([options.pdbutil, "dump", "-symbols", "-types", path.name], cwd=work,
             output=work / f"{name}.dump.txt", check=False)
