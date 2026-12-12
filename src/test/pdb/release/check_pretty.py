@@ -215,7 +215,7 @@ def check_bundle(bundle, tool):
             if process.returncode or process.stderr.strip():
                 raise RuntimeError(f"LLVM {arguments[0]} failed for {name}: {process.returncode} {process.stderr} {process.stdout}")
             return process.stdout
-        structural = invoke("dump", "--summary")
+        structural = invoke("dump", "--summary", "--types", "--symbols", "--globals", "--publics")
         semantic = invoke("pretty", "--native", "--compilands", "--classes", "--class-definitions=none", "--enums")
         entry = inspect_output(name, path.stat().st_size, structural, semantic)
         if name == "pdb-names/owned-replacement/fixture.pdb":

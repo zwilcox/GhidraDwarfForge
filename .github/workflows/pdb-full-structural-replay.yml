@@ -1,0 +1,79 @@
+name: Replay full PDB readers on both hosts
+
+on:
+    push:
+        branches: [work/check-m9-full-pdb-readers]
+
+permissions:
+    actions: read
+    contents: read
+
+jobs:
+    linux:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 12
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  artifact-ids: '16040831968'
+                  run-id: '47776939338'
+                  github-token: ${{ github.token }}
+                  path: build/pdb-fixtures
+            - name: Install LLVM 18
+              run: bash support/ci/install-target-packages.sh llvm-18
+            - name: Inspect all requested LLVM streams
+              run: |
+                  python3 -B src/test/pdb/release/check_pretty.py --pdbutil llvm-pdbutil-18 \
+                      --bundle build/pdb-fixtures --results build/pdb-reader-results/linux.json
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: linux-full-reader
+                  path: build/pdb-reader-results/linux.json
+                  if-no-files-found: error
+                  retention-days: 7
+
+    windows:
+        needs: linux
+        runs-on: windows-2025
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - name: Install the protected workflow's LLVM reader
+              id: msys2
+              uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+              with:
+                  msystem: MINGW64
+                  update: true
+                  install: mingw-w64-x86_64-llvm
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  artifact-ids: '16040831968'
+                  run-id: '47776939338'
+                  github-token: ${{ github.token }}
+                  path: build/pdb-fixtures
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: linux-full-reader
+                  path: build/pdb-reader-results
+            - name: Inspect the same streams from the same PDBs
+              shell: pwsh
+              env:
+                  MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+              run: |
+                  $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
+                  $env:PATH = "$bin;$env:PATH"
+                  python -B src/test/pdb/release/check_pretty.py --pdbutil "$bin/llvm-pdbutil.exe" `
+                      --bundle build/pdb-fixtures --compare-with build/pdb-reader-results/linux.json `
+                      --results build/pdb-reader-results/windows.json
+                  exit $LASTEXITCODE
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: windows-full-reader
+                  path: build/pdb-reader-results/windows.json
+                  if-no-files-found: error
+                  retention-days: 7
