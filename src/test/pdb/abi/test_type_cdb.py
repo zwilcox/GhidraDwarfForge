@@ -1,6 +1,7 @@
 import unittest
 
 import type_cdb as cdb
+from check_numeric_types import indirect_formal_positions
 
 
 class WindowsTypeTranscriptTest(unittest.TestCase):
@@ -50,6 +51,41 @@ class WindowsTypeTranscriptTest(unittest.TestCase):
         self.assertEqual(declared["score"], shown["score"])
         self.assertEqual(cdb.declared_arguments(shown, {}), shown)
         self.assertRaises(ValueError, cdb.declared_arguments, {"transform": ["struct Pair **", "int"]}, carriers)
+
+    def test_only_the_verified_compiler_reference_can_display_an_abi_pointer(self):
+        carriers = {"compiler": {"transform": {"0": "Pair"}}, "forge": {}}
+        shown = {"transform": ["struct Pair *", "int"], "score": ["struct Chain *", "unsigned short"]}
+        formals = {"transform": {"0": "Pair"}}
+        by_value = dict(shown, transform=["struct Pair", "int"])
+        observations = {"compiler": {"prototypes": shown}, "forge": {"prototypes": by_value}}
+        result = cdb.compare_declared_arguments(observations, carriers, formals)
+        self.assertEqual(result["compiler"], result["forge"])
+        self.assertEqual(result["forge"]["transform"], ["struct Pair", "int"])
+        self.assertEqual(result["forge"]["score"], shown["score"])
+        observations["forge"]["prototypes"]["score"] = ["struct Chain **", "unsigned short"]
+        result = cdb.compare_declared_arguments(observations, carriers, formals)
+        self.assertNotEqual(result["compiler"], result["forge"])
+        observations["compiler"]["prototypes"]["transform"] = ["struct Pair **", "int"]
+        self.assertRaises(ValueError, cdb.compare_declared_arguments, observations, carriers, formals)
+        contradictory = {"compiler": carriers["compiler"], "forge": {"score": {"0": "Chain"}}}
+        self.assertRaises(ValueError, cdb.compare_declared_arguments, observations, contradictory, formals)
+
+    def test_windows_producer_requires_by_value_display_in_all_three_positions(self):
+        compiler = {"copy_odd": ["union OddUnion", "int"], "transform": ["struct Pair", "int"],
+            "aggregate_arguments": ["struct Small", "struct Triple", "int"],
+            "score": ["struct Chain *", "unsigned short"]}
+        forge = {"copy_odd": ["union OddUnion *", "int"], "transform": ["struct Pair *", "int"],
+            "aggregate_arguments": ["struct Small", "struct Triple *", "int"],
+            "score": ["struct Chain *", "unsigned short"]}
+        formals = indirect_formal_positions()
+        for function in formals:
+            with self.subTest(function=function):
+                different = {**compiler, function: forge[function]}
+                observations = {"compiler": {"prototypes": compiler}, "forge": {"prototypes": different}}
+                declared = cdb.compare_declared_arguments(observations, {"compiler": {}, "forge": {}}, formals)
+                self.assertNotEqual(declared["compiler"], declared["forge"])
+        wrong_position = {"compiler": {"aggregate_arguments": {"0": "Small"}}, "forge": {}}
+        self.assertRaises(ValueError, cdb.compare_declared_arguments, observations, wrong_position, formals)
 
     def test_union_overlapping_fields_and_bit_storage(self):
         expected = {"size": 4, "fields": {"prefix": {"offset": 0, "bit": 0, "width": 4},
