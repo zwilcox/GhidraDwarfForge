@@ -20,7 +20,8 @@ import ghidradwarfforge.pdb.PdbWriter;
 final class PdbOwnership {
     private static final byte[] MAGIC = "GhidraDwarfForge\0PDB\0v1\0".getBytes(StandardCharsets.US_ASCII);
     private static final int HASH_BYTES = 32;
-    private static final int SEAL = MAGIC.length + 2 * HASH_BYTES;
+    private static final int SOURCE_HASH = MAGIC.length + HASH_BYTES;
+    private static final int SEAL = SOURCE_HASH + HASH_BYTES;
     private static final int SIZE = SEAL + HASH_BYTES;
 
     private PdbOwnership() { }
@@ -45,14 +46,15 @@ final class PdbOwnership {
     }
 
     /** Verify the same bytes as the publisher's snapshot before authorizing replacement under its lock. */
-    static void verify(Path existing, String imageSha256, String previousSourceSha256, String previousPdbSha256,
+    static void verify(Path existing, String previousSourceSha256, String previousPdbSha256,
             BooleanSupplier cancelled) throws IOException {
-        var expected = marker(imageSha256, previousSourceSha256);
+        byte[] source = hashBytes(previousSourceSha256);
         try (var file = FileChannel.open(existing, LinkOption.NOFOLLOW_LINKS, StandardOpenOption.READ)) {
             long offset = new PdbOwnershipStream(file, cancelled).locate(PdbWriter.OWNERSHIP_STREAM, SIZE);
             byte[] stored = readMarker(file, offset);
-            if (!Arrays.equals(expected, 0, SEAL, stored, 0, SEAL)) {
-                throw new IOException("PDB ownership marker differs from the original image or published source");
+            if (!Arrays.equals(MAGIC, 0, MAGIC.length, stored, 0, MAGIC.length) ||
+                    !Arrays.equals(source, 0, HASH_BYTES, stored, SOURCE_HASH, SEAL)) {
+                throw new IOException("PDB ownership marker does not identify the published Forge source");
             }
             MessageDigest observed = FileDigests.newSha256();
             byte[] computed = hashWithZeroSeal(file, offset + SEAL, cancelled, observed);
