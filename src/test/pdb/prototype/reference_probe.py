@@ -24,7 +24,9 @@ PDB in place, changing one thing:
   no-linker-symbols at once;
 - writerish-no-location: writerish and no-location at once;
 - no-udt-src-lines: each IPI LF_UDT_SRC_LINE and LF_UDT_MOD_SRC_LINE names no type, so no
-  aggregate has a source line.
+  aggregate has a source line;
+- forge-string: S_COMPILE3's version string is GhidraDwarfForge, as the Java writer's is;
+- forge-string-writerish: forge-string and writerish at once.
 
 `build` writes the variants; `run` loads each in cdb, prints `x /f /v` for the four
 aggregate functions, and breaks where each formal's location starts to record
@@ -123,7 +125,7 @@ def drop_locations(symbols):
         raise ValueError(f"dropped {dropped} locations")
 
 
-def compile_record(language=None, version=None):
+def compile_record(language=None, version=None, text=None):
     """Patch the module's S_COMPILE3: language low byte of the flags, front and back end versions."""
     def change(symbols):
         found = [cursor for cursor, _, kind in records(symbols) if kind == S_COMPILE3]
@@ -134,6 +136,12 @@ def compile_record(language=None, version=None):
             symbols[cursor + 4] = language
         if version is not None:
             struct.pack_into("<4H4H", symbols, cursor + 10, *version)
+        if text is not None:
+            end = cursor + 2 + struct.unpack_from("<H", symbols, cursor)[0]
+            value = text.encode("utf-8") + b"\0"
+            if len(value) > end - cursor - 26:
+                raise ValueError(f"{text!r} does not fit")
+            symbols[cursor + 26:end] = value + bytes(end - cursor - 26 - len(value))
     return change
 
 
@@ -201,6 +209,8 @@ VARIANTS = {
     "writerish": "writerish",
     "writerish-no-location": "writerish-no-location",
     "no-udt-src-lines": "no-udt-src-lines",
+    "forge-string": compile_record(text="GhidraDwarfForge"),
+    "forge-string-writerish": "forge-string-writerish",
 }
 
 
@@ -221,10 +231,10 @@ def no_udt_src_lines(data):
     return bytes(pdb.data)
 
 
-def writerish(data, locations):
+def writerish(data, locations, text=None):
     """Every symbol-level difference from the Java writer's PDBs that the variants test singly."""
     def change(symbols):
-        compile_record(language=0, version=(0, 0, 0, 0, 0, 0, 0, 0))(symbols)
+        compile_record(language=0, version=(0, 0, 0, 0, 0, 0, 0, 0), text=text)(symbols)
         procedures(clear_flags=True)(symbols)
         safe_buffers_off(symbols)
         if not locations:
@@ -263,6 +273,8 @@ def build(options):
             patched = pdb_bytes
         elif change == "no-udt-src-lines":
             patched = no_udt_src_lines(pdb_bytes)
+        elif change == "forge-string-writerish":
+            patched = writerish(pdb_bytes, True, "GhidraDwarfForge")
         elif change in ("writerish", "writerish-no-location"):
             patched = writerish(pdb_bytes, change == "writerish")
         elif change is no_linker_symbols:

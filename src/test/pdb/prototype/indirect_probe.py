@@ -35,6 +35,13 @@ index that lld's symbols and globals use:
 - lld-value-writer-ipi: the writer's IPI and its hash stream;
 - lld-value-writer-types: both.
 
+lld-value kept its by-value display through all of those, so the switch is in the module's own
+records, and the one field of them no variant had touched is S_COMPILE3's version string: the
+writer's says GhidraDwarfForge and lld's says Ubuntu clang version 18.1.3. So:
+
+- the -clang twin of each writer variant says "clang version 18", which is as long;
+- lld-value-forge-string says GhidraDwarfForge.
+
 lld's own PDB is the control. `build` runs on Linux and writes the probe; `run` runs cdb on
 Windows. It breaks at each function's entry, where RCX holds the address, and in its body,
 where only the spill slot does (in by_spill, after its call), and records `x /f /v`,
@@ -64,7 +71,7 @@ S_FRAMEPROC = 0x1012
 CV_PFLAG_NOINLINE, CV_PFLAG_OPTDBGINFO, FRAME_SAFE_BUFFERS = 0x40, 0x80, 0x2000
 DEBUG_S_IGNORE = 0x80000000
 TPI_STREAM, IPI_STREAM = 2, 4
-S_UDT, S_LDATA32, S_GDATA32, S_BUILDINFO = 0x1108, 0x110C, 0x110D, 0x114C
+S_UDT, S_LDATA32, S_GDATA32, S_BUILDINFO, S_COMPILE3 = 0x1108, 0x110C, 0x110D, 0x114C, 0x113C
 LF_POINTER, LF_PROCEDURE, LF_ARGLIST, LF_FIELDLIST, LF_STRUCTURE = 0x1002, 0x1008, 0x1201, 0x1203, 0x1505
 LF_FUNC_ID, LF_BUILDINFO, LF_UDT_SRC_LINE = 0x1601, 0x1603, 0x1606
 LINKER = "* Linker *"
@@ -429,6 +436,24 @@ def no_udt_src(data):
     return bytes(pdb.data)
 
 
+def compile_string(data, text):
+    """Replace the module's S_COMPILE3 version string, padding the record with zeros."""
+    pdb = MsfFile(data)
+    stream = module_stream(pdb)
+    symbols = bytearray(pdb.read(stream))
+    found = [(cursor, length) for cursor, length, kind in symbol_records(symbols, 4) if kind == S_COMPILE3]
+    if len(found) != 1:
+        raise ValueError(f"found {len(found)} S_COMPILE3 records")
+    cursor, length = found[0]
+    room = cursor + 2 + length - (cursor + 26)
+    value = text.encode("utf-8") + b"\0"
+    if len(value) > room:
+        raise ValueError(f"{text!r} does not fit in {room} bytes")
+    symbols[cursor + 26:cursor + 2 + length] = value + bytes(room - len(value))
+    pdb.write(stream, 0, bytes(symbols))
+    return bytes(pdb.data)
+
+
 def symbol_records(symbols, start):
     cursor = start
     while cursor + 4 <= len(symbols):
@@ -576,6 +601,9 @@ def build(options):
     for name, base, flags in changes:
         (work / f"{name}.pdb").write_bytes(set_flags(pdbs[base].read_bytes(), **flags))
         pdbs[name] = work / f"{name}.pdb"
+    for variant in VARIANTS:
+        (work / f"{variant}-clang.pdb").write_bytes(compile_string(pdbs[variant].read_bytes(), "clang version 18"))
+        pdbs[f"{variant}-clang"] = work / f"{variant}-clang.pdb"
     pair = complete_pair(run([options.pdbutil, "dump", "-types", "lld.pdb"], cwd=work))
     (work / "lld-value.pdb").write_bytes(by_value((work / "lld.pdb").read_bytes(), pair))
     pdbs["lld-value"] = work / "lld-value.pdb"
@@ -589,7 +617,8 @@ def build(options):
     for name, made in (("lld-value-no-udt-src", lambda: no_udt_src(value)),
             ("lld-value-writer-tpi", lambda: transplant(value, donor, [TPI_STREAM])),
             ("lld-value-writer-ipi", lambda: transplant(value, donor, [IPI_STREAM])),
-            ("lld-value-writer-types", lambda: transplant(value, donor, [TPI_STREAM, IPI_STREAM]))):
+            ("lld-value-writer-types", lambda: transplant(value, donor, [TPI_STREAM, IPI_STREAM])),
+            ("lld-value-forge-string", lambda: compile_string(value, "GhidraDwarfForge"))):
         (work / f"{name}.pdb").write_bytes(made())
         pdbs[name] = work / f"{name}.pdb"
     for name, path in pdbs.items():
