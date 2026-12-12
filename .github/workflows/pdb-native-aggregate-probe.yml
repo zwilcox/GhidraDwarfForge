@@ -16,6 +16,10 @@ jobs:
     native:
         runs-on: windows-2025
         timeout-minutes: 30
+        strategy:
+            fail-fast: false
+            matrix:
+                variant: [unique-type-name, complete-signature-type]
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
@@ -40,6 +44,10 @@ jobs:
                   key: ghidra-windows-${{ env.GHIDRA_ARCHIVE_SHA256 }}
             - name: Install pinned Ghidra
               run: python -B support/ci/install-ghidra.py
+            - name: Select the experimental type encoding
+              env:
+                  TYPE_VARIANT: ${{ matrix.variant }}
+              run: python -B src/test/pdb/abi/probe_type_identity.py "$env:TYPE_VARIANT"
             - name: Build and install the Java exporter
               run: |
                   ./gradlew.bat --no-daemon portableTestClasses buildExtension
@@ -67,7 +75,7 @@ jobs:
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               if: always()
               with:
-                  name: native-type-probe
+                  name: native-type-probe-${{ matrix.variant }}
                   path: |
                       ${{ runner.temp }}/native-types/inputs/**
                       ${{ runner.temp }}/native-types/debugger/**
