@@ -39,6 +39,7 @@ public final class LaterRegisterLocalSmoke {
                 check(target, width);
             }
         }
+        CompositeLocalLifetimeSmoke.run();
         System.out.println("later-register-local-smoke=PASS checks=" + checks);
     }
 
