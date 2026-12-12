@@ -1,6 +1,6 @@
 # PDB writer design
 
-**PLANNED.** This is the Track A design for the Java PDB writer in [#261](https://github.com/zwilcox/GhidraDwarfForge/issues/261), from the M0 prototype in [#262](https://github.com/zwilcox/GhidraDwarfForge/issues/262). The writer lives in `ghidradwarfforge.pdb`. It reads the neutral export model and the PE writer context defined by the M0 contract in [#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263), and depends on no Ghidra, `elf`, `dwarf` or `encoding` class. Its tests construct the model directly and run in `src/portableTest`.
+**PRESENT.** This is the Track A design for the Java PDB writer in [#261](https://github.com/zwilcox/GhidraDwarfForge/issues/261), from the M0 prototype in [#262](https://github.com/zwilcox/GhidraDwarfForge/issues/262). Milestones M1 to M8 are in place. The table below lists what each adds, [What the writer writes now](#what-the-writer-writes-now) gives the evidence for each, and [Limits](#limits) collects what is still UNVERIFIED or UNCERTAIN. The writer lives in `ghidradwarfforge.pdb`. It reads the neutral export model and the PE writer context defined by the M0 contract in [#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263), and depends on no Ghidra, `elf`, `dwarf` or `encoding` class. Its tests construct the model directly and run in `src/portableTest`.
 
 ## M0 prototype evidence
 
@@ -332,6 +332,16 @@ The writer adds no other records for these targets. lld's ARM32 PDBs carry no fr
 **UNVERIFIED:** no debugger has read a PDB for these targets. They are statically checked, as #261 decides.
 
 M8 adds no source file. `mutation-check.py` has 345 PDB mutants.
+
+## Limits
+
+The writer's records are compared with lld's and clang's PDBs. For MIPS, PowerPC and SH4, which lld doesn't link, the comparison is with cvconst.h. `llvm-pdbutil` 18 reads every test PDB without errors. #261 checks x64, x86 and ARM64 live in WinDbg, and ARM32, MIPS, PowerPC and SH4 statically. The writer's own hosted cdb checks run on x64 and ARM64. These limits remain:
+- **x86:** **UNVERIFIED**, no debugger has read the writer's x86 frame data or `S_BPREL32` yet. The x86 lane comes with [#275](https://github.com/zwilcox/GhidraDwarfForge/issues/275).
+- **Experimental targets:** **UNVERIFIED**, no debugger has read a PDB for ARM32, MIPS, PowerPC or SH4. They are checked statically, as #261 decides. `llvm-pdbutil` 18 names only x86, x64, ARM and ARM64 registers. The writer rejects frame bases on these targets.
+- **ARM64 frame bases:** **UNCERTAIN**, which register cdb takes for each `S_FRAMEPROC` frame base code on ARM64. No check writes one, and register-relative locations avoid the question.
+- **C++ records:** **UNVERIFIED**, no debugger has read them yet. [#277](https://github.com/zwilcox/GhidraDwarfForge/issues/277) checks them in WinDbg. **UNCERTAIN:** what a debugger makes of the zero kind of an odd last table slot, which matches clang's bytes.
+- **Parameter order:** **UNCERTAIN**, why cdb reads a scope's leading single records as its parameters. The writer writes only the forms the hosted runs confirmed.
+- **Source checksums:** **UNVERIFIED**, whether the WinDbg GUI warns when a source differs from its recorded checksum. cdb doesn't.
 
 ## Determinism rules
 
