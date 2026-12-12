@@ -24,22 +24,28 @@ final class GhidraPeSymbols {
         long delta = AddressNormalizer.rebaseDelta(program.getImageBase().getOffset(), image.preferredImageBase());
         var extraction = GhidraFunctionSymbols.extractDetailed(program, monitor, diagnostic, delta);
         var functions = extraction.functions();
-        var decompiled = GhidraSyntheticSource.decompileDetailed(program, functions, delta, monitor,
-            GhidraParameterAllocation.UNCHANGED, diagnostic);
-        // M2 records symbol names only. Other backends' ABI register maps do not establish Windows storage.
+        var abi = ghidradwarfforge.targets.WindowsX64CallingConvention.forProgram(program, image);
+        var allocation = abi.<GhidraParameterAllocation>map(profile -> profile).orElse(GhidraParameterAllocation.UNCHANGED);
+        var decompiled = GhidraSyntheticSource.decompileDetailed(program, functions, delta, monitor, allocation, diagnostic);
+        var registers = abi.isPresent() ? abi.get().registers(monitor) : languageRegisters(program, target, monitor);
+        var types = GhidraTypeGraph.extractFromDecompilation(program, functions, decompiled,
+            new GhidraTypeGraph.ExtractionOptions(registers, delta, allocation, null, null), monitor, diagnostic);
+        var request = new ExportRequest(functions, decompiled.source(), types, sourceName, null,
+            publicNames(program, delta, monitor));
+        return new ExportModel(target, languageId, program.getCompilerSpec().getCompilerSpecID().getIdAsString(),
+            ExportModel.Language.C, request);
+    }
+
+    private static TargetRegisterMap languageRegisters(Program program, ExportModel.Target target, TaskMonitor monitor)
+            throws CancelledException {
+        String languageId = program.getLanguageID().getIdAsString();
         var names = new TreeSet<String>();
         for (var register : program.getLanguage().getRegisters()) {
             monitor.checkCancelled();
             if (register.isBaseRegister()) names.add(register.getName());
         }
-        var registers = new TargetRegisterMap("pe-" + target.name(), "Ghidra language " + languageId, names)
+        return new TargetRegisterMap("pe-" + target.name(), "Ghidra language " + languageId, names)
             .withLanguage(languageId);
-        var types = GhidraTypeGraph.extractFromDecompilation(program, functions, decompiled,
-            new GhidraTypeGraph.ExtractionOptions(registers, delta), monitor, diagnostic);
-        var request = new ExportRequest(functions, decompiled.source(), types, sourceName, null,
-            publicNames(program, delta, monitor));
-        return new ExportModel(target, languageId, program.getCompilerSpec().getCompilerSpecID().getIdAsString(),
-            ExportModel.Language.C, request);
     }
 
     private static List<ExportRequest.PublicName> publicNames(Program program, long delta, TaskMonitor monitor)

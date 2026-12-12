@@ -4,6 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.OptionalLong;
 
@@ -16,7 +18,10 @@ import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.pdb.PdbIdentity;
 import ghidradwarfforge.pdb.PdbSection;
+import ghidradwarfforge.pdb.PdbTypes;
+import ghidradwarfforge.pdbmodel.PdbTypeMapper;
 import ghidradwarfforge.types.GlobalScopeNames;
+import ghidradwarfforge.types.ProgramTypeModel.FunctionSignature;
 import ghidradwarfforge.types.ProgramTypeModel.GlobalVariable;
 
 /** Lowers recovered names and checked preferred-image ranges into one synthetic PDB compiland. */
@@ -34,6 +39,21 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
         for (var original : context.sections()) {
             control.checkCancelled();
             sections.add(new PdbSection(original.headerBytes(), original.rva(), original.virtualExtent()));
+        }
+        var types = model.program().typeModel();
+        var mapping = types == null ? new PdbTypeMapper.Mapping(PdbTypes.NONE, Map.of()) : PdbTypeMapper.map(types);
+        record FunctionKey(long address, String lexicalName) { }
+        var signatures = new HashMap<FunctionKey, FunctionSignature>();
+        var emittedSignatures = new HashSet<FunctionSignature>();
+        if (types != null) {
+            for (var function : types.functions()) {
+                control.checkCancelled();
+                var key = new FunctionKey(function.address(), function.name());
+                var previous = signatures.putIfAbsent(key, function);
+                if (previous != null && !previous.equals(function)) {
+                    throw new IllegalArgumentException("Conflicting signatures for " + function.name());
+                }
+            }
         }
         var procedures = new ArrayList<PdbContent.Procedure>();
         var globals = new ArrayList<PdbContent.Data>();
@@ -75,11 +95,18 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
                         "UNMAPPED_PROCEDURE", "The entry range does not fit one executable PE section and CodeView length"));
                     continue;
                 }
+                var signature = signatures.get(new FunctionKey(symbol.address(), symbol.name()));
+                var scope = PdbContent.Scope.EMPTY;
+                String type = null;
+                if (signature != null) {
+                    type = mapping.functionType(signature);
+                    scope = formalScope(signature, control);
+                    emittedSignatures.add(signature);
+                }
                 procedures.add(new PdbContent.Procedure(name, publicCode.contains(symbol.address()),
-                    symbol.address(), size));
+                    symbol.address(), size, type, scope));
             }
         }
-        var types = model.program().typeModel();
         if (types != null) {
             var globalOrder = Comparator.comparing(GlobalVariable::address, UNSIGNED).thenComparing(GlobalScopeNames::qualifiedName);
             for (var global : types.globals().stream().sorted(globalOrder).toList()) {
@@ -94,30 +121,37 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
                         "The recovered object does not fit one original PE section"));
                 }
                 else if (fitsName(name, global.address(), "global", MAX_DATA_OR_PUBLIC_NAME_BYTES, omissions)) {
-                    globals.add(new PdbContent.Data(name, publicData.contains(global.address()), global.address()));
+                    globals.add(new PdbContent.Data(name, publicData.contains(global.address()), global.address(), global.type().key()));
                 }
-            }
-            for (var node : types.types().nodes()) {
-                control.checkCancelled();
-                omissions.add(noTypeRecords(node.key(), OptionalLong.empty(), "type"));
             }
             for (var function : types.functions()) {
                 control.checkCancelled();
                 var address = OptionalLong.of(function.address());
-                omissions.add(noTypeRecords(function.name(), address, "signature"));
                 for (int index = 0; index < function.parameters().size(); index++) {
                     control.checkCancelled();
-                    omissions.add(noTypeRecords(ExportInventory.parameterIdentity(index, function.parameters().get(index).name()),
-                        address, "parameter"));
+                    var parameter = function.parameters().get(index);
+                    String identity = ExportInventory.parameterIdentity(index, parameter.name());
+                    if (!emittedSignatures.contains(function)) {
+                        omissions.add(new Omission(identity, address, "parameter", "NO_PROCEDURE_RECORD",
+                            "The parameter's owning function has no emitted procedure record"));
+                    }
+                    else if (parameter.returnStorage()) {
+                        omissions.add(new Omission(identity, address, "parameter", "HIDDEN_RETURN_STORAGE",
+                            "The compiler uses this hidden carrier to return the source-level result"));
+                    }
+                    else {
+                        omissions.add(new Omission(identity, address, "parameter location", "NO_LOCATION_RECORD",
+                            "The parameter declaration was emitted without a value location"));
+                    }
                 }
                 for (var local : function.locals()) {
                     control.checkCancelled();
-                    omissions.add(noTypeRecords(local.name(), address, "local"));
+                    omissions.add(noNamedVariable(local.name(), address, "local"));
                 }
             }
             for (var local : types.functionStatics()) {
                 control.checkCancelled();
-                omissions.add(noTypeRecords(local.name(), OptionalLong.of(local.ownerAddress()), "function static"));
+                omissions.add(noNamedVariable(local.name(), OptionalLong.of(local.ownerAddress()), "function static"));
             }
         }
         control.checkCancelled();
@@ -125,8 +159,20 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
         var language = model.moduleLanguage() == ExportModel.Language.CXX ? PdbContent.Language.CXX : PdbContent.Language.C;
         var module = new PdbContent.Module(context.moduleName(), context.objectName(), language, procedures, globals);
         var content = new PdbContent(new PdbIdentity(identity.guidWireBytes(), identity.age(), identity.signature()),
-            context.machine(), context.preferredImageBase(), sections, List.of(module), publics);
-        return new PdbSymbolPlan(content, new ExportInventory(procedures.size(), globals.size(), 0, 0, 0, omissions));
+            context.machine(), context.preferredImageBase(), sections, List.of(module), publics, mapping.types());
+        int parameterCount = procedures.stream().mapToInt(procedure -> procedure.scope().locals().size()).sum();
+        return new PdbSymbolPlan(content, new ExportInventory(procedures.size(), globals.size(), parameterCount, 0, 0, omissions));
+    }
+
+    private static PdbContent.Scope formalScope(FunctionSignature signature, ExportControl control) {
+        var declared = new ArrayList<PdbContent.Local>();
+        for (var parameter : signature.parameters()) {
+            control.checkCancelled();
+            if (!parameter.returnStorage()) {
+                declared.add(new PdbContent.Local(parameter.name(), parameter.type().key(), true));
+            }
+        }
+        return new PdbContent.Scope(declared);
     }
 
     private static boolean fitsName(String name, long address, String field, int maxBytes, List<Omission> omissions) {
@@ -147,7 +193,7 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
             "Single CodeView procedure cannot include %d bytes at 0x%s".formatted(size, Long.toUnsignedString(address, 16)));
     }
 
-    private static Omission noTypeRecords(String name, OptionalLong address, String field) {
-        return new Omission(name, address, field, "NAMES_ONLY_PDB", "The names-only PDB has no type or local records");
+    private static Omission noNamedVariable(String name, OptionalLong address, String field) {
+        return new Omission(name, address, field, "NO_NAMED_VARIABLE_RECORD", "The PDB has no named local symbol or variable location for this field");
     }
 }
