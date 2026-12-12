@@ -14,6 +14,9 @@ from build_prototype import DBI_STREAM, MsfFile
 PRODUCERS = {
     "forge-control": None,
     "clang-positive-control": "clang version 18",
+    "forge-clang-token": "GhidraDwarfForge clang",
+    "forge-compatible-with-clang": "GhidraDwarfForge CodeView compatible with clang",
+    "forge-clang-compatibility": "GhidraDwarfForge (clang CodeView compatibility)",
     "forge-clang-compatible": "GhidraDwarfForge (clang-compatible CodeView)",
     "forge-clang-version-compatible": "GhidraDwarfForge (clang version 18-compatible CodeView)",
     "clang-compatible-forge": "clang-compatible CodeView produced by GhidraDwarfForge",
@@ -42,9 +45,11 @@ def replace_producer(input_file, output, producer, classes):
     pdb = MsfFile(input_file.read_bytes())
     streams = [pdb.read(index) for index in range(len(pdb.streams))]
     dbi = bytearray(streams[DBI_STREAM])
-    names = dbi[128:dbi.index(b"\x00", 128)]
-    if names != b"types.exe.obj":
-        raise ValueError(f"Unexpected module in the archived export: {names}")
+    module_end = dbi.index(0, 128)
+    module = dbi[128:module_end]
+    object_name = dbi[module_end + 1:dbi.index(0, module_end + 1)]
+    if module != b"types.exe" or object_name != b"types.exe.obj":
+        raise ValueError(f"Unexpected DBI module: {module}, {object_name}")
     stream, symbols, c11, _ = struct.unpack_from("<HIII", dbi, 64 + 34)
     if c11 != 0:
         raise ValueError("Unexpected C11 information")
