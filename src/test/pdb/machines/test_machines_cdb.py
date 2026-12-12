@@ -135,6 +135,8 @@ class MachineDebuggerTest(unittest.TestCase):
             with self.subTest(architecture=arch):
                 observation = decode(log,self.root,facts)
                 self.assertEqual(observation["sourceSteps"], facts["steps"])
+                alternate = log.replace("machines (private pdb symbols)", "machines C (pdb symbols)")
+                self.assertEqual(observation, decode(alternate, self.root, facts))
                 prompt_log = "\n".join("0:000> 0:000> " + line for line in log.splitlines())
                 self.assertEqual(observation, decode(prompt_log, self.root, facts))
                 script = commands(facts,self.root)
@@ -145,6 +147,8 @@ class MachineDebuggerTest(unittest.TestCase):
                 self.assertEqual("bp machines+0x1038" in script, arch == "arm64")
             corrupt = [
                 ("machines.exe","other.exe"), ("machines.pdb\n","other.pdb\n"),
+                ("private pdb symbols", "deferred"),
+                ("prv func", "pub func"),
                 ("machines!cdecl_calc (int, int)", "machines!cdecl_calc (float, int)"),
                 ("int first = 0n7", "int first = 0n17"),
                 (">  17: return total;", "   17: return total;"),

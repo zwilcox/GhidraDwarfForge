@@ -99,7 +99,7 @@ def decode(text, directory, facts):
         raise ValueError("Expected four source stops in the fixture manifest")
     parts = groups(text,facts["architecture"])
     mod = match_one(parts["MODULE"],rf"({ADDRESS})\s+({ADDRESS})\s+machines\s+(?:[A-Z]\s+)?"
-                    r"\(private pdb symbols\)\s+(.+?\.pdb)", "loaded private symbols")
+                    r"\((?:private )?pdb symbols\)\s+(.+?\.pdb)", "loaded PDB")
     image = match_one(parts["MODULE"],r"Loaded symbol image file:\s*(.+?\.exe)","loaded executable")
     root = PureWindowsPath(directory)
     if PureWindowsPath(mod[3]) != root/"machines.pdb" or PureWindowsPath(image[1]) != root/"machines.exe":
