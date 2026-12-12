@@ -70,6 +70,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("reference","ghidra","wrapper","out","projects"):
         parser.add_argument("--"+flag,type=Path,required=True)
+    parser.add_argument("--architecture", choices=("x86", "arm64"))
     parser.add_argument("--pdbutil",default="llvm-pdbutil" if os.name=="nt" else "llvm-pdbutil-18")
     args = parser.parse_args()
     for flag in ("reference","ghidra","wrapper","out","projects"):
@@ -77,7 +78,8 @@ def main():
     args.projects.mkdir(parents=True,exist_ok=True)
     failures = []
     with tempfile.TemporaryDirectory(dir=args.projects,prefix="forge-machines-") as temp:
-        for arch in ("x86","arm64"):
+        architectures = (args.architecture,) if args.architecture else ("x86", "arm64")
+        for arch in architectures:
             try:
                 execute(args,arch,Path(temp))
             except (ValueError, RuntimeError, subprocess.CalledProcessError) as error:

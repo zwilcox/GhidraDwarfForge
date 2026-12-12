@@ -1,7 +1,7 @@
-name: Rehearse WinDbg on the projected x86 and ARM64 pipeline
+name: Rehearse contiguous ARM64 source stepping in WinDbg
 on:
   push:
-    branches: [ work/check-m6-current-machine-preview ]
+    branches: [ work/check-m6-contiguous-arm64 ]
 permissions:
   contents: read
 env:
@@ -68,13 +68,7 @@ jobs:
           python3 -B src/test/pdb/machines/export_machines.py --ghidra "$GHIDRA_INSTALL_DIR" \
               --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
               --projects "$RUNNER_TEMP/pdb-projects" --reference build/test-results/pdb-machines-reference \
-              --out build/test-results/pdb-machines
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: pdb-machines-x86
-          path: build/test-results/pdb-machines/x86/inputs/
-          if-no-files-found: error
+              --out build/test-results/pdb-machines --architecture arm64
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -116,8 +110,6 @@ jobs:
           fail-fast: false
           matrix:
               include:
-                  - architecture: x86
-                    runner: windows-2025
                   - architecture: arm64
                     runner: windows-11-arm
       runs-on: ${{ matrix.runner }}
