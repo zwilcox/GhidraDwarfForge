@@ -1,0 +1,80 @@
+name: Check WinDbg aggregate parameter displays with PE line information
+
+on:
+    push:
+        branches: [work/check-m3-with-pe-lines]
+
+permissions:
+    contents: read
+
+env:
+    GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
+    GHIDRA_ARCHIVE_SHA256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+    GHIDRA_DOWNLOAD_URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+
+jobs:
+    native:
+        runs-on: windows-2025
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+              with:
+                  distribution: temurin
+                  java-version: 25
+            - name: Install the compiler used by the native PE validation lane
+              id: msys2
+              uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+              with:
+                  msystem: MINGW64
+                  update: true
+                  install: >-
+                      mingw-w64-x86_64-llvm
+                      mingw-w64-x86_64-clang
+                      mingw-w64-x86_64-lld
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+              with:
+                  path: ${{ runner.temp }}\ghidra-download\${{ env.GHIDRA_ARCHIVE }}
+                  key: ghidra-windows-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+            - name: Install pinned Ghidra
+              run: python -B support/ci/install-ghidra.py
+            - name: Build and install the Java exporter
+              run: |
+                  ./gradlew.bat --no-daemon portableTestClasses buildExtension
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  $zip = Get-ChildItem dist -Filter '*.zip' | Select-Object -First 1
+                  Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$env:GHIDRA_INSTALL_DIR/Ghidra/Extensions"
+            - name: Export the actual Windows fixture and run the strict cdb oracle
+              env:
+                  MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+              run: |
+                  $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
+                  & "$bin/clang.exe" --version
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  $module = "$env:GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge"
+                  $out = "$env:RUNNER_TEMP/native-types"
+                  python -B src/test/pdb/abi/export_type_fixture.py --ghidra "$env:GHIDRA_INSTALL_DIR" `
+                      --wrapper "$module/support/ghidra-dwarf-forge-headless.ps1" `
+                      --reader-classes build/classes/java/portableTest --projects "$env:RUNNER_TEMP/pdb-projects" `
+                      --out $out --clang "$bin/clang.exe" --linker "$bin/lld-link.exe" `
+                      --pdbutil "$bin/llvm-pdbutil.exe" --objdump "$bin/llvm-objdump.exe"
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  ./support/ci/install-cdb.ps1 -Architecture x64
+                  python -B src/test/pdb/abi/type_cdb.py --inputs "$out/inputs" --out "$out/debugger"
+                  exit $LASTEXITCODE
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: always()
+              with:
+                  name: native-type-probe-with-pe-lines
+                  path: |
+                      ${{ runner.temp }}/native-types/inputs/**
+                      ${{ runner.temp }}/native-types/debugger/**
+                      ${{ runner.temp }}/native-types/compiler/reference.yaml
+                      ${{ runner.temp }}/native-types/compiler/instructions.txt
+                      ${{ runner.temp }}/native-types/case/*.log
+                      ${{ runner.temp }}/native-types/case/production.modules
+                      ${{ runner.temp }}/native-types/validation.json
+                  if-no-files-found: warn
+                  retention-days: 7
