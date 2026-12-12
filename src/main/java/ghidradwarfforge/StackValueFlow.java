@@ -168,18 +168,24 @@ final class StackValueFlow {
     List<StorageInterval> acrossControlFlow(Function function, Map<Address, Instruction> decoded,
             Address definition, Set<Address> owners, TargetRegisterMap registers, TaskMonitor monitor)
             throws CancelledException {
-        return acrossControlFlow(function, decoded, definition, owners, Map.of(), registers, monitor);
+        return acrossStackAssignments(function, decoded, definition, owners, Set.of(), registers, monitor);
+    }
+
+    List<StorageInterval> acrossStackAssignments(Function function, Map<Address, Instruction> decoded,
+            Address definition, Set<Address> owners, Set<Address> updates, TargetRegisterMap registers,
+            TaskMonitor monitor) throws CancelledException {
+        return acrossControlFlow(function, decoded, definition, owners, Map.of(), updates, registers, monitor);
     }
 
     List<StorageInterval> acrossSavedAssignments(Function function, Map<Address, Instruction> decoded,
             Address definition, Map<Address, Register> assignments, TargetRegisterMap registers,
             TaskMonitor monitor) throws CancelledException {
         savedAssignments = true;
-        return acrossControlFlow(function, decoded, definition, Set.of(), assignments, registers, monitor);
+        return acrossControlFlow(function, decoded, definition, Set.of(), assignments, Set.of(), registers, monitor);
     }
 
     private List<StorageInterval> acrossControlFlow(Function function, Map<Address, Instruction> decoded,
-            Address definition, Set<Address> owners, Map<Address, Register> assignments,
+            Address definition, Set<Address> owners, Map<Address, Register> assignments, Set<Address> updates,
             TargetRegisterMap registers, TaskMonitor monitor) throws CancelledException {
         if (registers.registerStorageByteOrder() != null) {
             registersBigEndian = registers.registerStorageByteOrder() == java.nio.ByteOrder.BIG_ENDIAN;
@@ -231,7 +237,11 @@ final class StackValueFlow {
                 if (!successors.get(address).isEmpty()) return List.of();
                 continue;
             }
-            if (!state.advance(decoded.get(address), address.equals(definition), monitor)) return List.of();
+            // A saved write may redefine the current local only while every incoming edge
+            // still holds it in that same slot. advance checks the raw STORE width and address
+            // and discards all copies of the old value before recording the assignment.
+            boolean update = updates.contains(address) && state.slots.containsKey(state.localOffset);
+            if (!state.advance(decoded.get(address), address.equals(definition) || update, monitor)) return List.of();
             Register assignment = assignments.get(address);
             if (assignment != null) {
                 // The saved mapping establishes this assignment's logical

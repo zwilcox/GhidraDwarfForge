@@ -9,6 +9,7 @@ import ghidra.program.model.listing.LocalVariable;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.listing.Variable;
 import ghidra.program.model.symbol.SourceType;
+import ghidra.program.model.symbol.StackReference;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.GhidraVariableStorage.StorageInterval;
@@ -64,6 +65,21 @@ final class StackLocalLifetime {
         var analysis = StackValueFlow.forStackLocal(program, variable.getLength(), variable.getStackOffset());
         if (!attached || analysis == null) return List.of();
         analysis.setInspectedCalls(inspected.calls());
-        return analysis.acrossControlFlow(function, decoded, definition, owners, registers, monitor);
+        var updates = new LinkedHashSet<Address>();
+        if (owners.isEmpty()) {
+            var references = program.getReferenceManager();
+            for (var reference : references.getReferencesTo(variable)) {
+                monitor.checkCancelled();
+                Address address = reference.getFromAddress();
+                if (reference instanceof StackReference stack && stack.getStackOffset() == variable.getStackOffset() &&
+                        reference.getSource() == SourceType.USER_DEFINED && reference.isPrimary() &&
+                        reference.getReferenceType().isWrite() && references.getReferencedVariable(reference) == variable &&
+                        address.compareTo(definition) > 0 && decoded.containsKey(address) &&
+                        !decoded.get(address).getFlowType().isCall()) {
+                    updates.add(address);
+                }
+            }
+        }
+        return analysis.acrossStackAssignments(function, decoded, definition, owners, updates, registers, monitor);
     }
 }

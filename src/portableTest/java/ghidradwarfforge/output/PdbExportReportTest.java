@@ -80,10 +80,17 @@ class PdbExportReportTest {
     }
 
     @Test
-    void summarizesLargeNamesOnlyInventoryAndKeepsActionableDetails() throws Exception {
-        var local = new ExportInventory.Omission("saved", OptionalLong.of(0x140001000L),
-            "local", "NAMES_ONLY_PDB", "The names-only PDB has no type or local records");
-        var rows = new java.util.ArrayList<>(java.util.Collections.nCopies(220_000, local));
+    void summarizesLargeVariableOmissionInventoryAndKeepsActionableDetails() throws Exception {
+        var address = OptionalLong.of(0x140001000L);
+        var local = new ExportInventory.Omission("saved", address,
+            "local", "NO_NAMED_VARIABLE_RECORD", "The PDB has no local symbol");
+        var parameter = new ExportInventory.Omission("argument", address,
+            "parameter location", "NO_LOCATION_RECORD", "The parameter has no value location");
+        var functionStatic = new ExportInventory.Omission("staticValue", address,
+            "function static", "NO_NAMED_VARIABLE_RECORD", "The PDB has no static symbol");
+        var rows = new java.util.ArrayList<>(java.util.Collections.nCopies(120_000, local));
+        rows.addAll(java.util.Collections.nCopies(100_000, parameter));
+        rows.add(functionStatic);
         rows.add(new ExportInventory.Omission("arg", OptionalLong.of(0x140001000L),
             "parameter", "NAMES_ONLY_PDB", "The names-only PDB has no type or local records"));
         rows.add(new ExportInventory.Omission("outside", OptionalLong.of(-1L),
@@ -93,8 +100,14 @@ class PdbExportReportTest {
         assertNotNull(summary, "Missing the omission summary");
         var namesOnly = summary.getAsJsonObject("namesOnly");
         assertNotNull(namesOnly, "Missing the names-only counts");
-        assertEquals(new JsonPrimitive(220_000), namesOnly.get("local"));
         assertEquals(new JsonPrimitive(1), namesOnly.get("parameter"));
+        var byReason = summary.getAsJsonObject("byReason");
+        assertNotNull(byReason, "Missing the grouped variable counts");
+        var noVariable = byReason.getAsJsonObject("NO_NAMED_VARIABLE_RECORD");
+        var noLocation = byReason.getAsJsonObject("NO_LOCATION_RECORD");
+        assertEquals(120_000, noVariable.get("local").getAsInt());
+        assertEquals(1, noVariable.get("function static").getAsInt());
+        assertEquals(100_000, noLocation.get("parameter location").getAsInt());
         assertEquals(new JsonPrimitive(0), summary.get("additionalDetailRows"));
         assertEquals(1, json.getAsJsonArray("omissions").size());
         assertEquals("outside", json.getAsJsonArray("omissions").get(0).getAsJsonObject().get("name").getAsString());
@@ -105,9 +118,22 @@ class PdbExportReportTest {
         Files.writeString(path, json.toString());
         assertEquals(1, terminalStatus(path));
         summary.addProperty("additionalDetailRows", 0);
-        namesOnly.addProperty("local", -1);
+        namesOnly.addProperty("parameter", -1);
         Files.writeString(path, json.toString());
         assertEquals(1, terminalStatus(path));
+        namesOnly.addProperty("parameter", 1);
+        noLocation.addProperty("parameter location", 0);
+        Files.writeString(path, json.toString());
+        assertEquals(1, terminalStatus(path));
+        noLocation.addProperty("parameter location", 100_000);
+        noLocation.addProperty("local", 1);
+        Files.writeString(path, json.toString());
+        assertEquals(1, terminalStatus(path));
+
+        var groupedOnly = JsonParser.parseString(report(List.of(parameter)).checkedJson(() -> false)).getAsJsonObject();
+        assertEquals(1, groupedOnly.getAsJsonObject("omissionSummary").getAsJsonObject("byReason")
+            .getAsJsonObject("NO_LOCATION_RECORD").get("parameter location").getAsInt());
+        assertEquals(0, groupedOnly.getAsJsonArray("omissions").size());
     }
 
     @Test
@@ -158,22 +184,60 @@ class PdbExportReportTest {
     }
 
     @Test
-    void readsOlderReportsAndRequiresBothNewCountsForTheCurrentSchema() throws Exception {
+    void readsOlderReportsAndRequiresTheInventoryOfEachSchema() throws Exception {
         var output = temp.resolve("inventory.json");
-        for (int schema : List.of(5, 6)) {
-            for (var fields : List.of(List.<String>of(), List.of("globalsExported"), List.of("publicNamesExported"),
-                    List.of("globalsExported", "publicNamesExported"))) {
+        for (int version : List.of(5, 6, 7)) {
+            for (int mask = 0; mask < 8; mask++) {
                 var json = JsonParser.parseString(report().checkedJson(() -> false)).getAsJsonObject();
-                json.remove("schemaVersion");
+                json.addProperty("schemaVersion", version);
                 json.remove("omissions");
-                for (String field : fields) json.remove(field);
-                json.addProperty("schemaVersion", schema);
+                if ((mask & 1) == 0) json.remove("globalsExported");
+                if ((mask & 2) == 0) json.remove("publicNamesExported");
+                if ((mask & 4) == 0) json.remove("locations");
                 Files.writeString(output, json.toString());
-                boolean legacy = schema == 5 && fields.size() == 2;
-                boolean current = schema == 6 && fields.isEmpty();
-                assertEquals(legacy || current ? 0 : 1, terminalStatus(output), json.toString());
+                int required = switch (version) { case 5 -> 0; case 6 -> 3; default -> 7; };
+                assertEquals(mask == required ? 0 : 1, terminalStatus(output), json.toString());
             }
         }
+    }
+
+    @Test
+    void validatesLocationCountsReasonsAndUnsignedIntervalsRegardlessOfFieldOrder() throws Exception {
+        var output = temp.resolve("locations.json");
+        var json = JsonParser.parseString(report().checkedJson(() -> false)).getAsJsonObject();
+        var rows = json.getAsJsonObject("locations");
+        rows.addProperty("unavailable", 1);
+        var sample = new com.google.gson.JsonObject();
+        sample.addProperty("function", "recovered");
+        sample.addProperty("ownerAddress", "0xffffffffffffe000");
+        sample.addProperty("block", "");
+        sample.addProperty("variable", "local");
+        sample.addProperty("kind", "local");
+        sample.addProperty("start", "0xffffffffffffe010");
+        sample.addProperty("end", "0xffffffffffffe020");
+        sample.addProperty("reason", "UNMAPPED_REGISTER");
+        sample.addProperty("detail", "No CodeView register for the slice");
+        sample.addProperty("evidence", "analyst fixture");
+        rows.getAsJsonArray("omissions").add(sample);
+        Files.writeString(output, json.toString());
+        assertEquals(0, terminalStatus(output));
+        for (String key : List.of("function", "variable", "evidence", "reason", "start", "end", "kind")) {
+            var original = sample.remove(key);
+            Files.writeString(output,json.toString());
+            assertEquals(1,terminalStatus(output),key);
+            sample.add(key,original);
+        }
+        rows.addProperty("lowered",1);
+        Files.writeString(output,json.toString());
+        assertEquals(1,terminalStatus(output));
+        rows.addProperty("emitted",1);
+        sample.add("end", sample.get("start"));
+        Files.writeString(output,json.toString());
+        assertEquals(1,terminalStatus(output));
+        sample.addProperty("end","0xffffffffffffe020");
+        rows.addProperty("unavailable",0);
+        Files.writeString(output,json.toString());
+        assertEquals(1,terminalStatus(output));
     }
 
     @Test
@@ -195,6 +259,7 @@ class PdbExportReportTest {
         }
         row.addProperty("name", "global");
         json.addProperty("schemaVersion", 5);
+        json.remove("locations");
         json.remove("globalsExported");
         json.remove("publicNamesExported");
         Files.writeString(output, json.toString());
@@ -207,7 +272,7 @@ class PdbExportReportTest {
         String valid = report().checkedJson(() -> false);
         for (String[] mutation : List.of(
                 new String[]{"\"PE_PDB\"", "\"ELF_DWARF\""},
-                new String[]{"\"schemaVersion\":6", "\"schemaVersion\":7"},
+                new String[]{"\"schemaVersion\":7", "\"schemaVersion\":8"},
                 new String[]{"\"machine\":34404", "\"machine\":65536"},
                 new String[]{"\"addressBits\":64", "\"addressBits\":16"},
                 new String[]{"\"functionsExported\":4", "\"functionsExported\":-1"},

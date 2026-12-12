@@ -12,7 +12,11 @@ import ghidradwarfforge.export.ExportRequest.PublicName;
 import ghidradwarfforge.model.FunctionRange;
 import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.pdb.PdbContent;
+import ghidradwarfforge.pdb.PdbTypes;
 import ghidradwarfforge.pdb.PdbWriter;
+import ghidradwarfforge.output.SourceBundle;
+import ghidradwarfforge.source.InstructionLine;
+import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.ProgramTypeModel.GlobalVariable;
 import ghidradwarfforge.types.TypeGraph;
@@ -63,14 +67,15 @@ final class PdbSymbolPlanTest {
     }
 
     @Test
-    void mapsNamesUsingTheOriginalSectionOrderAndOnlyTheDefensibleEntryRange() {
+    void mapsNamesAndAllAvailableProcedureRangesUsingOriginalSectionOrder() {
         var context = context();
         var plan = PdbSymbolPlan.build(context, model(), new ExportControl(() -> false, ignored -> { }));
         var payload = plan.content();
         var module = payload.modules().getFirst();
         assertEquals(PdbContent.Language.CXX, module.language());
-        assertEquals(List.of(new PdbContent.Procedure("code::entry", true, ENTRY, 12)), module.procedures());
-        assertEquals(List.of(new PdbContent.Data("data::value", true, DATA)), module.data());
+        var ranges = List.of(new PdbContent.Range(CODE + 0x10, ENTRY), new PdbContent.Range(CODE + 0x40, CODE + 0x48));
+        assertEquals(List.of(new PdbContent.Procedure("code::entry", true, ENTRY, 12, null, ranges)), module.procedures());
+        assertEquals(List.of(new PdbContent.Data("data::value", true, DATA, "int")), module.data());
         assertEquals(List.of(new PdbContent.Public("exported_entry", ENTRY, true),
             new PdbContent.Public("datum", DATA, false)), payload.publics());
         assertArrayEquals(context.sections().getFirst().headerBytes(), payload.sections().getFirst().header());
@@ -78,9 +83,103 @@ final class PdbSymbolPlanTest {
         assertEquals(1, plan.inventory().functions());
         assertEquals(1, plan.inventory().globals());
         var omissions = plan.inventory().omissions().stream().map(o -> o.name() + "/" + o.reason()).sorted().toList();
-        assertEquals(List.of("bad_entry/UNMAPPED_PROCEDURE", "code::entry/SEPARATE_CODE_RANGE",
-            "code::entry/SEPARATE_CODE_RANGE", "crosses_boundary/UNMAPPED_GLOBAL", "external/DECLARATION_ONLY",
-            "int/NAMES_ONLY_PDB", "invalid_code/UNMAPPED_PUBLIC_ADDRESS"), omissions);
+        assertEquals(List.of("bad_entry/UNMAPPED_PROCEDURE", "crosses_boundary/UNMAPPED_GLOBAL", "external/DECLARATION_ONLY",
+            "invalid_code/UNMAPPED_PUBLIC_ADDRESS"), omissions);
+    }
+
+    @Test
+    void bindsSeparatedInstructionsToPublishedSourceBytesAndPartLocalLines() throws Exception {
+        var original = model();
+        var request = original.program();
+        var owner = request.functions().getLast();
+        var source = SyntheticSourceFile.build("fixture", "x64", List.of(
+            new SyntheticSourceFile.FunctionText(owner.name(), owner.address(),
+                "int entry(void) {\n    return value;\n}", null, List.of(
+                    new SyntheticSourceFile.RelativeLine(2, List.of(CODE + 0x10, ENTRY, CODE + 0x42))))));
+        var rows = InstructionLine.fromTokens(source, request.functions(), address -> 2, () -> false);
+        var model = new ExportModel(original.target(), original.languageId(), original.compilerSpecId(), original.moduleLanguage(),
+            new ExportRequest(request.functions(), source, request.typeModel(), request.sourceFileName(), null, request.publicNames(), rows));
+        var output = SourceBundle.prepare("34".repeat(32), "fixture.pdb.c", source, 1, () -> false);
+        var files = output.manifest().parts().stream().map(part -> new PeWriterContext.SourceFile(
+            part.fileName(), part.fileName(), java.util.HexFormat.of().parseHex(part.sha256()))).toList();
+        var base = context();
+        var context = new PeWriterContext(base.machine(), base.preferredImageBase(), base.identity(), base.sections(),
+            base.moduleName(), base.objectName(), files, null, output.partitions());
+        var module = PdbSymbolPlan.build(context, model, new ExportControl(() -> false, ignored -> { })).content().modules().getFirst();
+        assertEquals(2, module.files().size());
+        assertEquals(PdbContent.ChecksumKind.SHA256, module.files().getLast().kind());
+        assertArrayEquals(java.security.MessageDigest.getInstance("SHA-256").digest(output.bytes(files.getLast().recordedName())),
+            module.files().getLast().checksum());
+        String leaf = files.getLast().recordedName();
+        assertEquals(List.of(new PdbContent.Line(leaf, 4, CODE + 0x10, CODE + 0x12),
+            new PdbContent.Line(leaf, 4, ENTRY, ENTRY + 2), new PdbContent.Line(leaf, 4, CODE + 0x42, CODE + 0x44)), module.lines());
+    }
+
+    @Test
+    void recordsOnlyRepresentableRowsAndReportsUnmappedSeparatedCode() {
+        var original = model();
+        var base = context();
+        var owner = new FunctionSymbol("entry", ENTRY, List.of(
+            new FunctionRange(ENTRY, 8), new FunctionRange(DATA, 4)));
+        var file = new PeWriterContext.SourceFile("original", "fixture.pdb.c", new byte[32]);
+        var context = new PeWriterContext(base.machine(), BASE, base.identity(), base.sections(),
+            base.moduleName(), base.objectName(), List.of(file));
+        var request = new ExportRequest(List.of(owner), null, null, file.recordedName(), null, List.of(), List.of(
+            new InstructionLine(owner, ENTRY, 2, PdbContent.Line.LAST_LINE),
+            new InstructionLine(owner, ENTRY + 2, 2, PdbContent.Line.LAST_LINE + 1),
+            new InstructionLine(owner, DATA, 2, 7)));
+        var input = new ExportModel(original.target(), original.languageId(), original.compilerSpecId(),
+            original.moduleLanguage(), request);
+        var plan = PdbSymbolPlan.build(context, input, new ExportControl(() -> false, ignored -> { }));
+        var module = plan.content().modules().getFirst();
+        assertEquals(List.of(), module.procedures().getFirst().separated());
+        assertEquals(List.of(new PdbContent.Line(file.recordedName(), PdbContent.Line.LAST_LINE, ENTRY, ENTRY + 2)),
+            module.lines());
+        assertEquals(List.of("UNMAPPED_CODE_RANGE", "UNREPRESENTABLE_LINE"), plan.inventory().omissions().stream()
+            .map(o -> o.reason()).sorted().toList());
+    }
+
+    @Test
+    void attachesTheFormalSignatureToItsNamedFunctionAndTheOriginalTypeToData() {
+        var original = model();
+        var program = original.program();
+        var pair = new TypeGraph.TypeRef("pair");
+        var pairPointer = new TypeGraph.TypeRef("pairPointer");
+        var nodes = new java.util.ArrayList<TypeGraph.TypeNode>(program.typeModel().types().nodes());
+        nodes.add(new TypeGraph.AggregateType("pair", "Pair", 16, TypeGraph.AggregateKind.STRUCTURE, List.of()));
+        nodes.add(new TypeGraph.IndirectionType("pairPointer", "Pair *", 8, TypeGraph.IndirectionKind.POINTER, pair));
+        var graph = new TypeGraph(nodes);
+        var integer = new TypeGraph.TypeRef("int");
+        var formal = new TypeGraph.Parameter("listed", integer, false);
+        var hidden = new TypeGraph.Parameter("return_storage", pairPointer, true, true);
+        var function = new ProgramTypeModel.FunctionSignature("entry", ENTRY, pair,
+            List.of(hidden, formal, new TypeGraph.Parameter("", pairPointer, false)),
+            List.of(), true, false, "__fastcall", "USER_DEFINED");
+        var alias = new ProgramTypeModel.FunctionSignature("alias", ENTRY, integer,
+            List.of(new TypeGraph.Parameter("aliasOnly", integer, false)), List.of(), false, false, "__fastcall", "USER_DEFINED");
+        var signatures = new ProgramTypeModel(graph, List.of(function, alias), program.typeModel().globals());
+        var input = new ExportRequest(program.functions(), program.syntheticSource(), signatures, "fixture.pdb.c", null, program.publicNames());
+        var model = new ExportModel(original.target(), original.languageId(), original.compilerSpecId(), original.moduleLanguage(), input);
+        var plan = PdbSymbolPlan.build(context(), model, new ExportControl(() -> false, ignored -> { }));
+        var module = plan.content().modules().getFirst();
+        var procedure = module.procedures().getFirst();
+        assertNotNull(procedure.type());
+        var signature = assertInstanceOf(PdbTypes.Procedure.class, plan.content().types().types().stream()
+            .filter(type -> type.key().equals(procedure.type())).findFirst().orElseThrow());
+        assertEquals("pair", signature.returnType());
+        assertEquals(List.of("int", "pairPointer"), signature.parameters());
+        assertEquals(List.of(new PdbContent.Local("listed", "int", true),
+            new PdbContent.Local("", "pairPointer", true)), procedure.scope().locals());
+        assertTrue(signature.variadic());
+        assertEquals("int", module.data().getFirst().type());
+        assertEquals(2, plan.inventory().parameters());
+        var reasons = plan.inventory().omissions().stream().map(item -> item.name() + "/" + item.reason()).toList();
+        assertTrue(reasons.contains("parameter[0] return_storage/HIDDEN_RETURN_STORAGE"));
+        assertTrue(reasons.contains("parameter[0] aliasOnly/NO_PROCEDURE_RECORD"));
+        var unnamed = plan.locations().omissions().stream().filter(row -> row.variable().equals("parameter[2]")).toList();
+        assertEquals(3, unnamed.size());
+        assertTrue(unnamed.stream().allMatch(row -> row.reason().equals("UNKNOWN_LIFETIME") && row.kind().equals("parameter")));
+        assertEquals(0, plan.locations().emitted());
     }
 
     @Test
@@ -102,7 +201,7 @@ final class PdbSymbolPlanTest {
         var module = payload.modules().getFirst();
         assertTrue(module.procedures().equals(List.of(new PdbContent.Procedure(procedure, true, ENTRY, 4))),
             "only the procedure whose full UTF-8 name fits should be emitted");
-        assertTrue(module.data().equals(List.of(new PdbContent.Data(global, true, DATA))),
+        assertTrue(module.data().equals(List.of(new PdbContent.Data(global, true, DATA, "int"))),
             "only the global whose full UTF-8 name fits should be emitted");
         assertTrue(payload.publics().equals(List.of(new PdbContent.Public("short_alias", ENTRY + 4, true),
             new PdbContent.Public(global, DATA, false))), "both fitting public names should survive");
