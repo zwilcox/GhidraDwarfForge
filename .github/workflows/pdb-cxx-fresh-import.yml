@@ -1,0 +1,65 @@
+name: Probe fresh Ghidra imports of the MSVC class references
+
+on:
+    push:
+        branches: [work/check-m9-cxx-fresh-import]
+
+permissions:
+    actions: read
+    contents: read
+
+env:
+    GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
+    GHIDRA_ARCHIVE_SHA256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+    GHIDRA_DOWNLOAD_URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+
+jobs:
+    import:
+        strategy:
+            fail-fast: false
+            matrix:
+                runner: [ubuntu-24.04, windows-2025]
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 18
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+              with:
+                  distribution: temurin
+                  java-version: '25'
+            - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+              with:
+                  path: ${{ runner.temp }}/ghidra-download/${{ env.GHIDRA_ARCHIVE }}
+                  key: ${{ runner.os == 'Windows' && 'ghidra-windows' || 'ghidra' }}-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+            - name: Install pinned Ghidra
+              run: python -B support/ci/install-ghidra.py
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  artifact-ids: '16028194000'
+                  run-id: '47747594128'
+                  github-token: ${{ github.token }}
+                  path: build/reference/x64
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  artifact-ids: '16028177864'
+                  run-id: '47747594128'
+                  github-token: ${{ github.token }}
+                  path: build/reference/arm64
+            - name: Apply the class references to fresh copies of the original executables
+              shell: pwsh
+              run: |
+                  python -B src/test/pdb/release/probe_cxx_imports.py --reference build/reference `
+                      --ghidra $env:GHIDRA_INSTALL_DIR --projects "$env:RUNNER_TEMP/cxx-fresh" `
+                      --reader src/test/pdb/release/ReadReleasePdb.java --output build/cxx-import-probe
+                  exit $LASTEXITCODE
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: always()
+              with:
+                  name: cxx-import-probe-${{ matrix.runner }}
+                  path: |
+                      build/cxx-import-probe/*.json
+                      build/cxx-import-probe/*.log
+                  if-no-files-found: warn
+                  retention-days: 7
