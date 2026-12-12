@@ -17,7 +17,11 @@ import java.util.Map;
 final class FrameDataRecords {
     static final int RECORD_LENGTH = 32;
     static final int FUNCTION_START = 0x4;
-    /** The registers LLVM names in programs; it writes others as {@code $} and their CodeView number. */
+    /**
+     * The registers a program can use, by CodeView number: the eight full-width general-purpose
+     * registers, under the names LLVM gives them. A CFA based on a partial register would lose the
+     * upper bits of the stack address, and a record counts 4 bytes for each saved register.
+     */
     private static final Map<Integer, String> NAMES = Map.of(17, "$eax", 18, "$ecx", 19, "$edx", 20, "$ebx",
         21, "$esp", 22, "$ebp", 23, "$esi", 24, "$edi");
 
@@ -58,26 +62,26 @@ final class FrameDataRecords {
                     || Long.compareUnsigned(row.address(), end) >= 0) {
                     throw new IllegalArgumentException("frame rows are out of order or outside their function");
                 }
-                checkRow(frame, row, machine);
+                checkRow(frame, row);
             }
             previous = frame;
         }
     }
 
-    private static void checkRow(PdbContent.FrameData frame, PdbContent.FrameRow row, int machine) {
+    private static void checkRow(PdbContent.FrameData frame, PdbContent.FrameRow row) {
         if (row.cfa() == null) {
             if (row.cfaOffset() != 0 || row.realignment() != null) {
                 throw new IllegalArgumentException("a row that searches for the return address has no CFA offset "
                     + "or realignment");
             }
         } else {
-            CodeViewRegisters.number(machine, row.cfa());
+            name(row.cfa());
             if (row.cfaOffset() < 4 || row.cfaOffset() > 0xffffffffL) {
                 throw new IllegalArgumentException("the CFA is at least 4 bytes above its register");
             }
         }
         for (PdbContent.SavedRegister saved : row.saved()) {
-            CodeViewRegisters.number(machine, saved.register());
+            name(saved.register());
             if (saved.offset() > -8 || saved.offset() < -0xffffffffL) {
                 throw new IllegalArgumentException("a saved register lies at least 8 bytes below the CFA");
             }
@@ -135,9 +139,18 @@ final class FrameDataRecords {
         return text.toString();
     }
 
+    /**
+     * The program's name for a register.
+     *
+     * @throws IllegalArgumentException if it isn't a full-width x86 general-purpose register
+     */
     private static String name(PdbContent.Register register) {
-        int number = CodeViewRegisters.number(CodeViewRegisters.I386, register);
-        return NAMES.getOrDefault(number, "$" + number);
+        String name = NAMES.get(CodeViewRegisters.number(CodeViewRegisters.I386, register));
+        if (name == null) {
+            throw new IllegalArgumentException(String.format("frame data uses %s bits %d+%d, not a full-width "
+                + "x86 general-purpose register", register.name(), register.bitOffset(), register.bitSize()));
+        }
+        return name;
     }
 
     private static List<PdbContent.FrameData> sorted(List<PdbContent.FrameData> frames) {
