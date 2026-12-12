@@ -109,8 +109,9 @@ public final class WindowsX64CallingConvention implements GhidraParameterAllocat
     public Resolution resolve(Function function, TaskMonitor task, Consumer<String> diagnostic) throws CancelledException {
         task.checkCancelled();
         var unchanged = new Resolution(Map.of(), Set.of());
-        if (function.getProgram() != program || function.hasCustomVariableStorage() ||
-                function.getCallingConvention() != convention) return unchanged;
+        if (function.getProgram() != program || function.hasCustomVariableStorage()) return unchanged;
+        var model = GhidraParameterAllocation.effectiveCallingConvention(function);
+        if (model != convention) return unchanged;
         var resultType = function.getReturn().getFormalDataType();
         boolean affected = allocationType(resultType) != resultType;
         var arguments = new ArrayList<DataType>();
