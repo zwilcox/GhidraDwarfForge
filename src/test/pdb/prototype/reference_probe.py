@@ -26,7 +26,9 @@ PDB in place, changing one thing:
 - no-udt-src-lines: each IPI LF_UDT_SRC_LINE and LF_UDT_MOD_SRC_LINE names no type, so no
   aggregate has a source line;
 - forge-string: S_COMPILE3's version string is GhidraDwarfForge, as the Java writer's is;
-- forge-string-writerish: forge-string and writerish at once.
+- forge-string-writerish: forge-string and writerish at once;
+- string-N: S_COMPILE3's version string is STRINGS[N], to find which producers cdb trusts to
+  describe a by-value aggregate as the object rather than as the caller's pointer.
 
 `build` writes the variants; `run` loads each in cdb, prints `x /f /v` for the four
 aggregate functions, and breaks where each formal's location starts to record
@@ -193,6 +195,20 @@ def no_linker_symbols(data):
     return bytes(pdb.data)
 
 
+STRINGS = (
+    "clang",
+    "Clang",
+    "CLANG",
+    "xclangx",
+    "LLVM",
+    "GhidraDwarfForge clang",
+    "GhidraDwarfForge (clang-compatible CodeView)",
+    "GhidraDwarfForge (Clang-compatible CodeView)",
+    "GhidraDwarfForge (LLVM-compatible CodeView)",
+    "Microsoft (R) Optimizing Compiler",
+    "",
+)
+
 VARIANTS = {
     "control": None,
     "no-location": drop_locations,
@@ -211,6 +227,7 @@ VARIANTS = {
     "no-udt-src-lines": "no-udt-src-lines",
     "forge-string": compile_record(text="GhidraDwarfForge"),
     "forge-string-writerish": "forge-string-writerish",
+    **{f"string-{number}": compile_record(text=text) for number, text in enumerate(STRINGS)},
 }
 
 
@@ -284,7 +301,8 @@ def build(options):
         else:
             patched = patch(pdb_bytes, change)
         (directory / "types.pdb").write_bytes(patched)
-    manifest = {"variants": list(VARIANTS), "breaks": {name: f"0x{rva:x}" for name, rva in breaks.items()}}
+    manifest = {"variants": list(VARIANTS), "breaks": {name: f"0x{rva:x}" for name, rva in breaks.items()},
+        "strings": {f"string-{number}": text for number, text in enumerate(STRINGS)}}
     (options.out / "manifest.json").write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
     print(f"reference probe: {len(VARIANTS)} variants, breaks {manifest['breaks']}")
 
