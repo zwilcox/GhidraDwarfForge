@@ -357,7 +357,8 @@ class PdbSymbolsTest {
             assertEquals(SymbolRecords.S_COMPILE3, kind(stream, compile));
             assertEquals(modules.get(index).language().code, stream.getInt(compile + 4));
             assertEquals(0xd0, Short.toUnsignedInt(stream.getShort(compile + 8)));
-            assertEquals("GhidraDwarfForge", cString(stream, compile + 26));
+            // WinDbg trusts by-value aggregate parameters only when "clang" is a word of this string.
+            assertEquals("GhidraDwarfForge CodeView compatible with clang", cString(stream, compile + 26));
             assertEquals(0, stream.getInt(module.symbolBytes()), "global references follow the symbols");
             assertEquals(module.symbolBytes() + 4, stream.limit());
 

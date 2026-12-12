@@ -292,6 +292,8 @@ PDB_WRITER_MUTANTS = [
      "procedure.global() ? S_PROCREF : S_LPROCREF", "S_PROCREF"),
     ("compile-omits-language", PDB_RECORDS, PDB_SYMBOLS_TEST,
      ".u32(language.code).u16(cpu(machine))", ".u32(0).u16(cpu(machine))"),
+    ("compile-names-only-producer", PDB_RECORDS, PDB_SYMBOLS_TEST,
+     "return record(S_COMPILE3, fields.cString(COMPILER));", "return record(S_COMPILE3, fields.cString(PRODUCER));"),
     ("arm64-written-as-amd64", PDB_RECORDS, PDB_SYMBOLS_TEST, "0xaa64, 0xf6,", "0xaa64, 0xd0,"),
     ("writer-skips-module-cancellation-check", PDB_WRITER, PDB_SYMBOLS_TEST,
      "            checkCancelled(cancelled);\n            PdbContent.Module module", "            PdbContent.Module module"),
