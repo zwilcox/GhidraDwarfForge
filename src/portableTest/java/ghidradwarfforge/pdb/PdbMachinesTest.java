@@ -440,10 +440,14 @@ class PdbMachinesTest {
     void frameDataPrograms() {
         var plain = new PdbContent.FrameRow(0, null, 0, List.of(), 0, null);
         assertEquals("$T0 .raSearch = $eip $T0 ^ = $esp $T0 4 + = ", FrameDataRecords.program(plain));
-        var exact = new PdbContent.FrameRow(0, register("ESP", 32), 16, List.of(saved("ESI", -8),
-            new PdbContent.SavedRegister(register("ECX", 16), -12)), 0, null);
-        assertEquals("$T0 $esp 12 + = $eip $T0 ^ = $esp $T0 4 + = $esi $T0 4 - ^ = $10 $T0 8 - ^ = ",
+        var exact = new PdbContent.FrameRow(0, register("ESP", 32), 16, List.of(saved("ESI", -8), saved("ECX", -12)),
+            0, null);
+        assertEquals("$T0 $esp 12 + = $eip $T0 ^ = $esp $T0 4 + = $esi $T0 4 - ^ = $ecx $T0 8 - ^ = ",
             FrameDataRecords.program(exact));
+        // A program has no name for a partial register: CX would be restored from a 4-byte slot.
+        var partial = new PdbContent.FrameRow(0, register("ESP", 32), 16,
+            List.of(new PdbContent.SavedRegister(register("ECX", 16), -8)), 0, null);
+        assertThrows(IllegalArgumentException.class, () -> FrameDataRecords.program(partial));
         var realigned = new PdbContent.FrameRow(0, EBP, 8, List.of(saved("EBX", -12)), 0,
             new PdbContent.Realignment(16, 64));
         assertEquals("$T1 $ebp 4 + = $T0 $T1 12 - 64 @ = $eip $T1 ^ = $esp $T1 4 + = $ebx $T1 8 - ^ = ",
@@ -529,6 +533,12 @@ class PdbMachinesTest {
             () -> x86Row(row(1, null, 0, 0, aligned)),
             () -> x86Row(row(1, EBP, 3, 0, null)),
             () -> x86Row(row(1, register("RBP", 64), 8, 0, null)),
+            // AL, BP and the low half of XMM0 have x86 numbers, but none can hold a 32-bit CFA.
+            () -> x86Row(row(1, register("EAX", 8), 8, 0, null)),
+            () -> x86Row(row(1, register("EBP", 16), 8, 0, null)),
+            () -> x86Row(row(1, register("XMM0", 32), 8, 0, null)),
+            () -> x86Row(search(START + 1, new PdbContent.SavedRegister(register("ECX", 16), -8))),
+            () -> x86Row(search(START + 1, new PdbContent.SavedRegister(register("EAX", 8), -8))),
             () -> x86Row(search(START + 1, saved("EBX", -4))),
             () -> x86Row(search(START + 1, saved("R8", -8))),
             () -> x86Row(row(1, null, 0, -1, null)),
@@ -539,6 +549,10 @@ class PdbMachinesTest {
             () -> longText(function(0x20000, 0, START + 0x10000, search(START))));
         for (int index = 0; index < invalid.size(); index++) {
             assertThrows(IllegalArgumentException.class, invalid.get(index)::run, "case " + index);
+        }
+        // Each full-width general-purpose register can be the CFA's base and can be saved.
+        for (String name : List.of("EAX", "ECX", "EDX", "EBX", "ESP", "EBP", "ESI", "EDI")) {
+            x86Row(new PdbContent.FrameRow(START + 1, register(name, 32), 8, List.of(saved(name, -8)), 0, null));
         }
         // A prologue of 0xffff bytes is the longest the record holds.
         longText(function(0x20000, 0, START + 0xffff, search(START)));
