@@ -1,0 +1,71 @@
+#0 S_GPROC32 [size = 48] `scopes`
+    parent = 0, end = #11, addr = 0001:0000, code size = 72
+    type = `int (int, int)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 0, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = ARM64_NOREG, param fp reg = ARM64_NOREG
+#2 S_LOCAL [size = 16] `count`
+    type = `int`, flags = param
+#3 S_DEFRANGE_REGISTER [size = 16]
+    register = ARM64_W0, may have no name = false, range start = 0001:0000, length = 64
+    gaps = []
+#4 S_LOCAL [size = 16] `step`
+    type = `int`, flags = param
+#5 S_DEFRANGE_REGISTER [size = 16]
+    register = ARM64_W1, may have no name = false, range start = 0001:0000, length = 72
+    gaps = []
+#6 S_LOCAL [size = 12] `i`
+    type = `int`, flags = none
+#7 S_DEFRANGE_REGISTER [size = 16]
+    register = ARM64_W1, may have no name = false, range start = 0001:0052, length = 20
+    gaps = []
+#8 S_LOCAL [size = 12] `i`
+    type = `int`, flags = none
+#9 S_DEFRANGE_REGISTER [size = 16]
+    register = ARM64_W0, may have no name = false, range start = 0001:0052, length = 12
+    gaps = []
+#10 S_LDATA32 [size = 20] `calls`
+    type = `int`, addr = 0003:0000
+#11 S_END [size = 4]
+
+#0 S_GPROC32 [size = 48] `split`
+    parent = 0, end = #4, addr = 0001:0072, code size = 12
+    type = `__int64 (pair)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 0, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = ARM64_NOREG, param fp reg = ARM64_NOREG
+#2 S_LOCAL [size = 16] `value`
+    type = `pair`, flags = param | optimized away
+#3 S_LOCAL [size = 16] `copy`
+    type = `pair`, flags = optimized away
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 48] `aligned`
+    parent = 0, end = #6, addr = 0001:0084, code size = 100
+    type = `int (int)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 64, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = ARM64_NOREG, param fp reg = ARM64_NOREG
+#2 S_LOCAL [size = 16] `seed`
+    type = `int`, flags = param
+#3 S_DEFRANGE_REGISTER [size = 16]
+    register = ARM64_W0, may have no name = false, range start = 0001:0084, length = 100
+    gaps = []
+#4 S_LOCAL [size = 16] `block`
+    type = ``, flags = none
+#5 S_DEFRANGE_REGISTER_REL [size = 20]
+    register = ARM64_SP, offset = 0, offset in parent = 0, has spilled udt = false
+    range = [0001:0108,+76), gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 48] `entry`
+    parent = 0, end = #2, addr = 0001:0184, code size = 68
+    type = `int ()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 32, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = ARM64_NOREG, param fp reg = ARM64_NOREG
+#2 S_END [size = 4]
