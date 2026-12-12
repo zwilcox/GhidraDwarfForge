@@ -83,6 +83,7 @@
             "ghidradwarfforge/encoding/Leb128.java",
             "ghidradwarfforge/pdb/CodeViewRegisters.java",
             "ghidradwarfforge/pdb/DbiStream.java",
+            "ghidradwarfforge/pdb/FrameDataRecords.java",
             "ghidradwarfforge/pdb/GlobalSymbolHash.java",
             "ghidradwarfforge/pdb/LineRecords.java",
             "ghidradwarfforge/pdb/LittleEndianOutput.java",

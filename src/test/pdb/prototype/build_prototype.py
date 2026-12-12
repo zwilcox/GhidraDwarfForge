@@ -10,7 +10,9 @@ instead of fixture.c:
   contributions, section map, section headers, publics and globals;
 - by patching the reference PDB in place: line numbers, the file checksum and
   the recorded file name change, and every stream keeps its size. The /names
-  hash table is not updated, so lookups of a file by name are not exercised.
+  hash table is not updated, so lookups of a file by name are not exercised;
+- by rewriting scale's variables in lld's and the writer's PDBs as S_REGREL32
+  records, in place, to see which arrangements of them cdb shows.
 
 Copies of the PE carry no debug directory or an NB10 record, so a Windows
 runner can check how WinDbg matches each kind of image.
@@ -267,6 +269,83 @@ def patch_reference(reference, mapping, md5, original_name, source_name, signatu
     return bytes(pdb.data)
 
 
+S_END = 0x0006
+S_FRAMEPROC = 0x1012
+S_REGREL32 = 0x1111
+S_LPROC32 = 0x110F
+S_GPROC32 = 0x1110
+S_LOCAL = 0x113E
+S_DEFRANGE_FRAMEPOINTER_REL = 0x1142
+S_DEFRANGE_REGISTER_REL = 0x1145
+CV_LOCAL_IS_PARAMETER = 1
+# The CodeView register for each frame base S_FRAMEPROC encodes: 1 is the stack pointer and
+# 2 the frame pointer. Only x64 locations are measured from a frame base.
+FRAME_BASE_REGISTERS = {0x8664: {1: 335, 2: 334}}
+
+
+def register_relative_variant(data, machine, convert, first=None):
+    """Rewrite BREAK_FUNCTION's variables in the fixture module, in place.
+
+    Each variable named in convert that is an S_LOCAL with one range becomes an
+    S_REGREL32 at the same offset from the same register, padded with zeros to the
+    bytes the two records held. The variable named first then moves ahead of the
+    others. No other record moves, so every offset that points into the module holds.
+    """
+    pdb = MsfFile(data)
+    stream, end, _ = fixture_module(pdb)
+    module = pdb.read(stream)
+    cursor, inside, frame, variables = 4, False, None, []
+    while cursor < end:
+        length, kind = struct.unpack_from("<HH", module, cursor)
+        after = cursor + 2 + length
+        if kind in (S_GPROC32, S_LPROC32):
+            name = module[cursor + 39:module.index(b"\0", cursor + 39)].decode("utf-8")
+            inside = name == BREAK_FUNCTION
+        elif inside and kind == S_FRAMEPROC:
+            frame = struct.unpack_from("<I", module, cursor + 26)[0]
+        elif inside and kind == S_LOCAL:
+            following, related = struct.unpack_from("<HH", module, after)
+            stop = after + 2 + following
+            variable_type, flags = struct.unpack_from("<IH", module, cursor + 4)
+            name = module[cursor + 10:module.index(b"\0", cursor + 10)].decode("utf-8")
+            if related == S_DEFRANGE_FRAMEPOINTER_REL:
+                shift = 16 if flags & CV_LOCAL_IS_PARAMETER else 14
+                register = FRAME_BASE_REGISTERS[machine][(frame >> shift) & 3]
+                offset = struct.unpack_from("<i", module, after + 4)[0]
+            elif related == S_DEFRANGE_REGISTER_REL:
+                register, _, offset = struct.unpack_from("<HHi", module, after + 4)
+            else:
+                raise ValueError(f"{name} has range record 0x{related:04x}")
+            variables.append((cursor, stop, name, (offset, variable_type, register)))
+            after = stop
+        elif inside and kind == S_REGREL32:
+            name = module[cursor + 14:module.index(b"\0", cursor + 14)].decode("utf-8")
+            variables.append((cursor, after, name, None))
+        elif inside and kind == S_END:
+            break
+        elif inside:
+            raise ValueError(f"unexpected record 0x{kind:04x} in {BREAK_FUNCTION}")
+        cursor = after
+    names = [name for _, _, name, _ in variables]
+    if not set(convert) | {first} - {None} <= set(names):
+        raise ValueError(f"{BREAK_FUNCTION} has {names}, not {sorted(convert)} and {first}")
+    if any(stop != start for (_, stop, _, _), (start, _, _, _) in zip(variables, variables[1:])):
+        raise ValueError(f"{BREAK_FUNCTION}'s variables are not consecutive records")
+    records = []
+    for start, stop, name, location in variables:
+        record = module[start:stop]
+        if name in convert and location is not None:
+            fields = struct.pack("<iIH", *location) + name.encode("utf-8") + b"\0"
+            record = struct.pack("<HH", stop - start - 2, S_REGREL32) + fields
+            if len(record) > stop - start:
+                raise ValueError(f"no room for {name}'s S_REGREL32")
+            record += bytes(stop - start - len(record))
+        records.append((name, record))
+    records.sort(key=lambda item: item[0] != first)
+    pdb.write(stream, variables[0][0], b"".join(record for _, record in records))
+    return bytes(pdb.data)
+
+
 SYMBOL_RECORD = re.compile(r"^\s*\d+ \| (?P<kind>S_[A-Z0-9_]+) \[size = \d+\] `(?P<name>[^`]*)`\n(?P<detail>[^\n]*)",
     re.MULTILINE)
 RECORD_ADDRESS = re.compile(r"addr = (?P<section>\d+):(?P<offset>\d+)")
@@ -277,6 +356,18 @@ DEFRANGE = re.compile(r"range = \[(?P<section>\d+):(?P<offset>\d+),\+(?P<length>
 # S_FRAMEPROC's frame registers, as the writer's frame bases.
 FRAME_BASES = {"RSP": "STACK_POINTER", "RBP": "FRAME_POINTER", "R13": "BASE_POINTER", "ARM64_NOREG": "NONE",
     "NONE": "NONE"}
+# The writer's register, Ghidra's canonical name and its width in bits, for each register lld
+# measures a register-relative location from.
+REGISTER_RELATIVE_BASES = {"ARM64_SP": ("sp", 64)}
+# The procedure whose variables the prototype gives the writer as offsets from the stack
+# pointer over the whole procedure, so that the writer writes them as S_REGREL32, parameters
+# first, as MSVC does. On x64, lld measures them from the frame base, which S_FRAMEPROC names
+# as RSP after the prologue; on ARM64, from ARM64_SP. The breakpoint is past the prologue, so
+# the variables' addresses are the same there.
+WHOLE_FUNCTION_PROCEDURE = BREAK_FUNCTION
+# The frame bases from which a frame-relative offset in WHOLE_FUNCTION_PROCEDURE becomes
+# register-relative: the writer's register, Ghidra's canonical name, and its width in bits.
+WHOLE_FUNCTION_BASES = {"RSP": ("RSP", 64)}
 MODULE_HEADER = re.compile(r"^\s*Mod \d+ \| `(?P<name>[^`]*)`:", re.MULTILINE)
 WRITER_NAMES = ["entry", "scale", "global_counter"]
 # What dv shows for scale's variables at the breakpoint: their types, names and the one known value.
@@ -292,10 +383,10 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
 
     The symbol dumps print section numbers and offsets in decimal. WriterPrototype supplies
     the types, from fixture.c. Each procedure's frame and variables follow it; a variable's
-    frame-relative locations follow the variable. Other locations, such as ARM64's
-    register-relative ones, are left out: the writer has only the AMD64 register table. The
-    lines are lld's line ranges, renumbered for the synthetic source and recorded under its
-    leaf name with its MD5, as the export contract has it.
+    frame-relative and register-relative locations follow the variable, and the locations of
+    WHOLE_FUNCTION_PROCEDURE's variables are relative to the stack pointer over the procedure.
+    The lines are lld's line ranges, renumbered for the synthetic source and recorded under
+    its leaf name with its MD5, as the export contract has it.
     """
     def address(detail):
         match = RECORD_ADDRESS.search(detail)
@@ -308,6 +399,7 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
         for section in image.sections]
     output.append("module C fixture.obj")
     modules = list(MODULE_HEADER.finditer(symbols))
+    procedure = base = local_base = parameter_base = None
     for index, module in enumerate(modules):
         if not module.group("name").endswith("fixture.obj"):
             continue
@@ -317,15 +409,18 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
             if kind in ("S_GPROC32", "S_LPROC32"):
                 size = int(re.search(r"code size = (\d+)", detail).group(1))
                 global_ = int(kind == "S_GPROC32")
+                procedure = (record.group("name"), address(detail), address(detail) + size)
                 output.append(f"procedure {global_} {address(detail):x} {size} {record.group('name')}")
             elif kind == "S_FRAMEPROC":
                 frame = re.search(r"size = (\d+),.*?callee saved registers = (\d+).*?local fp reg = (\w+), "
                     r"param fp reg = (\w+)", detail, re.DOTALL)
+                local_base, parameter_base = frame.group(3), frame.group(4)
                 output.append(f"frame {frame.group(1)} {frame.group(2)} {FRAME_BASES[frame.group(3)]} "
                     f"{FRAME_BASES[frame.group(4)]}")
             elif kind == "S_LOCAL":
                 local = re.search(r"type=0x[0-9A-F]+ \(([^)]*)\), flags = (.*)", detail)
                 output.append(f"local {int('param' in local.group(2))} {local.group(1)} {record.group('name')}")
+                base = parameter_base if "param" in local.group(2) else local_base
             elif kind == "S_DEFRANGE_FRAMEPOINTER_REL":
                 if "gaps = []" not in detail:
                     raise ValueError(f"unexpected gaps in {detail}")
@@ -333,7 +428,23 @@ def writer_input(image, guid, age, symbols, globals_dump, publics, lines, mappin
                 start = (image.image_base + image.sections[int(span.group("section")) - 1]["address"]
                     + int(span.group("offset")))
                 offset = int(re.search(r"offset = (-?\d+)", detail).group(1))
-                output.append(f"framerel {offset} {start:x} {start + int(span.group('length')):x}")
+                if procedure[0] == WHOLE_FUNCTION_PROCEDURE and base in WHOLE_FUNCTION_BASES:
+                    name, bits = WHOLE_FUNCTION_BASES[base]
+                    output.append(f"regrel {name} {bits} {offset} {procedure[1]:x} {procedure[2]:x}")
+                else:
+                    output.append(f"framerel {offset} {start:x} {start + int(span.group('length')):x}")
+            elif kind == "S_DEFRANGE_REGISTER_REL":
+                relative = re.search(r"register = (\w+), offset = (-?\d+), offset in parent = (\d+)", detail)
+                if "gaps = []" not in detail or relative.group(3) != "0":
+                    raise ValueError(f"unexpected gaps or pieces in {detail}")
+                name, bits = REGISTER_RELATIVE_BASES[relative.group(1)]
+                span = DEFRANGE.search(detail)
+                start = (image.image_base + image.sections[int(span.group("section")) - 1]["address"]
+                    + int(span.group("offset")))
+                end = start + int(span.group("length"))
+                if procedure[0] == WHOLE_FUNCTION_PROCEDURE:
+                    start, end = procedure[1], procedure[2]
+                output.append(f"regrel {name} {bits} {relative.group(2)} {start:x} {end:x}")
     for record in SYMBOL_RECORD.finditer(globals_dump):
         if record.group("kind") in ("S_GDATA32", "S_LDATA32"):
             global_ = int(record.group("kind") == "S_GDATA32")
@@ -488,6 +599,14 @@ def build(arch, tools, out):
         run([tools.java, "-cp", str(Path(tools.writer_classpath).resolve()), "WriterPrototype", "forge.txt",
             "forge.pdb"], cwd=build_dir)
         pdbs["forge"] = build_dir / "forge.pdb"
+    # How cdb reads S_REGREL32 records beside S_LOCAL ones: lld's PDB with variables rewritten.
+    register_relative = {"regrel-lld-total": ("total",), "regrel-lld-all": ("p", "factor", "total"),
+        "regrel-lld-total-first": ("total",)}
+    for name, convert in register_relative.items():
+        first = "total" if name.endswith("-first") else None
+        (build_dir / f"{name}.pdb").write_bytes(register_relative_variant(pdbs["patched"].read_bytes(),
+            matched.machine, convert, first))
+        pdbs[name] = build_dir / f"{name}.pdb"
     for name in pdbs:
         run([tools.pdbutil, "dump", "-summary", "-streams", "-modules", "-files", "-symbols", "-l",
             "-section-contribs", "-publics", "-globals", f"{name}.pdb"], cwd=build_dir,
@@ -579,12 +698,21 @@ def build(arch, tools, out):
             "The Java writer's PDB (#266, #268, #272): x lists the names with their signatures, ln, bp and k name "
             "scale, and dt shows struct point's layout",
             required=True)
-        lines_expect = synthetic_expect
-        if matched.machine == 0x8664:
-            lines_expect = dict(synthetic_expect, locals=WRITER_LOCALS)
-        scenario("forge-writer-lines", "matched", "forge", "synthetic", "/f", lines_expect,
-            "The Java writer's PDB (#270, #272): its line records place the breakpoint at the synthetic source line, "
-            "and on x64 dv shows scale's parameters and local", required=True)
+        scenario("forge-writer-lines", "matched", "forge", "synthetic", "/f", dict(synthetic_expect, locals=WRITER_LOCALS),
+            "The Java writer's PDB (#270, #272, #274): its line records place the breakpoint at the synthetic source "
+            "line, and dv shows scale's parameters and local", required=True)
+
+    register_relative_questions = {
+        "regrel-lld-total": "lld's PDB with total as S_REGREL32 after its S_LOCAL parameters: dv shows "
+            "scale's parameters and local",
+        "regrel-lld-all": "lld's PDB with every variable of scale as S_REGREL32: dv shows scale's parameters "
+            "and local",
+        "regrel-lld-total-first": "lld's PDB with total as S_REGREL32 ahead of its S_LOCAL parameters: dv "
+            "shows scale's parameters and local; x shows the signature cdb then builds",
+    }
+    for name in register_relative:
+        scenario(name, "matched", name, "synthetic", "/f", dict(synthetic_expect, locals=WRITER_LOCALS),
+            register_relative_questions[name])
 
     manifest = {
         "arch": arch, "target": TARGETS[arch], "machine": f"0x{matched.machine:04x}",
