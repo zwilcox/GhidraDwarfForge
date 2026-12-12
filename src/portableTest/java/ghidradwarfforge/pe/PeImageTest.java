@@ -145,6 +145,18 @@ class PeImageTest {
     }
 
     @Test
+    void resolvesRvaOnlyDebugDataAfterAnEmptySection() throws Exception {
+        var b = fixture(false, true);
+        byte[] fileBacked = Arrays.copyOfRange(b.array(), TABLE, TABLE + 40);
+        b.put(TABLE, new byte[40]).put(TABLE + 40, fileBacked);
+        b.putInt(DEBUG + 24, 0);
+        var image = read(b);
+        assertEquals(0, image.sections().getFirst().virtualExtent());
+        assertEquals(2, image.sections().get(1).number());
+        assertArrayEquals(GUID, image.identity().guidWireBytes());
+    }
+
+    @Test
     void duplicateRecordsMustAgreeOnIdentityAndPath() throws Exception {
         var b = fixture(false, true);
         b.putInt(DIRECTORY + 4, 56);
@@ -157,6 +169,21 @@ class PeImageTest {
             b.put(0x300 + offset, (byte) (v ^ 1));
             assertThrows(IOException.class, () -> read(b));
             b.put(0x300 + offset, v);
+        }
+    }
+
+    @Test
+    void rejectsMixedCodeViewKindsAndDifferentNb10Signatures() throws Exception {
+        for (boolean mixedKinds : new boolean[]{false, true}) {
+            var b = fixture(false, mixedKinds);
+            var legacy = fixture(false, false);
+            int size = legacy.getInt(DEBUG + 16);
+            b.putInt(DIRECTORY + 4, 56);
+            b.putInt(DEBUG + 28 + 12, 2).putInt(DEBUG + 28 + 16, size);
+            b.putInt(DEBUG + 28 + 20, 0x1100).putInt(DEBUG + 28 + 24, 0x300);
+            b.put(0x300, legacy.array(), PAYLOAD, size).putInt(0x300 + 8, 0xabcdef10);
+            var error = assertThrows(IOException.class, () -> read(b));
+            assertEquals("Conflicting PE CodeView records", error.getMessage());
         }
     }
 
@@ -219,6 +246,42 @@ class PeImageTest {
         rejects(b -> b.putInt(PAYLOAD, 0));
         rejects(b -> b.putInt(DEBUG + 16, 24 + PATH.length));
         rejects(b -> b.putInt(DEBUG + 16, 24));
+    }
+
+    @Test
+    void rejectsInconsistentHeaderAndDirectoryBounds() {
+        rejects(b -> b.putShort(PE + 6, (short) 97));
+        rejects(b -> b.putInt(OPT + 56, 0));
+        rejects(b -> b.putInt(OPT + 60, 0x501));
+        rejects(b -> b.putInt(TABLE + 20, 0x1ff));
+        rejects(b -> b.putInt(DIRECTORY + 4, 0));
+        rejects(b -> b.putInt(DIRECTORY + 4, 28 * 65_537));
+        rejects(b -> b.putInt(DEBUG + 20, 0).putInt(DEBUG + 24, 0));
+    }
+
+    @Test
+    void rejectsAnExplicitlyTerminatedNb10NamePastThePathLimit() throws Exception {
+        var b = ByteBuffer.allocate(0x12000).order(ByteOrder.LITTLE_ENDIAN);
+        b.put(0, fixture(false, false).array());
+        b.putInt(OPT + 56, 0x20000);
+        b.putInt(TABLE + 8, 0x11000).putInt(TABLE + 16, 0x11000);
+        b.putInt(TABLE + 48, 0);
+        Arrays.fill(b.array(), PAYLOAD + 16, PAYLOAD + 16 + 65_537, (byte) 'a');
+        b.putInt(DEBUG + 16, 16 + 65_537 + 1);
+        var error = assertThrows(IOException.class, () -> read(b));
+        assertEquals("Unterminated or oversized CodeView PDB path", error.getMessage());
+    }
+
+    @Test
+    void publicPeFieldValuesRequireCompleteIdentityAndOriginalSectionHeaders() {
+        assertThrows(IllegalArgumentException.class, () -> new PeImage.Section(0, new byte[40]));
+        assertThrows(IllegalArgumentException.class, () -> new PeImage.Section(97, new byte[40]));
+        assertThrows(IllegalArgumentException.class, () -> new PeImage.Section(1, null));
+        var kind = PeImage.IdentitySource.RSDS;
+        assertThrows(IllegalArgumentException.class, () -> new PeImage.Identity(null, GUID, 0, 1, PATH));
+        assertThrows(IllegalArgumentException.class, () -> new PeImage.Identity(kind, null, 0, 1, PATH));
+        assertThrows(IllegalArgumentException.class, () -> new PeImage.Identity(kind, new byte[15], 0, 1, PATH));
+        assertThrows(IllegalArgumentException.class, () -> new PeImage.Identity(kind, GUID, 0, 1, null));
     }
 
     @Test
