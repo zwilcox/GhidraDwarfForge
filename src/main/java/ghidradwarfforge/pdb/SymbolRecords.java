@@ -42,7 +42,16 @@ final class SymbolRecords {
         0x01f0, 0x40, // POWERPC: CV_CFL_PPC601
         0x01a6, 0x53); // SH4: CV_CFL_SH4
 
+    /** The producer that {@code LF_BUILDINFO} names, and {@code S_COMPILE3} on every machine but AMD64. */
     static final String PRODUCER = "GhidraDwarfForge";
+    /**
+     * The version string of {@code S_COMPILE3} on AMD64. It leads with the producer and names clang as a separate,
+     * lowercase, space-delimited word, because WinDbg trusts a by-value aggregate parameter's type and location only
+     * from a module whose string has that word. Without it, cdb shows an aggregate that the x64 ABI passes by
+     * reference as a pointer and reads the object's first bytes as that pointer. The records describe the object
+     * itself, as clang's do; {@code Clang}, {@code clang-compatible} and {@code (for clang)} don't count.
+     */
+    static final String AMD64_COMPILER = PRODUCER + " CodeView compatible with clang";
     /** The longest CodeView record, length and kind included, as LLVM's {@code MaxRecordLength}. */
     static final int MAX_RECORD_LENGTH = 0xff00;
 
@@ -72,7 +81,12 @@ final class SymbolRecords {
         for (int version = 0; version < 8; version++) {
             fields.u16(0);
         }
-        return record(S_COMPILE3, fields.cString(PRODUCER));
+        return record(S_COMPILE3, fields.cString(compiler(machine)));
+    }
+
+    /** The version string {@code S_COMPILE3} gives for a COFF machine. */
+    static String compiler(int machine) {
+        return machine == CodeViewRegisters.AMD64 ? AMD64_COMPILER : PRODUCER;
     }
 
     static int cpu(int machine) {
