@@ -1,0 +1,129 @@
+name: Measure the PR 291 coverage additions
+
+on:
+    push:
+        branches:
+            - work/check-m3-windows-formatter-consumer
+        paths:
+            - .github/workflows/pdb-m3-coverage-rehearsal.yml
+
+permissions:
+    actions: read
+    contents: read
+
+env:
+    GHIDRA_ARCHIVE: ghidra_12.2_PUBLIC_20261016.zip
+    GHIDRA_ARCHIVE_SHA256: 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+    GHIDRA_DOWNLOAD_URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+    ORG_GRADLE_PROJECT_testCoverage: "true"
+
+jobs:
+    measure:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+              with:
+                  distribution: temurin
+                  java-version: 25
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+              with:
+                  path: ${{ runner.temp }}/ghidra-download/${{ env.GHIDRA_ARCHIVE }}
+                  key: ghidra-${{ env.GHIDRA_ARCHIVE_SHA256 }}
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              with:
+                  name: combined-java-coverage
+                  path: baseline
+                  github-token: ${{ github.token }}
+                  run-id: 49005771610
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              with:
+                  name: combined-javaexec-input
+                  path: baseline-input
+                  github-token: ${{ github.token }}
+                  run-id: 49005771610
+            - name: Install the same Ghidra and compiler tools
+              run: |
+                  python3 -B support/ci/install-ghidra.py
+                  bash support/ci/install-target-packages.sh clang-18 lld-18 llvm-18
+            - name: Fetch the pinned coverage tools, checker codec and JUnit
+              run: |
+                  set -euo pipefail
+                  directory="$RUNNER_TEMP/coverage-tools"
+                  while read -r digest artifact; do
+                      destination="$directory/$artifact"
+                      mkdir -p "$(dirname "$destination")"
+                      for repository in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+                          if curl -fsSL --retry 2 --max-time 60 "$repository/$artifact" -o "$destination"; then
+                              break
+                          fi
+                      done
+                      echo "$digest  $destination" | sha256sum -c -
+                  done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256 support/ci/junit.sha256)
+                  {
+                      echo "FORGE_PINNED_COVERAGE_TOOLS=$directory"
+                      echo "FORGE_CHECKER_CODEC_JAR=$directory/$(awk '{print $2}' support/ci/checker-codec.sha256)"
+                      echo "FORGE_JUNIT_JAR=$directory/$(awk '{print $2}' support/ci/junit.sha256)"
+                  } >> "$GITHUB_ENV"
+            - name: Record the updated JavaExec test probes
+              run: |
+                  ./gradlew --no-daemon --offline portableJUnitTests windowsX64AllocationSmoke testCoverageReport
+            - name: Calculate a lower bound on the changed-code coverage
+              run: |
+                  python3 -B - <<'PY'
+                  from hashlib import sha256
+                  import json
+                  from pathlib import Path
+                  import xml.etree.ElementTree as ET
+                  from zipfile import ZipFile
+
+                  summary = json.loads(Path("baseline/summary.json").read_text())
+                  assert summary["cohort"] == {
+                      "commit": "ab6a290aaa8b5854a3914a3fb86923d6f1338c2f", "run": "49005771610"}
+                  jar = Path("baseline-input/production.jar")
+                  assert sha256(jar.read_bytes()).hexdigest() == summary["productionJarSha256"]
+                  root = Path("build/classes/java/main")
+                  with ZipFile(jar) as baseline:
+                      classes = {name for name in baseline.namelist() if name.endswith(".class")}
+                      assert classes == {path.relative_to(root).as_posix() for path in root.rglob("*.class")}
+                      for name in classes:
+                          assert (root / name).read_bytes() == baseline.read(name), name
+
+                  def inventory(path):
+                      return {package.get("name") + "/" + source.get("name"):
+                              {int(row.get("nr")): tuple(int(row.get(key)) for key in ("ci", "mb", "cb"))
+                               for row in source.findall("line")}
+                              for package in ET.parse(path).getroot().findall("package")
+                              for source in package.findall("sourcefile")}
+
+                  old = inventory("baseline/xml/combined.xml")
+                  new = inventory("build/test-coverage/coverage.xml")
+                  covers = 0
+                  total = 0
+                  for name, change in summary["changedCode"]["files"].items():
+                      gained = 0
+                      for number in change["executableLines"]:
+                          _, missed, covered = old[name][number]
+                          _, missed_new, covered_new = new[name][number]
+                          assert missed + covered == missed_new + covered_new, (name, number)
+                          gain = max(0, covered_new - covered)
+                          if gain:
+                              print(f"{name}:{number} guarantees {gain} more covered branches")
+                          gained += gain
+                          covers += covered + gain
+                          total += covered + missed
+                      print(f"{name}: at least {gained} additional branches")
+                  assert total == 161 and covers >= 119
+                  print(f"Changed-code branch coverage is at least {covers}/{total} ({100 * covers / total:.1f}%).")
+                  assert covers * 100 >= total * 85
+                  PY
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              if: always()
+              with:
+                  name: updated-pr-291-coverage
+                  path: build/test-coverage/coverage.xml
+                  if-no-files-found: warn
+                  retention-days: 14

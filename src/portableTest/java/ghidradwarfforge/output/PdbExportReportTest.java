@@ -137,6 +137,29 @@ class PdbExportReportTest {
     }
 
     @Test
+    void retainsUngroupedFieldsAndRejectsInvalidSummaryCounts() throws Exception {
+        var detailed = new ExportInventory.Omission("outside", OptionalLong.empty(),
+            "global", "NO_LOCATION_RECORD", "No global address");
+        var grouped = new ExportInventory.Omission("unnamed", OptionalLong.empty(),
+            "parameter", "NAMES_ONLY_PDB", "No PDB parameter");
+        var json = JsonParser.parseString(report(List.of(detailed, grouped)).checkedJson(() -> false)).getAsJsonObject();
+        assertEquals("outside", json.getAsJsonArray("omissions").get(0).getAsJsonObject().get("name").getAsString());
+        var summary = json.getAsJsonObject("omissionSummary");
+        var counts = summary.getAsJsonObject("namesOnly");
+        assertEquals(1, counts.get("parameter").getAsInt());
+        Path path = temp.resolve("invalid-counts.json");
+        Files.writeString(path, json.toString());
+        assertEquals(0, terminalStatus(path));
+        counts.addProperty("parameter", 0);
+        Files.writeString(path, json.toString());
+        assertEquals(1, terminalStatus(path));
+        counts.addProperty("parameter", 1);
+        summary.addProperty("additionalDetailRows", -1);
+        Files.writeString(path, json.toString());
+        assertEquals(1, terminalStatus(path));
+    }
+
+    @Test
     void boundsDetailedOmissionsAndCountsRowsOutsideTheBudget() throws Exception {
         var omission = new ExportInventory.Omission("unmapped", OptionalLong.of(1), "public name",
             "UNMAPPED_PUBLIC_ADDRESS", "Outside the original PE");

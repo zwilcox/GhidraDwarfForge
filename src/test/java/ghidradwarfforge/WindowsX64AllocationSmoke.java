@@ -1,10 +1,14 @@
 package ghidradwarfforge;
 
 import java.io.File;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -15,6 +19,7 @@ import ghidra.framework.HeadlessGhidraApplicationConfiguration;
 import ghidra.program.database.ProgramDB;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.data.*;
+import ghidra.program.model.lang.CompilerSpec;
 import ghidra.program.model.lang.CompilerSpecID;
 import ghidra.program.model.lang.LanguageID;
 import ghidra.program.model.listing.*;
@@ -31,13 +36,9 @@ public final class WindowsX64AllocationSmoke {
             new HeadlessGhidraApplicationConfiguration());
         var file = Files.createTempFile("forge-win64-abi-", ".exe");
         try {
-            var header = ByteBuffer.allocate(512).order(ByteOrder.LITTLE_ENDIAN);
-            header.putShort(0, (short) 0x5a4d).putInt(60, 64);
-            header.putInt(64, 0x4550).putShort(68, (short) 0x8664).putShort(84, (short) 112);
-            header.putShort(88, (short) 0x20b).putLong(112, 0x140000000L);
-            header.putInt(144, 4096).putInt(148, header.capacity());
-            Files.write(file, header.array());
-            var image = PeImage.read(file, () -> false);
+            var image = readImage(file, 0x8664, true);
+            var arm64 = readImage(file, 0xaa64, true);
+            var wrongWidth = readImage(file, 0x8664, false);
             var language = DefaultLanguageService.getLanguageService().getLanguage(new LanguageID("x86:LE:64:default"));
             for (String compiler : List.of("windows", "clangwindows", "gcc")) {
                 Object owner = new Object();
@@ -49,8 +50,10 @@ public final class WindowsX64AllocationSmoke {
                     if (profile.isPresent()) {
                         int transaction = program.startTransaction("Windows ABI fixture");
                         try {
+                            checkProfileBoundaries(program, image, arm64, wrongWidth);
                             checkSlots(program, profile.get());
                             checkUnions(program, profile.get());
+                            checkExistingHiddenReturn(program, profile.get());
                             checkUnknownConventionDecompiles(program, profile.get());
                         }
                         finally { program.endTransaction(transaction, false); }
@@ -61,6 +64,35 @@ public final class WindowsX64AllocationSmoke {
         }
         finally { Files.deleteIfExists(file); }
         System.out.println("windows-x64-allocation-smoke=PASS");
+    }
+
+    private static PeImage readImage(Path file, int machine, boolean wide) throws Exception {
+        var header = ByteBuffer.allocate(512).order(ByteOrder.LITTLE_ENDIAN);
+        header.putShort(0, (short) 0x5a4d).putInt(60, 64);
+        header.putInt(64, 0x4550).putShort(68, (short) machine).putShort(84, (short) 112);
+        header.putShort(88, (short) (wide ? 0x20b : 0x10b));
+        if (wide) header.putLong(112, 0x140000000L);
+        else header.putInt(116, 0x400000);
+        header.putInt(144, 4096).putInt(148, header.capacity());
+        Files.write(file, header.array());
+        return PeImage.read(file, () -> false);
+    }
+
+    private static void checkProfileBoundaries(Program program, PeImage image, PeImage arm64, PeImage wrongWidth) {
+        require(WindowsX64CallingConvention.forProgram(program, arm64).isEmpty(), "ARM64 is not a Windows x64 image");
+        require(WindowsX64CallingConvention.forProgram(program, wrongWidth).isEmpty(), "Windows x64 requires PE32+");
+        var foreign = override(Program.class, program, "getLanguageID", new LanguageID("AARCH64:LE:64:v8A"));
+        require(WindowsX64CallingConvention.forProgram(foreign, image).isEmpty(), "reject a foreign Ghidra language");
+        var spec = program.getCompilerSpec();
+        var noDefault = override(CompilerSpec.class, spec, "getDefaultCallingConvention", null);
+        var otherDefault = override(CompilerSpec.class, spec, "getDefaultCallingConvention",
+            spec.getCallingConvention("__thiscall"));
+        require(spec.getCallingConvention("__thiscall") != null, "alternate Windows convention fixture");
+        for (var incomplete : List.of(noDefault, otherDefault)) {
+            var unsupported = override(Program.class, program, "getCompilerSpec", incomplete);
+            require(WindowsX64CallingConvention.forProgram(unsupported, image).isEmpty(),
+                "reject a missing or unsupported default convention");
+        }
     }
 
     private static void checkSlots(Program program, WindowsX64CallingConvention profile) throws Exception {
@@ -133,6 +165,78 @@ public final class WindowsX64AllocationSmoke {
         var explicit = profile.resolve(function, TaskMonitor.DUMMY, ignored -> { });
         require(explicit.addedReturnPointer() == null && explicit.returnStorage() == null && explicit.storage().isEmpty(),
             "preserved custom storage");
+    }
+
+    private static void checkExistingHiddenReturn(Program program, WindowsX64CallingConvention profile) throws Exception {
+        var manager = program.getDataTypeManager();
+        var bytes = new ArrayDataType(new UnsignedCharDataType(manager), 3, 1, manager);
+        var result = new StructureDataType("AlreadyIndirect", 0, manager);
+        result.setPackingEnabled(true);
+        result.add(bytes, "bytes", null);
+        var input = new UnionDataType(CategoryPath.ROOT, "NeedsIndirect", manager);
+        input.setPackingEnabled(true);
+        input.add(bytes, "bytes", null);
+        var entry = program.getAddressFactory().getDefaultAddressSpace().getAddress(0x3000);
+        var function = program.getFunctionManager().createFunction("existing_hidden_return", entry,
+            new AddressSet(entry, entry), SourceType.USER_DEFINED);
+        function.updateFunction("__fastcall", new ReturnParameterImpl(result, program),
+            Function.FunctionUpdateType.DYNAMIC_STORAGE_ALL_PARAMS, true, SourceType.USER_DEFINED,
+            new ParameterImpl("input", input, program), new ParameterImpl("increment", new IntegerDataType(manager), program));
+        var saved = function.getParameters();
+        require(saved.length == 3 && saved[0].getAutoParameterType() == AutoParameterType.RETURN_STORAGE_PTR,
+            "Ghidra retains the existing automatic return parameter");
+        var diagnostics = new ArrayList<String>();
+        var resolution = profile.resolve(function, TaskMonitor.DUMMY, diagnostics::add);
+        require(resolution.addedReturnPointer() == null && resolution.returnStorage().isForcedIndirect(),
+            "no second hidden return pointer");
+        require(resolution.storage().keySet().equals(java.util.Set.of(saved[1].getOrdinal())) &&
+                resolution.storage().get(saved[1].getOrdinal()).isForcedIndirect(),
+            "only the union argument needs new storage");
+        require(profile.corrections(function, TaskMonitor.DUMMY, ignored -> { }).equals(resolution.storage()),
+            "the parameter correction entry point retains the same union storage");
+        require(diagnostics.size() == 1 && function.getParameters().length == saved.length,
+            "diagnostic and unchanged saved signature");
+        checkInconsistentStorage(program, profile, function, saved);
+    }
+
+    private static void checkInconsistentStorage(Program program, WindowsX64CallingConvention profile,
+            Function function, Parameter[] saved) throws Exception {
+        var foreign = override(Program.class, program, "getName", "foreign program");
+        var alternate = program.getCompilerSpec().getCallingConvention("__thiscall");
+        var wrongReturn = override(Parameter.class, function.getReturn(), "getVariableStorage",
+            VariableStorage.UNASSIGNED_STORAGE);
+        var wrongArgument = saved.clone();
+        wrongArgument[1] = override(Parameter.class, wrongArgument[1], "getVariableStorage",
+            VariableStorage.UNASSIGNED_STORAGE);
+        var unexpectedAutomatic = saved.clone();
+        unexpectedAutomatic[0] = override(Parameter.class, unexpectedAutomatic[0], "getAutoParameterType",
+            AutoParameterType.THIS);
+        for (var unsupported : List.of(
+                override(Function.class, function, "getProgram", foreign),
+                override(Function.class, function, "getCallingConvention", alternate),
+                override(Function.class, function, "getReturn", wrongReturn),
+                override(Function.class, function, "getParameters", Arrays.copyOfRange(saved, 1, saved.length)),
+                override(Function.class, function, "getParameters", wrongArgument),
+                override(Function.class, function, "getParameters", unexpectedAutomatic))) {
+            var diagnostics = new ArrayList<String>();
+            var decision = profile.resolve(unsupported, TaskMonitor.DUMMY, diagnostics::add);
+            require(decision.storage().isEmpty() && decision.returnStorage() == null &&
+                decision.addedReturnPointer() == null && diagnostics.isEmpty(),
+                "decline foreign or inconsistent saved storage without applying a correction");
+        }
+    }
+
+    private static <T> T override(Class<T> type, T original, String name, Object result) {
+        // Exercise an inconsistent or unsupported Ghidra result while retaining all other fixture evidence.
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
+            if (method.getName().equals(name) && method.getParameterCount() == 0) return result;
+            try {
+                return method.invoke(original, args);
+            }
+            catch (InvocationTargetException exception) {
+                throw exception.getCause();
+            }
+        }));
     }
 
     private static void checkUnknownConventionDecompiles(Program program, WindowsX64CallingConvention profile)
