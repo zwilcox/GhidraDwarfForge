@@ -240,7 +240,9 @@ public final class GhidraTypeGraph {
                         parameter, physical, registerMap, monitor);
                     boolean indirect = parameter.isForcedIndirect() || (physical != null && physical.isForcedIndirect());
                     var prefix = indirect
-                        ? StackValueFlow.proveIndirect(program, function, parameter, physical, registerMap, monitor)
+                        ? StackValueFlow.proveIndirect(program, function, parameter, physical, registerMap,
+                            allocation.hasCorrectedIndirectCarriers() && correctedStorage.containsKey(parameter.getOrdinal()),
+                            monitor)
                         : ParameterPrefixes.parameterPrefix(program, function,
                             parameter, physical, registerMap, storage, monitor);
                     if (prefix.isEmpty() && storage instanceof UnavailableStorage) {

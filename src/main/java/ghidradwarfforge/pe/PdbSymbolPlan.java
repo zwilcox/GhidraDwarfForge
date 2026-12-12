@@ -14,7 +14,11 @@ import ghidradwarfforge.export.ExportInventory;
 import ghidradwarfforge.export.ExportInventory.Omission;
 import ghidradwarfforge.export.ExportModel;
 import ghidradwarfforge.export.ExportRequest.PublicName;
+import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
+import ghidradwarfforge.locations.VariableStorageModel.VariableKind;
+import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
 import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.pdb.CodeViewRegisters;
 import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.pdb.PdbIdentity;
 import ghidradwarfforge.pdb.PdbSection;
@@ -27,6 +31,8 @@ import ghidradwarfforge.types.ProgramTypeModel.GlobalVariable;
 /** Lowers recovered names and checked preferred-image ranges into one synthetic PDB compiland. */
 record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
     private static final Comparator<Long> UNSIGNED = Long::compareUnsigned;
+
+    private record FormalKey(long address, String function, String parameter) { }
 
     // With the length, kind, fixed fields and terminating NUL, S_[GL]PROC32 needs
     // 40 bytes besides the UTF-8 name. S_[GL]DATA32 and S_PUB32 each need 15.
@@ -44,8 +50,16 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
         var mapping = types == null ? new PdbTypeMapper.Mapping(PdbTypes.NONE, Map.of()) : PdbTypeMapper.map(types);
         record FunctionKey(long address, String lexicalName) { }
         var signatures = new HashMap<FunctionKey, FunctionSignature>();
-        var emittedSignatures = new HashSet<FunctionSignature>();
+        var emittedSignatures = new HashMap<FunctionSignature, PdbContent.Procedure>();
+        var formalLocations = new HashMap<FormalKey, VariableLocation>();
         if (types != null) {
+            for (var variable : types.variableStorage().variables()) {
+                control.checkCancelled();
+                if (variable.kind() == VariableKind.PARAMETER) {
+                    formalLocations.put(new FormalKey(variable.functionAddress(), variable.functionName(), variable.name()),
+                        variable);
+                }
+            }
             for (var function : types.functions()) {
                 control.checkCancelled();
                 var key = new FunctionKey(function.address(), function.name());
@@ -100,11 +114,12 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
                 String type = null;
                 if (signature != null) {
                     type = mapping.functionType(signature);
-                    scope = formalScope(signature, control);
-                    emittedSignatures.add(signature);
+                    scope = formalScope(signature, symbol.address() + size, context.machine(), model, formalLocations, control);
                 }
-                procedures.add(new PdbContent.Procedure(name, publicCode.contains(symbol.address()),
-                    symbol.address(), size, type, scope));
+                var procedure = new PdbContent.Procedure(name, publicCode.contains(symbol.address()),
+                    symbol.address(), size, type, scope);
+                procedures.add(procedure);
+                if (signature != null) emittedSignatures.put(signature, procedure);
             }
         }
         if (types != null) {
@@ -127,11 +142,13 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
             for (var function : types.functions()) {
                 control.checkCancelled();
                 var address = OptionalLong.of(function.address());
+                var procedure = emittedSignatures.get(function);
+                int formal = 0;
                 for (int index = 0; index < function.parameters().size(); index++) {
                     control.checkCancelled();
                     var parameter = function.parameters().get(index);
                     String identity = ExportInventory.parameterIdentity(index, parameter.name());
-                    if (!emittedSignatures.contains(function)) {
+                    if (procedure == null) {
                         omissions.add(new Omission(identity, address, "parameter", "NO_PROCEDURE_RECORD",
                             "The parameter's owning function has no emitted procedure record"));
                     }
@@ -140,8 +157,15 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
                             "The compiler uses this hidden carrier to return the source-level result"));
                     }
                     else {
-                        omissions.add(new Omission(identity, address, "parameter location", "NO_LOCATION_RECORD",
-                            "The parameter declaration was emitted without a value location"));
+                        var ranges = procedure.scope().locals().get(formal++).locations();
+                        if (ranges.isEmpty()) {
+                            omissions.add(new Omission(identity, address, "parameter location", "NO_LOCATION_RECORD",
+                                "The parameter declaration was emitted without a value location"));
+                        }
+                        else if (!coversProcedure(procedure, ranges)) {
+                            omissions.add(new Omission(identity, address, "parameter location", "PARTIAL_LOCATION_RECORD",
+                                "A location was emitted only for the supported, proven instruction ranges"));
+                        }
                     }
                 }
                 for (var local : function.locals()) {
@@ -164,15 +188,55 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
         return new PdbSymbolPlan(content, new ExportInventory(procedures.size(), globals.size(), parameterCount, 0, 0, omissions));
     }
 
-    private static PdbContent.Scope formalScope(FunctionSignature signature, ExportControl control) {
+    private static PdbContent.Scope formalScope(FunctionSignature signature, long end, int machine, ExportModel model,
+            Map<FormalKey, VariableLocation> formalLocations, ExportControl control) {
         var declared = new ArrayList<PdbContent.Local>();
         for (var parameter : signature.parameters()) {
             control.checkCancelled();
             if (!parameter.returnStorage()) {
-                declared.add(new PdbContent.Local(parameter.name(), parameter.type().key(), true));
+                var key = new FormalKey(signature.address(), signature.name(), parameter.name());
+                var locations = relativeFormalLocations(formalLocations.get(key), end, machine, model, control);
+                declared.add(new PdbContent.Local(parameter.name(), parameter.type().key(), true, locations));
             }
         }
         return new PdbContent.Scope(declared);
+    }
+
+    private static List<PdbContent.Location> relativeFormalLocations(VariableLocation formal, long end, int machine,
+            ExportModel model, ExportControl control) {
+        if (formal == null) return List.of();
+        var locations = new ArrayList<PdbContent.Location>();
+        int bits = model.target().addressBytes() * Byte.SIZE;
+        for (var interval : formal.locations()) {
+            control.checkCancelled();
+            if (!(interval.storage() instanceof RegisterRelativeStorage memory)) continue;
+            var identity = memory.register();
+            if (!identity.target().equals("pe-" + model.target().name()) ||
+                    !model.languageId().equals(identity.languageId()) || memory.byteOffset() != (int) memory.byteOffset()) {
+                continue;
+            }
+            var base = new PdbContent.Register(identity.ghidraName(), 0, bits);
+            if (CodeViewRegisters.bits(machine, base).orElse(0) != bits) continue;
+            long start = Long.compareUnsigned(interval.start(), formal.functionAddress()) >= 0
+                ? interval.start() : formal.functionAddress();
+            long stop = Long.compareUnsigned(interval.end(), end) <= 0 ? interval.end() : end;
+            if (Long.compareUnsigned(start, stop) < 0) {
+                var range = new PdbContent.Range(start, stop);
+                locations.add(new PdbContent.RegisterRelative(base, (int) memory.byteOffset(), List.of(range)));
+            }
+        }
+        return List.copyOf(locations);
+    }
+
+    private static boolean coversProcedure(PdbContent.Procedure procedure, List<PdbContent.Location> locations) {
+        long next = procedure.address();
+        for (var location : locations) {
+            for (var range : location.ranges()) {
+                if (range.start() != next) return false;
+                next = range.end();
+            }
+        }
+        return next == procedure.address() + procedure.length();
     }
 
     private static boolean fitsName(String name, long address, String field, int maxBytes, List<Omission> omissions) {

@@ -21,6 +21,7 @@ import ghidra.program.model.listing.*;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
+import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.pe.PeImage;
 import ghidradwarfforge.targets.WindowsX64CallingConvention;
 
@@ -139,7 +140,7 @@ public final class WindowsX64AllocationSmoke {
             throws Exception {
         var entry = program.getAddressFactory().getDefaultAddressSpace().getAddress(0x4000);
         // Copy a three-byte union from RDX to RCX, adding R8D to its first byte, and return RCX.
-        var code = HexFormat.of().parseHex("0fb6024401c088010fb74201668941014889c8c3");
+        var code = HexFormat.of().parseHex("0fb6024401c088010fb74201668941014889c831d2c3");
         var body = new AddressSet(entry, entry.add(code.length - 1));
         program.getMemory().createInitializedBlock(".text", entry, code.length, (byte) 0,
             TaskMonitor.DUMMY, false).setExecute(true);
@@ -153,6 +154,18 @@ public final class WindowsX64AllocationSmoke {
         function.updateFunction(Function.UNKNOWN_CALLING_CONVENTION_STRING, new ReturnParameterImpl(union, program),
             Function.FunctionUpdateType.DYNAMIC_STORAGE_ALL_PARAMS, true, SourceType.USER_DEFINED,
             new ParameterImpl("input", union, program), new ParameterImpl("increment", new IntegerDataType(manager), program));
+        var input = function.getParameters()[0];
+        var corrected = profile.resolve(function, TaskMonitor.DUMMY, ignored -> { }).storage().get(input.getOrdinal());
+        var intervals = StackValueFlow.proveIndirect(program, function, input, corrected, profile.registers(TaskMonitor.DUMMY),
+            profile.hasCorrectedIndirectCarriers(), TaskMonitor.DUMMY);
+        var available = intervals.stream().filter(interval -> interval.storage().available()).toList();
+        require(!available.isEmpty() && available.getFirst().start() == entry.getOffset(), "incoming indirect union carrier");
+        for (var interval : available) {
+            require(interval.storage() instanceof RegisterRelativeStorage location &&
+                location.register().ghidraName().equals("RDX") && location.byteOffset() == 0,
+                "the live object is addressed directly by RDX");
+            require(interval.end() <= entry.add(code.length - 1).getOffset(), "the clobbered pointer is not reused at ret");
+        }
         var diagnostics = new ArrayList<String>();
         var decompiler = new GhidraAllocationDecompiler(profile, TaskMonitor.DUMMY, diagnostics::add);
         try {

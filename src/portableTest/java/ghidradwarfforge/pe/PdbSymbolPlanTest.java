@@ -9,6 +9,8 @@ import ghidradwarfforge.export.ExportControl;
 import ghidradwarfforge.export.ExportModel;
 import ghidradwarfforge.export.ExportRequest;
 import ghidradwarfforge.export.ExportRequest.PublicName;
+import ghidradwarfforge.locations.VariableStorageModel;
+import ghidradwarfforge.locations.VariableStorageModel.*;
 import ghidradwarfforge.model.FunctionRange;
 import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.pdb.PdbContent;
@@ -122,6 +124,39 @@ final class PdbSymbolPlanTest {
         assertTrue(reasons.contains("parameter[0] return_storage/HIDDEN_RETURN_STORAGE"));
         assertTrue(reasons.contains("parameter[0] aliasOnly/NO_PROCEDURE_RECORD"));
         assertTrue(reasons.contains("parameter[2]/NO_LOCATION_RECORD"));
+    }
+
+    @Test
+    void clipsProvenRegisterRelativeFormalsToTheProcedureAndReportsPartialCoverage() {
+        var original = model();
+        var program = original.program();
+        var integer = new TypeGraph.TypeRef("int");
+        var signature = new ProgramTypeModel.FunctionSignature("entry", ENTRY, integer,
+            List.of(new TypeGraph.Parameter("field", integer, false), new TypeGraph.Parameter("foreign", integer, false)),
+            List.of(), false, false, "__fastcall", "USER_DEFINED");
+        var source = new Evidence(Confidence.ANALYSIS, "fixture register analysis");
+        var rdx = new RegisterIdentity("pe-x86_64", original.languageId(), "RDX");
+        var foreign = new RegisterIdentity("pe-aarch64", original.languageId(), "RDX");
+        var intervals = new VariableStorageModel(List.of(
+            new VariableLocation("entry", ENTRY, "field", VariableKind.PARAMETER, 4, List.of(
+                new LocationRange(ENTRY - 2, ENTRY + 4, new RegisterRelativeStorage(rdx, 8), source),
+                new LocationRange(ENTRY + 6, ENTRY + 20, new RegisterRelativeStorage(rdx, 12), source))),
+            new VariableLocation("entry", ENTRY, "foreign", VariableKind.PARAMETER, 4, List.of(
+                new LocationRange(ENTRY, ENTRY + 12, new RegisterRelativeStorage(foreign, 0), source)))));
+        var types = new ProgramTypeModel(program.typeModel().types(), List.of(signature), List.of(), intervals);
+        var input = new ExportRequest(program.functions(), null, types, "fixture.pdb.c", null);
+        var model = new ExportModel(original.target(), original.languageId(), original.compilerSpecId(), original.moduleLanguage(), input);
+        var plan = PdbSymbolPlan.build(context(), model, new ExportControl(() -> false, ignored -> { }));
+        var scope = plan.content().modules().getFirst().procedures().getFirst().scope();
+        var base = new PdbContent.Register("RDX", 0, 64);
+        assertEquals(List.of(new PdbContent.Local("field", "int", true, List.of(
+            new PdbContent.RegisterRelative(base, 8, List.of(new PdbContent.Range(ENTRY, ENTRY + 4))),
+            new PdbContent.RegisterRelative(base, 12, List.of(new PdbContent.Range(ENTRY + 6, ENTRY + 12))))),
+            new PdbContent.Local("foreign", "int", true)), scope.locals());
+        var reasons = plan.inventory().omissions().stream().map(omission -> omission.name() + "/" + omission.reason()).toList();
+        assertTrue(reasons.contains("parameter[0] field/PARTIAL_LOCATION_RECORD"));
+        assertTrue(reasons.contains("parameter[1] foreign/NO_LOCATION_RECORD"));
+        assertDoesNotThrow(() -> PdbWriter.write(plan.content()));
     }
 
     @Test

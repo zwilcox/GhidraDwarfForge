@@ -25,6 +25,9 @@ public interface GhidraParameterAllocation {
     /** Whether the selected audited policy can correct an effective return carrier. */
     default boolean hasReturnCorrections() { return false; }
 
+    /** Whether a corrected indirect parameter storage can establish an incoming pointer. */
+    default boolean hasCorrectedIndirectCarriers() { return false; }
+
     /** Computed call-site signature storage, or null when this policy has no correction. */
     default SignatureResolution resolveSignature(FunctionSignature signature, TaskMonitor monitor)
             throws CancelledException {

@@ -74,7 +74,7 @@ final class StackValueFlow {
     static List<StorageInterval> prove(Program program, Function function, Parameter parameter,
             ghidra.program.model.listing.VariableStorage storage, TargetRegisterMap registers, TaskMonitor monitor)
             throws CancelledException {
-        return proveCarrier(program, function, parameter, storage, registers, false, monitor);
+        return proveCarrier(program, function, parameter, storage, registers, false, false, monitor);
     }
 
     /** Track the ABI pointer, then describe the formal object at its current address. */
@@ -86,14 +86,22 @@ final class StackValueFlow {
     static List<StorageInterval> proveIndirect(Program program, Function function, Parameter parameter,
             ghidra.program.model.listing.VariableStorage storage, TargetRegisterMap registers, TaskMonitor monitor)
             throws CancelledException {
-        var carrier = proveCarrier(program, function, parameter, storage, registers, true, monitor);
+        return proveIndirect(program, function, parameter, storage, registers, false, monitor);
+    }
+
+    /** Track a computed pointer when an audited ABI correction overrides the saved carrier. */
+    static List<StorageInterval> proveIndirect(Program program, Function function, Parameter parameter,
+            ghidra.program.model.listing.VariableStorage storage, TargetRegisterMap registers, boolean corrected,
+            TaskMonitor monitor) throws CancelledException {
+        var carrier = proveCarrier(program, function, parameter, storage, registers, true, corrected, monitor);
+        int bits = carrierBytes(parameter, storage, corrected) * Byte.SIZE;
         var result = new ArrayList<StorageInterval>();
         for (var interval : carrier) {
             monitor.checkCancelled();
             Storage location = interval.storage();
             if (location instanceof RegisterStorage register) {
                 location = register.valueBitOffset() == 0 &&
-                    register.bitSize() == parameter.getLength() * Byte.SIZE
+                    register.bitSize() == bits
                     ? new RegisterRelativeStorage(register.register(), 0) : UNKNOWN;
             }
             else if (location instanceof RegisterRelativeStorage) {
@@ -106,12 +114,12 @@ final class StackValueFlow {
 
     private static List<StorageInterval> proveCarrier(Program program, Function function,
             Parameter parameter, ghidra.program.model.listing.VariableStorage storage,
-            TargetRegisterMap registers, boolean indirect, TaskMonitor monitor)
+            TargetRegisterMap registers, boolean indirect, boolean corrected, TaskMonitor monitor)
             throws CancelledException {
         monitor.checkCancelled();
         Register pointer = program.getCompilerSpec().getStackPointer();
         AddressSpace memory = program.getLanguage().getDefaultDataSpace();
-        int bytes = parameter.getLength();
+        int bytes = carrierBytes(parameter, storage, corrected);
         if (function.getProgram() != program || parameter.getFunction() != function ||
                 parameter.getOrdinal() < 0 || function.getParameter(parameter.getOrdinal()) != parameter ||
                 parameter.getFirstUseOffset() != 0 || parameter.getFormalDataType() == null ||
@@ -127,10 +135,12 @@ final class StackValueFlow {
                 memory.getAddressableUnitSize() != 1 || memory.getPointerSize() <= 0 ||
                 memory.getPointerSize() > Long.BYTES || pointer.getBitLength() != memory.getPointerSize() * 8 ||
                 program.getAddressFactory().getAddressSpace(memory.getSpaceID()) != memory) return List.of();
-        if (indirect && (!(parameter.getDataType() instanceof Pointer effective) ||
+        if (indirect && (parameter.getFormalDataType().getLength() <= 0 || bytes != memory.getPointerSize())) {
+            return List.of();
+        }
+        if (indirect && !corrected && (!(parameter.getDataType() instanceof Pointer effective) ||
                 effective.getLength() != bytes || effective.getDataType() == null ||
-                !effective.getDataType().isEquivalent(parameter.getFormalDataType()) ||
-                parameter.getFormalDataType().getLength() <= 0 || bytes != memory.getPointerSize())) {
+                !effective.getDataType().isEquivalent(parameter.getFormalDataType()))) {
             return List.of();
         }
         Varnode incoming = storage.getFirstVarnode();
@@ -156,6 +166,11 @@ final class StackValueFlow {
         analysis.facts.put(new Varnode(pointer.getAddress(), pointer.getMinimumByteSize()),
             new Fact(Kind.STACK_ADDRESS, 0));
         return analysis.acrossControlFlow(function, decoded, null, Set.of(), registers, monitor);
+    }
+
+    private static int carrierBytes(Parameter parameter, ghidra.program.model.listing.VariableStorage storage,
+            boolean corrected) {
+        return corrected && storage != null ? storage.size() : parameter.getLength();
     }
 
     /**

@@ -100,6 +100,9 @@ public final class WindowsX64CallingConvention implements GhidraParameterAllocat
     public boolean hasReturnCorrections() { return true; }
 
     @Override
+    public boolean hasCorrectedIndirectCarriers() { return true; }
+
+    @Override
     public Map<Integer, VariableStorage> corrections(Function function, TaskMonitor task, Consumer<String> diagnostic)
             throws CancelledException {
         return resolve(function, task, diagnostic).storage();

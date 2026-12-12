@@ -1319,7 +1319,7 @@ STACK_CARRIER_MUTANTS = [
     ("scalar-metadata-accepts-detached-parameter", STACK_FLOW, STACK_CARRIER_TEST,
      'function.getParameter(parameter.getOrdinal()) != parameter ||', ''),
     ("indirect-metadata-ignores-pointee", STACK_FLOW, INDIRECT_METADATA_TEST,
-     '!effective.getDataType().isEquivalent(parameter.getFormalDataType()) ||', ''),
+     '!effective.getDataType().isEquivalent(parameter.getFormalDataType())', 'false'),
     ("indirect-metadata-accepts-empty-object", STACK_FLOW, INDIRECT_METADATA_TEST,
      'parameter.getFormalDataType().getLength() <= 0 ||', ''),
     ("indirect-metadata-accepts-narrow-abi-pointer", STACK_FLOW, INDIRECT_METADATA_TEST,
@@ -1898,6 +1898,10 @@ PE_SECTION_TEST = JUNIT + "ghidradwarfforge.pe.PeSectionMappingTest"
 WINDOWS_X64_ABI = "ghidradwarfforge/targets/WindowsX64CallingConvention.java"
 WINDOWS_X64_TEST = "ghidradwarfforge.WindowsX64AllocationSmoke"
 WINDOWS_X64_ABI_MUTANTS = [
+    ("win64-tracks-the-saved-union-width", STACK_FLOW, WINDOWS_X64_TEST,
+     "corrected && storage != null ? storage.size() : parameter.getLength()", "parameter.getLength()"),
+    ("win64-uses-saved-type-for-corrected-indirect-carrier", STACK_FLOW, WINDOWS_X64_TEST,
+     "if (indirect && !corrected &&", "if (indirect &&"),
     ("win64-drops-clangwindows", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
      'compiler.equals("windows") || compiler.equals("clangwindows")', 'compiler.equals("windows")'),
     ("win64-first-home-overlaps-return", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
@@ -1925,11 +1929,19 @@ WINDOWS_X64_ABI_MUTANTS = [
      "for (int i = 0; i < 16; i++)", "for (int i = 0; i < 15; i++)"),
 ]
 PE_TYPE_LINK_MUTANTS = [
+    ("pe-type-expands-formal-lifetime-before-entry", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "Long.compareUnsigned(interval.start(), formal.functionAddress()) >= 0", "true"),
+    ("pe-type-expands-formal-lifetime-beyond-procedure", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "Long.compareUnsigned(interval.end(), end) <= 0", "true"),
+    ("pe-type-accepts-a-foreign-formal-register", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     '!identity.target().equals("pe-" + model.target().name()) ||', ""),
+    ("pe-type-claims-partial-formal-lifetime-is-complete", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "!coversProcedure(procedure, ranges)", "false"),
     ("pe-type-drops-formal-name", PE_SYMBOL_PLAN, PE_PLAN_TEST,
      "new PdbContent.Local(parameter.name(),", "new PdbContent.Local(\"\","),
     ("pe-type-relabels-formal-as-local", PE_SYMBOL_PLAN, PE_PLAN_TEST,
-     "new PdbContent.Local(parameter.name(), parameter.type().key(), true)",
-     "new PdbContent.Local(parameter.name(), parameter.type().key(), parameter.name().isEmpty())"),
+     "new PdbContent.Local(parameter.name(), parameter.type().key(), true, locations)",
+     "new PdbContent.Local(parameter.name(), parameter.type().key(), parameter.name().isEmpty(), locations)"),
     ("pe-type-lists-hidden-result-as-formal", PE_SYMBOL_PLAN, PE_PLAN_TEST,
      "if (!parameter.returnStorage())", "if (true)"),
     ("pe-type-loses-qualified-procedure-signature", PE_SYMBOL_PLAN, PE_PLAN_TEST,
