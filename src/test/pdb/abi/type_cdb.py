@@ -165,14 +165,14 @@ def declared_arguments(displayed, carriers):
 
 
 def compare_declared_arguments(observations, carriers, indirect_formals):
-    # Both sessions debug the same executable. The static PDB comparison verifies
-    # the declarations before packaging the debugger inputs. WinDbg can display
-    # an indirect carrier even when both PDBs record that formal by value.
+    # Older compilers can record an ABI reference in S_LOCAL. Interpret that
+    # representation only for the compiler control. Forge must display the
+    # source-level declaration directly in WinDbg.
     for label, references in carriers.items():
         for name, arguments in references.items():
             if any(indirect_formals.get(name, {}).get(index) != aggregate for index, aggregate in arguments.items()):
                 raise ValueError(f"Unexpected {label} ABI reference evidence for {name}")
-    return {label: declared_arguments(result["prototypes"], indirect_formals)
+    return {label: declared_arguments(result["prototypes"], carriers["compiler"] if label == "compiler" else {})
             for label, result in observations.items()}
 
 

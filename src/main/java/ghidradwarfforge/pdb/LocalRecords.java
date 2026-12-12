@@ -6,12 +6,32 @@ import java.util.Set;
 
 /**
  * The records inside a procedure, in clang's order: {@code S_FRAMEPROC}, then each scope's
- * {@code S_LOCAL} records with their locations, its static variables, and its
- * {@code S_BLOCK32} scopes, each closed by {@code S_END}.
+ * variables, its static variables, and its {@code S_BLOCK32} scopes, each closed by
+ * {@code S_END}.
+ *
+ * <p>A variable is {@code S_LOCAL} followed by a record for each location, except a
+ * variable of the procedure's own scope whose one location holds over exactly the procedure's
+ * code. MSVC writes such a variable as a single record, and so does this writer:
+ * {@code S_REGREL32} for an offset from a register, and {@code S_BPREL32} for an offset from
+ * the frame pointer where {@link CodeViewRegisters#framePointerRecord} says the variable's
+ * frame base is that register. Variables in blocks stay {@code S_LOCAL}, as clang writes them.
+ *
+ * <p>A single record carries no parameter flag, and cdb reads both forms only in MSVC's
+ * order. It shows no variable for a single record that follows an {@code S_LOCAL} record
+ * (hosted run 47728880861, on x64 and ARM64). It takes a scope's leading records as the
+ * parameters, as many as the procedure's type has, unless {@code S_LOCAL} marks them: with a
+ * local's {@code S_REGREL32} ahead of two {@code S_LOCAL} parameters, {@code x} listed three
+ * (hosted run 47732241537). With every variable a single record, parameters first, it listed
+ * the signature and every variable correctly (hosted run 47728880861). So the writer writes
+ * single records only in a scope whose parameters lead its variables and are all single
+ * records, and whose procedure type counts them; see {@link #singleRecords}. Those records
+ * come first, then the scope's {@code S_LOCAL} records.
  */
 final class LocalRecords {
     static final int S_FRAMEPROC = 0x1012;
     static final int S_BLOCK32 = 0x1103;
+    static final int S_BPREL32 = 0x110b;
+    static final int S_REGREL32 = 0x1111;
     static final int S_LOCAL = 0x113e;
     static final int S_DEFRANGE_REGISTER = 0x1141;
     static final int S_DEFRANGE_FRAMEPOINTER_REL = 0x1142;
@@ -137,33 +157,87 @@ final class LocalRecords {
             output.bytes(SymbolRecords.record(S_FRAMEPROC, new LittleEndianOutput().u32(frame.size()).u32(0).u32(0)
                 .u32(frame.calleeSavedBytes()).u32(0).u16(0).u32(flags)));
         }
-        output.bytes(scope(procedure.scope(), machine, types, table, parent, start + output.size()));
+        List<PdbContent.Range> code = singleRecords(procedure, machine, types) ? procedure.ranges() : null;
+        output.bytes(scope(procedure.scope(), code, frame, machine, types, table, parent, start + output.size()));
         return output.toByteArray();
     }
 
-    private static byte[] scope(PdbContent.Scope scope, int machine, TypeTable types, SectionTable table,
-            long parent, long start) {
-        var output = new LittleEndianOutput();
-        for (PdbContent.Local local : scope.locals()) {
-            int flags = (local.parameter() ? LOCAL_PARAMETER : 0) | (local.optimizedOut() ? LOCAL_OPTIMIZED_OUT : 0);
-            output.bytes(SymbolRecords.record(S_LOCAL, new LittleEndianOutput().u32(types.index(local.type()))
-                .u16(flags).cString(local.name())));
-            for (PdbContent.Location location : local.locations()) {
-                location(output, location, machine, table);
+    /**
+     * Whether the variables of the procedure's own scope may be single records: its
+     * parameters come first, each is a single record, and the procedure's type has as many
+     * parameters, without a variable argument list. cdb would otherwise count a local's single
+     * record among the parameters.
+     */
+    private static boolean singleRecords(PdbContent.Procedure procedure, int machine, TypeTable types) {
+        List<PdbContent.Local> locals = procedure.scope().locals();
+        int parameters = (int) locals.stream().filter(PdbContent.Local::parameter).count();
+        if (types.parameters(procedure.type()) != parameters) {
+            return false;
+        }
+        for (PdbContent.Local local : locals.subList(0, parameters)) {
+            if (!local.parameter() || wholeFunction(local, procedure.ranges(), procedure.frame(), machine,
+                    TypeTable.T_NOTYPE) == null) {
+                return false;
             }
         }
+        return true;
+    }
+
+    /**
+     * The records of a scope; {@code code} is the procedure's code for its own scope when its
+     * variables may be single records, and null otherwise.
+     */
+    private static byte[] scope(PdbContent.Scope scope, List<PdbContent.Range> code, PdbContent.Frame frame,
+            int machine, TypeTable types, SectionTable table, long parent, long start) {
+        var single = new LittleEndianOutput();
+        var ranged = new LittleEndianOutput();
+        for (PdbContent.Local local : scope.locals()) {
+            byte[] whole = wholeFunction(local, code, frame, machine, types.index(local.type()));
+            if (whole != null) {
+                single.bytes(whole);
+                continue;
+            }
+            int flags = (local.parameter() ? LOCAL_PARAMETER : 0) | (local.optimizedOut() ? LOCAL_OPTIMIZED_OUT : 0);
+            ranged.bytes(SymbolRecords.record(S_LOCAL, new LittleEndianOutput().u32(types.index(local.type()))
+                .u16(flags).cString(local.name())));
+            for (PdbContent.Location location : local.locations()) {
+                location(ranged, location, machine, table);
+            }
+        }
+        var output = new LittleEndianOutput().bytes(single.toByteArray()).bytes(ranged.toByteArray());
         for (PdbContent.Data data : scope.statics()) {
             output.bytes(SymbolRecords.data(data, types.index(data.type()), table.locate(data.address())));
         }
         for (PdbContent.Block block : scope.blocks()) {
             long at = start + output.size();
-            byte[] children = scope(block.scope(), machine, types, table, at, at + BLOCK_LENGTH);
+            byte[] children = scope(block.scope(), null, frame, machine, types, table, at, at + BLOCK_LENGTH);
             SectionTable.Location location = table.locate(block.start(), block.end() - block.start());
             output.bytes(SymbolRecords.record(S_BLOCK32, new LittleEndianOutput().u32(parent)
                 .u32(at + BLOCK_LENGTH + children.length).u32(block.end() - block.start()).u32(location.offset())
                 .u16(location.section()).cString(""))).bytes(children).bytes(SymbolRecords.end());
         }
         return output.toByteArray();
+    }
+
+    /**
+     * The one record for a variable whose location holds over all of the procedure's
+     * {@code code}, or null if the variable needs {@code S_LOCAL}.
+     */
+    private static byte[] wholeFunction(PdbContent.Local local, List<PdbContent.Range> code, PdbContent.Frame frame,
+            int machine, int type) {
+        if (code == null || local.locations().size() != 1 || !local.locations().get(0).ranges().equals(code)) {
+            return null;
+        }
+        return switch (local.locations().get(0)) {
+            case PdbContent.RegisterRelative relative -> SymbolRecords.record(S_REGREL32, new LittleEndianOutput()
+                .u32(relative.offset()).u32(type).u16(CodeViewRegisters.number(machine, relative.base()))
+                .cString(local.name()));
+            case PdbContent.FrameRelative relative when CodeViewRegisters.framePointerRecord(machine,
+                    local.parameter() ? frame.parameters() : frame.locals()) ->
+                SymbolRecords.record(S_BPREL32, new LittleEndianOutput().u32(relative.offset()).u32(type)
+                    .cString(local.name()));
+            default -> null;
+        };
     }
 
     private static void location(LittleEndianOutput output, PdbContent.Location location, int machine,
