@@ -20,9 +20,17 @@ import java.util.Map;
  * @param modules the compilands, in the order their module numbers are assigned
  * @param publics the public symbols
  * @param types the types that procedures, variables and type names refer to by key
+ * @param frames frame data, by function, for the machines whose debuggers walk the stack
+ *     with it; {@code FrameDataRecords} names them, and other machines may have none
  */
 public record PdbContent(PdbIdentity identity, int machine, long imageBase, List<PdbSection> sections,
-        List<Module> modules, List<Public> publics, PdbTypes types) {
+        List<Module> modules, List<Public> publics, PdbTypes types, List<FrameData> frames) {
+
+    /** Content with no frame data. */
+    public PdbContent(PdbIdentity identity, int machine, long imageBase, List<PdbSection> sections,
+            List<Module> modules, List<Public> publics, PdbTypes types) {
+        this(identity, machine, imageBase, sections, modules, publics, types, List.of());
+    }
 
     /** Content with no type records. */
     public PdbContent(PdbIdentity identity, int machine, long imageBase, List<PdbSection> sections,
@@ -32,9 +40,9 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
 
     /**
      * The most streams {@link PdbWriter} puts after the module streams: the TPI and IPI hash
-     * streams and an ownership stream.
+     * streams, the frame data stream and an ownership stream.
      */
-    static final int TRAILING_STREAMS = 3;
+    static final int TRAILING_STREAMS = 4;
 
     /**
      * The most modules a PDB can hold. Module streams follow stream 10, and up to
@@ -431,6 +439,61 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
     }
 
     /**
+     * Frame data for one function: how a debugger finds the caller's frame from each address
+     * in it. The rows hold what a {@code CallFramePlan} frame's rows hold, in the same order, and each one holds from its address until the next row or the function's
+     * end. The writer puts one frame data record per row in the DBI stream's frame data stream.
+     *
+     * @param address the function's first byte, where its first row starts
+     * @param size the function's length in bytes
+     * @param parameterBytes the bytes of arguments the caller passes on the stack
+     * @param prologueEnd where the prologue ends, inside the function or at its end
+     * @param rows the rows, in increasing address order
+     */
+    public record FrameData(long address, long size, long parameterBytes, long prologueEnd, List<FrameRow> rows) {
+        public FrameData {
+            rows = List.copyOf(rows);
+        }
+    }
+
+    /**
+     * How to find the caller's frame from {@code address} on. As in DWARF call frame
+     * information, the canonical frame address (CFA) is the stack pointer's value before the
+     * call, and the return address is just below it.
+     *
+     * @param address where the row starts
+     * @param cfa the register that, plus {@code cfaOffset}, gives the CFA; null when the
+     *     debugger has to search the stack for the return address, as MSVC and clang ask it to
+     *     where no frame pointer holds the CFA
+     * @param cfaOffset the CFA's offset from {@code cfa}, at least 4; 0 when {@code cfa} is null
+     * @param saved the callee-saved registers, in the order they were saved, each with its
+     *     offset from the CFA, at most -8
+     * @param localBytes the bytes the function has allocated for locals, which a search for the
+     *     return address skips
+     * @param realignment how the function aligned its stack, or null if it hasn't
+     */
+    public record FrameRow(long address, Register cfa, long cfaOffset, List<SavedRegister> saved, long localBytes,
+            Realignment realignment) {
+        public FrameRow {
+            saved = List.copyOf(saved);
+        }
+    }
+
+    /** A callee-saved register and its offset from the CFA. */
+    public record SavedRegister(Register register, long offset) {
+        public SavedRegister {
+            requireRegister(register);
+        }
+    }
+
+    /**
+     * A realigned stack. The stack pointer, {@code offset} bytes below the CFA, was rounded down
+     * to a multiple of {@code alignment} bytes. Frame-relative locations are measured from
+     * that result, the virtual frame.
+     */
+    public record Realignment(long offset, long alignment) {
+    }
+
+    /**
      * A variable at a fixed address: {@code S_GDATA32} or {@code S_LDATA32}.
      *
      * @param name the variable name
@@ -472,6 +535,7 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
         sections = List.copyOf(sections);
         modules = List.copyOf(modules);
         publics = List.copyOf(publics);
+        frames = List.copyOf(frames);
         if (types == null) {
             throw new IllegalArgumentException("use PdbTypes.NONE for content without types");
         }
@@ -514,6 +578,7 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             }
         }
         publics.forEach(symbol -> table.locate(symbol.address()));
+        FrameDataRecords.check(frames, machine, table);
     }
 
     private static void requireRegister(Register register) {
