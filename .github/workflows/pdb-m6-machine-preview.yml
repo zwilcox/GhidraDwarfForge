@@ -97,6 +97,19 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: failure()
+        with:
+          name: machine-preview-package-failure
+          path: |
+            build/test-results/pdb-machines-reference/*/frames.txt
+            build/test-results/pdb-machines-reference/*/instructions.txt
+            build/test-results/pdb-machines/*/*-lines/frames.txt
+            build/test-results/pdb-machines/*/*-lines/source-lines.yaml
+            build/test-results/pdb-machines/*/forge/machines.pdb.c
+          if-no-files-found: warn
+          retention-days: 7
+
   debugger:
       needs: package
       strategy:
