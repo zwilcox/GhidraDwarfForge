@@ -15,9 +15,8 @@ image's PDB four ways, changing only the locations of each function's `input`, w
   which has the same length, and this script rewrites that record in place;
 - both: the direct location, then the indirect one.
 
-Each of these, and lld's PDB, also has a -clang23 twin whose module S_COMPILE3 claims C++ and
-clang 23.1.7's front and back end versions, as the compiler PDB that #291's native job builds
-does, and nothing else changes.
+lld-value is lld's own PDB with only the type of each `input` changed, from pair& to the complete
+pair by value; its location still names the spill slot, which holds the address.
 
 lld's own PDB is the control. `build` runs on Linux and writes the probe; `run` runs cdb on
 Windows. It breaks at each function's entry, where RCX holds the address, and in its body,
@@ -42,7 +41,7 @@ HERE = Path(__file__).resolve().parent
 TARGET = "x86_64-pc-windows-msvc"
 MODULE = "indirect"
 OBJECT = "indirect.obj"
-S_LPROC32, S_GPROC32, S_LOCAL, S_END, S_COMPILE3 = 0x110F, 0x1110, 0x113E, 0x0006, 0x113C
+S_LPROC32, S_GPROC32, S_LOCAL, S_END = 0x110F, 0x1110, 0x113E, 0x0006
 S_DEFRANGE_REGISTER_REL, S_DEFRANGE_REGISTER_REL_INDIR = 0x1145, 0x1177
 FUNCTIONS = ("by_register", "by_spill")
 # The writer's name and width for each register lld measures a location from.
@@ -200,23 +199,33 @@ def make_indirect(data, expected):
     return bytes(pdb.data)
 
 
-def as_clang23(data):
-    """Claim C++ and clang 23.1.7's versions in the module's S_COMPILE3, in place."""
+def complete_pair(types_dump):
+    """The type index of lld's complete, not forward, struct pair."""
+    found = re.findall(r"^\s*0x([0-9A-F]+) \| LF_STRUCTURE \[size = \d+\] `pair`\n.*\n\s*options: (?!forward ref)",
+        types_dump, re.MULTILINE)
+    if len(found) != 1:
+        raise ValueError(f"expected one complete pair, found {found}")
+    return int(found[0], 16)
+
+
+def by_value(data, pair):
+    """Give each tested `input` S_LOCAL the type `pair`, in place."""
     pdb = MsfFile(data)
     stream = module_stream(pdb)
     symbols = bytearray(pdb.read(stream))
-    cursor, found = 4, 0
+    cursor, inside, found = 4, False, 0
     while cursor + 4 <= len(symbols):
         length, kind = struct.unpack_from("<HH", symbols, cursor)
         if length == 0:
             break
-        if kind == S_COMPILE3:
-            symbols[cursor + 4] = 1
-            struct.pack_into("<4H4H", symbols, cursor + 10, 23, 1, 7, 0, 23017, 0, 0, 0)
+        if kind in (S_LPROC32, S_GPROC32):
+            inside = symbols[cursor + 39:symbols.index(b"\0", cursor + 39)].decode("utf-8") in FUNCTIONS
+        elif inside and kind == S_LOCAL and symbols[cursor + 10:symbols.index(b"\0", cursor + 10)] == b"input":
+            struct.pack_into("<I", symbols, cursor + 4, pair)
             found += 1
         cursor += 2 + length
-    if found != 1:
-        raise ValueError(f"found {found} S_COMPILE3 records")
+    if found != len(FUNCTIONS):
+        raise ValueError(f"changed {found} inputs")
     pdb.write(stream, 0, bytes(symbols))
     return bytes(pdb.data)
 
@@ -286,10 +295,9 @@ def build(options):
             path = work / f"{variant}.pdb"
             path.write_bytes(make_indirect(path.read_bytes(), len(FUNCTIONS)))
         pdbs[variant] = work / f"{variant}.pdb"
-    for name in list(pdbs):
-        twin = work / f"{name}-clang23.pdb"
-        twin.write_bytes(as_clang23(pdbs[name].read_bytes()))
-        pdbs[f"{name}-clang23"] = twin
+    pair = complete_pair(run([options.pdbutil, "dump", "-types", "lld.pdb"], cwd=work))
+    (work / "lld-value.pdb").write_bytes(by_value((work / "lld.pdb").read_bytes(), pair))
+    pdbs["lld-value"] = work / "lld-value.pdb"
     for name, path in pdbs.items():
         run([options.pdbutil, "dump", "-symbols", "-types", path.name], cwd=work,
             output=work / f"{name}.dump.txt", check=False)

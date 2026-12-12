@@ -14,7 +14,12 @@ PDB in place, changing one thing:
 - version-0: S_COMPILE3's front and back end are 0.0.0.0, as the Java writer's are;
 - forge-compile: language C and version 0, both;
 - local-procedures: S_GPROC32 records become S_LPROC32;
-- no-procedure-flags: the procedures' flags are cleared.
+- no-procedure-flags: the procedures' flags are cleared;
+- no-frameproc: each S_FRAMEPROC becomes padding at the end of its procedure record;
+- no-safe-buffers: S_FRAMEPROC flags lose fSafeBuffers, the only flag the Java writer's lack;
+- no-linker-symbols: the "* Linker *" module has no symbol stream, as the Java writer's PDB
+  has no such module;
+- linker-version-0: that module's S_COMPILE3 front and back end are 0.0.0.0.
 
 `build` writes the variants; `run` loads each in cdb, prints `x /f /v` for the four
 aggregate functions, and breaks where each formal's location starts to record
@@ -36,7 +41,9 @@ from indirect_probe import find_cdb, section  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 MODULE = "types"
-S_COMPILE3, S_GPROC32, S_LPROC32, S_LOCAL, S_END = 0x113C, 0x1110, 0x110F, 0x113E, 0x0006
+S_COMPILE3, S_GPROC32, S_LPROC32, S_LOCAL, S_END, S_FRAMEPROC = 0x113C, 0x1110, 0x110F, 0x113E, 0x0006, 0x1012
+FRAME_SAFE_BUFFERS = 0x2000
+LINKER = "* Linker *"
 S_DEFRANGE_REGISTER_REL_INDIR = 0x1177
 DEFRANGES = {0x113F, 0x1140, 0x1141, 0x1142, 0x1143, 0x1144, 0x1145, 0x1177}
 # The aggregate formals that Windows x64 passes by reference, by function.
@@ -45,19 +52,22 @@ DISPLAYED = ("copy_odd", "transform", "aggregate_arguments", "box_float")
 TIMEOUT_SECONDS = 180
 
 
-def module_stream(pdb):
-    """The symbol stream of the one module whose name ends in types.obj."""
-    dbi = pdb.read(DBI_STREAM)
+def modules(dbi):
+    """Each module's DBI offset, name and symbol stream number."""
     module_bytes = struct.unpack_from("<i", dbi, 24)[0]
-    cursor, end, found = 64, 64 + module_bytes, []
+    cursor, end = 64, 64 + module_bytes
     while cursor < end:
-        stream = struct.unpack_from("<H", dbi, cursor + 34)[0]
         name_end = dbi.index(b"\0", cursor + 64)
-        if dbi[cursor + 64:name_end].decode("utf-8").replace("\\", "/").endswith("/types.obj"):
-            found.append(stream)
+        yield cursor, dbi[cursor + 64:name_end].decode("utf-8"), struct.unpack_from("<H", dbi, cursor + 34)[0]
         cursor = (dbi.index(b"\0", name_end + 1) + 1 + 3) & ~3
+
+
+def module_stream(pdb, linker=False):
+    """The symbol stream of the one module whose name ends in types.obj, or of the linker's."""
+    found = [stream for _, name, stream in modules(pdb.read(DBI_STREAM))
+        if (name == LINKER if linker else name.replace("\\", "/").endswith("/types.obj"))]
     if len(found) != 1:
-        raise ValueError(f"expected one types.obj module, found {len(found)}")
+        raise ValueError(f"expected one {'linker' if linker else 'types.obj'} module, found {len(found)}")
     return found[0]
 
 
@@ -76,9 +86,9 @@ def procedure_name(symbols, cursor):
     return symbols[cursor + 39:symbols.index(b"\0", cursor + 39)].decode("utf-8")
 
 
-def patch(data, change):
+def patch(data, change, linker=False):
     pdb = MsfFile(data)
-    stream = module_stream(pdb)
+    stream = module_stream(pdb, linker)
     symbols = bytearray(pdb.read(stream))
     change(symbols)
     pdb.write(stream, 0, bytes(symbols))
@@ -131,6 +141,43 @@ def procedures(kind=None, clear_flags=False):
     return change
 
 
+def drop_frames(symbols):
+    """Make each S_FRAMEPROC padding at the end of the procedure record just before it."""
+    listing, dropped = list(records(symbols)), 0
+    for (cursor, length, kind), (following, following_length, following_kind) in zip(listing, listing[1:]):
+        if kind in (S_GPROC32, S_LPROC32):
+            if following_kind != S_FRAMEPROC:
+                raise ValueError(f"procedure at {cursor} is not followed by S_FRAMEPROC")
+            symbols[following:following + 2 + following_length] = bytes(2 + following_length)
+            struct.pack_into("<H", symbols, cursor, length + 2 + following_length)
+            dropped += 1
+    if dropped == 0:
+        raise ValueError("no S_FRAMEPROC records")
+
+
+def safe_buffers_off(symbols):
+    found = 0
+    for cursor, _, kind in records(symbols):
+        if kind == S_FRAMEPROC:
+            flags = struct.unpack_from("<I", symbols, cursor + 26)[0]
+            struct.pack_into("<I", symbols, cursor + 26, flags & ~FRAME_SAFE_BUFFERS)
+            found += 1
+    if found == 0:
+        raise ValueError("no S_FRAMEPROC records")
+
+
+def no_linker_symbols(data):
+    """Give the linker's module no symbol stream, in the DBI module list."""
+    pdb = MsfFile(data)
+    dbi = bytearray(pdb.read(DBI_STREAM))
+    found = [cursor for cursor, name, _ in modules(dbi) if name == LINKER]
+    if len(found) != 1:
+        raise ValueError(f"expected one linker module, found {len(found)}")
+    struct.pack_into("<H", dbi, found[0] + 34, 0xFFFF)
+    pdb.write(DBI_STREAM, 0, bytes(dbi))
+    return bytes(pdb.data)
+
+
 VARIANTS = {
     "control": None,
     "no-location": drop_locations,
@@ -140,6 +187,10 @@ VARIANTS = {
     "forge-compile": compile_record(language=0, version=(0, 0, 0, 0, 0, 0, 0, 0)),
     "local-procedures": procedures(kind=S_LPROC32),
     "no-procedure-flags": procedures(clear_flags=True),
+    "no-frameproc": drop_frames,
+    "no-safe-buffers": safe_buffers_off,
+    "no-linker-symbols": no_linker_symbols,
+    "linker-version-0": ("linker", compile_record(version=(0, 0, 0, 0, 0, 0, 0, 0))),
 }
 
 
@@ -170,7 +221,15 @@ def build(options):
         directory = options.out / "variants" / name
         directory.mkdir(parents=True)
         (directory / "types.exe").write_bytes(image_bytes)
-        (directory / "types.pdb").write_bytes(pdb_bytes if change is None else patch(pdb_bytes, change))
+        if change is None:
+            patched = pdb_bytes
+        elif change is no_linker_symbols:
+            patched = no_linker_symbols(pdb_bytes)
+        elif isinstance(change, tuple):
+            patched = patch(pdb_bytes, change[1], linker=True)
+        else:
+            patched = patch(pdb_bytes, change)
+        (directory / "types.pdb").write_bytes(patched)
     manifest = {"variants": list(VARIANTS), "breaks": {name: f"0x{rva:x}" for name, rva in breaks.items()}}
     (options.out / "manifest.json").write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
     print(f"reference probe: {len(VARIANTS)} variants, breaks {manifest['breaks']}")
