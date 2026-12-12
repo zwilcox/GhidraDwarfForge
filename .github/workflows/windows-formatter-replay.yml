@@ -1,0 +1,87 @@
+name: Replay Windows formatter artifacts in GDB and LLDB
+
+on:
+    push:
+        branches:
+            - work/check-m3-windows-formatter-consumer
+        paths:
+            - .github/workflows/windows-formatter-replay.yml
+
+permissions:
+    actions: read
+    contents: read
+
+jobs:
+    replay:
+        name: Replay Windows artifacts from PR ${{ matrix.input.pull }}
+        runs-on: ubuntu-24.04
+        timeout-minutes: 20
+        strategy:
+            fail-fast: false
+            matrix:
+                input:
+                    - pull: 291
+                      run: 49005771610
+                    - pull: 292
+                      run: 49005942178
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              with:
+                  name: windows-host-validation
+                  path: windows-artifacts
+                  github-token: ${{ github.token }}
+                  run-id: ${{ matrix.input.run }}
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              with:
+                  name: forge-dwarf-check-linux
+                  path: validation-tool
+                  github-token: ${{ github.token }}
+                  run-id: ${{ matrix.input.run }}
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              with:
+                  name: windows-export-gdb-diagnostics
+                  path: previous-diagnostics
+                  github-token: ${{ github.token }}
+                  run-id: ${{ matrix.input.run }}
+            - name: Summarize GDB output from the original run
+              run: |
+                  python3 -B - <<'PY'
+                  from pathlib import Path
+                  import re
+
+                  root = Path("previous-diagnostics")
+                  for log in sorted(root.glob("formatters*/**/gdb.log")):
+                      print(log)
+                      lines = log.read_text(errors="replace").splitlines()
+                      relevant = {i for i, line in enumerate(lines) if re.search(
+                          r"warning:|Traceback|AssertionError|formatter-gdb-controls|Error in sourced command",
+                          line, flags=re.I)}
+                      context = sorted({j for i in relevant for j in range(max(i - 2, 0), min(i + 4, len(lines)))})
+                      for index in context:
+                          print(f"{index + 1}: {lines[index]}")
+                  PY
+            - name: Install the protected CI debugger and validators
+              run: |
+                  bash support/ci/install-target-packages.sh --install-recommends \
+                      gdb gdb-multiarch qemu-system-arm llvm binutils lldb-18=1:18.1.3-1ubuntu1 python3-lldb-18=1:18.1.3-1ubuntu1
+            - name: Re-run the original GDB and LLDB checks
+              run: |
+                  (cd validation-tool && sha256sum -c SHA256SUMS)
+                  chmod 755 validation-tool/bin/forge-dwarf-check
+                  for mode in formatters formatters-multifile; do
+                      python3 -B src/test/integration/formatter-portable.py \
+                          "$PWD/windows-artifacts/windows-host/$mode" \
+                          "$PWD/replay/$mode" \
+                          --producer-host Windows --lldb lldb-18 \
+                          --dwarfdump "$PWD/validation-tool/bin/forge-dwarf-check"
+                  done
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              if: always()
+              with:
+                  name: windows-formatter-replay-${{ matrix.input.pull }}
+                  path: replay/
+                  if-no-files-found: warn
+                  retention-days: 14
