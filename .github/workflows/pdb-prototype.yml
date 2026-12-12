@@ -46,6 +46,11 @@ jobs:
                   python3 -B src/test/pdb/prototype/build_prototype.py --out build/pdb-prototype \
                       --clang clang-18 --lld-link lld-link-18 --pdbutil llvm-pdbutil-18 \
                       --writer-classpath build/pdb-writer --java java
+            - name: Build the indirect-parameter probe (#291)
+              run: |
+                  python3 -B src/test/pdb/prototype/indirect_probe.py build --out build/pdb-prototype/indirect \
+                      --clang clang-18 --lld-link lld-link-18 --pdbutil llvm-pdbutil-18 --objdump llvm-objdump-18 \
+                      --writer-classpath build/pdb-writer --java java
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: pdb-prototype
@@ -70,6 +75,12 @@ jobs:
               run: |
                   python -B src/test/pdb/prototype/windbg_checks.py --prototype build/pdb-prototype/x64 `
                       --results build/pdb-prototype-results/x64 --debugger-arch x64
+            - name: Run the indirect-parameter probe (#291)
+              if: always()
+              shell: pwsh
+              run: |
+                  python -B src/test/pdb/prototype/indirect_probe.py run --probe build/pdb-prototype/indirect `
+                      --results build/pdb-prototype-results/x64/indirect
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               if: always()
               with:

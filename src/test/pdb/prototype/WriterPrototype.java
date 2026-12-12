@@ -32,11 +32,12 @@ import java.util.Map;
  * frame SIZE CALLEE-SAVED-BYTES LOCALS-BASE PARAMETERS-BASE
  * local PARAMETER TYPE NAME
  * framerel OFFSET START-HEX END-HEX
- * regrel REGISTER BITS OFFSET START-HEX END-HEX
+ * regrel REGISTER BITS OFFSET START-HEX END-HEX [START-HEX END-HEX]...
  * </pre>
  *
  * <p>A frame and variables belong to the procedure before them, and a location to the
- * variable before it.
+ * variable before it. With a third argument, {@code indirect}, the types and symbols are
+ * {@code indirect.c}'s, for {@code indirect_probe.py}.
  */
 public final class WriterPrototype {
     /** The types of {@code fixture.c} that the debugger checks; both targets have 8-byte pointers. */
@@ -52,6 +53,19 @@ public final class WriterPrototype {
     /** The type key of each fixture symbol. */
     private static final Map<String, String> FIXTURE_SYMBOLS = Map.of("scale", "scale", "entry", "entry",
         "global_counter", "int");
+    /** The types of {@code indirect.c}: struct pair passed by value. */
+    private static final PdbTypes PROBE_TYPES = new PdbTypes(List.of(
+        new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
+        new PdbTypes.Base("long long", "long long", 8, PdbTypes.Encoding.SIGNED),
+        new PdbTypes.Aggregate("pair", "pair", 16, false, false, List.of(new PdbTypes.Member("first", "long long", 0),
+            new PdbTypes.Member("second", "long long", 8))),
+        new PdbTypes.Procedure("by pair", "int", List.of("pair", "int"), false, PdbTypes.CallingConvention.CDECL),
+        new PdbTypes.Procedure("touch", "int", List.of("int"), false, PdbTypes.CallingConvention.CDECL),
+        new PdbTypes.Procedure("entry", "int", List.of(), false, PdbTypes.CallingConvention.CDECL)));
+    /** The type key of each {@code indirect.c} symbol. */
+    private static final Map<String, String> PROBE_SYMBOLS = Map.of("by_register", "by pair", "by_spill", "by pair",
+        "touch", "touch", "entry", "entry", "sink", "int");
+    private static Map<String, String> symbols = FIXTURE_SYMBOLS;
 
     private WriterPrototype() {
     }
@@ -79,15 +93,17 @@ public final class WriterPrototype {
                 String[] local = locals.get(index);
                 variables.add(new PdbContent.Local(local[2], local[1], "1".equals(local[0]), locations.get(index)));
             }
-            return new PdbContent.Procedure(name, global, address, length, FIXTURE_SYMBOLS.get(name), List.of(),
+            return new PdbContent.Procedure(name, global, address, length, symbols.get(name), List.of(),
                 frame, new PdbContent.Scope(variables, List.of(), List.of()));
         }
     }
 
     public static void main(String[] arguments) throws IOException {
-        if (arguments.length != 2) {
-            throw new IllegalArgumentException("usage: WriterPrototype INPUT OUTPUT");
+        if (arguments.length != 2 && !(arguments.length == 3 && "indirect".equals(arguments[2]))) {
+            throw new IllegalArgumentException("usage: WriterPrototype INPUT OUTPUT [indirect]");
         }
+        boolean probe = arguments.length == 3;
+        symbols = probe ? PROBE_SYMBOLS : FIXTURE_SYMBOLS;
         HexFormat hex = HexFormat.of();
         PdbIdentity identity = null;
         int machine = -1;
@@ -150,15 +166,19 @@ public final class WriterPrototype {
                         Long.parseUnsignedLong(fields[2], 16), Long.parseUnsignedLong(fields[3], 16)))));
                 case "regrel" -> {
                     String[] regrel = line.split(" ");
+                    List<PdbContent.Range> ranges = new ArrayList<>();
+                    for (int at = 4; at + 1 < regrel.length; at += 2) {
+                        ranges.add(new PdbContent.Range(Long.parseUnsignedLong(regrel[at], 16),
+                            Long.parseUnsignedLong(regrel[at + 1], 16)));
+                    }
                     pending.locations.get(pending.locations.size() - 1).add(new PdbContent.RegisterRelative(
                         new PdbContent.Register(regrel[1], 0, Integer.parseInt(regrel[2])), Integer.parseInt(regrel[3]),
-                        List.of(new PdbContent.Range(Long.parseUnsignedLong(regrel[4], 16),
-                            Long.parseUnsignedLong(regrel[5], 16)))));
+                        ranges));
                 }
                 case "data" -> {
                     String[] parts = line.split(" ", 4);
                     data.add(new PdbContent.Data(parts[3], "1".equals(parts[1]), Long.parseUnsignedLong(parts[2], 16),
-                        FIXTURE_SYMBOLS.get(parts[3])));
+                        symbols.get(parts[3])));
                 }
                 case "public" -> {
                     String[] parts = line.split(" ", 4);
@@ -182,6 +202,7 @@ public final class WriterPrototype {
             modules.add(new PdbContent.Module(moduleName, moduleName, language, procedures, data, files, lines));
         }
         Files.write(Path.of(arguments[1]),
-            PdbWriter.write(new PdbContent(identity, machine, base, sections, modules, publics, FIXTURE_TYPES)));
+            PdbWriter.write(new PdbContent(identity, machine, base, sections, modules, publics,
+                probe ? PROBE_TYPES : FIXTURE_TYPES)));
     }
 }
