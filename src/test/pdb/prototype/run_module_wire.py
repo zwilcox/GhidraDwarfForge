@@ -25,15 +25,29 @@ def observe(cdb, case):
         subprocess.run([cdb, "-G", "-y", case, "-c", "$<" + str(script), image],
             cwd=case, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=90)
     log = (case / "debugger.log").read_text(encoding="utf-8", errors="replace")
-    loaded = re.findall(r"^\s*[0-9a-f`]+\s+[0-9a-f`]+\s+indirect\s+\(pdb symbols\)\s+([^\n]+\.pdb)\s*$",
-        log, re.I | re.M)
-    if [PureWindowsPath(name) for name in loaded] != [PureWindowsPath(pdb)]:
-        raise ValueError(f"The debugger did not load the expected PDB in {case}: {loaded}")
-    names = re.findall(r"^\s*prv\s+func\s+[0-9a-f`]+\s+[0-9a-f]+\s+indirect!(by_register|by_spill)\s+"
+    loaded = re.findall(r"^\s*([0-9a-f`]+)\s+([0-9a-f`]+)\s+indirect\s+(?:[A-Z]\s+)?"
+        r"\(([^)]+)\)\s+([^\n]+\.pdb)\s*$", log, re.I | re.M)
+    if len(loaded) != 1:
+        raise ValueError(f"Expected one loaded indirect module in {case}: {loaded}")
+    low, high, state, used_pdb = loaded[0]
+    if "pdb symbols" not in state.lower() or PureWindowsPath(used_pdb) != PureWindowsPath(pdb):
+        raise ValueError(f"The debugger did not load the expected PDB in {case}: {used_pdb}")
+    paths = re.findall(r"^\s*Loaded symbol image file:\s*(.+?\.exe)\s*$", log, re.I | re.M)
+    if [PureWindowsPath(path) for path in paths] != [PureWindowsPath(image)]:
+        raise ValueError(f"The debugger did not load the expected image in {case}: {paths}")
+    low, high = int(low.replace("`", ""), 16), int(high.replace("`", ""), 16)
+    rvas = {"by_register": 0x1080, "by_spill": 0x10B0}
+    records = re.findall(r"^\s*prv\s+func\s+([0-9a-f`]+)\s+[0-9a-f]+\s+indirect!(by_register|by_spill)\s+"
         r"\((struct pair(?: \*)?), int\)\s*$", log, re.I | re.M)
-    if len(names) != 2 or {name for name, _ in names} != {"by_register", "by_spill"}:
-        raise ValueError(f"Expected exactly two private function prototypes in {case}: {names}")
-    return dict(names)
+    result = {}
+    for address, name, parameter in records:
+        pc = int(address.replace("`", ""), 16)
+        if name in result or pc != low + rvas[name] or pc >= high:
+            raise ValueError(f"Unexpected procedure address in {case}: {name} {address}")
+        result[name] = parameter
+    if result.keys() != rvas.keys():
+        raise ValueError(f"Expected exactly two private function prototypes in {case}: {result}")
+    return result
 
 
 def main():
