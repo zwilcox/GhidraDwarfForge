@@ -108,6 +108,9 @@ class MachineDebuggerTest(unittest.TestCase):
         self.assertEqual(source[10:14], [stop["text"] for stop in stops])
         with self.assertRaises(ValueError):
             select_source_stops(rows, range(0x1008, 0x101c, 4), "machines.cpp", source)
+        del rows[0x1018]
+        with self.assertRaisesRegex(ValueError, "contiguous"):
+            select_source_stops(rows, instructions, "machines.cpp", source)
 
     def test_rechecks_the_manifest_against_the_linker_and_pdb(self):
         returned = {"code": {"calls": [4101]}, "locationsAtStops": {"first": [(0x1141, None)]}}
