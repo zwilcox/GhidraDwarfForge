@@ -26,6 +26,15 @@ the writer sets none of them:
 - lld-value-no-flags clears the procedure flags;
 - lld-value-writerish also clears fSafeBuffers and hides the line table and the linker module.
 
+None of those changed the display, and the two PDBs' type records are byte-identical. So the
+last variants move whole streams from the writer's `none` into lld-value, remapping every
+index that lld's symbols and globals use:
+
+- lld-value-no-udt-src: lld's LF_UDT_SRC_LINE names no type;
+- lld-value-writer-tpi: the writer's TPI and its hash stream;
+- lld-value-writer-ipi: the writer's IPI and its hash stream;
+- lld-value-writer-types: both.
+
 lld's own PDB is the control. `build` runs on Linux and writes the probe; `run` runs cdb on
 Windows. It breaks at each function's entry, where RCX holds the address, and in its body,
 where only the spill slot does (in by_spill, after its call), and records `x /f /v`,
@@ -40,6 +49,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -53,6 +63,10 @@ S_LPROC32, S_GPROC32, S_LOCAL, S_END = 0x110F, 0x1110, 0x113E, 0x0006
 S_FRAMEPROC = 0x1012
 CV_PFLAG_NOINLINE, CV_PFLAG_OPTDBGINFO, FRAME_SAFE_BUFFERS = 0x40, 0x80, 0x2000
 DEBUG_S_IGNORE = 0x80000000
+TPI_STREAM, IPI_STREAM = 2, 4
+S_UDT, S_LDATA32, S_GDATA32, S_BUILDINFO = 0x1108, 0x110C, 0x110D, 0x114C
+LF_POINTER, LF_PROCEDURE, LF_ARGLIST, LF_FIELDLIST, LF_STRUCTURE = 0x1002, 0x1008, 0x1201, 0x1203, 0x1505
+LF_FUNC_ID, LF_BUILDINFO, LF_UDT_SRC_LINE = 0x1601, 0x1603, 0x1606
 LINKER = "* Linker *"
 S_DEFRANGE_REGISTER_REL, S_DEFRANGE_REGISTER_REL_INDIR = 0x1145, 0x1177
 FUNCTIONS = ("by_register", "by_spill")
@@ -229,6 +243,192 @@ def set_flags(data, set_procedure=0, clear_procedure=0, set_frame=0, clear_frame
     return bytes(pdb.data)
 
 
+def type_records(stream):
+    """Each record of a TPI or IPI stream: index, offset, length and kind."""
+    cursor, index = struct.unpack_from("<II", stream, 4)
+    while cursor + 4 <= len(stream):
+        length, kind = struct.unpack_from("<HH", stream, cursor)
+        yield index, cursor, length, kind
+        cursor += 2 + length
+        index += 1
+
+
+def match_types(source, target):
+    """Map each of source's type indices to target's equivalent, by kind, name and referents."""
+    def describe(stream):
+        found = {}
+        for index, cursor, length, kind in type_records(stream):
+            record = bytes(stream[cursor:cursor + 2 + length])
+            if kind == LF_STRUCTURE:
+                name = record[22:record.index(b"\0", 22)]
+                found[index] = (kind, (name, struct.unpack_from("<H", record, 6)[0] & 0x80), [])
+            elif kind == LF_FIELDLIST:
+                found[index] = (kind, record, [])
+            elif kind == LF_ARGLIST:
+                count = struct.unpack_from("<I", record, 4)[0]
+                found[index] = (kind, count, list(struct.unpack_from(f"<{count}I", record, 8)))
+            elif kind == LF_PROCEDURE:
+                found[index] = (kind, record[8:12], [struct.unpack_from("<I", record, 4)[0],
+                    struct.unpack_from("<I", record, 12)[0]])
+            elif kind == LF_POINTER:
+                found[index] = (kind, record[8:12], [struct.unpack_from("<I", record, 4)[0]])
+            else:
+                raise ValueError(f"unexpected type record 0x{kind:04x}")
+        return found
+
+    ours, theirs = describe(source), describe(target)
+    mapping = {}
+    changed = True
+    while changed:
+        changed = False
+        for index, (kind, key, refs) in ours.items():
+            if index in mapping or not all(ref < 0x1000 or ref in mapping for ref in refs):
+                continue
+            mapped = [ref if ref < 0x1000 else mapping[ref] for ref in refs]
+            candidates = [other for other, value in theirs.items() if value == (kind, key, mapped)]
+            if len(candidates) == 1:
+                mapping[index] = candidates[0]
+                changed = True
+    return mapping
+
+
+def resize(data, stream, size):
+    """Shrink a stream in place without changing its block count."""
+    block_size, _, _, directory_bytes, _, map_block = struct.unpack_from("<IIIIII", data, 32)
+    directory = struct.unpack_from(f"<{-(-directory_bytes // block_size)}I", data, map_block * block_size)
+    offset = 4 + 4 * stream
+    at = directory[offset // block_size] * block_size + offset % block_size
+    old = struct.unpack_from("<I", data, at)[0]
+    if -(-size // block_size) != -(-old // block_size):
+        raise ValueError(f"stream {stream} would change from {old} to {size} bytes across a block")
+    struct.pack_into("<I", data, at, size)
+
+
+def put_stream(data, stream, value):
+    data = bytearray(data)
+    resize(data, stream, len(value))
+    pdb = MsfFile(bytes(data))
+    pdb.write(stream, 0, value)
+    return bytes(pdb.data)
+
+
+def remap_records(symbols, start, kinds, remap):
+    for cursor, _, kind in symbol_records(symbols, start):
+        at = kinds.get(kind)
+        if at is not None:
+            struct.pack_into("<I", symbols, cursor + at, remap(struct.unpack_from("<I", symbols, cursor + at)[0]))
+
+
+def hash_string(value):
+    """LLVM's hashStringV1, which the PDB hash streams use for names."""
+    result = 0
+    for word in range(len(value) // 4):
+        result ^= struct.unpack_from("<I", value, 4 * word)[0]
+    rest = value[len(value) // 4 * 4:]
+    if len(rest) >= 2:
+        result ^= struct.unpack_from("<H", rest, 0)[0]
+        rest = rest[2:]
+    if rest:
+        result ^= rest[0]
+    result |= 0x20202020
+    result ^= result >> 11
+    return (result ^ (result >> 16)) & 0xFFFFFFFF
+
+
+def remap_ids(ipi, remap):
+    """Remap the TPI indices in an IPI's LF_FUNC_ID and LF_UDT_SRC_LINE records."""
+    for _, cursor, _, kind in type_records(ipi):
+        at = {LF_FUNC_ID: 8, LF_UDT_SRC_LINE: 4}.get(kind)
+        if at is not None:
+            struct.pack_into("<I", ipi, cursor + at, remap(struct.unpack_from("<I", ipi, cursor + at)[0]))
+
+
+def rehash_ids(ipi, hashes):
+    """Recompute an IPI hash stream's values for its records."""
+    hashes = bytearray(hashes)
+    buckets, values_at = struct.unpack_from("<I", ipi, 28)[0], struct.unpack_from("<i", ipi, 32)[0]
+    for number, (_, cursor, length, kind) in enumerate(type_records(ipi)):
+        if kind == LF_UDT_SRC_LINE:
+            value = hash_string(bytes(ipi[cursor + 4:cursor + 8]))
+        else:
+            value = ~zlib.crc32(bytes(ipi[cursor:cursor + 2 + length]), 0xFFFFFFFF) & 0xFFFFFFFF
+        struct.pack_into("<I", hashes, values_at + 4 * number, value % buckets)
+    return bytes(hashes)
+
+
+def transplant(data, donor, streams):
+    """Replace this PDB's TPI, IPI or both, each with its hash stream, by the donor's, and remap
+    every index that crosses from what stays to what arrives."""
+    ours, theirs = MsfFile(data), MsfFile(donor)
+    our_tpi, their_tpi = ours.read(TPI_STREAM), theirs.read(TPI_STREAM)
+    forward = match_types(our_tpi, their_tpi)
+    pointers = {index for index, _, _, kind in type_records(our_tpi) if kind == LF_POINTER}
+    if {index for index, *_ in type_records(our_tpi)} - pointers - set(forward):
+        raise ValueError("unmatched types")
+    backward = {value: key for key, value in forward.items()}
+
+    def through(mapping):
+        def remap(index):
+            if index < 0x1000:
+                return index
+            if index not in mapping:
+                raise ValueError(f"no equivalent for 0x{index:x}")
+            return mapping[index]
+        return remap
+
+    our_ipi, their_ipi = bytearray(ours.read(IPI_STREAM)), bytearray(theirs.read(IPI_STREAM))
+    if TPI_STREAM in streams and IPI_STREAM not in streams:
+        remap_ids(our_ipi, through(forward))
+        replacements = {TPI_STREAM: (their_tpi, theirs.read(struct.unpack_from("<H", their_tpi, 20)[0])),
+            IPI_STREAM: (our_ipi, rehash_ids(our_ipi, ours.read(struct.unpack_from("<H", our_ipi, 20)[0])))}
+    elif IPI_STREAM in streams and TPI_STREAM not in streams:
+        remap_ids(their_ipi, through(backward))
+        replacements = {IPI_STREAM: (their_ipi, rehash_ids(their_ipi,
+            theirs.read(struct.unpack_from("<H", their_ipi, 20)[0])))}
+    else:
+        replacements = {stream: (theirs.read(stream), theirs.read(struct.unpack_from("<H", theirs.read(stream), 20)[0]))
+            for stream in (TPI_STREAM, IPI_STREAM)}
+    for stream, (records, hashes) in replacements.items():
+        hash_stream = struct.unpack_from("<H", ours.read(stream), 20)[0]
+        records = bytearray(records)
+        struct.pack_into("<H", records, 20, hash_stream)
+        data = put_stream(data, stream, bytes(records))
+        data = put_stream(data, hash_stream, hashes)
+    pdb = MsfFile(data)
+    kinds = {}
+    if TPI_STREAM in streams:
+        kinds.update({S_LOCAL: 4, S_UDT: 4, S_LDATA32: 4, S_GDATA32: 4, S_LPROC32: 28, S_GPROC32: 28})
+    module = module_stream(pdb)
+    symbols = bytearray(pdb.read(module))
+    remap_records(symbols, 4, kinds, through(forward))
+    if IPI_STREAM in streams:
+        build = [index for index, _, _, kind in type_records(our_ipi) if kind == LF_BUILDINFO]
+        donor_build = [index for index, _, _, kind in type_records(their_ipi) if kind == LF_BUILDINFO]
+        remap_records(symbols, 4, {S_BUILDINFO: 4}, through({build[0]: donor_build[0]}))
+    pdb.write(module, 0, bytes(symbols))
+    if TPI_STREAM in streams:
+        record_stream = struct.unpack_from("<H", pdb.read(DBI_STREAM), 20)[0]
+        records = bytearray(pdb.read(record_stream))
+        remap_records(records, 0, kinds, through(forward))
+        pdb.write(record_stream, 0, bytes(records))
+    return bytes(pdb.data)
+
+
+def no_udt_src(data):
+    """Point each LF_UDT_SRC_LINE at no type."""
+    pdb = MsfFile(data)
+    ipi = bytearray(pdb.read(IPI_STREAM))
+    cleared = 0
+    for _, cursor, _, kind in type_records(ipi):
+        if kind == LF_UDT_SRC_LINE:
+            struct.pack_into("<I", ipi, cursor + 4, 0)
+            cleared += 1
+    if cleared == 0:
+        raise ValueError("no LF_UDT_SRC_LINE")
+    pdb.write(IPI_STREAM, 0, bytes(ipi))
+    return bytes(pdb.data)
+
+
 def symbol_records(symbols, start):
     cursor = start
     while cursor + 4 <= len(symbols):
@@ -385,6 +585,13 @@ def build(options):
     (work / "lld-value-writerish.pdb").write_bytes(hide_module_part(hide_module_part(writerish, False), True))
     pdbs["lld-value-no-flags"] = work / "lld-value-no-flags.pdb"
     pdbs["lld-value-writerish"] = work / "lld-value-writerish.pdb"
+    donor = pdbs["none"].read_bytes()
+    for name, made in (("lld-value-no-udt-src", lambda: no_udt_src(value)),
+            ("lld-value-writer-tpi", lambda: transplant(value, donor, [TPI_STREAM])),
+            ("lld-value-writer-ipi", lambda: transplant(value, donor, [IPI_STREAM])),
+            ("lld-value-writer-types", lambda: transplant(value, donor, [TPI_STREAM, IPI_STREAM]))):
+        (work / f"{name}.pdb").write_bytes(made())
+        pdbs[name] = work / f"{name}.pdb"
     for name, path in pdbs.items():
         run([options.pdbutil, "dump", "-symbols", "-types", path.name], cwd=work,
             output=work / f"{name}.dump.txt", check=False)

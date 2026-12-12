@@ -22,7 +22,9 @@ PDB in place, changing one thing:
 - linker-version-0: that module's S_COMPILE3 front and back end are 0.0.0.0;
 - writerish: all of language-c, version-0, no-procedure-flags, no-safe-buffers and
   no-linker-symbols at once;
-- writerish-no-location: writerish and no-location at once.
+- writerish-no-location: writerish and no-location at once;
+- no-udt-src-lines: each IPI LF_UDT_SRC_LINE and LF_UDT_MOD_SRC_LINE names no type, so no
+  aggregate has a source line.
 
 `build` writes the variants; `run` loads each in cdb, prints `x /f /v` for the four
 aggregate functions, and breaks where each formal's location starts to record
@@ -47,6 +49,8 @@ MODULE = "types"
 S_COMPILE3, S_GPROC32, S_LPROC32, S_LOCAL, S_END, S_FRAMEPROC = 0x113C, 0x1110, 0x110F, 0x113E, 0x0006, 0x1012
 FRAME_SAFE_BUFFERS = 0x2000
 LINKER = "* Linker *"
+IPI_STREAM = 4
+LF_UDT_SRC_LINE, LF_UDT_MOD_SRC_LINE = 0x1606, 0x1607
 S_DEFRANGE_REGISTER_REL_INDIR = 0x1177
 DEFRANGES = {0x113F, 0x1140, 0x1141, 0x1142, 0x1143, 0x1144, 0x1145, 0x1177}
 # The aggregate formals that Windows x64 passes by reference, by function.
@@ -196,7 +200,25 @@ VARIANTS = {
     "linker-version-0": ("linker", compile_record(version=(0, 0, 0, 0, 0, 0, 0, 0))),
     "writerish": "writerish",
     "writerish-no-location": "writerish-no-location",
+    "no-udt-src-lines": "no-udt-src-lines",
 }
+
+
+def no_udt_src_lines(data):
+    """Point each UDT source-line record at no type, in the IPI stream."""
+    pdb = MsfFile(data)
+    ipi = bytearray(pdb.read(IPI_STREAM))
+    cursor, cleared = struct.unpack_from("<I", ipi, 4)[0], 0
+    while cursor + 4 <= len(ipi):
+        length, kind = struct.unpack_from("<HH", ipi, cursor)
+        if kind in (LF_UDT_SRC_LINE, LF_UDT_MOD_SRC_LINE):
+            struct.pack_into("<I", ipi, cursor + 4, 0)
+            cleared += 1
+        cursor += 2 + length
+    if cleared == 0:
+        raise ValueError("no UDT source-line records")
+    pdb.write(IPI_STREAM, 0, bytes(ipi))
+    return bytes(pdb.data)
 
 
 def writerish(data, locations):
@@ -239,6 +261,8 @@ def build(options):
         (directory / "types.exe").write_bytes(image_bytes)
         if change is None:
             patched = pdb_bytes
+        elif change == "no-udt-src-lines":
+            patched = no_udt_src_lines(pdb_bytes)
         elif change in ("writerish", "writerish-no-location"):
             patched = writerish(pdb_bytes, change == "writerish")
         elif change is no_linker_symbols:
