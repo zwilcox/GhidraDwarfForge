@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
 """How cdb shows a by-value aggregate that Windows x64 passes by reference (#291, #269).
 
-An experiment, not a check. indirect.c passes struct pair by value to two functions. In
-by_register the callee keeps the object's address in RCX; in by_spill it spills the address
-to the stack across a call. The Java writer writes the same image's PDB three ways, changing
-only the location of each function's parameter `input`, which stays `pair` by value in its
-S_LOCAL and in the procedure type:
+An experiment, not a check. indirect.c passes struct pair by value to by_register and
+by_spill; Windows x64 passes its address in RCX. At -O0, clang 18 spills that address after
+the prologue, and lld's PDB gives `input` the type `pair&`, frame-relative to the spill slot;
+by_spill also calls another function before it reads `input`. The Java writer writes the same
+image's PDB four ways, changing only the locations of each function's `input`, which stays
+`pair` by value in its S_LOCAL and in the procedure type:
 
 - none: no location;
-- direct: S_DEFRANGE_REGISTER_REL, the object at RCX+0, in by_register only;
-- indirect: S_DEFRANGE_REGISTER_REL_INDIR (0x1177), the object at [RSP+spill]+0, in by_spill
-  only. The writer has no such record, so it writes S_DEFRANGE_REGISTER_REL with one gap,
-  which has the same length, and this script rewrites that record in place.
+- direct: S_DEFRANGE_REGISTER_REL, the object at RCX+0, from the entry to the spill;
+- indirect: S_DEFRANGE_REGISTER_REL_INDIR (0x1177), the object at [RSP+spill]+0, over lld's
+  range. The writer has no such record, so it writes S_DEFRANGE_REGISTER_REL with one gap,
+  which has the same length, and this script rewrites that record in place;
+- both: the direct location, then the indirect one.
 
 lld's own PDB is the control. `build` runs on Linux and writes the probe; `run` runs cdb on
-Windows, breaks in each function where the tested carrier is live, and records `x /f /v`,
+Windows. It breaks at each function's entry, where RCX holds the address, and in its body,
+where only the spill slot does (in by_spill, after its call), and records `x /f /v`,
 `dv /t /v` and the fields' values.
 """
 
@@ -40,7 +43,9 @@ S_DEFRANGE_REGISTER_REL, S_DEFRANGE_REGISTER_REL_INDIR = 0x1145, 0x1177
 FUNCTIONS = ("by_register", "by_spill")
 # The writer's name and width for each register lld measures a location from.
 REGISTERS = {"RCX": ("RCX", 64), "RSP": ("RSP", 64)}
-VARIANTS = ("none", "direct", "indirect")
+VARIANTS = ("none", "direct", "indirect", "both")
+# Where cdb stops, in the order the fixture reaches them.
+BREAKS = (("by_register", "entry"), ("by_register", "body"), ("by_spill", "entry"), ("by_spill", "body"))
 DEFRANGE = re.compile(r"range = \[(?P<section>\d+):(?P<offset>\d+),\+(?P<length>\d+)\)")
 TIMEOUT_SECONDS = 180
 
@@ -107,17 +112,16 @@ def writer_input(image, guid, age, procedures, data, publics, variant):
             tested = procedure["name"] in FUNCTIONS and variable["name"] == "input"
             kind = "pair" if tested else variable["type"]
             lines.append(f"local {int(variable['parameter'])} {kind} {variable['name']}")
-            location = variable["location"]
+            locations = [variable["location"]] if variable["location"] else []
             if tested:
-                location = tested_location(procedure, location, variant)
-            if location is None:
-                continue
-            if location[0] == "framerel":
-                lines.append(f"framerel {location[1]} {location[2]:x} {location[3]:x}")
-            else:
-                name, bits = REGISTERS[location[1]]
-                ranges = " ".join(f"{start:x} {end:x}" for start, end in location[3])
-                lines.append(f"regrel {name} {bits} {location[2]} {ranges}")
+                locations = tested_locations(procedure, variable["location"], variant)
+            for location in locations:
+                if location[0] == "framerel":
+                    lines.append(f"framerel {location[1]} {location[2]:x} {location[3]:x}")
+                else:
+                    name, bits = REGISTERS[location[1]]
+                    ranges = " ".join(f"{start:x} {end:x}" for start, end in location[3])
+                    lines.append(f"regrel {name} {bits} {location[2]} {ranges}")
     for name, global_, address in data:
         lines.append(f"data {int(global_)} {address:x} {name}")
     for name, function, address in publics:
@@ -125,22 +129,22 @@ def writer_input(image, guid, age, procedures, data, publics, variant):
     return "\n".join(lines) + "\n"
 
 
-def tested_location(procedure, location, variant):
-    """The location `input` gets in a variant, from what lld recorded for it."""
-    if procedure["name"] == "by_register":
-        if location is None or location[0] != "regrel" or location[1] != "RCX" or location[2] != 0:
-            raise ValueError(f"by_register's input is not at RCX+0: {location}")
-        return location if variant == "direct" else None
+def tested_locations(procedure, location, variant):
+    """The locations `input` gets in a variant, from lld's spilled reference."""
+    name = procedure["name"]
     if location is None or location[0] != "framerel":
-        raise ValueError(f"by_spill's input is not a spilled reference: {location}")
-    if variant != "indirect":
-        return None
-    # Two ranges one byte apart, so the writer writes one record with one gap: 24 bytes, as
-    # S_DEFRANGE_REGISTER_REL_INDIR is. The frame base is RSP after the prologue.
+        raise ValueError(f"{name}'s input is not a spilled reference: {location}")
+    # The parameters' frame base is RSP after the prologue, which no later instruction moves.
     if procedure["frame"][3] != "STACK_POINTER":
-        raise ValueError(f"by_spill's parameters are not measured from RSP: {procedure['frame']}")
+        raise ValueError(f"{name}'s parameters are not measured from RSP: {procedure['frame']}")
     _, offset, start, end = location
-    return ("regrel", "RSP", offset, [(start, end - 2), (end - 1, end)])
+    if not procedure["address"] < start < end <= procedure["address"] + procedure["size"]:
+        raise ValueError(f"{name}'s spilled range is not inside its body")
+    direct = ("regrel", "RCX", 0, [(procedure["address"], start)])
+    # Two ranges one byte apart, so the writer writes one record with one gap: 24 bytes, as
+    # S_DEFRANGE_REGISTER_REL_INDIR is.
+    indirect = ("regrel", "RSP", offset, [(start, end - 2), (end - 1, end)])
+    return {"none": [], "direct": [direct], "indirect": [indirect], "both": [direct, indirect]}[variant]
 
 
 def module_stream(pdb):
@@ -157,8 +161,8 @@ def module_stream(pdb):
     raise ValueError(f"no module named {OBJECT}")
 
 
-def make_indirect(data):
-    """Rewrite by_spill's input range record as S_DEFRANGE_REGISTER_REL_INDIR, in place.
+def make_indirect(data, expected):
+    """Rewrite each tested input's gapped range record as S_DEFRANGE_REGISTER_REL_INDIR, in place.
 
     S_DEFRANGE_REGISTER_REL with one gap: register, flags, offset, range (offset, section,
     length), gap (offset, length). S_DEFRANGE_REGISTER_REL_INDIR: register, flags, offset,
@@ -167,7 +171,7 @@ def make_indirect(data):
     pdb = MsfFile(data)
     stream = module_stream(pdb)
     symbols = pdb.read(stream)
-    cursor, inside, patched = 4, False, 0
+    cursor, inside, variable, patched = 4, False, None, 0
     while cursor + 4 <= len(symbols):
         length, kind = struct.unpack_from("<HH", symbols, cursor)
         if length == 0:
@@ -175,36 +179,35 @@ def make_indirect(data):
         after = cursor + 2 + length
         if kind in (S_LPROC32, S_GPROC32):
             name = symbols[cursor + 39:symbols.index(b"\0", cursor + 39)].decode("utf-8")
-            inside = name == "by_spill"
+            inside, variable = name in FUNCTIONS, None
         elif inside and kind == S_LOCAL:
-            name = symbols[cursor + 10:symbols.index(b"\0", cursor + 10)].decode("utf-8")
-            following, related = struct.unpack_from("<HH", symbols, after)
-            if name == "input":
-                if related != S_DEFRANGE_REGISTER_REL or following != 22:
-                    raise ValueError(f"by_spill's input has record 0x{related:04x} of {following + 2} bytes")
-                register, flags, offset, start, section, extent = struct.unpack_from("<HHiIHH", symbols, after + 4)
-                record = struct.pack("<HHHHiIIHH", following, S_DEFRANGE_REGISTER_REL_INDIR, register, 0, offset, 0,
-                    start, section, extent)
-                pdb.write(stream, after, record)
-                patched += 1
+            variable = symbols[cursor + 10:symbols.index(b"\0", cursor + 10)].decode("utf-8")
+        elif inside and variable == "input" and kind == S_DEFRANGE_REGISTER_REL and length == 22:
+            register, _, offset, start, section, extent = struct.unpack_from("<HHiIHH", symbols, cursor + 4)
+            record = struct.pack("<HHHHiiIHH", length, S_DEFRANGE_REGISTER_REL_INDIR, register, 0, offset, 0,
+                start, section, extent)
+            pdb.write(stream, cursor, record)
+            patched += 1
         elif kind == S_END:
             inside = False
         cursor = after
-    if patched != 1:
-        raise ValueError(f"patched {patched} records")
+    if patched != expected:
+        raise ValueError(f"patched {patched} records, not {expected}")
     return bytes(pdb.data)
 
 
 def break_addresses(disassembly, procedures):
-    """by_register: the first instruction after the prologue, where RCX still holds the address.
-    by_spill: the instruction after its call, where only the stack holds the address."""
+    """Each function's entry, where RCX holds the address, and a point in its body where only
+    the spill slot does: by_register's first instruction after the spill, and the instruction
+    after by_spill's call."""
     found = {}
     for procedure in procedures:
         if procedure["name"] not in FUNCTIONS:
             continue
+        found[(procedure["name"], "entry")] = procedure["address"]
         location = next(variable["location"] for variable in procedure["locals"] if variable["name"] == "input")
         if procedure["name"] == "by_register":
-            found["by_register"] = location[3][0][0]
+            found[("by_register", "body")] = location[2]
             continue
         start, end = procedure["address"], procedure["address"] + procedure["size"]
         instructions = [(int(match.group(1), 16), match.group(2)) for match in
@@ -213,7 +216,7 @@ def break_addresses(disassembly, procedures):
         calls = [index for index, (_, mnemonic) in enumerate(inside) if mnemonic.startswith("call")]
         if len(calls) != 1:
             raise ValueError(f"by_spill has {len(calls)} calls")
-        found["by_spill"] = inside[calls[0] + 1][0]
+        found[("by_spill", "body")] = inside[calls[0] + 1][0]
     return found
 
 
@@ -254,8 +257,9 @@ def build(options):
             encoding="utf-8")
         run([options.java, "-cp", str(Path(options.writer_classpath).resolve()), "WriterPrototype",
             f"{variant}.txt", f"{variant}.pdb", "indirect"], cwd=work)
-        if variant == "indirect":
-            (work / "indirect.pdb").write_bytes(make_indirect((work / "indirect.pdb").read_bytes()))
+        if variant in ("indirect", "both"):
+            path = work / f"{variant}.pdb"
+            path.write_bytes(make_indirect(path.read_bytes(), len(FUNCTIONS)))
         pdbs[variant] = work / f"{variant}.pdb"
     for name, path in pdbs.items():
         run([options.pdbutil, "dump", "-symbols", "-types", path.name], cwd=work,
@@ -265,7 +269,8 @@ def build(options):
         shutil.copy2(work / f"{MODULE}.exe", directory / f"{MODULE}.exe")
         shutil.copy2(path, directory / f"{MODULE}.pdb")
     manifest = {"target": TARGET, "image_base": f"0x{image.image_base:x}", "variants": ["lld", *VARIANTS],
-        "breaks": {name: f"0x{at - image.image_base:x}" for name, at in breaks.items()},
+        "breaks": [[function, point, f"0x{breaks[(function, point)] - image.image_base:x}"]
+            for function, point in BREAKS],
         "procedures": [{key: value for key, value in procedure.items() if key != "frame"}
             for procedure in procedures if procedure["name"] in FUNCTIONS]}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
@@ -282,13 +287,17 @@ def find_cdb():
     return Path(found) if found else None
 
 
+def marker(function, point):
+    return f"PROBE-{function.upper().replace('_', '-')}-{point.upper()}"
+
+
 def commands(directory, breaks):
     lines = [".echo PROBE-BEGIN", f".sympath {directory}", f".reload /f {MODULE}.exe", f"lm v m {MODULE}"]
-    for index, function in enumerate(FUNCTIONS):
-        marker = function.upper().replace("_", "-")
-        lines.append(f'bp {MODULE}+{breaks[function]} ".echo PROBE-{marker};x /f /v {MODULE}!{function};'
-            f'.echo PROBE-{marker}-DV;dv /t /v;.echo PROBE-{marker}-DX;dx input;dx input.first;dx input.second;'
-            f'.echo PROBE-{marker}-END;{"q" if index == len(FUNCTIONS) - 1 else "g"}"')
+    for index, (function, point, rva) in enumerate(breaks):
+        name = marker(function, point)
+        lines.append(f'bp {MODULE}+{rva} ".echo {name};x /f /v {MODULE}!{function};.echo {name}-DV;dv /t /v;'
+            f'.echo {name}-DX;dx input;dx input.first;dx input.second;.echo {name}-END;'
+            f'{"q" if index == len(breaks) - 1 else "g"}"')
     lines.append("g")
     return "\n".join(lines) + "\n"
 
@@ -332,17 +341,18 @@ def run_probe(options):
             code = None
         (options.results / f"{variant}.log").write_text(log, encoding="utf-8")
         observed = {"exit": code}
-        for function in FUNCTIONS:
-            marker = "PROBE-" + function.upper().replace("_", "-")
-            observed[function] = {"x": section(log, marker, marker + "-DV"),
-                "dv": section(log, marker + "-DV", marker + "-DX"), "dx": section(log, marker + "-DX", marker + "-END")}
+        for function, point, _ in manifest["breaks"]:
+            name = marker(function, point)
+            observed[f"{function} {point}"] = {"x": section(log, name, name + "-DV"),
+                "dv": section(log, name + "-DV", name + "-DX"), "dx": section(log, name + "-DX", name + "-END")}
         results[variant] = observed
     (options.results / "results.json").write_text(json.dumps(results, indent=4) + "\n", encoding="utf-8")
     report = [f"## Indirect-parameter probe ({cdb})", ""]
     for variant, observed in results.items():
         report.append(f"### {variant} (exit {observed['exit']})")
-        for function in FUNCTIONS:
-            report += [f"**{function}**", "```", *(f"{key}: {value}" for key, value in observed[function].items()), "```"]
+        for key, value in observed.items():
+            if key != "exit":
+                report += [f"**{key}**", "```", *(f"{part}: {text}" for part, text in value.items()), "```"]
     text = "\n".join(report) + "\n"
     (options.results / "summary.md").write_text(text, encoding="utf-8")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
