@@ -17,10 +17,11 @@ extern "C" EXPORTED int __cdecl cdecl_calc(int first, int second) {
     __asm__ volatile("nop" ::: "memory");
     volatile int subtotal = first + second;
 #if defined(_M_IX86)
-    observed_plus_one = 1;
-    observed_plus_two = 2;
-    observed_plus_three = 3;
-    observed = 4;
+    // Keep all four source stores in the relocated accumulator form verified by x86 frame capture.
+    __asm__ volatile("movl %0, _observed_plus_one" : : "a"(first) : "memory");
+    __asm__ volatile("movl %0, _observed_plus_two" : : "a"(first) : "memory");
+    __asm__ volatile("movl %0, _observed_plus_three" : : "a"(first) : "memory");
+    __asm__ volatile("movl %0, _observed" : : "a"(first) : "memory");
 #else
     progression[0] = first;
     progression[1] = second;
