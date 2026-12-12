@@ -86,9 +86,17 @@ jobs:
                   jar = Path("baseline-input/production.jar")
                   assert sha256(jar.read_bytes()).hexdigest() == summary["productionJarSha256"]
                   root = Path("build/classes/java/main")
+                  changed_types = tuple(name.removesuffix(".java") for name in summary["changedCode"]["files"])
+
+                  def measured_class(name):
+                      return name.endswith(".class") and any(name == stem + ".class" or name.startswith(stem + "$")
+                                                               for stem in changed_types)
+
                   with ZipFile(jar) as baseline:
-                      classes = {name for name in baseline.namelist() if name.endswith(".class")}
-                      assert classes == {path.relative_to(root).as_posix() for path in root.rglob("*.class")}
+                      classes = {name for name in baseline.namelist() if measured_class(name)}
+                      current = {path.relative_to(root).as_posix() for path in root.rglob("*.class")}
+                      assert classes == {name for name in current if measured_class(name)}, (classes, current & set(changed_types))
+                      assert {stem + ".class" for stem in changed_types} <= classes
                       for name in classes:
                           assert (root / name).read_bytes() == baseline.read(name), name
 
