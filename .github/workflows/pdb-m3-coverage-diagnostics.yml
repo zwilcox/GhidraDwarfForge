@@ -1,0 +1,55 @@
+name: Inspect the changed-code coverage for PR 291
+
+on:
+    push:
+        branches:
+            - work/check-m3-windows-formatter-consumer
+        paths:
+            - .github/workflows/pdb-m3-coverage-diagnostics.yml
+
+permissions:
+    actions: read
+    contents: read
+
+jobs:
+    inspect:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  ref: 8d50426797efffa3b947d4729f4c22f4b63451e8
+                  persist-credentials: false
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              with:
+                  name: combined-java-coverage
+                  path: coverage
+                  github-token: ${{ github.token }}
+                  run-id: 49005771610
+            - name: Verify the coverage cohort and list uncovered changed lines
+              run: |
+                  python3 -B - <<'PY'
+                  import json
+                  from pathlib import Path
+                  import xml.etree.ElementTree as ET
+
+                  root = Path("coverage")
+                  report = json.loads((root / "summary.json").read_text())
+                  assert report["cohort"] == {
+                      "commit": "ab6a290aaa8b5854a3914a3fb86923d6f1338c2f", "run": "49005771610"}
+                  changed = report["changedCode"]
+                  assert changed["baseCommit"] == "7478da8bdbd9eb6511bc31ecb07b4ad44f321808"
+                  assert changed["commit"] == report["cohort"]["commit"]
+                  print(json.dumps({key:changed[key] for key in ("LINE", "BRANCH", "targetsMet")}))
+                  xml = ET.parse(root / "xml/combined.xml").getroot()
+                  sources = {package.get("name") + "/" + source.get("name"): source
+                             for package in xml.findall("package") for source in package.findall("sourcefile")}
+                  for name, row in changed["files"].items():
+                      print(name, json.dumps({"line":row["LINE"], "branch":row["BRANCH"]}))
+                      path = Path("src/main/java") / name
+                      assert path.resolve().is_relative_to(Path("src/main/java").resolve())
+                      source = path.read_text().splitlines()
+                      lines = {int(line.get("nr")):line.attrib for line in sources[name].findall("line")}
+                      for number in sorted(set(row["uncoveredLines"]) | set(row["linesWithUncoveredBranches"])):
+                          print(f"  {number}: {lines[number]} {source[number - 1].strip()}")
+                  PY
