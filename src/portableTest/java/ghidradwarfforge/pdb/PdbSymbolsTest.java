@@ -335,6 +335,29 @@ class PdbSymbolsTest {
     }
 
     @Test
+    void onlyAmd64CompileRecordsNameClang() {
+        // WinDbg trusts a by-value aggregate parameter's records only from a module whose S_COMPILE3 version string
+        // has the word "clang". The evidence is x64's, so every other machine keeps the plain producer.
+        for (int machine : SymbolRecords.CPU_TYPES.keySet()) {
+            ByteBuffer record = ByteBuffer.wrap(SymbolRecords.compile(PdbContent.Language.C, machine))
+                .order(ByteOrder.LITTLE_ENDIAN);
+            assertEquals(SymbolRecords.S_COMPILE3, kind(record, 0));
+            assertEquals(machine == 0x8664 ? "GhidraDwarfForge CodeView compatible with clang" : "GhidraDwarfForge",
+                cString(record, 26), "machine 0x" + Integer.toHexString(machine));
+        }
+        // LF_BUILDINFO names the producer GhidraDwarfForge, on AMD64 too.
+        ByteBuffer ipi = new Reader(PdbWriter.write(content(0x8664))).stream(PdbWriter.IPI_STREAM);
+        List<String> strings = new ArrayList<>();
+        for (int offset = ipi.getInt(4); offset < ipi.limit(); offset += 2 + Short.toUnsignedInt(ipi.getShort(offset))) {
+            if (Short.toUnsignedInt(ipi.getShort(offset + 2)) == TypeRecords.LF_STRING_ID) {
+                strings.add(cString(ipi, offset + 8));
+            }
+        }
+        assertTrue(strings.contains("GhidraDwarfForge"), strings.toString());
+        assertFalse(strings.contains(SymbolRecords.AMD64_COMPILER), strings.toString());
+    }
+
+    @Test
     void everySymbolIsListedAndFoundByName() {
         var pdb = new Reader(PdbWriter.write(content(0x8664)));
         assertEquals(List.of("fixture.obj", "other.obj"), pdb.modules.stream().map(Module::name).toList());
