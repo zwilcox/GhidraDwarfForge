@@ -196,17 +196,13 @@ def no_linker_symbols(data):
 
 
 STRINGS = (
-    "clang",
-    "Clang",
-    "CLANG",
-    "xclangx",
-    "LLVM",
+    "clangx",
+    "GhidraDwarfForge clang-compatible CodeView",
+    "GhidraDwarfForge, clang-compatible CodeView",
+    "GhidraDwarfForge (CodeView for clang)",
+    "GhidraDwarfForge clang compatible CodeView",
+    "GhidraDwarfForge CodeView for clang debuggers",
     "GhidraDwarfForge clang",
-    "GhidraDwarfForge (clang-compatible CodeView)",
-    "GhidraDwarfForge (Clang-compatible CodeView)",
-    "GhidraDwarfForge (LLVM-compatible CodeView)",
-    "Microsoft (R) Optimizing Compiler",
-    "",
 )
 
 VARIANTS = {
