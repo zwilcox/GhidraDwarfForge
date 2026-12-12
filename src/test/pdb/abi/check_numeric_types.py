@@ -59,12 +59,22 @@ def canonical(table, index):
     raise ValueError(f"Unexpected fixture argument kind {kind:#x}")
 
 
-# Clang 18 records these by-value aggregates as references in the formal symbols.
-# The LF_PROCEDURE argument list still describes the source types. The reference record's
-# size field is the aggregate extent in this compiler encoding.
+# Windows x64 passes these by-value fixture parameters indirectly. Some clang builds
+# describe the carrier as a reference in S_LOCAL while retaining the source type in
+# LF_PROCEDURE. In that encoding the reference size is the aggregate extent.
 INDIRECT_FORMALS = {("copy_odd", "input"): ("OddUnion", 3),
                     ("transform", "input"): ("Pair", 16),
                     ("aggregate_arguments", "bytes"): ("Triple", 3)}
+
+
+def indirect_formal_positions():
+    positions = {}
+    for (function, parameter), (aggregate, _) in INDIRECT_FORMALS.items():
+        position = PARAMETER_NAMES[function].index(parameter)
+        if EXPECTED[function][1][position] != aggregate:
+            raise ValueError(f"Inconsistent fixture declaration for {function}.{parameter}")
+        positions.setdefault(function, {})[str(position)] = aggregate
+    return positions
 
 
 def formal_type(table, index, owner, name, carriers=None):

@@ -164,7 +164,21 @@ def declared_arguments(displayed, carriers):
     return declared
 
 
+def compare_declared_arguments(observations, carriers, indirect_formals):
+    # Older compilers can record an ABI reference in S_LOCAL. Interpret that
+    # representation only for the compiler control. Forge must display the
+    # source-level declaration directly in WinDbg.
+    for label, references in carriers.items():
+        for name, arguments in references.items():
+            if any(indirect_formals.get(name, {}).get(index) != aggregate for index, aggregate in arguments.items()):
+                raise ValueError(f"Unexpected {label} ABI reference evidence for {name}")
+    return {label: declared_arguments(result["prototypes"], carriers["compiler"] if label == "compiler" else {})
+            for label, result in observations.items()}
+
+
 def main():
+    from check_numeric_types import indirect_formal_positions
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inputs", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
@@ -191,7 +205,7 @@ def main():
     carriers = json.loads((inputs/"abi-reference-formals.json").read_text(encoding="utf-8"))
     if set(carriers) != set(cases):
         raise ValueError("Missing ABI reference evidence for a debugger input")
-    declared = {label: declared_arguments(result["prototypes"], carriers[label]) for label, result in observations.items()}
+    declared = compare_declared_arguments(observations, carriers, indirect_formal_positions())
     receipt = {"abiReferenceFormals": carriers, "declaredArguments": declared, "pdbHashes": hashes, "imageSha256": facts["imageSha256"], "debugger": str(cdb), "runs": observations}
     (out/"comparison.json").write_text(json.dumps(receipt, indent=4)+"\n", encoding="utf-8")
     if args.compiler_reference_only:
