@@ -1,42 +1,39 @@
-"""Build controlled procedure-record variants on the hosted aggregate experiment branch."""
+"""Build controlled module variants on the hosted aggregate experiment branch."""
 import argparse
 from pathlib import Path
 
 
-def patch(path, before, after):
-    source = path.read_text(encoding="utf-8")
+def patch(source, before, after):
     if source.count(before) != 1:
         raise ValueError(f"The writer source no longer matches this experiment: {before}")
-    path.write_text(source.replace(before, after), encoding="utf-8", newline="\n")
+    return source.replace(before, after)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("variant", choices=("signature-before-definition", "global-procedures"))
+    parser.add_argument("variant", choices=("whole-text-contribution", "build-info-after-symbols"))
     args = parser.parse_args()
-    root = Path("src/main/java/ghidradwarfforge")
-    if args.variant == "signature-before-definition":
-        before = """        for (PdbTypes.Type type : model.types()) {
-            if (embedded.contains(type.key())) {"""
-        after = """        for (PdbTypes.Type type : model.types()) {
-            if (type instanceof PdbTypes.Procedure) {
-                complete(type.key());
-            }
+    path = Path("src/main/java/ghidradwarfforge/pdb/PdbWriter.java")
+    source = path.read_text(encoding="utf-8")
+    if args.variant == "whole-text-contribution":
+        before = """        var streams = new DbiStream.Streams(GLOBALS_STREAM, PUBLICS_STREAM, SYMBOLS_STREAM, SECTION_HEADERS_STREAM);"""
+        after = """        if (modules.size() == 1 && !contributions.isEmpty()
+                && contributions.stream().allMatch(contribution -> contribution.section() == 1)) {
+            var text = content.sections().getFirst();
+            var joined = new DbiStream.Contribution(1, 0, text.extent(), text.characteristics(), 0);
+            contributions.clear();
+            contributions.add(joined);
+            var module = modules.getFirst();
+            modules.set(0, new DbiStream.Module(module.name(), module.objectName(), module.stream(),
+                module.symbolBytes(), module.lineBytes(), module.files(), joined));
         }
-        for (PdbTypes.Type type : model.types()) {
-            if (embedded.contains(type.key())) {"""
-        patch(root / "pdb/TypeTable.java", before, after)
+        var streams = new DbiStream.Streams(GLOBALS_STREAM, PUBLICS_STREAM, SYMBOLS_STREAM, SECTION_HEADERS_STREAM);"""
+        source = patch(source, before, after)
     else:
-        before = """                var procedure = new PdbContent.Procedure(name, publicCode.contains(symbol.address()),
-                    symbol.address(), size, type, scope);"""
-        after = """                boolean trialGlobal = signature != null && name.startsWith("curated_");
-                if (trialGlobal && publics.stream().noneMatch(alias -> alias.function()
-                        && alias.address() == symbol.address() && alias.name().equals(name))) {
-                    publics.add(new PdbContent.Public(name, symbol.address(), true));
-                }
-                var procedure = new PdbContent.Procedure(name, trialGlobal || publicCode.contains(symbol.address()),
-                    symbol.address(), size, type, scope);"""
-        patch(root / "pe/PdbSymbolPlan.java", before, after)
+        record = "            stream.bytes(SymbolRecords.buildInfo(types.buildInfo(SymbolRecords.PRODUCER, module.objectName())));\n"
+        source = patch(source, record, "")
+        source = patch(source, "            int symbolBytes = stream.size();", record + "            int symbolBytes = stream.size();")
+    path.write_text(source, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
