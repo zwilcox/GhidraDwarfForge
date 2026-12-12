@@ -1,0 +1,80 @@
+name: Verify readable Forge producer names on the native WinDbg fixture
+
+on:
+    push:
+        branches: [work/check-m3-native-producer-name]
+
+permissions:
+    actions: read
+    contents: read
+
+jobs:
+    package:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+              with:
+                  distribution: temurin
+                  java-version: 25
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: native-type-probe
+                  path: build/native-probe
+                  run-id: 49007767314
+                  github-token: ${{ github.token }}
+            - name: Repack the native PDB producer-name variants
+              run: |
+                  mkdir -p build/probe-classes
+                  javac -d build/probe-classes src/main/java/ghidradwarfforge/pdb/{LittleEndianOutput,MsfWriter}.java \
+                      src/test/pdb/prototype/ProbeMsfRepack.java
+                  python3 -B src/test/pdb/prototype/probe_producer_identity.py --inputs build/native-probe/inputs \
+                      --out build/producer-cases --classes build/probe-classes
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: producer-cases
+                  path: build/producer-cases/
+                  if-no-files-found: error
+                  retention-days: 7
+
+    debugger:
+        needs: package
+        runs-on: windows-2025
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: producer-cases
+                  path: build/producer-cases
+            - name: Compare the strict WinDbg results for every spelling
+              run: |
+                  ./support/ci/install-cdb.ps1 -Architecture x64
+                  New-Item -ItemType Directory -Force build/producer-results | Out-Null
+                  $results = [ordered]@{}
+                  foreach ($case in Get-ChildItem build/producer-cases -Directory) {
+                      $out = "build/producer-results/$($case.Name)"
+                      python -B src/test/pdb/abi/type_cdb.py --inputs $case.FullName --out $out
+                      $code = $LASTEXITCODE
+                      if (-not (Test-Path "$out/comparison.json")) {
+                          throw "Missing debugger comparison for $($case.Name)"
+                      }
+                      $results[$case.Name] = $code
+                  }
+                  $results | ConvertTo-Json | Tee-Object -FilePath build/producer-results/summary.json
+                  if ($results['forge-control'] -ne 1 -or $results['clang-positive-control'] -ne 0) {
+                      throw 'The producer controls did not reproduce the expected distinction'
+                  }
+                  exit 0
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: always()
+              with:
+                  name: native-producer-cdb
+                  path: build/producer-results/
+                  if-no-files-found: warn
+                  retention-days: 7
