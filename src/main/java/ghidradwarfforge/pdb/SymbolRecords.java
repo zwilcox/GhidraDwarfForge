@@ -72,7 +72,8 @@ final class SymbolRecords {
         for (int version = 0; version < 8; version++) {
             fields.u16(0);
         }
-        return record(S_COMPILE3, fields.cString(PRODUCER));
+        String compilerVersion = machine == 0x8664 ? PRODUCER + " CodeView compatible with clang" : PRODUCER;
+        return record(S_COMPILE3, fields.cString(compilerVersion));
     }
 
     static int cpu(int machine) {
