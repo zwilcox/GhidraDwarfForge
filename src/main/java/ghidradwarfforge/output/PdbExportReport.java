@@ -24,14 +24,15 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import ghidradwarfforge.export.ExportInventory.Omission;
 import ghidradwarfforge.pe.PdbBackend;
+import ghidradwarfforge.pe.PdbLocationInventory;
 import ghidradwarfforge.pe.PeWriterContext;
 
 /** A completed PE/PDB generation. ELF installation and coverage readers do not accept this schema. */
 public record PdbExportReport(int schemaVersion, String format, String status, String producer,
         String architecture, int addressBits, int machine, String identitySource, String guidWire,
         long age, long signature, int functionsExported, int globalsExported, int publicNamesExported,
-        List<Omission> omissions, String validation, ExportReport.Artifacts artifacts) {
-    private static final int SCHEMA = 6;
+        List<Omission> omissions, String validation, ExportReport.Artifacts artifacts, PdbLocationInventory locations) {
+    private static final int SCHEMA = 7;
     private static final int MAX_OMISSION_DETAILS = 4096;
     private static final long MAX_OMISSION_DETAIL_BYTES = 8L * 1024 * 1024;
     private static final Set<String> NAMES_ONLY_FIELDS = Set.of("type", "signature", "parameter", "local", "function static");
@@ -74,7 +75,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
         return new PdbExportReport(SCHEMA, result.format().name(), "SUCCESS", result.producer(), result.target().name(),
             result.target().addressBytes() * Byte.SIZE, context.machine(), result.identitySource(),
             HexFormat.of().formatHex(identity.guidWireBytes()), identity.age(), identity.signature(),
-            result.functionCount(), result.inventory().globals(), result.publicNamesExported(), result.inventory().omissions(), "NOT_RUN", artifacts);
+            result.functionCount(), result.inventory().globals(), result.publicNamesExported(), result.inventory().omissions(), "NOT_RUN", artifacts, result.locations());
     }
 
     /** Read back the exact report while both files are staged. */
@@ -118,9 +119,9 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             details.add(row);
             bytes += size;
         }
-        var report = new PdbExportReport(schemaVersion, format, status, producer, architecture, addressBits, machine,
-            identitySource, guidWire, age, signature, functionsExported, globalsExported, publicNamesExported,
-            details, validation, artifacts);
+        var report = new PdbExportReport(schemaVersion, format, status, producer, architecture, addressBits,
+            machine, identitySource, guidWire, age, signature, functionsExported,
+            globalsExported, publicNamesExported, details, validation, artifacts, locations);
         var encoded = JSON.toJsonTree(report).getAsJsonObject();
         if (!namesOnly.isEmpty() || !byReason.isEmpty() || additionalDetails != 0) {
             var summary = new JsonObject();
@@ -155,11 +156,11 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             var counts = Set.of("globalsExported", "publicNamesExported");
             var fields = object("PE/PDB report", Set.of("schemaVersion", "format", "status", "producer", "architecture",
                 "addressBits", "machine", "identitySource", "guidWire", "age", "signature", "functionsExported",
-                "validation", "artifacts"), Set.of("globalsExported", "publicNamesExported", "omissions", "omissionSummary"), field -> {
+                "validation", "artifacts"), Set.of("omissions", "globalsExported", "publicNamesExported", "locations", "omissionSummary"), field -> {
                 switch (field) {
                     case "schemaVersion" -> {
                         schemaVersion = integer();
-                        require(schemaVersion == 5 || schemaVersion == SCHEMA, field);
+                        require(schemaVersion >= 5 && schemaVersion <= SCHEMA, field);
                     }
                     case "format" -> require(text(true).equals("PE_PDB"), field);
                     case "status" -> require(text(true).equals("SUCCESS"), field);
@@ -177,6 +178,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                         require(number.matches("0|[1-9][0-9]{0,9}") && Long.parseLong(number) <= 0xffff_ffffL, field);
                     }
                     case "functionsExported", "globalsExported", "publicNamesExported" -> require(integer() >= 0, field);
+                    case "locations" -> locations();
                     case "omissions" -> array(this::symbolOmission);
                     case "omissionSummary" -> object("PE omission summary", Set.of("namesOnly", "additionalDetailRows"),
                         Set.of("byReason"), key -> {
@@ -198,10 +200,42 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                     default -> throw invalid("unknown PE/PDB field");
                 }
             });
-            require(schemaVersion == SCHEMA ? fields.containsAll(counts) :
+            require((schemaVersion == SCHEMA) == fields.contains("locations"), "location inventory");
+            require(schemaVersion >= 6 ? fields.containsAll(counts) :
                 java.util.Collections.disjoint(fields, counts), "symbol inventory");
             require(schemaVersion >= 6 || !(fields.contains("omissions") || fields.contains("omissionSummary")), "symbol omissions");
             if (json.peek() != JsonToken.END_DOCUMENT) throw invalid("trailing PE/PDB report data");
+        }
+
+        private void locations() throws IOException {
+            class Totals { int emitted, lowered, unavailable, rows; }
+            var totals = new Totals();
+            object("PE variable locations", Set.of("emitted", "lowered", "unavailable", "omissions"), field -> {
+                switch (field) {
+                    case "emitted" -> totals.emitted = integer();
+                    case "lowered" -> totals.lowered = integer();
+                    case "unavailable" -> totals.unavailable = integer();
+                    case "omissions" -> totals.rows = array(this::locationOmission);
+                }
+            });
+            require(totals.lowered >= 0 && totals.lowered <= totals.emitted && totals.unavailable == totals.rows,
+                "variable location counts");
+        }
+
+        private void locationOmission() throws IOException {
+            long[] bounds = new long[2];
+            object("PE variable location omission", Set.of("function", "ownerAddress", "block", "variable", "kind",
+                "start", "end", "reason", "detail", "evidence"), field -> {
+                switch (field) {
+                    case "ownerAddress" -> address();
+                    case "start" -> bounds[0] = address();
+                    case "end" -> bounds[1] = address();
+                    case "kind" -> require(Set.of("local", "parameter").contains(text(true)), field);
+                    case "block" -> text(false);
+                    default -> text(true);
+                }
+            });
+            require(Long.compareUnsigned(bounds[0], bounds[1]) < 0, "variable location interval");
         }
 
         private void symbolOmission() throws IOException {
