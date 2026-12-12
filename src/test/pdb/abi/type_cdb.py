@@ -164,20 +164,21 @@ def declared_arguments(displayed, carriers):
     return declared
 
 
-def compare_declared_arguments(observations, carriers):
+def compare_declared_arguments(observations, carriers, indirect_formals):
     # Both sessions debug the same executable. The static PDB comparison verifies
-    # the declarations before packaging the debugger inputs. Clang records the
-    # references used to pass some by-value aggregates. WinDbg can show that
-    # ABI pointer with either PDB, including when Forge kept the formal by value.
-    compiler_formals = carriers["compiler"]
-    for name, arguments in carriers.get("forge", {}).items():
-        if any(compiler_formals.get(name, {}).get(index) != aggregate for index, aggregate in arguments.items()):
-            raise ValueError(f"Unexpected Forge ABI reference evidence for {name}")
-    return {label: declared_arguments(result["prototypes"], compiler_formals)
+    # the declarations before packaging the debugger inputs. WinDbg can display
+    # an indirect carrier even when both PDBs record that formal by value.
+    for label, references in carriers.items():
+        for name, arguments in references.items():
+            if any(indirect_formals.get(name, {}).get(index) != aggregate for index, aggregate in arguments.items()):
+                raise ValueError(f"Unexpected {label} ABI reference evidence for {name}")
+    return {label: declared_arguments(result["prototypes"], indirect_formals)
             for label, result in observations.items()}
 
 
 def main():
+    from check_numeric_types import indirect_formal_positions
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inputs", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
@@ -204,7 +205,7 @@ def main():
     carriers = json.loads((inputs/"abi-reference-formals.json").read_text(encoding="utf-8"))
     if set(carriers) != set(cases):
         raise ValueError("Missing ABI reference evidence for a debugger input")
-    declared = compare_declared_arguments(observations, carriers)
+    declared = compare_declared_arguments(observations, carriers, indirect_formal_positions())
     receipt = {"abiReferenceFormals": carriers, "declaredArguments": declared, "pdbHashes": hashes, "imageSha256": facts["imageSha256"], "debugger": str(cdb), "runs": observations}
     (out/"comparison.json").write_text(json.dumps(receipt, indent=4)+"\n", encoding="utf-8")
     if args.compiler_reference_only:
