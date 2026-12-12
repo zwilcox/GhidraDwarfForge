@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.List;
 import java.util.OptionalLong;
 
+import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.export.ExportControl;
 import ghidradwarfforge.export.ExportInventory;
 import ghidradwarfforge.export.ExportInventory.Omission;
@@ -24,7 +25,7 @@ import ghidradwarfforge.types.GlobalScopeNames;
 import ghidradwarfforge.types.ProgramTypeModel.FunctionSignature;
 import ghidradwarfforge.types.ProgramTypeModel.GlobalVariable;
 
-/** Lowers recovered names and checked preferred-image ranges into one synthetic PDB compiland. */
+/** Lowers recovered symbols, checked code extents and source evidence into one synthetic PDB compiland. */
 record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
     private static final Comparator<Long> UNSIGNED = Long::compareUnsigned;
 
@@ -56,6 +57,7 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
             }
         }
         var procedures = new ArrayList<PdbContent.Procedure>();
+        var owners = new HashMap<FunctionSymbol, PdbContent.Procedure>();
         var globals = new ArrayList<PdbContent.Data>();
         var publics = new ArrayList<PdbContent.Public>();
         var publicCode = new HashSet<Long>();
@@ -81,31 +83,38 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
             control.checkCancelled();
             String name = symbol.qualifiedDisplayName();
             if (!fitsName(name, symbol.address(), "procedure", MAX_PROCEDURE_NAME_BYTES, omissions)) continue;
+            long size = 0;
+            var separated = new ArrayList<PdbContent.Range>();
             for (var range : symbol.ranges()) {
                 control.checkCancelled();
-                if (!range.contains(symbol.address())) {
-                    omissions.add(rangeOmission(name, symbol.address(), range.address(), range.size()));
-                    continue;
+                long separateLength = range.size();
+                if (range.contains(symbol.address())) {
+                    separateLength = symbol.address() - range.address();
+                    size = range.size() - separateLength;
                 }
-                long prefix = symbol.address() - range.address();
-                if (prefix != 0) omissions.add(rangeOmission(name, symbol.address(), range.address(), prefix));
-                long size = range.size() - prefix;
-                if (!mapped(context, symbol.address(), size, true) || size > 0xffff_ffffL) {
-                    omissions.add(new Omission(name, OptionalLong.of(symbol.address()), "procedure",
-                        "UNMAPPED_PROCEDURE", "The entry range does not fit one executable PE section and CodeView length"));
-                    continue;
+                if (separateLength == 0) continue;
+                if (mapped(context, range.address(), separateLength, true)) {
+                    separated.add(new PdbContent.Range(range.address(), range.address() + separateLength));
                 }
-                var signature = signatures.get(new FunctionKey(symbol.address(), symbol.name()));
-                var scope = PdbContent.Scope.EMPTY;
-                String type = null;
-                if (signature != null) {
-                    type = mapping.functionType(signature);
-                    scope = formalScope(signature, control);
-                    emittedSignatures.add(signature);
-                }
-                procedures.add(new PdbContent.Procedure(name, publicCode.contains(symbol.address()),
-                    symbol.address(), size, type, scope));
+                else omissions.add(rangeOmission(name, symbol.address(), range.address(), separateLength));
             }
+            if (!mapped(context, symbol.address(), size, true)) {
+                omissions.add(new Omission(name, OptionalLong.of(symbol.address()), "procedure",
+                    "UNMAPPED_PROCEDURE", "The entry range does not fit one executable PE section and CodeView length"));
+                continue;
+            }
+            var signature = signatures.get(new FunctionKey(symbol.address(), symbol.name()));
+            var scope = PdbContent.Scope.EMPTY;
+            String type = null;
+            if (signature != null) {
+                type = mapping.functionType(signature);
+                scope = formalScope(signature, control);
+                emittedSignatures.add(signature);
+            }
+            var procedure = new PdbContent.Procedure(name, publicCode.contains(symbol.address()),
+                symbol.address(), size, type, separated, scope);
+            procedures.add(procedure);
+            owners.put(symbol, procedure);
         }
         if (types != null) {
             var globalOrder = Comparator.comparing(GlobalVariable::address, UNSIGNED).thenComparing(GlobalScopeNames::qualifiedName);
@@ -157,7 +166,36 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
         control.checkCancelled();
         var identity = context.identity();
         var language = model.moduleLanguage() == ExportModel.Language.CXX ? PdbContent.Language.CXX : PdbContent.Language.C;
-        var module = new PdbContent.Module(context.moduleName(), context.objectName(), language, procedures, globals);
+        var files = new ArrayList<PdbContent.SourceFile>();
+        for (var file : context.sources()) {
+            control.checkCancelled();
+            files.add(new PdbContent.SourceFile(file.recordedName(), PdbContent.ChecksumKind.SHA256, file.sha256()));
+        }
+        var lines = new ArrayList<PdbContent.Line>();
+        for (var row : model.program().instructionLines()) {
+            control.checkCancelled();
+            var owner = owners.get(row.owner());
+            if (owner == null || !(UnsignedAddress.contains(owner.address(), owner.length(), row.address(), row.byteLength()) ||
+                    owner.separated().stream().anyMatch(range -> UnsignedAddress.contains(range.start(),
+                        range.end() - range.start(), row.address(), row.byteLength())))) continue;
+            int file = 0;
+            int number = row.logicalLine();
+            if (context.partitions() != null) {
+                var position = context.partitions().locate(number);
+                file = position.file() - 1;
+                number = position.line();
+            }
+            else if (files.size() != 1) {
+                throw new IllegalArgumentException("Single-file instruction rows need one source file");
+            }
+            if (number > PdbContent.Line.LAST_LINE) {
+                omissions.add(new Omission(owner.name(), OptionalLong.of(row.address()), "source line",
+                    "UNREPRESENTABLE_LINE", "The file-local line exceeds the CodeView limit"));
+                continue;
+            }
+            lines.add(new PdbContent.Line(files.get(file).name(), number, row.address(), row.address() + row.byteLength()));
+        }
+        var module = new PdbContent.Module(context.moduleName(), context.objectName(), language, procedures, globals, files, lines);
         var content = new PdbContent(new PdbIdentity(identity.guidWireBytes(), identity.age(), identity.signature()),
             context.machine(), context.preferredImageBase(), sections, List.of(module), publics, mapping.types());
         int parameterCount = procedures.stream().mapToInt(procedure -> procedure.scope().locals().size()).sum();
@@ -189,8 +227,8 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
     }
 
     private static Omission rangeOmission(String name, long entry, long address, long size) {
-        return new Omission(name, OptionalLong.of(entry), "body range", "SEPARATE_CODE_RANGE",
-            "Single CodeView procedure cannot include %d bytes at 0x%s".formatted(size, Long.toUnsignedString(address, 16)));
+        return new Omission(name, OptionalLong.of(entry), "body range", "UNMAPPED_CODE_RANGE",
+            "No executable PE section contains %d bytes at 0x%s".formatted(size, Long.toUnsignedString(address, 16)));
     }
 
     private static Omission noNamedVariable(String name, OptionalLong address, String field) {
