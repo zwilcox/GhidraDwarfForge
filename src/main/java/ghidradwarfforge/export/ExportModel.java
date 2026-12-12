@@ -1,11 +1,22 @@
 package ghidradwarfforge.export;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.OptionalLong;
 
 /** One immutable extraction, with all addresses expressed as preferred-image virtual addresses. */
 public record ExportModel(Target target, String languageId, String compilerSpecId, Language moduleLanguage,
-        ExportRequest program) {
+        ExportRequest program, String compilerDefaultConvention, List<FunctionFrameEvidence> frames) {
+    public ExportModel(Target target, String languageId, String compilerSpecId, Language moduleLanguage,
+            ExportRequest program, String compilerDefaultConvention) {
+        this(target, languageId, compilerSpecId, moduleLanguage, program, compilerDefaultConvention, List.of());
+    }
+
+    public ExportModel(Target target, String languageId, String compilerSpecId, Language moduleLanguage,
+            ExportRequest program) {
+        this(target, languageId, compilerSpecId, moduleLanguage, program, "");
+    }
+
     public enum Language { C, CXX }
 
     /** Layout and ABI evidence from the original file or an explicitly selected firmware profile. */
@@ -27,7 +38,9 @@ public record ExportModel(Target target, String languageId, String compilerSpecI
         requireText(languageId, "Ghidra language");
         requireText(compilerSpecId, "Ghidra compiler specification");
         Objects.requireNonNull(moduleLanguage, "module language");
+        frames = List.copyOf(frames);
         Objects.requireNonNull(program, "recovered program");
+        Objects.requireNonNull(compilerDefaultConvention, "compiler default convention");
     }
 
     private static void requireText(String text, String field) {

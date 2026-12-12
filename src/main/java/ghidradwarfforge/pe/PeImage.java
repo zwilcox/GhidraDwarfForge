@@ -86,10 +86,15 @@ public final class PeImage {
         public long rva() { return u32(header, 12); }
         public long rawSize() { return u32(header, 16); }
         public long rawOffset() { return u32(header, 20); }
+        public boolean isWritable() { return (header.getInt(36) & 0x8000_0000) != 0; }
         public boolean isExecutable() { return (header.getInt(36) & 0x2000_0000) != 0; }
         public long virtualExtent() { return virtualSize() == 0 ? rawSize() : virtualSize(); }
     }
 
+    /** Original base relocation directory, with offsets expressed as image-relative virtual addresses. */
+    public record BaseRelocations(long rva, long size, boolean stripped) { }
+
+    private final BaseRelocations baseRelocations;
     private final int machine;
     private final boolean pe32Plus;
     private final long imageBase;
@@ -117,6 +122,7 @@ public final class PeImage {
         }
     }
 
+    public BaseRelocations baseRelocations() { return baseRelocations; }
     public int machine() { return machine; }
     public boolean is64Bit() { return pe32Plus; }
     public long preferredImageBase() { return imageBase; }
@@ -176,6 +182,9 @@ public final class PeImage {
         }
         long directories = u32(optional, directoryOffset - 4);
         if (directories > (optionalSize - directoryOffset) / 8) throw new IOException("Truncated PE data directories");
+        int relocationDirectory = directoryOffset + 5 * 8;
+        baseRelocations = new BaseRelocations(directories > 5 ? u32(optional, relocationDirectory) : 0,
+            directories > 5 ? u32(optional, relocationDirectory + 4) : 0, (coff.getShort(22) & 1) != 0);
         long sectionOffset = optionalOffset + optionalSize;
         if (headerSize < sectionOffset + count * COFF_SECTION_SIZE ||
                 headerSize > digest.byteCount() || headerSize > imageSize) {
@@ -250,6 +259,13 @@ public final class PeImage {
     }
 
     /** Resolve a complete on-disk interval. Virtual zero-fill and raw alignment padding cannot supply metadata. */
+    public ByteBuffer readImageBytes(FileChannel original, long rva, int size) throws IOException {
+        if (rva < 0 || size <= 0 || rva >= imageSize || size > imageSize - rva) {
+            throw new IOException("PE byte interval is outside the original image");
+        }
+        return readAt(original, fileOffset(rva, size), size);
+    }
+
     private long fileOffset(long rva, long size) throws IOException {
         if (rva < headerSize && rva + size <= headerSize) return rva;
         for (Section section : sections) {
