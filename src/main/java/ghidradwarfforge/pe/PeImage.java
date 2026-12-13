@@ -86,6 +86,7 @@ public final class PeImage {
         public long rva() { return u32(header, 12); }
         public long rawSize() { return u32(header, 16); }
         public long rawOffset() { return u32(header, 20); }
+        public boolean isWritable() { return (header.getInt(36) & 0x8000_0000) != 0; }
         public boolean isExecutable() { return (header.getInt(36) & 0x2000_0000) != 0; }
         public long virtualExtent() { return virtualSize() == 0 ? rawSize() : virtualSize(); }
     }
