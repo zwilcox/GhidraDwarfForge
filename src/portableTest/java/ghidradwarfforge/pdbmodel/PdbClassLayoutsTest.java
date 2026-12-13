@@ -38,7 +38,7 @@ final class PdbClassLayoutsTest {
     }
 
     private static Map<String, PdbTypes.Aggregate> mapped(List<MsvcClassHierarchy> layouts) {
-        return PdbTypeMapper.map(model(), false, "", layouts).types().types().stream().map(PdbTypes.Aggregate.class::cast)
+        return PdbTypeMapper.map(model(), false, layouts).types().types().stream().map(PdbTypes.Aggregate.class::cast)
             .collect(Collectors.toMap(PdbTypes.Aggregate::key, value -> value));
     }
 
@@ -99,13 +99,13 @@ final class PdbClassLayoutsTest {
         var parent = new MsvcClassHierarchy(arm.bases(), List.of(new MsvcClassHierarchy.VfTable(0, List.of(0x140001000L))));
         var derived = new MsvcClassHierarchy(drawing.bases(), List.of(new MsvcClassHierarchy.VfTable(0, List.of(signature.address()))),
             List.of(decorated));
-        var result = PdbTypeMapper.map(program, false, "", List.of(derived, parent));
+        var result = PdbTypeMapper.map(program, false, List.of(derived, parent));
         var byKey = result.types().types().stream().collect(Collectors.toMap(PdbTypes.Type::key, t -> t));
         var member = assertInstanceOf(PdbTypes.MemberFunction.class, byKey.get(result.functionType(signature)));
         assertEquals("key4", member.classType());
         assertEquals(List.of("int"), member.parameters());
         assertEquals(PdbTypes.CallingConvention.DEFAULT, member.convention());
-        var x86 = PdbTypeMapper.map(program, true, "__cdecl", List.of(derived, parent));
+        var x86 = PdbTypeMapper.map(program, true, List.of(derived, parent));
         var x86Type = x86.types().types().stream().filter(type -> type.key().equals(x86.functionType(signature)))
             .findFirst().orElseThrow();
         assertEquals(PdbTypes.CallingConvention.THISCALL,
@@ -120,7 +120,7 @@ final class PdbClassLayoutsTest {
             aggregate.cxx().methods());
         var secondary = new MsvcClassHierarchy(drawing.bases(),
             List.of(new MsvcClassHierarchy.VfTable(16, List.of(signature.address()))), List.of(decorated));
-        var uncertain = PdbTypeMapper.map(program, false, "", List.of(secondary, parent));
+        var uncertain = PdbTypeMapper.map(program, false, List.of(secondary, parent));
         assertTrue(uncertain.types().types().stream().noneMatch(PdbTypes.MemberFunction.class::isInstance));
     }
 }

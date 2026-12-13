@@ -40,7 +40,8 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=4) + "\n", encoding="utf-8")
 
 
-def export(args, project, image, log, pdb=None, success=True, *, project_name="Names", source_lines=None, coverage=None):
+def export(args, project, image, log, pdb=None, success=True, *, project_name="Names", source_lines=None,
+           coverage=None, coverage_label=None):
     if WINDOWS:
         command = ["pwsh", "-NoProfile", "-File", args.wrapper, "-GhidraDirectory", args.ghidra,
             "-ProjectDirectory", project, "-ProjectName", project_name, "-Program", image.name, "-Input", image,
@@ -56,7 +57,8 @@ def export(args, project, image, log, pdb=None, success=True, *, project_name="N
             command.append(f"--output={pdb}")
         if source_lines is not None:
             command.append(f"--source-lines={source_lines}")
-    run(command, log.with_suffix(".wrapper.log"), success, coverage=coverage, label=log.parent.name + "-" + log.stem)
+    label = coverage_label or log.parent.name + "-" + log.stem
+    run(command, log.with_suffix(".wrapper.log"), success, coverage=coverage, label=label)
     return log.read_text(encoding="utf-8", errors="replace")
 
 
