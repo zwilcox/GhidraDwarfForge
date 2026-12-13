@@ -108,6 +108,24 @@ class CohortAdmission(unittest.TestCase):
         coverage.save(oracle, self.names_oracle)
         names.finish(oracle)
         self.records['host-pe-names'] = names
+        lines = coverage.Collection('host-pe-lines', self.jar, 'headless', environment={
+            'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
+            'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
+        lines.record['host'] = 'posix'
+        layouts = {}
+        for mode, source in (('single', 'steps.pdb.c'), ('split', 'forge-src-part.c')):
+            for attempt in ('first', 'repeat'):
+                with lines.jvm_option(f'{mode}-{attempt}'):
+                    (lines.root / lines.record['sessions'][-1]['file']).write_bytes(b'not real probes')
+            layouts[mode] = {'files': {'steps.exe': 'a' * 64, 'steps.pdb': 'b' * 64,
+                'steps.pdb.c': 'c' * 64, source: 'c' * 64},
+                'stops': [{'rva': 4096 + index, 'file': source, 'line': index + 1,
+                    'text': f'  slot = {index};'} for index in range(4)],
+                'failedFunction': 'decompiler could not recover a body', 'continuedFunction': 'curated_after_gap'}
+        self.lines_oracle = {'status': 'PASS_HOST_PE_LINES', 'inputSha256': 'a' * 64, 'layouts': layouts}
+        coverage.save(oracle, self.lines_oracle)
+        lines.finish(oracle)
+        self.records['host-pe-lines'] = lines
         report = self.job / 'report'
         report.mkdir()
         xml = report / 'headless.xml'
@@ -115,7 +133,7 @@ class CohortAdmission(unittest.TestCase):
         self.summary = {'schema': 1, 'status': 'PASS', 'commit': 'a' * 40,
             'productionJarSha256': coverage.digest(self.jar),
             'cohort': {'commit': 'a' * 40, 'run': '7', 'job': 'linux-x86-export-reference'},
-            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 27, 'productionClasses': 1,
+            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 31, 'productionClasses': 1,
                 'suites': sorted(self.records), 'unmeasuredForcedHalts': [],
                 'receipts': {record.root.name: coverage.digest(record.root / 'receipt.json')
                     for record in self.records.values()}}}}
@@ -130,7 +148,7 @@ class CohortAdmission(unittest.TestCase):
 
     def test_complete_same_cohort_inventory(self):
         rows, origin = self.load()
-        self.assertEqual(len(rows), 27)
+        self.assertEqual(len(rows), 31)
         self.assertEqual(origin['run'], '7')
         self.assertEqual(origin['job'], 'linux-x86-export-reference')
 
@@ -194,11 +212,25 @@ class CohortAdmission(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.load()
 
+    def test_line_coverage_requires_repeat_sessions_and_equivalent_source_positions(self):
+        record = self.records['host-pe-lines'].record
+        hosted.host_pe_lines_oracle(record, self.lines_oracle)
+        with self.assertRaisesRegex(ValueError, 'both repeated source layouts'):
+            hosted.host_pe_lines_oracle({**record, 'sessions': record['sessions'][:-1]}, self.lines_oracle)
+        changed = copy.deepcopy(self.lines_oracle)
+        changed['layouts']['split']['stops'][0]['file'] = 'steps.pdb.c'
+        with self.assertRaisesRegex(ValueError, 'published source'):
+            hosted.host_pe_lines_oracle(record, changed)
+        changed = copy.deepcopy(self.lines_oracle)
+        changed['layouts']['split']['stops'][0]['rva'] += 1
+        with self.assertRaisesRegex(ValueError, 'different instructions'):
+            hosted.host_pe_lines_oracle(record, changed)
+
     def test_required_suite_cannot_be_replaced(self):
         record = self.records['host-elf-export']
         record.record['suite'] = 'unrelated'
         self.rebind(record)
-        self.summary['layers']['headless']['suites'] = ['host-pe-export', 'host-pe-names', 'unrelated']
+        self.summary['layers']['headless']['suites'] = ['host-pe-export', 'host-pe-lines', 'host-pe-names', 'unrelated']
         with self.assertRaisesRegex(ValueError, 'required CI integration suite'):
             self.load()
 
