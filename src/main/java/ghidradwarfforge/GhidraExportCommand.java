@@ -522,7 +522,7 @@ public final class GhidraExportCommand {
         var protectedInputs = collectProtectedInputs(paths.input(), null, null);
         CompanionArtifactPublisher.validate(consistency.inputPath(), outputs, protectedInputs.toArray(Path[]::new));
         String sourceName = paths.source().getFileName().toString();
-        var model = GhidraPeSymbols.extract(currentProgram, image, target, sourceName, monitor, script::println);
+        var model = GhidraPeSymbols.extract(currentProgram, image, consistency.observedInput(), target, sourceName, monitor, script::println);
         var source = model.program().syntheticSource();
         int lineTarget = parseSourceLineTarget(options.get("source-lines"));
         var bundle = lineTarget == 0 ? null : ghidradwarfforge.output.SourceBundle.prepare(

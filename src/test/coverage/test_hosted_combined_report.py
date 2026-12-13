@@ -145,6 +145,27 @@ class CohortAdmission(unittest.TestCase):
         coverage.save(oracle, self.locals_oracle)
         locals_coverage.finish(oracle)
         self.records['host-pe-locals'] = locals_coverage
+        machines = coverage.Collection('host-pe-machines', self.jar, 'headless', environment={
+            'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
+            'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
+        machines.record['host'] = 'posix'
+        self.machine_oracle = {'status': 'PASS_HOST_PE_MACHINES', 'targets': {}}
+        for arch in ('x86', 'arm64'):
+            for attempt in ('first', 'repeat'):
+                with machines.jvm_option(f'{arch}-{attempt}'):
+                    (machines.root / machines.record['sessions'][-1]['file']).write_bytes(b'not real probes')
+            chain = ['entry', 'outer', 'worker', 'member', 'leaf'] if arch == 'x86' else ['entry', 'worker', 'leaf']
+            example = {'architecture': arch, 'imageSha256': 'a' * 64, 'pdbSha256': 'b' * 64,
+                'sourceSha256': 'c' * 64, 'code': {'chain': chain}, 'steps': [dict(rva=n) for n in range(4100, 4104)],
+                'locationsAtStops': {'leaf': {'x': ['register', 17]}}, 'stepLocations': {'x': ['register', 17]}}
+            if arch == 'x86':
+                example['unwindAtStops'] = dict.fromkeys(chain, [{'start': 4096}])
+            compiler = {**copy.deepcopy(example), 'pdbSha256': 'd' * 64, 'sourceSha256': 'e' * 64}
+            self.machine_oracle['targets'][arch] = {'artifacts': {'input': 'a' * 64, 'output': 'b' * 64,
+                'source': 'c' * 64}, 'manifests': {'compiler': compiler, 'forge': example}}
+        coverage.save(oracle, self.machine_oracle)
+        machines.finish(oracle)
+        self.records['host-pe-machines'] = machines
         report = self.job / 'report'
         report.mkdir()
         xml = report / 'headless.xml'
@@ -152,7 +173,7 @@ class CohortAdmission(unittest.TestCase):
         self.summary = {'schema': 1, 'status': 'PASS', 'commit': 'a' * 40,
             'productionJarSha256': coverage.digest(self.jar),
             'cohort': {'commit': 'a' * 40, 'run': '7', 'job': 'linux-x86-export-reference'},
-            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 33, 'productionClasses': 1,
+            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 37, 'productionClasses': 1,
                 'suites': sorted(self.records), 'unmeasuredForcedHalts': [],
                 'receipts': {record.root.name: coverage.digest(record.root / 'receipt.json')
                     for record in self.records.values()}}}}
@@ -167,7 +188,7 @@ class CohortAdmission(unittest.TestCase):
 
     def test_complete_same_cohort_inventory(self):
         rows, origin = self.load()
-        self.assertEqual(len(rows), 33)
+        self.assertEqual(len(rows), 37)
         self.assertEqual(origin['run'], '7')
         self.assertEqual(origin['job'], 'linux-x86-export-reference')
 
@@ -250,7 +271,7 @@ class CohortAdmission(unittest.TestCase):
         record.record['suite'] = 'unrelated'
         self.rebind(record)
         self.summary['layers']['headless']['suites'] = [
-            'host-pe-export', 'host-pe-lines', 'host-pe-locals', 'host-pe-names', 'unrelated']
+            'host-pe-export', 'host-pe-lines', 'host-pe-locals', 'host-pe-machines', 'host-pe-names', 'unrelated']
         with self.assertRaisesRegex(ValueError, 'required CI integration suite'):
             self.load()
 
@@ -282,6 +303,20 @@ class CohortAdmission(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.load()
                 layer[key] = original
+
+    def test_machine_coverage_requires_both_architectures_linked_instructions_and_x86_frames(self):
+        record = self.records['host-pe-machines'].record
+        hosted.host_pe_machines_oracle(record, self.machine_oracle)
+        with self.assertRaisesRegex(ValueError, 'repeat exports for both architectures'):
+            hosted.host_pe_machines_oracle({**record, 'sessions': record['sessions'][1:]}, self.machine_oracle)
+        damaged = copy.deepcopy(self.machine_oracle)
+        damaged['targets']['arm64']['manifests']['compiler']['code']['chain'].pop()
+        with self.assertRaisesRegex(ValueError, 'same linked instructions'):
+            hosted.host_pe_machines_oracle(record, damaged)
+        damaged = copy.deepcopy(self.machine_oracle)
+        damaged['targets']['x86']['manifests']['forge']['unwindAtStops'].pop('entry')
+        with self.assertRaisesRegex(ValueError, 'five frame records'):
+            hosted.host_pe_machines_oracle(record, damaged)
 
     def test_changed_job_report_rejected(self):
         (self.job / 'report/headless.xml').write_text('<changed/>')

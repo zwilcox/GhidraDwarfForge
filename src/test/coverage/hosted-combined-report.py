@@ -54,7 +54,7 @@ REQUIRED = {
     'linux_mips32be': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_mips32le': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_host': ('linux-x86-export-reference', {'headless'}, {
-        'host-elf-export', 'host-pe-export', 'host-pe-names', 'host-pe-lines', 'host-pe-locals'}),
+        'host-elf-export', 'host-pe-export', 'host-pe-names', 'host-pe-lines', 'host-pe-locals', 'host-pe-machines'}),
     'firmware': ('cortex-m-profile', {'headless'}, {'raw-firmware'}),
     'windows': ('windows-host', {'windows'}, {'host-elf-export', 'windows-publication'}),
 }
@@ -195,6 +195,37 @@ def host_pe_locals_oracle(record, oracle):
     if (not omissions or inventory.get('unavailable') != len(omissions)
             or any(not item.get('reason') for item in omissions)):
         raise ValueError('PE locals coverage lacks reported omissions and their reasons')
+
+
+def host_pe_machines_oracle(record, oracle):
+    architectures = ('x86', 'arm64')
+    labels = [f'{arch}-{attempt}' for arch in architectures for attempt in ('first', 'repeat')]
+    targets = oracle.get('targets', {})
+    if (oracle.get('status') != 'PASS_HOST_PE_MACHINES' or set(targets) != set(architectures)
+            or [row['label'] for row in record['sessions']] != labels):
+        raise ValueError('PE machine coverage requires the repeat exports for both architectures')
+    for arch, result in targets.items():
+        artifacts = result.get('artifacts', {})
+        manifests = result.get('manifests', {})
+        if set(artifacts) != {'input', 'output', 'source'} or set(manifests) != {'compiler', 'forge'}:
+            raise ValueError('PE machine coverage lacks the original image, PDB or source receipt')
+        compiler, forge = (manifests[name] for name in ('compiler', 'forge'))
+        if (not isinstance(forge.get('code'), dict) or compiler.get('code') != forge['code']
+                or compiler.get('pdbSha256') == forge.get('pdbSha256')
+                or forge.get('pdbSha256') != artifacts['output'] or forge.get('sourceSha256') != artifacts['source']):
+            raise ValueError('PE machine coverage requires distinct PDBs with the same linked instructions')
+        for output in manifests.values():
+            addresses = [row.get('rva') for row in output.get('steps', [])]
+            if (output.get('architecture') != arch or output.get('imageSha256') != artifacts['input']
+                    or any(not re.fullmatch(r'[0-9a-f]{64}', str(output.get(key, '')))
+                        for key in ('imageSha256', 'pdbSha256', 'sourceSha256'))
+                    or len(addresses) != 4 or any(type(rva) is not int for rva in addresses)
+                    or addresses != sorted(set(addresses))
+                    or not output.get('locationsAtStops') or not output.get('stepLocations')):
+                raise ValueError('PE machine coverage lacks the recovered source steps and argument locations')
+            chain = output['code'].get('chain', [])
+            if arch == 'x86' and (len(chain) != 5 or set(output.get('unwindAtStops', {})) != set(chain)):
+                raise ValueError('x86 coverage lacks all five frame records')
 
 
 def windows_publication_oracle(record, oracle):
@@ -545,6 +576,8 @@ def load_job(root, jar, kind, commit, run, *, run_attempt=None):
                 host_pe_lines_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'host-pe-locals':
                 host_pe_locals_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'host-pe-machines':
+                host_pe_machines_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'windows-publication':
                 windows_publication_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'multifile-bundle':
