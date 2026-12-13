@@ -53,7 +53,8 @@ REQUIRED = {
     'linux_arm32': ('target-coverage', {'headless', 'native-java'}, {'location-width-producer', 'context-boundaries'}),
     'linux_mips32be': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_mips32le': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
-    'linux_host': ('linux-x86-export-reference', {'headless'}, {'host-elf-export', 'host-pe-export', 'host-pe-names'}),
+    'linux_host': ('linux-x86-export-reference', {'headless'}, {
+        'host-elf-export', 'host-pe-export', 'host-pe-names', 'host-pe-lines'}),
     'firmware': ('cortex-m-profile', {'headless'}, {'raw-firmware'}),
     'windows': ('windows-host', {'windows'}, {'host-elf-export', 'windows-publication'}),
 }
@@ -139,6 +140,33 @@ def host_pe_names_oracle(record, oracle):
             or any(replacement['before' + kind + 'Sha256'] == replacement['after' + kind + 'Sha256']
                 for kind in ('Pdb', 'Source'))):
         raise ValueError('PE names coverage lacks the distinct replacement PDB and source')
+
+
+def host_pe_lines_oracle(record, oracle):
+    labels = ['single-first', 'single-repeat', 'split-first', 'split-repeat']
+    layouts = oracle.get('layouts')
+    image = oracle.get('inputSha256', '')
+    if (oracle.get('status') != 'PASS_HOST_PE_LINES' or [row['label'] for row in record['sessions']] != labels
+            or not isinstance(layouts, dict) or set(layouts) != {'single', 'split'}
+            or not re.fullmatch(r'[0-9a-f]{64}', str(image))):
+        raise ValueError('PE line coverage requires both repeated source layouts and an original image')
+    positions = []
+    for mode, layout in layouts.items():
+        digest_map = layout.get('files', {})
+        stops = layout.get('stops', [])
+        source_files = {name for name in digest_map if name.endswith('.c')}
+        index = 'steps.pdb.c'
+        step_files = {stop.get('file') for stop in stops}
+        if (digest_map.get('steps.exe') != image or not layout.get('failedFunction')
+                or layout.get('continuedFunction') != 'curated_after_gap'
+                or not {'steps.pdb', index} <= digest_map.keys() or len(stops) != 4
+                or not step_files <= (source_files - {index} if mode == 'split' else {index})
+                or any(type(stop.get('rva')) is not int or not isinstance(stop.get('text'), str) for stop in stops)
+                or any(not re.fullmatch(r'[0-9a-f]{64}', str(digest)) for digest in digest_map.values())):
+            raise ValueError('PE line coverage lacks published source, instruction stops or the failed-function check')
+        positions.append([(stop.get('rva'), stop.get('text')) for stop in stops])
+    if positions[0] != positions[1]:
+        raise ValueError('PE source layouts associate different instructions or text with the same stops')
 
 
 def windows_publication_oracle(record, oracle):
@@ -485,6 +513,8 @@ def load_job(root, jar, kind, commit, run, *, run_attempt=None):
                 host_pe_export_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'host-pe-names':
                 host_pe_names_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'host-pe-lines':
+                host_pe_lines_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'windows-publication':
                 windows_publication_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'multifile-bundle':
