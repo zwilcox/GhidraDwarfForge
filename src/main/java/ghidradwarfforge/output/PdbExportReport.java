@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
@@ -34,6 +35,9 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
     private static final int MAX_OMISSION_DETAILS = 4096;
     private static final long MAX_OMISSION_DETAIL_BYTES = 8L * 1024 * 1024;
     private static final Set<String> NAMES_ONLY_FIELDS = Set.of("type", "signature", "parameter", "local", "function static");
+    private static final Map<String, Set<String>> GROUPED_OMISSION_FIELDS = Map.of(
+        "NO_NAMED_VARIABLE_RECORD", Set.of("local", "function static"),
+        "NO_LOCATION_RECORD", Set.of("parameter location"));
     private static final Gson JSON = new GsonBuilder()
         .registerTypeAdapter(Omission.class, (JsonSerializer<Omission>) (row, type, context) -> omissionJson(row))
         .create();
@@ -87,6 +91,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
 
     private JsonObject boundedOmissions(BooleanSupplier cancelled) {
         var namesOnly = new TreeMap<String, Integer>();
+        var byReason = new TreeMap<String, Map<String, Integer>>();
         var details = new ArrayList<Omission>();
         long bytes = 0;
         int additionalDetails = 0;
@@ -95,6 +100,11 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             ReportJsonReader.checkCancelled(cancelled);
             if (row.reason().equals("NAMES_ONLY_PDB") && NAMES_ONLY_FIELDS.contains(row.field())) {
                 namesOnly.merge(row.field(), 1, Integer::sum);
+                continue;
+            }
+            var groupedFields = GROUPED_OMISSION_FIELDS.get(row.reason());
+            if (groupedFields != null && groupedFields.contains(row.field())) {
+                byReason.computeIfAbsent(row.reason(), ignored -> new TreeMap<>()).merge(row.field(), 1, Integer::sum);
                 continue;
             }
             // Six bytes per UTF-16 unit covers JSON escaping. Reserve record and fragment overhead too.
@@ -112,9 +122,10 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             identitySource, guidWire, age, signature, functionsExported, globalsExported, publicNamesExported,
             details, validation, artifacts);
         var encoded = JSON.toJsonTree(report).getAsJsonObject();
-        if (!namesOnly.isEmpty() || additionalDetails != 0) {
+        if (!namesOnly.isEmpty() || !byReason.isEmpty() || additionalDetails != 0) {
             var summary = new JsonObject();
             summary.add("namesOnly", JSON.toJsonTree(namesOnly));
+            if (!byReason.isEmpty()) summary.add("byReason", JSON.toJsonTree(byReason));
             summary.addProperty("additionalDetailRows", additionalDetails);
             encoded.add("omissionSummary", summary);
         }
@@ -167,12 +178,17 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                     }
                     case "functionsExported", "globalsExported", "publicNamesExported" -> require(integer() >= 0, field);
                     case "omissions" -> array(this::symbolOmission);
-                    case "omissionSummary" -> object("PE omission summary", Set.of("namesOnly", "additionalDetailRows"), key -> {
-                        if (key.equals("namesOnly")) {
-                            object("names-only omission counts", Set.of(), NAMES_ONLY_FIELDS, name -> require(integer() > 0, name));
-                        }
-                        else require(integer() >= 0, key);
-                    });
+                    case "omissionSummary" -> object("PE omission summary", Set.of("namesOnly", "additionalDetailRows"),
+                        Set.of("byReason"), key -> {
+                            switch (key) {
+                                case "namesOnly" -> object("names-only omission counts", Set.of(), NAMES_ONLY_FIELDS,
+                                    name -> require(integer() > 0, name));
+                                case "byReason" -> object("omission reasons", Set.of(), GROUPED_OMISSION_FIELDS.keySet(), reason ->
+                                    object("omitted fields", Set.of(), GROUPED_OMISSION_FIELDS.get(reason),
+                                        name -> require(integer() > 0, name)));
+                                default -> require(integer() >= 0, key);
+                            }
+                        });
                     case "validation" -> require(text(true).equals("NOT_RUN"), field);
                     case "artifacts" -> object("PE artifacts", Set.of("inputPath", "inputSha256", "outputPath",
                         "outputSha256", "sourcePath", "sourceSha256"), key -> {
