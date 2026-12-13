@@ -54,7 +54,8 @@ REQUIRED = {
     'linux_mips32be': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_mips32le': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_host': ('linux-x86-export-reference', {'headless'}, {
-        'host-elf-export', 'host-pe-export', 'host-pe-names', 'host-pe-lines', 'host-pe-locals', 'host-pe-machines'}),
+        'host-elf-export', 'host-pe-export', 'host-pe-names', 'host-pe-lines', 'host-pe-locals', 'host-pe-machines',
+        'host-pe-classes'}),
     'firmware': ('cortex-m-profile', {'headless'}, {'raw-firmware'}),
     'windows': ('windows-host', {'windows'}, {'host-elf-export', 'windows-publication'}),
 }
@@ -226,6 +227,29 @@ def host_pe_machines_oracle(record, oracle):
             chain = output['code'].get('chain', [])
             if arch == 'x86' and (len(chain) != 5 or set(output.get('unwindAtStops', {})) != set(chain)):
                 raise ValueError('x86 coverage lacks all five frame records')
+
+
+def host_pe_classes_oracle(record, oracle):
+    architectures = ('x64', 'arm64')
+    labels = [f'{arch}-{attempt}' for arch in architectures for attempt in ('first', 'repeat')]
+    targets = oracle.get('targets', {})
+    if (oracle.get('status') != 'PASS_HOST_PE_CLASSES' or set(targets) != set(architectures)
+            or [row['label'] for row in record['sessions']] != labels):
+        raise ValueError('PE class coverage requires repeat exports for both architectures')
+    for arch, result in targets.items():
+        if (result.get('target') != arch or result.get('deterministicRuns') != 2
+                or any(not re.fullmatch(r'[0-9a-f]{64}', str(result.get(field, '')))
+                    for field in ('imageSha256', 'pdbSha256', 'compilerPdbSha256', 'sourceSha256'))
+                or result['pdbSha256'] == result['compilerPdbSha256']):
+            raise ValueError('PE class coverage requires the original image and independently produced PDBs')
+        methods = result.get('decoratedMethods', {})
+        members = result.get('memberLocations', {})
+        if (len(methods) != 4 or any(type(rva) is not int or rva <= 0 for rva in methods.values())
+                or len(set(methods.values())) != 4
+                or any(type(members.get(key)) is not int for key in (
+                    'callRva', 'returnRva', 'argumentRegister', 'stackRegister', 'stackOffset'))
+                or members['callRva'] >= members['returnRva']):
+            raise ValueError('PE class coverage lacks the four linked methods or the recovered this locations')
 
 
 def windows_publication_oracle(record, oracle):
@@ -578,6 +602,8 @@ def load_job(root, jar, kind, commit, run, *, run_attempt=None):
                 host_pe_locals_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'host-pe-machines':
                 host_pe_machines_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'host-pe-classes':
+                host_pe_classes_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'windows-publication':
                 windows_publication_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'multifile-bundle':

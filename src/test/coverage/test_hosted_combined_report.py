@@ -166,6 +166,23 @@ class CohortAdmission(unittest.TestCase):
         coverage.save(oracle, self.machine_oracle)
         machines.finish(oracle)
         self.records['host-pe-machines'] = machines
+        classes = coverage.Collection('host-pe-classes', self.jar, 'headless', environment={
+            'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
+            'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
+        classes.record['host'] = 'posix'
+        self.classes_oracle = {'status': 'PASS_HOST_PE_CLASSES', 'targets': {}}
+        for arch in ('x64', 'arm64'):
+            for attempt in ('first', 'repeat'):
+                with classes.jvm_option(f'{arch}-{attempt}'):
+                    (classes.root / classes.record['sessions'][-1]['file']).write_bytes(b'not real probes')
+            self.classes_oracle['targets'][arch] = {'target': arch, 'deterministicRuns': 2,
+                'imageSha256': 'a' * 64, 'pdbSha256': 'b' * 64, 'compilerPdbSha256': 'c' * 64, 'sourceSha256': 'd' * 64,
+                'decoratedMethods': {'label': 4100, 'measure': 4150, 'adjust_one': 4200, 'adjust_two': 4210},
+                'memberLocations': {'callRva': 4190, 'returnRva': 4194, 'argumentRegister': 50,
+                    'stackRegister': 81, 'stackOffset': 24}}
+        coverage.save(oracle, self.classes_oracle)
+        classes.finish(oracle)
+        self.records['host-pe-classes'] = classes
         report = self.job / 'report'
         report.mkdir()
         xml = report / 'headless.xml'
@@ -173,7 +190,7 @@ class CohortAdmission(unittest.TestCase):
         self.summary = {'schema': 1, 'status': 'PASS', 'commit': 'a' * 40,
             'productionJarSha256': coverage.digest(self.jar),
             'cohort': {'commit': 'a' * 40, 'run': '7', 'job': 'linux-x86-export-reference'},
-            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 37, 'productionClasses': 1,
+            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 41, 'productionClasses': 1,
                 'suites': sorted(self.records), 'unmeasuredForcedHalts': [],
                 'receipts': {record.root.name: coverage.digest(record.root / 'receipt.json')
                     for record in self.records.values()}}}}
@@ -188,7 +205,7 @@ class CohortAdmission(unittest.TestCase):
 
     def test_complete_same_cohort_inventory(self):
         rows, origin = self.load()
-        self.assertEqual(len(rows), 37)
+        self.assertEqual(len(rows), 41)
         self.assertEqual(origin['run'], '7')
         self.assertEqual(origin['job'], 'linux-x86-export-reference')
 
@@ -271,7 +288,8 @@ class CohortAdmission(unittest.TestCase):
         record.record['suite'] = 'unrelated'
         self.rebind(record)
         self.summary['layers']['headless']['suites'] = [
-            'host-pe-export', 'host-pe-lines', 'host-pe-locals', 'host-pe-machines', 'host-pe-names', 'unrelated']
+            'host-pe-classes', 'host-pe-export', 'host-pe-lines', 'host-pe-locals', 'host-pe-machines', 'host-pe-names',
+            'unrelated']
         with self.assertRaisesRegex(ValueError, 'required CI integration suite'):
             self.load()
 
@@ -317,6 +335,20 @@ class CohortAdmission(unittest.TestCase):
         damaged['targets']['x86']['manifests']['forge']['unwindAtStops'].pop('entry')
         with self.assertRaisesRegex(ValueError, 'five frame records'):
             hosted.host_pe_machines_oracle(record, damaged)
+
+    def test_class_coverage_requires_repeat_exports_original_methods_and_this(self):
+        record = self.records['host-pe-classes'].record
+        hosted.host_pe_classes_oracle(record, self.classes_oracle)
+        with self.assertRaisesRegex(ValueError, 'repeat exports for both architectures'):
+            hosted.host_pe_classes_oracle({**record, 'sessions': record['sessions'][:-1]}, self.classes_oracle)
+        damaged = copy.deepcopy(self.classes_oracle)
+        damaged['targets']['x64']['decoratedMethods'].pop('adjust_two')
+        with self.assertRaisesRegex(ValueError, 'four linked methods'):
+            hosted.host_pe_classes_oracle(record, damaged)
+        damaged = copy.deepcopy(self.classes_oracle)
+        damaged['targets']['arm64']['memberLocations'].pop('argumentRegister')
+        with self.assertRaisesRegex(ValueError, 'recovered this locations'):
+            hosted.host_pe_classes_oracle(record, damaged)
 
     def test_changed_job_report_rejected(self):
         (self.job / 'report/headless.xml').write_text('<changed/>')
