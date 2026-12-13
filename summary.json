@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "cf6ad30276d03b9dc30b3da9cfacbcdec9eb1a08",
-    "runId": 49043958352,
+    "commit": "7f24d58e32611f1049e0b622a0fedf7e26be68d4",
+    "runId": 49060926819,
     "metric": "LINE",
-    "covered": 27159,
-    "missed": 3138,
-    "percent": "89.6",
+    "covered": 27314,
+    "missed": 3137,
+    "percent": "89.7",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "44d60eef838cab41392bac91cc1a9e263992de28c0513ab6e73f151adc24dbc4",
+    "xmlSha256": "18b9c397f1ee8b8d3c63a1132d9a0c68340d7f1613eb613e5ebf378df65a8c94",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -200,7 +200,8 @@
         "variableCoverageInventorySmoke",
         "variableStorageSmoke",
         "vtableBindingEvidenceSmoke",
-        "vtableSymbolsSmoke"
+        "vtableSymbolsSmoke",
+        "windowsX64AllocationSmoke"
     ],
     "sources": [
         {
@@ -235,9 +236,9 @@
         },
         {
             "source": "ghidradwarfforge/GhidraAllocationDecompiler.java",
-            "covered": 105,
+            "covered": 117,
             "missed": 34,
-            "percent": "75.5"
+            "percent": "77.5"
         },
         {
             "source": "ghidradwarfforge/GhidraAnnotationInventory.java",
@@ -433,14 +434,14 @@
         },
         {
             "source": "ghidradwarfforge/GhidraParameterAllocation.java",
-            "covered": 15,
+            "covered": 19,
             "missed": 1,
-            "percent": "93.8"
+            "percent": "95.0"
         },
         {
             "source": "ghidradwarfforge/GhidraPeSymbols.java",
             "covered": 0,
-            "missed": 34,
+            "missed": 38,
             "percent": "0.0"
         },
         {
@@ -487,7 +488,7 @@
         },
         {
             "source": "ghidradwarfforge/GhidraTypeGraph.java",
-            "covered": 494,
+            "covered": 493,
             "missed": 11,
             "percent": "97.8"
         },
@@ -1441,9 +1442,9 @@
         },
         {
             "source": "ghidradwarfforge/output/PdbExportReport.java",
-            "covered": 128,
+            "covered": 142,
             "missed": 1,
-            "percent": "99.2"
+            "percent": "99.3"
         },
         {
             "source": "ghidradwarfforge/output/PosixPublicationAccess.java",
@@ -1687,9 +1688,9 @@
         },
         {
             "source": "ghidradwarfforge/pe/PdbSymbolPlan.java",
-            "covered": 82,
-            "missed": 14,
-            "percent": "85.4"
+            "covered": 117,
+            "missed": 7,
+            "percent": "94.4"
         },
         {
             "source": "ghidradwarfforge/pe/PeImage.java",
@@ -1834,6 +1835,12 @@
             "covered": 10,
             "missed": 0,
             "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/targets/WindowsX64CallingConvention.java",
+            "covered": 91,
+            "missed": 2,
+            "percent": "97.8"
         },
         {
             "source": "ghidradwarfforge/types/ClassScopeModel.java",
