@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -78,16 +79,35 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             result.functionCount(), result.inventory().globals(), result.publicNamesExported(), result.inventory().omissions(), "NOT_RUN", artifacts, result.locations());
     }
 
-    /** Read back the exact report while both files are staged. */
+    /** A terminal JSON report and the detailed omissions that continue in its transcript. */
+    public record Prepared(String json, List<PdbLocationInventory.Omission> additionalLocationOmissions) {
+        public Prepared {
+            additionalLocationOmissions = List.copyOf(additionalLocationOmissions);
+        }
+
+        public void writeAdditionalLocations(Consumer<String> output) {
+            for (var row : additionalLocationOmissions) {
+                output.accept("GhidraDwarfForge PE location omission: " + JSON.toJson(row));
+            }
+        }
+    }
+
     public String checkedJson(BooleanSupplier cancelled) throws IOException {
+        return prepare(cancelled).json();
+    }
+
+    /** Read back the terminal report while both files are staged. */
+    public Prepared prepare(BooleanSupplier cancelled) throws IOException {
         var report = boundedOmissions(cancelled);
+        var additional = new ArrayList<PdbLocationInventory.Omission>();
+        report.add("locations", boundedLocations(cancelled, additional));
         var output = new CoverageReportJson.BoundedWriter(ReportJsonReader.DEFAULT_LIMITS.bytes(), cancelled);
         try (var writer = JSON.newJsonWriter(output)) {
             JSON.toJson(report, writer);
         }
         String text = output.result();
         validate(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), cancelled);
-        return text;
+        return new Prepared(text, additional);
     }
 
     private JsonObject boundedOmissions(BooleanSupplier cancelled) {
@@ -121,7 +141,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
         }
         var report = new PdbExportReport(schemaVersion, format, status, producer, architecture, addressBits,
             machine, identitySource, guidWire, age, signature, functionsExported,
-            globalsExported, publicNamesExported, details, validation, artifacts, locations);
+            globalsExported, publicNamesExported, details, validation, artifacts, PdbLocationInventory.EMPTY);
         var encoded = JSON.toJsonTree(report).getAsJsonObject();
         if (!namesOnly.isEmpty() || !byReason.isEmpty() || additionalDetails != 0) {
             var summary = new JsonObject();
@@ -131,6 +151,43 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             encoded.add("omissionSummary", summary);
         }
         return encoded;
+    }
+
+    private JsonObject boundedLocations(BooleanSupplier cancelled, List<PdbLocationInventory.Omission> additional) {
+        var details = new ArrayList<PdbLocationInventory.Omission>();
+        var byReason = new TreeMap<String, Integer>();
+        int stringLimit = ReportJsonReader.DEFAULT_LIMITS.stringUnits();
+        long bytes = 0;
+        for (var row : locations.omissions()) {
+            ReportJsonReader.checkCancelled(cancelled);
+            var fields = List.of(row.function(), row.ownerAddress(), row.block(), row.variable(), row.kind(),
+                row.start(), row.end(), row.reason(), row.detail(), row.evidence());
+            long size = 256 + 6L * fields.stream().mapToLong(String::length).sum();
+            if (details.size() == MAX_OMISSION_DETAILS || bytes + size > MAX_OMISSION_DETAIL_BYTES ||
+                    fields.stream().anyMatch(field -> field.length() > stringLimit)) {
+                additional.add(row);
+                byReason.merge(row.reason(), 1, Integer::sum);
+                continue;
+            }
+            details.add(row);
+            bytes += size;
+        }
+        var result = new JsonObject();
+        result.addProperty("emitted", locations.emitted());
+        result.addProperty("lowered", locations.lowered());
+        result.addProperty("unavailable", locations.unavailable());
+        result.add("omissions", JSON.toJsonTree(details));
+        if (!byReason.isEmpty()) {
+            var summarized = new JsonArray();
+            for (var entry : byReason.entrySet()) {
+                var group = new JsonObject();
+                group.addProperty("reason", entry.getKey());
+                group.addProperty("count", entry.getValue());
+                summarized.add(group);
+            }
+            result.add("summarizedOmissions", summarized);
+        }
+        return result;
     }
 
     static void validate(Path path, BooleanSupplier cancelled) throws IOException {
@@ -208,17 +265,29 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
         }
 
         private void locations() throws IOException {
-            class Totals { int emitted, lowered, unavailable, rows; }
+            class Totals { int emitted, lowered, unavailable, rows; long summarized; }
             var totals = new Totals();
-            object("PE variable locations", Set.of("emitted", "lowered", "unavailable", "omissions"), field -> {
+            var summarizedReasons = new java.util.HashSet<String>();
+            object("PE variable locations", Set.of("emitted", "lowered", "unavailable", "omissions"),
+                Set.of("summarizedOmissions"), field -> {
                 switch (field) {
                     case "emitted" -> totals.emitted = integer();
                     case "lowered" -> totals.lowered = integer();
                     case "unavailable" -> totals.unavailable = integer();
                     case "omissions" -> totals.rows = array(this::locationOmission);
+                    case "summarizedOmissions" -> array(() ->
+                        object("PE summarized location omission", Set.of("reason", "count"), entry -> {
+                            if (entry.equals("reason")) require(summarizedReasons.add(text(true)), "repeated summary reason");
+                            else {
+                                int count = integer();
+                                require(count > 0, "summary omission count");
+                                totals.summarized += count;
+                            }
+                        }));
                 }
             });
-            require(totals.lowered >= 0 && totals.lowered <= totals.emitted && totals.unavailable == totals.rows,
+            require(totals.lowered >= 0 && totals.lowered <= totals.emitted &&
+                    totals.unavailable == totals.rows + totals.summarized,
                 "variable location counts");
         }
 

@@ -3,6 +3,8 @@ package ghidradwarfforge;
 import java.util.HexFormat;
 import java.util.Set;
 import ghidra.app.cmd.disassemble.DisassembleCommand;
+import ghidra.app.util.opinion.ElfLoader;
+import ghidra.app.util.opinion.PeLoader;
 import ghidra.program.database.ProgramDB;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.data.LongLongDataType;
@@ -15,6 +17,7 @@ import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
+import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.locations.VariableStorageModel.CompositeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
@@ -28,6 +31,7 @@ final class CompositeLocalLifetimeSmoke {
         try {
             int transaction = program.startTransaction("saved joined register declaration");
             try {
+                program.setExecutableFormat(PeLoader.PE_NAME);
                 // lea r9d, [rcx+3]; lea r10d, [r8-2]; nop; xor r9d, r9d; nop; ret.
                 byte[] code = HexFormat.of().parseHex("448d4903458d50fe904531c990c3");
                 var entry = language.getDefaultSpace().getAddress(0x1000);
@@ -54,6 +58,12 @@ final class CompositeLocalLifetimeSmoke {
                 require(pieces.size() == 2 && pieces.get(0).bitSize() == 32 && pieces.get(1).bitSize() == 32 &&
                     ((RegisterStorage)pieces.get(0).storage()).register().ghidraName().equals("R9") &&
                     ((RegisterStorage)pieces.get(1).storage()).register().ghidraName().equals("R10"), "original object-piece order");
+                program.setExecutableFormat(ElfLoader.ELF_NAME);
+                var elfRegisters = ElfRegisterProfile.forTarget("x86_64");
+                var elfStorage = GhidraVariableStorage.stableLocal(program, function, local, elfRegisters, TaskMonitor.DUMMY);
+                require(GhidraVariableStorage.localPrefix(program, function, local, elfRegisters, elfStorage,
+                    TaskMonitor.DUMMY).isEmpty(), "ELF retains its previous handling of a saved joined local");
+                program.setExecutableFormat(PeLoader.PE_NAME);
                 local.setFirstUseOffset(8);
                 require(GhidraVariableStorage.localPrefix(program, function, local, registers, rejected, TaskMonitor.DUMMY).isEmpty(),
                     "a saved NOP cannot define the joined value");

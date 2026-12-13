@@ -3,6 +3,7 @@ package ghidradwarfforge.pe;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.List;
+import java.util.Set;
 
 import ghidradwarfforge.export.ExportControl;
 import ghidradwarfforge.export.ExportModel;
@@ -178,6 +179,41 @@ final class PdbProcedureVariablesTest {
         assertEquals(List.of("parameter[0] n", "parameter[1] n"), plan.locations().omissions().stream()
             .map(PdbLocationInventory.Omission::variable).toList());
         assertTrue(plan.locations().omissions().stream().allMatch(item -> item.reason().equals("AMBIGUOUS_VARIABLE_IDENTITY")));
+        assertTrue(PdbWriter.write(plan.content()).length > 0);
+    }
+
+    @Test
+    void keepsNamesThatFitTheSpecificRecordAndAccountsForExcludedVariables() {
+        var integer = new TypeGraph.TypeRef("int");
+        var graph = new TypeGraph(List.of(new TypeGraph.BaseType("int", "int", 4, TypeGraph.BaseEncoding.SIGNED)));
+        String ranged = "é".repeat(32_634) + "r"; // 65,269 bytes, the S_LOCAL limit.
+        String relative = "é".repeat(32_634) + "s";
+        String fixed = "é".repeat(32_632) + "f"; // 65,265 bytes, the S_LDATA32 and S_REGREL32 limit.
+        String longParameter = "é".repeat(32_635);
+        String longStatic = fixed + "x";
+        var signature = new ProgramTypeModel.FunctionSignature("entry", CODE, integer,
+            List.of(new TypeGraph.Parameter(longParameter, integer, false)), List.of(
+                new ProgramTypeModel.LocalVariable(ranged, 4, integer, 0, true, "USER_DEFINED"),
+                new ProgramTypeModel.LocalVariable(relative, 4, integer, 0, true, "USER_DEFINED")),
+            false, false, "__fastcall", "USER_DEFINED");
+        var stack = new RegisterRelativeStorage(new RegisterIdentity("pe-x86_64", LANGUAGE, "RSP"), 8);
+        var storage = new VariableStorageModel(List.of(new VariableLocation("entry", CODE, relative, VariableKind.LOCAL, 4,
+            List.of(new LocationRange(CODE, CODE + 12, stack, SOURCE)))));
+        var declarations = List.of(
+            new ProgramTypeModel.FunctionStaticVariable(fixed, CODE + 64, 4, integer, CODE, "USER_DEFINED", ""),
+            new ProgramTypeModel.FunctionStaticVariable(longStatic, CODE + 68, 4, integer, CODE, "USER_DEFINED", ""));
+        var types = new ProgramTypeModel(graph, List.of(signature), List.of(), storage, declarations, List.of(), List.of());
+        var plan = plan(types, List.of(new FunctionRange(CODE, 12)));
+        var scope = plan.content().modules().getFirst().procedures().getFirst().scope();
+        assertEquals(1, scope.locals().size());
+        assertTrue(scope.locals().getFirst().name().equals(ranged), "Only the name that fits S_LOCAL should survive");
+        assertEquals(1, scope.statics().size());
+        assertTrue(scope.statics().getFirst().name().equals(fixed), "Only the name that fits S_LDATA32 should survive");
+        var dropped = plan.inventory().omissions().stream().filter(row -> row.reason().equals("CODEVIEW_NAME_TOO_LONG")).toList();
+        assertEquals(3, dropped.size());
+        assertEquals(Set.of("local", "parameter", "function static"),
+            Set.copyOf(dropped.stream().map(ghidradwarfforge.export.ExportInventory.Omission::field).toList()));
+        assertEquals(3, plan.locations().omissions().stream().filter(row -> row.reason().equals("CODEVIEW_NAME_TOO_LONG")).count());
         assertTrue(PdbWriter.write(plan.content()).length > 0);
     }
 }

@@ -15,6 +15,7 @@ import com.google.gson.JsonPrimitive;
 import ghidradwarfforge.export.ExportInventory;
 import ghidradwarfforge.export.ExportModel;
 import ghidradwarfforge.pe.PdbBackend;
+import ghidradwarfforge.pe.PdbLocationInventory;
 import ghidradwarfforge.pe.PeImage;
 import ghidradwarfforge.pe.PeWriterContext;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,10 @@ class PdbExportReportTest {
     }
 
     private PdbExportReport report(List<ExportInventory.Omission> omissions) {
+        return report(omissions, PdbLocationInventory.EMPTY);
+    }
+
+    private PdbExportReport report(List<ExportInventory.Omission> omissions, PdbLocationInventory locations) {
         var target = new ExportModel.Target("x86_64", 8, true, "x86", OptionalLong.of(0), "fixture");
         byte[] guid = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
         var id = new PeImage.Identity(PeImage.IdentitySource.RSDS, guid, 0xffffffffL, 0x80000001L, new byte[0]);
@@ -37,7 +42,7 @@ class PdbExportReportTest {
         var artifacts = new ExportReport.Artifacts("m.exe", "0".repeat(64), "m.pdb", "1".repeat(64),
             "m.pdb.c", "2".repeat(64));
         return PdbExportReport.completed(new PdbBackend.Result(target, id.source().name(),
-            new ExportInventory(4, 7, 0, 0, 0, omissions), 9), context, artifacts);
+            new ExportInventory(4, 7, 0, 0, 0, omissions), 9, locations), context, artifacts);
     }
 
     @Test
@@ -186,6 +191,63 @@ class PdbExportReportTest {
         var unknown = JsonParser.parseString(report(List.of(externalField)).checkedJson(() -> false)).getAsJsonObject();
         assertEquals(0, unknown.getAsJsonArray("omissions").size());
         assertEquals(1, unknown.getAsJsonObject("omissionSummary").get("additionalDetailRows").getAsInt());
+    }
+
+    @Test
+    void boundsLargeLocationInventoriesAndPreservesTotalsByReason() throws Exception {
+        var unmapped = new PdbLocationInventory.Omission("function", "0x10", "", "variable", "local", "0x10", "0x14",
+            "UNMAPPED_REGISTER", "No CodeView mapping", "saved analyst register");
+        var unproven = new PdbLocationInventory.Omission("function", "0x10", "", "argument", "parameter", "0x14", "0x18",
+            "UNPROVEN_STACK_BASE", "No proven frame coordinate", "instruction evidence");
+        var omissions = new java.util.ArrayList<>(java.util.Collections.nCopies(100_000, unmapped));
+        omissions.addAll(java.util.Collections.nCopies(4, unproven));
+        var inventory = new PdbLocationInventory(7, 2, omissions.size(), omissions);
+        var prepared = assertDoesNotThrow(() -> report(List.of(), inventory).prepare(() -> false));
+        var json = JsonParser.parseString(prepared.json()).getAsJsonObject();
+        var locations = json.getAsJsonObject("locations");
+        assertEquals(7, locations.get("emitted").getAsInt());
+        assertEquals(2, locations.get("lowered").getAsInt());
+        assertEquals(100_004, locations.get("unavailable").getAsInt());
+        assertEquals(4096, locations.getAsJsonArray("omissions").size());
+        var summarized = locations.getAsJsonArray("summarizedOmissions");
+        assertEquals(2, summarized.size());
+        assertEquals("UNMAPPED_REGISTER", summarized.get(0).getAsJsonObject().get("reason").getAsString());
+        assertEquals(95_904, summarized.get(0).getAsJsonObject().get("count").getAsInt());
+        assertEquals("UNPROVEN_STACK_BASE", summarized.get(1).getAsJsonObject().get("reason").getAsString());
+        var second = summarized.get(1).getAsJsonObject();
+        assertEquals(4, second.get("count").getAsInt());
+        assertEquals(omissions.size() - 4096, prepared.additionalLocationOmissions().size());
+        assertTrue(omissions.subList(4096, omissions.size()).equals(prepared.additionalLocationOmissions()),
+            "The transcript must preserve each omitted interval in its original order");
+        var path = temp.resolve("large-locations.json");
+        Files.writeString(path, json.toString());
+        assertEquals(0, terminalStatus(path));
+        second.addProperty("count", 3);
+        Files.writeString(path, json.toString());
+        assertEquals(1, terminalStatus(path));
+        second.addProperty("count", 4);
+        second.addProperty("reason", "UNMAPPED_REGISTER");
+        Files.writeString(path, json.toString());
+        assertEquals(1, terminalStatus(path));
+    }
+
+    @Test
+    void preservesEveryFieldOfAnOmissionBeyondTheReportStringLimit() throws Exception {
+        String longName = "🌐".repeat(32_769);
+        var location = new PdbLocationInventory.Omission("function", "0x10", "body", longName, "local", "0x10", "0x14",
+            "CODEVIEW_NAME_TOO_LONG", "The original name exceeds the record budget", "saved declaration");
+        var inventory = new PdbLocationInventory(0, 0, 1, List.of(location));
+        var prepared = assertDoesNotThrow(() -> report(List.of(), inventory).prepare(() -> false));
+        var terminal = JsonParser.parseString(prepared.json()).getAsJsonObject().getAsJsonObject("locations");
+        assertEquals(1, terminal.get("unavailable").getAsInt());
+        assertEquals(0, terminal.getAsJsonArray("omissions").size());
+        var transcript = new java.util.ArrayList<String>();
+        prepared.writeAdditionalLocations(transcript::add);
+        assertEquals(1, transcript.size());
+        String marker = "GhidraDwarfForge PE location omission: ";
+        assertTrue(transcript.getFirst().startsWith(marker));
+        var decoded = new com.google.gson.Gson().fromJson(transcript.getFirst().substring(marker.length()), PdbLocationInventory.Omission.class);
+        assertTrue(location.equals(decoded), "The transcript must preserve the entire oversized name and its location evidence");
     }
 
     @Test

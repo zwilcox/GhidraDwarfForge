@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
+import ghidra.app.util.opinion.PeLoader;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.data.AbstractFloatDataType;
 import ghidra.program.model.data.AbstractIntegerDataType;
@@ -163,6 +164,9 @@ public final class GhidraTypeGraph {
             Consumer<GhidraCallParameters.Entry> parameterEntries, GhidraMmioProfile mmio) throws CancelledException {
         monitor.checkCancelled();
         int addressBits = program.getAddressFactory().getDefaultAddressSpace().getSize();
+        String stackLifetimeTransition = PeLoader.PE_NAME.equals(program.getExecutableFormat())
+            ? "subsequent transfers or analyst-attributed full-width stores to its live slot establish the current value; other overlapping assignments, unknown aliases "
+            : "subsequent transfers preserve the current value; overlapping assignments, unknown aliases ";
         var dataTypes = new GhidraDataTypes(program, diagnostic);
         var objects = new DefinedObjects(program, dataTypes, diagnostic);
         var classScopes = new GhidraClassScopes(program, monitor, diagnostic);
@@ -357,7 +361,7 @@ public final class GhidraTypeGraph {
                 var prefix = !stackLocal.isEmpty() ? stackLocal : controlFlow.isEmpty() ? linearPrefix : controlFlow;
                 String lifetimeEvidence = !stackLocal.isEmpty()
                     ? "Saved function-owned stack local; recorded start matches a completed full-width stack STORE; " +
-                        "subsequent transfers or analyst-attributed full-width stores to its live slot establish the current value; other overlapping assignments, unknown aliases " +
+                        stackLifetimeTransition +
                         "and later saved slot owners retire all old copies; no original lexical scope inferred"
                     : merged != null
                     ? "Saved Ghidra canonical merged-local identity; all explicit full-width definitions " +

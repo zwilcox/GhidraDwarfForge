@@ -62,9 +62,10 @@ final class PdbProcedureScopes {
                 control.checkCancelled();
                 var parameter = function.parameters().get(index);
                 if (!parameter.returnStorage()) {
-                    variables.add(declarations.declare(function, block, parameter.name(), parameter.name(),
+                    declarations.declare(function, block, parameter.name(), parameter.name(),
                         ExportInventory.parameterIdentity(index, parameter.name()), parameter.type(),
-                        types.valueByteSize(parameter.type()), VariableKind.PARAMETER, visible, List.of(), PdbContent.FrameBase.NONE));
+                        types.valueByteSize(parameter.type()), VariableKind.PARAMETER, visible, List.of(), PdbContent.FrameBase.NONE)
+                        .ifPresent(variables::add);
                 }
             }
         }
@@ -72,8 +73,9 @@ final class PdbProcedureScopes {
             control.checkCancelled();
             var binding = bindings.get(local.name());
             String name = binding == null ? local.name() : binding.displayName();
-            variables.add(declarations.declare(function, block, local.name(), name, name, local.type(),
-                local.byteSize(), VariableKind.LOCAL, visible, List.of(), PdbContent.FrameBase.NONE));
+            declarations.declare(function, block, local.name(), name, name, local.type(),
+                local.byteSize(), VariableKind.LOCAL, visible, List.of(), PdbContent.FrameBase.NONE)
+                .ifPresent(variables::add);
         }
         var objects = new ArrayList<PdbContent.Data>();
         for (var object : statics.getOrDefault(block, List.of())) {
