@@ -1,11 +1,13 @@
 """Exercise transcript acceptance for both debugger machines and both address widths."""
 from copy import deepcopy
-from pathlib import PureWindowsPath
+import json
+from pathlib import Path, PureWindowsPath
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from machine_debugger_input import select_source_stops
-from machines_cdb import check_pair, commands, decode, verify_linked_input
+from machines_cdb import check_pair, commands, decode, main, verify_linked_input
 
 
 class MachineDebuggerTest(unittest.TestCase):
@@ -122,6 +124,29 @@ class MachineDebuggerTest(unittest.TestCase):
             for key, wrong in (("code", {"calls": [4102]}), ("locationsAtStops", {})):
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
                     verify_linked_input(self.root, self.root / "machines.pdb", dict(manifest, **{key: wrong}))
+
+    def test_requires_linker_evidence_before_starting_the_debugger(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            debugger = root / "cdb.exe"
+            debugger.touch()
+            reference = root / "compiler"
+            reference.mkdir()
+            (reference / "machines.map").write_text("linker output\n", encoding="utf-8")
+            (reference / "instructions.txt").write_text("disassembly\n", encoding="utf-8")
+            manifest = reference / "manifest.json"
+            args = ["machines_cdb.py", "--inputs", str(root), "--out", str(root / "out"),
+                    "--architecture", "x86", "--compiler-reference-only"]
+            with (patch("sys.argv", args), patch("machines_cdb.find_cdb", return_value=debugger),
+                  patch("machines_cdb.PeImage") as image, patch("machines_cdb.subprocess.run") as run):
+                image.return_value.machine = 0x14c
+                manifest.write_text("{}", encoding="utf-8")
+                with self.assertRaisesRegex(KeyError, "linkerEvidenceSha256"):
+                    main()
+                manifest.write_text(json.dumps({"linkerEvidenceSha256": {}}), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "linker map or disassembly changed"):
+                    main()
+                run.assert_not_called()
 
     def test_binds_the_compiler_and_forge_sessions_to_one_image_with_distinct_pdbs(self):
         compiler = {"imageSha256": "a" * 64, "pdbSha256": "b" * 64, "code": {"stops": {"leaf": 42}}}

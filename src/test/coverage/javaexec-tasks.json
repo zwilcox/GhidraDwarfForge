@@ -190,5 +190,6 @@
     "variableStorageSmoke",
     "vtableBindingEvidenceSmoke",
     "vtableSymbolsSmoke",
+    "windowsArm64ParameterSmoke",
     "windowsX64AllocationSmoke"
 ]

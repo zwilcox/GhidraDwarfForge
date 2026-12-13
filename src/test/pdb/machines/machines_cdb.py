@@ -196,11 +196,10 @@ def main():
     if not args.compiler_reference_only:
         check_pair(manifests["compiler"], manifests["forge"])
     reference = args.inputs / "compiler"
-    linker_hashes = manifests["compiler"].get("linkerEvidenceSha256")
-    if linker_hashes is not None:
-        expected = {name: digest(reference / name) for name in ("machines.map", "instructions.txt")}
-        if linker_hashes != expected:
-            raise ValueError("The reference linker map or disassembly changed")
+    linker_hashes = manifests["compiler"]["linkerEvidenceSha256"]
+    expected = {name: digest(reference / name) for name in ("machines.map", "instructions.txt")}
+    if linker_hashes != expected:
+        raise ValueError("The reference linker map or disassembly changed")
     for key, facts in manifests.items():
         root=(args.inputs/key).resolve()
         if facts["architecture"]!=args.architecture or PureWindowsPath(facts["source"]).name!=facts["source"]:
@@ -208,8 +207,7 @@ def main():
         files={"machines.exe":facts["imageSha256"],"machines.pdb":facts["pdbSha256"],facts["source"]:facts["sourceSha256"]}
         if any(digest(root/name)!=expected for name,expected in files.items()):
             raise ValueError("Debugger inputs differ from the producer manifest")
-        if linker_hashes is not None:
-            verify_linked_input(reference, root / "machines.pdb", facts)
+        verify_linked_input(reference, root / "machines.pdb", facts)
         out=(args.out/key).resolve()
         out.mkdir(parents=True)
         script="\r\n".join(commands(facts,root))+"\r\n"
