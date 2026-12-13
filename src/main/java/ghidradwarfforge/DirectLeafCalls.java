@@ -76,6 +76,11 @@ final class DirectLeafCalls {
     /** Null rejects the caller; an empty map means it contains no calls. */
     static Map<Address, Leaf> inspect(Program program, List<Instruction> caller,
             TaskMonitor monitor) throws CancelledException {
+        return inspect(program, caller, null, monitor);
+    }
+
+    static Map<Address, Leaf> inspect(Program program, List<Instruction> caller, CallMemoryEffects.ImageStores imageStores,
+            TaskMonitor monitor) throws CancelledException {
         Map<Address, Address> roots = new java.util.LinkedHashMap<>();
         for (Instruction instruction : caller) {
             monitor.checkCancelled();
@@ -147,7 +152,8 @@ final class DirectLeafCalls {
                 monitor.checkCancelled();
                 if (resolved.contains(row.getKey()) || !resolved.containsAll(row.getValue().calls())) continue;
                 var effects = CallMemoryEffects.summarize(program, row.getKey(), row.getValue().instructions(),
-                    memory, summaries, monitor);
+                    memory, summaries, imageStores == null ? java.util.Set.of()
+                        : imageStores.find(row.getKey(), row.getValue().instructions(), monitor), monitor);
                 if (effects != null) {
                     memory.put(row.getKey(), effects);
                     summaries.get(row.getKey()).memory = effects;

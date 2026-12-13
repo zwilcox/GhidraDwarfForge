@@ -66,7 +66,9 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
                 }
             }
         }
-        var mapping = types == null ? new PdbTypeMapper.Mapping(PdbTypes.NONE, Map.of()) : PdbTypeMapper.map(types);
+        var mapping = types == null ? new PdbTypeMapper.Mapping(PdbTypes.NONE, Map.of()) :
+            PdbTypeMapper.map(types, PeTarget.forMachine(context.machine()).distinguishesNamedConventions(),
+                context.classLayouts());
         record FunctionKey(long address, String lexicalName) { }
         var signatures = new HashMap<FunctionKey, FunctionSignature>();
         var emittedSignatures = new HashSet<FunctionSignature>();
@@ -86,7 +88,14 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
         var publics = new ArrayList<PdbContent.Public>();
         var publicCode = new HashSet<Long>();
         var publicData = new HashSet<Long>();
-        var publicNames = model.program().publicNames().stream().distinct()
+        var allPublicNames = new ArrayList<>(model.program().publicNames());
+        for (var layout : context.classLayouts()) {
+            for (var method : layout.methods()) {
+                control.checkCancelled();
+                allPublicNames.add(new PublicName(method.decoratedName(), method.address(), true));
+            }
+        }
+        var publicNames = allPublicNames.stream().distinct()
             .sorted(Comparator.comparing(PublicName::address, UNSIGNED).thenComparing(PublicName::name)
                 .thenComparing(PublicName::function)).toList();
         for (var name : publicNames) {
@@ -196,7 +205,8 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
         }
         control.checkCancelled();
         var identity = context.identity();
-        var language = model.moduleLanguage() == ExportModel.Language.CXX ? PdbContent.Language.CXX : PdbContent.Language.C;
+        var language = model.moduleLanguage() == ExportModel.Language.CXX || !context.classLayouts().isEmpty()
+            ? PdbContent.Language.CXX : PdbContent.Language.C;
         var files = new ArrayList<PdbContent.SourceFile>();
         for (var file : context.sources()) {
             control.checkCancelled();
