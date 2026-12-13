@@ -299,6 +299,12 @@ In the hosted check, the writer's ARM64 PDB carries lld's `ARM64_SP`-relative lo
 - a type listed among a class's nested types is marked nested, and the class marks that it contains one;
 - a table shape writes each pair of slots as `0x55` and an odd last slot as `0x00`. That is what clang 16 wrote for classes with one to five virtual functions. **UNCERTAIN:** what a debugger makes of the zero kind; the writer matches clang's bytes.
 
+The writer departs from clang 16 in one case. When it flattens an unnamed member, each of that member's members becomes no more accessible than the unnamed member itself. In C++, an anonymous union's members are members of the enclosing class with the anonymous member's access. **CONFIRMED** with clang 16.0.6 and `llvm-pdbutil` 18: clang gives them the enclosing record's default access instead:
+- in a class, a public anonymous union's members are private, as are a protected anonymous structure's;
+- in a structure, a private anonymous union's members are public.
+
+The two agree when the unnamed member has the record's default access. `classes.cpp` has no unnamed members, so the comparisons with clang are unaffected.
+
 `PdbTypes` rejects a base that isn't a structure or class, a union with bases or a table pointer, a method whose type isn't a member function of its class, a static method with `this` or another method without it, a `this` type that isn't a pointer, a table pointer without slots, a slot offset on a method that adds no slot, and a table index of 0.
 
 `PdbClassesTest` compares with clang 16 and lld 18 PDBs of `classes.cpp` for x86_64 and i686. `classes.cpp` gives the commands:
@@ -309,7 +315,7 @@ In the hosted check, the writer's ARM64 PDB carries lld's `ARM64_SP`-relative lo
 
 **UNVERIFIED:** no debugger has read the writer's C++ records yet. Track B's [#277](https://github.com/zwilcox/GhidraDwarfForge/issues/277) fills the model from Ghidra's RTTI analysis and checks it on Windows.
 
-M7 adds no source file. `mutation-check.py` has 320 PDB mutants.
+M7 adds no source file. `mutation-check.py` has 323 PDB mutants.
 
 ## Determinism rules
 

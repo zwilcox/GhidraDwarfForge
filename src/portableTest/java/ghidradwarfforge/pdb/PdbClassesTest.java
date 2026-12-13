@@ -3,6 +3,7 @@ package ghidradwarfforge.pdb;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,8 +13,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -405,6 +408,42 @@ class PdbClassesTest {
         List<PdbTypes.Type> all = new ArrayList<>(List.of(new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED)));
         all.addAll(List.of(types));
         return new PdbTypes(all);
+    }
+
+    /**
+     * A member flattened from an unnamed member is no more accessible than the unnamed member. C++ gives an
+     * anonymous union's members the anonymous member's access. clang 16 instead gives them the enclosing record's
+     * default access: private for {@code b} below, and for {@code c} and {@code d}.
+     */
+    @Test
+    void unnamedMembersLimitTheAccessOfTheMembersTheyHold(@TempDir Path directory)
+            throws IOException, InterruptedException {
+        PdbTypes.Cxx plainClass = cxx(true, null, List.of(), List.of(), 0, false, List.of(), List.of(), List.of(), false);
+        PdbTypes types = small(
+            new PdbTypes.Aggregate("Hidden::u", "Hidden::<unnamed-tag>", 4, true, false, List.of(
+                new PdbTypes.Member("a", "int", 0), new PdbTypes.Member("fa", "int", 0))),
+            new PdbTypes.Aggregate("Hidden", "Hidden", 8, false, false, List.of(
+                new PdbTypes.Member("", "Hidden::u", 0, 0, 0, Access.PRIVATE),
+                new PdbTypes.Member("pub", "int", 4)), plainClass),
+            new PdbTypes.Aggregate("Open::u", "Open::<unnamed-tag>", 4, true, false, List.of(
+                new PdbTypes.Member("b", "int", 0))),
+            new PdbTypes.Aggregate("Open", "Open", 4, false, false, List.of(
+                new PdbTypes.Member("", "Open::u", 0, 0, 0, Access.PUBLIC)), plainClass),
+            new PdbTypes.Aggregate("Guarded::s", "Guarded::<unnamed-tag>", 8, false, false, List.of(
+                new PdbTypes.Member("c", "int", 0), new PdbTypes.Member("d", "int", 4, 0, 0, Access.PRIVATE))),
+            new PdbTypes.Aggregate("Guarded", "Guarded", 8, false, false, List.of(
+                new PdbTypes.Member("", "Guarded::s", 0, 0, 0, Access.PROTECTED)), plainClass));
+        var module = new PdbContent.Module("classes.obj", "classes.obj", PdbContent.Language.CXX, List.of(), List.of());
+        var content = new PdbContent(IDENTITY, X64.machine(), X64.base(),
+            List.of(PdbSymbolsTest.section(".text", 0x1000, 0x10, 0x60000020L)), List.of(module), List.of(), types);
+        String dump = PdbWriterTest.pdbutil("dump", "-types", write(directory, X64, content).toString());
+        Map<String, String> access = new HashMap<>();
+        Matcher member = Pattern.compile("LF_MEMBER \\[name = `(\\w+)`.*attrs = (\\w+)\\]").matcher(dump);
+        while (member.find()) {
+            assertNull(access.put(member.group(1), member.group(2)), member.group(1));
+        }
+        assertEquals(Map.of("a", "private", "fa", "private", "pub", "public", "b", "public", "c", "protected",
+            "d", "private"), access);
     }
 
     /** A variadic method's argument list ends with no type, as a variadic function's does. */
