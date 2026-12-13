@@ -3289,8 +3289,13 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  pdb-class-reference:
+    uses: ./.github/workflows/pdb-class-reference.yml
+    permissions:
+      contents: read
+
   linux-x86-export-reference:
-    needs: [ release-package, native-linux ]
+    needs: [ release-package, native-linux, pdb-class-reference ]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -3406,6 +3411,45 @@ jobs:
               --projects "$RUNNER_TEMP/pdb-projects" --reference build/test-results/pdb-machines-reference \
               --out build/test-results/pdb-machines
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: msvc-class-reference-x64
+          path: build/pdb-class-reference/x64
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: msvc-class-reference-arm64
+          path: build/pdb-class-reference/arm64
+
+      - name: Export MSVC class layouts from the installed extension for x64 and ARM64
+        env:
+          FORGE_INTEGRATION_COVERAGE_AGENT: ${{ github.workspace }}/build/test-coverage-tools/jacocoagent.jar
+          FORGE_INTEGRATION_COVERAGE_OUTPUT: ${{ github.workspace }}/build/host-integration-coverage/collections
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/class-export -p 'test_*.py'
+          python3 -B src/test/pdb/class-export/export_classes.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --projects "$RUNNER_TEMP/pdb-projects" --reference build/pdb-class-reference \
+              --out build/test-results/pdb-classes
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-classes-x64
+          path: |
+            build/test-results/pdb-classes/x64/generated/classes.pdb
+            build/test-results/pdb-classes/x64/result.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-classes-arm64
+          path: |
+            build/test-results/pdb-classes/arm64/generated/classes.pdb
+            build/test-results/pdb-classes/arm64/result.json
+          if-no-files-found: error
+          retention-days: 14
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pdb-machines-x86
@@ -3474,6 +3518,9 @@ jobs:
             build/test-results/pdb-locals/**/*.log
             build/test-results/pdb-locals/**/*.json
             build/test-results/pdb-locals/reference/instructions.txt
+            build/test-results/pdb-classes/**/*.log
+            build/test-results/pdb-classes/**/*.txt
+            build/test-results/pdb-classes/**/*.json
             build/test-results/pdb-machines/**/*.log
             build/test-results/pdb-machines/**/*.json
             build/test-results/pdb-machines-reference/**/*.txt
@@ -3492,7 +3539,8 @@ jobs:
               --java "$JAVA_HOME/bin/java" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt \
               --sources src/main/java --commit "$GITHUB_SHA" \
               --require-suite host-elf-export --require-suite host-pe-export --require-suite host-pe-names \
-              --require-suite host-pe-lines --require-suite host-pe-locals --require-suite host-pe-machines
+              --require-suite host-pe-lines --require-suite host-pe-locals --require-suite host-pe-machines \
+              --require-suite host-pe-classes
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -3627,6 +3675,28 @@ jobs:
         run: |
           python -B src/test/pdb/locals/locals_cdb.py --inputs build/pdb-locals-debugger-inputs `
               --out build/pdb-cdb-results/local-values
+          exit $LASTEXITCODE
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: msvc-class-reference-${{ matrix.arch }}
+          path: build/pdb-class-reference
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pdb-classes-${{ matrix.arch }}
+          path: build/pdb-classes
+      - name: Compare the recovered class and its object pointer with MSVC in the native debugger
+        shell: pwsh
+        env:
+          DEBUGGER_ARCH: ${{ matrix.arch }}
+        run: |
+          $ref = "build/pdb-class-reference"
+          $out = "build/pdb-cdb-results/classes"
+          python -B src/test/pdb/class-export/class_cdb.py --reference $ref --pdb "$ref/compiler.pdb" `
+              --architecture $env:DEBUGGER_ARCH --out "$out/compiler"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B src/test/pdb/class-export/class_cdb.py --reference $ref --pdb build/pdb-classes/generated/classes.pdb `
+              --export-manifest build/pdb-classes/result.json --compiler-observations "$out/compiler/result.json" `
+              --architecture $env:DEBUGGER_ARCH --out "$out/forge"
           exit $LASTEXITCODE
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -4321,6 +4391,7 @@ jobs:
       - target-coverage
       - target-group-validation
       - linux-x86-export-reference
+      - pdb-class-reference
       - pdb-cdb
       - cortex-m-profile
       - cortex-m-profiles
@@ -4345,6 +4416,7 @@ jobs:
           CORTEX_M_PROFILES_RESULT: ${{ needs.cortex-m-profiles.result }}
           RISCV_RESULT: ${{ needs.riscv-profile.result }}
           LINUX_REFERENCE_RESULT: ${{ needs.linux-x86-export-reference.result }}
+          PDB_CLASS_REFERENCE_RESULT: ${{ needs.pdb-class-reference.result }}
           PDB_CDB_RESULT: ${{ needs.pdb-cdb.result }}
           WINDOWS_HOST_RESULT: ${{ needs.windows-host.result }}
           WINDOWS_EXPORT_GDB_RESULT: ${{ needs.windows-export-gdb.result }}
@@ -4355,7 +4427,7 @@ jobs:
           for result in "$WORKFLOW_LINT_RESULT" "$NATIVE_LINUX_RESULT" \
               "$NATIVE_WINDOWS_RESULT" "$EXTENSION_BUILD_RESULT" \
               "$RELEASE_PACKAGE_RESULT" "$TARGET_INTEGRATION_RESULT" "$TARGET_COVERAGE_RESULT" "$TARGET_GROUP_VALIDATION_RESULT" \
-              "$LINUX_REFERENCE_RESULT" "$PDB_CDB_RESULT" "$WINDOWS_HOST_RESULT" \
+              "$LINUX_REFERENCE_RESULT" "$PDB_CLASS_REFERENCE_RESULT" "$PDB_CDB_RESULT" "$WINDOWS_HOST_RESULT" \
               "$WINDOWS_EXPORT_GDB_RESULT" "$CORTEX_M_RESULT" "$CORTEX_M_PROFILES_RESULT" "$RISCV_RESULT" \
               "$COMBINED_COVERAGE_RESULT"; do
             if [[ "$result" != success ]]; then

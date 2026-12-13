@@ -191,5 +191,6 @@
     "vtableBindingEvidenceSmoke",
     "vtableSymbolsSmoke",
     "windowsArm64ParameterSmoke",
+    "windowsClassEvidenceSmoke",
     "windowsX64AllocationSmoke"
 ]

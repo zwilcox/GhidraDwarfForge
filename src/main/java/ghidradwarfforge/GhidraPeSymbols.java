@@ -1,6 +1,11 @@
 package ghidradwarfforge;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.attribute.BasicFileAttributes;
+import ghidradwarfforge.targets.GhidraWindowsImageStores;
+import ghidradwarfforge.types.ProgramTypeModel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
@@ -33,8 +38,22 @@ final class GhidraPeSymbols {
         var allocation = abi.<GhidraParameterAllocation>map(profile -> profile).orElse(GhidraParameterAllocation.UNCHANGED);
         var decompiled = GhidraSyntheticSource.decompileDetailed(program, functions, delta, monitor, allocation, diagnostic);
         var registers = abi.isPresent() ? abi.get().registers(monitor) : languageRegisters(program, target, monitor);
-        var types = GhidraTypeGraph.extractFromDecompilation(program, functions, decompiled,
-            new GhidraTypeGraph.ExtractionOptions(registers, delta, allocation, null, null), monitor, diagnostic);
+        ProgramTypeModel types;
+        var path = original.path();
+        original.requireIdentity(path, Files.readAttributes(path, BasicFileAttributes.class));
+        try (var channel = FileChannel.open(path)) {
+            GhidraWindowsImageStores stores = null;
+            try {
+                stores = GhidraWindowsImageStores.forProgram(program, image, channel, monitor);
+            }
+            catch (IOException unavailable) {
+                diagnostic.accept("Omitted Windows image-store evidence: " + unavailable.getMessage());
+            }
+            types = GhidraTypeGraph.extractFromDecompilation(program, functions, decompiled,
+                new GhidraTypeGraph.ExtractionOptions(registers, delta, allocation, null, null),
+                stores == null ? null : stores::find, monitor, diagnostic);
+        }
+        original.requireIdentity(path, Files.readAttributes(path, BasicFileAttributes.class));
         var space = program.getAddressFactory().getDefaultAddressSpace();
         var listing = program.getListing();
         var lines = InstructionLine.fromTokens(decompiled.source(), functions, start -> {

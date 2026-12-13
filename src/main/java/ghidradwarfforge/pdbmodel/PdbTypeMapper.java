@@ -3,6 +3,7 @@ package ghidradwarfforge.pdbmodel;
 import ghidradwarfforge.pdb.PdbTypes;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
+import ghidradwarfforge.targets.MsvcClassHierarchy;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -67,7 +68,14 @@ public final class PdbTypeMapper {
 
     /** Preserve the exact resolved convention when the target assigns different ABIs to these names. */
     public static Mapping map(ProgramTypeModel model, boolean distinguishNamedConventions, String compilerDefault) {
+        return map(model, distinguishNamedConventions, compilerDefault, List.of());
+    }
+
+    public static Mapping map(ProgramTypeModel model, boolean distinguishNamedConventions, String compilerDefault,
+            List<MsvcClassHierarchy> classLayouts) {
         TypeGraph graph = model.types();
+        var classes = new PdbClassLayouts(model, classLayouts);
+        var memberFunctions = classes.members(model);
         List<PdbTypes.Type> types = new ArrayList<>();
         Set<String> keys = new HashSet<>();
         for (TypeGraph.TypeNode node : graph.nodes()) {
@@ -83,6 +91,15 @@ public final class PdbTypeMapper {
             PdbTypes.CallingConvention convention =
                 convention(function.callingConvention(), function.nonDefaultCallingConvention(),
                     distinguishNamedConventions, compilerDefault);
+            // Ghidra can label the receiver-bearing signature __thiscall even on a unified PE ABI.
+            PdbTypes.CallingConvention memberConvention =
+                !distinguishNamedConventions && convention == PdbTypes.CallingConvention.THISCALL
+                    ? PdbTypes.CallingConvention.DEFAULT : convention;
+            String memberKey = memberFunctions.add(function, graph, memberConvention, types, keys);
+            if (memberKey != null) {
+                signatures.put(function, memberKey);
+                continue;
+            }
             List<Object> shape = List.of(returnType, parameters, function.variadic(), convention);
             String key = shared.get(shape);
             if (key == null) {
@@ -93,6 +110,10 @@ public final class PdbTypeMapper {
                 types.add(new PdbTypes.Procedure(key, returnType, parameters, function.variadic(), convention));
             }
             signatures.put(function, key);
+        }
+        if (!classLayouts.isEmpty()) {
+            types.replaceAll(type -> type instanceof PdbTypes.Aggregate aggregate ?
+                classes.apply(aggregate, memberFunctions.forClass(aggregate.key())) : type);
         }
         return new Mapping(new PdbTypes(types), signatures);
     }
