@@ -21,6 +21,7 @@ def select_source_stops(lines, instructions, name, actual):
     seen = []
     for pc in instructions:
         if pc not in lines:
+            seen.clear()
             continue
         recorded, line = lines[pc]
         if PureWindowsPath(recorded).name != name or not 1 <= line <= len(actual):
@@ -31,7 +32,7 @@ def select_source_stops(lines, instructions, name, actual):
             rows = [row["line"] for row in recent]
             if len(recent) == SOURCE_STOP_COUNT and rows == sorted(set(rows)):
                 return recent
-    raise ValueError("cdecl_calc needs four distinct source stops for three debugger steps")
+    raise ValueError("cdecl_calc needs four contiguous and distinct source stops for three debugger steps")
 
 
 def step_witness(tool, root, pdb, image, source, machine):

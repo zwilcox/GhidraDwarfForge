@@ -3,19 +3,32 @@
 extern "C" {
     volatile int seed = 7;
     volatile int observed;
+#if defined(_M_IX86)
     __declspec(align(16)) volatile int observed_plus_one;
     __declspec(align(16)) volatile int observed_plus_two;
     __declspec(align(16)) volatile int observed_plus_three;
+#else
+    __declspec(align(16)) volatile int progression[4];
+#endif
     int _fltused = 0;
 }
 
 extern "C" EXPORTED int __cdecl cdecl_calc(int first, int second) {
     __asm__ volatile("nop" ::: "memory");
     volatile int subtotal = first + second;
-    observed_plus_one = subtotal + 1;
-    observed_plus_two = subtotal + 2;
-    observed_plus_three = subtotal + 3;
+#if defined(_M_IX86)
+    // Keep all four source stores in the relocated accumulator form verified by x86 frame capture.
+    __asm__ volatile("movl %0, _observed_plus_one" : : "a"(first) : "memory");
+    __asm__ volatile("movl %0, _observed_plus_two" : : "a"(first) : "memory");
+    __asm__ volatile("movl %0, _observed_plus_three" : : "a"(first) : "memory");
+    __asm__ volatile("movl %0, _observed" : : "a"(first) : "memory");
+#else
+    progression[0] = first;
+    progression[1] = second;
+    progression[2] = first;
+    progression[3] = second;
     observed = subtotal;
+#endif
     return subtotal + 1;
 }
 
