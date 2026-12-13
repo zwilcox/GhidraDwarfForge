@@ -126,6 +126,25 @@ class CohortAdmission(unittest.TestCase):
         coverage.save(oracle, self.lines_oracle)
         lines.finish(oracle)
         self.records['host-pe-lines'] = lines
+        locals_coverage = coverage.Collection('host-pe-locals', self.jar, 'headless', environment={
+            'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
+            'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
+        locals_coverage.record['host'] = 'posix'
+        for label in ('exports-first', 'exports-repeat'):
+            with locals_coverage.jvm_option(label):
+                (locals_coverage.root / locals_coverage.record['sessions'][-1]['file']).write_bytes(b'not real probes')
+        locations = {name: [['register', 18]] for name in ('incoming', 'increment', 'changing', 'split_value')}
+        locations['stack_value'] = [['stack', 4]]
+        self.locals_oracle = {'status': 'PASS_HOST_PE_LOCALS',
+            'artifacts': {'input': 'a'*64, 'output': 'b'*64, 'source': 'c'*64},
+            'manifest': {'imageSha256': 'a'*64, 'pdbSha256': {'compiler': 'd'*64, 'forge': 'b'*64},
+                'rva': {'forge_locals_stop_one': 4121, 'forge_locals_stop_two': 4131},
+                'stops': [{'stack_value': 18}, {'stack_value': 31}]},
+            'locations': [locations, copy.deepcopy(locations)],
+            'inventory': {'unavailable': 1, 'omissions': [{'reason': 'REGISTER_MODIFIED'}]}}
+        coverage.save(oracle, self.locals_oracle)
+        locals_coverage.finish(oracle)
+        self.records['host-pe-locals'] = locals_coverage
         report = self.job / 'report'
         report.mkdir()
         xml = report / 'headless.xml'
@@ -133,7 +152,7 @@ class CohortAdmission(unittest.TestCase):
         self.summary = {'schema': 1, 'status': 'PASS', 'commit': 'a' * 40,
             'productionJarSha256': coverage.digest(self.jar),
             'cohort': {'commit': 'a' * 40, 'run': '7', 'job': 'linux-x86-export-reference'},
-            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 31, 'productionClasses': 1,
+            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 33, 'productionClasses': 1,
                 'suites': sorted(self.records), 'unmeasuredForcedHalts': [],
                 'receipts': {record.root.name: coverage.digest(record.root / 'receipt.json')
                     for record in self.records.values()}}}}
@@ -148,7 +167,7 @@ class CohortAdmission(unittest.TestCase):
 
     def test_complete_same_cohort_inventory(self):
         rows, origin = self.load()
-        self.assertEqual(len(rows), 31)
+        self.assertEqual(len(rows), 33)
         self.assertEqual(origin['run'], '7')
         self.assertEqual(origin['job'], 'linux-x86-export-reference')
 
@@ -230,9 +249,28 @@ class CohortAdmission(unittest.TestCase):
         record = self.records['host-elf-export']
         record.record['suite'] = 'unrelated'
         self.rebind(record)
-        self.summary['layers']['headless']['suites'] = ['host-pe-export', 'host-pe-lines', 'host-pe-names', 'unrelated']
+        self.summary['layers']['headless']['suites'] = [
+            'host-pe-export', 'host-pe-lines', 'host-pe-locals', 'host-pe-names', 'unrelated']
         with self.assertRaisesRegex(ValueError, 'required CI integration suite'):
             self.load()
+
+    def test_locals_coverage_requires_repeat_exports_known_values_and_omission_reasons(self):
+        record = self.records['host-pe-locals'].record
+        hosted.host_pe_locals_oracle(record, self.locals_oracle)
+        with self.assertRaisesRegex(ValueError, 'both measured exports'):
+            hosted.host_pe_locals_oracle({**record, 'sessions': record['sessions'][:-1]}, self.locals_oracle)
+        damaged = copy.deepcopy(self.locals_oracle)
+        damaged['manifest']['pdbSha256']['compiler'] = damaged['manifest']['pdbSha256']['forge']
+        with self.assertRaisesRegex(ValueError, 'distinct compiler and Forge PDBs'):
+            hosted.host_pe_locals_oracle(record, damaged)
+        damaged = copy.deepcopy(self.locals_oracle)
+        damaged['manifest']['stops'][1]['stack_value'] = 18
+        with self.assertRaisesRegex(ValueError, 'both instructions'):
+            hosted.host_pe_locals_oracle(record, damaged)
+        damaged = copy.deepcopy(self.locals_oracle)
+        damaged['inventory']['omissions'][0].clear()
+        with self.assertRaisesRegex(ValueError, 'omissions and their reasons'):
+            hosted.host_pe_locals_oracle(record, damaged)
 
     def test_counts_and_halt_disclosures_must_match_raw_receipts(self):
         layer = self.summary['layers']['headless']

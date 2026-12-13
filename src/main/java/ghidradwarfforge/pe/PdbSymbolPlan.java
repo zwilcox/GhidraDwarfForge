@@ -16,6 +16,7 @@ import ghidradwarfforge.export.ExportInventory.Omission;
 import ghidradwarfforge.export.ExportModel;
 import ghidradwarfforge.export.ExportRequest.PublicName;
 import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.types.LexicalScopeModel;
 import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.pdb.PdbIdentity;
 import ghidradwarfforge.pdb.PdbSection;
@@ -24,15 +25,16 @@ import ghidradwarfforge.pdbmodel.PdbTypeMapper;
 import ghidradwarfforge.types.GlobalScopeNames;
 import ghidradwarfforge.types.ProgramTypeModel.FunctionSignature;
 import ghidradwarfforge.types.ProgramTypeModel.GlobalVariable;
+import ghidradwarfforge.types.ProgramTypeModel.FunctionStaticVariable;
 
 /** Lowers recovered symbols, checked code extents and source evidence into one synthetic PDB compiland. */
-record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
+record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationInventory locations) {
     private static final Comparator<Long> UNSIGNED = Long::compareUnsigned;
 
     // With the length, kind, fixed fields and terminating NUL, S_[GL]PROC32 needs
     // 40 bytes besides the UTF-8 name. S_[GL]DATA32 and S_PUB32 each need 15.
     private static final int MAX_PROCEDURE_NAME_BYTES = 0xff00 - 40;
-    private static final int MAX_DATA_OR_PUBLIC_NAME_BYTES = 0xff00 - 15;
+    static final int MAX_DATA_OR_PUBLIC_NAME_BYTES = 0xff00 - 15;
 
     static PdbSymbolPlan build(PeWriterContext context, ExportModel model, ExportControl control) {
         var omissions = new ArrayList<Omission>();
@@ -42,6 +44,28 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
             sections.add(new PdbSection(original.headerBytes(), original.rva(), original.virtualExtent()));
         }
         var types = model.program().typeModel();
+        var locationCounts = new PdbLocationInventory.Builder();
+        var lowering = new PdbStorageLowering(context.machine(), model.target().addressBytes() * 8,
+            "pe-" + model.target().name(), model.languageId());
+        var declarations = types == null ? null : new PdbVariableDeclarations(types, lowering, locationCounts, omissions, control);
+        var canonicalOwners = new HashMap<Long, FunctionSignature>();
+        var statics = new HashMap<FunctionSignature, List<FunctionStaticVariable>>();
+        var lexicalScopes = new HashMap<Long, LexicalScopeModel>();
+        if (types != null) {
+            for (var scope : types.lexicalScopes()) lexicalScopes.put(scope.functionAddress(), scope);
+            for (var function : types.functions()) {
+                control.checkCancelled();
+                canonicalOwners.putIfAbsent(function.address(), function);
+            }
+            for (var object : types.functionStatics()) {
+                control.checkCancelled();
+                statics.computeIfAbsent(canonicalOwners.get(object.ownerAddress()), unused -> new ArrayList<>()).add(object);
+                if (!mapped(context, object.address(), object.size(), false)) {
+                    omissions.add(new Omission(object.name(), OptionalLong.of(object.ownerAddress()), "function static",
+                        "UNMAPPED_STATIC", "The object does not fit one original PE section"));
+                }
+            }
+        }
         var mapping = types == null ? new PdbTypeMapper.Mapping(PdbTypes.NONE, Map.of()) : PdbTypeMapper.map(types);
         record FunctionKey(long address, String lexicalName) { }
         var signatures = new HashMap<FunctionKey, FunctionSignature>();
@@ -108,11 +132,16 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
             String type = null;
             if (signature != null) {
                 type = mapping.functionType(signature);
-                scope = formalScope(signature, control);
+                var visible = new ArrayList<PdbContent.Range>();
+                visible.add(new PdbContent.Range(symbol.address(), symbol.address() + size));
+                visible.addAll(separated);
+                var lexical = canonicalOwners.get(signature.address()).equals(signature) ? lexicalScopes.get(signature.address()) : null;
+                scope = new PdbProcedureScopes(signature, lexical, statics.getOrDefault(signature, List.of()),
+                    declarations, types.types(), context, control).scope("", visible);
                 emittedSignatures.add(signature);
             }
             var procedure = new PdbContent.Procedure(name, publicCode.contains(symbol.address()),
-                symbol.address(), size, type, separated, scope);
+                symbol.address(), size, type, separated, null, scope);
             procedures.add(procedure);
             owners.put(symbol, procedure);
         }
@@ -148,20 +177,22 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
                         omissions.add(new Omission(identity, address, "parameter", "HIDDEN_RETURN_STORAGE",
                             "The compiler uses this hidden carrier to return the source-level result"));
                     }
-                    else {
-                        omissions.add(new Omission(identity, address, "parameter location", "NO_LOCATION_RECORD",
-                            "The parameter declaration was emitted without a value location"));
-                    }
                 }
                 for (var local : function.locals()) {
                     control.checkCancelled();
-                    omissions.add(noNamedVariable(local.name(), address, "local"));
+                    if (!emittedSignatures.contains(function)) {
+                        omissions.add(noNamedVariable(local.name(), address, "local"));
+                    }
                 }
             }
-            for (var local : types.functionStatics()) {
+            for (var object : types.functionStatics()) {
                 control.checkCancelled();
-                omissions.add(noNamedVariable(local.name(), OptionalLong.of(local.ownerAddress()), "function static"));
+                if (!emittedSignatures.contains(canonicalOwners.get(object.ownerAddress()))) {
+                    omissions.add(noNamedVariable(object.name(), OptionalLong.of(object.ownerAddress()), "function static"));
+                }
             }
+            declarations.reportUncoveredEvidence();
+            declarations.reportFixedScopes(types, model.program().functions(), canonicalOwners);
         }
         control.checkCancelled();
         var identity = context.identity();
@@ -198,22 +229,13 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory) {
         var module = new PdbContent.Module(context.moduleName(), context.objectName(), language, procedures, globals, files, lines);
         var content = new PdbContent(new PdbIdentity(identity.guidWireBytes(), identity.age(), identity.signature()),
             context.machine(), context.preferredImageBase(), sections, List.of(module), publics, mapping.types());
-        int parameterCount = procedures.stream().mapToInt(procedure -> procedure.scope().locals().size()).sum();
-        return new PdbSymbolPlan(content, new ExportInventory(procedures.size(), globals.size(), parameterCount, 0, 0, omissions));
+        var counts = new PdbProcedureScopes.Counts();
+        for (var procedure : procedures) counts.add(procedure.scope(), control);
+        return new PdbSymbolPlan(content, new ExportInventory(procedures.size(), globals.size(),
+            counts.parameters, counts.locals, counts.statics, omissions), locationCounts.finish());
     }
 
-    private static PdbContent.Scope formalScope(FunctionSignature signature, ExportControl control) {
-        var declared = new ArrayList<PdbContent.Local>();
-        for (var parameter : signature.parameters()) {
-            control.checkCancelled();
-            if (!parameter.returnStorage()) {
-                declared.add(new PdbContent.Local(parameter.name(), parameter.type().key(), true));
-            }
-        }
-        return new PdbContent.Scope(declared);
-    }
-
-    private static boolean fitsName(String name, long address, String field, int maxBytes, List<Omission> omissions) {
+    static boolean fitsName(String name, long address, String field, int maxBytes, List<Omission> omissions) {
         int bytes = name.getBytes(StandardCharsets.UTF_8).length;
         if (bytes <= maxBytes) return true;
         omissions.add(new Omission(name, OptionalLong.of(address), field, "CODEVIEW_NAME_TOO_LONG",

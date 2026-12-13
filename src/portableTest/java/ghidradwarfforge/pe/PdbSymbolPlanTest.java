@@ -176,7 +176,10 @@ final class PdbSymbolPlanTest {
         var reasons = plan.inventory().omissions().stream().map(item -> item.name() + "/" + item.reason()).toList();
         assertTrue(reasons.contains("parameter[0] return_storage/HIDDEN_RETURN_STORAGE"));
         assertTrue(reasons.contains("parameter[0] aliasOnly/NO_PROCEDURE_RECORD"));
-        assertTrue(reasons.contains("parameter[2]/NO_LOCATION_RECORD"));
+        var unnamed = plan.locations().omissions().stream().filter(row -> row.variable().equals("parameter[2]")).toList();
+        assertEquals(3, unnamed.size());
+        assertTrue(unnamed.stream().allMatch(row -> row.reason().equals("UNKNOWN_LIFETIME") && row.kind().equals("parameter")));
+        assertEquals(0, plan.locations().emitted());
     }
 
     @Test

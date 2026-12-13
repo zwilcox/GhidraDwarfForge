@@ -54,7 +54,7 @@ REQUIRED = {
     'linux_mips32be': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_mips32le': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_host': ('linux-x86-export-reference', {'headless'}, {
-        'host-elf-export', 'host-pe-export', 'host-pe-names', 'host-pe-lines'}),
+        'host-elf-export', 'host-pe-export', 'host-pe-names', 'host-pe-lines', 'host-pe-locals'}),
     'firmware': ('cortex-m-profile', {'headless'}, {'raw-firmware'}),
     'windows': ('windows-host', {'windows'}, {'host-elf-export', 'windows-publication'}),
 }
@@ -167,6 +167,34 @@ def host_pe_lines_oracle(record, oracle):
         positions.append([(stop.get('rva'), stop.get('text')) for stop in stops])
     if positions[0] != positions[1]:
         raise ValueError('PE source layouts associate different instructions or text with the same stops')
+
+
+def host_pe_locals_oracle(record, oracle):
+    if (oracle.get('status') != 'PASS_HOST_PE_LOCALS'
+            or [row['label'] for row in record['sessions']] != ['exports-first', 'exports-repeat']):
+        raise ValueError('PE locals coverage requires both measured exports')
+    artifacts = oracle.get('artifacts', {})
+    manifest = oracle.get('manifest', {})
+    pdbs = manifest.get('pdbSha256', {})
+    if (set(artifacts) != {'input', 'output', 'source'} or set(pdbs) != {'compiler', 'forge'}
+            or any(not re.fullmatch(r'[0-9a-f]{64}', str(digest)) for digest in (*artifacts.values(), *pdbs.values()))
+            or artifacts['input'] != manifest.get('imageSha256') or artifacts['output'] != pdbs['forge']
+            or pdbs['forge'] == pdbs['compiler']):
+        raise ValueError('PE locals coverage requires the original image and distinct compiler and Forge PDBs')
+    stop_names = ('forge_locals_stop_one', 'forge_locals_stop_two')
+    rvas = [manifest.get('rva', {}).get(name) for name in stop_names]
+    values = manifest.get('stops', [])
+    observed = oracle.get('locations', [])
+    variables = {'incoming', 'increment', 'stack_value', 'changing', 'split_value'}
+    if (any(type(rva) is not int for rva in rvas) or rvas[0] >= rvas[1]
+            or [row.get('stack_value') for row in values] != [18, 31]
+            or len(observed) != 2 or any(set(row) != variables or not all(row.values()) for row in observed)):
+        raise ValueError('PE locals coverage lacks known locations and values at both instructions')
+    inventory = oracle.get('inventory', {})
+    omissions = inventory.get('omissions', [])
+    if (not omissions or inventory.get('unavailable') != len(omissions)
+            or any(not item.get('reason') for item in omissions)):
+        raise ValueError('PE locals coverage lacks reported omissions and their reasons')
 
 
 def windows_publication_oracle(record, oracle):
@@ -515,6 +543,8 @@ def load_job(root, jar, kind, commit, run, *, run_attempt=None):
                 host_pe_names_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'host-pe-lines':
                 host_pe_lines_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'host-pe-locals':
+                host_pe_locals_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'windows-publication':
                 windows_publication_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'multifile-bundle':

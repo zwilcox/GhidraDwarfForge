@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import ghidra.app.util.opinion.PeLoader;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.Function;
@@ -130,6 +131,7 @@ final class MergedLocalLifetime {
             if (previous != null && !previous.equals(storage)) return List.of();
         }
         if (!members.contains(group.canonical())) return List.of();
+        boolean pe = PeLoader.PE_NAME.equals(program.getExecutableFormat());
         int attached = 0;
         for (Variable other : function.getAllVariables()) {
             monitor.checkCancelled();
@@ -137,6 +139,16 @@ final class MergedLocalLifetime {
             var storage = other.getVariableStorage();
             if (storage == null || !other.hasAssignedStorage()) continue;
             if (!storage.isValid()) return List.of();
+            // A register parameter binds its incoming value at entry. The dataflow below starts
+            // empty and establishes a local carrier only after a checked, full saved assignment.
+            // Exact reuse of that incoming register therefore preserves both lifetimes.
+            if (pe && other instanceof ghidra.program.model.listing.Parameter && storage.isRegisterStorage() &&
+                    !storage.isForcedIndirect() && storage.getVarnodeCount() == 1 &&
+                    group.mappings().stream().anyMatch(mapping -> mapping.register() == other.getRegister() &&
+                        mapping.variable().getLength() == other.getLength() &&
+                        mapping.variable().getVariableStorage().equals(storage))) {
+                continue;
+            }
             for (var node : storage.getVarnodes()) {
                 for (Register base : locations.keySet()) {
                     if (node.getAddress().getAddressSpace().equals(base.getAddress().getAddressSpace()) &&

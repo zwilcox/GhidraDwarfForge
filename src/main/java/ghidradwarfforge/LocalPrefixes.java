@@ -3,6 +3,7 @@ package ghidradwarfforge;
 import java.util.ArrayList;
 import java.util.List;
 
+import ghidra.app.util.opinion.PeLoader;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.Function;
@@ -30,7 +31,6 @@ final class LocalPrefixes {
             TaskMonitor monitor) throws CancelledException {
         monitor.checkCancelled();
         VariableStorage storage = variable.getVariableStorage();
-        Register register = variable.getRegister();
         if (!(rejected instanceof UnavailableStorage unavailable) ||
                 unavailable.reason() != OmissionReason.UNKNOWN_LIFETIME ||
                 !(variable instanceof ghidra.program.model.listing.LocalVariable) ||
@@ -39,14 +39,21 @@ final class LocalPrefixes {
                 function.getProgram() != program || variable.getFirstUseOffset() <= 0 ||
                 storage == null || !variable.isValid() || !variable.hasAssignedStorage() ||
                 storage.getProgramArchitecture() != program || !storage.isValid() ||
-                storage.isBadStorage() || storage.isForcedIndirect() || !storage.isRegisterStorage() ||
-                storage.getVarnodeCount() != 1 || register == null || variable.getLength() <= 0 ||
+                storage.isBadStorage() || storage.isForcedIndirect() || variable.getLength() <= 0 ||
                 variable.getDataType().getLength() != variable.getLength() ||
                 storage.size() != variable.getLength() ||
-                register.getBitLength() != variable.getLength() * 8L ||
-                !storage.getFirstVarnode().getAddress().equals(register.getAddress()) ||
                 function.getBody().getNumAddressRanges() != 1 ||
                 !function.getEntryPoint().equals(function.getBody().getMinAddress())) {
+            return List.of();
+        }
+        if (storage.getVarnodeCount() > 1) {
+            if (!PeLoader.PE_NAME.equals(program.getExecutableFormat())) return List.of();
+            return CompositeLocalLifetime.prove(program, function, variable, registers, monitor);
+        }
+        Register register = variable.getRegister();
+        if (!storage.isRegisterStorage() || storage.getVarnodeCount() != 1 || register == null ||
+                register.getBitLength() != variable.getLength() * 8L ||
+                !storage.getFirstVarnode().getAddress().equals(register.getAddress())) {
             return List.of();
         }
         Register base = register.getBaseRegister();

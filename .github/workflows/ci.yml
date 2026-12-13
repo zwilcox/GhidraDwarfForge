@@ -3383,6 +3383,16 @@ jobs:
               --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
               --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-lines
 
+      - name: Validate x64 variable locations at two instructions in the original executable
+        env:
+          FORGE_INTEGRATION_COVERAGE_AGENT: ${{ github.workspace }}/build/test-coverage-tools/jacocoagent.jar
+          FORGE_INTEGRATION_COVERAGE_OUTPUT: ${{ github.workspace }}/build/host-integration-coverage/collections
+        run: |
+          python3 -B -m unittest discover -s src/test/pdb/locals -p 'test_*.py'
+          python3 -B src/test/pdb/locals/export_locals.py --ghidra "$GHIDRA_INSTALL_DIR" \
+              --wrapper "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless" \
+              --projects "$RUNNER_TEMP/pdb-projects" --out build/test-results/pdb-locals
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pdb-types-debugger-inputs
@@ -3394,6 +3404,13 @@ jobs:
         with:
           name: pdb-lines-debugger-inputs
           path: build/test-results/pdb-lines/inputs/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pdb-locals-debugger-inputs
+          path: build/test-results/pdb-locals/inputs/
           if-no-files-found: error
           retention-days: 14
 
@@ -3429,6 +3446,12 @@ jobs:
             build/test-results/pdb-lines/**/*.json
             build/test-results/pdb-lines/**/*.yaml
             build/test-results/pdb-lines/**/*.cdb
+            build/test-results/pdb-locals/**/*.log
+            build/test-results/pdb-locals/**/*.json
+            build/test-results/pdb-locals/reference/instructions.txt
+            build/test-results/pdb-locals/reference/records.yaml
+            build/test-results/pdb-locals/exports/symbols.txt
+            build/test-results/pdb-locals/debugger/**/commands.txt
           if-no-files-found: warn
           retention-days: 14
 
@@ -3440,7 +3463,7 @@ jobs:
               --java "$JAVA_HOME/bin/java" --jacoco-classpath build/test-coverage-tools/jacoco-classpath.txt \
               --sources src/main/java --commit "$GITHUB_SHA" \
               --require-suite host-elf-export --require-suite host-pe-export --require-suite host-pe-names \
-              --require-suite host-pe-lines
+              --require-suite host-pe-lines --require-suite host-pe-locals
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -3561,6 +3584,18 @@ jobs:
         run: |
           python -B src/test/pdb/lines/line_cdb.py --inputs build/pdb-lines-debugger-inputs `
               --out build/pdb-cdb-results/source-steps
+          exit $LASTEXITCODE
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: matrix.arch == 'x64'
+        with:
+          name: pdb-locals-debugger-inputs
+          path: build/pdb-locals-debugger-inputs
+      - name: Read parameters and locals at both x64 WinDbg stops
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          python -B src/test/pdb/locals/locals_cdb.py --inputs build/pdb-locals-debugger-inputs `
+              --out build/pdb-cdb-results/local-values
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -3820,6 +3855,21 @@ jobs:
           python -B src/test/pdb/lines/line_cdb.py --inputs "$results/inputs" --out "$results/debugger"
           exit $LASTEXITCODE
 
+      - name: Export and inspect the five recovered variables with the Windows extension
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_LOCATION 'mingw64/bin'
+          $wrapper = Join-Path $env:GHIDRA_INSTALL_DIR 'Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless.ps1'
+          $results = Join-Path $env:FORGE_WINDOWS_TEST_RESULTS 'pdb-locals'
+          python -B src/test/pdb/locals/export_locals.py --ghidra $env:GHIDRA_INSTALL_DIR --wrapper $wrapper `
+              --projects "$env:RUNNER_TEMP/pdb-projects" --out $results --clang "$bin/clang.exe" `
+              --linker "$bin/lld-link.exe" --pdbutil "$bin/llvm-pdbutil.exe" --objdump "$bin/llvm-objdump.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B src/test/pdb/locals/locals_cdb.py --inputs "$results/inputs" --out "$results/debugger"
+          exit $LASTEXITCODE
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -3835,6 +3885,12 @@ jobs:
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/**/*.json
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/**/*.yaml
             ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-lines/**/*.cdb
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-locals/**/*.log
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-locals/**/*.json
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-locals/reference/instructions.txt
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-locals/reference/records.yaml
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-locals/exports/symbols.txt
+            ${{ env.FORGE_WINDOWS_TEST_RESULTS }}/pdb-locals/debugger/**/commands.txt
           if-no-files-found: warn
           retention-days: 14
 
