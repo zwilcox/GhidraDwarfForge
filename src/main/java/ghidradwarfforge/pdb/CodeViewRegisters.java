@@ -7,19 +7,43 @@ import java.util.OptionalInt;
 /**
  * CodeView register numbers by machine, keyed by a register's canonical name in the
  * machine's Ghidra language and the bits a value occupies. The numbers are cvconst.h's
- * {@code CV_REG_*}, {@code CV_AMD64_*} and {@code CV_ARM64_*} values, as LLVM 18's
- * {@code CodeViewRegisters.def} also lists them. Like clang, a scalar in the low bits of a
- * vector register uses the whole vector register: its type says how many bits to read.
+ * {@code CV_REG_*}, {@code CV_AMD64_*}, {@code CV_ARM64_*} and {@code CV_ARM_*} values, as
+ * LLVM 18's {@code CodeViewRegisters.def} also lists them, and its {@code CV_M4_*},
+ * {@code CV_PPC_*}, {@code CV_SH3_*} and {@code CV_SH_*} values, which LLVM doesn't list.
+ * Like clang, a scalar in the low bits of a vector register uses the whole vector register:
+ * its type says how many bits to read.
  *
- * <p>The canonical names are Ghidra 12.2's: on x86 and x86-64 ({@code ia.sinc}) the widest
- * general purpose register and {@code ZMMn} for the vector registers; on AArch64
- * ({@code AARCH64instructions.sinc}) {@code xn}, {@code xzr} and {@code sp}, and {@code zn}
- * for the vector registers.
+ * <p>The canonical names are Ghidra 12.2's, each register's base register in the language
+ * its PE loader selects:
+ * <ul>
+ * <li>x86 and x86-64 ({@code ia.sinc}): the widest general purpose register, and
+ * {@code ZMMn} for the vector registers;
+ * <li>AArch64 ({@code AARCH64instructions.sinc}): {@code xn}, {@code xzr} and {@code sp},
+ * and {@code zn} for the vector registers;
+ * <li>ARM, {@code ARM:LE:32:v8} ({@code ARM.sinc}): {@code r0} to {@code r12}, {@code sp}
+ * and {@code lr}, and {@code qn}, whose low bits hold {@code d(2n)} and then
+ * {@code d(2n+1)}, and for n below 8 {@code s(4n)} to {@code s(4n+3)};
+ * <li>MIPS, {@code MIPS:LE:32:default} ({@code mips.sinc}): {@code zero} to {@code ra} by
+ * their ABI names, and the pairs {@code f0_1} to {@code f30_31}, whose low bits hold the
+ * even register;
+ * <li>PowerPC, {@code PowerPC:LE:32:default} ({@code ppc_common.sinc}): {@code r0} to
+ * {@code r31}, and {@code vsn}, whose high 64 bits hold {@code fn};
+ * <li>SuperH4, {@code SuperH4:LE:32:default} ({@code SuperH4_le.slaspec}): {@code r0} to
+ * {@code r15}, and {@code fv0}, {@code fv4}, {@code fv8} and {@code fv12}, which hold
+ * four single precision registers each, with each pair's odd register in the lower bits.
+ * </ul>
+ * CodeView numbers each single and double precision register of those machines on its
+ * own: MIPS has no number for an even and odd pair, nor SuperH4 for {@code drn}, so a value
+ * in one has no number.
  */
 public final class CodeViewRegisters {
     static final int I386 = 0x014c;
     static final int AMD64 = 0x8664;
     static final int ARM64 = 0xaa64;
+    static final int ARMNT = 0x01c4;
+    static final int R4000 = 0x0166;
+    static final int POWERPC = 0x01f0;
+    static final int SH4 = 0x01a6;
 
     /** For each general purpose register: its 64-, 32- and 16-bit and low and high byte numbers. */
     private static final Object[][] AMD64_GENERAL = {
@@ -67,9 +91,34 @@ public final class CodeViewRegisters {
     private static final int ARM64_B0 = 230;
     private static final int ARM64_H0 = 270;
 
+    private static final int ARM_R0 = 10;
+    private static final int ARM_SP = 23;
+    private static final int ARM_LR = 24;
+    private static final int ARM_FS0 = 50;
+    private static final int ARM_ND0 = 300;
+    private static final int ARM_NQ0 = 400;
+
+    /** CV_M4_IntZERO to CV_M4_IntRA, in the order of Ghidra's names for them. */
+    private static final String[] MIPS_GENERAL = {"zero", "at", "v0", "v1", "a0", "a1", "a2", "a3", "t0", "t1",
+        "t2", "t3", "t4", "t5", "t6", "t7", "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "t8", "t9", "k0", "k1",
+        "gp", "sp", "s8", "ra"};
+    private static final int MIPS_ZERO = 10;
+    private static final int MIPS_F0 = 60;
+
+    private static final int PPC_GPR0 = 1;
+    private static final int PPC_FPR0 = 42;
+
+    /** CV_SH3_IntR0 to CV_SH3_IntR13; r14 and r15 are CV_SH3_IntFp and CV_SH3_IntSp, which follow. */
+    private static final int SH_R0 = 10;
+    private static final int SH_FPR0 = 80;
+
     private static final Map<String, Encoding> AMD64_TABLE = amd64();
     private static final Map<String, Encoding> X86_TABLE = x86();
     private static final Map<String, Encoding> ARM64_TABLE = arm64();
+    private static final Map<String, Encoding> ARM_TABLE = arm();
+    private static final Map<String, Encoding> MIPS_TABLE = mips();
+    private static final Map<String, Encoding> PPC_TABLE = powerPc();
+    private static final Map<String, Encoding> SH4_TABLE = sh4();
 
     /** A CodeView register number and the width of that register in bits. */
     private record Encoding(int number, int bits) {
@@ -112,6 +161,19 @@ public final class CodeViewRegisters {
     }
 
     /**
+     * Whether the writer names frame bases in {@code S_FRAMEPROC} on the machine: x86, x64
+     * and ARM64. A frame base is one of four codes, and each machine gives each code its own
+     * register. LLVM 18 decodes the codes to registers on x86 and x64 only. On ARMNT, MIPS,
+     * PowerPC and SH4 no reference names their registers, and clang writes none on ARMNT, so
+     * the writer rejects a frame base there, and with it every frame-relative location.
+     * Content gives those machines register-relative locations instead. ARM64 keeps the frame
+     * bases the writer accepted in M6; LLVM 18 decodes none of its codes either.
+     */
+    static boolean frameBases(int machine) {
+        return machine == I386 || machine == AMD64 || machine == ARM64;
+    }
+
+    /**
      * Whether {@code S_BPREL32} can hold a location measured from {@code base} on the
      * machine. The record's offset is from the frame pointer, which on x86 is EBP, the base
      * {@link PdbContent.FrameBase#FRAME_POINTER} names there; MSVC writes the record for EBP
@@ -126,6 +188,10 @@ public final class CodeViewRegisters {
             case I386 -> X86_TABLE;
             case AMD64 -> AMD64_TABLE;
             case ARM64 -> ARM64_TABLE;
+            case ARMNT -> ARM_TABLE;
+            case R4000 -> MIPS_TABLE;
+            case POWERPC -> PPC_TABLE;
+            case SH4 -> SH4_TABLE;
             default -> Map.of();
         };
         return table.get(key(register.name(), register.bitOffset(), register.bitSize()));
@@ -220,6 +286,62 @@ public final class CodeViewRegisters {
             exact(table, name, 0, 32, ARM64_S0 + index);
             exact(table, name, 0, 16, ARM64_H0 + index);
             exact(table, name, 0, 8, ARM64_B0 + index);
+        }
+        return Map.copyOf(table);
+    }
+
+    private static Map<String, Encoding> arm() {
+        Map<String, Encoding> table = new HashMap<>();
+        for (int index = 0; index <= 12; index++) {
+            exact(table, "r" + index, 0, 32, ARM_R0 + index);
+        }
+        exact(table, "sp", 0, 32, ARM_SP);
+        exact(table, "lr", 0, 32, ARM_LR);
+        for (int index = 0; index < 16; index++) {
+            String name = "q" + index;
+            exact(table, name, 0, 128, ARM_NQ0 + index);
+            exact(table, name, 0, 64, ARM_ND0 + 2 * index);
+            exact(table, name, 64, 64, ARM_ND0 + 2 * index + 1);
+            if (index < 8) {
+                for (int part = 0; part < 4; part++) {
+                    exact(table, name, 32 * part, 32, ARM_FS0 + 4 * index + part);
+                }
+            }
+        }
+        return Map.copyOf(table);
+    }
+
+    private static Map<String, Encoding> mips() {
+        Map<String, Encoding> table = new HashMap<>();
+        for (int index = 0; index < MIPS_GENERAL.length; index++) {
+            exact(table, MIPS_GENERAL[index], 0, 32, MIPS_ZERO + index);
+        }
+        for (int index = 0; index < 32; index += 2) {
+            String pair = "f" + index + "_" + (index + 1);
+            exact(table, pair, 0, 32, MIPS_F0 + index);
+            exact(table, pair, 32, 32, MIPS_F0 + index + 1);
+        }
+        return Map.copyOf(table);
+    }
+
+    private static Map<String, Encoding> powerPc() {
+        Map<String, Encoding> table = new HashMap<>();
+        for (int index = 0; index < 32; index++) {
+            exact(table, "r" + index, 0, 32, PPC_GPR0 + index);
+            exact(table, "vs" + index, 64, 64, PPC_FPR0 + index);
+        }
+        return Map.copyOf(table);
+    }
+
+    private static Map<String, Encoding> sh4() {
+        Map<String, Encoding> table = new HashMap<>();
+        for (int index = 0; index < 16; index++) {
+            exact(table, "r" + index, 0, 32, SH_R0 + index);
+        }
+        for (int index = 0; index < 16; index++) {
+            // fv(4k) holds fr(4k+1), fr(4k), fr(4k+3) and fr(4k+2), from its lowest bits.
+            int position = index % 4 ^ 1;
+            exact(table, "fv" + (index - index % 4), 32 * position, 32, SH_FPR0 + index);
         }
         return Map.copyOf(table);
     }
