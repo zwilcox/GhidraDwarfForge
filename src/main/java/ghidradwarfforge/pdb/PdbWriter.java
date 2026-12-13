@@ -107,7 +107,7 @@ public final class PdbWriter {
                 long start = stream.size();
                 int type = types.index(procedure.type());
                 if (type != TypeTable.T_NOTYPE) {
-                    types.functionId(procedure.name(), type);
+                    types.functionId(procedure.name(), procedure.type(), type);
                 }
                 stream.bytes(SymbolRecords.procedure(procedure, type, location, separated, start,
                     body -> LocalRecords.encode(procedure, content.machine(), types, table, start, body)));

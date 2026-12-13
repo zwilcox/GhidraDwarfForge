@@ -5,6 +5,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,12 +24,18 @@ import java.util.Set;
  * <p>A member without a name, as C allows for a nested structure or union, is replaced by
  * that type's members at their offsets within the outer type, as clang does. When two
  * structures or unions share a name, each gets its key as a unique name, so a forward
- * reference resolves to the right definition.
+ * reference resolves to the right definition, unless it has a C++ unique name of its own.
+ *
+ * <p>A C++ class's field list holds its bases, virtual bases, virtual function table
+ * pointer, data members, static members, methods and nested types, as clang writes them.
+ * Bases, nested classes and the class of a member function refer to forward references,
+ * like pointers. A virtual base's table pointer has clang's type, {@code const int *}.
  */
 final class TypeTable {
     static final int FIRST_INDEX = 0x1000;
     static final int T_NOTYPE = 0x0000;
     static final int T_VOID = 0x0003;
+    static final int T_INT4 = 0x0074;
     static final int T_ULONG = 0x0022;
     static final int T_UQUAD = 0x0023;
     static final int POINTER_NEAR32 = 0x0a;
@@ -41,6 +48,7 @@ final class TypeTable {
     }
 
     private final Map<String, PdbTypes.Type> types = new HashMap<>();
+    private final int pointerSize;
     private final int indexType;
     private final List<byte[]> tpi = new ArrayList<>();
     private final List<byte[]> ipi = new ArrayList<>();
@@ -56,9 +64,12 @@ final class TypeTable {
     private final Map<ByteBuffer, Integer> ipiIndices = new HashMap<>();
     private final Set<String> sharedNames = new HashSet<>();
     private final Set<String> flattening = new HashSet<>();
+    /** The structures, classes and enumerations a class declares. */
+    private final Set<String> nested = new HashSet<>();
 
     TypeTable(PdbTypes model, int pointerSize) {
         model.types().forEach(type -> types.put(type.key(), type));
+        this.pointerSize = pointerSize;
         indexType = pointerSize == 8 ? T_UQUAD : T_ULONG;
         Set<String> names = new HashSet<>();
         Set<String> embedded = new HashSet<>();
@@ -69,6 +80,9 @@ final class TypeTable {
             if (type instanceof PdbTypes.Aggregate aggregate) {
                 aggregate.members().stream().filter(member -> member.name().isEmpty())
                     .forEach(member -> embedded.add(member.type()));
+                if (aggregate.cxx() != null) {
+                    aggregate.cxx().nested().forEach(declared -> nested.add(declared.type()));
+                }
             }
         }
         for (PdbTypes.Type type : model.types()) {
@@ -113,6 +127,20 @@ final class TypeTable {
     /** The {@code LF_FUNC_ID} for a function with a known signature. */
     int functionId(String name, int type) {
         return functionIds.computeIfAbsent(type + ":" + name, ignored -> add(ipi, TypeRecords.functionId(type, name)));
+    }
+
+    /**
+     * The id record for a procedure whose type is {@code typeKey}, with index {@code type}:
+     * {@code LF_MFUNC_ID} for a member function, named without its class's name, and
+     * otherwise {@code LF_FUNC_ID}.
+     */
+    int functionId(String name, String typeKey, int type) {
+        if (types.get(withoutTypedefs(typeKey)) instanceof PdbTypes.MemberFunction function) {
+            String className = ((PdbTypes.Aggregate) types.get(function.classType())).name();
+            String member = name.startsWith(className + "::") ? name.substring(className.length() + 2) : name;
+            return add(ipi, TypeRecords.memberFunctionId(reference(function.classType()), type, member));
+        }
+        return functionId(name, type);
     }
 
     /** The {@code LF_BUILDINFO} for a module: directory, tool, source, PDB and command line. */
@@ -169,6 +197,7 @@ final class TypeTable {
             case PdbTypes.Enum enumeration -> enumeration(enumeration);
             case PdbTypes.Aggregate aggregate -> aggregate(aggregate);
             case PdbTypes.Procedure procedure -> procedure(procedure);
+            case PdbTypes.MemberFunction function -> memberFunction(function);
             case PdbTypes.Opaque opaque -> opaque(opaque);
         };
         defining.remove(key);
@@ -181,10 +210,12 @@ final class TypeTable {
         String resolved = withoutTypedefs(key);
         PdbTypes.Type type = types.get(resolved);
         if (type instanceof PdbTypes.Aggregate aggregate) {
-            return forward(aggregate.key(), aggregate.union(), aggregate.scoped(), aggregate.name());
+            return forward(aggregate.key(), kind(aggregate), declaration(aggregate.key(), aggregate.scoped()),
+                aggregate.name(), uniqueName(aggregate));
         }
         if (type instanceof PdbTypes.Opaque opaque) {
-            return forward(opaque.key(), false, false, opaque.name());
+            return forward(opaque.key(), TypeRecords.LF_STRUCTURE, 0, opaque.name(),
+                uniqueName(opaque.key(), opaque.name()));
         }
         if (type instanceof PdbTypes.Array array && !complete.containsKey(resolved)) {
             return referencedArray(resolved, array);
@@ -223,13 +254,13 @@ final class TypeTable {
         return current;
     }
 
-    private int forward(String key, boolean union, boolean scoped, String name) {
+    private int forward(String key, int kind, int properties, String name, String uniqueName) {
         Integer known = forward.get(key);
         if (known != null) {
             return known;
         }
-        int properties = TypeRecords.PROPERTY_FORWARD_REFERENCE | (scoped ? TypeRecords.PROPERTY_SCOPED : 0);
-        int index = add(tpi, TypeRecords.aggregate(union, 0, properties, 0, 0, name, uniqueName(key, name)));
+        int index = add(tpi, TypeRecords.aggregate(kind, 0, properties | TypeRecords.PROPERTY_FORWARD_REFERENCE, 0, 0, 0,
+            name, uniqueName));
         forward.put(key, index);
         if (!complete.containsKey(key)) {
             pending.add(key);
@@ -278,19 +309,73 @@ final class TypeTable {
         }
         int underlying = enumeration.signed() ? (size == 1 ? 0x10 : size == 2 ? 0x11 : size == 4 ? 0x74 : 0x13)
             : (size == 1 ? 0x20 : size == 2 ? 0x21 : size == 4 ? 0x75 : 0x23);
-        int properties = enumeration.scoped() ? TypeRecords.PROPERTY_SCOPED : 0;
+        int properties = declaration(enumeration.key(), enumeration.scoped());
         // Like clang, no S_UDT for an enum: debuggers find it by name in the type stream.
         return add(tpi, TypeRecords.enumeration(members.size(), properties, underlying, fieldList(members),
-            enumeration.name()));
+            enumeration.name(), enumeration.uniqueName()));
+    }
+
+    /** The properties of where a type is declared: in a function, in a class, or neither. */
+    private int declaration(String key, boolean scoped) {
+        return (scoped ? TypeRecords.PROPERTY_SCOPED : 0) | (nested.contains(key) ? TypeRecords.PROPERTY_NESTED : 0);
+    }
+
+    private static int kind(PdbTypes.Aggregate aggregate) {
+        return aggregate.union() ? TypeRecords.LF_UNION
+            : aggregate.cxx() != null && aggregate.cxx().isClass() ? TypeRecords.LF_CLASS : TypeRecords.LF_STRUCTURE;
     }
 
     private int aggregate(PdbTypes.Aggregate aggregate) {
         List<byte[]> members = new ArrayList<>();
-        addMembers(aggregate, 0, members);
-        int properties = (aggregate.scoped() ? TypeRecords.PROPERTY_SCOPED : 0)
+        PdbTypes.Cxx cxx = aggregate.cxx();
+        int shape = 0;
+        if (cxx != null) {
+            for (PdbTypes.BaseClass base : cxx.bases()) {
+                members.add(TypeRecords.baseClass(base.access().code, reference(base.type()), base.offset()));
+            }
+            for (PdbTypes.VirtualBase base : cxx.virtualBases()) {
+                members.add(TypeRecords.virtualBase(base.indirect(), base.access().code, reference(base.type()),
+                    virtualBasePointer(), base.pointerOffset(), base.tableIndex()));
+            }
+            if (cxx.tableSlots() > 0) {
+                shape = add(tpi, TypeRecords.tableShape(cxx.tableSlots()));
+            }
+            if (cxx.tablePointer()) {
+                members.add(TypeRecords.tablePointer(add(tpi, TypeRecords.pointer(shape, plainPointer()))));
+            }
+        }
+        addMembers(aggregate, 0, PdbTypes.Access.PUBLIC, members);
+        // Each overload counts as a member, as in clang's count.
+        int overloads = 0;
+        if (cxx != null) {
+            for (PdbTypes.StaticMember member : cxx.statics()) {
+                members.add(TypeRecords.staticMember(member.access().code, reference(member.type()), member.name()));
+            }
+            Map<String, List<PdbTypes.Method>> byName = new LinkedHashMap<>();
+            cxx.methods().forEach(method -> byName.computeIfAbsent(method.name(), name -> new ArrayList<>()).add(method));
+            for (List<PdbTypes.Method> methods : byName.values()) {
+                List<Integer> methodTypes = new ArrayList<>();
+                methods.forEach(method -> methodTypes.add(complete(method.type())));
+                if (methods.size() == 1) {
+                    members.add(TypeRecords.oneMethod(methods.get(0), methodTypes.get(0)));
+                } else {
+                    members.add(TypeRecords.overloadedMethod(methods.size(),
+                        add(tpi, TypeRecords.methodList(methods, methodTypes)), methods.get(0).name()));
+                    overloads += methods.size() - 1;
+                }
+            }
+            for (PdbTypes.NestedType type : cxx.nested()) {
+                members.add(TypeRecords.nestedType(reference(type.type()), type.name()));
+            }
+        }
+        int properties = declaration(aggregate.key(), aggregate.scoped())
             | (aggregate.union() ? TypeRecords.PROPERTY_SEALED : 0);
-        int index = add(tpi, TypeRecords.aggregate(aggregate.union(), members.size(), properties, fieldList(members),
-            aggregate.size(), aggregate.name(), uniqueName(aggregate.key(), aggregate.name())));
+        if (cxx != null) {
+            properties |= (cxx.constructorOrDestructor() ? TypeRecords.PROPERTY_CONSTRUCTOR_OR_DESTRUCTOR : 0)
+                | (cxx.nested().isEmpty() ? 0 : TypeRecords.PROPERTY_CONTAINS_NESTED);
+        }
+        int index = add(tpi, TypeRecords.aggregate(kind(aggregate), members.size() + overloads, properties,
+            fieldList(members), shape, aggregate.size(), aggregate.name(), uniqueName(aggregate)));
         // A type declared in a function gets its S_UDT in that function's scope, not among the globals.
         if (!aggregate.scoped()) {
             udts.add(new Udt(aggregate.name(), index));
@@ -298,8 +383,13 @@ final class TypeTable {
         return index;
     }
 
-    /** Adds an aggregate's members at {@code base}, replacing each unnamed member by its own members. */
-    private void addMembers(PdbTypes.Aggregate aggregate, long base, List<byte[]> members) {
+    /**
+     * Adds an aggregate's members at {@code base}, replacing each unnamed member by its own members. A member is no
+     * more accessible than {@code limit}, the access of the unnamed members that hold it, as C++ makes the members
+     * of an anonymous union members of the enclosing class with the anonymous member's access. clang 16 instead gives
+     * them the enclosing record's default access.
+     */
+    private void addMembers(PdbTypes.Aggregate aggregate, long base, PdbTypes.Access limit, List<byte[]> members) {
         if (!flattening.add(aggregate.key())) {
             throw new IllegalArgumentException("type " + aggregate.key() + " contains itself by value");
         }
@@ -308,15 +398,16 @@ final class TypeTable {
             if (offset > 0xFFFF_FFFFL) {
                 throw new IllegalArgumentException("member offset past 4 GB in " + aggregate.key());
             }
+            PdbTypes.Access access = member.access().code < limit.code ? member.access() : limit;
             if (member.name().isEmpty()) {
-                addMembers((PdbTypes.Aggregate) types.get(member.type()), offset, members);
+                addMembers((PdbTypes.Aggregate) types.get(member.type()), offset, access, members);
                 continue;
             }
             int type = complete(member.type());
             if (member.bitSize() > 0) {
                 type = add(tpi, TypeRecords.bitfield(type, member.bitSize(), member.bitOffset()));
             }
-            members.add(TypeRecords.dataMember(member.name(), type, offset));
+            members.add(TypeRecords.dataMember(access.code, member.name(), type, offset));
         }
         flattening.remove(aggregate.key());
     }
@@ -324,6 +415,22 @@ final class TypeTable {
     /** The key, as a unique name, for a structure or union whose name another one shares. */
     private String uniqueName(String key, String name) {
         return sharedNames.contains(name) ? key : null;
+    }
+
+    /** An aggregate's C++ unique name, or else its key if another aggregate shares its name. */
+    private String uniqueName(PdbTypes.Aggregate aggregate) {
+        PdbTypes.Cxx cxx = aggregate.cxx();
+        return cxx != null && cxx.uniqueName() != null ? cxx.uniqueName() : uniqueName(aggregate.key(), aggregate.name());
+    }
+
+    /** The attributes of a plain pointer of the image's width. */
+    private int plainPointer() {
+        return (pointerSize == 8 ? POINTER_64 : POINTER_NEAR32) | pointerSize << 13;
+    }
+
+    /** A virtual base table pointer's type: {@code const int *}, as clang writes it. */
+    private int virtualBasePointer() {
+        return add(tpi, TypeRecords.pointer(add(tpi, TypeRecords.modifier(T_INT4, 1)), plainPointer()));
     }
 
     private static String name(PdbTypes.Type type) {
@@ -352,14 +459,34 @@ final class TypeTable {
             arguments.add(T_NOTYPE);
         }
         int argumentList = add(tpi, TypeRecords.argumentList(arguments));
-        int convention = switch (procedure.convention()) {
+        return add(tpi, TypeRecords.procedure(returnType, convention(procedure.convention()), arguments.size(),
+            argumentList));
+    }
+
+    private int memberFunction(PdbTypes.MemberFunction function) {
+        int returnType = reference(function.returnType());
+        int classType = reference(function.classType());
+        int thisType = function.thisType() == null ? T_NOTYPE
+            : pointer((PdbTypes.Pointer) types.get(function.thisType()), true, false, false);
+        List<Integer> arguments = new ArrayList<>();
+        function.parameters().forEach(parameter -> arguments.add(reference(parameter)));
+        if (function.variadic()) {
+            arguments.add(T_NOTYPE);
+        }
+        int argumentList = add(tpi, TypeRecords.argumentList(arguments));
+        return add(tpi, TypeRecords.memberFunction(returnType, classType, thisType, convention(function.convention()),
+            function.constructor() ? TypeRecords.FUNCTION_CONSTRUCTOR : 0, arguments.size(), argumentList,
+            function.thisAdjust()));
+    }
+
+    private static int convention(PdbTypes.CallingConvention convention) {
+        return switch (convention) {
             case DEFAULT, CDECL -> 0x00;
             case FASTCALL -> 0x04;
             case STDCALL -> 0x07;
             case THISCALL -> 0x0b;
             case VECTORCALL -> 0x18;
         };
-        return add(tpi, TypeRecords.procedure(returnType, convention, arguments.size(), argumentList));
     }
 
     /**

@@ -279,6 +279,44 @@ In the hosted check, the writer's ARM64 PDB carries lld's `ARM64_SP`-relative lo
 
 `FrameDataRecords` is in the audited architecture-specific set of `architecture-neutrality.sh`. The frame data stream follows the type hash streams, so a PDB now holds at most 65,520 modules. One more source is classified, and `mutation-check.py` has 255 PDB mutants.
 
+**PRESENT, M7 ([#276](https://github.com/zwilcox/GhidraDwarfForge/issues/276)).** `PdbTypes` now describes C++ classes. The earlier constructors remain, and C types are written as before. Names carry their namespaces and enclosing classes, such as `shapes::Tagged::Tag`:
+- `Aggregate` gains `cxx`, a `Cxx` holding whether it is a class or a structure, its decorated unique name, and its parts:
+  - each `BaseClass` and its offset, written as `LF_BCLASS`;
+  - each `VirtualBase`, written as `LF_VBCLASS`, or `LF_IVBCLASS` when inherited only through another base, with its table pointer's offset and table index;
+  - the slots of its primary virtual function table, as an `LF_VTSHAPE` that the class record names, and whether the class introduces the table pointer, written as `LF_VFUNCTAB`;
+  - each `StaticMember`, written as `LF_STMEMBER`;
+  - each `Method`, with its access, kind and, for a method that adds a slot, its slot's offset;
+  - each `NestedType`, written as `LF_NESTTYPE`;
+  - whether it has a constructor or destructor.
+- `Member` gains an access, and `Enum` a unique name.
+- `MemberFunction` is a method's type, `LF_MFUNCTION`: its class, the pointer type of `this`, its parameters, convention and `this` adjustment, and whether it is a constructor. A procedure may have one, and its id is then `LF_MFUNC_ID`, named without its class.
+
+`TypeTable` writes them as clang 16 does:
+- a class's field list holds its bases, virtual bases, table pointer, data members, static members, methods and nested types, in that order;
+- a method name with one method is an `LF_ONEMETHOD`, and one with several is an `LF_METHOD` naming an `LF_METHODLIST`. Each overload counts as a member;
+- bases, nested types and a member function's class refer to forward references;
+- `this` is a const pointer, and a virtual base table pointer is `const int *`;
+- a type listed among a class's nested types is marked nested, and the class marks that it contains one;
+- a table shape writes each pair of slots as `0x55` and an odd last slot as `0x00`. That is what clang 16 wrote for classes with one to five virtual functions. **UNCERTAIN:** what a debugger makes of the zero kind; the writer matches clang's bytes.
+
+The writer departs from clang 16 in one case. When it flattens an unnamed member, each of that member's members becomes no more accessible than the unnamed member itself. In C++, an anonymous union's members are members of the enclosing class with the anonymous member's access. **CONFIRMED** with clang 16.0.6 and `llvm-pdbutil` 18: clang gives them the enclosing record's default access instead:
+- in a class, a public anonymous union's members are private, as are a protected anonymous structure's;
+- in a structure, a private anonymous union's members are public.
+
+The two agree when the unnamed member has the record's default access. `classes.cpp` has no unnamed members, so the comparisons with clang are unaffected.
+
+`PdbTypes` rejects a base that isn't a structure or class, a union with bases or a table pointer, a method whose type isn't a member function of its class, a static method with `this` or another method without it, a `this` type that isn't a pointer, a table pointer without slots, a slot offset on a method that adds no slot, and a table index of 0.
+
+`PdbClassesTest` compares with clang 16 and lld 18 PDBs of `classes.cpp` for x86_64 and i686. `classes.cpp` gives the commands:
+- `TypeLayouts` gains a C++ mode, which adds each class's member count, options and table shape, every field with its access and attributes, member function types with their class, `this` and adjustment, and pointer widths. The definitions, `S_UDT` names and function ids equal lld's for single (`Square`), multiple (`Tagged`) and virtual (`Shared`, `Left` and `Right`) inheritance, and for the diamond (`Diamond`), on both targets. The i686 build covers `thiscall` and 32-bit layouts.
+- Each procedure's record, with its member function type, equals lld's.
+- `llvm-pdbutil dump -all` reads both PDBs without errors.
+- Further tests cover table shapes, method attributes, overload lists, variadic methods, every rejection and determinism.
+
+**UNVERIFIED:** no debugger has read the writer's C++ records yet. Track B's [#277](https://github.com/zwilcox/GhidraDwarfForge/issues/277) fills the model from Ghidra's RTTI analysis and checks it on Windows.
+
+M7 adds no source file. `mutation-check.py` has 323 PDB mutants.
+
 ## Determinism rules
 
 - The same model and writer context give the same bytes. A JUnit test writes each case twice and compares, and golden digests guard the encodings.
