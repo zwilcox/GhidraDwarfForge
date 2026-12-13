@@ -169,7 +169,7 @@ class PdbWriterTest {
         assertEquals(MsfWriter.BLOCK_SIZE, msf.blockSize);
         assertEquals(1, msf.freePageMapBlock);
         assertEquals(3, msf.blockMap);
-        assertEquals(List.of(0, 93, 56, 123, 56, 0, 25), msf.streams.stream().map(stream -> stream.length).toList());
+        assertEquals(List.of(0, 93, 56, 143, 56, 0, 25, 16, 44, 0, 0), msf.streams.stream().map(stream -> stream.length).toList());
 
         var named = new NamedStreamMap().put("/LinkInfo", 5).put("/names", 6);
         assertArrayEquals(PdbStreams.info(IDENTITY, named), msf.streams.get(PdbWriter.PDB_STREAM));
@@ -183,16 +183,16 @@ class PdbWriterTest {
 
         ByteBuffer dbi = msf.stream(PdbWriter.DBI_STREAM);
         assertEquals(-1, dbi.getInt(0));
-        assertEquals(PdbStreams.DBI_VERSION_V70, Integer.toUnsignedLong(dbi.getInt(4)));
+        assertEquals(DbiStream.VERSION_V70, Integer.toUnsignedLong(dbi.getInt(4)));
         assertEquals(IDENTITY.age(), Integer.toUnsignedLong(dbi.getInt(8)));
-        assertEquals(PdbStreams.DBI_BUILD_NUMBER, Short.toUnsignedInt(dbi.getShort(14)));
+        assertEquals(DbiStream.BUILD_NUMBER, Short.toUnsignedInt(dbi.getShort(14)));
         assertEquals(0x8664, Short.toUnsignedInt(dbi.getShort(58)));
         int substreams = 0;
         for (int field : new int[] {24, 28, 32, 36, 40, 48, 52}) {
             substreams += dbi.getInt(field);
         }
         assertEquals(msf.streams.get(PdbWriter.DBI_STREAM).length, 64 + substreams);
-        assertEquals(PdbStreams.SECTION_CONTRIBUTIONS_V60, Integer.toUnsignedLong(dbi.getInt(64)));
+        assertEquals(DbiStream.SECTION_CONTRIBUTIONS_V60, Integer.toUnsignedLong(dbi.getInt(64)));
 
         for (int stream : new int[] {PdbWriter.TPI_STREAM, PdbWriter.IPI_STREAM}) {
             ByteBuffer types = msf.stream(stream);
@@ -276,28 +276,45 @@ class PdbWriterTest {
 
     @Test
     void llvmPdbutilReadsTheEmptyPdb(@TempDir Path directory) throws IOException, InterruptedException {
-        Optional<String> tool = pdbutil();
+        Path pdb = directory.resolve("empty.pdb");
+        Files.write(pdb, PdbWriter.writeEmpty(IDENTITY, 0x8664));
+        String output = pdbutil("dump", "-summary", "-streams", "-string-table", "-modules", "-files", "-types", "-ids",
+            "-globals", "-publics", pdb.toString());
+        assertTrue(output.contains("GUID: {D87E4813-1BC0-E644-4C4C-44205044422E}"), brief(output));
+        assertTrue(output.contains("Age: 1"), brief(output));
+        assertTrue(output.matches("(?s).*Stream +1 \\( *93 bytes\\): \\[PDB Stream\\].*"), brief(output));
+        assertTrue(output.matches("(?s).*Stream +6 \\( *25 bytes\\): \\[Named Stream \"/names\"\\].*"), brief(output));
+        assertTrue(output.matches("(?s).*Stream +8 \\( *44 bytes\\): \\[Public Symbol Hash\\].*"), brief(output));
+        assertFalse(output.toLowerCase(Locale.ROOT).contains("error"), brief(output));
+    }
+
+    /**
+     * Runs llvm-pdbutil and returns its combined output, requiring a zero exit status. The
+     * calling test is skipped when the tool is missing, except on hosted Linux runners.
+     */
+    static String pdbutil(String... arguments) throws IOException, InterruptedException {
+        Optional<String> tool = findPdbutil();
         boolean required = "true".equals(System.getenv("GITHUB_ACTIONS"))
             && System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("linux");
         if (required) {
             assertTrue(tool.isPresent(), "llvm-pdbutil is required on hosted Linux runners");
         }
         Assumptions.assumeTrue(tool.isPresent(), "llvm-pdbutil is not installed");
-        Path pdb = directory.resolve("empty.pdb");
-        Files.write(pdb, PdbWriter.writeEmpty(IDENTITY, 0x8664));
-        Process process = new ProcessBuilder(tool.get(), "dump", "-summary", "-streams", "-string-table", "-modules",
-            "-files", "-types", "-ids", "-globals", "-publics", pdb.toString()).redirectErrorStream(true).start();
+        List<String> command = new ArrayList<>(List.of(tool.get()));
+        command.addAll(List.of(arguments));
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertTrue(process.waitFor(60, TimeUnit.SECONDS));
-        assertEquals(0, process.exitValue(), output);
-        assertTrue(output.contains("GUID: {D87E4813-1BC0-E644-4C4C-44205044422E}"), output);
-        assertTrue(output.contains("Age: 1"), output);
-        assertTrue(output.contains("Stream 1 ( 93 bytes): [PDB Stream]"), output);
-        assertTrue(output.contains("Stream 6 ( 25 bytes): [Named Stream \"/names\"]"), output);
-        assertFalse(output.toLowerCase(Locale.ROOT).contains("error"), output);
+        assertEquals(0, process.exitValue(), brief(output));
+        return output;
     }
 
-    private static Optional<String> pdbutil() {
+    /** Keeps tool output in a failure message short enough for the mutation check's log limit. */
+    static String brief(String output) {
+        return output.length() <= 1500 ? output : output.substring(0, 1500) + "\n[" + output.length() + " characters]";
+    }
+
+    private static Optional<String> findPdbutil() {
         String configured = System.getProperty("forge.llvmPdbutil");
         if (configured != null) {
             return Optional.of(configured);

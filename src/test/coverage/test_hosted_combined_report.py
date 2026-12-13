@@ -70,6 +70,81 @@ class CohortAdmission(unittest.TestCase):
             'sidecarSha256': '3' * 64, 'sourceSha256': '4' * 64})
         collection.finish(oracle)
         self.records[suite] = collection
+        pe = coverage.Collection('host-pe-export', self.jar, 'headless', environment={
+            'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
+            'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
+        pe.record['host'] = 'posix'
+        self.pe_oracle = {'status': 'PASS_HOST_PE_EXPORT', 'exports': {}}
+        variants = (('RSDS', 'matched-rsds', 'analysis-symbols.pdb'), ('NB10', 'matched-nb10', 'legacy.pdb'),
+            ('RSDS-build-id', 'build-id-match', 'fixture.pdb'), ('IMAGE_SHA256', 'forced-no-directory', 'fixture.pdb'))
+        for arch in ('x64', 'arm64'):
+            self.pe_oracle['exports'][arch] = {}
+            for identity, scenario, name in variants:
+                for attempt in ('first', 'repeat'):
+                    with pe.jvm_option(f'{arch}-{identity}-{attempt}'):
+                        (pe.root / pe.record['sessions'][-1]['file']).write_bytes(b'not real probes')
+                self.pe_oracle['exports'][arch][scenario] = {'pdb': name, 'imageSha256': '5' * 64,
+                    'pdbSha256': '6' * 64, 'sourceSha256': '7' * 64}
+        coverage.save(oracle, self.pe_oracle)
+        pe.finish(oracle)
+        self.records['host-pe-export'] = pe
+        names = coverage.Collection('host-pe-names', self.jar, 'headless', environment={
+            'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
+            'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
+        names.record['host'] = 'posix'
+        labels = ('case-0-first', 'case-0-repeat', 'foreign-error', 'edited-source-error', 'orphan-source-error',
+            'cancelled-staged-source', 'case-0x2000000-first', 'case-0x2000000-repeat',
+            'owned-replacement-before', 'owned-replacement-after')
+        for label in labels:
+            with names.jvm_option(label):
+                (names.root / names.record['sessions'][-1]['file']).write_bytes(b'not real probes')
+        names_run = {'coordinates': {'curated_entry': [1, 0], 'curated_scale': [1, 80], 'curated_counter': [3, 0]},
+            'recordCounts': {'procedure': 2, 'data': 1, 'public': 1}, 'debugSha256': '8' * 64, 'sourceSha256': '9' * 64}
+        self.names_oracle = {'status': 'PASS_HOST_PE_NAMES', 'fixture': {'inputSha256': 'a' * 64},
+            'runs': {'0': names_run, '0x2000000': copy.deepcopy(names_run)},
+            'publication': {'foreign': 'FATAL', 'edited-source': 'FATAL', 'orphan-source': 'FATAL', 'cancelled': 'CANCELLED'},
+            'ownedReplacement': {'oldName': 'curated_scale', 'newName': 'revised_scale', 'beforePdbSha256': '8' * 64,
+                'afterPdbSha256': 'b' * 64, 'beforeSourceSha256': '9' * 64, 'afterSourceSha256': 'c' * 64}}
+        coverage.save(oracle, self.names_oracle)
+        names.finish(oracle)
+        self.records['host-pe-names'] = names
+        lines = coverage.Collection('host-pe-lines', self.jar, 'headless', environment={
+            'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
+            'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
+        lines.record['host'] = 'posix'
+        layouts = {}
+        for mode, source in (('single', 'steps.pdb.c'), ('split', 'forge-src-part.c')):
+            for attempt in ('first', 'repeat'):
+                with lines.jvm_option(f'{mode}-{attempt}'):
+                    (lines.root / lines.record['sessions'][-1]['file']).write_bytes(b'not real probes')
+            layouts[mode] = {'files': {'steps.exe': 'a' * 64, 'steps.pdb': 'b' * 64,
+                'steps.pdb.c': 'c' * 64, source: 'c' * 64},
+                'stops': [{'rva': 4096 + index, 'file': source, 'line': index + 1,
+                    'text': f'  slot = {index};'} for index in range(4)],
+                'failedFunction': 'decompiler could not recover a body', 'continuedFunction': 'curated_after_gap'}
+        self.lines_oracle = {'status': 'PASS_HOST_PE_LINES', 'inputSha256': 'a' * 64, 'layouts': layouts}
+        coverage.save(oracle, self.lines_oracle)
+        lines.finish(oracle)
+        self.records['host-pe-lines'] = lines
+        locals_coverage = coverage.Collection('host-pe-locals', self.jar, 'headless', environment={
+            'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
+            'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
+        locals_coverage.record['host'] = 'posix'
+        for label in ('exports-first', 'exports-repeat'):
+            with locals_coverage.jvm_option(label):
+                (locals_coverage.root / locals_coverage.record['sessions'][-1]['file']).write_bytes(b'not real probes')
+        locations = {name: [['register', 18]] for name in ('incoming', 'increment', 'changing', 'split_value')}
+        locations['stack_value'] = [['stack', 4]]
+        self.locals_oracle = {'status': 'PASS_HOST_PE_LOCALS',
+            'artifacts': {'input': 'a'*64, 'output': 'b'*64, 'source': 'c'*64},
+            'manifest': {'imageSha256': 'a'*64, 'pdbSha256': {'compiler': 'd'*64, 'forge': 'b'*64},
+                'rva': {'forge_locals_stop_one': 4121, 'forge_locals_stop_two': 4131},
+                'stops': [{'stack_value': 18}, {'stack_value': 31}]},
+            'locations': [locations, copy.deepcopy(locations)],
+            'inventory': {'unavailable': 1, 'omissions': [{'reason': 'REGISTER_MODIFIED'}]}}
+        coverage.save(oracle, self.locals_oracle)
+        locals_coverage.finish(oracle)
+        self.records['host-pe-locals'] = locals_coverage
         report = self.job / 'report'
         report.mkdir()
         xml = report / 'headless.xml'
@@ -77,7 +152,7 @@ class CohortAdmission(unittest.TestCase):
         self.summary = {'schema': 1, 'status': 'PASS', 'commit': 'a' * 40,
             'productionJarSha256': coverage.digest(self.jar),
             'cohort': {'commit': 'a' * 40, 'run': '7', 'job': 'linux-x86-export-reference'},
-            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 1, 'productionClasses': 1,
+            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 33, 'productionClasses': 1,
                 'suites': sorted(self.records), 'unmeasuredForcedHalts': [],
                 'receipts': {record.root.name: coverage.digest(record.root / 'receipt.json')
                     for record in self.records.values()}}}}
@@ -92,7 +167,7 @@ class CohortAdmission(unittest.TestCase):
 
     def test_complete_same_cohort_inventory(self):
         rows, origin = self.load()
-        self.assertEqual(len(rows), 1)
+        self.assertEqual(len(rows), 33)
         self.assertEqual(origin['run'], '7')
         self.assertEqual(origin['job'], 'linux-x86-export-reference')
 
@@ -122,19 +197,80 @@ class CohortAdmission(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'execution host'):
             self.load()
 
+    def test_pe_coverage_requires_repeat_sessions_and_both_debugger_architectures(self):
+        record = self.records['host-pe-export'].record
+        hosted.host_pe_export_oracle(record, self.pe_oracle)
+        with self.assertRaisesRegex(ValueError, 'every repeated identity export'):
+            hosted.host_pe_export_oracle({**record, 'sessions': record['sessions'][:-1]}, self.pe_oracle)
+        with self.assertRaisesRegex(ValueError, 'both architectures'):
+            hosted.host_pe_export_oracle(record, {**self.pe_oracle, 'exports': {'x64': self.pe_oracle['exports']['x64']}})
+        row = self.pe_oracle['exports']['x64']['matched-rsds']
+        row.pop('sourceSha256')
+        with self.assertRaisesRegex(ValueError, 'source evidence'):
+            hosted.host_pe_export_oracle(record, self.pe_oracle)
+
+    def test_names_coverage_requires_rebase_cancellation_and_replacement(self):
+        record = self.records['host-pe-names'].record
+        hosted.host_pe_names_oracle(record, self.names_oracle)
+        with self.assertRaisesRegex(ValueError, 'repeat, rebased, cancellation and ownership'):
+            hosted.host_pe_names_oracle({**record, 'sessions': record['sessions'][:-1]}, self.names_oracle)
+        with self.assertRaisesRegex(ValueError, 'rebased export'):
+            hosted.host_pe_names_oracle(record, {**self.names_oracle, 'runs': {'0': self.names_oracle['runs']['0']}})
+        changed = copy.deepcopy(self.names_oracle)
+        changed['runs']['0x2000000']['coordinates']['curated_scale'][1] = 88
+        with self.assertRaisesRegex(ValueError, 'symbol coordinates'):
+            hosted.host_pe_names_oracle(record, changed)
+        changed = copy.deepcopy(self.names_oracle)
+        changed['ownedReplacement']['afterPdbSha256'] = changed['ownedReplacement']['beforePdbSha256']
+        with self.assertRaisesRegex(ValueError, 'distinct replacement'):
+            hosted.host_pe_names_oracle(record, changed)
+
     def test_missing_collection_rejected(self):
         record = self.records['host-elf-export']
         del self.summary['layers']['headless']['receipts'][record.root.name]
         with self.assertRaises(ValueError):
             self.load()
 
+    def test_line_coverage_requires_repeat_sessions_and_equivalent_source_positions(self):
+        record = self.records['host-pe-lines'].record
+        hosted.host_pe_lines_oracle(record, self.lines_oracle)
+        with self.assertRaisesRegex(ValueError, 'both repeated source layouts'):
+            hosted.host_pe_lines_oracle({**record, 'sessions': record['sessions'][:-1]}, self.lines_oracle)
+        changed = copy.deepcopy(self.lines_oracle)
+        changed['layouts']['split']['stops'][0]['file'] = 'steps.pdb.c'
+        with self.assertRaisesRegex(ValueError, 'published source'):
+            hosted.host_pe_lines_oracle(record, changed)
+        changed = copy.deepcopy(self.lines_oracle)
+        changed['layouts']['split']['stops'][0]['rva'] += 1
+        with self.assertRaisesRegex(ValueError, 'different instructions'):
+            hosted.host_pe_lines_oracle(record, changed)
+
     def test_required_suite_cannot_be_replaced(self):
         record = self.records['host-elf-export']
         record.record['suite'] = 'unrelated'
         self.rebind(record)
-        self.summary['layers']['headless']['suites'] = ['unrelated']
+        self.summary['layers']['headless']['suites'] = [
+            'host-pe-export', 'host-pe-lines', 'host-pe-locals', 'host-pe-names', 'unrelated']
         with self.assertRaisesRegex(ValueError, 'required CI integration suite'):
             self.load()
+
+    def test_locals_coverage_requires_repeat_exports_known_values_and_omission_reasons(self):
+        record = self.records['host-pe-locals'].record
+        hosted.host_pe_locals_oracle(record, self.locals_oracle)
+        with self.assertRaisesRegex(ValueError, 'both measured exports'):
+            hosted.host_pe_locals_oracle({**record, 'sessions': record['sessions'][:-1]}, self.locals_oracle)
+        damaged = copy.deepcopy(self.locals_oracle)
+        damaged['manifest']['pdbSha256']['compiler'] = damaged['manifest']['pdbSha256']['forge']
+        with self.assertRaisesRegex(ValueError, 'distinct compiler and Forge PDBs'):
+            hosted.host_pe_locals_oracle(record, damaged)
+        damaged = copy.deepcopy(self.locals_oracle)
+        damaged['manifest']['stops'][1]['stack_value'] = 18
+        with self.assertRaisesRegex(ValueError, 'both instructions'):
+            hosted.host_pe_locals_oracle(record, damaged)
+        damaged = copy.deepcopy(self.locals_oracle)
+        damaged['inventory']['omissions'][0].clear()
+        with self.assertRaisesRegex(ValueError, 'omissions and their reasons'):
+            hosted.host_pe_locals_oracle(record, damaged)
 
     def test_counts_and_halt_disclosures_must_match_raw_receipts(self):
         layer = self.summary['layers']['headless']

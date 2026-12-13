@@ -25,6 +25,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class PdbSymbolPlanTest {
+    @Test
+    void rejectsAnExternalEntryPointWithoutAUsableName() {
+        assertThrows(IllegalArgumentException.class, () -> new ExportRequest.PublicName(null, 17, true));
+        assertThrows(IllegalArgumentException.class, () -> new ExportRequest.PublicName(" \t", 17, true));
+        assertThrows(IllegalArgumentException.class, () -> new ExportRequest.PublicName("fn\0suffix", 17, false));
+    }
     private static final long BASE = 0x140000000L;
     private static final long CODE = BASE + 0x1000;
     private static final long DATA = BASE + 0x3000;
@@ -174,6 +180,36 @@ final class PdbSymbolPlanTest {
         assertEquals(3, unnamed.size());
         assertTrue(unnamed.stream().allMatch(row -> row.reason().equals("UNKNOWN_LIFETIME") && row.kind().equals("parameter")));
         assertEquals(0, plan.locations().emitted());
+    }
+
+    @Test
+    void preservesIdenticalSignaturesAndRejectsConflictingEvidenceForOneNamedEntry() {
+        var model = model();
+        var program = model.program();
+        var integer = new TypeGraph.TypeRef("int");
+        var original = new ProgramTypeModel.FunctionSignature("entry", ENTRY, integer, List.of(),
+            List.of(), false, false, "__fastcall", "USER_DEFINED");
+        var conflict = new ProgramTypeModel.FunctionSignature("entry", ENTRY, integer,
+            List.of(new TypeGraph.Parameter("count", integer, false)), List.of(), false, false, "__fastcall", "USER_DEFINED");
+        var control = new ExportControl(() -> false, ignored -> { });
+        for (var signature : List.of(original, conflict)) {
+            var types = new ProgramTypeModel(program.typeModel().types(), List.of(original, signature),
+                program.typeModel().globals());
+            var request = new ExportRequest(program.functions(), program.syntheticSource(), types,
+                program.sourceFileName(), null, program.publicNames());
+            var updated = new ExportModel(model.target(), model.languageId(), model.compilerSpecId(),
+                model.moduleLanguage(), request);
+            if (signature == original) {
+                var procedure = PdbSymbolPlan.build(context(), updated, control).content().modules().getFirst()
+                    .procedures().getFirst();
+                assertNotNull(procedure.type());
+                assertTrue(procedure.scope().locals().isEmpty());
+            }
+            else {
+                var error = assertThrows(IllegalArgumentException.class, () -> PdbSymbolPlan.build(context(), updated, control));
+                assertEquals("Conflicting signatures for entry", error.getMessage());
+            }
+        }
     }
 
     @Test

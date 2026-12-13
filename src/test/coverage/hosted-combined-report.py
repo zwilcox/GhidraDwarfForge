@@ -53,7 +53,8 @@ REQUIRED = {
     'linux_arm32': ('target-coverage', {'headless', 'native-java'}, {'location-width-producer', 'context-boundaries'}),
     'linux_mips32be': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_mips32le': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
-    'linux_host': ('linux-x86-export-reference', {'headless'}, {'host-elf-export'}),
+    'linux_host': ('linux-x86-export-reference', {'headless'}, {
+        'host-elf-export', 'host-pe-export', 'host-pe-names', 'host-pe-lines', 'host-pe-locals'}),
     'firmware': ('cortex-m-profile', {'headless'}, {'raw-firmware'}),
     'windows': ('windows-host', {'windows'}, {'host-elf-export', 'windows-publication'}),
 }
@@ -87,6 +88,113 @@ def host_export_oracle(record, oracle):
             or not re.fullmatch(r'[0-9a-f]{40}', str(oracle.get('inputBuildId', '')))
             or oracle['inputBuildId'] != oracle.get('sidecarBuildId')):
         raise ValueError('host export requires one measured analyzer, both outputs and preserved input identity')
+
+
+def host_pe_export_oracle(record, oracle):
+    architectures = ('x64', 'arm64')
+    variants = ('RSDS', 'NB10', 'RSDS-build-id', 'IMAGE_SHA256')
+    names = {'matched-rsds': 'analysis-symbols.pdb', 'matched-nb10': 'legacy.pdb',
+        'build-id-match': 'fixture.pdb', 'forced-no-directory': 'fixture.pdb'}
+    labels = [f'{arch}-{variant}-{attempt}' for arch in architectures for variant in variants
+        for attempt in ('first', 'repeat')]
+    exports = oracle.get('exports')
+    if (oracle.get('status') != 'PASS_HOST_PE_EXPORT'
+            or [session.get('label') for session in record['sessions']] != labels
+            or not isinstance(exports, dict) or set(exports) != set(architectures)):
+        raise ValueError('host PE coverage requires both architectures and every repeated identity export')
+    for entries in exports.values():
+        if not isinstance(entries, dict) or set(entries) != set(names):
+            raise ValueError('host PE coverage is missing a debugger input')
+        for variant, row in entries.items():
+            if (not isinstance(row, dict) or row.get('pdb') != names[variant]
+                    or any(not re.fullmatch(r'[0-9a-f]{64}', str(row.get(field, '')))
+                        for field in ('imageSha256', 'pdbSha256', 'sourceSha256'))):
+                raise ValueError('host PE coverage lacks the original image, PDB or source evidence')
+
+
+def host_pe_names_oracle(record, oracle):
+    labels = ['case-0-first', 'case-0-repeat', 'foreign-error', 'edited-source-error', 'orphan-source-error',
+        'cancelled-staged-source', 'case-0x2000000-first', 'case-0x2000000-repeat',
+        'owned-replacement-before', 'owned-replacement-after']
+    if (oracle.get('status') != 'PASS_HOST_PE_NAMES' or [row.get('label') for row in record['sessions']] != labels
+            or oracle.get('publication') != {'foreign': 'FATAL', 'edited-source': 'FATAL',
+                'orphan-source': 'FATAL', 'cancelled': 'CANCELLED'}):
+        raise ValueError('PE names coverage requires repeat, rebased, cancellation and ownership checks')
+    runs = oracle.get('runs', {})
+    fixture = oracle.get('fixture', {})
+    if (not isinstance(runs, dict) or set(runs) != {'0', '0x2000000'} or not isinstance(fixture, dict)
+            or not re.fullmatch(r'[0-9a-f]{64}', str(fixture.get('inputSha256', '')))):
+        raise ValueError('PE names coverage lacks the original image or the rebased export')
+    for run in runs.values():
+        if (not isinstance(run, dict) or run.get('recordCounts') != {'procedure': 2, 'data': 1, 'public': 1}
+                or any(not re.fullmatch(r'[0-9a-f]{64}', str(run.get(key, ''))) for key in ('debugSha256', 'sourceSha256'))):
+            raise ValueError('PE names coverage lacks recovered symbols or their published pair')
+    original, rebased = (runs[case].get('coordinates') for case in ('0', '0x2000000'))
+    if not isinstance(original, dict) or set(original) != {'curated_entry', 'curated_scale', 'curated_counter'} or original != rebased:
+        raise ValueError('Rebasing changed the recovered PE symbol coordinates')
+    replacement = oracle.get('ownedReplacement', {})
+    if (not isinstance(replacement, dict) or replacement.get('oldName') != 'curated_scale'
+            or replacement.get('newName') != 'revised_scale'
+            or any(not re.fullmatch(r'[0-9a-f]{64}', str(replacement.get(prefix + kind + 'Sha256', '')))
+                for kind in ('Pdb', 'Source') for prefix in ('before', 'after'))
+            or any(replacement['before' + kind + 'Sha256'] == replacement['after' + kind + 'Sha256']
+                for kind in ('Pdb', 'Source'))):
+        raise ValueError('PE names coverage lacks the distinct replacement PDB and source')
+
+
+def host_pe_lines_oracle(record, oracle):
+    labels = ['single-first', 'single-repeat', 'split-first', 'split-repeat']
+    layouts = oracle.get('layouts')
+    image = oracle.get('inputSha256', '')
+    if (oracle.get('status') != 'PASS_HOST_PE_LINES' or [row['label'] for row in record['sessions']] != labels
+            or not isinstance(layouts, dict) or set(layouts) != {'single', 'split'}
+            or not re.fullmatch(r'[0-9a-f]{64}', str(image))):
+        raise ValueError('PE line coverage requires both repeated source layouts and an original image')
+    positions = []
+    for mode, layout in layouts.items():
+        digest_map = layout.get('files', {})
+        stops = layout.get('stops', [])
+        source_files = {name for name in digest_map if name.endswith('.c')}
+        index = 'steps.pdb.c'
+        step_files = {stop.get('file') for stop in stops}
+        if (digest_map.get('steps.exe') != image or not layout.get('failedFunction')
+                or layout.get('continuedFunction') != 'curated_after_gap'
+                or not {'steps.pdb', index} <= digest_map.keys() or len(stops) != 4
+                or not step_files <= (source_files - {index} if mode == 'split' else {index})
+                or any(type(stop.get('rva')) is not int or not isinstance(stop.get('text'), str) for stop in stops)
+                or any(not re.fullmatch(r'[0-9a-f]{64}', str(digest)) for digest in digest_map.values())):
+            raise ValueError('PE line coverage lacks published source, instruction stops or the failed-function check')
+        positions.append([(stop.get('rva'), stop.get('text')) for stop in stops])
+    if positions[0] != positions[1]:
+        raise ValueError('PE source layouts associate different instructions or text with the same stops')
+
+
+def host_pe_locals_oracle(record, oracle):
+    if (oracle.get('status') != 'PASS_HOST_PE_LOCALS'
+            or [row['label'] for row in record['sessions']] != ['exports-first', 'exports-repeat']):
+        raise ValueError('PE locals coverage requires both measured exports')
+    artifacts = oracle.get('artifacts', {})
+    manifest = oracle.get('manifest', {})
+    pdbs = manifest.get('pdbSha256', {})
+    if (set(artifacts) != {'input', 'output', 'source'} or set(pdbs) != {'compiler', 'forge'}
+            or any(not re.fullmatch(r'[0-9a-f]{64}', str(digest)) for digest in (*artifacts.values(), *pdbs.values()))
+            or artifacts['input'] != manifest.get('imageSha256') or artifacts['output'] != pdbs['forge']
+            or pdbs['forge'] == pdbs['compiler']):
+        raise ValueError('PE locals coverage requires the original image and distinct compiler and Forge PDBs')
+    stop_names = ('forge_locals_stop_one', 'forge_locals_stop_two')
+    rvas = [manifest.get('rva', {}).get(name) for name in stop_names]
+    values = manifest.get('stops', [])
+    observed = oracle.get('locations', [])
+    variables = {'incoming', 'increment', 'stack_value', 'changing', 'split_value'}
+    if (any(type(rva) is not int for rva in rvas) or rvas[0] >= rvas[1]
+            or [row.get('stack_value') for row in values] != [18, 31]
+            or len(observed) != 2 or any(set(row) != variables or not all(row.values()) for row in observed)):
+        raise ValueError('PE locals coverage lacks known locations and values at both instructions')
+    inventory = oracle.get('inventory', {})
+    omissions = inventory.get('omissions', [])
+    if (not omissions or inventory.get('unavailable') != len(omissions)
+            or any(not item.get('reason') for item in omissions)):
+        raise ValueError('PE locals coverage lacks reported omissions and their reasons')
 
 
 def windows_publication_oracle(record, oracle):
@@ -429,6 +537,14 @@ def load_job(root, jar, kind, commit, run, *, run_attempt=None):
                 raise ValueError('integration execution host, layer or class population mismatch')
             if record['suite'] == 'host-elf-export':
                 host_export_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'host-pe-export':
+                host_pe_export_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'host-pe-names':
+                host_pe_names_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'host-pe-lines':
+                host_pe_lines_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'host-pe-locals':
+                host_pe_locals_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'windows-publication':
                 windows_publication_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'multifile-bundle':

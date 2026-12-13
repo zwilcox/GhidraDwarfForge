@@ -2,6 +2,7 @@ package ghidradwarfforge.source;
 
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import ghidradwarfforge.model.FunctionRange;
 import ghidradwarfforge.model.FunctionSymbol;
@@ -53,5 +54,27 @@ final class InstructionLineTest {
         assertThrows(CancellationException.class, () -> InstructionLine.fromTokens(source, List.of(OWNER),
             address -> 1, () -> true));
         assertThrows(IllegalArgumentException.class, () -> new InstructionLine(OWNER, -1L, 1, 1));
+    }
+
+    @Test
+    void refusesMalformedInstructionCoordinatesAndOwnership() {
+        assertThrows(IllegalArgumentException.class, () -> new InstructionLine(OWNER, BASE, 0, 1));
+        assertThrows(IllegalArgumentException.class, () -> new InstructionLine(OWNER, BASE, 1, 0));
+        assertThrows(IllegalArgumentException.class, () -> new InstructionLine(null, BASE, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> new InstructionLine(OWNER, BASE + 12, 1, 1));
+    }
+
+    @Test
+    void refusesDuplicateOwnersAndContradictoryInstructionSizes() {
+        var source = input();
+        var duplicate = assertThrows(IllegalArgumentException.class, () ->
+            InstructionLine.fromTokens(source, List.of(OWNER, OWNER), address -> 1, () -> false));
+        assertEquals("Duplicate function in instruction line input", duplicate.getMessage());
+
+        var decodedSize = new AtomicInteger(2);
+        var inconsistent = assertThrows(IllegalArgumentException.class, () ->
+            InstructionLine.fromTokens(source, List.of(OWNER),
+                address -> address == BASE + 2 ? decodedSize.getAndIncrement() : 0, () -> false));
+        assertEquals("Inconsistent decoded instruction size", inconsistent.getMessage());
     }
 }
