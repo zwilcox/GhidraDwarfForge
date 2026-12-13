@@ -94,4 +94,32 @@ final class PdbLocalPlanTest {
         assertEquals("UNPROVEN_STACK_BASE",plan.intervals().getLast().reason());
         assertTrue(plan.local().parameter());
     }
+
+    @Test
+    void leavesStackStorageUnlocatedUntilTheFirstProvenFrameWindow() {
+        var stack = new PdbContent.Register("RSP", 0, 64);
+        var visible = new PdbContent.Range(10, 20);
+        var frameRange = new PdbContent.Range(12, 16);
+        var frame = new PdbLocalPlan.AnchorRange(frameRange,
+            new PdbStorageLowering.StackAnchor(stack, -32, PdbContent.FrameBase.STACK_POINTER));
+        var plan = PdbLocalPlan.build("value", "int", false, 4,
+            List.of(new LocationRange(10, 20, new StackStorage(8), evidence)),
+            List.of(visible), List.of(frame), PdbContent.FrameBase.STACK_POINTER, lower, offset -> 0, control);
+        assertEquals(List.of(new PdbContent.FrameRelative(40, List.of(frameRange))), plan.local().locations());
+        assertEquals(List.of(new PdbContent.Range(10, 12), new PdbContent.Range(16, 20)), plan.intervals().stream()
+            .filter(row -> !row.emitted()).map(PdbLocalPlan.Interval::range).toList());
+        for (var row : plan.intervals()) {
+            if (!row.emitted()) assertEquals("UNPROVEN_STACK_BASE", row.reason());
+        }
+    }
+
+    @Test
+    void rejectsOverlappingVisibilityAndKeepsAnEmptyScopeUnoptimized() {
+        var plan = local(List.of(), List.of());
+        assertTrue(plan.local().locations().isEmpty());
+        assertTrue(plan.intervals().isEmpty());
+        assertFalse(plan.local().optimizedOut());
+        assertThrows(IllegalArgumentException.class,
+            () -> local(List.of(), List.of(new PdbContent.Range(10, 16), new PdbContent.Range(12, 20))));
+    }
 }
