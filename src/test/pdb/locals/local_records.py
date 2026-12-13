@@ -56,11 +56,15 @@ def procedure(pdb, pe, machine):
 
 
 def active_spans(record, start, pe, machine):
+    return defrange_spans(record, start, pe, machine["rva"]["track_values"], machine["end"])
+
+
+def defrange_spans(record, start, pe, procedure_start, procedure_end):
     offset, segment, length = struct.unpack_from("<IHH", record, start)
     if not 1 <= segment <= len(pe.sections) or length == 0:
         raise ValueError("Invalid variable address range")
     rva = pe.sections[segment - 1]["address"] + offset
-    if rva < machine["rva"]["track_values"] or rva + length > machine["end"]:
+    if rva < procedure_start or rva + length > procedure_end:
         raise ValueError("Variable range outside procedure")
     cursor = 0
     for gap, size in struct.iter_unpack("<HH", record[start + 8:]):

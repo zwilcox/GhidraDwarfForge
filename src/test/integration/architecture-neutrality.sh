@@ -14,6 +14,9 @@ source = root / "src/main/java"
 # architecture-specific boundary. Keep exact paths, not basename exceptions.
 audited = {
     "ghidradwarfforge/targets/CxxAbiProfile.java",
+    "ghidradwarfforge/targets/GhidraMsvcRtti.java",
+    "ghidradwarfforge/targets/GhidraWindowsImageStores.java",
+    "ghidradwarfforge/targets/WindowsImageStores.java",
     "ghidradwarfforge/targets/UnwindAbiProfile.java",
     "ghidradwarfforge/targets/UnwindRelocationProfile.java",
     "ghidradwarfforge/targets/UnwindSectionProfile.java",
