@@ -109,7 +109,7 @@ class PdbSymbolsTest {
         List<PdbSection> sections = List.of(section(".text", 0x1000, 0x86, CODE),
             section(".rdata", 0x2000, 0x6c, CONSTANTS), section(".data", 0x3000, 4, DATA));
         byte[] dbi = DbiStream.encode(IDENTITY, 0x8664, sections, List.of(), List.of(),
-            new DbiStream.Streams(7, 8, 9, 10));
+            new DbiStream.Streams(7, 8, 9, 10, DbiStream.NO_STREAM));
         ByteBuffer header = ByteBuffer.wrap(dbi).order(ByteOrder.LITTLE_ENDIAN);
         int start = 64 + header.getInt(24) + header.getInt(28);
         assertEquals(LLD_SECTION_MAP, HEX.formatHex(Arrays.copyOfRange(dbi, start, start + header.getInt(32))));
@@ -181,9 +181,9 @@ class PdbSymbolsTest {
 
     @Test
     void everyStreamNumberStaysBelowTheNoStreamValue() {
-        // Modules take streams 11 to 65531, which leaves 65532 to 65534 for the TPI and IPI hash
-        // streams and an ownership stream.
-        assertEquals(65521, PdbContent.MAX_MODULES);
+        // Modules take streams 11 to 65530, which leaves 65531 to 65534 for the TPI and IPI hash
+        // streams, the frame data stream and an ownership stream.
+        assertEquals(65520, PdbContent.MAX_MODULES);
         var module = new PdbContent.Module("m.obj", "m.obj", PdbContent.Language.C, List.of(), List.of());
         assertEquals(PdbContent.MAX_MODULES, new PdbContent(IDENTITY, 0x8664, BASE, List.of(),
             Collections.nCopies(PdbContent.MAX_MODULES, module), List.of()).modules().size());
@@ -335,6 +335,29 @@ class PdbSymbolsTest {
     }
 
     @Test
+    void onlyAmd64CompileRecordsNameClang() {
+        // WinDbg trusts a by-value aggregate parameter's records only from a module whose S_COMPILE3 version string
+        // has the word "clang". The evidence is x64's, so every other machine keeps the plain producer.
+        for (int machine : SymbolRecords.CPU_TYPES.keySet()) {
+            ByteBuffer record = ByteBuffer.wrap(SymbolRecords.compile(PdbContent.Language.C, machine))
+                .order(ByteOrder.LITTLE_ENDIAN);
+            assertEquals(SymbolRecords.S_COMPILE3, kind(record, 0));
+            assertEquals(machine == 0x8664 ? "GhidraDwarfForge CodeView compatible with clang" : "GhidraDwarfForge",
+                cString(record, 26), "machine 0x" + Integer.toHexString(machine));
+        }
+        // LF_BUILDINFO names the producer GhidraDwarfForge, on AMD64 too.
+        ByteBuffer ipi = new Reader(PdbWriter.write(content(0x8664))).stream(PdbWriter.IPI_STREAM);
+        List<String> strings = new ArrayList<>();
+        for (int offset = ipi.getInt(4); offset < ipi.limit(); offset += 2 + Short.toUnsignedInt(ipi.getShort(offset))) {
+            if (Short.toUnsignedInt(ipi.getShort(offset + 2)) == TypeRecords.LF_STRING_ID) {
+                strings.add(cString(ipi, offset + 8));
+            }
+        }
+        assertTrue(strings.contains("GhidraDwarfForge"), strings.toString());
+        assertFalse(strings.contains(SymbolRecords.AMD64_COMPILER), strings.toString());
+    }
+
+    @Test
     void everySymbolIsListedAndFoundByName() {
         var pdb = new Reader(PdbWriter.write(content(0x8664)));
         assertEquals(List.of("fixture.obj", "other.obj"), pdb.modules.stream().map(Module::name).toList());
@@ -357,7 +380,8 @@ class PdbSymbolsTest {
             assertEquals(SymbolRecords.S_COMPILE3, kind(stream, compile));
             assertEquals(modules.get(index).language().code, stream.getInt(compile + 4));
             assertEquals(0xd0, Short.toUnsignedInt(stream.getShort(compile + 8)));
-            assertEquals("GhidraDwarfForge", cString(stream, compile + 26));
+            // WinDbg trusts by-value aggregate parameters only when "clang" is a word of this string.
+            assertEquals("GhidraDwarfForge CodeView compatible with clang", cString(stream, compile + 26));
             assertEquals(0, stream.getInt(module.symbolBytes()), "global references follow the symbols");
             assertEquals(module.symbolBytes() + 4, stream.limit());
 
