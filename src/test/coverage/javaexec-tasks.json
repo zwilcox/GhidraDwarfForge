@@ -189,5 +189,6 @@
     "variableStorageSmoke",
     "vtableBindingEvidenceSmoke",
     "vtableSymbolsSmoke",
+    "windowsClassEvidenceSmoke",
     "windowsX64AllocationSmoke"
 ]
