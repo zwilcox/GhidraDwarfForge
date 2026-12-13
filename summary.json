@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "7478da8bdbd9eb6511bc31ecb07b4ad44f321808",
-    "runId": 47991262275,
+    "commit": "cf6ad30276d03b9dc30b3da9cfacbcdec9eb1a08",
+    "runId": 49043958352,
     "metric": "LINE",
-    "covered": 26978,
+    "covered": 27159,
     "missed": 3138,
     "percent": "89.6",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "4870d62085b84f8600fda44f0d6f8e31adfcf478d545fb4583bb8fa39b663758",
+    "xmlSha256": "44d60eef838cab41392bac91cc1a9e263992de28c0513ab6e73f151adc24dbc4",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -1525,13 +1525,19 @@
         },
         {
             "source": "ghidradwarfforge/pdb/CodeViewRegisters.java",
-            "covered": 48,
+            "covered": 95,
             "missed": 0,
             "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/pdb/DbiStream.java",
-            "covered": 78,
+            "covered": 79,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/pdb/FrameDataRecords.java",
+            "covered": 83,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1555,7 +1561,7 @@
         },
         {
             "source": "ghidradwarfforge/pdb/LocalRecords.java",
-            "covered": 136,
+            "covered": 163,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1573,7 +1579,7 @@
         },
         {
             "source": "ghidradwarfforge/pdb/PdbContent.java",
-            "covered": 204,
+            "covered": 218,
             "missed": 3,
             "percent": "98.6"
         },
@@ -1615,7 +1621,7 @@
         },
         {
             "source": "ghidradwarfforge/pdb/PdbWriter.java",
-            "covered": 95,
+            "covered": 101,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1633,7 +1639,7 @@
         },
         {
             "source": "ghidradwarfforge/pdb/SymbolRecords.java",
-            "covered": 55,
+            "covered": 56,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1651,7 +1657,7 @@
         },
         {
             "source": "ghidradwarfforge/pdb/TypeTable.java",
-            "covered": 220,
+            "covered": 222,
             "missed": 0,
             "percent": "100.0"
         },
