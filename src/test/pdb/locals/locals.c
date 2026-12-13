@@ -10,10 +10,11 @@
  *   lld-link /nologo /debug /nodefaultlib /entry:entry /subsystem:console /out:locals-OOPT.exe /pdb:locals-OOPT.pdb locals-OOPT.obj
  *   llvm-pdbutil dump -symbols locals-OOPT.pdb
  *
- * The x86 and ARM64 references use the same commands with --target=TARGET-pc-windows-msvc
- * for TARGET i686 and aarch64, and the names locals-TARGET-OOPT. Their .symbols files hold
- * what PdbWriterTest's ProcedureSymbols prints for each PDB, and locals-i686-OOPT.fpo the
- * rows of `llvm-pdbutil dump -fpo`'s new frame data table, without trailing spaces.
+ * The x86, ARM64 and ARM32 references use the same commands with
+ * --target=TARGET-pc-windows-msvc for TARGET i686, aarch64 and thumbv7, and the names
+ * locals-TARGET-OOPT. Their .symbols files hold what PdbWriterTest's ProcedureSymbols
+ * prints for each PDB, and locals-i686-OOPT.fpo the rows of `llvm-pdbutil dump -fpo`'s new
+ * frame data table, without trailing spaces.
  */
 typedef struct pair {
     int low;

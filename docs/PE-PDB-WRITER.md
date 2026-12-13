@@ -1,6 +1,6 @@
 # PDB writer design
 
-**PLANNED.** This is the Track A design for the Java PDB writer in [#261](https://github.com/zwilcox/GhidraDwarfForge/issues/261), from the M0 prototype in [#262](https://github.com/zwilcox/GhidraDwarfForge/issues/262). The writer lives in `ghidradwarfforge.pdb`. It reads the neutral export model and the PE writer context defined by the M0 contract in [#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263), and depends on no Ghidra, `elf`, `dwarf` or `encoding` class. Its tests construct the model directly and run in `src/portableTest`.
+**PRESENT.** This is the Track A design for the Java PDB writer in [#261](https://github.com/zwilcox/GhidraDwarfForge/issues/261), from the M0 prototype in [#262](https://github.com/zwilcox/GhidraDwarfForge/issues/262). Milestones M1 to M8 are in place. The table below lists what each adds, [What the writer writes now](#what-the-writer-writes-now) gives the evidence for each, and [Limits](#limits) collects what is still UNVERIFIED or UNCERTAIN. The writer lives in `ghidradwarfforge.pdb`. It reads the neutral export model and the PE writer context defined by the M0 contract in [#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263), and depends on no Ghidra, `elf`, `dwarf` or `encoding` class. Its tests construct the model directly and run in `src/portableTest`.
 
 ## M0 prototype evidence
 
@@ -316,6 +316,45 @@ The two agree when the unnamed member has the record's default access. `classes.
 **UNVERIFIED:** no debugger has read the writer's C++ records yet. Track B's [#277](https://github.com/zwilcox/GhidraDwarfForge/issues/277) fills the model from Ghidra's RTTI analysis and checks it on Windows.
 
 M7 adds no source file. `mutation-check.py` has 323 PDB mutants.
+
+**PRESENT, M8 ([#278](https://github.com/zwilcox/GhidraDwarfForge/issues/278)).** The writer handles the experimental targets that [#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263) records: ARM32 (`ARMNT`, 0x01c4), MIPS R4000 (0x0166), PowerPC (0x01f0) and SH4 (0x01a6). `S_COMPILE3` already named their CPUs: `CV_CFL_ARMNT`, `CV_CFL_MIPSR4000`, `CV_CFL_PPC601` and `CV_CFL_SH4`.
+
+`CodeViewRegisters` gains a register table for each. The keys are Ghidra 12.2's base registers in the language its PE loader selects, and the numbers are cvconst.h's:
+- ARM, `ARM:LE:32:v8`: `r0` to `r12`, `sp` and `lr` are `CV_ARM_R0` to `CV_ARM_LR`. `s0` to `s31`, `d0` to `d31` and `q0` to `q15` are `CV_ARM_FSn`, `CV_ARM_NDn` and `CV_ARM_NQn`. Each is a slice of Ghidra's `qn`.
+- MIPS, `MIPS:LE:32:default`: `zero` to `ra` are `CV_M4_IntZERO` to `CV_M4_IntRA`. `f0` to `f31` are `CV_M4_FltF0` to `CV_M4_FltF31`, the halves of Ghidra's `f0_1` to `f30_31`.
+- PowerPC, `PowerPC:LE:32:default`: `r0` to `r31` are `CV_PPC_GPR0` to `CV_PPC_GPR31`, numbered from 1. `f0` to `f31`, the high halves of Ghidra's `vs0` to `vs31`, are `CV_PPC_FPR0` to `CV_PPC_FPR31`.
+- SH4, `SuperH4:LE:32:default`: `r0` to `r15` are `CV_SH3_IntR0` to `CV_SH3_IntR13`, then `CV_SH3_IntFp` and `CV_SH3_IntSp`. `fr0` to `fr15` are `CV_SH_FpR0` to `CV_SH_FpR15`. Ghidra places them in `fv0`, `fv4`, `fv8` and `fv12`, with each pair's odd register in the lower bits.
+
+CodeView has no number for a MIPS register pair, SH4's `drn` or PowerPC's condition fields. The writer reports a location in one as one it can't express.
+
+Where the tables come from:
+- **CONFIRMED:** a headless Ghidra 12.2 script listed each register's base register, lowest bit and width in the four languages, and the tables follow that listing.
+- **CONFIRMED:** Ghidra 12.2's PDB reader (`RegisterName`) gives the same names for every MIPS and PowerPC number and for SH4's general registers. The one difference is that it names MIPS 28 `t2`, where cvconst.h has `CV_M4_IntS2`. It has no names for SH4's floating point registers.
+
+`S_FRAMEPROC` names a frame base by one of four codes, and each machine gives each code its own register. **CONFIRMED** with the writer's PDBs: `llvm-pdbutil` 18 decodes codes 1 and 2 as `VFRAME` and `EBP` on x86, and as `RSP` and `RBP` on x64. On ARMNT, ARM64, MIPS, PowerPC and SH4 it decodes them as no register. clang 16 writes none on ARMNT. So `CodeViewRegisters.frameBases` limits frame bases to x86, x64 and ARM64. On the four experimental targets the writer rejects a procedure with a frame base, and with it every frame-relative location. Content gives them register-relative locations, as clang does on ARMNT. ARM64 keeps M6's behavior. **UNCERTAIN:** which register cdb takes each ARM64 code for; no check here writes one.
+
+The writer adds no other records for these targets. lld's ARM32 PDBs carry no frame data either.
+
+`PdbTargetsTest` covers them:
+- The procedures of clang 16 `-O0` and `-O2` builds of `locals.c` for thumbv7, linked by lld 18, equal lld's in `ProcedureSymbols` form. They hold variables relative to `sp`, in registers and in register pieces. `locals.c` gives the commands.
+- `llvm-pdbutil dump -all` reads a test PDB for each target without errors. The DBI header carries each machine, and `S_COMPILE3` its CPU. `llvm-pdbutil` 18 names the registers of x86, x64, ARM and ARM64 only, and prints other machines' numbers with x86 names, or as `unknown`.
+- The ARM table is checked by the names `llvm-pdbutil` prints for its slices. Each table is checked against cvconst.h's numbers at its ends and at its named registers, along with slices that CodeView doesn't number.
+- Every frame base on the experimental targets is rejected.
+
+**UNVERIFIED:** no debugger has read a PDB for these targets. They are statically checked, as #261 decides.
+
+M8 adds no source file. `mutation-check.py` has 351 PDB mutants.
+
+## Limits
+
+The writer's records are compared with lld's and clang's PDBs. For MIPS, PowerPC and SH4, which lld doesn't link, the comparison is with cvconst.h. `llvm-pdbutil` 18 reads every test PDB without errors. #261 checks x64, x86 and ARM64 live in WinDbg, and ARM32, MIPS, PowerPC and SH4 statically. The writer's own hosted cdb checks run on x64 and ARM64. These limits remain:
+- **x86:** **UNVERIFIED**, no debugger has read the writer's x86 frame data or `S_BPREL32` yet. The x86 lane comes with [#275](https://github.com/zwilcox/GhidraDwarfForge/issues/275).
+- **Experimental targets:** **UNVERIFIED**, no debugger has read a PDB for ARM32, MIPS, PowerPC or SH4. They are checked statically, as #261 decides. `llvm-pdbutil` 18 names only x86, x64, ARM and ARM64 registers. The writer rejects frame bases on these targets.
+- **ARM64 frame bases:** **UNCERTAIN**, which register cdb takes for each `S_FRAMEPROC` frame base code on ARM64. No check writes one, and register-relative locations avoid the question.
+- **C++ records:** **UNVERIFIED**, no debugger has read them yet. [#277](https://github.com/zwilcox/GhidraDwarfForge/issues/277) checks them in WinDbg. **UNCERTAIN:** what a debugger makes of the zero kind of an odd last table slot, which matches clang's bytes.
+- **Compiler string on ARM64:** **UNVERIFIED**, whether cdb needs `clang` in `S_COMPILE3` to read ARM64's by-reference aggregates, those over 16 bytes. The writer names clang only on AMD64, where cdb was shown to need it ([#293](https://github.com/zwilcox/GhidraDwarfForge/pull/293)).
+- **Parameter order:** **UNCERTAIN**, why cdb reads a scope's leading single records as its parameters. The writer writes only the forms the hosted runs confirmed.
+- **Source checksums:** **UNVERIFIED**, whether the WinDbg GUI warns when a source differs from its recorded checksum. cdb doesn't.
 
 ## Determinism rules
 
