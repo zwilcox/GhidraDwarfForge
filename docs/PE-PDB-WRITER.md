@@ -80,6 +80,12 @@ Addresses are preferred-image virtual addresses. `SectionTable` turns each into 
 
 Each module stream holds `S_OBJNAME`, `S_COMPILE3`, then each procedure's `S_GPROC32` or `S_LPROC32` through `S_END`, then `S_LDATA32` for each variable without external linkage. The globals stream refers to each procedure with `S_PROCREF` or `S_LPROCREF` and holds the variables' `S_GDATA32` and `S_LDATA32`. The publics stream holds `S_PUB32` with its address map.
 
+On AMD64, `S_COMPILE3`'s version string is `GhidraDwarfForge CodeView compatible with clang`; on every other machine it is `GhidraDwarfForge`, and `LF_BUILDINFO` names the producer `GhidraDwarfForge` everywhere. WinDbg decides from that string how to read a parameter that is an aggregate passed by value. If `clang` is a separate, lowercase, space-delimited word of the string, cdb takes the parameter's type and location as describing the object, as clang's records and the writer's do. Otherwise, on x64, cdb shows an aggregate that the ABI passes by reference (one not 1, 2, 4 or 8 bytes long) as a pointer to it, and it reads the object's first bytes as that pointer. Neither the language nor the version numbers matter. **CONFIRMED** with cdb on `windows-2025` x64:
+- In runs [49010673936](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/49010673936), [49010923643](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/49010923643) and [49011230594](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/49011230594), only this string changed in otherwise identical PDBs. The writer's, lld's and clang 23.1.7's PDBs each flipped between the two readings with it. With the clang reading, `S_DEFRANGE_REGISTER_REL` at entry and `S_DEFRANGE_REGISTER_REL_INDIR` after the spill gave the object's correct values. The strings `Clang`, `clangx`, `clang-compatible` and `(CodeView for clang)` don't count.
+- In run [49011352976](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/49011352976), this string passed #291's strict comparison on its MSYS2 clang 23.1.7 fixture.
+
+UNVERIFIED: whether cdb treats ARM64's by-reference aggregates, those over 16 bytes, the same way. No probe has covered them, so the label stays on AMD64, where the evidence is.
+
 Both hash tables use LLVM's bucket count. The reference reader searches a bucket in order and stops at the first name that compares above the one it wants. Its comparison puts shorter names first, then compares two ASCII names without case and any other pair byte by byte. Within a bucket, records are sorted by that comparison and then by record offset, as LLVM sorts them. ASCII names that differ only in case go in byte order instead; the reader returns the first of them either way.
 
 Between ASCII names and other names of one length the comparison isn't transitive. In bucket 60, `azkkvkbo` sorts before `Bjscwfzj` without case, `Bjscwfzj` before `Zépjvvz` by bytes, and `Zépjvvz` before `azkkvkbo`. In every order of those three, the search stops before one of them. So in a mixed bucket:
@@ -293,6 +299,12 @@ In the hosted check, the writer's ARM64 PDB carries lld's `ARM64_SP`-relative lo
 - a type listed among a class's nested types is marked nested, and the class marks that it contains one;
 - a table shape writes each pair of slots as `0x55` and an odd last slot as `0x00`. That is what clang 16 wrote for classes with one to five virtual functions. **UNCERTAIN:** what a debugger makes of the zero kind; the writer matches clang's bytes.
 
+The writer departs from clang 16 in one case. When it flattens an unnamed member, each of that member's members becomes no more accessible than the unnamed member itself. In C++, an anonymous union's members are members of the enclosing class with the anonymous member's access. **CONFIRMED** with clang 16.0.6 and `llvm-pdbutil` 18: clang gives them the enclosing record's default access instead:
+- in a class, a public anonymous union's members are private, as are a protected anonymous structure's;
+- in a structure, a private anonymous union's members are public.
+
+The two agree when the unnamed member has the record's default access. `classes.cpp` has no unnamed members, so the comparisons with clang are unaffected.
+
 `PdbTypes` rejects a base that isn't a structure or class, a union with bases or a table pointer, a method whose type isn't a member function of its class, a static method with `this` or another method without it, a `this` type that isn't a pointer, a table pointer without slots, a slot offset on a method that adds no slot, and a table index of 0.
 
 `PdbClassesTest` compares with clang 16 and lld 18 PDBs of `classes.cpp` for x86_64 and i686. `classes.cpp` gives the commands:
@@ -303,7 +315,7 @@ In the hosted check, the writer's ARM64 PDB carries lld's `ARM64_SP`-relative lo
 
 **UNVERIFIED:** no debugger has read the writer's C++ records yet. Track B's [#277](https://github.com/zwilcox/GhidraDwarfForge/issues/277) fills the model from Ghidra's RTTI analysis and checks it on Windows.
 
-M7 adds no source file. `mutation-check.py` has 317 PDB mutants.
+M7 adds no source file. `mutation-check.py` has 323 PDB mutants.
 
 **PRESENT, M8 ([#278](https://github.com/zwilcox/GhidraDwarfForge/issues/278)).** The writer handles the experimental targets that [#263](https://github.com/zwilcox/GhidraDwarfForge/issues/263) records: ARM32 (`ARMNT`, 0x01c4), MIPS R4000 (0x0166), PowerPC (0x01f0) and SH4 (0x01a6). `S_COMPILE3` already named their CPUs: `CV_CFL_ARMNT`, `CV_CFL_MIPSR4000`, `CV_CFL_PPC601` and `CV_CFL_SH4`.
 

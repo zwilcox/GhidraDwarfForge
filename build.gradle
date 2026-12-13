@@ -398,6 +398,8 @@ def smokePrograms = [
         "Checks explicit conditional stack separation and summary isolation"],
     ["variableCoverageInventorySmoke", "coverage.VariableCoverageInventorySmoke",
         "Checks recovered declarations, actual emission and independent scope provenance"],
+    ["windowsX64AllocationSmoke", "WindowsX64AllocationSmoke",
+        "Checks Windows x64 parameter and return storage across both PE compiler specs", "windows-x64-allocation"],
     ["variableStorageSmoke", "locations.VariableStorageSmoke",
         "Checks architecture-neutral storage and target register mappings"]
 ]

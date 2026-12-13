@@ -344,7 +344,7 @@ final class TypeTable {
                 members.add(TypeRecords.tablePointer(add(tpi, TypeRecords.pointer(shape, plainPointer()))));
             }
         }
-        addMembers(aggregate, 0, members);
+        addMembers(aggregate, 0, PdbTypes.Access.PUBLIC, members);
         // Each overload counts as a member, as in clang's count.
         int overloads = 0;
         if (cxx != null) {
@@ -383,8 +383,13 @@ final class TypeTable {
         return index;
     }
 
-    /** Adds an aggregate's members at {@code base}, replacing each unnamed member by its own members. */
-    private void addMembers(PdbTypes.Aggregate aggregate, long base, List<byte[]> members) {
+    /**
+     * Adds an aggregate's members at {@code base}, replacing each unnamed member by its own members. A member is no
+     * more accessible than {@code limit}, the access of the unnamed members that hold it, as C++ makes the members
+     * of an anonymous union members of the enclosing class with the anonymous member's access. clang 16 instead gives
+     * them the enclosing record's default access.
+     */
+    private void addMembers(PdbTypes.Aggregate aggregate, long base, PdbTypes.Access limit, List<byte[]> members) {
         if (!flattening.add(aggregate.key())) {
             throw new IllegalArgumentException("type " + aggregate.key() + " contains itself by value");
         }
@@ -393,15 +398,16 @@ final class TypeTable {
             if (offset > 0xFFFF_FFFFL) {
                 throw new IllegalArgumentException("member offset past 4 GB in " + aggregate.key());
             }
+            PdbTypes.Access access = member.access().code < limit.code ? member.access() : limit;
             if (member.name().isEmpty()) {
-                addMembers((PdbTypes.Aggregate) types.get(member.type()), offset, members);
+                addMembers((PdbTypes.Aggregate) types.get(member.type()), offset, access, members);
                 continue;
             }
             int type = complete(member.type());
             if (member.bitSize() > 0) {
                 type = add(tpi, TypeRecords.bitfield(type, member.bitSize(), member.bitOffset()));
             }
-            members.add(TypeRecords.dataMember(member.access().code, member.name(), type, offset));
+            members.add(TypeRecords.dataMember(access.code, member.name(), type, offset));
         }
         flattening.remove(aggregate.key());
     }
