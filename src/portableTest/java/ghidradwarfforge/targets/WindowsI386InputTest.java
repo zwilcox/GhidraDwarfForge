@@ -8,6 +8,8 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HexFormat;
+import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -39,13 +41,19 @@ final class WindowsI386InputTest {
     private interface Check { void run(WindowsI386Input input) throws IOException; }
 
     private void check(ByteBuffer fixture, Check check) throws IOException {
+        check(fixture, () -> false, check);
+    }
+
+    private void check(ByteBuffer fixture, BooleanSupplier cancelled, Check check) throws IOException {
         Path file = Files.createTempFile(directory, "original", ".exe");
         Files.write(file, fixture.array());
         var image = PeImage.read(file, () -> false);
         try (var channel = FileChannel.open(file)) {
-            check.run(new WindowsI386Input(image, channel, () -> false));
+            check.run(new WindowsI386Input(image, channel, cancelled));
         }
-        assertArrayEquals(fixture.array(), Files.readAllBytes(file));
+        finally {
+            assertArrayEquals(fixture.array(), Files.readAllBytes(file));
+        }
     }
 
     @Test
@@ -76,5 +84,74 @@ final class WindowsI386InputTest {
         assertThrows(IllegalArgumentException.class, () -> check(fixture().putInt(0x604, 32), input -> {}));
         check(fixture().putInt(0x211, (int) BASE + 0x1000), input ->
             assertThrows(IllegalArgumentException.class, () -> input.verify(BASE + 0x1010, HexFormat.of().parseHex("a300104000"), 0)));
+    }
+
+    @Test
+    void rejectsIncompleteOrOutOfBoundsRelocationsBeforeDecodingInstructions() {
+        for (var invalid : new ByteBuffer[] {
+                fixture().putShort(0x96, (short) 1),
+                fixture().putInt(DIRECTORY, 0),
+                fixture().putInt(DIRECTORY + 4, 0),
+                fixture().putInt(DIRECTORY + 4, 0x1000001),
+                fixture().putInt(DIRECTORY + 4, 16),
+                fixture().putInt(0x600, 0x1001),
+                fixture().putInt(0x604, 4),
+                fixture().putInt(0x604, 10),
+                fixture().putInt(0x600, 0x4000) }) {
+            assertThrows(IllegalArgumentException.class, () -> check(invalid,
+                input -> fail("Malformed metadata must fail before instruction verification")));
+        }
+        assertThrows(IOException.class, () -> check(fixture().putInt(DIRECTORY, 0x4000),
+            input -> fail("Out-of-image metadata must fail before instruction verification")));
+        assertThrows(CancellationException.class, () -> check(fixture(), () -> true,
+            input -> fail("Cancellation must stop relocation scanning")));
+    }
+
+    @Test
+    void checksOnlyDeclaredRelocationsAndCompleteInstructions() throws IOException {
+        var fixed = fixture().putInt(OPTIONAL + 92, 5).putShort(0x96, (short) 1);
+        check(fixed, input -> assertEquals(BASE + 0x2000,
+            input.verify(BASE + 0x1010, HexFormat.of().parseHex("a300204000"), 0)));
+        check(fixture().put(0x220, (byte) 0x90), input -> {
+            assertEquals(-1, input.verify(BASE + 0x1020, new byte[] { (byte) 0x90 }, 0x100000));
+            assertThrows(IllegalArgumentException.class, () -> input.verify(BASE + 0x1020, new byte[0], 0));
+            assertThrows(IllegalArgumentException.class, () -> input.verify(BASE + 0x1020, new byte[16], 0));
+            assertThrows(IllegalArgumentException.class, () -> input.verify(BASE + 0x4000, new byte[] { 0 }, 0));
+        });
+        var overlapping = fixture().putShort(0x608, (short) 0x300e).putShort(0x60a, (short) 0x3012);
+        for (var ambiguous : new ByteBuffer[] { overlapping, fixture().putShort(0x608, (short) 0x3010) }) {
+            check(ambiguous, input -> assertThrows(IllegalArgumentException.class, () ->
+                input.verify(BASE + 0x1010, HexFormat.of().parseHex("a300204000"), 0)));
+        }
+    }
+
+    @Test
+    void distinguishesReadOnlyDataFromWritableAndUnmappedOperands() throws IOException {
+        check(fixture().put(0x210, (byte) 0xa1).putInt(0x211, (int) BASE + 0x3000), input ->
+            assertEquals(BASE + 0x3000, input.verify(BASE + 0x1010, HexFormat.of().parseHex("a100304000"), 0)));
+        check(fixture().putInt(0x211, (int) BASE + 0x3000), input ->
+            assertThrows(IllegalArgumentException.class, () ->
+                input.verify(BASE + 0x1010, HexFormat.of().parseHex("a300304000"), 0)));
+        check(fixture().putInt(0x211, (int) BASE + 0x4000), input ->
+            assertThrows(IllegalArgumentException.class, () ->
+                input.verify(BASE + 0x1010, HexFormat.of().parseHex("a300404000"), 0)));
+    }
+
+    @Test
+    void rejectsIncompleteIntervalsInOriginalImageCoordinates() throws IOException {
+        var original = fixture().array();
+        Path file = directory.resolve("bounded.exe");
+        Files.write(file, original);
+        var image = PeImage.read(file, () -> false);
+        try (var channel = FileChannel.open(file)) {
+            assertArrayEquals(HexFormat.of().parseHex("a300204000"), image.readImageBytes(channel, 0x1010, 5).array());
+            assertEquals("PE byte interval is outside the original image", assertThrows(IOException.class,
+                () -> image.readImageBytes(channel, -1, 1)).getMessage());
+            assertEquals("PE byte interval is outside the original image", assertThrows(IOException.class,
+                () -> image.readImageBytes(channel, 0x1010, 0)).getMessage());
+            assertEquals("PE byte interval is outside the original image", assertThrows(IOException.class,
+                () -> image.readImageBytes(channel, 0x3fff, 2)).getMessage());
+        }
+        assertArrayEquals(original, Files.readAllBytes(file));
     }
 }

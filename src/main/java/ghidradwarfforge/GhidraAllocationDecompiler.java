@@ -78,9 +78,11 @@ public final class GhidraAllocationDecompiler extends DecompInterface {
             try {
                 var replacement = savedFunction;
                 if (resolved.returnStorage() != null) {
+                    var convention = GhidraParameterAllocation.effectiveCallingConvention(function);
+                    if (convention == null) throw new IOException("Missing calling convention for allocation correction");
                     var view = functionView(function, resolved);
                     var high = new HighFunction(view, program.getLanguage(), program.getCompilerSpec(), getDataTypeManager());
-                    high.grabFromFunction(function.getCallingConvention().getExtrapop(), true, false);
+                    high.grabFromFunction(convention.getExtrapop(), true, false);
                     var corrected = new GhidraEncoderTree(monitor);
                     high.encode(corrected, function.getSymbol().getID(), function.getParentNamespace(), address, 1);
                     var alternative = corrected.roots();

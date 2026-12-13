@@ -1,0 +1,96 @@
+#0 S_GPROC32 [size = 48] `scopes`
+    parent = 0, end = #17, addr = 0001:0000, code size = 67
+    type = `int (int, int)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 0, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = NONE, param fp reg = NONE
+#2 S_LOCAL [size = 16] `count`
+    type = `int`, flags = param
+#3 S_DEFRANGE_REGISTER [size = 16]
+    register = ECX, may have no name = false, range start = 0001:0000, length = 67
+    gaps = []
+#4 S_LOCAL [size = 16] `step`
+    type = `int`, flags = param
+#5 S_DEFRANGE_REGISTER [size = 16]
+    register = EDX, may have no name = false, range start = 0001:0000, length = 67
+    gaps = []
+#6 S_LDATA32 [size = 20] `calls`
+    type = `int`, addr = 0003:0000
+#7 S_BLOCK32 [size = 24] ``
+    parent = #0, end = #8
+    code size = 33, addr = 0001:0021
+#8 S_END [size = 4]
+#9 S_BLOCK32 [size = 24] ``
+    parent = #0, end = #16
+    code size = 10, addr = 0001:0054
+#10 S_LOCAL [size = 12] `i`
+    type = `int`, flags = none
+#11 S_DEFRANGE_REGISTER [size = 16]
+    register = EDX, may have no name = false, range start = 0001:0054, length = 13
+    gaps = []
+#12 S_BLOCK32 [size = 24] ``
+    parent = #9, end = #15
+    code size = 10, addr = 0001:0054
+#13 S_LOCAL [size = 12] `i`
+    type = `int`, flags = none
+#14 S_DEFRANGE_REGISTER [size = 16]
+    register = ECX, may have no name = false, range start = 0001:0054, length = 13
+    gaps = []
+#15 S_END [size = 4]
+#16 S_END [size = 4]
+#17 S_END [size = 4]
+
+#0 S_GPROC32 [size = 48] `split`
+    parent = 0, end = #6, addr = 0001:0080, code size = 10
+    type = `__int64 (pair)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 0, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = NONE, param fp reg = NONE
+#2 S_LOCAL [size = 16] `value`
+    type = `pair`, flags = param
+#3 S_DEFRANGE_SUBFIELD_REGISTER [size = 20]
+    register = ECX, may have no name = true, offset in parent = 0
+    range = [0001:0083,+7), gaps = []
+#4 S_LOCAL [size = 16] `copy`
+    type = `pair`, flags = none
+#5 S_DEFRANGE_SUBFIELD_REGISTER [size = 20]
+    register = ECX, may have no name = true, offset in parent = 0
+    range = [0001:0083,+7), gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 48] `aligned`
+    parent = 0, end = #9, addr = 0001:0096, code size = 82
+    type = `int (int)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 56, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RBP
+#2 S_LOCAL [size = 16] `seed`
+    type = `int`, flags = param
+#3 S_DEFRANGE_REGISTER [size = 16]
+    register = ECX, may have no name = false, range start = 0001:0096, length = 45
+    gaps = []
+#4 S_DEFRANGE_REGISTER [size = 16]
+    register = EAX, may have no name = false, range start = 0001:0141, length = 37
+    gaps = []
+#5 S_LOCAL [size = 16] `block`
+    type = ``, flags = none
+#6 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:0112,+66)
+    gaps = []
+#7 S_BLOCK32 [size = 24] ``
+    parent = #0, end = #8
+    code size = 47, addr = 0001:0112
+#8 S_END [size = 4]
+#9 S_END [size = 4]
+
+#0 S_GPROC32 [size = 48] `entry`
+    parent = 0, end = #2, addr = 0001:0192, code size = 66
+    type = `int ()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 40, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 16, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_END [size = 4]

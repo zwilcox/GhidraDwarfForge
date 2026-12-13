@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 
 import ghidra.app.script.GhidraScript;
@@ -15,8 +15,12 @@ import ghidradwarfforge.GhidraExportCommand;
 public final class CancelStagedPeExport extends GhidraScript {
     @Override
     protected void run() throws Exception {
-        var outputArgument = Arrays.stream(getScriptArgs()).filter(arg -> arg.startsWith("--output=")).findFirst().orElseThrow();
-        Path pdb = Path.of(outputArgument.substring("--output=".length())).toAbsolutePath();
+        List<String> arguments = List.of(getScriptArgs());
+        int outputIndex = arguments.indexOf("--output");
+        if (outputIndex < 0 || outputIndex + 1 >= arguments.size()) {
+            throw new IllegalArgumentException("Expected --output followed by the fixture PDB path");
+        }
+        Path pdb = Path.of(arguments.get(outputIndex + 1)).toAbsolutePath();
         Path source = pdb.resolveSibling(pdb.getFileName() + ".c");
         if (Files.exists(pdb) || Files.exists(source)) throw new IllegalArgumentException("Expected an empty output pair");
         var staged = new TaskMonitorAdapter(true) {

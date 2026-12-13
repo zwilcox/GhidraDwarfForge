@@ -1,0 +1,630 @@
+#0 S_GPROC32 [size = 56] `operator delete`
+    parent = 0, end = #4, addr = 0001:0000, code size = 7
+    type = `void (void*)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 12] ``
+    type = `void*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:0005,+2)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 56] `operator delete`
+    parent = 0, end = #6, addr = 0001:0016, code size = 18
+    type = `void (void*, unsigned __int64)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 16, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 12] ``
+    type = `void*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:0029,+5)
+    gaps = []
+#4 S_LOCAL [size = 12] ``
+    type = `unsigned __int64`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 8, range = [0001:0029,+5)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 44] `use`
+    parent = 0, end = #4, addr = 0001:0048, code size = 26
+    type = `int (shapes::Base*)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 40, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `base`
+    type = `shapes::Base*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 32, range = [0001:0057,+17)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 48] `entry`
+    parent = 0, end = #12, addr = 0001:0080, code size = 389
+    type = `int ()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 232, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 20] `square`
+    type = `shapes::Square`, flags = none
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 208, range = [0001:0087,+382)
+    gaps = []
+#4 S_LOCAL [size = 20] `tagged`
+    type = `shapes::Tagged`, flags = none
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 168, range = [0001:0087,+382)
+    gaps = []
+#6 S_LOCAL [size = 20] `diamond`
+    type = `shapes::Diamond`, flags = none
+#7 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 112, range = [0001:0087,+382)
+    gaps = []
+#8 S_LOCAL [size = 20] `shared`
+    type = `shapes::Shared`, flags = none
+#9 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 80, range = [0001:0087,+382)
+    gaps = []
+#10 S_LOCAL [size = 20] `counter`
+    type = `shapes::Counter`, flags = none
+#11 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 72, range = [0001:0087,+382)
+    gaps = []
+#12 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Square::Square`
+    parent = 0, end = #4, addr = 0001:0480, code size = 44
+    type = `void shapes::Square::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 56, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Square*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:0499,+25)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Square::grow`
+    parent = 0, end = #6, addr = 0001:0528, code size = 31
+    type = `void shapes::Square::(int)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 16, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Square*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:0544,+15)
+    gaps = []
+#4 S_LOCAL [size = 16] `by`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 12, range = [0001:0544,+15)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Square::grow`
+    parent = 0, end = #6, addr = 0001:0560, code size = 35
+    type = `void shapes::Square::(double)`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 16, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Square*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:0578,+17)
+    gaps = []
+#4 S_LOCAL [size = 16] `by`
+    type = `double`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 8, range = [0001:0578,+17)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Tagged::Tagged`
+    parent = 0, end = #4, addr = 0001:0608, code size = 69
+    type = `void shapes::Tagged::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 56, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Tagged*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:0627,+50)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Diamond::Diamond`
+    parent = 0, end = #6, addr = 0001:0688, code size = 139
+    type = `void shapes::Diamond::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 72, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Diamond*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:0716,+111)
+    gaps = []
+#4 S_LOCAL [size = 28] `is_most_derived`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 60, range = [0001:0716,+111)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Shared::Shared`
+    parent = 0, end = #6, addr = 0001:0832, code size = 100
+    type = `void shapes::Shared::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 72, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Shared*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:0860,+72)
+    gaps = []
+#4 S_LOCAL [size = 28] `is_most_derived`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 60, range = [0001:0860,+72)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Counter::Counter`
+    parent = 0, end = #4, addr = 0001:0944, code size = 24
+    type = `void shapes::Counter::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Counter*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:0953,+15)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Counter::next`
+    parent = 0, end = #4, addr = 0001:0976, code size = 18
+    type = `int shapes::Counter::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Counter*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:0985,+9)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Counter::limit`
+    parent = 0, end = #2, addr = 0001:1008, code size = 6
+    type = `int shapes::Counter::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 0, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = NONE, param fp reg = NONE
+#2 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Shared::~Shared`
+    parent = 0, end = #4, addr = 0001:1024, code size = 48
+    type = `void shapes::Shared::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 56, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Shared*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:1043,+29)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 68] `shapes::Diamond::~Diamond`
+    parent = 0, end = #4, addr = 0001:1072, code size = 48
+    type = `void shapes::Diamond::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 56, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Diamond*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:1091,+29)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Tagged::~Tagged`
+    parent = 0, end = #4, addr = 0001:1120, code size = 25
+    type = `void shapes::Tagged::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 40, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Tagged*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 32, range = [0001:1134,+11)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Square::~Square`
+    parent = 0, end = #4, addr = 0001:1152, code size = 25
+    type = `void shapes::Square::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 40, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Square*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 32, range = [0001:1166,+11)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Base::Base`
+    parent = 0, end = #4, addr = 0001:1184, code size = 21
+    type = `void shapes::Base::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Base*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:1193,+12)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Square::~Square`
+    parent = 0, end = #6, addr = 0001:1216, code size = 74
+    type = `void shapes::Square::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 72, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Square*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:1252,+38)
+    gaps = []
+#4 S_LOCAL [size = 32] `should_call_delete`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 60, range = [0001:1252,+38)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Square::area`
+    parent = 0, end = #4, addr = 0001:1296, code size = 18
+    type = `int shapes::Square::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `const shapes::Square*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:1305,+9)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Base::~Base`
+    parent = 0, end = #6, addr = 0001:1328, code size = 74
+    type = `void shapes::Base::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 72, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Base*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:1364,+38)
+    gaps = []
+#4 S_LOCAL [size = 32] `should_call_delete`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 60, range = [0001:1364,+38)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Base::area`
+    parent = 0, end = #4, addr = 0001:1408, code size = 9
+    type = `int shapes::Base::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `const shapes::Base*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:1413,+4)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Base::~Base`
+    parent = 0, end = #4, addr = 0001:1424, code size = 7
+    type = `void shapes::Base::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Base*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:1429,+2)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Named::Named`
+    parent = 0, end = #4, addr = 0001:1440, code size = 21
+    type = `void shapes::Named::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Named*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:1449,+12)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Tagged::~Tagged`
+    parent = 0, end = #6, addr = 0001:1472, code size = 74
+    type = `void shapes::Tagged::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 72, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Tagged*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:1508,+38)
+    gaps = []
+#4 S_LOCAL [size = 32] `should_call_delete`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 60, range = [0001:1508,+38)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Tagged::area`
+    parent = 0, end = #4, addr = 0001:1552, code size = 14
+    type = `int shapes::Tagged::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `const shapes::Tagged*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:1561,+5)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Named::label`
+    parent = 0, end = #4, addr = 0001:1568, code size = 15
+    type = `const char* shapes::Named::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `const shapes::Named*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:1577,+6)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Left::Left`
+    parent = 0, end = #6, addr = 0001:1584, code size = 100
+    type = `void shapes::Left::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 72, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Left*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:1612,+72)
+    gaps = []
+#4 S_LOCAL [size = 28] `is_most_derived`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 60, range = [0001:1612,+72)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Right::Right`
+    parent = 0, end = #6, addr = 0001:1696, code size = 100
+    type = `void shapes::Right::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 72, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Right*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:1724,+72)
+    gaps = []
+#4 S_LOCAL [size = 28] `is_most_derived`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 60, range = [0001:1724,+72)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 68] `shapes::Diamond::~Diamond`
+    parent = 0, end = #6, addr = 0001:1808, code size = 78
+    type = `void shapes::Diamond::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 72, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Diamond*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:1848,+38)
+    gaps = []
+#4 S_LOCAL [size = 32] `should_call_delete`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 60, range = [0001:1848,+38)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Left::~Left`
+    parent = 0, end = #6, addr = 0001:1888, code size = 78
+    type = `void shapes::Left::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 72, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Left*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:1928,+38)
+    gaps = []
+#4 S_LOCAL [size = 32] `should_call_delete`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 60, range = [0001:1928,+38)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Left::~Left`
+    parent = 0, end = #4, addr = 0001:1968, code size = 48
+    type = `void shapes::Left::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 56, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Left*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:1987,+29)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 60] `shapes::Left::~Left`
+    parent = 0, end = #4, addr = 0001:2016, code size = 7
+    type = `void shapes::Left::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Left*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:2021,+2)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Right::~Right`
+    parent = 0, end = #6, addr = 0001:2032, code size = 78
+    type = `void shapes::Right::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 72, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Right*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:2072,+38)
+    gaps = []
+#4 S_LOCAL [size = 32] `should_call_delete`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 60, range = [0001:2072,+38)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Right::~Right`
+    parent = 0, end = #4, addr = 0001:2112, code size = 48
+    type = `void shapes::Right::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 56, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Right*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:2131,+29)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Right::~Right`
+    parent = 0, end = #4, addr = 0001:2160, code size = 7
+    type = `void shapes::Right::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Right*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:2165,+2)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Shared::~Shared`
+    parent = 0, end = #6, addr = 0001:2176, code size = 78
+    type = `void shapes::Shared::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 72, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Shared*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:2216,+38)
+    gaps = []
+#4 S_LOCAL [size = 32] `should_call_delete`
+    type = `int`, flags = param
+#5 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 60, range = [0001:2216,+38)
+    gaps = []
+#6 S_END [size = 4]
+
+#0 S_GPROC32 [size = 64] `shapes::Shared::~Shared`
+    parent = 0, end = #4, addr = 0001:2256, code size = 7
+    type = `void shapes::Shared::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 8, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Shared*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 0, range = [0001:2261,+2)
+    gaps = []
+#4 S_END [size = 4]
+
+#0 S_GPROC32 [size = 68] `shapes::Diamond::~Diamond`
+    parent = 0, end = #4, addr = 0001:2272, code size = 56
+    type = `void shapes::Diamond::()`, debug start = 0, debug end = 0, flags = none
+#1 S_FRAMEPROC [size = 32]
+    size = 56, padding size = 0, offset to padding = 0
+    bytes of callee saved registers = 0, exception handler addr = 0000:0000
+    local fp reg = RSP, param fp reg = RSP
+#2 S_LOCAL [size = 16] `this`
+    type = `shapes::Diamond*`, flags = param
+#3 S_DEFRANGE_FRAMEPOINTER_REL [size = 16]
+    offset = 48, range = [0001:2295,+33)
+    gaps = []
+#4 S_END [size = 4]

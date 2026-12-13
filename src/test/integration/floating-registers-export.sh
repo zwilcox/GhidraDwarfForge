@@ -227,8 +227,19 @@ PYTHON
                 if [[ "$abi_profile" == mips-fp32 ]]; then
                     if grep -Fq 'Omitted location for fp_double::' "$case_dir/headless.txt"; then exit 1; fi
                 else
-                    grep -Fq 'Omitted location for fp_double::first' "$case_dir/headless.txt"
-                    grep -Fq 'no audited DWARF mapping for Ghidra register f12_13' "$case_dir/headless.txt"
+                    python3 - "$case_dir/headless.txt" <<'PYTHON'
+import json
+from pathlib import Path
+import sys
+
+report, = (json.loads(line[line.index('{'):line.rindex('}') + 1])
+    for line in Path(sys.argv[1]).read_text().splitlines() if 'GhidraDwarfForge report:' in line)
+for parameter, register in (('first', 'f12_13'), ('second', 'f14_15')):
+    omissions = [entry for entry in report['omittedLocations']
+        if entry['function'] == 'fp_double' and entry['kind'] == 'PARAMETER' and entry['variable'] == parameter]
+    assert omissions and all(entry['reason'] == 'UNMAPPED_REGISTER' and
+        entry['diagnostic'].split()[-1] == register for entry in omissions), (parameter, omissions)
+PYTHON
                 fi
             fi
             if [[ "$target" == arm32 ]]; then

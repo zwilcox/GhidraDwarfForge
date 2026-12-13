@@ -6,11 +6,13 @@ import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
 import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.export.ExportControl;
+import ghidradwarfforge.export.ExportInventory.Omission;
 import ghidradwarfforge.locations.VariableStorageModel.VariableKind;
 import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
 import ghidradwarfforge.model.FunctionRange;
@@ -25,6 +27,9 @@ import ghidradwarfforge.types.TypeGraph.TypeRef;
 
 /** Joins a saved declaration to storage proven for the same variable, kind, and function. */
 final class PdbVariableDeclarations {
+    /** Length and kind, type index, flags and the terminating zero of S_LOCAL. */
+    private static final int MAX_LOCAL_NAME_BYTES = 0xff00 - 11;
+
     private record Key(long address, String function, VariableKind kind, String name) { }
 
     private final TypeGraph graph;
@@ -35,13 +40,15 @@ final class PdbVariableDeclarations {
     private final Set<Key> ambiguous = new HashSet<>();
     private final PdbStorageLowering lowering;
     private final PdbLocationInventory.Builder inventory;
+    private final List<Omission> symbolOmissions;
     private final ExportControl control;
 
     PdbVariableDeclarations(ProgramTypeModel model, PdbStorageLowering lowering,
-            PdbLocationInventory.Builder inventory, ExportControl control) {
+            PdbLocationInventory.Builder inventory, List<Omission> symbolOmissions, ExportControl control) {
         this.graph = model.types();
         this.lowering = lowering;
         this.inventory = inventory;
+        this.symbolOmissions = symbolOmissions;
         this.control = control;
         var names = new HashSet<Key>();
         var canonicalNames = new HashMap<Long, String>();
@@ -71,35 +78,62 @@ final class PdbVariableDeclarations {
         }
     }
 
-    PdbContent.Local declare(FunctionSignature owner, String block, String savedName, String displayName, String reportName,
+    Optional<PdbContent.Local> declare(FunctionSignature owner, String block, String savedName, String displayName, String reportName,
             TypeRef type, long size, VariableKind kind, List<PdbContent.Range> visible,
             List<PdbLocalPlan.AnchorRange> anchors, PdbContent.FrameBase frameBase) {
         var key = new Key(owner.address(), owner.name(), kind, savedName);
         var variable = variables.get(key);
+        boolean parameter = kind == VariableKind.PARAMETER;
+        String field = parameter ? "parameter" : "local";
         if (variable != null) {
             represented.computeIfAbsent(key, unused -> new ArrayList<>()).addAll(visible);
-            if (ambiguous.contains(key)) {
-                for (var interval : visible) {
-                    control.checkCancelled();
-                    inventory.omit(owner.name(), owner.address(), block, reportName, kind == VariableKind.PARAMETER, interval,
-                        "AMBIGUOUS_VARIABLE_IDENTITY", "Several saved declarations share the same storage lookup key",
-                        "saved declarations and function-owned storage");
-                }
-                return new PdbContent.Local(displayName, type.key(), kind == VariableKind.PARAMETER);
+        }
+        if (!fitsVariableName(owner, block, displayName, reportName, field, parameter, visible, MAX_LOCAL_NAME_BYTES)) {
+            return Optional.empty();
+        }
+        if (variable != null && ambiguous.contains(key)) {
+            for (var interval : visible) {
+                control.checkCancelled();
+                inventory.omit(owner.name(), owner.address(), block, reportName, parameter, interval,
+                    "AMBIGUOUS_VARIABLE_IDENTITY", "Several saved declarations share the same storage lookup key",
+                    "saved declarations and function-owned storage");
             }
+            return Optional.of(new PdbContent.Local(displayName, type.key(), parameter));
         }
         long bytes = size;
         if (bytes == 0 && variable != null) bytes = variable.byteSize();
-        var local = PdbLocalPlan.build(displayName, type.key(), kind == VariableKind.PARAMETER, bytes,
+        var local = PdbLocalPlan.build(displayName, type.key(), parameter, bytes,
             variable == null ? List.of() : variable.locations(), visible, anchors, frameBase, lowering,
             offset -> memberBits(type, offset), control);
+        var locations = local.local().locations();
+        // A full-procedure register-relative location is written as S_REGREL32, which has four more fixed bytes.
+        if (block.isEmpty() && locations.size() == 1 &&
+                locations.getFirst() instanceof PdbContent.RegisterRelative relative && relative.ranges().equals(visible) &&
+                !fitsVariableName(owner, block, displayName, reportName, field, parameter, visible,
+                    PdbSymbolPlan.MAX_DATA_OR_PUBLIC_NAME_BYTES)) {
+            return Optional.empty();
+        }
         inventory.add(owner.name(), owner.address(), block, reportName, local);
-        return local.local();
+        return Optional.of(local.local());
+    }
+
+    private boolean fitsVariableName(FunctionSignature owner, String block, String name, String reportName,
+            String field, boolean parameter, List<PdbContent.Range> visible, int maxBytes) {
+        if (PdbSymbolPlan.fitsName(name, owner.address(), field, maxBytes, symbolOmissions)) return true;
+        for (var interval : visible) {
+            control.checkCancelled();
+            inventory.omit(owner.name(), owner.address(), block, reportName, parameter, interval,
+                "CODEVIEW_NAME_TOO_LONG", "The variable name exceeds the UTF-8 budget for its CodeView symbol",
+                "saved variable declaration");
+        }
+        return false;
     }
 
     boolean fixedObject(FunctionSignature owner, FunctionStaticVariable object, List<PdbContent.Range> visible,
             PeWriterContext context) {
         fixedScopes.computeIfAbsent(object, ignored -> new ArrayList<>()).addAll(visible);
+        if (!fitsVariableName(owner, object.block(), object.name(), object.name(), "function static", false, visible,
+                PdbSymbolPlan.MAX_DATA_OR_PUBLIC_NAME_BYTES)) return false;
         boolean mapped = PeImage.locate(context.sections(), context.preferredImageBase(), object.address(), object.size()).isPresent();
         for (var interval : visible) {
             control.checkCancelled();

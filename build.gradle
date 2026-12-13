@@ -262,6 +262,8 @@ def smokePrograms = [
         "Checks actual ELF metadata against bounded debugger call profiles"],
     ["i386ParameterAllocationSmoke", "I386ParameterAllocationSmoke",
         "Checks isolated i386 computed extended floating-return allocation and preserved analyst storage", "i386-allocation"],
+    ["i386WindowsFrameAdmissionSmoke", "targets.WindowsI386FrameAdmissionSmoke",
+        "Checks Windows x86 frame admission against original PE bytes", "i386-windows-frame-admission"],
     ["indirectParameterStorageSmoke", "IndirectParameterStorageSmoke",
         "Checks genuine indirect ABI pointer spill, reload and invalidation", "indirect-parameter"],
     ["inspectedCallsSmoke", "InspectedCallsSmoke",
