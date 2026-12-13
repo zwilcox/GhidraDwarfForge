@@ -4,13 +4,20 @@ import java.util.List;
 
 /** Encoders for the CodeView type and id records the writer emits. */
 final class TypeRecords {
+    static final int LF_VTSHAPE = 0x000a;
     static final int LF_MODIFIER = 0x1001;
     static final int LF_POINTER = 0x1002;
     static final int LF_PROCEDURE = 0x1008;
+    static final int LF_MFUNCTION = 0x1009;
     static final int LF_ARGLIST = 0x1201;
     static final int LF_FIELDLIST = 0x1203;
     static final int LF_BITFIELD = 0x1205;
+    static final int LF_METHODLIST = 0x1206;
+    static final int LF_BCLASS = 0x1400;
+    static final int LF_VBCLASS = 0x1401;
+    static final int LF_IVBCLASS = 0x1402;
     static final int LF_INDEX = 0x1404;
+    static final int LF_VFUNCTAB = 0x1409;
     static final int LF_ENUMERATE = 0x1502;
     static final int LF_ARRAY = 0x1503;
     static final int LF_CLASS = 0x1504;
@@ -18,8 +25,13 @@ final class TypeRecords {
     static final int LF_UNION = 0x1506;
     static final int LF_ENUM = 0x1507;
     static final int LF_MEMBER = 0x150d;
+    static final int LF_STMEMBER = 0x150e;
+    static final int LF_METHOD = 0x150f;
+    static final int LF_NESTTYPE = 0x1510;
+    static final int LF_ONEMETHOD = 0x1511;
     static final int LF_INTERFACE = 0x1519;
     static final int LF_FUNC_ID = 0x1601;
+    static final int LF_MFUNC_ID = 0x1602;
     static final int LF_BUILDINFO = 0x1603;
     static final int LF_STRING_ID = 0x1605;
 
@@ -34,6 +46,10 @@ final class TypeRecords {
     /** The longest record, including its length field, that readers accept. */
     static final int MAX_RECORD = 0xFF00;
     static final int CONTINUATION = 8;
+    static final int PROPERTY_CONSTRUCTOR_OR_DESTRUCTOR = 0x02;
+    /** The type is declared inside a class. */
+    static final int PROPERTY_NESTED = 0x08;
+    static final int PROPERTY_CONTAINS_NESTED = 0x10;
     static final int PROPERTY_FORWARD_REFERENCE = 0x80;
     static final int PROPERTY_SCOPED = 0x100;
     /** The record carries a unique name after its name; forward references resolve by it. */
@@ -41,6 +57,9 @@ final class TypeRecords {
     /** Nothing can derive from the type; clang and MSVC mark every union definition so. */
     static final int PROPERTY_SEALED = 0x400;
     static final int ACCESS_PUBLIC = 3;
+    static final int FUNCTION_CONSTRUCTOR = 0x02;
+    /** LLVM's {@code VFTableSlotKind::Near}, which clang writes for every slot. */
+    static final int SLOT_NEAR = 5;
 
     private TypeRecords() {
     }
@@ -140,25 +159,125 @@ final class TypeRecords {
     /** A structure or union; a non-null {@code uniqueName} follows the name and sets its property. */
     static byte[] aggregate(boolean union, int count, int properties, int fieldList, long size, String name,
             String uniqueName) {
+        return aggregate(union ? LF_UNION : LF_STRUCTURE, count, properties, fieldList, 0, size, name, uniqueName);
+    }
+
+    /**
+     * A class, structure or union record of {@code kind}. A class or structure names its
+     * virtual function table's shape, or 0 for none; it never names a derivation list, as
+     * compilers don't.
+     */
+    static byte[] aggregate(int kind, int count, int properties, int fieldList, int shape, long size, String name,
+            String uniqueName) {
         int flags = uniqueName == null ? properties : properties | PROPERTY_UNIQUE_NAME;
         var fields = new LittleEndianOutput().u16(Math.min(count, 0xFFFF)).u16(flags).u32(fieldList);
-        if (!union) {
-            fields.u32(0).u32(0);
+        if (kind != LF_UNION) {
+            fields.u32(0).u32(shape);
         }
         unsigned(fields, size).cString(name);
         if (uniqueName != null) {
             fields.cString(uniqueName);
         }
-        return record(union ? LF_UNION : LF_STRUCTURE, fields);
+        return record(kind, fields);
     }
 
     static byte[] enumeration(int count, int properties, int underlying, int fieldList, String name) {
-        return record(LF_ENUM, new LittleEndianOutput().u16(Math.min(count, 0xFFFF)).u16(properties).u32(underlying)
-            .u32(fieldList).cString(name));
+        return enumeration(count, properties, underlying, fieldList, name, null);
     }
 
-    static byte[] dataMember(String name, int type, long offset) {
-        return member(unsigned(new LittleEndianOutput().u16(LF_MEMBER).u16(ACCESS_PUBLIC).u32(type), offset)
+    /** An enumeration; a non-null {@code uniqueName} follows the name and sets its property. */
+    static byte[] enumeration(int count, int properties, int underlying, int fieldList, String name,
+            String uniqueName) {
+        int flags = uniqueName == null ? properties : properties | PROPERTY_UNIQUE_NAME;
+        var output = new LittleEndianOutput().u16(Math.min(count, 0xFFFF)).u16(flags).u32(underlying).u32(fieldList)
+            .cString(name);
+        if (uniqueName != null) {
+            output.cString(uniqueName);
+        }
+        return record(LF_ENUM, output);
+    }
+
+    /**
+     * A virtual function table's shape: its slot count, then a 4-bit kind per slot, two to a
+     * byte. As clang 16 writes it, each pair of slots is a byte of two near kinds and an odd
+     * last slot is a zero byte.
+     */
+    static byte[] tableShape(int slots) {
+        var fields = new LittleEndianOutput().u16(slots);
+        for (int slot = 0; slot + 1 < slots; slot += 2) {
+            fields.u8(SLOT_NEAR << 4 | SLOT_NEAR);
+        }
+        if (slots % 2 == 1) {
+            fields.u8(0);
+        }
+        return record(LF_VTSHAPE, fields);
+    }
+
+    static byte[] memberFunction(int returnType, int classType, int thisType, int convention, int options,
+            int parameters, int argumentList, int thisAdjust) {
+        return record(LF_MFUNCTION, new LittleEndianOutput().u32(returnType).u32(classType).u32(thisType)
+            .u8(convention).u8(options).u16(parameters).u32(argumentList).u32(thisAdjust));
+    }
+
+    static byte[] memberFunctionId(int classType, int type, String name) {
+        return record(LF_MFUNC_ID, new LittleEndianOutput().u32(classType).u32(type).cString(name));
+    }
+
+    static byte[] baseClass(int attributes, int type, long offset) {
+        return member(unsigned(new LittleEndianOutput().u16(LF_BCLASS).u16(attributes).u32(type), offset));
+    }
+
+    static byte[] virtualBase(boolean indirect, int attributes, int type, int pointerType, long pointerOffset,
+            long tableIndex) {
+        var fields = new LittleEndianOutput().u16(indirect ? LF_IVBCLASS : LF_VBCLASS).u16(attributes).u32(type)
+            .u32(pointerType);
+        return member(unsigned(unsigned(fields, pointerOffset), tableIndex));
+    }
+
+    static byte[] tablePointer(int pointer) {
+        return member(new LittleEndianOutput().u16(LF_VFUNCTAB).u16(0).u32(pointer));
+    }
+
+    static byte[] staticMember(int attributes, int type, String name) {
+        return member(new LittleEndianOutput().u16(LF_STMEMBER).u16(attributes).u32(type).cString(name));
+    }
+
+    /** A method's attributes: its access and its kind. */
+    static int methodAttributes(PdbTypes.Method method) {
+        return method.access().code | method.kind().code << 2;
+    }
+
+    static byte[] oneMethod(PdbTypes.Method method, int type) {
+        var fields = new LittleEndianOutput().u16(LF_ONEMETHOD).u16(methodAttributes(method)).u32(type);
+        if (method.kind().introducing()) {
+            fields.u32(method.tableOffset());
+        }
+        return member(fields.cString(method.name()));
+    }
+
+    /** The overloads of one name, each with its type index. */
+    static byte[] methodList(List<PdbTypes.Method> methods, List<Integer> types) {
+        var list = new LittleEndianOutput();
+        for (int index = 0; index < methods.size(); index++) {
+            PdbTypes.Method method = methods.get(index);
+            list.u16(methodAttributes(method)).u16(0).u32(types.get(index));
+            if (method.kind().introducing()) {
+                list.u32(method.tableOffset());
+            }
+        }
+        return record(LF_METHODLIST, list);
+    }
+
+    static byte[] overloadedMethod(int count, int list, String name) {
+        return member(new LittleEndianOutput().u16(LF_METHOD).u16(count).u32(list).cString(name));
+    }
+
+    static byte[] nestedType(int type, String name) {
+        return member(new LittleEndianOutput().u16(LF_NESTTYPE).u16(0).u32(type).cString(name));
+    }
+
+    static byte[] dataMember(int attributes, String name, int type, long offset) {
+        return member(unsigned(new LittleEndianOutput().u16(LF_MEMBER).u16(attributes).u32(type), offset)
             .cString(name));
     }
 

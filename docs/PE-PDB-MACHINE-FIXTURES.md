@@ -1,0 +1,11 @@
+# Windows x86 and ARM64 debugger fixtures
+
+The #275 fixture builds one optimized, source-linked executable and a compiler reference PDB for each architecture. The compiler PDB stays outside the Ghidra import directory. Validation compares both PDBs against the original PE and uses the same executable bytes for both debugger sessions.
+
+On x86, the caller sequence is `entry`, `Accumulator::bump`, `fastcall_calc`, `stdcall_calc`, and `cdecl_calc`. The last function receives 7 and 11. The fixture disables frame pointers and sibling-call optimization so a stop in the innermost function has four real callers. Decorated public names come from the original linker symbols. The member's decoration carries the class and argument types. [Microsoft decorated names](https://learn.microsoft.com/en-us/cpp/build/reference/decorated-names?view=msvc-170) · [Microsoft thiscall](https://learn.microsoft.com/en-us/cpp/cpp/thiscall?view=msvc-170)
+
+The native ARM64 call mixes integer and floating-point parameters, a homogeneous two-float aggregate, and a ninth integer that exceeds the register argument area. Its caller supplies known values to each position. Parameter storage checks use the actual linked call and the selected Ghidra compiler specification. [Microsoft ARM64 ABI](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170)
+
+The frame check verifies the original PE instruction bytes and loader relocations. For the ordinary Windows thread stack, it uses Ghidra's decoded register and memory effects to verify each direct callee's saved registers, return slot and stack cleanup. Each call site uses the cleanup count proved by the callee's returns. When a call removes its stack arguments, a suspended caller and a running caller may reach the same instruction with different stack pointers. The frame-data rows at that boundary use the debugger's return-address search. Unsupported instructions, ambiguous saved values and unproved code extents produce a diagnostic for the function.
+
+The x86 fixture's static reader requires a frame row at the leaf breakpoint and at every linked return address on the five-function chain. The live check validates each frame's name and return address, and requires the stack pointers to advance toward the entry point.

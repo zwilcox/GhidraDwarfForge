@@ -14,6 +14,7 @@ import ghidradwarfforge.pe.PeImage;
 import ghidradwarfforge.pe.PdbBackend;
 import ghidradwarfforge.pe.PeOutputName;
 import ghidradwarfforge.pe.PeWriterContext;
+import ghidradwarfforge.targets.GhidraMsvcRtti;
 import ghidradwarfforge.output.PdbExportReport;
 import ghidradwarfforge.elf.ElfExportOptions;
 import ghidradwarfforge.dwarf.ExportResult;
@@ -521,7 +522,8 @@ public final class GhidraExportCommand {
         var protectedInputs = collectProtectedInputs(paths.input(), null, null);
         CompanionArtifactPublisher.validate(consistency.inputPath(), outputs, protectedInputs.toArray(Path[]::new));
         String sourceName = paths.source().getFileName().toString();
-        var model = GhidraPeSymbols.extract(currentProgram, image, target, sourceName, monitor, script::println);
+        var model = GhidraPeSymbols.extract(currentProgram, image, consistency.observedInput(), target, sourceName, monitor, script::println);
+        var classLayouts = GhidraMsvcRtti.read(currentProgram, image, consistency.observedInput(), monitor, script::println);
         var source = model.program().syntheticSource();
         int lineTarget = parseSourceLineTarget(options.get("source-lines"));
         var bundle = lineTarget == 0 ? null : ghidradwarfforge.output.SourceBundle.prepare(
@@ -564,7 +566,7 @@ public final class GhidraExportCommand {
                     files.add(new PeWriterContext.SourceFile(part.fileName(), part.fileName(), java.util.HexFormat.of().parseHex(part.sha256())));
                 }
                 var context = new PeWriterContext(image.machine(), image.preferredImageBase(), image.identity(), image.sections(),
-                    module, module + ".obj", files, ownership, bundle == null ? null : bundle.partitions());
+                    module, module + ".obj", files, ownership, bundle == null ? null : bundle.partitions(), classLayouts);
                 var result = new PdbBackend(context).write(model, stages.get(0), control);
                 var artifacts = new ExportReport.Artifacts(paths.input().toString(), consistency.inputSha256(),
                     paths.artifact().toString(), FileDigests.read(stages.get(0), control.cancelled()).sha256(),

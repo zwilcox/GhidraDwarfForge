@@ -1,6 +1,5 @@
 package ghidradwarfforge.pe;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -30,11 +29,6 @@ import ghidradwarfforge.types.ProgramTypeModel.FunctionStaticVariable;
 /** Lowers recovered symbols, checked code extents and source evidence into one synthetic PDB compiland. */
 record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationInventory locations) {
     private static final Comparator<Long> UNSIGNED = Long::compareUnsigned;
-
-    // With the length, kind, fixed fields and terminating NUL, S_[GL]PROC32 needs
-    // 40 bytes besides the UTF-8 name. S_[GL]DATA32 and S_PUB32 each need 15.
-    private static final int MAX_PROCEDURE_NAME_BYTES = 0xff00 - 40;
-    private static final int MAX_DATA_OR_PUBLIC_NAME_BYTES = 0xff00 - 15;
 
     static PdbSymbolPlan build(PeWriterContext context, ExportModel model, ExportControl control) {
         var omissions = new ArrayList<Omission>();
@@ -66,7 +60,9 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
                 }
             }
         }
-        var mapping = types == null ? new PdbTypeMapper.Mapping(PdbTypes.NONE, Map.of()) : PdbTypeMapper.map(types);
+        var mapping = types == null ? new PdbTypeMapper.Mapping(PdbTypes.NONE, Map.of()) :
+            PdbTypeMapper.map(types, PeTarget.forMachine(context.machine()).distinguishesNamedConventions(),
+                model.compilerDefaultConvention(), context.classLayouts());
         record FunctionKey(long address, String lexicalName) { }
         var signatures = new HashMap<FunctionKey, FunctionSignature>();
         var emittedSignatures = new HashSet<FunctionSignature>();
@@ -86,7 +82,14 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
         var publics = new ArrayList<PdbContent.Public>();
         var publicCode = new HashSet<Long>();
         var publicData = new HashSet<Long>();
-        var publicNames = model.program().publicNames().stream().distinct()
+        var allPublicNames = new ArrayList<>(model.program().publicNames());
+        for (var layout : context.classLayouts()) {
+            for (var method : layout.methods()) {
+                control.checkCancelled();
+                allPublicNames.add(new PublicName(method.decoratedName(), method.address(), true));
+            }
+        }
+        var publicNames = allPublicNames.stream().distinct()
             .sorted(Comparator.comparing(PublicName::address, UNSIGNED).thenComparing(PublicName::name)
                 .thenComparing(PublicName::function)).toList();
         for (var name : publicNames) {
@@ -96,17 +99,14 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
                     "UNMAPPED_PUBLIC_ADDRESS", "The public address is outside the applicable original PE sections"));
                 continue;
             }
+            publics.add(new PdbContent.Public(name.name(), name.address(), name.function()));
             (name.function() ? publicCode : publicData).add(name.address());
-            if (fitsName(name.name(), name.address(), "public name", MAX_DATA_OR_PUBLIC_NAME_BYTES, omissions)) {
-                publics.add(new PdbContent.Public(name.name(), name.address(), name.function()));
-            }
         }
         var functionOrder = Comparator.comparing(FunctionSymbol::address, UNSIGNED)
             .thenComparing(FunctionSymbol::qualifiedDisplayName);
         for (var symbol : model.program().functions().stream().sorted(functionOrder).toList()) {
             control.checkCancelled();
             String name = symbol.qualifiedDisplayName();
-            if (!fitsName(name, symbol.address(), "procedure", MAX_PROCEDURE_NAME_BYTES, omissions)) continue;
             long size = 0;
             var separated = new ArrayList<PdbContent.Range>();
             for (var range : symbol.ranges()) {
@@ -157,9 +157,7 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
                     omissions.add(new Omission(name, OptionalLong.of(global.address()), "global", "UNMAPPED_GLOBAL",
                         "The recovered object does not fit one original PE section"));
                 }
-                else if (fitsName(name, global.address(), "global", MAX_DATA_OR_PUBLIC_NAME_BYTES, omissions)) {
-                    globals.add(new PdbContent.Data(name, publicData.contains(global.address()), global.address(), global.type().key()));
-                }
+                else globals.add(new PdbContent.Data(name, publicData.contains(global.address()), global.address(), global.type().key()));
             }
             for (var function : types.functions()) {
                 control.checkCancelled();
@@ -195,7 +193,8 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
         }
         control.checkCancelled();
         var identity = context.identity();
-        var language = model.moduleLanguage() == ExportModel.Language.CXX ? PdbContent.Language.CXX : PdbContent.Language.C;
+        var language = model.moduleLanguage() == ExportModel.Language.CXX || !context.classLayouts().isEmpty()
+            ? PdbContent.Language.CXX : PdbContent.Language.C;
         var files = new ArrayList<PdbContent.SourceFile>();
         for (var file : context.sources()) {
             control.checkCancelled();
@@ -226,20 +225,31 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
             lines.add(new PdbContent.Line(files.get(file).name(), number, row.address(), row.address() + row.byteLength()));
         }
         var module = new PdbContent.Module(context.moduleName(), context.objectName(), language, procedures, globals, files, lines);
+        var procedureSizes = new HashMap<Long, Long>();
+        for (var procedure : procedures) procedureSizes.put(procedure.address(), procedure.length());
+        var frames = new ArrayList<PdbContent.FrameData>();
+        int registerBits = model.target().addressBytes() * Byte.SIZE;
+        for (var frame : model.frames()) {
+            control.checkCancelled();
+            if (!Long.valueOf(frame.size()).equals(procedureSizes.get(frame.address()))) continue;
+            var rows = new ArrayList<PdbContent.FrameRow>();
+            var stack = new PdbContent.Register(frame.stackRegister(), 0, registerBits);
+            for (var row : frame.rows()) {
+                control.checkCancelled();
+                var saved = row.saved().stream().map(reg -> new PdbContent.SavedRegister(
+                    new PdbContent.Register(reg.register(), 0, registerBits), reg.callerOffset())).toList();
+                rows.add(new PdbContent.FrameRow(row.address(), row.cleanupBoundary() ? null : stack,
+                    row.cleanupBoundary() ? 0 : row.callerOffset(), saved, row.localBytes(), null));
+            }
+            frames.add(new PdbContent.FrameData(frame.address(), frame.size(), frame.stackParameterBytes(),
+                frame.prologueEnd(), rows));
+        }
         var content = new PdbContent(new PdbIdentity(identity.guidWireBytes(), identity.age(), identity.signature()),
-            context.machine(), context.preferredImageBase(), sections, List.of(module), publics, mapping.types());
+            context.machine(), context.preferredImageBase(), sections, List.of(module), publics, mapping.types(), frames);
         var counts = new PdbProcedureScopes.Counts();
         for (var procedure : procedures) counts.add(procedure.scope(), control);
         return new PdbSymbolPlan(content, new ExportInventory(procedures.size(), globals.size(),
             counts.parameters, counts.locals, counts.statics, omissions), locationCounts.finish());
-    }
-
-    private static boolean fitsName(String name, long address, String field, int maxBytes, List<Omission> omissions) {
-        int bytes = name.getBytes(StandardCharsets.UTF_8).length;
-        if (bytes <= maxBytes) return true;
-        omissions.add(new Omission(name, OptionalLong.of(address), field, "CODEVIEW_NAME_TOO_LONG",
-            "The %d-byte UTF-8 name exceeds the %d bytes available in the CodeView record".formatted(bytes, maxBytes)));
-        return false;
     }
 
     private static boolean mapped(PeWriterContext context, long address, long length, boolean executable) {

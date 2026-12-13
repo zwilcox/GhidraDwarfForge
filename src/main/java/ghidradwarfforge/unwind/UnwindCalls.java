@@ -68,16 +68,18 @@ public final class UnwindCalls {
                 }
             }
         }
-        private Call hypothesis() {
-            return new Call(preserved.keySet(), returnAdjustment, 0L, "closed-group hypothesis; not yet verified", separation);
+        private Call hypothesis(long adjustment) {
+            return new Call(preserved.keySet(), adjustment, 0L, "closed-group hypothesis; not yet verified", separation);
         }
     }
     public static final class Verified<K> {
         private final Contract contract;
+        private final Map<K, Long> returnAdjustments;
         private final Map<K, Body<K>> bodies;
         private final Map<K, Result<K>> flows;
 
-        private Verified(Contract contract, Map<K, Body<K>> bodies, Map<K, Result<K>> flows) {
+        private Verified(Contract contract, Map<K, Long> returnAdjustments, Map<K, Body<K>> bodies, Map<K, Result<K>> flows) {
+            this.returnAdjustments = Map.copyOf(returnAdjustments);
             this.contract = contract;
             this.bodies = Collections.unmodifiableMap(new LinkedHashMap<>(bodies));
             this.flows = Collections.unmodifiableMap(new LinkedHashMap<>(flows));
@@ -87,7 +89,7 @@ public final class UnwindCalls {
         public Map<K, Result<K>> flows() { return flows; }
         public Call summary(K callee) {
             if (!bodies.containsKey(callee)) throw new IllegalArgumentException("callee is outside the verified group");
-            return new Call(contract.preserved().keySet(), contract.returnAdjustment(), 0L,
+            return new Call(contract.preserved().keySet(), returnAdjustments.get(callee), 0L,
                 "verified closed group: " + callee, contract.separation());
         }
     }
@@ -101,11 +103,33 @@ public final class UnwindCalls {
      * Unknown addresses never inherit a separation condition.
      */
     public static <K> Verified<K> verify(Map<K, Body<K>> input, Contract contract, BooleanSupplier cancelled) {
+        return verify(input, contract, Map.of(), cancelled);
+    }
+
+    /**
+     * A callee can also remove its own stack arguments on return. Treat each supplied byte
+     * count as a hypothesis. Every reachable return must prove it before callers receive
+     * the summary. Omitted entries use the ordinary return adjustment.
+     */
+    public static <K> Verified<K> verify(Map<K, Body<K>> input, Contract contract,
+            Map<K, Integer> calleePurgeBytes, BooleanSupplier cancelled) {
         Objects.requireNonNull(contract);
         Objects.requireNonNull(cancelled);
         check(cancelled);
         if (input.isEmpty() || input.size() > MAX_FUNCTIONS) throw new IllegalArgumentException("callee group budget exceeded");
         var group = new LinkedHashMap<>(input);
+        if (!group.keySet().containsAll(calleePurgeBytes.keySet())) {
+            throw new IllegalArgumentException("stack cleanup names a callee outside the verified group");
+        }
+        var adjustments = new LinkedHashMap<K, Long>();
+        for (K entry : group.keySet()) {
+            check(cancelled);
+            int purge = calleePurgeBytes.getOrDefault(entry, 0);
+            if (purge < 0) throw new IllegalArgumentException("negative callee stack cleanup");
+            long adjustment = Math.addExact(contract.returnAdjustment(), purge);
+            new StackAddress(adjustment, contract.stackPointer().bytes());
+            adjustments.put(entry, adjustment);
+        }
         var bodies = new LinkedHashMap<K, Body<K>>();
         var owned = new LinkedHashSet<K>();
         // Replace every supplied call summary with our own hypothesis. A caller
@@ -137,7 +161,7 @@ public final class UnwindCalls {
                             throw new IllegalArgumentException("call target is not in the closed group");
                         }
                         bound.add(site);
-                        effect = contract.hypothesis();
+                        effect = contract.hypothesis(adjustments.get(target));
                     }
                     effects.add(effect);
                 }
@@ -159,7 +183,7 @@ public final class UnwindCalls {
                 if (after == null) continue;
                 returns++;
                 if (!new ReturnAddress(contract.returnTarget().bytes()).equals(after.values().get(contract.returnTarget())) ||
-                        !new StackAddress(contract.returnAdjustment(), contract.stackPointer().bytes())
+                        !new StackAddress(adjustments.get(item.getKey()), contract.stackPointer().bytes())
                             .equals(after.values().get(contract.stackPointer()))) {
                     throw new IllegalArgumentException("callee return target or stack restoration is unproved at " + terminal);
                 }
@@ -174,7 +198,7 @@ public final class UnwindCalls {
             flows.put(item.getKey(), flow);
         }
         check(cancelled);
-        return new Verified<>(contract, bodies, flows);
+        return new Verified<>(contract, adjustments, bodies, flows);
     }
 
     private static void verifyEffect(Effect effect, State before, Contract contract) {

@@ -3,6 +3,7 @@ package ghidradwarfforge.pdbmodel;
 import ghidradwarfforge.pdb.PdbTypes;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
+import ghidradwarfforge.targets.MsvcClassHierarchy;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -60,11 +61,23 @@ public final class PdbTypeMapper {
     }
 
     public static Mapping map(ProgramTypeModel model) {
+        return map(model, false, "");
+    }
+
+    /** Preserve the exact resolved convention when the target assigns different ABIs to these names. */
+    public static Mapping map(ProgramTypeModel model, boolean distinguishNamedConventions, String compilerDefault) {
+        return map(model, distinguishNamedConventions, compilerDefault, List.of());
+    }
+
+    public static Mapping map(ProgramTypeModel model, boolean distinguishNamedConventions, String compilerDefault,
+            List<MsvcClassHierarchy> classLayouts) {
         TypeGraph graph = model.types();
+        var classes = new PdbClassLayouts(model, classLayouts);
+        var memberFunctions = classes.members(model);
         List<PdbTypes.Type> types = new ArrayList<>();
         Set<String> keys = new HashSet<>();
         for (TypeGraph.TypeNode node : graph.nodes()) {
-            types.add(type(graph, node));
+            types.add(type(graph, node, distinguishNamedConventions, compilerDefault));
             keys.add(node.key());
         }
         Map<List<Object>, String> shared = new LinkedHashMap<>();
@@ -74,7 +87,13 @@ public final class PdbTypeMapper {
             String returnType = function.returnType().key();
             List<String> parameters = parameters(function.parameters());
             PdbTypes.CallingConvention convention =
-                convention(function.callingConvention(), function.nonDefaultCallingConvention());
+                convention(function.callingConvention(), function.nonDefaultCallingConvention(),
+                    distinguishNamedConventions, compilerDefault);
+            String memberKey = memberFunctions.add(function, graph, convention, types, keys);
+            if (memberKey != null) {
+                signatures.put(function, memberKey);
+                continue;
+            }
             List<Object> shape = List.of(returnType, parameters, function.variadic(), convention);
             String key = shared.get(shape);
             if (key == null) {
@@ -86,10 +105,15 @@ public final class PdbTypeMapper {
             }
             signatures.put(function, key);
         }
+        if (!classLayouts.isEmpty()) {
+            types.replaceAll(type -> type instanceof PdbTypes.Aggregate aggregate ?
+                classes.apply(aggregate, memberFunctions.forClass(aggregate.key())) : type);
+        }
         return new Mapping(new PdbTypes(types), signatures);
     }
 
-    private static PdbTypes.Type type(TypeGraph graph, TypeGraph.TypeNode node) {
+    private static PdbTypes.Type type(TypeGraph graph, TypeGraph.TypeNode node,
+            boolean distinguishNamedConventions, String compilerDefault) {
         String key = node.key();
         return switch (node) {
             case TypeGraph.VoidType ignored -> new PdbTypes.Void(key);
@@ -112,7 +136,8 @@ public final class PdbTypeMapper {
                 aggregate.members().stream().map(member -> member(graph, member)).toList());
             case TypeGraph.SubroutineType function -> new PdbTypes.Procedure(key, function.returnType().key(),
                 parameters(function.parameters()), function.variadic(),
-                convention(function.callingConvention(), function.nonDefaultCallingConvention()));
+                convention(function.callingConvention(), function.nonDefaultCallingConvention(),
+                    distinguishNamedConventions, compilerDefault));
             case TypeGraph.OpaqueType opaque -> new PdbTypes.Opaque(key, opaque.name(), opaque.byteSize());
         };
     }
@@ -152,6 +177,14 @@ public final class PdbTypeMapper {
     private static List<String> parameters(List<TypeGraph.Parameter> parameters) {
         return parameters.stream().filter(parameter -> !parameter.returnStorage())
             .map(parameter -> parameter.type().key()).toList();
+    }
+
+    private static PdbTypes.CallingConvention convention(String name, boolean nonDefault,
+            boolean distinguishNamedConventions, String compilerDefault) {
+        if (distinguishNamedConventions && name.equals("default")) {
+            return convention(compilerDefault, true);
+        }
+        return convention(name, distinguishNamedConventions || nonDefault);
     }
 
     static PdbTypes.CallingConvention convention(String name, boolean nonDefault) {

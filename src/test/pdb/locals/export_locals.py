@@ -96,8 +96,7 @@ def verify(args, root, projects):
     if runs[0] != runs[1]:
         raise ValueError("Repeated PE export changed the files or per-variable coverage")
     tool([args.pdbutil, "dump", "-symbols", "locals.pdb"], case, "symbols.txt")
-    _, inventory = runs[0]
-    locations = locations_at_stops(MsfFile(pdb.read_bytes()), pe, machine, omissions=inventory["omissions"])
+    locations = locations_at_stops(MsfFile(pdb.read_bytes()), pe, machine)
     write_json(case / "locations.json", locations)
     verify_values(locations, machine, oracle)
     package_inputs(root, image, original, machine, pdb)
@@ -121,7 +120,6 @@ def package_inputs(root, image, original, machine, pdb=None):
         raise ValueError("Expected two independently produced PDBs")
     known = {"incoming":7, "increment":11, "changing":46, "split_value.low":10, "split_value.high":9}
     write_json(inputs/"manifest.json", {"rva":machine["rva"], "imageSha256":original, "pdbSha256":pdb_hashes,
-               "stackDisplacement":machine["stackOffset"] + machine["frameSize"], "incrementCopy":machine["incrementCopy"],
                "stops":[dict(known, stack_value=18), dict(known, stack_value=31)]})
 
 

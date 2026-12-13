@@ -54,7 +54,7 @@ def execute(args, arch):
     project = "MsvcRtti_" + arch
     headless = args.ghidra / "support" / ("analyzeHeadless.bat" if os.name == "nt" else "analyzeHeadless")
     log = run([headless, args.projects, project, "-import", image, "-scriptPath", HERE, "-postScript",
-               "ProbeMsvcRtti.java", image, "-postScript", "PrepareMsvcClasses.java", fields], root / "ghidra.log")
+               "ProbeMsvcRtti.java", "-postScript", "PrepareMsvcClasses.java", fields], root / "ghidra.log")
     if "ProbeMsvcRtti.java> ORIGINAL_MSVC_HIERARCHY " not in log or "PrepareMsvcClasses.java> CURATED_MSVC_FIELDS classes=9 fields=11" not in log:
         raise ValueError("Missing original class hierarchy or analyst field measurements")
     outputs = root / "generated"

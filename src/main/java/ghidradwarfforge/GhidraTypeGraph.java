@@ -77,9 +77,15 @@ public final class GhidraTypeGraph {
     public static ProgramTypeModel extractFromDecompilation(Program program, List<FunctionSymbol> functions,
             GhidraSyntheticSource.Decompilation decompilation, ExtractionOptions options,
             TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException {
+        return extractFromDecompilation(program, functions, decompilation, options, null, monitor, diagnostic);
+    }
+
+    static ProgramTypeModel extractFromDecompilation(Program program, List<FunctionSymbol> functions,
+            GhidraSyntheticSource.Decompilation decompilation, ExtractionOptions options,
+            CallMemoryEffects.ImageStores imageStores, TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException {
         return extract(program, functions, options.registers(), options.rebaseDelta(), monitor, diagnostic,
             decompilation.recoveredReturns(), decompilation.recoveredParameters(), decompilation.recoveredStatics(),
-            options.allocation(), options.parameterEntries(), options.mmio());
+            options.allocation(), options.parameterEntries(), options.mmio(), imageStores);
     }
 
     public static ProgramTypeModel extract(Program program,
@@ -161,6 +167,16 @@ public final class GhidraTypeGraph {
             Map<Long, GhidraStaticRecovery.Result> recoveredStatics,
             GhidraParameterAllocation allocation,
             Consumer<GhidraCallParameters.Entry> parameterEntries, GhidraMmioProfile mmio) throws CancelledException {
+        return extract(program, exportedFunctions, registerMap, rebaseDelta, monitor, diagnostic, recoveredReturns,
+            recoveredParameters, recoveredStatics, allocation, parameterEntries, mmio, null);
+    }
+
+    private static ProgramTypeModel extract(Program program, List<FunctionSymbol> exportedFunctions,
+            TargetRegisterMap registerMap, long rebaseDelta, TaskMonitor monitor, Consumer<String> diagnostic,
+            Map<Long, DataType> recoveredReturns, Map<Long, GhidraSyntheticSource.ParameterRecovery> recoveredParameters,
+            Map<Long, GhidraStaticRecovery.Result> recoveredStatics, GhidraParameterAllocation allocation,
+            Consumer<GhidraCallParameters.Entry> parameterEntries, GhidraMmioProfile mmio,
+            CallMemoryEffects.ImageStores imageStores) throws CancelledException {
         monitor.checkCancelled();
         int addressBits = program.getAddressFactory().getDefaultAddressSpace().getSize();
         var dataTypes = new GhidraDataTypes(program, diagnostic);
@@ -245,6 +261,12 @@ public final class GhidraTypeGraph {
                             parameter, physical, registerMap, storage, monitor);
                     if (prefix.isEmpty() && storage instanceof UnavailableStorage) {
                         prefix = StackValueFlow.prove(program, function, parameter, physical, registerMap, monitor);
+                    }
+                    if (imageStores != null && !indirect && parameter.getAutoParameterType() == AutoParameterType.THIS
+                            && storage instanceof UnavailableStorage) {
+                        var object = StackValueFlow.proveObjectPointer(program, function, parameter, physical,
+                            registerMap, imageStores, monitor);
+                        if (!object.isEmpty()) prefix = prefix.isEmpty() ? object : StackValueFlow.extendUnavailable(prefix, object);
                     }
                     if (storage instanceof UnavailableStorage && physical != null && physical.getVarnodeCount() > 1) {
                         var pieces = CompositeValueFlow.prove(program, function, parameter, physical, registerMap, monitor);
