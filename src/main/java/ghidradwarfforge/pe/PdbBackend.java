@@ -63,9 +63,9 @@ public final class PdbBackend implements ExportBackend<PdbBackend.Result> {
         return new Result(target, context.identity().source().name(), plan.inventory(), plan.content().publics().size());
     }
 
-    /** Compare the currently locked pair with the original PE and the publisher's captured digests. */
-    public static void verifyOwnership(Path pdb, String imageSha256, String previousPdbSha256,
+    /** Identify the currently locked, intact Forge pair even after the PE has been rebuilt. */
+    public static void verifyOwnership(Path pdb, String previousPdbSha256,
             String previousSourceSha256, BooleanSupplier cancelled) throws IOException {
-        PdbOwnership.verify(pdb, imageSha256, previousSourceSha256, previousPdbSha256, cancelled);
+        PdbOwnership.verify(pdb, previousSourceSha256, previousPdbSha256, cancelled);
     }
 }

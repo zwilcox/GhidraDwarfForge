@@ -1,0 +1,23 @@
+enum color = t74 {RED=4294967294, GREEN=7, BLUE=305419896} #209B5
+struct flags = 8 {low@bit0:3 t75; mid@bit3:9 t75; high@bit12:20 t74; last@bit32:1 t20} #20150
+struct grid = 104 {cells@0 [96][32]const volatile t41; count@96 t75; tint@100 enum color} #1B445
+struct holder = 16 {before@0 t74; as_int@4 t74; as_float@4 t40; x@8 t70; y@9 t70; after@12 t74} #EDE2
+struct left = 8 {peer@0 * struct right; tag@4 t70} #BAE2
+struct mixed = 88 {value@0 union number; nodes@8 [16]struct node; plain@24 *t74; to_const@28 * const t74; const_pointer@32 *(const) t74; opaque@36 *t03; sc@40 t10; uc@41 t20; s@42 t11; us@44 t21; l@48 t12; ul@52 t22; ll@56 t13; ull@64 t23; flag@72 t30; single@76 t40; twice@80 t41} #BCAD
+struct node = 8 {value@0 t74; next@4 * struct node} #BFE5
+struct right = 8 {peer@0 * struct left; tag@4 t11} #227BB
+struct use_scope_a::scoped = 4 scoped {a@0 t74}
+struct use_scope_b::scoped = 16 scoped {b@0 t41; c@8 t70}
+struct wide = 8800 {2200 members, sha256 354cb95456c0fcd2} #B9EC
+union number = 8 {i@0 t74; f@0 t40; d@0 t41; bytes@0 [8]t20} #12186
+udt callback_t = * fn(* struct node, ...) cdecl -> t74
+udt count_t = t75
+udt flags = struct flags
+udt grid = struct grid
+udt holder = struct holder
+udt left = struct left
+udt mixed = struct mixed
+udt node = struct node
+udt number = union number
+udt right = struct right
+udt wide = struct wide
