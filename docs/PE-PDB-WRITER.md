@@ -343,7 +343,7 @@ The writer adds no other records for these targets. lld's ARM32 PDBs carry no fr
 
 **UNVERIFIED:** no debugger has read a PDB for these targets. They are statically checked, as #261 decides.
 
-M8 adds no source file. `mutation-check.py` has 345 PDB mutants.
+M8 adds no source file. `mutation-check.py` has 351 PDB mutants.
 
 ## Limits
 
@@ -352,6 +352,7 @@ The writer's records are compared with lld's and clang's PDBs. For MIPS, PowerPC
 - **Experimental targets:** **UNVERIFIED**, no debugger has read a PDB for ARM32, MIPS, PowerPC or SH4. They are checked statically, as #261 decides. `llvm-pdbutil` 18 names only x86, x64, ARM and ARM64 registers. The writer rejects frame bases on these targets.
 - **ARM64 frame bases:** **UNCERTAIN**, which register cdb takes for each `S_FRAMEPROC` frame base code on ARM64. No check writes one, and register-relative locations avoid the question.
 - **C++ records:** **UNVERIFIED**, no debugger has read them yet. [#277](https://github.com/zwilcox/GhidraDwarfForge/issues/277) checks them in WinDbg. **UNCERTAIN:** what a debugger makes of the zero kind of an odd last table slot, which matches clang's bytes.
+- **Compiler string on ARM64:** **UNVERIFIED**, whether cdb needs `clang` in `S_COMPILE3` to read ARM64's by-reference aggregates, those over 16 bytes. The writer names clang only on AMD64, where cdb was shown to need it ([#293](https://github.com/zwilcox/GhidraDwarfForge/pull/293)).
 - **Parameter order:** **UNCERTAIN**, why cdb reads a scope's leading single records as its parameters. The writer writes only the forms the hosted runs confirmed.
 - **Source checksums:** **UNVERIFIED**, whether the WinDbg GUI warns when a source differs from its recorded checksum. cdb doesn't.
 
