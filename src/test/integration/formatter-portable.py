@@ -3,6 +3,7 @@
 import argparse
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 import runpy
 import shlex
@@ -99,6 +100,11 @@ def main():
             shutil.copy2(source / name, transported / name)
             assert digest(transported / name) == expected
         original, reference = transported / 'original', transported / 'compiler-reference'
+        # Artifact transport can assign newer timestamps to the source files.
+        # Give the byte-verified copies the executable's timestamp before GDB compares them.
+        stamp = original.stat().st_mtime_ns
+        for copied in transported.iterdir():
+            os.utime(copied, ns=(stamp, stamp))
         original.chmod(0o755)
         reference.chmod(0o755)
         sidecar, companion = transported / record['sidecar'], transported / record['companion']
