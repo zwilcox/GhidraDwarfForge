@@ -22,7 +22,7 @@ The terminal PE report counts emitted, lowered and unavailable variable interval
 | MSVC-ABI C++ | Class members, single, multiple and virtual inheritance, disambiguated names, and the method's live `this` against the compiler PDB |
 | ARM32, MIPS R4000, PowerPC, SH4 | Experimental. Original instructions, COFF machine, PDB records and fresh Ghidra import receive static checks |
 
-The [writer design note at `64e19f7cece2`](https://github.com/zwilcox/GhidraDwarfForge/blob/64e19f7cece2f4b927b4f660855370f2c328cf82/docs/PE-PDB-WRITER.md#limits) records the x86 and C++ debugger results. [Track A's design review](https://github.com/zwilcox/GhidraDwarfForge/issues/280#issuecomment-7683252947)
+The [writer design note at `02ce276cd62a`](https://github.com/zwilcox/GhidraDwarfForge/blob/02ce276cd62a2db73e2f4e69389759c7d6c5a01d/docs/PE-PDB-WRITER.md#limits) records the x86 and C++ debugger results. [Track A's design review](https://github.com/zwilcox/GhidraDwarfForge/issues/280#issuecomment-7683252947)
 
 ## Acceptance evidence
 
