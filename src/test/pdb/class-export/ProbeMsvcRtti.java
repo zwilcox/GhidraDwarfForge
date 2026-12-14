@@ -14,7 +14,7 @@ import java.util.Set;
 public class ProbeMsvcRtti extends GhidraScript {
     @Override
     protected void run() throws Exception {
-        var image = Path.of(currentProgram.getExecutablePath());
+        var image = Path.of(getScriptArgs()[0]);
         var pe = PeImage.read(image, monitor::isCancelled);
         List<MsvcClassHierarchy> found;
         try (var original = FileChannel.open(image)) {

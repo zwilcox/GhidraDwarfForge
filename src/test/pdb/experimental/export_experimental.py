@@ -10,7 +10,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / n) for n in ("names", "prototype")]
-from export_dbi_fixture import export, run
+from export_dbi_fixture import Collection, export, run, write_json
 from check_fixture_symbols import inspect
 
 PROFILES = {
@@ -25,7 +25,7 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run_profile(args, name):
+def run_profile(args, name, coverage=None):
     language, compiler = PROFILES[name]
     reference = args.reference.resolve() / name
     facts = json.loads((reference / "original.json").read_text())
@@ -50,7 +50,7 @@ def run_profile(args, name):
     source = directory / "legacy.pdb.c"
     generations = []
     for label in ("first", "repeat"):
-        log = export(args, projects, original, out/(label + ".log"), pdb, project_name=project)
+        log = export(args, projects, original, out/(label + ".log"), pdb, project_name=project, coverage=coverage)
         matches = re.findall(r"GhidraDwarfForge report: (\{[^\n]+\})", log)
         if len(matches) != 1:
             raise ValueError(f"Missing a single original export report for {name}")
@@ -82,12 +82,21 @@ def run_profile(args, name):
                   "CheckExperimentalPdb.java", *parameters, pdb, source, "-deleteProject"], out/"fresh-import.log")
     if f"EXPERIMENTAL_STATIC_ROUND_TRIP {language}" not in result or sha(original) != facts["imageSha256"]:
         raise ValueError(f"Fresh Ghidra PDB application did not confirm all {name} assertions")
-    (out/"result.json").write_text(json.dumps({"profile": name, "hashes": generations[0], "machine": facts["machine"],
+    evidence = {"profile": name, "hashes": generations[0], "machine": facts["machine"],
         "staticSymbols": observed, "compilerPdbSha256": compiler_sha,
         "language": language, "targetScope": report["targetScope"], "functionRva": facts["functionRva"],
-        "globalRva": facts["globalRva"], "pdbutil": sha(out/"llvm-pdbutil.txt"),
-        "ghidra": sha(out/"fresh-import.log")}, indent=4) + "\n")
+        "globalRva": facts["globalRva"], "pdbutil": sha(out/"llvm-pdbutil.txt"), "ghidra": sha(out/"fresh-import.log")}
+    write_json(out/"result.json", evidence)
     print(f"{name}: experimental static names, aggregate fields and synthetic line verified", flush=True)
+    return evidence
+
+
+def run_fixtures(args, coverage):
+    targets = {name: run_profile(args, name, coverage) for name in PROFILES}
+    if coverage is not None and coverage.enabled:
+        receipt = args.out / "coverage-oracle.json"
+        write_json(receipt, {"status": "PASS_HOST_PE_EXPERIMENTAL", "targets": targets})
+        coverage.finish(receipt)
 
 
 if __name__ == "__main__":
@@ -96,5 +105,6 @@ if __name__ == "__main__":
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--pdbutil", default="llvm-pdbutil")
     args = parser.parse_args()
-    for profile in PROFILES:
-        run_profile(args, profile)
+    installed = args.ghidra / "Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar"
+    coverage = Collection("host-pe-experimental", installed, "headless") if os.name != "nt" else None
+    run_fixtures(args, coverage)

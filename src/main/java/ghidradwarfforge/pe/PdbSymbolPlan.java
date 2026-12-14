@@ -34,7 +34,7 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
     // With the length, kind, fixed fields and terminating NUL, S_[GL]PROC32 needs
     // 40 bytes besides the UTF-8 name. S_[GL]DATA32 and S_PUB32 each need 15.
     private static final int MAX_PROCEDURE_NAME_BYTES = 0xff00 - 40;
-    private static final int MAX_DATA_OR_PUBLIC_NAME_BYTES = 0xff00 - 15;
+    static final int MAX_DATA_OR_PUBLIC_NAME_BYTES = 0xff00 - 15;
 
     static PdbSymbolPlan build(PeWriterContext context, ExportModel model, ExportControl control) {
         var omissions = new ArrayList<Omission>();
@@ -47,7 +47,7 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
         var locationCounts = new PdbLocationInventory.Builder();
         var lowering = new PdbStorageLowering(context.machine(), model.target().addressBytes() * 8,
             "pe-" + model.target().name(), model.languageId());
-        var declarations = types == null ? null : new PdbVariableDeclarations(types, lowering, locationCounts, control);
+        var declarations = types == null ? null : new PdbVariableDeclarations(types, lowering, locationCounts, omissions, control);
         var canonicalOwners = new HashMap<Long, FunctionSignature>();
         var statics = new HashMap<FunctionSignature, List<FunctionStaticVariable>>();
         var lexicalScopes = new HashMap<Long, LexicalScopeModel>();
@@ -141,8 +141,9 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
             String type = null;
             if (signature != null) {
                 type = mapping.functionType(signature);
-                var visible = new ArrayList<>(separated);
+                var visible = new ArrayList<PdbContent.Range>();
                 visible.add(new PdbContent.Range(symbol.address(), symbol.address() + size));
+                visible.addAll(separated);
                 var lexical = canonicalOwners.get(signature.address()).equals(signature) ? lexicalScopes.get(signature.address()) : null;
                 scope = new PdbProcedureScopes(signature, lexical, statics.getOrDefault(signature, List.of()),
                     declarations, types.types(), context, control).scope("", visible);
@@ -263,7 +264,7 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
             counts.parameters, counts.locals, counts.statics, omissions), locationCounts.finish());
     }
 
-    private static boolean fitsName(String name, long address, String field, int maxBytes, List<Omission> omissions) {
+    static boolean fitsName(String name, long address, String field, int maxBytes, List<Omission> omissions) {
         int bytes = name.getBytes(StandardCharsets.UTF_8).length;
         if (bytes <= maxBytes) return true;
         omissions.add(new Omission(name, OptionalLong.of(address), field, "CODEVIEW_NAME_TOO_LONG",

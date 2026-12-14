@@ -18,6 +18,18 @@ final class WindowsImageStoresTest {
         assertNull(mov(0x2000, "67890500000000"));
         assertNull(mov(0x2000, "48890100000000"));
         assertNull(mov(0xfffffff8L, "48890500000000"));
+        assertNull(mov(0x2000, "8905000000"));
+        assertNull(mov(0x2000, "4889050000000090"));
+        // RIP + 7 - 24 is one byte below the image base. RIP + 7 - 23 is the base itself.
+        assertNull(mov(0x10, "488905e8ffffff"));
+        assertEquals(new WindowsImageStores.Store(0, 8), mov(0x10, "488905e9ffffff"));
+    }
+
+    @Test
+    void omitsAnArm64StoreBelowTheImageBase() {
+        var pages = new WindowsImageStores.Arm64Pages();
+        pages.step(0x1000, 0xb0ffffe9); // ADRP X9, -3 pages
+        assertNull(pages.step(0x1004, 0xf900a528));
     }
 
     @Test

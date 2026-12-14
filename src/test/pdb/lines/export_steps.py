@@ -13,7 +13,7 @@ from step_witness import machine_witness, package
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "names"))
-from export_dbi_fixture import export, run, write_json
+from export_dbi_fixture import Collection, export, run, write_json
 from verify_dbi import digest
 
 
@@ -59,7 +59,7 @@ def snapshot(case, report, image):
     return {p.name:digest(p) for p in case.iterdir() if p.suffix in (".pdb",".c",".json")}
 
 
-def verify(args, root, project):
+def verify(args, root, project, coverage):
     image = build(args, root)
     original = digest(image)
     headless = args.ghidra / "support" / ("analyzeHeadless.bat" if os.name == "nt" else "analyzeHeadless")
@@ -68,7 +68,7 @@ def verify(args, root, project):
     if "PrepareStepFixture.java> Saved the three stepping fixture functions" not in curation:
         raise ValueError("Ghidra did not save the curated fixture")
     listing = run([headless, project, "Steps", "-process", image.name, "-noanalysis", "-readOnly",
-        "-scriptPath", HERE, "-postScript", "CapturePeRows.java", root], root/"capture.log")
+        "-scriptPath", HERE, "-postScript", "CapturePeRows.java", root, image], root/"capture.log")
     if "CapturePeRows.java> Captured independent PE listing extents and token line numbers" not in listing:
         raise ValueError("Missing independent Ghidra capture")
     result = {}
@@ -78,7 +78,7 @@ def verify(args, root, project):
         attempts = []
         for label in ("first","repeat"):
             log = export(args,project,image,case/(label+".log"),case/"steps.pdb", project_name="Steps",
-                source_lines=1 if mode=="split" else None)
+                source_lines=1 if mode=="split" else None, coverage=coverage)
             report, = [json.loads(m[1]) for m in re.finditer(r"GhidraDwarfForge report: (\{[^\n]+\})",log)]
             attempts.append(snapshot(case,report,image))
             if digest(image) != original:
@@ -89,6 +89,10 @@ def verify(args, root, project):
             "steps.pdb"], case, case/"rows.yaml")
         result[mode] = package(root,mode,root/"inputs"/mode)
     write_json(root/"validation.json",result)
+    if coverage is not None and coverage.enabled:
+        receipt = root / "coverage-oracle.json"
+        write_json(receipt, {"status": "PASS_HOST_PE_LINES", "inputSha256": original, "layouts": result})
+        coverage.finish(receipt)
 
 
 def main():
@@ -103,8 +107,10 @@ def main():
     out = args.out.resolve()
     out.mkdir(parents=True)
     args.projects.mkdir(parents=True,exist_ok=True)
+    installed = args.ghidra / "Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar"
+    coverage = Collection("host-pe-lines", installed, "headless") if os.name != "nt" else None
     with tempfile.TemporaryDirectory(dir=args.projects.resolve(),prefix="forge-source-") as temporary:
-        verify(args,out,Path(temporary))
+        verify(args,out,Path(temporary),coverage)
     print("Both exports retained the failed function and bound all published source rows and checksums to the compiled fixture")
 
 

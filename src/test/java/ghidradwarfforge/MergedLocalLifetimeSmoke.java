@@ -7,6 +7,8 @@ import java.util.List;
 
 import ghidra.GhidraApplicationLayout;
 import ghidra.app.cmd.disassemble.DisassembleCommand;
+import ghidra.app.util.opinion.ElfLoader;
+import ghidra.app.util.opinion.PeLoader;
 import ghidra.framework.Application;
 import ghidra.framework.HeadlessGhidraApplicationConfiguration;
 import ghidra.program.database.ProgramDB;
@@ -14,8 +16,10 @@ import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.data.IntegerDataType;
 import ghidra.program.model.data.LongLongDataType;
 import ghidra.program.model.lang.LanguageID;
+import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.LocalVariable;
 import ghidra.program.model.listing.LocalVariableImpl;
+import ghidra.program.model.listing.ParameterImpl;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
@@ -104,6 +108,13 @@ public final class MergedLocalLifetimeSmoke {
                 var type = bytes == 4 ? IntegerDataType.dataType : LongLongDataType.dataType;
                 var first = program.getRegister(x86 ? (bytes == 4 ? "R10D" : "R10") : (bytes == 4 ? "w9" : "x9"));
                 var second = program.getRegister(x86 ? (bytes == 4 ? "R11D" : "R11") : (bytes == 4 ? "w10" : "x10"));
+                boolean reuseIncoming = x86 && bytes == 4 && shape.equals("straight");
+                program.setExecutableFormat(reuseIncoming ? PeLoader.PE_NAME : ElfLoader.ELF_NAME);
+                if (reuseIncoming) {
+                    function.replaceParameters(Function.FunctionUpdateType.CUSTOM_STORAGE, true, SourceType.USER_DEFINED,
+                        new ParameterImpl("incoming", type, first, program));
+                    require(function.getParameter(0).getRegister() == first, "incoming register matches the later local");
+                }
                 function.addLocalVariable(new LocalVariableImpl("value", firstPc, type, first, program, SourceType.USER_DEFINED), SourceType.USER_DEFINED);
                 function.addLocalVariable(new LocalVariableImpl("value$1", copyPc, type, second, program, SourceType.USER_DEFINED), SourceType.USER_DEFINED);
                 var changed = (LocalVariable) function.addLocalVariable(new LocalVariableImpl("value$2", updatePc, type, second, program, SourceType.USER_DEFINED), SourceType.USER_DEFINED);
@@ -140,6 +151,11 @@ public final class MergedLocalLifetimeSmoke {
                 require(MergedLocalLifetime.prove(program, function, group, registers, TaskMonitor.DUMMY).isEmpty(), "nonmember overlapping identity rejected");
                 function.removeVariable(other);
                 require(MergedLocalLifetime.prove(program, function, group, registers, TaskMonitor.DUMMY).equals(intervals), "controls restore proof");
+                if (reuseIncoming) {
+                    program.setExecutableFormat(ElfLoader.ELF_NAME);
+                    require(MergedLocalLifetime.prove(program, function, group, registers, TaskMonitor.DUMMY).isEmpty(),
+                        "ELF retains its previous handling of a register shared with a parameter");
+                }
             }
             finally { program.endTransaction(tx, true); }
         }

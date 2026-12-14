@@ -86,7 +86,7 @@ final class PdbClassLayoutsTest {
         var parameters = List.of(new TypeGraph.Parameter("this", new TypeGraph.TypeRef("object"), true, false, true),
             new TypeGraph.Parameter("amount", intRef, false));
         var signature = new ProgramTypeModel.FunctionSignature("measure", 0x140001100L, intRef, parameters, List.of(),
-            false, false, "__cdecl", "USER_DEFINED", true, "");
+            false, false, "__thiscall", "USER_DEFINED", true, "");
         var scope = original.classScopes();
         var method = new ClassScopeModel.Method(20, 4, "measure",
             ClassScopeModel.FunctionReference.definition("measure", signature.address()));
@@ -104,6 +104,12 @@ final class PdbClassLayoutsTest {
         var member = assertInstanceOf(PdbTypes.MemberFunction.class, byKey.get(result.functionType(signature)));
         assertEquals("key4", member.classType());
         assertEquals(List.of("int"), member.parameters());
+        assertEquals(PdbTypes.CallingConvention.DEFAULT, member.convention());
+        var x86 = PdbTypeMapper.map(program, true, "__cdecl", List.of(derived, parent));
+        var x86Type = x86.types().types().stream().filter(type -> type.key().equals(x86.functionType(signature)))
+            .findFirst().orElseThrow();
+        assertEquals(PdbTypes.CallingConvention.THISCALL,
+            assertInstanceOf(PdbTypes.MemberFunction.class, x86Type).convention());
         var pointer = assertInstanceOf(PdbTypes.Pointer.class, byKey.get(member.thisType()));
         assertEquals(8, pointer.size());
         var qualified = assertInstanceOf(PdbTypes.Qualified.class, byKey.get(pointer.target()));

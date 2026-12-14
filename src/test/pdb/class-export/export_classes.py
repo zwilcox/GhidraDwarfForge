@@ -11,7 +11,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / name) for name in ("names", "machines")]
-from export_dbi_fixture import export, run
+from export_dbi_fixture import Collection, export, run, write_json
 from machine_symbols import MsfFile, PeImage, address, indexed_publics
 from member_locations import check_member_locations
 
@@ -41,7 +41,7 @@ def verify_decorated_methods(image, link_map, pdb):
     return result
 
 
-def execute(args, arch):
+def execute(args, arch, coverage=None):
     reference = args.reference / arch
     root = args.out / arch
     root.mkdir()
@@ -54,7 +54,7 @@ def execute(args, arch):
     project = "MsvcRtti_" + arch
     headless = args.ghidra / "support" / ("analyzeHeadless.bat" if os.name == "nt" else "analyzeHeadless")
     log = run([headless, args.projects, project, "-import", image, "-scriptPath", HERE, "-postScript",
-               "ProbeMsvcRtti.java", "-postScript", "PrepareMsvcClasses.java", fields], root / "ghidra.log")
+               "ProbeMsvcRtti.java", image, "-postScript", "PrepareMsvcClasses.java", fields], root / "ghidra.log")
     if "ProbeMsvcRtti.java> ORIGINAL_MSVC_HIERARCHY " not in log or "PrepareMsvcClasses.java> CURATED_MSVC_FIELDS classes=9 fields=11" not in log:
         raise ValueError("Missing original class hierarchy or analyst field measurements")
     outputs = root / "generated"
@@ -63,7 +63,8 @@ def execute(args, arch):
     source = outputs / "classes.pdb.c"
     hashes = []
     for label in ("first", "repeat"):
-        exported = export(args, args.projects, image, outputs / (label + ".log"), pdb, project_name=project)
+        exported = export(args, args.projects, image, outputs / (label + ".log"), pdb, project_name=project,
+            coverage=coverage, coverage_label=f"{arch}-{label}")
         reports = [json.JSONDecoder().raw_decode(line.split("GhidraDwarfForge report: ", 1)[1])[0]
                    for line in exported.splitlines() if "GhidraDwarfForge report: {" in line]
         if len(reports) != 1 or reports[0]["status"] != "SUCCESS" or reports[0]["format"] != "PE_PDB":
@@ -100,8 +101,25 @@ def execute(args, arch):
     evidence = {"memberLocations": locations, "target": arch, "imageSha256": metadata["imageSha256"], "compilerPdbSha256": metadata["pdbSha256"],
                 "pdbSha256": hashes[0][0], "sourceSha256": hashes[0][1], "deterministicRuns": len(hashes),
                 "decoratedMethods": publics["production"]}
-    (root / "result.json").write_text(json.dumps(evidence, indent=4) + "\n", encoding="utf-8")
+    write_json(root / "result.json", evidence)
     print(f"{arch} original class hierarchy, virtual tables and two installed exports passed", flush=True)
+    return evidence
+
+
+def run_fixtures(args, coverage):
+    failures = []
+    results = {}
+    for arch in ("x64", "arm64"):
+        try:
+            results[arch] = execute(args, arch, coverage)
+        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as err:
+            failures.append(f"{arch}: {err}")
+    if failures:
+        raise SystemExit("\n".join(failures))
+    if coverage is not None and coverage.enabled:
+        receipt = args.out / "coverage-oracle.json"
+        write_json(receipt, {"status": "PASS_HOST_PE_CLASSES", "targets": results})
+        coverage.finish(receipt)
 
 
 def main():
@@ -112,14 +130,9 @@ def main():
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     args.projects.mkdir(parents=True, exist_ok=True)
-    failures = []
-    for arch in ("x64", "arm64"):
-        try:
-            execute(args, arch)
-        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as err:
-            failures.append(f"{arch}: {err}")
-    if failures:
-        raise SystemExit("\n".join(failures))
+    installed = args.ghidra / "Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar"
+    coverage = Collection("host-pe-classes", installed, "headless") if os.name != "nt" else None
+    run_fixtures(args, coverage)
 
 
 if __name__ == "__main__":

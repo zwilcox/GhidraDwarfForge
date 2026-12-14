@@ -11,14 +11,14 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent/name) for name in ("names", "locals", "prototype", "abi", "lines")]
 from build_prototype import PeImage
-from export_dbi_fixture import export, run, write_json
+from export_dbi_fixture import Collection, export, run, write_json
 from export_locals import observe_export
 from machine_debugger_input import prepare
 from machine_symbols import linker_symbols, verify
 from verify_dbi import digest
 
 
-def execute(args, arch, projects):
+def execute(args, arch, projects, coverage=None):
     reference = args.reference/arch
     root = args.out/arch
     root.mkdir(parents=True)
@@ -47,7 +47,8 @@ def execute(args, arch, projects):
     out.mkdir()
     pdb = out/"machines.pdb"
     for label in ("first","repeat"):
-        log = export(args,projects,target,out/(label+".log"),pdb,project_name=project)
+        log = export(args, projects, target, out/(label+".log"), pdb, project_name=project,
+            coverage=coverage, coverage_label=f"{arch}-{label}")
         generations.append(observe_export(out,target,pdb,log,original))
     if generations[0] != generations[1]:
         raise ValueError("The two exports differ")
@@ -58,12 +59,33 @@ def execute(args, arch, projects):
     if compiled["pdbSha256"] == generated["pdbSha256"]:
         raise ValueError("Expected independently generated PDBs")
     inputs = root/"inputs"
+    manifests = {}
     for name,location,report,source in (
             ("compiler",reference/"compiler.pdb",compiled,HERE/"machines.cpp"),
             ("forge",pdb,generated,out/"machines.pdb.c")):
         prepare(arch, args.pdbutil, target, location, source, report, inputs / name, root / (name + "-lines"),
                 linker_evidence=reference if name == "compiler" else None)
+        manifests[name] = json.loads((inputs / name / "manifest.json").read_bytes())
     print(f"{arch}: paired exports verified with the original linker symbols, calling conventions and code bytes")
+    hashes, _ = generations[0]
+    return {"artifacts": hashes, "manifests": manifests}
+
+
+def run_fixtures(args, coverage):
+    failures = []
+    measured = {}
+    with tempfile.TemporaryDirectory(dir=args.projects, prefix="forge-machines-") as temp:
+        for arch in ("x86", "arm64"):
+            try:
+                measured[arch] = execute(args, arch, Path(temp), coverage)
+            except (ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+                failures.append(f"{arch}: {error}")
+    if failures:
+        raise SystemExit("\n".join(failures))
+    if coverage is not None and coverage.enabled:
+        receipt = args.out / "coverage-oracle.json"
+        write_json(receipt, {"status": "PASS_HOST_PE_MACHINES", "targets": measured})
+        coverage.finish(receipt)
 
 
 def main():
@@ -75,15 +97,9 @@ def main():
     for flag in ("reference","ghidra","wrapper","out","projects"):
         setattr(args,flag,getattr(args,flag).resolve())
     args.projects.mkdir(parents=True,exist_ok=True)
-    failures = []
-    with tempfile.TemporaryDirectory(dir=args.projects,prefix="forge-machines-") as temp:
-        for arch in ("x86","arm64"):
-            try:
-                execute(args,arch,Path(temp))
-            except (ValueError, RuntimeError, subprocess.CalledProcessError) as error:
-                failures.append(f"{arch}: {error}")
-    if failures:
-        raise SystemExit("\n".join(failures))
+    installed = args.ghidra / "Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar"
+    coverage = Collection("host-pe-machines", installed, "headless") if os.name != "nt" else None
+    run_fixtures(args, coverage)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent/name) for name in ("prototype", "locals")]
 from build_prototype import PeImage
 from locals_cdb import digest, match_one, scalar
+from machine_debugger_input import SOURCE_STOP_COUNT
 from machine_symbols import verify
 from machine_stack import ADDRESS, number, verify_stack
 from windbg_checks import find_cdb
@@ -43,6 +44,8 @@ def aggregate_layout(lines, architecture):
 
 def commands(facts, directory):
     code = facts["code"]
+    if len(facts["steps"]) != SOURCE_STOP_COUNT:
+        raise ValueError("Expected four source stops in the fixture manifest")
     out = [".lines -e","l+t","l+s",f".srcpath {directory}",".symopt-0x40",".symopt+0x400",
            ".reload /f machines.exe",".echo FORGE-MACHINE-MODULE","lm v m machines",
            ".echo FORGE-MACHINE-NAMES","x /f /v machines!*", ".echo FORGE-MACHINE-LAYOUT",
@@ -60,16 +63,21 @@ def commands(facts, directory):
     first = facts["steps"][0]["rva"]
     if first != leaf:
         out.extend([f"bp machines+0x{first:x}","g"])
-    for index in (0,1):
+    for index in range(SOURCE_STOP_COUNT):
         if index:
             out.append("p")
-        out.extend([f".echo FORGE-MACHINE-STEP{index}",pc,"ln @$ip",".echo MACHINE-LISTING","lsa @$ip",
+        out.extend([f".echo FORGE-MACHINE-STEP{index}", pc])
+        if index == 1:
+            out.append("dv /t /v")
+        out.extend(["ln @$ip",".echo MACHINE-LISTING","lsa @$ip",
                     ".echo MACHINE-LISTING-END"])
     return out+[".echo FORGE-MACHINE-END","q"]
 
 
 def groups(text, arch):
-    expected = ["MODULE","NAMES","LAYOUT",*(["ARGUMENTS"] if arch=="arm64" else []),"LEAF",*(["STACK"] if arch=="x86" else []),"STEP0","STEP1","END"]
+    steps = [f"STEP{index}" for index in range(SOURCE_STOP_COUNT)]
+    expected = ["MODULE", "NAMES", "LAYOUT", *(["ARGUMENTS"] if arch == "arm64" else []), "LEAF",
+                *(["STACK"] if arch == "x86" else []), *steps, "END"]
     data = {}
     current = None
     for raw in text.splitlines():
@@ -87,9 +95,11 @@ def groups(text, arch):
 
 
 def decode(text, directory, facts):
+    if len(facts["steps"]) != SOURCE_STOP_COUNT:
+        raise ValueError("Expected four source stops in the fixture manifest")
     parts = groups(text,facts["architecture"])
     mod = match_one(parts["MODULE"],rf"({ADDRESS})\s+({ADDRESS})\s+machines\s+(?:[A-Z]\s+)?"
-                    r"\(private pdb symbols\)\s+(.+?\.pdb)", "loaded private symbols")
+                    r"\((?:private )?pdb symbols\)\s+(.+?\.pdb)", "loaded PDB")
     image = match_one(parts["MODULE"],r"Loaded symbol image file:\s*(.+?\.exe)","loaded executable")
     root = PureWindowsPath(directory)
     if PureWindowsPath(mod[3]) != root/"machines.pdb" or PureWindowsPath(image[1]) != root/"machines.exe":
@@ -139,6 +149,8 @@ def decode(text, directory, facts):
     for i,row in enumerate(facts["steps"]):
         lines=parts["STEP"+str(i)]
         stopped(lines,row["rva"])
+        if i == 1:
+            integers(lines, dict(first=7, second=11))
         before=lines.index("MACHINE-LISTING")
         after=lines.index("MACHINE-LISTING-END",before+1)
         position=match_one(lines[:before],r"([^\s(].*?)\((\d+)\)","source position")
@@ -184,11 +196,10 @@ def main():
     if not args.compiler_reference_only:
         check_pair(manifests["compiler"], manifests["forge"])
     reference = args.inputs / "compiler"
-    linker_hashes = manifests["compiler"].get("linkerEvidenceSha256")
-    if linker_hashes is not None:
-        expected = {name: digest(reference / name) for name in ("machines.map", "instructions.txt")}
-        if linker_hashes != expected:
-            raise ValueError("The reference linker map or disassembly changed")
+    linker_hashes = manifests["compiler"]["linkerEvidenceSha256"]
+    expected = {name: digest(reference / name) for name in ("machines.map", "instructions.txt")}
+    if linker_hashes != expected:
+        raise ValueError("The reference linker map or disassembly changed")
     for key, facts in manifests.items():
         root=(args.inputs/key).resolve()
         if facts["architecture"]!=args.architecture or PureWindowsPath(facts["source"]).name!=facts["source"]:
@@ -196,8 +207,7 @@ def main():
         files={"machines.exe":facts["imageSha256"],"machines.pdb":facts["pdbSha256"],facts["source"]:facts["sourceSha256"]}
         if any(digest(root/name)!=expected for name,expected in files.items()):
             raise ValueError("Debugger inputs differ from the producer manifest")
-        if linker_hashes is not None:
-            verify_linked_input(reference, root / "machines.pdb", facts)
+        verify_linked_input(reference, root / "machines.pdb", facts)
         out=(args.out/key).resolve()
         out.mkdir(parents=True)
         script="\r\n".join(commands(facts,root))+"\r\n"

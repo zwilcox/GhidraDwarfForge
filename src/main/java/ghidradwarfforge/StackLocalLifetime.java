@@ -3,6 +3,7 @@ package ghidradwarfforge;
 import java.util.LinkedHashSet;
 import java.util.List;
 
+import ghidra.app.util.opinion.PeLoader;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.LocalVariable;
@@ -66,7 +67,7 @@ final class StackLocalLifetime {
         if (!attached || analysis == null) return List.of();
         analysis.setInspectedCalls(inspected.calls());
         var updates = new LinkedHashSet<Address>();
-        if (owners.isEmpty()) {
+        if (PeLoader.PE_NAME.equals(program.getExecutableFormat()) && owners.isEmpty()) {
             var references = program.getReferenceManager();
             for (var reference : references.getReferencesTo(variable)) {
                 monitor.checkCancelled();

@@ -17,7 +17,7 @@ from local_reference import compiler_locations
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "names"), str(HERE.parent / "prototype")]
 from build_prototype import MsfFile, PeImage
-from export_dbi_fixture import export, run, write_json
+from export_dbi_fixture import Collection, export, run, write_json
 from verify_dbi import digest
 
 
@@ -72,7 +72,7 @@ def observe_export(root, image, location, log, original):
     return hashes, inventory
 
 
-def verify(args, root, projects):
+def verify(args, root, projects, coverage=None):
     pe, machine, oracle = reference(args, root)
     original = hashlib.sha256(pe.data).hexdigest()
     target = root / "target"
@@ -91,16 +91,21 @@ def verify(args, root, projects):
     pdb = case / "locals.pdb"
     runs = []
     for label in ("first", "repeat"):
-        log = export(args, projects, image, case/(label+".log"), pdb, project_name="LocalValues")
+        log = export(args, projects, image, case/(label+".log"), pdb, project_name="LocalValues", coverage=coverage)
         runs.append(observe_export(case, image, pdb, log, original))
     if runs[0] != runs[1]:
         raise ValueError("Repeated PE export changed the files or per-variable coverage")
     tool([args.pdbutil, "dump", "-symbols", "locals.pdb"], case, "symbols.txt")
-    _, inventory = runs[0]
+    hashes, inventory = runs[0]
     locations = locations_at_stops(MsfFile(pdb.read_bytes()), pe, machine, omissions=inventory["omissions"])
     write_json(case / "locations.json", locations)
     verify_values(locations, machine, oracle)
-    package_inputs(root, image, original, machine, pdb)
+    manifest = package_inputs(root, image, original, machine, pdb)
+    if coverage is not None and coverage.enabled:
+        receipt = root / "coverage-oracle.json"
+        write_json(receipt, {"status": "PASS_HOST_PE_LOCALS", "manifest": manifest, "artifacts": hashes,
+            "locations": locations, "inventory": inventory})
+        coverage.finish(receipt)
 
 
 def package_inputs(root, image, original, machine, pdb=None):
@@ -120,9 +125,11 @@ def package_inputs(root, image, original, machine, pdb=None):
     if len(set(pdb_hashes.values())) != len(images):
         raise ValueError("Expected two independently produced PDBs")
     known = {"incoming":7, "increment":11, "changing":46, "split_value.low":10, "split_value.high":9}
-    write_json(inputs/"manifest.json", {"rva":machine["rva"], "imageSha256":original, "pdbSha256":pdb_hashes,
-               "stackDisplacement":machine["stackOffset"] + machine["frameSize"], "incrementCopy":machine["incrementCopy"],
-               "stops":[dict(known, stack_value=18), dict(known, stack_value=31)]})
+    manifest = {"rva":machine["rva"], "imageSha256":original, "pdbSha256":pdb_hashes,
+        "stackDisplacement":machine["stackOffset"] + machine["frameSize"], "incrementCopy":machine["incrementCopy"],
+        "stops":[dict(known, stack_value=18), dict(known, stack_value=31)]}
+    write_json(inputs/"manifest.json", manifest)
+    return manifest
 
 
 def main():
@@ -146,8 +153,10 @@ def main():
     args.ghidra = args.ghidra.resolve(strict=True)
     root.mkdir(parents=True)
     args.projects.mkdir(parents=True, exist_ok=True)
+    installed = args.ghidra / "Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar"
+    coverage = Collection("host-pe-locals", installed, "headless") if os.name != "nt" else None
     with tempfile.TemporaryDirectory(dir=args.projects.resolve(),prefix="forge-locals-") as projects:
-        verify(args, root, Path(projects))
+        verify(args, root, Path(projects), coverage)
     print("Verified the five variable locations at both instructions in independent PDBs")
 
 

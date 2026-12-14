@@ -37,4 +37,43 @@ final class PeExportNamesTest {
         var incomplete = directory().putInt(0x40, 0x209f).put(159, (byte) 'X');
         assertThrows(IOException.class, () -> PeExportNames.decode(incomplete, 0x2000, () -> false));
     }
+
+    @Test
+    void anOrdinalOnlyDirectoryHasNoNamesAndTheTableCountsAreBounded() throws Exception {
+        assertEquals(List.of(), PeExportNames.decode(directory().putInt(24, 0), 0x2000, () -> false));
+        assertThrows(IOException.class, () -> PeExportNames.decode(directory().putInt(24, 262145), 0x2000, () -> false));
+        assertThrows(IOException.class, () -> PeExportNames.decode(directory().putInt(20, 262145), 0x2000, () -> false));
+    }
+
+    @Test
+    void skipsUnfilledSlotsAndEmptyOrNonPrintableNames() throws Exception {
+        var one = List.of(new PeExportNames.Entry("?one@Ns@@", 0x4100));
+        // "two" uses ordinal 0. Clear its address, or put a control or DEL byte in its name.
+        assertEquals(one, PeExportNames.decode(directory().putInt(0x30, 0), 0x2000, () -> false));
+        assertEquals(one, PeExportNames.decode(directory().put(0x79, (byte) 0x1f), 0x2000, () -> false));
+        assertEquals(one, PeExportNames.decode(directory().put(0x79, (byte) 0x7f), 0x2000, () -> false));
+        assertEquals(List.of(new PeExportNames.Entry("two", 0x4000)),
+            PeExportNames.decode(directory().put(0x60, (byte) 0), 0x2000, () -> false));
+    }
+
+    private static ByteBuffer repeatedName(int names, int length) {
+        int nameTable = 0x40, ordinals = nameTable + 4 * names, text = ordinals + 2 * names;
+        var b = ByteBuffer.allocate(text + length + 1).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(20, 1).putInt(24, names).putInt(28, 0x2028).putInt(32, 0x2000 + nameTable).putInt(36, 0x2000 + ordinals);
+        b.putInt(0x28, 0x100000); // beyond even the largest directory, so never a forwarder
+        for (int i = 0; i < names; i++) b.putInt(nameTable + 4 * i, 0x2000 + text);
+        for (int i = 0; i < length; i++) b.put(text + i, (byte) 'n');
+        return b;
+    }
+
+    @Test
+    void limitsEachNameAndTheTotalNameBytes() throws Exception {
+        var longest = PeExportNames.decode(repeatedName(1, 4096), 0x2000, () -> false);
+        assertEquals(4096, longest.getFirst().name().length());
+        assertEquals(0x100000, longest.getFirst().rva());
+        assertThrows(IOException.class, () -> PeExportNames.decode(repeatedName(1, 4097), 0x2000, () -> false));
+        // Every name points at the same 4096-byte string. The 4096th copy passes the 16 MiB budget.
+        assertEquals(4095, PeExportNames.decode(repeatedName(4095, 4096), 0x2000, () -> false).size());
+        assertThrows(IOException.class, () -> PeExportNames.decode(repeatedName(4096, 4096), 0x2000, () -> false));
+    }
 }

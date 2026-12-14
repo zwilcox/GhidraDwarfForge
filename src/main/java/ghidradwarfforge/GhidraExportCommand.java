@@ -59,7 +59,7 @@ public final class GhidraExportCommand {
     private final TaskMonitor monitor;
 
     private PreparedReport committed;
-    private String committedPdbReport;
+    private PdbExportReport.Prepared committedPdbReport;
     private final List<String> publicationWarnings = new ArrayList<>();
 
     private GhidraExportCommand(GhidraScript script, GhidraState state, Program program, TaskMonitor monitor) {
@@ -93,7 +93,8 @@ public final class GhidraExportCommand {
         if (committed != null) finishReport();
         if (committedPdbReport != null) {
             for (String warning : publicationWarnings) script.printerr("GhidraDwarfForge: " + warning);
-            script.println("GhidraDwarfForge report: " + committedPdbReport);
+            script.println("GhidraDwarfForge report: " + committedPdbReport.json());
+            committedPdbReport.writeAdditionalLocations(script::println);
         }
     }
 
@@ -537,7 +538,7 @@ public final class GhidraExportCommand {
         String module = input.getFileName().toString();
         var control = new ExportControl(monitor::isCancelled, script::println);
         class Generation implements CompanionArtifactPublisher.GenerationWriter {
-            String report;
+            PdbExportReport.Prepared report;
             SourceBundleStore.Installed installedSources;
 
             @Override public void installSourceFiles(SourceBundleStore.Installer installer) throws IOException {
@@ -571,14 +572,14 @@ public final class GhidraExportCommand {
                 var artifacts = new ExportReport.Artifacts(paths.input().toString(), consistency.inputSha256(),
                     paths.artifact().toString(), FileDigests.read(stages.get(0), control.cancelled()).sha256(),
                     paths.source().toString(), sourceDigest);
-                report = PdbExportReport.completed(result, context, artifacts).checkedJson(control.cancelled());
+                report = PdbExportReport.completed(result, context, artifacts).prepare(control.cancelled());
             }
         }
         var generation = new Generation();
         consistency.requireUnchanged(control.cancelled());
         var cleanup = CompanionArtifactPublisher.stageAndPublishOwnedPair(consistency.inputPath(), paths.artifact(),
             paths.source(), generation, (existing, previousPdb, previousSource) ->
-                PdbBackend.verifyOwnership(existing, consistency.inputSha256(), previousPdb, previousSource, control.cancelled()),
+                PdbBackend.verifyOwnership(existing, previousPdb, previousSource, control.cancelled()),
             generation::verify, monitor::checkCancelled);
         committedPdbReport = generation.report;
         cleanup.ifPresent(problem -> publicationWarnings.add(problem.getMessage()));
