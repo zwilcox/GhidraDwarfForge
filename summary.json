@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "5e4845ac9d038ab493aa48bfd3df0e85d7ca3548",
-    "runId": 49164281447,
+    "commit": "60314ed37f002e6b1aa5b3912981e67bab48ece1",
+    "runId": 49200078707,
     "metric": "LINE",
-    "covered": 28707,
-    "missed": 3303,
+    "covered": 29051,
+    "missed": 3318,
     "percent": "89.7",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "1d8e36b6a844d9af3c73f43bf56b2eca07e72f2dc6558df195149d949443c64a",
+    "xmlSha256": "830c390bd38380483f450bb6f3c9bcce5b9dd1f69f4fdaf845f8a7fc3f7d9316",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -115,6 +115,7 @@
         "globalScopeNamesSmoke",
         "i386AbiSelectionSmoke",
         "i386ParameterAllocationSmoke",
+        "i386WindowsFrameAdmissionSmoke",
         "indirectParameterStorageSmoke",
         "inheritanceBindingEvidenceSmoke",
         "inheritanceModelSmoke",
@@ -201,6 +202,7 @@
         "variableStorageSmoke",
         "vtableBindingEvidenceSmoke",
         "vtableSymbolsSmoke",
+        "windowsArm64ParameterSmoke",
         "windowsClassEvidenceSmoke",
         "windowsX64AllocationSmoke"
     ],
@@ -448,7 +450,7 @@
         {
             "source": "ghidradwarfforge/GhidraPeSymbols.java",
             "covered": 0,
-            "missed": 55,
+            "missed": 59,
             "percent": "0.0"
         },
         {
@@ -1215,13 +1217,19 @@
         },
         {
             "source": "ghidradwarfforge/export/ExportModel.java",
-            "covered": 17,
+            "covered": 23,
             "missed": 1,
-            "percent": "94.4"
+            "percent": "95.8"
         },
         {
             "source": "ghidradwarfforge/export/ExportRequest.java",
             "covered": 13,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/export/FunctionFrameEvidence.java",
+            "covered": 7,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1449,9 +1457,9 @@
         },
         {
             "source": "ghidradwarfforge/output/PdbExportReport.java",
-            "covered": 218,
+            "covered": 222,
             "missed": 1,
-            "percent": "99.5"
+            "percent": "99.6"
         },
         {
             "source": "ghidradwarfforge/output/PosixPublicationAccess.java",
@@ -1683,7 +1691,7 @@
         },
         {
             "source": "ghidradwarfforge/pdbmodel/PdbTypeMapper.java",
-            "covered": 109,
+            "covered": 113,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1731,9 +1739,9 @@
         },
         {
             "source": "ghidradwarfforge/pe/PdbSymbolPlan.java",
-            "covered": 180,
+            "covered": 199,
             "missed": 9,
-            "percent": "95.2"
+            "percent": "95.7"
         },
         {
             "source": "ghidradwarfforge/pe/PdbVariableDeclarations.java",
@@ -1761,7 +1769,7 @@
         },
         {
             "source": "ghidradwarfforge/pe/PeTarget.java",
-            "covered": 11,
+            "covered": 14,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1928,6 +1936,30 @@
             "percent": "100.0"
         },
         {
+            "source": "ghidradwarfforge/targets/WindowsI386Capture.java",
+            "covered": 85,
+            "missed": 5,
+            "percent": "94.4"
+        },
+        {
+            "source": "ghidradwarfforge/targets/WindowsI386FrameRows.java",
+            "covered": 81,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
+            "source": "ghidradwarfforge/targets/WindowsI386Frames.java",
+            "covered": 70,
+            "missed": 6,
+            "percent": "92.1"
+        },
+        {
+            "source": "ghidradwarfforge/targets/WindowsI386Input.java",
+            "covered": 52,
+            "missed": 0,
+            "percent": "100.0"
+        },
+        {
             "source": "ghidradwarfforge/targets/WindowsImageStores.java",
             "covered": 30,
             "missed": 0,
@@ -2037,9 +2069,9 @@
         },
         {
             "source": "ghidradwarfforge/unwind/UnwindCalls.java",
-            "covered": 120,
+            "covered": 133,
             "missed": 2,
-            "percent": "98.4"
+            "percent": "98.5"
         },
         {
             "source": "ghidradwarfforge/unwind/UnwindFlow.java",
