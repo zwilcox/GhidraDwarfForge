@@ -472,6 +472,65 @@ using the older alpha, may require `directory /path/to/artifacts` or a GDB
 `set substitute-path` rule. Output is deterministic for the same destination;
 changing the destination changes the recorded source directory.
 
+## Load a PE export in WinDbg
+
+Open the original executable in WinDbg, or attach to a process that has loaded the original module. The PE exporter writes a PDB and its synthetic C source. It opens the original executable read-only. For a saved Ghidra project on Windows, an explicit output directory can keep the recovered symbols separate from compiler or vendor PDBs.
+
+```powershell
+.\support\ghidra-dwarf-forge-headless.ps1 -GhidraDirectory C:\ghidra_12.2_PUBLIC `
+    -ProjectDirectory C:\projects -ProjectName Analysis -Program sample.exe `
+    -Input C:\originals\sample.exe -Output C:\forge\sample.pdb
+```
+
+With default output names, both RSDS and NB10 use the recorded PDB filename. For example, if `sample.exe` records `product.pdb`, the exporter writes `product.pdb` and `product.pdb.c`. An empty filename or missing CodeView record selects `sample.pdb` and `sample.pdb.c`. Forge can replace an intact PDB and source pair carrying its ownership marker. If the destination contains a compiler PDB or an unmarked prototype export, select another output directory and use the same recorded filename. Keep the source files under their published names. For split source, include their directory in the source path. [Hosted PDB filename checks](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47754309204) · [Source lookup checks](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47687288758)
+
+For example, if the original records `sample.pdb` and the published PDB and source are in `C:\forge`, enter the following debugger commands. The two paths serve different purposes. The symbol path finds the PDB, and the source path finds the files named by its line records.
+
+```text
+.sympath C:\forge
+.srcpath C:\forge
+.lines -e
+.symopt-0x40
+.symopt+0x400
+.reload /f sample.exe
+lm v m sample
+```
+
+Check that `lm v m sample` shows PDB symbols and the path to the exported PDB. If WinDbg displays a different module name, use `.reload /f`, then `lm v a <loaded-image-base>` with the address from the executable’s initial `ModLoad` event. RSDS matching uses the GUID and age. NB10 matching uses the signature and age. The sample commands set paths for an isolated session. Use `.sympath+` and `.srcpath+` to append a directory to an existing session, then verify which PDB loaded. [Symbol path](https://learn.microsoft.com/en-us/windows-hardware/drivers/debuggercmds/-sympath--set-symbol-path-) · [Source path](https://learn.microsoft.com/en-us/windows-hardware/drivers/debuggercmds/-srcpath---lsrcpath--set-source-path-)
+
+**For an original image without a CodeView record**, use its module-stem PDB and the input SHA-256 recorded by the exporter. Compare that hash to the original executable. In the session above, run the following commands to force loading for this module, check the loaded path, and restore strict matching.
+
+```text
+.symopt-0x400
+.reload /i sample.exe
+lm v m sample
+.symopt+0x400
+```
+
+The generated PDB identity is deterministic for the input bytes. Forced loading skips the debugger's identity match, so the input hash and loaded path matter. [Microsoft's reload command](https://learn.microsoft.com/en-us/windows-hardware/drivers/debuggercmds/-reload--reload-module-) · [Hosted forced-load checks](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47713844129)
+
+**For a build-ID-only CodeView record**, the PE has a GUID and age but no recorded PDB filename. WinDbg on x64 and ARM64 displayed the executable as `.exe`, and ordinary and forced reloads left its symbols unloaded. Use `!chksym <loaded-image-base> C:\forge\sample.pdb` to verify the exported PDB against the running image. The command reports the two GUIDs and ages. Source-level debugging remains unavailable with the tested reload commands. [Explicit match and mismatch](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47755351967) · [Reload results](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47755254379)
+
+To inspect a recovered function, substitute names from your saved Ghidra analysis. At a breakpoint, `ln @$ip` shows the nearest symbol, `k` shows the call stack, and `dv /t /v` shows the available typed variables and their locations. With source-line mode enabled, `p` steps to the next source statement for which the export has instruction evidence.
+
+```text
+x sample!*
+bp sample!recovered_function
+g
+dt sample!RecoveredType
+dv /t /v
+ln @$ip
+l+t
+lsa @$ip
+p
+```
+
+The source is deterministic decompiler output. A function whose decompilation fails can still have a name and address. A local with uncertain storage can have a name and type without a live value. The export report records omitted location evidence. The experimental ARM32, MIPS, PowerPC and SH4 profiles have static validation only.
+
+For large exports, `locations.summarizedOmissions` counts additional omissions by reason. Use `--log=<new-path>` on Linux or `-Log <new-path>` in PowerShell with the explicit input path to keep the corresponding `GhidraDwarfForge PE location omission:` lines with their original ranges and evidence.
+
+Release checks run `llvm-pdbutil dump` and `llvm-pdbutil pretty` on Ubuntu and Windows against the compiler and Forge fixture PDBs. Fresh Ghidra imports compare function names, parameter types and member offsets with the original PE fixture. The live WinDbg matrix covers x64, x86 under WOW64 and ARM64. [PE/PDB release evidence and target matrix](docs/PE-PDB-RELEASE.md#target-coverage)
+
 ## Load the sidecar in GDB
 
 Open GDB in the directory containing `program.elf`, `program.elf.dbg`, and
