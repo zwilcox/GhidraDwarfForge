@@ -20,6 +20,7 @@ import ghidradwarfforge.export.ExportRequest;
 import ghidradwarfforge.locations.TargetRegisterMap;
 import ghidradwarfforge.pe.PeImage;
 import ghidradwarfforge.output.FileDigests;
+import ghidradwarfforge.targets.WindowsI386Frames;
 import ghidradwarfforge.source.InstructionLine;
 
 /** Takes one snapshot of the current listing and produces the synthetic C projection for a PE image. */
@@ -62,8 +63,11 @@ final class GhidraPeSymbols {
         }, monitor::isCancelled);
         var request = new ExportRequest(functions, decompiled.source(), types, sourceName, null,
             publicNames(program, delta, monitor), lines);
-        return new ExportModel(target, languageId, program.getCompilerSpec().getCompilerSpecID().getIdAsString(),
-            ExportModel.Language.C, request);
+        var compiler = program.getCompilerSpec();
+        var defaultConvention = compiler.getDefaultCallingConvention();
+        var frames = WindowsI386Frames.extract(program, image, original, functions, delta, monitor, diagnostic);
+        return new ExportModel(target, languageId, compiler.getCompilerSpecID().getIdAsString(),
+            ExportModel.Language.C, request, defaultConvention == null ? "" : defaultConvention.getName(), frames);
     }
 
     private static TargetRegisterMap languageRegisters(Program program, ExportModel.Target target, TaskMonitor monitor)

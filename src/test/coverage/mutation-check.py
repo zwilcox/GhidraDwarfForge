@@ -2366,6 +2366,52 @@ JOINED_LOCAL = "ghidradwarfforge/CompositeLocalLifetime.java"
 PE_STORAGE_TEST = "junit:ghidradwarfforge.pe.PdbStorageLoweringTest"
 PE_INTERVAL_TEST = "junit:ghidradwarfforge.pe.PdbLocalPlanTest"
 PE_VARIABLE_TEST = "junit:ghidradwarfforge.pe.PdbProcedureVariablesTest"
+PE_FRAME_TEST = JUNIT + "ghidradwarfforge.pe.PdbProcedureFramesTest"
+PE_CONVENTION_TEST = JUNIT + "ghidradwarfforge.pe.PdbMachineConventionTest"
+PE_RELOCATION_TEST = JUNIT + "ghidradwarfforge.targets.WindowsI386InputTest"
+CALLEE_PURGE_TEST = JUNIT + "ghidradwarfforge.unwind.CalleeStackPurgeTest"
+PE_FRAME_INPUT = "ghidradwarfforge/targets/WindowsI386Input.java"
+PE_CALLEE_PROOF = "ghidradwarfforge/unwind/UnwindCalls.java"
+PE_CONVENTION_MAPPER = "ghidradwarfforge/pdbmodel/PdbTypeMapper.java"
+PE_MACHINE_PIPELINE_MUTANTS = [
+    ("pe-frame-accepts-mismatched-size", PE_SYMBOL_PLAN, PE_FRAME_TEST,
+     "!Long.valueOf(frame.size()).equals(procedureSizes.get(frame.address()))", "!procedureSizes.containsKey(frame.address())"),
+    ("pe-frame-uses-stack-register-at-cleanup", PE_SYMBOL_PLAN, PE_FRAME_TEST,
+     "row.cleanupBoundary() ? null : stack", "stack"),
+    ("pe-frame-invents-cleanup-offset", PE_SYMBOL_PLAN, PE_FRAME_TEST,
+     "row.cleanupBoundary() ? 0 : row.callerOffset()", "row.callerOffset()"),
+    ("pe-frame-loses-saved-slot", PE_SYMBOL_PLAN, PE_FRAME_TEST,
+     "registerBits), reg.callerOffset()", "registerBits), reg.callerOffset() + 4"),
+    ("pe-frame-loses-local-size", PE_SYMBOL_PLAN, PE_FRAME_TEST,
+     "saved, row.localBytes(), null", "saved, 0, null"),
+    ("pe-frame-loses-parameter-size", PE_SYMBOL_PLAN, PE_FRAME_TEST,
+     "frame.size(), frame.stackParameterBytes()", "frame.size(), 0"),
+    ("pe-frame-extends-prologue", PE_SYMBOL_PLAN, PE_FRAME_TEST,
+     "frame.prologueEnd(), rows", "frame.prologueEnd() + 1, rows"),
+    ("pe-convention-ignores-x86-default", PE_CONVENTION_MAPPER, PE_CONVENTION_TEST,
+     "return convention(compilerDefault, true);", "return PdbTypes.CallingConvention.DEFAULT;"),
+    ("pe-convention-omits-named-x86-default", PE_CONVENTION_MAPPER, PE_CONVENTION_TEST,
+     "distinguishNamedConventions || nonDefault", "nonDefault"),
+    ("pe-convention-splits-unified-targets", "ghidradwarfforge/pe/PeTarget.java", PE_CONVENTION_TEST,
+     "return machine == 0x014c;", "return true;"),
+    ("pe-callee-binds-purge-to-caller", PE_CALLEE_PROOF, CALLEE_PURGE_TEST,
+     "contract.hypothesis(adjustments.get(target))", "contract.hypothesis(adjustments.get(key))"),
+    ("pe-callee-reports-default-purge", PE_CALLEE_PROOF, CALLEE_PURGE_TEST,
+     "returnAdjustments.get(callee), 0L", "contract.returnAdjustment(), 0L"),
+    ("pe-callee-forgets-return-purge", PE_CALLEE_PROOF, CALLEE_PURGE_TEST,
+     "new StackAddress(adjustments.get(item.getKey()),", "new StackAddress(contract.returnAdjustment(),"),
+    ("pe-relocation-trusts-edited-bytes", PE_FRAME_INPUT, PE_RELOCATION_TEST,
+     "if (!Arrays.equals(listing, bytes.array()))", "if (listing.length != bytes.array().length)"),
+    ("pe-relocation-ignores-base-delta", PE_FRAME_INPUT, PE_RELOCATION_TEST,
+     "bytes.putInt(1, (int) (operand + rebaseDelta));", "bytes.putInt(1, (int) operand);"),
+    ("pe-relocation-ignores-overlap", PE_FRAME_INPUT, PE_RELOCATION_TEST,
+     "!relocatedWords.subSet(rva - 3, true, rva + 3, true).isEmpty()", "relocatedWords.contains(rva)"),
+    ("pe-relocation-accepts-unbound-absolute", PE_FRAME_INPUT, PE_RELOCATION_TEST,
+     "direct && !image.baseRelocations().stripped()", "direct && image.baseRelocations().stripped()"),
+    ("pe-relocation-writes-to-code", PE_FRAME_INPUT, PE_RELOCATION_TEST,
+     "section.isExecutable() || (opcode == 0xa3 && !section.isWritable())", "opcode == 0xa3 && !section.isWritable() && !section.isExecutable()"),
+]
+
 PE_LOCATION_MUTANTS = [
     ("pe-type-drops-formal-name", PE_SCOPES, PE_PLAN_TEST,
      "function, block, parameter.name(), parameter.name(),", 'function, block, parameter.name(), "",'),
@@ -3404,7 +3450,7 @@ def main():
     java, javac = args.java_home.resolve() / "bin/java", args.java_home.resolve() / "bin/javac"
     mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + NATIVEAPI_FACADE_MUTANTS + PDB_WRITER_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + ELF_BUILD_ID_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + CORTEX_M_CODE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + REPORT_TEXT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS if args.ghidra else [])
     if args.portable_tests and args.junit:
-        mutants += PE_CLASS_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
+        mutants += PE_CLASS_PIPELINE_MUTANTS + PE_MACHINE_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
         if args.ghidra:
             mutants += PE_REPORT_MUTANTS + WINDOWS_X64_ABI_MUTANTS
     if args.only:
@@ -3446,7 +3492,7 @@ def main():
                 FORMATTER_SELECTION_TEST,
 
 
-                REPORT_INVENTORY_TEST, PE_REPORT_TEST, PE_PLAN_TEST, PE_VARIABLE_TEST,
+                REPORT_INVENTORY_TEST, PE_REPORT_TEST, PE_PLAN_TEST, PE_VARIABLE_TEST, PE_FRAME_TEST, PE_CONVENTION_TEST,
                 FIRMWARE_INPUT_TEST,
                 STACK_TRANSFER_TEST, ARM_ABI_METADATA_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, CORTEX_M_CODE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, TARGET_DESCRIPTOR_TEST, TYPE_IDENTITY_TEST, STORAGE_REFINEMENT_TEST, REPORT_LEXICAL_TEST, PROTECT_TEST, UNWIND_REPORT_TEST, MMIO_TEST, CXX_SELECTION_TEST,
                 SOURCE_FILES_TEST, SOURCE_BUNDLE_TEST,

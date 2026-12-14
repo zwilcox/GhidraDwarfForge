@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent / folder) for folder in ("locals",)]
+sys.path[:0] = [str(HERE.parent / folder) for folder in ("machines", "locals")]
 from member_locations import receiver
 
 

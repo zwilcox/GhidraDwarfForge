@@ -102,7 +102,7 @@ final class PdbMemberFunctionsTest {
     }
 
     private static PdbTypeMapper.Mapping map(ProgramTypeModel model, MsvcClassHierarchy... layouts) {
-        return PdbTypeMapper.map(model, false, List.of(layouts));
+        return PdbTypeMapper.map(model, false, "", List.of(layouts));
     }
 
     private static Map<String, PdbTypes.Type> byKey(PdbTypeMapper.Mapping mapping) {

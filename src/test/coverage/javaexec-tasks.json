@@ -103,6 +103,7 @@
     "globalScopeNamesSmoke",
     "i386AbiSelectionSmoke",
     "i386ParameterAllocationSmoke",
+    "i386WindowsFrameAdmissionSmoke",
     "indirectParameterStorageSmoke",
     "inheritanceBindingEvidenceSmoke",
     "inheritanceModelSmoke",
@@ -189,6 +190,7 @@
     "variableStorageSmoke",
     "vtableBindingEvidenceSmoke",
     "vtableSymbolsSmoke",
+    "windowsArm64ParameterSmoke",
     "windowsClassEvidenceSmoke",
     "windowsX64AllocationSmoke"
 ]

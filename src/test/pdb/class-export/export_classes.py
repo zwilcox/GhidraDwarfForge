@@ -10,9 +10,9 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent / name) for name in ("names",)]
+sys.path[:0] = [str(HERE.parent / name) for name in ("names", "machines")]
 from export_dbi_fixture import Collection, export, run, write_json
-from pdb_symbols import MsfFile, PeImage, address, indexed_publics
+from machine_symbols import MsfFile, PeImage, address, indexed_publics
 from member_locations import check_member_locations
 
 

@@ -4,7 +4,7 @@ import struct
 
 from class_cdb import direct_observation_call
 from local_records import REGISTER, REGISTER_RELATIVE, defrange_spans, module_symbols
-from pdb_symbols import S_REGREL32, address, cv_records, root_symbols
+from machine_symbols import S_REGREL32, address, cv_records, root_symbols
 
 
 def receiver(pdb, pe, member, stops):
