@@ -26,14 +26,17 @@ import com.google.gson.stream.JsonToken;
 import ghidradwarfforge.export.ExportInventory.Omission;
 import ghidradwarfforge.pe.PdbBackend;
 import ghidradwarfforge.pe.PdbLocationInventory;
+import ghidradwarfforge.pe.PeTarget;
 import ghidradwarfforge.pe.PeWriterContext;
 
 /** A completed PE/PDB generation. ELF installation and coverage readers do not accept this schema. */
 public record PdbExportReport(int schemaVersion, String format, String status, String producer,
         String architecture, int addressBits, int machine, String identitySource, String guidWire,
         long age, long signature, int functionsExported, int globalsExported, int publicNamesExported,
-        List<Omission> omissions, String validation, ExportReport.Artifacts artifacts, PdbLocationInventory locations) {
-    private static final int SCHEMA = 7;
+        List<Omission> omissions, String validation, ExportReport.Artifacts artifacts, PdbLocationInventory locations, String targetScope) {
+    private static final int LOCATION_SCHEMA = 7;
+    private static final int EXPERIMENTAL_SCHEMA = 8;
+    private static final String STATIC_ONLY = "Experimental target. Static validation only. This target has not been live-tested.";
     private static final int MAX_OMISSION_DETAILS = 4096;
     private static final long MAX_OMISSION_DETAIL_BYTES = 8L * 1024 * 1024;
     private static final Set<String> NAMES_ONLY_FIELDS = Set.of("type", "signature", "parameter", "local", "function static");
@@ -73,10 +76,11 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
     public static PdbExportReport completed(PdbBackend.Result result, PeWriterContext context,
             ExportReport.Artifacts artifacts) {
         var identity = context.identity();
-        return new PdbExportReport(SCHEMA, result.format().name(), "SUCCESS", result.producer(), result.target().name(),
+        boolean experimental = PeTarget.isExperimentalStatic(context.machine());
+        return new PdbExportReport(experimental ? EXPERIMENTAL_SCHEMA : LOCATION_SCHEMA, result.format().name(), "SUCCESS", result.producer(), result.target().name(),
             result.target().addressBytes() * Byte.SIZE, context.machine(), result.identitySource(),
             HexFormat.of().formatHex(identity.guidWireBytes()), identity.age(), identity.signature(),
-            result.functionCount(), result.inventory().globals(), result.publicNamesExported(), result.inventory().omissions(), "NOT_RUN", artifacts, result.locations());
+            result.functionCount(), result.inventory().globals(), result.publicNamesExported(), result.inventory().omissions(), "NOT_RUN", artifacts, result.locations(), experimental ? STATIC_ONLY : null);
     }
 
     /** A terminal JSON report and the detailed omissions that continue in its transcript. */
@@ -141,7 +145,8 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
         }
         var report = new PdbExportReport(schemaVersion, format, status, producer, architecture, addressBits,
             machine, identitySource, guidWire, age, signature, functionsExported,
-            globalsExported, publicNamesExported, details, validation, artifacts, PdbLocationInventory.EMPTY);
+            globalsExported, publicNamesExported, details, validation, artifacts, PdbLocationInventory.EMPTY,
+            targetScope);
         var encoded = JSON.toJsonTree(report).getAsJsonObject();
         if (!namesOnly.isEmpty() || !byReason.isEmpty() || additionalDetails != 0) {
             var summary = new JsonObject();
@@ -204,6 +209,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
 
     private static final class Parser extends ReportValueReader {
         private int schemaVersion;
+        private int machine;
 
         Parser(JsonReader json, BooleanSupplier cancelled, ReportJsonReader.Limits limits) {
             super(json, cancelled, limits);
@@ -213,18 +219,19 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             var counts = Set.of("globalsExported", "publicNamesExported");
             var fields = object("PE/PDB report", Set.of("schemaVersion", "format", "status", "producer", "architecture",
                 "addressBits", "machine", "identitySource", "guidWire", "age", "signature", "functionsExported",
-                "validation", "artifacts"), Set.of("omissions", "globalsExported", "publicNamesExported", "locations", "omissionSummary"), field -> {
+                "validation", "artifacts"), Set.of("omissions", "globalsExported", "publicNamesExported", "locations", "targetScope", "omissionSummary"), field -> {
                 switch (field) {
                     case "schemaVersion" -> {
                         schemaVersion = integer();
-                        require(schemaVersion >= 5 && schemaVersion <= SCHEMA, field);
+                        require(schemaVersion >= 5 && schemaVersion <= EXPERIMENTAL_SCHEMA, field);
                     }
+                    case "targetScope" -> require(text(true).equals(STATIC_ONLY), field);
                     case "format" -> require(text(true).equals("PE_PDB"), field);
                     case "status" -> require(text(true).equals("SUCCESS"), field);
                     case "producer", "architecture" -> text(true);
                     case "addressBits" -> require(Set.of(32, 64).contains(integer()), field);
                     case "machine" -> {
-                        int machine = integer();
+                        machine = integer();
                         require(machine > 0 && machine <= 0xffff, field);
                     }
                     case "identitySource" -> require(Set.of("RSDS", "NB10", "IMAGE_SHA256").contains(text(true)), field);
@@ -257,7 +264,9 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                     default -> throw invalid("unknown PE/PDB field");
                 }
             });
-            require((schemaVersion == SCHEMA) == fields.contains("locations"), "location inventory");
+            require((schemaVersion >= LOCATION_SCHEMA) == fields.contains("locations"), "location inventory");
+            require((schemaVersion == EXPERIMENTAL_SCHEMA) == fields.contains("targetScope"), "experimental scope");
+            if (schemaVersion == EXPERIMENTAL_SCHEMA) require(PeTarget.isExperimentalStatic(machine), "experimental machine");
             require(schemaVersion >= 6 ? fields.containsAll(counts) :
                 java.util.Collections.disjoint(fields, counts), "symbol inventory");
             require(schemaVersion >= 6 || !(fields.contains("omissions") || fields.contains("omissionSummary")), "symbol omissions");

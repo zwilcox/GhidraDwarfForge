@@ -55,7 +55,7 @@ REQUIRED = {
     'linux_mips32le': ('target-coverage', {'headless', 'native-java'}, {'mips-truncated-space', 'location-width-producer', 'context-boundaries'}),
     'linux_host': ('linux-x86-export-reference', {'headless'}, {
         'host-elf-export', 'host-pe-export', 'host-pe-names', 'host-pe-lines', 'host-pe-locals', 'host-pe-machines',
-        'host-pe-classes'}),
+        'host-pe-classes', 'host-pe-experimental'}),
     'firmware': ('cortex-m-profile', {'headless'}, {'raw-firmware'}),
     'windows': ('windows-host', {'windows'}, {'host-elf-export', 'windows-publication'}),
 }
@@ -250,6 +250,33 @@ def host_pe_classes_oracle(record, oracle):
                     'callRva', 'returnRva', 'argumentRegister', 'stackRegister', 'stackOffset'))
                 or members['callRva'] >= members['returnRva']):
             raise ValueError('PE class coverage lacks the four linked methods or the recovered this locations')
+
+
+def host_pe_experimental_oracle(record, oracle):
+    machines = {'arm32': 0x1c4, 'mips': 0x166, 'powerpc': 0x1f0, 'sh4': 0x1a6}
+    labels = [f'{name}-{attempt}' for name in machines for attempt in ('first', 'repeat')]
+    targets = oracle.get('targets', {})
+    if (oracle.get('status') != 'PASS_HOST_PE_EXPERIMENTAL' or set(targets) != set(machines)
+            or [row['label'] for row in record['sessions']] != labels):
+        raise ValueError('Experimental PE coverage requires repeat exports of all four machines')
+    for name, row in targets.items():
+        scope = 'Experimental target. Static validation only. This target has not been live-tested.'
+        if row.get('profile') != name or row.get('machine') != machines[name] or row.get('targetScope') != scope:
+            raise ValueError('Experimental PE coverage requires the recorded machine and static scope')
+        hashes = row.get('hashes', {})
+        compiler = row.get('compilerPdbSha256')
+        expected = [*hashes.values(), row.get('pdbutil'), row.get('ghidra')]
+        if name == 'arm32':
+            expected.append(compiler)
+        if (set(hashes) != {'input', 'output', 'source'}
+                or any(not re.fullmatch(r'[0-9a-f]{64}', str(value)) for value in expected)
+                or (name != 'arm32' and compiler is not None) or compiler == hashes['output']):
+            raise ValueError('Experimental PE coverage lacks original, generated, LLVM or Ghidra evidence')
+        symbols = row.get('staticSymbols', {})
+        if (any(type(row.get(key)) is not int or row[key] <= 0 or row[key] != symbols.get(key)
+                for key in ('functionRva', 'globalRva'))
+                or symbols.get('members') != [['first', 116, 0], ['second', 116, 4]]):
+            raise ValueError('Experimental PE coverage lacks the verified addresses and member offsets')
 
 
 def windows_publication_oracle(record, oracle):
@@ -604,6 +631,8 @@ def load_job(root, jar, kind, commit, run, *, run_attempt=None):
                 host_pe_machines_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'host-pe-classes':
                 host_pe_classes_oracle(record, files.read(directory / 'oracle.json'))
+            if record['suite'] == 'host-pe-experimental':
+                host_pe_experimental_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'windows-publication':
                 windows_publication_oracle(record, files.read(directory / 'oracle.json'))
             if record['suite'] == 'multifile-bundle':

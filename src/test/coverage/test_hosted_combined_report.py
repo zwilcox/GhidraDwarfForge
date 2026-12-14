@@ -183,6 +183,24 @@ class CohortAdmission(unittest.TestCase):
         coverage.save(oracle, self.classes_oracle)
         classes.finish(oracle)
         self.records['host-pe-classes'] = classes
+        experimental = coverage.Collection('host-pe-experimental', self.jar, 'headless', environment={
+            'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
+            'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
+        experimental.record['host'] = 'posix'
+        self.experimental_oracle = {'status': 'PASS_HOST_PE_EXPERIMENTAL', 'targets': {}}
+        for name, machine in (('arm32', 0x1c4), ('mips', 0x166), ('powerpc', 0x1f0), ('sh4', 0x1a6)):
+            for attempt in ('first', 'repeat'):
+                with experimental.jvm_option(f'{name}-{attempt}'):
+                    (experimental.root / experimental.record['sessions'][-1]['file']).write_bytes(b'not real probes')
+            self.experimental_oracle['targets'][name] = {'profile': name, 'machine': machine,
+                'targetScope': 'Experimental target. Static validation only. This target has not been live-tested.',
+                'hashes': {'input': 'a' * 64, 'output': 'b' * 64, 'source': 'c' * 64},
+                'compilerPdbSha256': 'd' * 64 if name == 'arm32' else None,
+                'pdbutil': 'e' * 64, 'ghidra': 'f' * 64, 'functionRva': 4096, 'globalRva': 8192,
+                'staticSymbols': {'functionRva': 4096, 'globalRva': 8192, 'members': [['first', 116, 0], ['second', 116, 4]]}}
+        coverage.save(oracle, self.experimental_oracle)
+        experimental.finish(oracle)
+        self.records['host-pe-experimental'] = experimental
         report = self.job / 'report'
         report.mkdir()
         xml = report / 'headless.xml'
@@ -190,7 +208,7 @@ class CohortAdmission(unittest.TestCase):
         self.summary = {'schema': 1, 'status': 'PASS', 'commit': 'a' * 40,
             'productionJarSha256': coverage.digest(self.jar),
             'cohort': {'commit': 'a' * 40, 'run': '7', 'job': 'linux-x86-export-reference'},
-            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 41, 'productionClasses': 1,
+            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 49, 'productionClasses': 1,
                 'suites': sorted(self.records), 'unmeasuredForcedHalts': [],
                 'receipts': {record.root.name: coverage.digest(record.root / 'receipt.json')
                     for record in self.records.values()}}}}
@@ -205,7 +223,7 @@ class CohortAdmission(unittest.TestCase):
 
     def test_complete_same_cohort_inventory(self):
         rows, origin = self.load()
-        self.assertEqual(len(rows), 41)
+        self.assertEqual(len(rows), 49)
         self.assertEqual(origin['run'], '7')
         self.assertEqual(origin['job'], 'linux-x86-export-reference')
 
@@ -288,8 +306,8 @@ class CohortAdmission(unittest.TestCase):
         record.record['suite'] = 'unrelated'
         self.rebind(record)
         self.summary['layers']['headless']['suites'] = [
-            'host-pe-classes', 'host-pe-export', 'host-pe-lines', 'host-pe-locals', 'host-pe-machines', 'host-pe-names',
-            'unrelated']
+            'host-pe-classes', 'host-pe-experimental', 'host-pe-export', 'host-pe-lines', 'host-pe-locals',
+            'host-pe-machines', 'host-pe-names', 'unrelated']
         with self.assertRaisesRegex(ValueError, 'required CI integration suite'):
             self.load()
 
@@ -349,6 +367,24 @@ class CohortAdmission(unittest.TestCase):
         damaged['targets']['arm64']['memberLocations'].pop('argumentRegister')
         with self.assertRaisesRegex(ValueError, 'recovered this locations'):
             hosted.host_pe_classes_oracle(record, damaged)
+
+    def test_experimental_coverage_requires_all_profiles_scope_and_fresh_import_evidence(self):
+        record = self.records['host-pe-experimental'].record
+        hosted.host_pe_experimental_oracle(record, self.experimental_oracle)
+        with self.assertRaisesRegex(ValueError, 'repeat exports of all four machines'):
+            hosted.host_pe_experimental_oracle({**record, 'sessions': record['sessions'][:-1]}, self.experimental_oracle)
+        damaged = copy.deepcopy(self.experimental_oracle)
+        damaged['targets']['mips']['targetScope'] = 'Live debugger supported'
+        with self.assertRaisesRegex(ValueError, 'recorded machine and static scope'):
+            hosted.host_pe_experimental_oracle(record, damaged)
+        damaged = copy.deepcopy(self.experimental_oracle)
+        damaged['targets']['sh4'].pop('ghidra')
+        with self.assertRaisesRegex(ValueError, 'LLVM or Ghidra evidence'):
+            hosted.host_pe_experimental_oracle(record, damaged)
+        damaged = copy.deepcopy(self.experimental_oracle)
+        damaged['targets']['arm32']['staticSymbols']['members'][1][2] = 8
+        with self.assertRaisesRegex(ValueError, 'verified addresses and member offsets'):
+            hosted.host_pe_experimental_oracle(record, damaged)
 
     def test_changed_job_report_rejected(self):
         (self.job / 'report/headless.xml').write_text('<changed/>')

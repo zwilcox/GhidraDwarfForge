@@ -27,6 +27,11 @@ Each release includes `SHA256SUMS`. Download it with both archives into the same
 
 After export, [load the sidecar directly in GDB](#load-the-sidecar-in-gdb).
 
+### Experimental PE/PDB targets
+
+Windows ARM32 (Thumb), MIPS R4000, 32-bit little-endian PowerPC and SuperH4 are experimental PE/PDB targets. These targets have not been live-tested in WinDbg. Their validation covers static inspection of generated PDBs, including function names, aggregate fields and synthetic source lines after importing the PDB into a fresh Ghidra program. Each PE export report records the experimental scope separately from validation of that particular export.
+
+
 The installable extension now exports deterministic synthetic C and DWARF 5
 functions, source rows, canonical recursive types, signatures, globals,
 namespaces, discontiguous ranges, and evidence-backed variable locations.

@@ -27,18 +27,32 @@ class PdbExportReportTest {
     @TempDir Path temp;
 
     private PdbExportReport report() {
-        return report(List.of());
+        return report(0x8664);
     }
 
     private PdbExportReport report(List<ExportInventory.Omission> omissions) {
-        return report(omissions, PdbLocationInventory.EMPTY);
+        return report(0x8664, omissions);
+    }
+
+    private PdbExportReport report(int machine) {
+        return report(machine, List.of());
     }
 
     private PdbExportReport report(List<ExportInventory.Omission> omissions, PdbLocationInventory locations) {
-        var target = new ExportModel.Target("x86_64", 8, true, "x86", OptionalLong.of(0), "fixture");
+        return report(0x8664, omissions, locations);
+    }
+
+    private PdbExportReport report(int machine, List<ExportInventory.Omission> omissions) {
+        return report(machine, omissions, PdbLocationInventory.EMPTY);
+    }
+
+    private PdbExportReport report(int machine, List<ExportInventory.Omission> omissions, PdbLocationInventory locations) {
+        var description = ghidradwarfforge.pe.PeTarget.forMachine(machine);
+        var target = new ExportModel.Target(description.name(), description.addressBytes(), true,
+            description.ghidraProcessor(), OptionalLong.of(0), "fixture");
         byte[] guid = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
         var id = new PeImage.Identity(PeImage.IdentitySource.RSDS, guid, 0xffffffffL, 0x80000001L, new byte[0]);
-        var context = new PeWriterContext(0x8664, 0, id, List.of(), "m", "m.obj", List.of());
+        var context = new PeWriterContext(machine, 0, id, List.of(), "m", "m.obj", List.of());
         var artifacts = new ExportReport.Artifacts("m.exe", "0".repeat(64), "m.pdb", "1".repeat(64),
             "m.pdb.c", "2".repeat(64));
         return PdbExportReport.completed(new PdbBackend.Result(target, id.source().name(),
@@ -82,6 +96,39 @@ class PdbExportReportTest {
         var messages = new PrintWriter(new StringWriter());
         return CoverageReportTool.run(new String[]{"--report", file.toString(), "--terminal-status"}, messages,
             messages, () -> false);
+    }
+
+    @Test
+    void namesTheFourStaticOnlyProfilesAndPreservesOlderReports() throws Exception {
+        Path path = temp.resolve("scope.json");
+        for (int machine : List.of(0x1c4, 0x166, 0x1f0, 0x1a6)) {
+            var report = JsonParser.parseString(report(machine).checkedJson(() -> false)).getAsJsonObject();
+            assertEquals(8, report.get("schemaVersion").getAsInt());
+            assertEquals("Experimental target. Static validation only. This target has not been live-tested.",
+                report.get("targetScope").getAsString());
+            Files.writeString(path, report.toString());
+            assertEquals(0, terminalStatus(path));
+            String staticScope = report.get("targetScope").getAsString();
+            report.addProperty("targetScope", "Live-tested");
+            Files.writeString(path, report.toString());
+            assertEquals(1, terminalStatus(path));
+            report.addProperty("targetScope", staticScope);
+            report.addProperty("machine", 0x8664);
+            Files.writeString(path, report.toString());
+            assertEquals(1, terminalStatus(path));
+            report.addProperty("machine", machine);
+            report.remove("targetScope");
+            Files.writeString(path, report.toString());
+            assertEquals(1, terminalStatus(path));
+            report.addProperty("schemaVersion", 7);
+            Files.writeString(path, report.toString());
+            assertEquals(0, terminalStatus(path));
+        }
+        for (int machine : List.of(0x14c, 0x8664, 0xaa64)) {
+            var report = JsonParser.parseString(report(machine).checkedJson(() -> false)).getAsJsonObject();
+            assertEquals(7, report.get("schemaVersion").getAsInt());
+            assertFalse(report.has("targetScope"));
+        }
     }
 
     @Test
