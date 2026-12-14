@@ -90,7 +90,7 @@ exit "${status:?unexpected invocation}"
              ["gcc-riscv64-linux-gnu", "binutils-riscv64-linux-gnu", "qemu-user-static",
               "gdb-multiarch", "llvm"], False),
             ("windows-export-gdb", "Install Linux target debugger and validators",
-             ["gdb", "gdb-multiarch", "qemu-system-arm", "llvm", "binutils",
+             ["gdb", "gdb-multiarch", "qemu-system-arm", "llvm", "llvm-18", "binutils",
               "lldb-18=1:18.1.3-1ubuntu1", "python3-lldb-18=1:18.1.3-1ubuntu1"], True),
         ):
             with self.subTest(job=job):
