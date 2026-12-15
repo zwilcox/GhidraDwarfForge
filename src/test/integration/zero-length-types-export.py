@@ -114,7 +114,7 @@ def main():
     member, = [row for row in facts.children(dies, dies.index(packet)) if facts.facts.die_name(row) == 'data']
     array = referenced(member)
     assert array['tag'] == 'DW_TAG_array_type' and 'DW_AT_byte_size' not in array['attrs'], array
-    subrange, = facts.children(dies, dies.index(array))
+    subrange, = [row for row in facts.children(dies, dies.index(array)) if row['tag'] == 'DW_TAG_subrange_type']
     assert int(subrange['attrs']['DW_AT_count'], 0) == 0, subrange
     write('raw-dies.json', dies)
     run('gdb-driver', ['bash', source / 'zero-length-types-gdb.sh', repository, case])
