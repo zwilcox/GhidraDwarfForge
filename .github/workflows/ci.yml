@@ -871,6 +871,9 @@ jobs:
               --baseline "$PWD/build/test-results/qualified-type-producer" \
               --output "$PWD/build/test-results/qualified-type-mutations" \
               --java-home "$JAVA_HOME" --ghidra "$GHIDRA_INSTALL_DIR"
+          for role in exec pie; do
+              python3 src/test/integration/zero-length-types-export.py "$GHIDRA_INSTALL_DIR" --role "$role"
+          done
 
       - name: "[target-030] Callable types, unknown conventions and address-free declarations"
         if: contains(fromJSON(matrix.steps), 'target-030') && (matrix.target == 'x86_64')

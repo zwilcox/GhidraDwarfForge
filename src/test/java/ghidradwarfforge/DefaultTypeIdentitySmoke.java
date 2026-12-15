@@ -151,6 +151,16 @@ public final class DefaultTypeIdentitySmoke {
      * its structure.
      */
     private static void zeroLengthTypes() throws Exception {
+        // A packed structure with no members is defined and has no size, as GNU C's struct empty {} does.
+        var empty = new StructureDataType("Empty", 0);
+        empty.setPackingEnabled(true);
+        require(empty.isZeroLength() && !empty.isNotYetDefined() && empty.getLength() == 1,
+            "Ghidra no longer reports an empty packed structure as this check expects");
+        var defined = new GhidraDataTypes(null, ignored -> { });
+        var emptyRef = defined.reserve(empty);
+        var emptyNode = defined.finish(null, TaskMonitor.DUMMY).byKey().get(emptyRef.key());
+        require(emptyNode instanceof TypeGraph.AggregateType structure && structure.byteSize() == 0 &&
+            !structure.declaration(), "an empty packed structure has a size or is only declared: " + emptyNode);
         var types = new GhidraDataTypes(null, ignored -> { });
         var placeholder = new StructureDataType("Placeholder", 0);
         var flexible = new ArrayDataType(CharDataType.dataType, 0, 1);

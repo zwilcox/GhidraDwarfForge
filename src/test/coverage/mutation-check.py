@@ -3358,6 +3358,39 @@ def verify_junit_outcome(label, run, mutant):
     return "baseline-pass"
 
 
+ZERO_LENGTH_GRAPH = "ghidradwarfforge/types/TypeGraph.java"
+ZERO_LENGTH_GRAPH_TEST = "ghidradwarfforge.types.TypeGraphSmoke"
+ZERO_LENGTH_DIES = "ghidradwarfforge/dwarf/DwarfTypeDies.java"
+ZERO_LENGTH_MUTANTS = [
+    ("zero-length-arrays-take-ghidras-byte", DATA_TYPES, TYPE_IDENTITY_TEST,
+     "return new ArrayType(key, name, size(type),", "return new ArrayType(key, name, type.getLength(),"),
+    ("zero-length-typedefs-take-ghidras-byte", DATA_TYPES, TYPE_IDENTITY_TEST,
+     "return new TypedefType(key, name, size(type),", "return new TypedefType(key, name, type.getLength(),"),
+    ("zero-length-qualified-types-take-ghidras-byte", DATA_TYPES, TYPE_IDENTITY_TEST,
+     "size(type), qualifiers, base));", "type.getLength(), qualifiers, base));"),
+    ("zero-length-aggregates-take-ghidras-byte", DATA_TYPES, TYPE_IDENTITY_TEST,
+     "size(composite), kind, members,", "composite.getLength(), kind, members,"),
+    ("zero-length-size-ignores-zero-length-types", DATA_TYPES, TYPE_IDENTITY_TEST,
+     "if (type.isZeroLength() || type.isNotYetDefined()) {", "if (type.isNotYetDefined()) {"),
+    ("zero-length-undefined-structures-are-defined", DATA_TYPES, TYPE_IDENTITY_TEST,
+     "kind, members, composite.isNotYetDefined());", "kind, members, false);"),
+    ("zero-length-declarations-keep-sizes", ZERO_LENGTH_GRAPH, ZERO_LENGTH_GRAPH_TEST,
+     "if (declaration && (byteSize != 0 || !members.isEmpty())) {", "if (false) {"),
+    ("zero-length-declarations-look-defined-in-dwarf", ZERO_LENGTH_DIES, UNIT_TEST,
+     "if (aggregate.declaration()) {", "if (false) {"),
+    ("zero-length-pdb-declarations-keep-sizes", PDB_TYPES, PDB_TYPES_TEST,
+     "if (declaration && (size != 0 || !members.isEmpty())) {", "if (false) {"),
+    ("zero-length-pdb-declarations-are-defined", PDB_TABLE, PDB_TYPES_TEST,
+     "case PdbTypes.Aggregate aggregate when aggregate.declaration() -> reference(key);", ""),
+    ("zero-length-pdb-mapper-defines-declarations", PDB_MAPPER, PDB_MAPPER_TEST,
+     "                aggregate.declaration());", "                false);"),
+    ("zero-length-class-without-layout-is-defined", "ghidradwarfforge/pdbmodel/PdbClassLayouts.java",
+     JUNIT + "ghidradwarfforge.pdbmodel.PdbClassLayoutsTest",
+     "null, aggregate.declaration());", "null, false);"),
+    ("zero-length-class-with-layout-is-defined", "ghidradwarfforge/pdbmodel/PdbClassLayouts.java",
+     JUNIT + "ghidradwarfforge.pdbmodel.PdbClassLayoutsTest",
+     "cxx,\n            aggregate.declaration());", "cxx,\n            false);"),
+]
 PE_CLASS_HIERARCHY = "ghidradwarfforge/targets/MsvcClassHierarchy.java"
 PE_CLASS_HIERARCHY_TEST = JUNIT + "ghidradwarfforge.targets.MsvcClassHierarchyTest"
 PE_CLASS_LAYOUT = "ghidradwarfforge/pdbmodel/PdbClassLayouts.java"
@@ -3469,6 +3502,8 @@ def main():
         mutants += PE_EXPERIMENTAL_MUTANTS + PE_CLASS_PIPELINE_MUTANTS + PE_MACHINE_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
         if args.ghidra:
             mutants += PE_REPORT_MUTANTS + WINDOWS_X64_ABI_MUTANTS
+    if args.ghidra and args.portable_tests and args.junit:
+        mutants += ZERO_LENGTH_MUTANTS
     if args.only:
         selected = set(args.only)
         unknown = selected - {row[0] for row in mutants}

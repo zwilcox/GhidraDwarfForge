@@ -2,6 +2,8 @@ package ghidradwarfforge.dwarf;
 
 import ghidradwarfforge.calls.CallValue;
 import ghidradwarfforge.dwarf.DwarfCompilationUnit.Die;
+import ghidradwarfforge.types.TypeGraph;
+import ghidradwarfforge.validation.DieListing;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -149,7 +151,49 @@ public final class DwarfCompilationUnitSmoke {
         }
     }
 
+    /**
+     * A declared structure has DW_AT_declaration and no size or members, as GCC writes struct S;,
+     * and an array of no elements has a count of 0 and no size.
+     */
+    private static void zeroLengthTypes(Profile profile) {
+        var graph = new TypeGraph(List.of(new TypeGraph.BaseType("int", "int", 4, TypeGraph.BaseEncoding.SIGNED),
+            new TypeGraph.BaseType("char", "char", 1, TypeGraph.BaseEncoding.SIGNED_CHAR),
+            new TypeGraph.AggregateType("placeholder", "placeholder", 0, TypeGraph.AggregateKind.STRUCTURE, List.of(), true),
+            new TypeGraph.ArrayType("char[0]", "char[0]", 0, new TypeGraph.TypeRef("char"), 0),
+            new TypeGraph.AggregateType("packet", "packet", 4, TypeGraph.AggregateKind.STRUCTURE,
+                List.of(new TypeGraph.Member("count", new TypeGraph.TypeRef("int"), 0),
+                    new TypeGraph.Member("data", new TypeGraph.TypeRef("char[0]"), 4)))));
+        Die unit = Die.compilationUnit();
+        new DwarfTypeDies(unit, graph, Map.of()).populate(profile.order, () -> { });
+        List<DieListing.Entry> entries;
+        try {
+            entries = DieListing.entries(write(unit, profile, () -> false), profile.order);
+        }
+        catch (java.io.IOException invalid) {
+            throw new AssertionError("the validator rejected the written types", invalid);
+        }
+        var structures = new java.util.ArrayList<String>();
+        for (int index = 0; index < entries.size(); index++) {
+            var entry = entries.get(index);
+            var attributes = entry.attributes();
+            boolean children = index + 1 < entries.size() && entries.get(index + 1).depth() > entry.depth();
+            if (entry.tag() == DW_TAG_STRUCTURE_TYPE) {
+                structures.add((attributes.contains((int) DW_AT_DECLARATION) ? "declared" : "defined") +
+                    (attributes.contains((int) DW_AT_BYTE_SIZE) ? " sized" : "") + (children ? " members" : ""));
+            }
+            if (entry.tag() == DW_TAG_ARRAY_TYPE && (attributes.contains((int) DW_AT_BYTE_SIZE) ||
+                    !entries.get(index + 1).attributes().contains((int) DW_AT_COUNT))) {
+                throw new AssertionError("an array of no elements has a size or no count: " + entries);
+            }
+        }
+        structures.sort(null);
+        if (!structures.equals(List.of("declared", "defined sized members"))) {
+            throw new AssertionError("declared and defined structures: " + structures);
+        }
+    }
+
     private static Map<String, byte[]> check(Profile profile) {
+        zeroLengthTypes(profile);
         checkUnitBoundaries(profile);
         checkRef4AndSectionOffset(profile);
         Die first = calls("call-site.c", profile);
