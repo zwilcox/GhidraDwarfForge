@@ -11,7 +11,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.List;
 
 /** Independent synthetic ELF metadata; no production serialization is reused. */
-final class ElfBuildIdFixtures {
+final class ElfMetadataFixtures {
     record View(long offset, long size, long alignment, long type, long flags) {
         static View section(long offset, long size, long alignment) {
             return new View(offset, size, alignment, 7, 0);
@@ -41,7 +41,7 @@ final class ElfBuildIdFixtures {
         }
     }
 
-    private ElfBuildIdFixtures() {
+    private ElfMetadataFixtures() {
     }
 
     static byte[] note(ByteOrder order, int alignment, byte[] owner, long type, byte[] descriptor) {

@@ -235,8 +235,7 @@ public final class MatchedElfPrefixSmoke {
         byte[] bytes = Files.readAllBytes(pair.original());
         bytes[0x245] ^= 1;
         Files.write(differentCode, bytes);
-        require(ElfBuildId.compare(ElfBuildId.read(differentCode), ElfBuildId.read(pair.candidate()))
-            == ElfBuildId.Relationship.SAME_BUILD_ID, "code mutant changed build ID");
+        require(Arrays.equals(buildIdNote(differentCode), buildIdNote(pair.candidate())), "code mutant changed build ID");
         require(Arrays.equals(ElfImage.read(differentCode).headerBytes(), ElfImage.read(pair.original()).headerBytes()),
             "code mutant changed header fields");
         result(MatchedElfPrefix.compare(differentCode, pair.candidate()), Status.DIFFERENT_PREFIX, 0x246, OptionalLong.of(0x245));
@@ -256,10 +255,19 @@ public final class MatchedElfPrefixSmoke {
         Files.write(differentLayout, altered);
         require(ElfImage.read(differentLayout).sections().get(1).address != ElfImage.read(pair.candidate()).sections().get(1).address,
             "active allocated address mutation is vacuous");
-        require(ElfBuildId.compare(ElfBuildId.read(pair.original()), ElfBuildId.read(differentLayout))
-            == ElfBuildId.Relationship.SAME_BUILD_ID, "active-address mutant changed build ID");
+        require(Arrays.equals(buildIdNote(pair.original()), buildIdNote(differentLayout)),
+            "active-address mutant changed build ID");
         result(MatchedElfPrefix.compare(pair.original(), differentLayout), Status.MATCHING_COPIED_PREFIX,
             Files.size(pair.original()), OptionalLong.empty());
+    }
+
+    /** The fixture's whole GNU build-ID note: the controls must change the prefix, not the build. */
+    private static byte[] buildIdNote(Path path) throws IOException {
+        var image = ElfImage.read(path);
+        for (var section : image.sections()) {
+            if (section.name().equals(".note.gnu.build-id")) return image.sectionData(section);
+        }
+        throw new AssertionError("no build-ID note in " + path);
     }
 
     private static void resources(Pair pair) throws Exception {

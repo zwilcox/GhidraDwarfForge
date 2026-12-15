@@ -40,7 +40,7 @@ cp "$output.c" "$work/initial.dbg.c"
 test ! -e "$backup"
 cp --preserve=all "$input" "$backup"
 python3 "$repository/src/test/integration/executable-program-bytes.py" \
-    "$ghidra/Ghidra/Extensions/GhidraDwarfForge" x86_64 "$input" "$work/attached.stage" \
+    x86_64 "$input" "$work/attached.stage" \
     "$output" "$work/attachment-probe" --objcopy objcopy
 mv "$work/attached.stage" "$input"
 attached_hash=$(sha256sum "$input" | cut -d' ' -f1)

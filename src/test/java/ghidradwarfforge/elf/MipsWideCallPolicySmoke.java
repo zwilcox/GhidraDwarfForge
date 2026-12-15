@@ -115,7 +115,7 @@ public final class MipsWideCallPolicySmoke {
         }
     }
 
-    private static void metadataMutations(ElfBuildIdFixtures.Fixture fixture, ProgramTypeModel model) throws Exception {
+    private static void metadataMutations(ElfMetadataFixtures.Fixture fixture, ProgramTypeModel model) throws Exception {
         byte[] original = Files.readAllBytes(fixture.path());
         long flags = fixture.elf64() ? 48 : 36;
         // Each independent disagreement must disable every signature, including scalar integer calls.
@@ -197,12 +197,12 @@ public final class MipsWideCallPolicySmoke {
         }
     }
 
-    private static ElfBuildIdFixtures.Fixture fixture(Path path, boolean elf64, ByteOrder order, int carrier) throws Exception {
+    private static ElfMetadataFixtures.Fixture fixture(Path path, boolean elf64, ByteOrder order, int carrier) throws Exception {
         byte[] record = ByteBuffer.allocate(24).order(order).putShort((short) 0)
             .put(new byte[] { 64, 2, 2, 2, 0, 1 }).putInt(0).putInt(0).putInt(1).putInt(0).array();
-        var fixture = ElfBuildIdFixtures.create(path, elf64, order, record,
-            (carrier & 1) != 0 ? List.of(new ElfBuildIdFixtures.View(0, 24, 8, 0x7000002a, 2)) : List.of(),
-            (carrier & 2) != 0 ? List.of(new ElfBuildIdFixtures.View(0, 24, 8, 0x70000003, 4)) : List.of(),
+        var fixture = ElfMetadataFixtures.create(path, elf64, order, record,
+            (carrier & 1) != 0 ? List.of(new ElfMetadataFixtures.View(0, 24, 8, 0x7000002a, 2)) : List.of(),
+            (carrier & 2) != 0 ? List.of(new ElfMetadataFixtures.View(0, 24, 8, 0x70000003, 4)) : List.of(),
             false, false, false, 0);
         fixture.patch(18, 2, 8);
         fixture.patch(elf64 ? 48 : 36, 4, elf64 ? 0x80000007L : 0x80000027L);
