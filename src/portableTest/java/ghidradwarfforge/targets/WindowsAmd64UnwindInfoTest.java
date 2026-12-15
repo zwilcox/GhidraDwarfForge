@@ -52,6 +52,20 @@ class WindowsAmd64UnwindInfoTest {
         assertNull(read(4, 4, 0x68, 1, 0, 3, 0x78, 1, 0, 1, 0xc2));
     }
 
+    @Test
+    void rejectsIncompleteProloguesAndUnsupportedFrameEvidence() {
+        assertNull(read(0, 0, 0x42));
+        assertNull(read(4));
+        assertNull(read(4, 0, 0x42));
+        assertNull(read(4, 4, 0x11, 0, 0, 0, 0));
+        assertNull(read(4, 4, 0x11, 1, 0));
+        assertNull(read(4, 4, 0x11, 0, 0, 0, 0x80));
+        assertNull(read(4, 4, 0x58, 1, 0, 1, 0xc2));
+        assertNull(read(4, 4, 0x68, 1, 0, 3, 0x68, 2, 0, 1, 0xc2));
+        assertNull(read(4, 4, 0x69, 16, 0));
+        assertNull(read(4, 4, 0x68, 0, 0));
+    }
+
     private static WindowsAmd64UnwindInfo read(int prologue, int... codes) {
         int count = codes.length / 2;
         var record = ByteBuffer.allocate(4 + (count + (count & 1)) * 2);

@@ -108,6 +108,12 @@ public final class WindowsAmd64Frames {
             return null;
         }
         var profile = GhidraVariableStorage.stackDepthProfile(program, function, monitor);
+        return frameForStackDepths(symbol, unwind, profile, delta, monitor);
+    }
+
+    static PeProcedureFrame frameForStackDepths(FunctionSymbol symbol, WindowsAmd64UnwindInfo unwind,
+            GhidraVariableStorage.StackDepthProfile profile, long delta, TaskMonitor monitor)
+            throws CancelledException {
         if (!profile.registerName().equals(RSP.name())) return null;
         var intervals = new ArrayList<PeProcedureFrame.StackInterval>();
         long prologueEnd = symbol.address() + unwind.prologueBytes();
@@ -134,7 +140,7 @@ public final class WindowsAmd64Frames {
         if (!framed) return null;
         var frame = new PdbContent.Frame(unwind.allocatedBytes(), unwind.pushedBytes(),
             PdbContent.FrameBase.STACK_POINTER, PdbContent.FrameBase.STACK_POINTER);
-        return new PeProcedureFrame(length, frame, intervals);
+        return new PeProcedureFrame(symbol.size(), frame, intervals);
     }
 
     private static WindowsAmd64UnwindInfo unwind(PeImage image, FileChannel channel, long rva) throws IOException {
