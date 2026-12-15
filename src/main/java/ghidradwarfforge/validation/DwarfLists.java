@@ -13,9 +13,15 @@ final class DwarfLists {
     private final String name;
     private final DwarfInput legacy;
     private final TreeMap<Integer, Contribution> contributions = new TreeMap<>();
+    private final DwarfBudget budget;
 
     DwarfLists(Map<String, DwarfInput> sections, boolean locations) throws IOException {
+        this(sections, locations, DwarfBudget.unlimited());
+    }
+
+    DwarfLists(Map<String, DwarfInput> sections, boolean locations, DwarfBudget budget) throws IOException {
         this.locations = locations;
+        this.budget = budget;
         name = locations ? ".debug_loclists" : ".debug_rnglists";
         legacy = sections.get(locations ? ".debug_loc" : ".debug_ranges");
         var section = sections.get(name);
@@ -93,6 +99,8 @@ final class DwarfLists {
         DwarfCodeAddress base = initialAddress;
         boolean modern = unit.version() >= 5;
         while (input.remaining() > 0) {
+            // Every DIE that names a list reads it again.
+            budget.spend(1);
             DwarfCodeAddress begin, end;
             if (!modern) {
                 begin = input.codeAddress(width);

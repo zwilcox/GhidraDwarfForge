@@ -32,6 +32,7 @@ final class DwarfUnits {
     }
 
     private record Sibling(int tag, BigInteger end) {}
+    private record NextSibling(int depth, int owner, long target) {}
 
     private final DwarfIndexedTables tables;
     private final DwarfAbbreviations abbreviations;
@@ -42,17 +43,19 @@ final class DwarfUnits {
     private final DwarfLists rangeLists, locationLists;
     private final DwarfAddressSpace addresses;
     private final DwarfLineProgram lines;
+    private final DwarfBudget budget;
     private long units, entries, attributes, expressions, ranges, locations;
 
     private DwarfUnits(Map<String, DwarfInput> sections, DwarfAddressSpace addresses, Mode mode) throws IOException {
         this.addresses = addresses;
+        budget = DwarfBudget.forSections(sections);
         allowClearedZero = mode.allowsClearedZero(addresses);
-        rangeLists = new DwarfLists(sections, false);
-        locationLists = new DwarfLists(sections, true);
+        rangeLists = new DwarfLists(sections, false, budget);
+        locationLists = new DwarfLists(sections, true, budget);
         tables = new DwarfIndexedTables(sections);
-        lines = new DwarfLineProgram(addresses, tables, mode);
+        lines = new DwarfLineProgram(addresses, tables, mode, budget);
         var abbrev = sections.get(".debug_abbrev");
-        abbreviations = abbrev == null ? null : new DwarfAbbreviations(abbrev);
+        abbreviations = abbrev == null ? null : new DwarfAbbreviations(abbrev, budget);
     }
 
     static Result read(Map<String, DwarfInput> sections, DwarfAddressSpace addresses, Mode mode) throws IOException {
@@ -88,6 +91,8 @@ final class DwarfUnits {
             // Linker folding can leave a CU tuple for each original function. Require
             // one distinct subprogram DIE per occurrence of such a repeated linked range.
             final Map<DwarfAddressSpace.Span, Integer> foldedCuRanges = new HashMap<>();
+            // DW_AT_sibling targets wait for the next entry at their DIE's depth, or for the parent's terminator.
+            final ArrayDeque<NextSibling> nextSiblings = new ArrayDeque<>();
             DwarfLineProgram.Table fileTable;
             BigInteger discardedFunctionEnd = BigInteger.ZERO, requiredDiscardedEnd = BigInteger.ZERO;
             long stringBase;
@@ -96,6 +101,22 @@ final class DwarfUnits {
 
             @Override
             public void entry(int offset, int depth, int tag, Map<Integer, DwarfValue> values) throws IOException {
+                // Attributes with forms that take no bytes let one declaration cost many visits per DIE byte.
+                budget.spend(1 + values.size());
+                while (!nextSiblings.isEmpty() && (depth < nextSiblings.peek().depth() ||
+                        (depth == nextSiblings.peek().depth() && tag != 0))) {
+                    var sibling = nextSiblings.pop();
+                    if (sibling.target() != offset) {
+                        throw new IOException("DW_AT_sibling of the DIE at 0x" + Integer.toHexString(sibling.owner()) +
+                            " refers to 0x" + Long.toHexString(sibling.target()) + ", not its next sibling at 0x" +
+                            Integer.toHexString(offset));
+                    }
+                }
+                var nextSibling = values.get(0x01);
+                if (nextSibling != null) {
+                    if (!nextSibling.unitReference()) throw new IOException("DW_AT_sibling is not a reference within its unit");
+                    nextSiblings.push(new NextSibling(depth, offset, unit.offset() + nextSibling.value()));
+                }
                 while (!scopes.isEmpty() && scopes.peek().depth() >= depth) scopes.pop();
                 // A null DIE ends this parent's child list, even if the parent has no address ranges.
                 if (tag == 0) siblingRanges.remove(depth + 1);
@@ -177,7 +198,8 @@ final class DwarfUnits {
                     tables.string(unit, value, stringBase);
                     if (value.indexedAddress()) tables.address(unit, value, addressBase);
                     if (DwarfExpressions.isExpression(attribute.getKey(), value)) {
-                        expressions += DwarfExpressions.verify(value.block(), unit);
+                        budget.spend(value.block().remaining());
+                        expressions += DwarfExpressions.verify(value.block(), unit, this::operationTarget);
                     }
                     else if (DwarfLists.isLocation(unit, attribute.getKey(), value)) {
                         locationLists.read(unit, value, locationBase, initialAddress, addressBase, tables, (index, begin, end, bytes) -> {
@@ -186,13 +208,19 @@ final class DwarfUnits {
                                 throw new IOException("location outside a valid .text range");
                             }
                             if (!cleared) locations++;
-                            expressions += DwarfExpressions.verify(bytes, unit);
+                            // A location list's expressions are read again for every DIE that names the list.
+                            budget.spend(bytes.remaining());
+                            expressions += DwarfExpressions.verify(bytes, unit, this::operationTarget);
                         });
                     }
                 }
                 references.entry(section, unit, offset, tag, values);
                 if (tag != 0) entries++;
                 attributes += values.size();
+            }
+
+            private void operationTarget(int operation, long target, boolean unitRelative) throws IOException {
+                references.expression(section, unit, operation, target, unitRelative);
             }
 
             private void scopeRange(int tag, int index, BigInteger begin, BigInteger end,
@@ -216,6 +244,7 @@ final class DwarfUnits {
         }
         var visitor = new UnitVisitor();
         DwarfDieReader.read(unit, abbreviations, visitor);
+        if (!visitor.nextSiblings.isEmpty()) throw new IOException("DW_AT_sibling of the unit's root has no sibling");
         var needed = visitor.requiredDiscardedEnd;
         if (visitor.fileTable != null) needed = needed.max(visitor.fileTable.clearedEnd());
         if (needed.compareTo(visitor.discardedFunctionEnd) > 0) throw new IOException("unmapped original range exceeds discarded function evidence");

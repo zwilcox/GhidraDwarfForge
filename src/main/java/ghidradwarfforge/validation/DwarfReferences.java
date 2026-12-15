@@ -11,6 +11,8 @@ import java.util.Set;
 /** Check references after every unit is decoded, including forward references and DWARF 4 type units. */
 final class DwarfReferences {
     private static final int SIBLING = 0x01, ABSTRACT_ORIGIN = 0x31;
+    /** Operations share the pending list with attributes, numbered above every attribute code. */
+    private static final int OPERATION = 1 << 20;
     private static final int INLINED_SUBROUTINE = 0x1d, GNU_CALL_SITE = 0x4109, GNU_CALL_SITE_PARAMETER = 0x410a;
     private static final Set<Integer> TYPE_TAGS = Set.of(
         0x01, 0x02, 0x04, 0x0f, 0x10, 0x12, 0x13, 0x15, 0x16, 0x17, 0x1f, 0x20, 0x21, 0x24, 0x26,
@@ -65,6 +67,18 @@ final class DwarfReferences {
         }
     }
 
+    /** A DIE named inside an expression, by an offset in its unit or in .debug_info. */
+    void expression(Section section, DwarfUnitHeader unit, int operation, long offset, boolean unitRelative)
+            throws IOException {
+        Entry target;
+        if (unitRelative) {
+            unit.entries().require(offset >= 0 && offset < unit.entries().end() - unit.offset(), "reference outside its CU");
+            target = new Entry(section, unit.offset() + offset);
+        }
+        else target = new Entry(Section.INFO, offset);
+        pending.add(new Reference(OPERATION + operation, 0, target, 0));
+    }
+
     long verify() throws IOException {
         for (var reference : pending) {
             var target = reference.target();
@@ -78,7 +92,12 @@ final class DwarfReferences {
             String location = target.section().name + "+0x" + Long.toHexString(target.offset());
             Integer tag = tags.get(target);
             if (tag == null) throw new IOException(attributeName(reference.attribute()) + " target " + location + " is not a DIE boundary");
-            boolean valid = switch (reference.attribute()) {
+            boolean valid = reference.attribute() >= OPERATION ? switch (reference.attribute() - OPERATION) {
+                case 0xfa -> tag == DW_TAG_FORMAL_PARAMETER; // DW_OP_GNU_parameter_ref
+                // Typed operations name a base type.
+                case 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xf4, 0xf5, 0xf6, 0xf7, 0xf9 -> tag == DW_TAG_BASE_TYPE;
+                default -> tag != 0;
+            } : switch (reference.attribute()) {
                 case DW_AT_TYPE, DW_AT_CONTAINING_TYPE -> TYPE_TAGS.contains(tag);
                 case DW_AT_CALL_PARAMETER -> tag == DW_TAG_FORMAL_PARAMETER;
                 case DW_AT_CALL_ORIGIN -> tag == DW_TAG_SUBPROGRAM;
@@ -116,6 +135,18 @@ final class DwarfReferences {
     }
 
     private static String attributeName(int attribute) {
+        if (attribute >= OPERATION) {
+            return switch (attribute - OPERATION) {
+                case 0x98 -> "DW_OP_call2";
+                case 0x99 -> "DW_OP_call4";
+                case 0x9a -> "DW_OP_call_ref";
+                case 0xa0 -> "DW_OP_implicit_pointer";
+                case 0xa8 -> "DW_OP_convert";
+                case 0xf2 -> "DW_OP_GNU_implicit_pointer";
+                case 0xfa -> "DW_OP_GNU_parameter_ref";
+                default -> "DW_OP 0x" + Integer.toHexString(attribute - OPERATION);
+            };
+        }
         return switch (attribute) {
             case SIBLING -> "DW_AT_sibling";
             case DW_AT_TYPE -> "DW_AT_type";
