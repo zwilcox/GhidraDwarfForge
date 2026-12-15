@@ -67,6 +67,11 @@ public final class VtableSymbolsSmoke {
         reject(root, bad, model, Set.of(), "file-backed");
         bad = bytes.clone(); LocalSymbolMergeSmoke.field(bad, 4, "flags", 2); LocalSymbolMergeSmoke.field(bad, 4, "address", 0x1040);
         reject(root, bad, model, Set.of(), "overlapping original");
+        LocalSymbolMergeSmoke.field(bad, 4, "type", ElfImage.SHT_NOBITS);
+        LocalSymbolMergeSmoke.field(bad, 4, "flags", 0x403);
+        plan = plan(root, bad, model, Set.of(), () -> false, new ArrayList<>());
+        require(plan.symbols().equals(List.of(new ElfLocalObjectSymbol("_ZTV1C", 0x1040, 24, 1))),
+            "overlapping TLS zero-fill excluded the file-backed vtable");
         bad = bytes.clone(); ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).putShort(18, (short) 8);
         reject(root, bad, model, Set.of(), "target layout");
         reject(root, bytes, model(List.of(table, table(abi, 11, 1, "_ZTV1C", "OriginalC", 0x1060, 0x160, hash)), false, false), Set.of(), "conflicting table");

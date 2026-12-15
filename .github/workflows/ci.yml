@@ -3350,6 +3350,15 @@ jobs:
           python3 -B src/test/integration/host-export-coverage.py --ghidra "$GHIDRA_INSTALL_DIR" \
               --fixture build/fixtures/x86_64 --results build/test-results/headless-symbol-export
 
+      - name: Verify LLD version requirements with and without section headers
+        run: |
+          set -euo pipefail
+          fixture="$PWD/build/test-results/lld-version-requirements"
+          bash src/test/integration/lld-version-requirements.sh "$fixture"
+          module="$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge"
+          java -cp "$module/lib/GhidraDwarfForge.jar:$FORGE_COVERAGE_TOOLS_BUNDLE/collection/test-classes.jar" \
+              ghidradwarfforge.elf.DynamicSymbolMirrorSmoke "$fixture"
+
       - name: Export the Windows debugger fixtures with the installed extension
         env:
           FORGE_INTEGRATION_COVERAGE_AGENT: ${{ github.workspace }}/build/test-coverage-tools/jacocoagent.jar
