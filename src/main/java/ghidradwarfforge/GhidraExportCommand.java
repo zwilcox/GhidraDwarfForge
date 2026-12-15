@@ -510,7 +510,7 @@ public final class GhidraExportCommand {
     private void runPeExport(Path input, Path requestedOutput, String[] arguments, Map<String, String> options,
             GhidraExportConsistency consistency) throws Exception {
         for (String option : options.keySet()) {
-            if (!Set.of("export", "input", "output", "packaged-natives", "source-lines").contains(option)) {
+            if (!Set.of("export", "input", "output", "packaged-natives", "source-lines", "decompile-timeout").contains(option)) {
                 throw new IllegalArgumentException("The PE/PDB exporter does not support --" + option);
             }
         }
@@ -523,7 +523,9 @@ public final class GhidraExportCommand {
         var protectedInputs = collectProtectedInputs(paths.input(), null, null);
         CompanionArtifactPublisher.validate(consistency.inputPath(), outputs, protectedInputs.toArray(Path[]::new));
         String sourceName = paths.source().getFileName().toString();
-        var model = GhidraPeSymbols.extract(currentProgram, image, consistency.observedInput(), target, sourceName, monitor, script::println);
+        int decompileTimeout = GhidraSyntheticSource.timeoutSeconds(options.get("decompile-timeout"));
+        var model = GhidraPeSymbols.extract(currentProgram, image, consistency.observedInput(), target,
+            sourceName, monitor, script::println, decompileTimeout);
         var classLayouts = GhidraMsvcRtti.read(currentProgram, image, consistency.observedInput(), monitor, script::println);
         var source = model.program().syntheticSource();
         int lineTarget = parseSourceLineTarget(options.get("source-lines"));

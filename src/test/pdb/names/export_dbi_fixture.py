@@ -41,7 +41,7 @@ def write_json(path, value):
 
 
 def export(args, project, image, log, pdb=None, success=True, *, project_name="Names", source_lines=None,
-           coverage=None, coverage_label=None):
+           coverage=None, coverage_label=None, decompile_timeout=None):
     if WINDOWS:
         command = ["pwsh", "-NoProfile", "-File", args.wrapper, "-GhidraDirectory", args.ghidra,
             "-ProjectDirectory", project, "-ProjectName", project_name, "-Program", image.name, "-Input", image,
@@ -50,6 +50,8 @@ def export(args, project, image, log, pdb=None, success=True, *, project_name="N
             command.extend(["-Output", pdb])
         if source_lines is not None:
             command.extend(["-SourceLines", str(source_lines)])
+        if decompile_timeout is not None:
+            command.extend(["-DecompileTimeout", str(decompile_timeout)])
     else:
         command = [args.wrapper, f"--ghidra-dir={args.ghidra}", f"--project-dir={project}",
             f"--project-name={project_name}", f"--program={image.name}", f"--input={image}", f"--log={log}"]
@@ -57,6 +59,8 @@ def export(args, project, image, log, pdb=None, success=True, *, project_name="N
             command.append(f"--output={pdb}")
         if source_lines is not None:
             command.append(f"--source-lines={source_lines}")
+        if decompile_timeout is not None:
+            command.append(f"--decompile-timeout={decompile_timeout}")
     label = coverage_label or log.parent.name + "-" + log.stem
     run(command, log.with_suffix(".wrapper.log"), success, coverage=coverage, label=label)
     return log.read_text(encoding="utf-8", errors="replace")
@@ -154,8 +158,8 @@ def run_fixture(args, project_root, coverage=None):
         import_log = run([headless, project, "Names", "-import", image, "-scriptPath", HERE,
             "-postScript", "PrepareDbiFixture.java", str(facts["preferredBase"]), *rvas, delta], case / "curation.log")
         assert "PrepareDbiFixture.java> Prepared the recovered M2 PE symbols" in import_log
-        for attempt in ("first", "repeat"):
-            export(args, project, image, case / (attempt + ".log"), coverage=coverage)
+        for attempt, timeout in (("first", None), ("repeat", 37)):
+            export(args, project, image, case / (attempt + ".log"), coverage=coverage, decompile_timeout=timeout)
             for ext, leaf in ((".pdb", "fixture.pdb"), (".c", "fixture.pdb.c")):
                 shutil.copyfile(case / leaf, case / (attempt + ext))
         pdb = case / "fixture.pdb"
