@@ -204,6 +204,7 @@ public final class DwarfCheckerBoundsSmoke {
         rejects("refers to 0xd, not its next sibling at 0x14", () -> sibling(13, 25));
         rejects("refers to 0x12, not its next sibling at 0x14", () -> sibling(18, 25));
         rejects("refers to 0x13, not its next sibling at 0x19", () -> sibling(20, 19));
+        rejects("refers to 0x19, not its next sibling at 0x14", () -> sibling(25, 25));
         rejects("root has no sibling", () -> read(declarations(), new Bytes().unit(0,
             new Bytes().uleb(7).u32(17).u8(0).bytes())));
         // A constant that happens to hold the next sibling's offset is still not a reference.
