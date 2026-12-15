@@ -186,6 +186,36 @@ class PdbExportReportTest {
     }
 
     @Test
+    void validatesSourceEvidenceFieldsAndPerKindCountsInTerminalReports() throws IOException {
+        var report = writeSourceReport("diagnostics.pdb", List.of(
+            new FunctionText("missing", 0x1000, null, "timed out"),
+            FunctionText.omitted("declaration", 0x1010, "source intentionally omitted")), ExportModel.Language.C,
+            List.of(new SkippedFunction("thunk", SkipReason.THUNK)));
+        var valid = JsonParser.parseString(report.checkedJson(() -> false)).getAsJsonObject();
+        Path output = Files.writeString(temp.resolve("diagnostics.json"), valid.toString());
+        assertEquals(0, terminalStatus(output));
+
+        for (String field : List.of("sourceCoverage", "moduleLanguage")) {
+            var incomplete = valid.deepCopy();
+            incomplete.remove(field);
+            Files.writeString(output, incomplete.toString());
+            assertEquals(1, terminalStatus(output), field);
+        }
+        for (String kind : List.of("FAILED", "OMITTED", "SKIPPED", "UNKNOWN")) {
+            var wrongKind = valid.deepCopy();
+            var details = wrongKind.getAsJsonObject("sourceCoverage").getAsJsonArray("details");
+            var changed = details.get(kind.equals("FAILED") ? 1 : 0).getAsJsonObject();
+            changed.addProperty("kind", kind);
+            Files.writeString(output, wrongKind.toString());
+            assertEquals(1, terminalStatus(output), kind);
+        }
+        var details = valid.getAsJsonObject("sourceCoverage").getAsJsonArray("details");
+        details.get(0).getAsJsonObject().addProperty("reason", "x".repeat(PdbSourceCoverage.MAX_TEXT_CODE_POINTS + 1));
+        Files.writeString(output, valid.toString());
+        assertEquals(1, terminalStatus(output));
+    }
+
+    @Test
     void keepsCountsWhenSourceReasonsExceedTheReportDetailBudget() {
         var source = SyntheticSourceFile.build("fixture", "x86",
             List.of(new FunctionText("missing", 0x1000, null, "𐐀".repeat(400))));
