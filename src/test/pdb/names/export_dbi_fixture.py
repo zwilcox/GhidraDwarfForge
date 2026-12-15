@@ -72,7 +72,9 @@ def reader(headless, project, image, pdb, directory, label):
 def verify_publication(args, headless, project, image, case, compiler_pdb, results, coverage):
     original = digest(image)
     outcomes = {}
-    for failure in ("foreign", "edited-source", "orphan-source", "cancelled"):
+    logs = results / "publication-logs"
+    logs.mkdir()
+    for failure in ("foreign", "lone-pdb", "edited-source", "orphan-source", "cancelled"):
         folder = results / failure
         folder.mkdir()
         pdb = folder / "fixture.pdb"
@@ -85,17 +87,19 @@ def verify_publication(args, headless, project, image, case, compiler_pdb, resul
             assert not pdb.exists() and not source.exists()
             outcomes[failure] = "CANCELLED"
             continue
-        shutil.copyfile(case / "first.c", source)
-        if failure == "foreign":
+        if failure != "lone-pdb":
+            shutil.copyfile(case / "first.c", source)
+        if failure in ("foreign", "lone-pdb"):
             shutil.copyfile(compiler_pdb, pdb)
         elif failure == "edited-source":
             shutil.copyfile(case / "first.pdb", pdb)
             with source.open("ab") as stream:
                 stream.write(b"/* analyst edit */\n")
-        before = {path.name: digest(path) for path in (source, pdb) if path.exists()}
-        log = export(args, project, image, folder / "error.log", pdb, success=False, coverage=coverage)
+        before = {path.name: digest(path) for path in folder.iterdir()}
+        log = export(args, project, image, logs / (failure + ".log"), pdb, success=False,
+                     source_lines=4, coverage=coverage)
         assert '"status":"FATAL"' in log
-        after = {path.name: digest(path) for path in (source, pdb) if path.exists()}
+        after = {path.name: digest(path) for path in folder.iterdir()}
         assert before == after, failure
         outcomes[failure] = "FATAL"
     assert digest(image) == original
