@@ -2726,6 +2726,10 @@ DIRECT_CALL_SHAPE_MUTANTS = [
      '!RegisterDefinitionFlow.preserves(instruction, register, inspected, monitor)', 'false'),
     ('call-returns-rebuild-unchanged-variables', CALL_RETURNS, DIRECT_CALL_SHAPE_TEST,
      'limited.equals(variable.locations()) ? variable :', 'false ? variable :'),
+    ('stack-call-ignores-the-last-byte', STACK_FLOW, DIRECT_CALL_SHAPE_TEST,
+     'sameValueAcross(row.getValue(), address, definition, assignments, updates)', 'false'),
+    ('stack-call-takes-the-state-before', STACK_FLOW, DIRECT_CALL_SHAPE_TEST,
+     'both.intersect(after);', ';'),
 ]
 
 

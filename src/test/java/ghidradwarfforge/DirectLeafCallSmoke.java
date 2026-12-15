@@ -27,6 +27,7 @@ import ghidra.program.model.listing.Listing;
 import ghidra.program.model.listing.ParameterImpl;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.data.IntegerDataType;
+import ghidra.program.model.data.LongLongDataType;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.RefType;
@@ -42,6 +43,7 @@ import ghidradwarfforge.locations.VariableStorageModel.Evidence;
 import ghidradwarfforge.locations.VariableStorageModel.LocationRange;
 import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterIdentity;
+import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
 import ghidradwarfforge.locations.VariableStorageModel.StackStorage;
 import ghidradwarfforge.locations.VariableStorageModel.Storage;
@@ -63,6 +65,7 @@ public final class DirectLeafCallSmoke {
             try (Fixture fixture = fixture(target)) {
                 controls(fixture);
             }
+            stackAcrossCalls(target);
             System.out.println("direct-leaf-call-target=PASS " + target);
         }
         System.out.println("direct-leaf-call-smoke=PASS checks=" + checks);
@@ -238,6 +241,72 @@ public final class DirectLeafCallSmoke {
         catch (CancelledException expected) {
             checks++;
         }
+    }
+
+    /**
+     * The caller spills its argument, calls a leaf, then reloads it. StackValueFlow gives the
+     * call's last byte, where a suspended caller is looked up, only a carrier that holds the
+     * value both before and after the call.
+     */
+    private static void stackAcrossCalls(String target) throws Exception {
+        boolean x86 = target.equals("x86_64");
+        var language = DefaultLanguageService.getLanguageService().getLanguage(
+            new LanguageID(x86 ? "x86:LE:64:default" : "AARCH64:LE:64:v8A"));
+        var map = ElfRegisterProfile.forTarget(target);
+        String caller = x86 ? "4883ec1848897c2408e8f2000000488b4424084883c418c3"
+            : "ff8300d1e00700f93e000094e00740f9ff830091c0035fd6";
+        long call = x86 ? 0x2009 : 0x2008;
+        long last = x86 ? 0x200d : 0x200b;
+        for (String leaf : List.of("register", "slot", "kept")) {
+            // The leaf overwrites the argument register, also writes the caller's slot, or does neither.
+            String code = switch (leaf) {
+                case "register" -> x86 ? "31ffc3" : "e0031faac0035fd6";
+                case "slot" -> x86 ? "31ff48c744241000000000c3" : "e0031faaff0700f9c0035fd6";
+                default -> x86 ? "c3" : "c0035fd6";
+            };
+            Object owner = new Object();
+            ProgramDB program = new ProgramDB("stack-across-calls", language, language.getDefaultCompilerSpec(), owner);
+            try {
+                int transaction = program.startTransaction("stack across calls");
+                try {
+                    Function function = function(program, "caller", 0x2000, caller);
+                    function(program, "leaf", 0x2100, code);
+                    Register argument = program.getRegister(x86 ? "RDI" : "x0");
+                    function.replaceParameters(Function.FunctionUpdateType.CUSTOM_STORAGE, true,
+                        SourceType.USER_DEFINED, new ParameterImpl("value", LongLongDataType.dataType, argument,
+                            program, SourceType.USER_DEFINED));
+                    var intervals = StackValueFlow.prove(program, function, function.getParameter(0), map,
+                        TaskMonitor.DUMMY);
+                    String context = target + "/" + leaf + " " + intervals;
+                    require(storageAt(intervals, call) instanceof RegisterStorage held &&
+                        held.register().ghidraName().equalsIgnoreCase(argument.getName()) &&
+                        storageAt(intervals, last - 1) instanceof RegisterStorage,
+                        "the call lost the argument register before its last byte " + context);
+                    // The Windows x64 convention Ghidra selects here keeps RDI across a leaf that leaves it alone.
+                    boolean register = x86 && leaf.equals("kept");
+                    boolean slot = !register && !leaf.equals("slot");
+                    for (long address : new long[] { last, last + 1 }) {
+                        Storage storage = storageAt(intervals, address);
+                        require(register ? storage instanceof RegisterStorage :
+                            slot ? storage instanceof RegisterRelativeStorage relative && relative.byteOffset() == 8 :
+                            storage == null || !storage.available(),
+                            "wrong location at 0x" + Long.toHexString(address) + " " + context);
+                    }
+                }
+                finally {
+                    program.endTransaction(transaction, true);
+                }
+            }
+            finally {
+                program.release(owner);
+            }
+        }
+    }
+
+    private static Storage storageAt(List<GhidraVariableStorage.StorageInterval> intervals, long address) {
+        return intervals.stream().filter(interval -> Long.compareUnsigned(interval.start(), address) <= 0 &&
+            Long.compareUnsigned(address, interval.end()) < 0).map(GhidraVariableStorage.StorageInterval::storage)
+            .findFirst().orElse(null);
     }
 
     private static long lastByte(Instruction call) {
