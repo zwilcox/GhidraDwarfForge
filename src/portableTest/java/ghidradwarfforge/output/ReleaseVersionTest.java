@@ -83,7 +83,7 @@ class ReleaseVersionTest {
         };
         var installed = loader.releaseClass().getDeclaredMethod("installedNumber");
         assertTrue(installed.trySetAccessible());
-        assertNull(installed.invoke(null));
+        assertNull(assertDoesNotThrow(() -> installed.invoke(null)), String.valueOf(source));
     }
 
     private void checkReports(String scenario, String libraryDirectory, String jarName,
