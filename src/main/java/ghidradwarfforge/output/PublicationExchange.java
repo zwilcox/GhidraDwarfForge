@@ -7,6 +7,7 @@ import com.sun.jna.win32.StdCallLibrary;
 import java.io.IOException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Path;
+import java.util.function.Supplier;
 
 /** Swap two existing leaf names without exposing an empty public name or discarding its occupant. */
 interface PublicationExchange {
@@ -19,10 +20,13 @@ interface PublicationExchange {
     }
 
     static PublicationExchange open() throws IOException {
-        String host = System.getProperty("os.name");
+        return open(System.getProperty("os.name"), WindowsExchange::new);
+    }
+
+    static PublicationExchange open(String host, Supplier<PublicationExchange> windowsExchange) throws IOException {
         requireSupportedHost(host);
         if (host.equals("Linux")) return LinuxAtomicRename.forOutputExchange()::exchange;
-        try { return new WindowsExchange(); }
+        try { return windowsExchange.get(); }
         catch (RuntimeException | LinkageError unavailable) {
             throw new IOException("Windows transactional rename is unavailable", unavailable);
         }
