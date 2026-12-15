@@ -16,12 +16,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.regex.Pattern;
 
 /** Recovers the previous generation after an interrupted export, or keeps a recorded commit. */
 public final class PublicationRecovery {
     // Includes the largest recorded POSIX ACL on ten old/new files, plus escaped paths.
     private static final int INVENTORY_LIMIT = 4 * 1024 * 1024;
     private static final LinkOption NOFOLLOW = LinkOption.NOFOLLOW_LINKS;
+    private static final Pattern LINUX_FILE_KEY = Pattern.compile("\\(dev=[0-9a-f]{1,16},ino=(-?[0-9]{1,19})\\)");
 
     private PublicationRecovery() { }
 
@@ -214,10 +216,20 @@ public final class PublicationRecovery {
         for (String key : List.of("fileKey", "owner", "group", "permissions", "accessAcl")) {
             String expected = record.getProperty(prefix + "." + key);
             // Legacy records may predate ACL capture. With access metadata, absence of an ACL is significant.
+            String actual = observed.getProperty(prefix + "." + key);
             if ((expected != null || (key.equals("accessAcl") && record.containsKey(prefix + ".permissions"))) &&
-                    !Objects.equals(expected, observed.getProperty(prefix + "." + key))) return false;
+                    !Objects.equals(expected, actual) &&
+                    !(key.equals("fileKey") && renumberedLinuxDevice(expected, actual))) return false;
         }
         return true;
+    }
+
+    /** Linux may assign a different device number on remount. All other recovery evidence still has to match. */
+    private static boolean renumberedLinuxDevice(String expected, String actual) {
+        if (!System.getProperty("os.name").equals("Linux") || expected == null || actual == null) return false;
+        var recordedKey = LINUX_FILE_KEY.matcher(expected);
+        var currentKey = LINUX_FILE_KEY.matcher(actual);
+        return recordedKey.matches() && currentKey.matches() && recordedKey.group(1).equals(currentKey.group(1));
     }
 
     private enum Action { KEEP, EXCHANGE, RETIRE, RESTORE_MISSING }
