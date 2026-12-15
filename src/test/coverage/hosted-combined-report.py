@@ -115,11 +115,11 @@ def host_pe_export_oracle(record, oracle):
 
 def host_pe_names_oracle(record, oracle):
     labels = ['case-0-first', 'case-0-repeat', 'foreign-error', 'edited-source-error', 'orphan-source-error',
-        'cancelled-staged-source', 'case-0x2000000-first', 'case-0x2000000-repeat',
+        'cancelled-staged-source', 'unsupported-pe-option', 'case-0x2000000-first', 'case-0x2000000-repeat',
         'owned-replacement-before', 'owned-replacement-after']
     if (oracle.get('status') != 'PASS_HOST_PE_NAMES' or [row.get('label') for row in record['sessions']] != labels
             or oracle.get('publication') != {'foreign': 'FATAL', 'edited-source': 'FATAL',
-                'orphan-source': 'FATAL', 'cancelled': 'CANCELLED'}):
+                'orphan-source': 'FATAL', 'cancelled': 'CANCELLED', 'unsupported-pe-option': 'FATAL'}):
         raise ValueError('PE names coverage requires repeat, rebased, cancellation and ownership checks')
     runs = oracle.get('runs', {})
     fixture = oracle.get('fixture', {})
