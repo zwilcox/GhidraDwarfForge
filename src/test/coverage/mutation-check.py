@@ -2743,7 +2743,7 @@ SUSPENDED_CALLER_MUTANTS = [
     ('suspended-caller-skips-pieces', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
      'collect(piece.storage(), result);', ';'),
     ('suspended-caller-limits-kept-registers', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
-     'if (!reads(before.storage(), call.changed())) return;', 'if (reads(before.storage(), call.changed())) return;'),
+     'if (!reads(before.storage(), call.changed())) return;', ''),
     ('suspended-caller-keeps-the-last-byte', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
      'new LocationRange(before.start(), last, before.storage()', 'new LocationRange(before.start(), last + 1, before.storage()'),
     ('suspended-caller-takes-a-distant-range', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,

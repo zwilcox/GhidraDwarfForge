@@ -2,8 +2,10 @@ package ghidradwarfforge.locations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Set;
 
 import ghidradwarfforge.locations.SuspendedCallerLocations.Call;
@@ -41,7 +43,7 @@ class SuspendedCallerLocationsTest {
         var limited = SuspendedCallerLocations.limit(List.of(
             new LocationRange(0x1000, 0x100b, IN_EDI, PROOF),
             new LocationRange(0x100b, 0x1010, MODIFIED, LATER)), List.of(call(0x100a, EDI)));
-        assertEquals(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF),
+        same(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF),
             new LocationRange(0x100a, 0x1010, MODIFIED, LATER)), limited);
     }
 
@@ -50,7 +52,7 @@ class SuspendedCallerLocationsTest {
         var limited = SuspendedCallerLocations.limit(List.of(
             new LocationRange(0x1000, 0x100b, IN_EDI, PROOF),
             new LocationRange(0x100b, 0x1010, IN_EBX, LATER)), List.of(call(0x100a, EDI)));
-        assertEquals(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF),
+        same(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF),
             new LocationRange(0x100a, 0x1010, IN_EBX, LATER)), limited);
     }
 
@@ -59,7 +61,7 @@ class SuspendedCallerLocationsTest {
         var limited = SuspendedCallerLocations.limit(List.of(
             new LocationRange(0x1000, 0x100b, IN_EDI, PROOF),
             new LocationRange(0x100b, 0x1010, IN_EBX, LATER)), List.of(call(0x100a, EDI, EBX)));
-        assertEquals(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF),
+        same(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF),
             clobbered(0x100a, "EBX, EDI"), new LocationRange(0x100b, 0x1010, IN_EBX, LATER)), limited);
     }
 
@@ -71,7 +73,7 @@ class SuspendedCallerLocationsTest {
         var limited = SuspendedCallerLocations.limit(List.of(
             new LocationRange(0x1000, 0x100b, IN_EDI, PROOF),
             new LocationRange(0x100b, 0x1010, slot, LATER)), List.of(call(0x100a, EDI)));
-        assertEquals(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF), clobbered(0x100a, "EDI"),
+        same(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF), clobbered(0x100a, "EDI"),
             new LocationRange(0x100b, 0x1010, slot, LATER)), limited);
     }
 
@@ -82,7 +84,7 @@ class SuspendedCallerLocationsTest {
         var limited = SuspendedCallerLocations.limit(List.of(
             new LocationRange(0x1000, 0x100b, IN_EDI, PROOF),
             new LocationRange(0x100b, 0x1010, pair, LATER)), List.of(call(0x100a, EDI)));
-        assertEquals(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF),
+        same(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF),
             new LocationRange(0x100a, 0x1010, pair, LATER)), limited);
     }
 
@@ -92,23 +94,23 @@ class SuspendedCallerLocationsTest {
         var limited = SuspendedCallerLocations.limit(List.of(
             new LocationRange(0x1000, 0x100b, IN_EDI, PROOF),
             new LocationRange(0x100b, 0x1010, mixed, LATER)), List.of(call(0x100a, EDI)));
-        assertEquals(clobbered(0x100a, "EDI"), limited.get(1));
+        same(List.of(clobbered(0x100a, "EDI")), List.of(limited.get(1)));
     }
 
     @Test
     void keepsARangeTheCallCannotChange() {
         var ranges = List.of(new LocationRange(0x1000, 0x1010, IN_EBX, PROOF));
-        assertEquals(ranges, SuspendedCallerLocations.limit(ranges, List.of(call(0x100a, EDI))));
+        same(ranges, SuspendedCallerLocations.limit(ranges, List.of(call(0x100a, EDI))));
         var stack = List.of(new LocationRange(0x1000, 0x1010, new StackStorage(-8), PROOF),
             new LocationRange(0x1010, 0x1020, new MemoryStorage(0x4000), PROOF));
-        assertEquals(stack, SuspendedCallerLocations.limit(stack, List.of(call(0x100a, EDI), call(0x101a, EDI))));
+        same(stack, SuspendedCallerLocations.limit(stack, List.of(call(0x100a, EDI), call(0x101a, EDI))));
     }
 
     @Test
     void splitsARangeThatContinuesPastTheReturnAddress() {
         var limited = SuspendedCallerLocations.limit(List.of(new LocationRange(0x1000, 0x1010, IN_EDI, PROOF)),
             List.of(call(0x100a, EDI)));
-        assertEquals(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF), clobbered(0x100a, "EDI"),
+        same(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF), clobbered(0x100a, "EDI"),
             new LocationRange(0x100b, 0x1010, IN_EDI, PROOF)), limited);
     }
 
@@ -116,22 +118,22 @@ class SuspendedCallerLocationsTest {
     void handlesARangeThatStartsAtTheLastByte() {
         var limited = SuspendedCallerLocations.limit(List.of(new LocationRange(0x100a, 0x100b, IN_EDI, PROOF)),
             List.of(call(0x100a, EDI)));
-        assertEquals(List.of(clobbered(0x100a, "EDI")), limited);
+        same(List.of(clobbered(0x100a, "EDI")), limited);
     }
 
     @Test
     void ignoresACallWhoseLastByteNoRangeCovers() {
         var ranges = List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF),
             new LocationRange(0x100b, 0x1010, IN_EDI, PROOF));
-        assertEquals(ranges, SuspendedCallerLocations.limit(ranges, List.of(call(0x100a, EDI))));
-        assertEquals(ranges, SuspendedCallerLocations.limit(ranges, List.of(call(0x2000, EDI))));
+        same(ranges, SuspendedCallerLocations.limit(ranges, List.of(call(0x100a, EDI))));
+        same(ranges, SuspendedCallerLocations.limit(ranges, List.of(call(0x2000, EDI))));
     }
 
     @Test
     void ignoresALaterRangeThatDoesNotStartAtTheReturnAddress() {
         var limited = SuspendedCallerLocations.limit(List.of(new LocationRange(0x1000, 0x100b, IN_EDI, PROOF),
             new LocationRange(0x100c, 0x1010, IN_EBX, LATER)), List.of(call(0x100a, EDI)));
-        assertEquals(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF), clobbered(0x100a, "EDI"),
+        same(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF), clobbered(0x100a, "EDI"),
             new LocationRange(0x100c, 0x1010, IN_EBX, LATER)), limited);
     }
 
@@ -139,7 +141,7 @@ class SuspendedCallerLocationsTest {
     void appliesEveryCallInTurn() {
         var limited = SuspendedCallerLocations.limit(List.of(new LocationRange(0x1000, 0x1020, IN_EDI, PROOF)),
             List.of(call(0x100a, EDI), call(0x1015, EDI)));
-        assertEquals(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF), clobbered(0x100a, "EDI"),
+        same(List.of(new LocationRange(0x1000, 0x100a, IN_EDI, PROOF), clobbered(0x100a, "EDI"),
             new LocationRange(0x100b, 0x1015, IN_EDI, PROOF), clobbered(0x1015, "EDI"),
             new LocationRange(0x1016, 0x1020, IN_EDI, PROOF)), limited);
     }
@@ -154,13 +156,38 @@ class SuspendedCallerLocationsTest {
             new Piece(IN_EDI, 32), new Piece(IN_EBX, 32)))));
         assertEquals(Set.of(), SuspendedCallerLocations.registers(MODIFIED));
         var indirect = List.of(new LocationRange(0x1000, 0x1010, new IndirectMemoryStorage(relative), PROOF));
-        assertEquals(clobbered(0x100a, "EBX"), SuspendedCallerLocations.limit(indirect, List.of(call(0x100a, EBX))).get(1));
+        same(List.of(clobbered(0x100a, "EBX")),
+            List.of(SuspendedCallerLocations.limit(indirect, List.of(call(0x100a, EBX))).get(1)));
     }
 
     @Test
     void requiresAChangedRegister() {
         assertThrows(IllegalArgumentException.class, () -> new Call(0x100a, Set.of()));
         assertThrows(IllegalArgumentException.class, () -> new Call(0x100a, null));
+    }
+
+    /** Compares the boundaries and storage first, so a failure prints a short rendering. */
+    private static void same(List<LocationRange> expected, List<LocationRange> actual) {
+        assertEquals(show(expected), show(actual));
+        assertTrue(expected.equals(actual), "same boundaries and storage, but the evidence or diagnostic differs");
+    }
+
+    private static String show(List<LocationRange> ranges) {
+        return ranges.stream().map(range -> "[0x" + Long.toHexString(range.start()) + ",0x" +
+            Long.toHexString(range.end()) + ") " + show(range.storage())).collect(Collectors.joining("; "));
+    }
+
+    private static String show(Storage storage) {
+        return switch (storage) {
+            case RegisterStorage register -> register.register().ghidraName();
+            case RegisterRelativeStorage relative -> relative.register().ghidraName() + "+" + relative.byteOffset();
+            case IndirectMemoryStorage indirect -> "*" + show(indirect.pointerLocation());
+            case CompositeStorage composite -> composite.pieces().stream().map(piece -> show(piece.storage()))
+                .collect(Collectors.joining(",", "(", ")"));
+            case StackStorage stack -> "stack" + stack.byteOffset();
+            case MemoryStorage memory -> "0x" + Long.toHexString(memory.address());
+            case UnavailableStorage unavailable -> unavailable.reason().name();
+        };
     }
 
     private static Call call(long lastByte, RegisterIdentity... changed) {
