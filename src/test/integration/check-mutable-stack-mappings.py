@@ -118,7 +118,8 @@ for name, cursor in offsets.items():
     assert instruction['pcode'] == definition['pcode']
     effect, = [item for item in prepared[name + '_instructions'] if item['next'] == row['lost']]
     assert sum(' STORE ' in op for op in effect['pcode']) == 1
-    call_end = row['returned'] if 'helper' in labels else row['killed']
+    # At the call's last byte only a carrier that holds on both sides of the call remains.
+    call_end = row['returned'] - 1 if 'helper' in labels else row['killed']
     expected = [(row['live'], row['loaded'], 'stack'),
         (row['loaded'], call_end, 'register')]
     if name != 'mutable_unsaved':
@@ -126,7 +127,7 @@ for name, cursor in offsets.items():
     if 'helper' in labels and name != 'mutable_unsaved':
         argument = storage[name]['callArgument']
         expected[1:2] = [(row['loaded'], argument['ready'], 'register'),
-            (argument['ready'], row['returned'], 'register')]
+            (argument['ready'], call_end, 'register')]
     assert [(item['start'], item['end'], item['kind']) for item in intervals] == expected, (name, intervals, expected)
     for item in intervals:
         if item['kind'] == 'register':

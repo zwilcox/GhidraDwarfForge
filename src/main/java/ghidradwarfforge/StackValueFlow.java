@@ -269,11 +269,34 @@ final class StackValueFlow {
         var result = new ArrayList<StorageInterval>();
         for (var row : decoded.entrySet()) {
             monitor.checkCancelled();
-            StackValueFlow state = input.get(row.getKey());
-            append(result, row.getKey().getOffset(), UnsignedAddress.endExclusive(row.getValue().getMaxAddress().getOffset(), 1),
-                state == null ? UNKNOWN : state.location(registers));
+            Address address = row.getKey();
+            StackValueFlow state = input.get(address);
+            long start = address.getOffset();
+            long end = UnsignedAddress.endExclusive(row.getValue().getMaxAddress().getOffset(), 1);
+            Storage before = state == null ? UNKNOWN : state.location(registers);
+            StackValueFlow after = output.get(address);
+            if (state != null && after != null && sameValueAcross(row.getValue(), address, definition, assignments, updates)) {
+                // A suspended caller is looked up at the call's last byte, after the callee ran.
+                // That byte keeps only a carrier that holds the value both before and after the call.
+                StackValueFlow both = state.boundaryCopy();
+                both.intersect(after);
+                append(result, start, end - 1, before);
+                append(result, end - 1, end, both.location(registers));
+            }
+            else append(result, start, end, before);
         }
         return result.stream().anyMatch(interval -> interval.storage().available()) ? List.copyOf(result) : List.of();
+    }
+
+    /**
+     * A call without delay slots whose result does not become the tracked value, so a carrier
+     * holding the value both before and after it holds the same value while its callee runs.
+     */
+    private static boolean sameValueAcross(Instruction instruction, Address address, Address definition,
+            Map<Address, Register> assignments, Set<Address> updates) {
+        return instruction.getFlowType().isCall() && instruction.getLength() > 1 &&
+            instruction.getDefaultFallThroughOffset() == instruction.getLength() &&
+            !address.equals(definition) && !assignments.containsKey(address) && !updates.contains(address);
     }
 
     private StackValueFlow boundaryCopy() {
