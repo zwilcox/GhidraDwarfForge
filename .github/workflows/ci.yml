@@ -364,6 +364,7 @@ jobs:
             python3 -B -m unittest discover -s src/test/python -p test_call_origin_inventory.py -v
             python3 -B -m unittest discover -s src/test/python -p test_test_code_coverage.py -v
             python3 -B -m unittest discover -s src/test/coverage -p 'test_*.py' -v
+            python3 -B -m unittest discover -s src/test/pdb/prototype -p 'test_*.py' -v
             python3 -B src/test/integration/mips-fpr-system-diagnostics-test.py
             python3 -B src/test/integration/curated-thunk-entry-test.py
             python3 -B src/test/integration/build-mips-gdb-test.py
@@ -3294,6 +3295,27 @@ jobs:
     permissions:
       contents: read
 
+  # Each runs cdb on its own compiler-built reference, as pdb-class-reference does.
+  pdb-line-reference:
+    uses: ./.github/workflows/pdb-line-reference.yml
+    permissions:
+      contents: read
+
+  pdb-local-reference:
+    uses: ./.github/workflows/pdb-local-reference.yml
+    permissions:
+      contents: read
+
+  pdb-machine-reference:
+    uses: ./.github/workflows/pdb-machine-reference.yml
+    permissions:
+      contents: read
+
+  pdb-type-reference:
+    uses: ./.github/workflows/pdb-type-reference.yml
+    permissions:
+      contents: read
+
   linux-x86-export-reference:
     needs: [ release-package, native-linux, pdb-class-reference ]
     runs-on: ubuntu-24.04
@@ -4572,6 +4594,10 @@ jobs:
       - target-group-validation
       - linux-x86-export-reference
       - pdb-class-reference
+      - pdb-line-reference
+      - pdb-local-reference
+      - pdb-machine-reference
+      - pdb-type-reference
       - pdb-cdb
       - pdb-ghidra-import
       - cortex-m-profile
@@ -4598,6 +4624,10 @@ jobs:
           RISCV_RESULT: ${{ needs.riscv-profile.result }}
           LINUX_REFERENCE_RESULT: ${{ needs.linux-x86-export-reference.result }}
           PDB_CLASS_REFERENCE_RESULT: ${{ needs.pdb-class-reference.result }}
+          PDB_LINE_REFERENCE_RESULT: ${{ needs.pdb-line-reference.result }}
+          PDB_LOCAL_REFERENCE_RESULT: ${{ needs.pdb-local-reference.result }}
+          PDB_MACHINE_REFERENCE_RESULT: ${{ needs.pdb-machine-reference.result }}
+          PDB_TYPE_REFERENCE_RESULT: ${{ needs.pdb-type-reference.result }}
           PDB_GHIDRA_IMPORT_RESULT: ${{ needs.pdb-ghidra-import.result }}
           PDB_CDB_RESULT: ${{ needs.pdb-cdb.result }}
           WINDOWS_HOST_RESULT: ${{ needs.windows-host.result }}
@@ -4609,7 +4639,9 @@ jobs:
           for result in "$WORKFLOW_LINT_RESULT" "$NATIVE_LINUX_RESULT" \
               "$NATIVE_WINDOWS_RESULT" "$EXTENSION_BUILD_RESULT" \
               "$RELEASE_PACKAGE_RESULT" "$TARGET_INTEGRATION_RESULT" "$TARGET_COVERAGE_RESULT" "$TARGET_GROUP_VALIDATION_RESULT" \
-              "$LINUX_REFERENCE_RESULT" "$PDB_CLASS_REFERENCE_RESULT" "$PDB_CDB_RESULT" "$PDB_GHIDRA_IMPORT_RESULT" "$WINDOWS_HOST_RESULT" \
+              "$LINUX_REFERENCE_RESULT" "$PDB_CLASS_REFERENCE_RESULT" "$PDB_LINE_REFERENCE_RESULT" \
+              "$PDB_LOCAL_REFERENCE_RESULT" "$PDB_MACHINE_REFERENCE_RESULT" "$PDB_TYPE_REFERENCE_RESULT" \
+              "$PDB_CDB_RESULT" "$PDB_GHIDRA_IMPORT_RESULT" "$WINDOWS_HOST_RESULT" \
               "$WINDOWS_EXPORT_GDB_RESULT" "$CORTEX_M_RESULT" "$CORTEX_M_PROFILES_RESULT" "$RISCV_RESULT" \
               "$COMBINED_COVERAGE_RESULT"; do
             if [[ "$result" != success ]]; then
