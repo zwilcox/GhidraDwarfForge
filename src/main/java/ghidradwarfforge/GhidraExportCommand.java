@@ -15,6 +15,8 @@ import ghidradwarfforge.pe.PdbBackend;
 import ghidradwarfforge.pe.PeOutputName;
 import ghidradwarfforge.pe.PeWriterContext;
 import ghidradwarfforge.targets.GhidraMsvcRtti;
+import ghidradwarfforge.targets.WindowsAmd64Frames;
+import ghidradwarfforge.targets.WindowsI386Frames;
 import ghidradwarfforge.output.PdbExportReport;
 import ghidradwarfforge.elf.ElfExportOptions;
 import ghidradwarfforge.dwarf.ExportResult;
@@ -37,6 +39,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -525,6 +528,9 @@ public final class GhidraExportCommand {
         String sourceName = paths.source().getFileName().toString();
         var model = GhidraPeSymbols.extract(currentProgram, image, consistency.observedInput(), target, sourceName, monitor, script::println);
         var classLayouts = GhidraMsvcRtti.read(currentProgram, image, consistency.observedInput(), monitor, script::println);
+        var frames = new HashMap<>(WindowsI386Frames.procedureFrames(model.frames(), monitor));
+        frames.putAll(WindowsAmd64Frames.extract(currentProgram, image, consistency.observedInput(),
+            model.program().functions(), monitor, script::println));
         var source = model.program().syntheticSource();
         int lineTarget = parseSourceLineTarget(options.get("source-lines"));
         var bundle = lineTarget == 0 ? null : ghidradwarfforge.output.SourceBundle.prepare(
@@ -567,7 +573,7 @@ public final class GhidraExportCommand {
                     files.add(new PeWriterContext.SourceFile(part.fileName(), part.fileName(), java.util.HexFormat.of().parseHex(part.sha256())));
                 }
                 var context = new PeWriterContext(image.machine(), image.preferredImageBase(), image.identity(), image.sections(),
-                    module, module + ".obj", files, ownership, bundle == null ? null : bundle.partitions(), classLayouts);
+                    module, module + ".obj", files, ownership, bundle == null ? null : bundle.partitions(), classLayouts, frames);
                 var result = new PdbBackend(context).write(model, stages.get(0), control);
                 var artifacts = new ExportReport.Artifacts(paths.input().toString(), consistency.inputSha256(),
                     paths.artifact().toString(), FileDigests.read(stages.get(0), control.cancelled()).sha256(),

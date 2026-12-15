@@ -77,18 +77,20 @@ def defrange_spans(record, start, pe, procedure_start, procedure_end):
         yield rva + cursor, rva + length
 
 
-def locations_at_stops(pdb, pe, machine, *, omissions=None):
+def locations_at_stops(pdb, pe, machine, *, omissions=None, require_frame=False):
     local = None
     declared = {}
     frame = None
     stops = [machine["rva"][name] for name in ("forge_locals_stop_one", "forge_locals_stop_two")]
     result = [{} for _ in stops]
     ranges = []
+    frame_stops = set()
     for kind, data in procedure(pdb, pe, machine):
         if kind == 0x1012:  # S_FRAMEPROC
             if frame is not None:
                 raise ValueError("Duplicate fixture frame metadata")
-            frame = (struct.unpack_from("<I", data)[0], (struct.unpack_from("<I", data, 22)[0] >> 14) & 3)
+            flags = struct.unpack_from("<I", data, 22)[0]
+            frame = (struct.unpack_from("<I", data)[0], (flags >> 14) & 3, (flags >> 16) & 3)
         elif kind == 0x113e:  # S_LOCAL
             type_index, flags = struct.unpack_from("<IH", data)
             local = data[6:].split(b"\x00", 1)[0].decode("utf-8")
@@ -99,8 +101,8 @@ def locations_at_stops(pdb, pe, machine, *, omissions=None):
             if local is None:
                 raise ValueError("A defrange has no owning variable")
             if kind == FRAME:
-                if frame != (machine["frameSize"], 1):
-                    raise ValueError("A frame-relative local needs the measured RSP-based frame")
+                if frame is None or frame[0] != machine["frameSize"] or frame[2 if declared[local] else 1] != 1:
+                    raise ValueError("A frame-relative variable needs the measured RSP-based frame")
                 location = ("stack", struct.unpack_from("<i", data)[0])
             else:
                 register, flags = struct.unpack_from("<HH", data)
@@ -119,11 +121,15 @@ def locations_at_stops(pdb, pe, machine, *, omissions=None):
                 for at, seen in zip(stops, result):
                     if start <= at < end:
                         seen.setdefault(local, []).append(location)
+                        if kind == FRAME and local == "stack_value":
+                            frame_stops.add(at)
         else:
             local = None
     expected = {name: name in PARAMETERS for name in (*PARAMETERS, *LOCALS)}
     if declared != expected:
         raise ValueError(f"Missing or incorrectly scoped fixture declarations: {declared}")
+    if require_frame and (frame != (machine["frameSize"], 1, 1) or frame_stops != set(stops)):
+        raise ValueError("Forge did not emit the original fixed frame and frame-relative local at both stops")
     if omissions is not None:
         verify_location_report(ranges, omissions, pe.image_base, machine)
     return result

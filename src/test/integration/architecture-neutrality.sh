@@ -22,6 +22,7 @@ audited = {
     "ghidradwarfforge/targets/UnwindSectionProfile.java",
     "ghidradwarfforge/targets/I386ParameterAllocation.java",
     "ghidradwarfforge/targets/WindowsX64CallingConvention.java",
+    "ghidradwarfforge/targets/WindowsAmd64Frames.java",
     "ghidradwarfforge/targets/WindowsI386Capture.java",
     "ghidradwarfforge/targets/WindowsI386FrameRows.java",
     "ghidradwarfforge/targets/WindowsI386Frames.java",

@@ -2413,6 +2413,8 @@ PE_MACHINE_PIPELINE_MUTANTS = [
 ]
 
 PE_LOCATION_MUTANTS = [
+    ("pe-frame-drops-proven-register-frame", PE_LOCATIONS, PE_INTERVAL_TEST,
+     "return frameRelative(memory.byteOffset(), ranges);", "return relative(register, memory.byteOffset(), ranges, false);"),
     ("pe-type-drops-formal-name", PE_SCOPES, PE_PLAN_TEST,
      "function, block, parameter.name(), parameter.name(),", 'function, block, parameter.name(), "",'),
     ("pe-type-relabels-formal-as-local", PE_SCOPES, PE_PLAN_TEST,

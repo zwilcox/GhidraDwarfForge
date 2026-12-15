@@ -94,7 +94,11 @@ public final class PeImage {
     /** Original base relocation directory, with offsets expressed as image-relative virtual addresses. */
     public record BaseRelocations(long rva, long size, boolean stripped) { }
 
+    /** Original PE runtime function table, in image-relative virtual coordinates. */
+    public record ExceptionDirectory(long rva, long size) { }
+
     private final BaseRelocations baseRelocations;
+    private final ExceptionDirectory exceptions;
     private final long exportDirectoryRva;
     private final long exportDirectorySize;
     private final int machine;
@@ -126,6 +130,7 @@ public final class PeImage {
     }
 
     public BaseRelocations baseRelocations() { return baseRelocations; }
+    public ExceptionDirectory exceptionDirectory() { return exceptions; }
     public int machine() { return machine; }
     public boolean is64Bit() { return pe32Plus; }
     /** Windows GUI and console images use the process loader and thread stack ABI. */
@@ -190,6 +195,9 @@ public final class PeImage {
         if (directories > (optionalSize - directoryOffset) / 8) throw new IOException("Truncated PE data directories");
         exportDirectoryRva = directories > 0 ? u32(optional, directoryOffset) : 0;
         exportDirectorySize = directories > 0 ? u32(optional, directoryOffset + 4) : 0;
+        int exceptionDirectory = directoryOffset + 3 * 8;
+        exceptions = new ExceptionDirectory(directories > 3 ? u32(optional, exceptionDirectory) : 0,
+            directories > 3 ? u32(optional, exceptionDirectory + 4) : 0);
         int relocationDirectory = directoryOffset + 5 * 8;
         baseRelocations = new BaseRelocations(directories > 5 ? u32(optional, relocationDirectory) : 0,
             directories > 5 ? u32(optional, relocationDirectory + 4) : 0, (coff.getShort(22) & 1) != 0);
