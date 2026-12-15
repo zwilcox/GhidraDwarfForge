@@ -289,7 +289,7 @@ final class PdbMemberFunctionsTest {
     }
 
     @Test
-    void removesOnlyTheUnnamedMemberThatHoldsAPublishedBase() {
+    void removesOnlyTheMembersThatHoldAPublishedBase() {
         var model = hierarchyModel();
         var classes = new PdbClassLayouts(model, List.of(layout(List.of(node("Derived", 2, 0, -1, 0),
             node("Mid", 0, 0, -1, 0), node("Shared", 0, 0, 8, 4)), List.of())));
@@ -300,6 +300,7 @@ final class PdbMemberFunctionsTest {
         var applied = classes.apply(new PdbTypes.Aggregate("derived", "Derived", 32, false, false,
             List.of(holder, other, misplaced, named)), List.of());
         assertEquals("left::Derived", applied.name());
-        assertEquals(List.of(other, misplaced, named), applied.members());
+        // Named or not, a member of Mid's type at Mid's offset is the base. Shared is virtual, so its member stays.
+        assertEquals(List.of(other, misplaced), applied.members());
     }
 }
