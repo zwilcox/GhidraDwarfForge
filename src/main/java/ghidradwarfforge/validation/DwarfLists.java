@@ -15,10 +15,6 @@ final class DwarfLists {
     private final TreeMap<Integer, Contribution> contributions = new TreeMap<>();
     private final DwarfBudget budget;
 
-    DwarfLists(Map<String, DwarfInput> sections, boolean locations) throws IOException {
-        this(sections, locations, DwarfBudget.unlimited());
-    }
-
     DwarfLists(Map<String, DwarfInput> sections, boolean locations, DwarfBudget budget) throws IOException {
         this.locations = locations;
         this.budget = budget;

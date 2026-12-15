@@ -9,12 +9,13 @@ import java.util.Map;
 
 /** The checker's work budget, the DIEs that siblings and expressions name, and the code an export's FDEs describe. */
 public final class DwarfCheckerBoundsSmoke {
-    private static final int CU = 0x11, STRUCTURE = 0x13, MEMBER = 0x0d, VARIABLE = 0x34, BASE_TYPE = 0x24;
+    private static final int CU = 0x11, STRUCTURE = 0x13, MEMBER = 0x0d, VARIABLE = 0x34, BASE_TYPE = 0x24, PARAMETER = 0x05;
     private static final int SIBLING = 0x01, LOCATION = 0x02, REF4 = 0x13, SEC_OFFSET = 0x17, EXPRLOC = 0x18;
     private static final int DATA4 = 0x06, STRING = 0x08, DATA1 = 0x0b, FLAG_PRESENT = 0x19;
     private static final DwarfAddressSpace CODE = space();
 
     public static void main(String[] args) throws IOException {
+        limits();
         budget();
         abbreviationAttributes();
         lineContexts();
@@ -35,6 +36,24 @@ public final class DwarfCheckerBoundsSmoke {
         catch (IOException impossible) {
             throw new AssertionError(impossible);
         }
+    }
+
+    private static void limits() throws IOException {
+        try {
+            new DwarfBudget(-1);
+            throw new AssertionError("accepted a negative work budget");
+        }
+        catch (IllegalArgumentException expected) {
+            require(expected.getMessage().equals("negative DWARF work budget"), expected.getMessage());
+        }
+        var budget = new DwarfBudget(5);
+        rejects("exceeds its work budget", () -> budget.spend(-1));
+        accepts("the whole budget", () -> budget.spend(5));
+        require(budget.remaining() == 0, "spent units were not counted");
+        rejects("exceeds its work budget", () -> budget.spend(1));
+        long bytes = 3 + 4;
+        var sized = DwarfBudget.forSections(Map.of("a", new Bytes().u16(0).u8(0).input("a"), "b", new Bytes().u32(0).input("b")));
+        require(sized.remaining() == DwarfBudget.BASE + DwarfBudget.PER_BYTE * bytes, "budget not sized by every section");
     }
 
     private static void budget() throws IOException {
@@ -174,6 +193,7 @@ public final class DwarfCheckerBoundsSmoke {
             .uleb(7).uleb(CU).u8(1).uleb(SIBLING).uleb(REF4).u16(0)
             .uleb(8).uleb(VARIABLE).u8(0).uleb(LOCATION).uleb(SEC_OFFSET).u16(0)
             .uleb(9).uleb(STRUCTURE).u8(0).uleb(SIBLING).uleb(DATA4).u16(0)
+            .uleb(10).uleb(PARAMETER).u8(0).u16(0)
             .u8(0);
     }
 
@@ -197,23 +217,45 @@ public final class DwarfCheckerBoundsSmoke {
     }
 
     private static void expressionReferences() throws IOException {
-        // 12 CU; 13 base type; 14 variable whose location names a DIE; 21 end of the CU's children.
-        accepts("DW_OP_call4 to a DIE", () -> call(13));
-        rejects("DW_OP_call4 target .debug_info+0xf is not a DIE boundary", () -> call(15));
-        rejects("DW_OP_call4 refers to DW_TAG 0x0", () -> call(21));
-        accepts("DW_OP_convert to a base type", () -> convert(13));
-        accepts("DW_OP_convert to the generic type", () -> convert(0));
-        rejects("DW_OP_convert refers to DW_TAG 0x34", () -> convert(14));
-        rejects("reference outside its CU", () -> convert(100));
+        // 12 CU; 13 base type; 14 variable whose location is the expression; then the end of the CU's children.
+        accepts("DW_OP_call4 to a DIE", () -> expression(0x99, 13, 0, 0, 0));
+        rejects("DW_OP_call4 target .debug_info+0xf is not a DIE boundary", () -> expression(0x99, 15, 0, 0, 0));
+        rejects("DW_OP_call4 refers to DW_TAG 0x0", () -> expression(0x99, 21, 0, 0, 0));
+        accepts("DW_OP_call2 to a DIE", () -> expression(0x98, 13, 0));
+        rejects("DW_OP_call2 refers to DW_TAG 0x0", () -> expression(0x98, 19, 0));
+        accepts("DW_OP_implicit_pointer to a variable", () -> expression(0xa0, 14, 0, 0, 0, 0));
+        rejects("DW_OP_implicit_pointer target .debug_info+0x7 is not a DIE boundary", () -> expression(0xa0, 7, 0, 0, 0, 0));
+        accepts("DW_OP_convert to a base type", () -> expression(0xa8, 13));
+        accepts("DW_OP_convert to the generic type", () -> expression(0xa8, 0));
+        rejects("DW_OP_convert refers to DW_TAG 0x34", () -> expression(0xa8, 14));
+        rejects("reference outside its CU", () -> expression(0xa8, 100));
+        // A ULEB of 2^63 reads as a negative offset.
+        rejects("reference outside its CU", () -> expression(0xa8, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 1));
+        rejects("DW_OP 0xa5 refers to DW_TAG 0x34", () -> expression(0xa5, 0, 14));
+        // DW_OP_call_ref names a .debug_info offset, here in the unit before the expression's.
+        accepts("DW_OP_call_ref to another unit", () -> callRef(14));
+        rejects("DW_OP_call_ref refers to DW_TAG 0x0", () -> callRef(15));
+        rejects("DW_OP_call_ref target .debug_info+0x10 is not a DIE boundary", () -> callRef(16));
+        // 12 CU; 13 base type; 14 formal parameter; 15 variable.
+        accepts("DW_OP_GNU_parameter_ref to a parameter", () -> parameterReference(14));
+        rejects("DW_OP_GNU_parameter_ref refers to DW_TAG 0x24", () -> parameterReference(13));
     }
 
-    private static void call(int target) throws IOException {
-        var dies = new Bytes().uleb(1).uleb(5).uleb(6).uleb(5).u8(0x99).u32(target).u8(0);
-        read(declarations(), new Bytes().unit(0, dies.bytes()));
+    private static void expression(int... operations) throws IOException {
+        var dies = new Bytes().uleb(1).uleb(5).uleb(6).uleb(operations.length);
+        for (int operation : operations) dies.u8(operation);
+        read(declarations(), new Bytes().unit(0, dies.u8(0).bytes()));
     }
 
-    private static void convert(int target) throws IOException {
-        var dies = new Bytes().uleb(1).uleb(5).uleb(6).uleb(2).u8(0xa8).uleb(target).u8(0);
+    /** 12 CU; 13 and 14 base types; 15 the end of its children. Then 28 CU; 29 a variable. */
+    private static void callRef(int target) throws IOException {
+        var first = new Bytes().uleb(1).uleb(5).uleb(5).u8(0);
+        var second = new Bytes().uleb(1).uleb(6).uleb(5).u8(0x9a).u32(target).u8(0);
+        read(declarations(), new Bytes().unit(0, first.bytes()).unit(0, second.bytes()));
+    }
+
+    private static void parameterReference(int target) throws IOException {
+        var dies = new Bytes().uleb(1).uleb(5).uleb(10).uleb(6).uleb(5).u8(0xfa).u32(target).u8(0);
         read(declarations(), new Bytes().unit(0, dies.bytes()));
     }
 

@@ -37,11 +37,6 @@ final class DwarfFrames {
         this.code = code;
     }
 
-    static Result verify(Map<String, DwarfInput> sections, Map<String, Long> addresses, int width,
-            int machine, boolean bigEndian) throws IOException {
-        return verify(sections, addresses, width, machine, bigEndian, null);
-    }
-
     /**
      * The code an exported image's FDEs must describe. Forge writes an export's call-frame information, so each FDE
      * there must describe code, once. Original files keep what their producers wrote. Every section of a relocatable

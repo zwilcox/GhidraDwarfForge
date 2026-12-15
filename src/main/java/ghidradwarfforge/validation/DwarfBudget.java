@@ -26,7 +26,8 @@ final class DwarfBudget {
     static DwarfBudget forSections(Map<String, DwarfInput> sections) {
         long bytes = 0;
         for (var section : sections.values()) bytes += section.end();
-        return new DwarfBudget(bytes > (Long.MAX_VALUE - BASE) / PER_BYTE ? Long.MAX_VALUE : BASE + PER_BYTE * bytes);
+        // Loaded sections fit in memory, so this cannot overflow.
+        return new DwarfBudget(Math.addExact(BASE, Math.multiplyExact(PER_BYTE, bytes)));
     }
 
     static DwarfBudget unlimited() {

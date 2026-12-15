@@ -13,6 +13,9 @@ final class DwarfReferences {
     private static final int SIBLING = 0x01, ABSTRACT_ORIGIN = 0x31;
     /** Operations share the pending list with attributes, numbered above every attribute code. */
     private static final int OPERATION = 1 << 20;
+    private static final Map<Integer, String> OPERATIONS = Map.of(0x98, "DW_OP_call2", 0x99, "DW_OP_call4",
+        0x9a, "DW_OP_call_ref", 0xa0, "DW_OP_implicit_pointer", 0xa8, "DW_OP_convert",
+        0xf2, "DW_OP_GNU_implicit_pointer", 0xfa, "DW_OP_GNU_parameter_ref");
     private static final int INLINED_SUBROUTINE = 0x1d, GNU_CALL_SITE = 0x4109, GNU_CALL_SITE_PARAMETER = 0x410a;
     private static final Set<Integer> TYPE_TAGS = Set.of(
         0x01, 0x02, 0x04, 0x0f, 0x10, 0x12, 0x13, 0x15, 0x16, 0x17, 0x1f, 0x20, 0x21, 0x24, 0x26,
@@ -136,16 +139,7 @@ final class DwarfReferences {
 
     private static String attributeName(int attribute) {
         if (attribute >= OPERATION) {
-            return switch (attribute - OPERATION) {
-                case 0x98 -> "DW_OP_call2";
-                case 0x99 -> "DW_OP_call4";
-                case 0x9a -> "DW_OP_call_ref";
-                case 0xa0 -> "DW_OP_implicit_pointer";
-                case 0xa8 -> "DW_OP_convert";
-                case 0xf2 -> "DW_OP_GNU_implicit_pointer";
-                case 0xfa -> "DW_OP_GNU_parameter_ref";
-                default -> "DW_OP 0x" + Integer.toHexString(attribute - OPERATION);
-            };
+            return OPERATIONS.getOrDefault(attribute - OPERATION, "DW_OP 0x" + Integer.toHexString(attribute - OPERATION));
         }
         return switch (attribute) {
             case SIBLING -> "DW_AT_sibling";
