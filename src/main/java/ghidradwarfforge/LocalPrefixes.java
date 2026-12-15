@@ -3,7 +3,6 @@ package ghidradwarfforge;
 import java.util.ArrayList;
 import java.util.List;
 
-import ghidra.app.util.opinion.PeLoader;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.Function;
@@ -47,7 +46,7 @@ final class LocalPrefixes {
             return List.of();
         }
         if (storage.getVarnodeCount() > 1) {
-            if (!PeLoader.PE_NAME.equals(program.getExecutableFormat())) return List.of();
+            if (!LocalLifetimeProofs.of(program).compositeRegisterLocals()) return List.of();
             return CompositeLocalLifetime.prove(program, function, variable, registers, monitor);
         }
         Register register = variable.getRegister();
