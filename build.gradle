@@ -92,7 +92,7 @@ tasks.register("compileGhidraScripts", JavaCompile) {
     destinationDirectory = layout.buildDirectory.dir("classes/ghidra-scripts")
 }
 
-tasks.named("check") { dependsOn "compileGhidraScripts" }
+tasks.named("check") { dependsOn "compileGhidraScripts", "portableSmoke" }
 
 def configureGhidraSmoke = { JavaExec task, String directory ->
     task.systemProperty "java.awt.headless", "true"
