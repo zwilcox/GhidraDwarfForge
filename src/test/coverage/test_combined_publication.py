@@ -101,9 +101,9 @@ class CombinedPublication(unittest.TestCase):
     def save(self):
         render.policy.javaexec.save(self.directory / 'summary.json', self.record)
 
-    def generate(self, local_preview=False):
+    def generate(self):
         return render.generate(self.directory, self.directory / 'public', self.inventory, self.sources,
-            REPOSITORY, self.commit, 7, local_preview)
+            REPOSITORY, self.commit, 7)
 
     def verify(self):
         self.save()
@@ -155,16 +155,11 @@ class CombinedPublication(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'incomplete origins'):
                         self.verify()
 
-    def test_local_preview_cannot_publish(self):
-        self.record['status'] = 'LOCAL_BASELINE'
-        del self.record['cohort']
-        self.record['origins'][0]['commit'] = 'b' * 40
-        self.save()
-        result = self.generate(local_preview=True)
-        self.assertFalse(result['publicationEligible'])
-        self.assertIn('Local Java lines', (self.directory / 'public/lines.svg').read_text())
-        with self.assertRaisesRegex(ValueError, 'differently scoped'):
-            self.prepare()
+    def test_only_a_verified_ci_measurement_renders(self):
+        for status in ('LOCAL_BASELINE', 'INCOMPLETE'):
+            self.record['status'] = status
+            with self.subTest(status=status), self.assertRaisesRegex(ValueError, 'differently scoped'):
+                self.verify()
 
     def test_unmet_targets_render_diagnostics_but_cannot_publish(self):
         self.xml('combined', complete=False)
