@@ -365,6 +365,10 @@ PDB_WRITER_MUTANTS = [
      "for (int block = 1; block < blockCount; block += BLOCK_SIZE) {", "for (int block = 1; block < 2; block += BLOCK_SIZE) {"),
     ("msf-omits-stream-count-from-directory", PDB_MSF, PDB_TEST,
      "long directoryBytes = 4L + 4L * streams.size();", "long directoryBytes = 4L * streams.size();"),
+    ("msf-overflows-past-two-gibibytes", PDB_MSF, PDB_TEST,
+     "if (blocks > Integer.MAX_VALUE / BLOCK_SIZE) {", "if (false) {"),
+    ("msf-rejects-largest-file", PDB_MSF, PDB_TEST,
+     "if (blocks > Integer.MAX_VALUE / BLOCK_SIZE) {", "if (blocks >= Integer.MAX_VALUE / BLOCK_SIZE) {"),
     ("identity-accepts-wide-age", PDB_IDENTITY, PDB_TEST, "age < 0 || age > U32_MAX", "age < 0"),
     ("identity-shares-guid", PDB_IDENTITY, PDB_TEST, "this.guid = guid.clone();", "this.guid = guid;"),
     ("writer-maps-names-to-link-info", PDB_WRITER, PDB_TEST,
@@ -1024,6 +1028,8 @@ I386_ALLOCATION_TEST = "ghidradwarfforge.I386ParameterAllocationSmoke"
 AARCH64_ALLOCATION = "ghidradwarfforge/targets/Aarch64ParameterAllocation.java"
 AARCH64_ALLOCATION_TEST = "ghidradwarfforge.Aarch64ParameterAllocationSmoke"
 AARCH64_ALLOCATION_MUTANTS = [
+    ("aarch64-allocation-disowns-audited-prototype", AARCH64_ALLOCATION, AARCH64_ALLOCATION_TEST,
+     '"6ad78c7504e89518ca8205c4b78b99177bd49726c966d46074888b31e50afa25"', '"' + "0" * 64 + '"'),
     ("aarch64-allocation-loses-typedef", AARCH64_ALLOCATION, AARCH64_ALLOCATION_TEST,
      'type = alias.getBaseDataType();', 'break;'),
     ("aarch64-allocation-rejects-nine-bytes", AARCH64_ALLOCATION, AARCH64_ALLOCATION_TEST,
@@ -3428,6 +3434,16 @@ PE_CLASS_PIPELINE_MUTANTS = [
 ]
 
 
+ELF_TARGET = "ghidradwarfforge/elf/DwarfTarget.java"
+ELF_TARGET_BINDING_TEST = JUNIT + "ghidradwarfforge.elf.DwarfTargetBindingTest"
+ELF_TARGET_BINDING_MUTANTS = [
+    ("elf-target-forgets-abi-flags", ELF_TARGET, ELF_TARGET_BINDING_TEST,
+     "image.machine(), image.flags(), image.osAbi()));", "image.machine(), 0, image.osAbi()));"),
+    ("elf-target-forgets-os-abi", ELF_TARGET, ELF_TARGET_BINDING_TEST,
+     "image.machine(), image.flags(), image.osAbi()));", "image.machine(), image.flags(), 0));"),
+]
+
+
 PE_TARGET_SCOPE_SOURCE = "ghidradwarfforge/output/PdbExportReport.java"
 PE_EXPERIMENTAL_MUTANTS = [
     ("pe-scope-accepts-live-test-claim", PE_TARGET_SCOPE_SOURCE, PE_REPORT_TEST,
@@ -3453,8 +3469,7 @@ def main():
     parser.add_argument("--ghidra", type=Path, help="also check project protection, records, unwind and analyst selections using Ghidra's API/Gson")
     parser.add_argument("--jna", type=Path, help="JNA JAR for publisher tests when running without --ghidra")
     parser.add_argument("--compiler-annotations", type=Path,
-        default=REPO / "build/resources/test/mutation-compiler/error_prone_annotations.jar",
-        help="compile-only Error Prone annotations for Ghidra's Gson (prepared by Gradle testClasses)")
+        help="compile-only Error Prone annotations for Ghidra's Gson: the jar support/ci/error-prone-annotations.sha256 pins")
     parser.add_argument("--portable-tests", type=Path, help="compiled portable JUnit tests, for junit: oracles")
     parser.add_argument("--junit", type=Path, help="JUnit Platform console launcher JAR, for junit: oracles")
     parser.add_argument("--only", action="append", help="run an exact mutation label and its baseline; repeatable")
@@ -3466,7 +3481,7 @@ def main():
     java, javac = args.java_home.resolve() / "bin/java", args.java_home.resolve() / "bin/javac"
     mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + NATIVEAPI_FACADE_MUTANTS + PDB_WRITER_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + ELF_BUILD_ID_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + CORTEX_M_CODE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + REPORT_TEXT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS if args.ghidra else [])
     if args.portable_tests and args.junit:
-        mutants += PE_EXPERIMENTAL_MUTANTS + PE_CLASS_PIPELINE_MUTANTS + PE_MACHINE_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
+        mutants += ELF_TARGET_BINDING_MUTANTS + PE_EXPERIMENTAL_MUTANTS + PE_CLASS_PIPELINE_MUTANTS + PE_MACHINE_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
         if args.ghidra:
             mutants += PE_REPORT_MUTANTS + WINDOWS_X64_ABI_MUTANTS
     if args.only:
@@ -3520,8 +3535,8 @@ def main():
                 selected_dependencies = [*selected_dependencies, codec]
             compile_jars = [classes, *selected_dependencies]
             if any(jar.name.startswith("gson-") for jar in selected_dependencies):
-                if not args.compiler_annotations.is_file():
-                    raise FileNotFoundError("run Gradle testClasses or supply --compiler-annotations for Gson")
+                if args.compiler_annotations is None or not args.compiler_annotations.is_file():
+                    raise FileNotFoundError("Gson mutants need --compiler-annotations: the jar support/ci/error-prone-annotations.sha256 pins")
                 compile_jars.append(args.compiler_annotations.resolve())
             compile_path = os.pathsep.join(map(str, compile_jars))
             # Distributed Ghidra dependency manifests reference optional jars not

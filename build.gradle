@@ -26,6 +26,15 @@ task distributeExtension {
 
 // The extension JAR bundles the codec for the standalone checker's Zstandard input.
 repositories { mavenCentral() }
+
+// Task actions run after configuration, when reading Task.project is deprecated (an error from
+// Gradle 10). They read -P values through providers obtained while the task is configured.
+def gradleProperties = { List<String> names -> names.collectEntries { [(it): providers.gradleProperty(it)] } }
+def requireGradleProperties = { Map<String, Provider<String>> properties ->
+    def missing = properties.findAll { !it.value.isPresent() }.keySet()
+    if (!missing.isEmpty()) throw new GradleException("Missing Gradle properties: " + missing.join(", "))
+    properties.values()*.get()
+}
 configurations { checkerCodec }
 def codecFile = providers.environmentVariable("FORGE_CHECKER_CODEC_JAR")
 def codecPin = file("support/ci/checker-codec.sha256")
@@ -64,18 +73,10 @@ tasks.named("jar") {
 tasks.named("processResources") {
     exclude "**/__pycache__/**", "**/*.pyc"
 }
-// Gson's compiled JsonParser references Error Prone annotations. The pinned
-// Gradle distribution supplies them for strict mutation-test compilation.
 tasks.named("processTestResources") {
     from(configurations.checkerCodec) {
         into "test-runtime"
         rename { "frame-codec.jar" }
-    }
-    from({ fileTree(new File(gradle.gradleHomeDir, "lib")).matching {
-        include "error_prone_annotations-*.jar"
-    }.singleFile }) {
-        into "mutation-compiler"
-        rename { "error_prone_annotations.jar" }
     }
 }
 tasks.named("zipSource") {
@@ -712,10 +713,12 @@ tasks.register("dwarfCompilationUnitSmoke", JavaExec) {
     group = "verification"
     description = "Checks CU layout, reference resolution, isolated lifetimes and cancellation"
     mainClass = "ghidradwarfforge.dwarf.DwarfCompilationUnitSmoke"
+    def profile = providers.gradleProperty("targetProfile")
+    def callSites = providers.gradleProperty("callSiteOutput")
     doFirst {
-        if (project.hasProperty("targetProfile")) {
-            args project.property("targetProfile")
-            if (project.hasProperty("callSiteOutput")) args project.property("callSiteOutput")
+        if (profile.isPresent()) {
+            args profile.get()
+            if (callSites.isPresent()) args callSites.get()
         }
     }
 }
@@ -726,14 +729,9 @@ tasks.register("minimalDwarfSidecarSmoke", JavaExec) {
     mainClass = "ghidradwarfforge.nativeapi.MinimalDwarfSidecarSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
 
+    def required = gradleProperties(["sidecarInput", "sidecarOutput", "functionName", "functionAddress"])
     doFirst {
-        def required = ["sidecarInput",
-            "sidecarOutput", "functionName", "functionAddress"]
-        def missing = required.findAll { !project.hasProperty(it) }
-        if (!missing.isEmpty()) {
-            throw new GradleException("Missing Gradle properties: " + missing.join(", "))
-        }
-        args required.collect { project.property(it) }
+        args requireGradleProperties(required)
     }
 }
 
@@ -742,14 +740,14 @@ tasks.register("functionEntrySmoke", JavaExec) {
     description = "Checks function entries independent of their lowest body address"
     mainClass = "ghidradwarfforge.dwarf.FunctionEntrySmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
+    def sidecar = gradleProperties(["sidecarInput", "sidecarOutput"])
     doFirst {
-        def properties = ["sidecarInput", "sidecarOutput"]
-        def configured = properties.findAll { project.hasProperty(it) }
-        if (!configured.isEmpty() && configured.size() != properties.size()) {
-            throw new GradleException("Set both sidecar properties: " + properties)
+        def configured = sidecar.findAll { it.value.isPresent() }
+        if (!configured.isEmpty() && configured.size() != sidecar.size()) {
+            throw new GradleException("Set both sidecar properties: " + sidecar.keySet().toList())
         }
         if (!configured.isEmpty()) {
-            args properties.collect { project.property(it) }
+            args requireGradleProperties(sidecar)
         }
     }
 }
@@ -828,11 +826,11 @@ tasks.register("emissionEvidenceSmoke", JavaExec) {
     description = "Retains actual producer emission evidence for independent DWARF/GDB inspection"
     mainClass = "ghidradwarfforge.coverage.EmissionEvidenceSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
+    def evidence = gradleProperties(["sidecarInput", "sidecarOutput", "fixtureSymbols"])
+    def annotations = providers.gradleProperty("emissionAnnotations")
     doFirst {
-        setArgs(["sidecarInput", "sidecarOutput", "fixtureSymbols"].collect {
-            project.property(it)
-        })
-        if (project.findProperty("emissionAnnotations") == "true") {
+        setArgs(requireGradleProperties(evidence))
+        if (annotations.getOrNull() == "true") {
             args "--annotations"
         }
     }
@@ -843,13 +841,9 @@ tasks.register("floatingRegisterSliceSmoke", JavaExec) {
     description = "Emits a scalar upper-register bit piece through the isolated Java producer"
     mainClass = "ghidradwarfforge.nativeapi.FloatingRegisterSliceSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
+    def required = gradleProperties(["sidecarInput", "sidecarOutput"])
     doFirst {
-        def required = ["sidecarInput", "sidecarOutput"]
-        def missing = required.findAll { !project.hasProperty(it) }
-        if (!missing.isEmpty()) {
-            throw new GradleException("Missing Gradle properties: " + missing.join(", "))
-        }
-        args required.collect { project.property(it) }
+        args requireGradleProperties(required)
     }
 }
 
@@ -858,13 +852,9 @@ tasks.register("indirectStorageSmoke", JavaExec) {
     description = "Checks indirect pointer expressions in an isolated Java producer process"
     mainClass = "ghidradwarfforge.nativeapi.IndirectStorageSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
+    def required = gradleProperties(["sidecarInput", "sidecarOutput"])
     doFirst {
-        def required = ["sidecarInput", "sidecarOutput"]
-        def missing = required.findAll { !project.hasProperty(it) }
-        if (!missing.isEmpty()) {
-            throw new GradleException("Missing Gradle properties: " + missing.join(", "))
-        }
-        args required.collect { project.property(it) }
+        args requireGradleProperties(required)
     }
 }
 
@@ -873,19 +863,17 @@ tasks.register("artifactPairPublisherSmoke", JavaExec) {
     description = "Checks staged sidecar/source publication and rollback"
     mainClass = "ghidradwarfforge.output.ArtifactPairPublisherSmoke"
 
+    def locks = gradleProperties(["lockedArtifact", "lockedSource"])
+    def denyDelete = providers.gradleProperty("denyDeleteSource")
     doFirst {
-        def lockProperties = ["lockedArtifact", "lockedSource"]
-        def configuredLockProperties = lockProperties.findAll {
-            project.hasProperty(it)
-        }
-        if (!configuredLockProperties.isEmpty() &&
-                configuredLockProperties.size() != lockProperties.size()) {
+        def configuredLocks = locks.findAll { it.value.isPresent() }
+        if (!configuredLocks.isEmpty() && configuredLocks.size() != locks.size()) {
             throw new GradleException(
                 "Set both -PlockedArtifact=<path> and -PlockedSource=<path>")
         }
-        if (configuredLockProperties.size() == lockProperties.size()) {
-            args lockProperties.collect { project.property(it) }
-            if (project.hasProperty("denyDeleteSource")) args project.property("denyDeleteSource")
+        if (configuredLocks.size() == locks.size()) {
+            args requireGradleProperties(locks)
+            if (denyDelete.isPresent()) args denyDelete.get()
         }
     }
 }
@@ -989,10 +977,9 @@ tasks.register("lexicalScopeSmoke", JavaExec) {
     description = "Checks lexical range serialization in an isolated Java producer"
     mainClass = "ghidradwarfforge.nativeapi.LexicalScopeSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
+    def sidecar = gradleProperties(["sidecarInput", "sidecarOutput", "functionAddress", "functionSize"])
     doFirst {
-        setArgs(["sidecarInput", "sidecarOutput", "functionAddress", "functionSize"].collect {
-            project.property(it)
-        })
+        setArgs(requireGradleProperties(sidecar))
     }
 }
 
@@ -1001,11 +988,10 @@ tasks.register("objectParameterSmoke", JavaExec) {
     description = "Checks explicit object parameter identity; optionally runs the isolated producer"
     mainClass = "ghidradwarfforge.nativeapi.ObjectParameterSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
+    def sidecar = gradleProperties(["sidecarInput", "sidecarOutput", "functionAddress", "functionSize"])
     doFirst {
-        if (project.hasProperty("sidecarInput")) {
-            setArgs(["sidecarInput", "sidecarOutput", "functionAddress", "functionSize"].collect {
-                project.property(it)
-            })
+        if (sidecar.sidecarInput.isPresent()) {
+            setArgs(requireGradleProperties(sidecar))
         }
     }
 }
@@ -1053,11 +1039,10 @@ tasks.register("classScopeSmoke", JavaExec) {
     description = "Checks class ownership fixture; optionally runs the isolated producer"
     mainClass = "ghidradwarfforge.nativeapi.ClassScopeSmoke"
     jvmArgs "--enable-native-access=ALL-UNNAMED"
+    def sidecar = gradleProperties(["sidecarInput", "sidecarOutput", "functionAddress", "functionSize"])
     doFirst {
-        if (project.hasProperty("sidecarInput")) {
-            setArgs(["sidecarInput", "sidecarOutput", "functionAddress", "functionSize"].collect {
-                project.property(it)
-            })
+        if (sidecar.sidecarInput.isPresent()) {
+            setArgs(requireGradleProperties(sidecar))
         }
     }
 }
@@ -1074,8 +1059,9 @@ tasks.register("firmwareExportSmoke", JavaExec) {
     group = "verification"
     description = "Produces and checks synthetic firmware DWARF using the production exporter"
     mainClass = "ghidradwarfforge.firmware.FirmwareExportSmoke"
+    def output = gradleProperties(["firmwareOutput"])
     doFirst {
-        args project.property("firmwareOutput")
+        args requireGradleProperties(output)
     }
 }
 

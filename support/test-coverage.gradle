@@ -262,7 +262,7 @@ tasks.register("prepareIntegrationCoverage") {
         if (inputs.collect { it.name }.toSet().size() != inputs.size()) {
             throw new GradleException("Duplicate JaCoCo report dependency filename")
         }
-        project.sync { specification ->
+        sync { specification ->
             specification.from(inputs)
             specification.into(libraries)
         }
