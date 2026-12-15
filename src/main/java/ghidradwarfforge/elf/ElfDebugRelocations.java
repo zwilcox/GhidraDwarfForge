@@ -102,7 +102,7 @@ final class ElfDebugRelocations {
             int differenceWidth = 0;
             if (differences != null) {
                 differences.checkNext(offset, type);
-                differenceWidth = RiscvDwarfDifferences.width(type);
+                differenceWidth = RiscvDwarfDifferences.width(body, offset, type);
                 if (differenceWidth != 0) width = differenceWidth;
             }
             if (width == 0) return;
@@ -135,9 +135,10 @@ final class ElfDebugRelocations {
             }
             if (differenceWidth != 0) {
                 if (!explicitAddend) throw new IOException("RISC-V difference requires explicit addends");
-                if (differences.apply(body, (int)offset, type, section, value + addend)) {
-                    // Apply directly too: line advances and packed CFI opcodes are read as raw bytes.
-                    long raw = signedField((int)offset, width) & (-1L >>> (64 - width * 8));
+                if (differences.apply(body, (int)offset, width, type, section, value + addend)) {
+                    // Apply directly too: line advances, packed CFI opcodes and ULEB128 operands are read as
+                    // raw bytes. A ULEB128 field is never a fixed-width operand, so it records no value.
+                    long raw = type == RiscvDwarfDifferences.SUB_ULEB128 ? 0 : signedField((int)offset, width) & (-1L >>> (64 - width * 8));
                     values.put(field, new ElfValidationSections.Relocation(raw, 0, width));
                 }
                 return;

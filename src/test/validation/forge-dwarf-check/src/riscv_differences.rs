@@ -6,11 +6,33 @@ use object::{
 };
 use std::borrow::Cow;
 
-fn field(r: &Relocation) -> Option<(elf::RelocationType, usize)> {
+fn difference(r: &Relocation) -> Option<elf::RelocationType> {
     let RelocationFlags::Elf { r_type } = r.flags() else {
         return None;
     };
-    let width = match r_type {
+    matches!(
+        r_type,
+        elf::R_RISCV_ADD8
+            | elf::R_RISCV_SUB8
+            | elf::R_RISCV_SET8
+            | elf::R_RISCV_SET6
+            | elf::R_RISCV_SUB6
+            | elf::R_RISCV_ADD16
+            | elf::R_RISCV_SUB16
+            | elf::R_RISCV_SET16
+            | elf::R_RISCV_ADD32
+            | elf::R_RISCV_SUB32
+            | elf::R_RISCV_SET32
+            | elf::R_RISCV_ADD64
+            | elf::R_RISCV_SUB64
+            | elf::R_RISCV_SET_ULEB128
+            | elf::R_RISCV_SUB_ULEB128
+    )
+    .then_some(r_type)
+}
+
+fn width(r_type: elf::RelocationType, bytes: &[u8], at: usize) -> Result<usize> {
+    Ok(match r_type {
         elf::R_RISCV_ADD8
         | elf::R_RISCV_SUB8
         | elf::R_RISCV_SET8
@@ -19,13 +41,21 @@ fn field(r: &Relocation) -> Option<(elf::RelocationType, usize)> {
         elf::R_RISCV_ADD16 | elf::R_RISCV_SUB16 | elf::R_RISCV_SET16 => 2,
         elf::R_RISCV_ADD32 | elf::R_RISCV_SUB32 | elf::R_RISCV_SET32 => 4,
         elf::R_RISCV_ADD64 | elf::R_RISCV_SUB64 => 8,
-        _ => return None,
-    };
-    Some((r_type, width))
+        // A linker rewrites a ULEB128 field in place and keeps the assembler's encoded length.
+        elf::R_RISCV_SET_ULEB128 | elf::R_RISCV_SUB_ULEB128 => bytes
+            .get(at..)
+            .unwrap_or_default()
+            .iter()
+            .take(10)
+            .position(|octet| octet & 0x80 == 0)
+            .map(|last| last + 1)
+            .ok_or("RISC-V ULEB128 relocation field is unterminated, overlong or outside section")?,
+        _ => unreachable!("not a RISC-V difference relocation"),
+    })
 }
 
 pub fn is_difference(architecture: Architecture, r: &Relocation) -> bool {
-    matches!(architecture, Architecture::Riscv32 | Architecture::Riscv64) && field(r).is_some()
+    matches!(architecture, Architecture::Riscv32 | Architecture::Riscv64) && difference(r).is_some()
 }
 
 fn operand<'a, R: ReadRef<'a>>(file: &File<'a, R>, r: &Relocation) -> Result<(SectionIndex, u64)> {
@@ -60,7 +90,7 @@ pub fn apply<'a, R: ReadRef<'a>>(
     if !matches!(
         file.architecture(),
         Architecture::Riscv32 | Architecture::Riscv64
-    ) || !section.relocations().any(|(_, r)| field(&r).is_some())
+    ) || !section.relocations().any(|(_, r)| difference(&r).is_some())
     {
         return Ok(());
     }
@@ -72,9 +102,10 @@ pub fn apply<'a, R: ReadRef<'a>>(
         if r.kind() == RelocationKind::None {
             continue;
         }
-        let pair = field(&r);
+        let start = usize::try_from(at)?;
+        let pair = difference(&r);
         let size = match (pair, r.flags()) {
-            (Some((_, width)), _) => width,
+            (Some(op), _) => width(op, bytes, start)?,
             (
                 _,
                 RelocationFlags::Elf {
@@ -83,7 +114,6 @@ pub fn apply<'a, R: ReadRef<'a>>(
             ) => 4,
             _ => usize::from(r.size()).div_ceil(8),
         };
-        let start = usize::try_from(at)?;
         let end = start
             .checked_add(size)
             .filter(|&end| end <= bytes.len())
@@ -95,9 +125,10 @@ pub fn apply<'a, R: ReadRef<'a>>(
             }
             occupied[i / 8] |= mask;
         }
-        let Some((op, _)) = pair else { continue };
+        let Some(op) = pair else { continue };
         let sub = match op {
             elf::R_RISCV_SET6 => elf::R_RISCV_SUB6,
+            elf::R_RISCV_SET_ULEB128 => elf::R_RISCV_SUB_ULEB128,
             elf::R_RISCV_SET8 | elf::R_RISCV_ADD8 => elf::R_RISCV_SUB8,
             elf::R_RISCV_SET16 | elf::R_RISCV_ADD16 => elf::R_RISCV_SUB16,
             elf::R_RISCV_SET32 | elf::R_RISCV_ADD32 => elf::R_RISCV_SUB32,
@@ -106,7 +137,7 @@ pub fn apply<'a, R: ReadRef<'a>>(
         };
         let (_, next) = entries
             .next()
-            .filter(|(second_at, next)| *second_at == at && field(next) == Some((sub, size)))
+            .filter(|(second_at, next)| *second_at == at && difference(next) == Some(sub))
             .ok_or("missing matching RISC-V difference relocation")?;
         let (left_section, left) = operand(file, &r)?;
         let (right_section, right) = operand(file, &next)?;
@@ -115,6 +146,16 @@ pub fn apply<'a, R: ReadRef<'a>>(
         }
         let dest = &mut bytes.to_mut()[start..end];
         let mut value = left.wrapping_sub(right);
+        if op == elf::R_RISCV_SET_ULEB128 {
+            if size < 10 && value >> (7 * size) != 0 {
+                return Err("RISC-V ULEB128 difference exceeds its field".into());
+            }
+            for (index, octet) in dest.iter_mut().enumerate() {
+                let continuation = if index + 1 < size { 0x80 } else { 0 };
+                *octet = continuation | (value >> (7 * index)) as u8 & 0x7f;
+            }
+            continue;
+        }
         if (elf::R_RISCV_ADD8..=elf::R_RISCV_ADD64).contains(&op) {
             value = value.wrapping_add(endian.read_uint(dest));
         }

@@ -121,6 +121,9 @@ def checks(check, strict_headers):
         if machine != 133:
             check(f"relocation/{name}/noop", fixture(machine, wide, order, width, kind,
                 inplace=machine == 94, noop=112 if machine == 175 else 0))
+    # A RISC-V ULEB128 field is measured from the section bytes, so its offset must lie inside the section.
+    check("relocation/riscv64/uleb128-offset-outside", fixture(243, True, "<", 8, 60, field_delta=(1 << 64) - 14),
+        "ULEB128 relocation field is unterminated")
     for noop in (17, 18, 19, 57, 58, 59, 60, 61, 62, 63):
         check(f"relocation/xtensa/relaxation-{noop}", fixture(94, False, "<", 4, 64, noop=noop))
     for machine, wide, kind in ((62, True, 11), (133, False, 0x10), (133, False, 0), (0x7fff, False, 0)):

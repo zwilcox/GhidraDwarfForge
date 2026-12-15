@@ -176,6 +176,9 @@ def gcc_controls(work, checker, dwarfdump):
             assert result.returncode == 1 and diagnostic in result.stderr, result
         else:
             assert result.returncode == 0 and " frames=2 " in result.stdout, result
+    for obj in compiler_reader_corpus.riscv_uleb_objects(work, dwarfdump):
+        report = subprocess.check_output([checker, "--verify-original", obj], text=True)
+        assert int(re.search(r" locations=(\d+)", report)[1]) > 0, report
     print("relocatable-frame-controls=PASS REL/RELA, two CIEs, PC-relative rows, C++ personalities")
     source = work / "legacy.cpp"
     source.write_text("""struct Point { int x, y; };
