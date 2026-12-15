@@ -70,6 +70,18 @@ int Drawing::label() const { return code + right_tag.generation; }
 int Drawing::adjust(int amount) const { return amount + left_tag.value; }
 double Drawing::adjust(double amount) const { return amount + right_tag.value; }
 
+// A virtual base with a base of its own. Trunk is Crown's only virtual base; Root is part of Trunk.
+struct EXPORTED Root {
+    int origin;
+    virtual NOINLINE int rooted() const;
+};
+int Root::rooted() const { return origin; }
+
+struct EXPORTED Trunk : Root { int ring; };
+
+struct EXPORTED Crown : virtual Trunk { int leaf; };
+
+EXPORTED NOINLINE int dispatch_rooted(const Root *root) { return root->rooted(); }
 EXPORTED NOINLINE int dispatch_measure(const Base *base) { return base->measure(); }
 EXPORTED NOINLINE int dispatch_label(const Label *base) { return base->label(); }
 }
@@ -86,8 +98,14 @@ extern "C" NOINLINE int fixture_entry() {
     drawing.right_tag.value = 23;
     drawing.right_tag.generation = 29;
 
+    shapes::Crown crown;
+    crown.origin = 31;
+    crown.ring = 37;
+    crown.leaf = 41;
+
     int measured = shapes::dispatch_measure(&drawing);
     int labelled = shapes::dispatch_label(&drawing);
     return measured == 127 && labelled == 36 && drawing.adjust(2) == 21
-        && drawing.adjust(2.0) == 25.0 && observed_object == &drawing ? 0 : 1;
+        && drawing.adjust(2.0) == 25.0 && observed_object == &drawing
+        && shapes::dispatch_rooted(&crown) == 31 && crown.ring + crown.leaf == 78 ? 0 : 1;
 }
