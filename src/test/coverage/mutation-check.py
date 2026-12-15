@@ -2352,7 +2352,13 @@ PE_LINE_MUTANTS = [
     ("pe-lines-drop-last-legal-line", PE_SYMBOL_PLAN, PE_PLAN_TEST,
      "number > PdbContent.Line.LAST_LINE", "number >= PdbContent.Line.LAST_LINE"),
     ("pe-lines-invent-zero-digest", PE_SYMBOL_PLAN, PE_PLAN_TEST,
-     "PdbContent.ChecksumKind.SHA256, file.sha256()", "PdbContent.ChecksumKind.SHA256, new byte[32]"),
+     "PdbContent.ChecksumKind.SHA256, checksum", "PdbContent.ChecksumKind.SHA256, new byte[32]"),
+    ("pe-lines-accepts-stale-source-part", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "!Arrays.equals(HexFormat.of().parseHex(part.sha256()), checksum)", "false"),
+    ("pe-lines-accepts-misnamed-source-part", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "!leaf.equals(file.recordedName()) || !leaf.equals(file.logicalName())", "false"),
+    ("pe-lines-accepts-stale-logical-source", PE_SYMBOL_PLAN, PE_PLAN_TEST,
+     "partitions.requireSource(model.program().syntheticSource());", ""),
     ("pe-lines-omit-unmapped-range-diagnostic", PE_SYMBOL_PLAN, PE_PLAN_TEST,
      "else omissions.add(rangeOmission(name, symbol.address(), range.address(), separateLength));", ""),
 ]
@@ -2547,6 +2553,8 @@ PE_REPORT_MUTANTS = [
 ]
 
 PE_CONTEXT_MUTANTS = [
+    ("pe-context-allows-one-extra-source-file", PE_CONTEXT, PE_CONTEXT_TEST,
+     "count > PdbContent.Module.MAX_SOURCE_FILES", "count > PdbContent.Module.MAX_SOURCE_FILES + 1"),
     ("pe-context-borrows-guid", PE_IMAGE, PE_CONTEXT_TEST,
      "this.guid = guid.clone();", "this.guid = guid;"),
     ("pe-context-borrows-recorded-path", PE_IMAGE, PE_CONTEXT_TEST,

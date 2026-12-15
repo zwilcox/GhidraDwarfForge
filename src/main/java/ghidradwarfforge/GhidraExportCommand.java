@@ -532,6 +532,7 @@ public final class GhidraExportCommand {
         var protectedSourcePaths = new ArrayList<>(protectedInputs);
         protectedSourcePaths.addAll(outputs);
         if (bundle != null) {
+            PeWriterContext.requireSourceFileCount(bundle.manifest().parts().size());
             var partPaths = bundle.fileNames().stream().map(paths.source().getParent()::resolve).toList();
             GhidraProjectOutputProtection.requireSafeOutputs(currentProgram, partPaths, monitor);
         }
