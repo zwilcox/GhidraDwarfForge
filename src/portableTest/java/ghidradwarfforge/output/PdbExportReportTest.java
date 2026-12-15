@@ -431,6 +431,17 @@ class PdbExportReportTest {
     }
 
     @Test
+    void terminalStatusRejectsAnUnsupportedPeMachine() throws Exception {
+        var json = JsonParser.parseString(report().checkedJson(() -> false)).getAsJsonObject();
+        json.addProperty("machine", 0x0200);
+        Path output = temp.resolve("unsupported-machine.json");
+        Files.writeString(output, json.toString());
+        var rejected = assertThrows(IOException.class, () -> PdbExportReport.validate(output, () -> false));
+        assertTrue(rejected.getMessage().contains("Unsupported PE COFF machine 0x0200"), rejected::getMessage);
+        assertEquals(1, terminalStatus(output));
+    }
+
+    @Test
     void rejectsAmbiguousOrIncompleteArtifactEvidenceAndOutOfRangeWireFields() throws Exception {
         var output = temp.resolve("report.json");
         String valid = report().checkedJson(() -> false);
