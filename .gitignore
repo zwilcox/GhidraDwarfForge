@@ -6,6 +6,9 @@ dist/
 # Python integration-test bytecode
 __pycache__/
 
+# Historical Maven output that older checkouts still hold
+jna-wrapper/target/
+
 # IDEs
 .idea/
 .settings/
