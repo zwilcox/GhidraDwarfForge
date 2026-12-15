@@ -29,6 +29,13 @@ __declspec(noinline) int track_values(int incoming, int increment) {
     return changing + stack_value + incoming;
 }
 
+extern int forge_frame_pushes(int input);
+
+__declspec(noinline) int forge_frame_leaf(int value) {
+    return value + observed;
+}
+
 int entry(void) {
-    return track_values(seed, delta);
+    int result = track_values(seed, delta);
+    return result + forge_frame_pushes(seed);
 }

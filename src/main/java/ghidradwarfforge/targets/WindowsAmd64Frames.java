@@ -32,8 +32,6 @@ public final class WindowsAmd64Frames {
 
     private record RuntimeFunction(long start, long end, long unwind) { }
 
-    private record Unwind(int prologueBytes, long frameBytes, long savedBytes) { }
-
     private WindowsAmd64Frames() { }
 
     public static Map<Long, PeProcedureFrame> extract(Program program, PeImage image,
@@ -122,7 +120,7 @@ public final class WindowsAmd64Frames {
             long end = AddressNormalizer.toElfExclusiveEnd(interval.end(), delta, 64);
             if (Long.compareUnsigned(start, symbol.address()) < 0 || Long.compareUnsigned(end, functionEnd) > 0) continue;
             var role = PdbContent.FrameBase.NONE;
-            if (interval.depth() == -unwind.frameBytes() && Long.compareUnsigned(end, prologueEnd) > 0) {
+            if (interval.depth() == -unwind.stackDepth() && Long.compareUnsigned(end, prologueEnd) > 0) {
                 if (Long.compareUnsigned(start, prologueEnd) < 0) {
                     intervals.add(new PeProcedureFrame.StackInterval(new PdbContent.Range(start, prologueEnd),
                         RSP, interval.depth(), role));
@@ -134,70 +132,15 @@ public final class WindowsAmd64Frames {
             intervals.add(new PeProcedureFrame.StackInterval(new PdbContent.Range(start, end), RSP, interval.depth(), role));
         }
         if (!framed) return null;
-        var frame = new PdbContent.Frame(unwind.frameBytes(), unwind.savedBytes(),
+        var frame = new PdbContent.Frame(unwind.allocatedBytes(), unwind.pushedBytes(),
             PdbContent.FrameBase.STACK_POINTER, PdbContent.FrameBase.STACK_POINTER);
         return new PeProcedureFrame(length, frame, intervals);
     }
 
-    private static Unwind unwind(PeImage image, FileChannel channel, long rva) throws IOException {
+    private static WindowsAmd64UnwindInfo unwind(PeImage image, FileChannel channel, long rva) throws IOException {
         if (rva == 0 || (rva & 3) != 0) return null;
         var header = image.readImageBytes(channel, rva, 4);
-        int prologueBytes = Byte.toUnsignedInt(header.get(1));
         int count = Byte.toUnsignedInt(header.get(2));
-        // These records have a fixed stack pointer and no chained or handler-specific state.
-        if (header.get(0) != 1 || header.get(3) != 0 || prologueBytes == 0 || count == 0) return null;
-        var codes = image.readImageBytes(channel, rva + 4, (count + (count & 1)) * 2);
-        long frame = 0;
-        long saved = 0;
-        int previous = prologueBytes;
-        int registers = 0;
-        int xmm = 0;
-        for (int slot = 0; slot < count; slot++) {
-            int offset = Byte.toUnsignedInt(codes.get(slot * 2));
-            int code = Byte.toUnsignedInt(codes.get(slot * 2 + 1));
-            int register = code >>> 4;
-            if (offset > previous || offset == 0) return null;
-            previous = offset;
-            switch (code & 0xf) {
-                case 0 -> { // UWOP_PUSH_NONVOL
-                    if (!nonvolatile(register) || (registers & (1 << register)) != 0) return null;
-                    registers |= 1 << register;
-                    frame += 8;
-                    saved += 8;
-                }
-                case 1 -> { // UWOP_ALLOC_LARGE
-                    if (register == 0 && slot + 1 < count) {
-                        frame += 8L * Short.toUnsignedInt(codes.getShort(++slot * 2));
-                    }
-                    else if (register == 1 && slot + 2 < count) {
-                        frame += Integer.toUnsignedLong(codes.getInt(++slot * 2));
-                        slot++;
-                    }
-                    else return null;
-                }
-                case 2 -> frame += register * 8L + 8; // UWOP_ALLOC_SMALL
-                case 4, 5 -> { // UWOP_SAVE_NONVOL[_FAR]
-                    int extra = (code & 0xf) - 3;
-                    if (!nonvolatile(register) || (registers & (1 << register)) != 0 || slot + extra >= count) return null;
-                    registers |= 1 << register;
-                    saved += 8;
-                    slot += extra;
-                }
-                case 8, 9 -> { // UWOP_SAVE_XMM128[_FAR]
-                    int extra = (code & 0xf) - 7;
-                    if (register < 6 || (xmm & (1 << register)) != 0 || slot + extra >= count) return null;
-                    xmm |= 1 << register;
-                    saved += 16;
-                    slot += extra;
-                }
-                default -> { return null; }
-            }
-        }
-        if (frame == 0 || frame > Integer.MAX_VALUE || (frame & 7) != 0 || saved > frame) return null;
-        return new Unwind(prologueBytes, frame, saved);
-    }
-
-    private static boolean nonvolatile(int register) {
-        return register == 3 || register == 5 || register == 6 || register == 7 || register >= 12;
+        return WindowsAmd64UnwindInfo.read(image.readImageBytes(channel, rva, 4 + (count + (count & 1)) * 2));
     }
 }

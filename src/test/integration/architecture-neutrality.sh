@@ -27,6 +27,7 @@ audited = {
     "ghidradwarfforge/targets/WindowsI386FrameRows.java",
     "ghidradwarfforge/targets/WindowsI386Frames.java",
     "ghidradwarfforge/targets/WindowsI386Input.java",
+    "ghidradwarfforge/targets/WindowsI386StackFrames.java",
     "ghidradwarfforge/targets/Aarch64ParameterAllocation.java",
     "ghidradwarfforge/targets/ArmHfaParameterAllocation.java",
     "ghidradwarfforge/targets/ArmCompositeParameterAllocation.java",

@@ -16,7 +16,7 @@ import ghidradwarfforge.pe.PeOutputName;
 import ghidradwarfforge.pe.PeWriterContext;
 import ghidradwarfforge.targets.GhidraMsvcRtti;
 import ghidradwarfforge.targets.WindowsAmd64Frames;
-import ghidradwarfforge.targets.WindowsI386Frames;
+import ghidradwarfforge.targets.WindowsI386StackFrames;
 import ghidradwarfforge.output.PdbExportReport;
 import ghidradwarfforge.elf.ElfExportOptions;
 import ghidradwarfforge.dwarf.ExportResult;
@@ -528,7 +528,8 @@ public final class GhidraExportCommand {
         String sourceName = paths.source().getFileName().toString();
         var model = GhidraPeSymbols.extract(currentProgram, image, consistency.observedInput(), target, sourceName, monitor, script::println);
         var classLayouts = GhidraMsvcRtti.read(currentProgram, image, consistency.observedInput(), monitor, script::println);
-        var frames = new HashMap<>(WindowsI386Frames.procedureFrames(model.frames(), monitor));
+        var control = new ExportControl(monitor::isCancelled, script::println);
+        var frames = new HashMap<>(WindowsI386StackFrames.fromUnwind(model.frames(), control));
         frames.putAll(WindowsAmd64Frames.extract(currentProgram, image, consistency.observedInput(),
             model.program().functions(), monitor, script::println));
         var source = model.program().syntheticSource();
@@ -542,7 +543,6 @@ public final class GhidraExportCommand {
             GhidraProjectOutputProtection.requireSafeOutputs(currentProgram, partPaths, monitor);
         }
         String module = input.getFileName().toString();
-        var control = new ExportControl(monitor::isCancelled, script::println);
         class Generation implements CompanionArtifactPublisher.GenerationWriter {
             PdbExportReport.Prepared report;
             SourceBundleStore.Installed installedSources;

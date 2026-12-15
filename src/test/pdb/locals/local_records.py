@@ -26,7 +26,7 @@ def module_symbols(pdb):
         raise ValueError("Invalid DBI module boundary")
 
 
-def procedure(pdb, pe, machine):
+def procedure(pdb, pe, machine, name="track_values"):
     selected = []
     for symbols in module_symbols(pdb):
         pos = 4
@@ -39,7 +39,7 @@ def procedure(pdb, pe, machine):
             records[pos] = (kind, symbols[pos + 4:end])
             pos = end
         for pos, (kind, payload) in records.items():
-            if kind not in (0x110f, 0x1110) or payload[35:].split(b"\x00", 1)[0] != b"track_values":
+            if kind not in (0x110f, 0x1110) or payload[35:].split(b"\x00", 1)[0] != name.encode("utf-8"):
                 continue
             end = struct.unpack_from("<I", payload, 4)[0]
             size = struct.unpack_from("<I", payload, 12)[0]
@@ -47,12 +47,19 @@ def procedure(pdb, pe, machine):
             if not 1 <= segment <= len(pe.sections) or end not in records or records[end][0] != 6:
                 raise ValueError("Invalid procedure section or scope end")
             rva = pe.sections[segment - 1]["address"] + offset
-            if rva != machine["rva"]["track_values"] or rva + size != machine["end"]:
+            if machine is not None and (rva != machine["rva"]["track_values"] or rva + size != machine["end"]):
                 raise ValueError("PDB procedure extent differs from the original image")
             selected.append([record for index, record in records.items() if pos < index < end])
     if len(selected) != 1:
-        raise ValueError("Expected one track_values procedure")
+        raise ValueError(f"Expected one {name} procedure")
     return selected[0]
+
+
+def frame_fields(pdb, pe, name):
+    frame, = (record for kind, record in procedure(pdb, pe, None, name) if kind == 0x1012)
+    flags = struct.unpack_from("<I", frame, 22)[0]
+    return (struct.unpack_from("<I", frame)[0], struct.unpack_from("<I", frame, 12)[0],
+            (flags >> 14) & 3, (flags >> 16) & 3)
 
 
 def active_spans(record, start, pe, machine):

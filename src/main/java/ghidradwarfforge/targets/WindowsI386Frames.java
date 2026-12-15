@@ -9,8 +9,6 @@ import ghidradwarfforge.export.FunctionFrameEvidence;
 import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.output.FileDigests;
 import ghidradwarfforge.pe.PeImage;
-import ghidradwarfforge.pe.PeProcedureFrame;
-import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.unwind.UnwindCalls;
 import ghidradwarfforge.unwind.UnwindFlow.*;
 import ghidradwarfforge.unwind.UnwindStackSeparation;
@@ -21,8 +19,6 @@ import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -99,32 +95,6 @@ public final class WindowsI386Frames {
         }
         observed.requireIdentity(path, Files.readAttributes(path, BasicFileAttributes.class));
         return List.copyOf(results.values());
-    }
-
-    /** Expose exact physical stack coordinates outside the ambiguous call-cleanup boundaries. */
-    public static Map<Long, PeProcedureFrame> procedureFrames(List<FunctionFrameEvidence> frames, TaskMonitor monitor)
-            throws CancelledException {
-        var result = new HashMap<Long, PeProcedureFrame>();
-        var stack = new PdbContent.Register("ESP", 0, 32);
-        for (var frame : frames) {
-            monitor.checkCancelled();
-            if (!frame.stackRegister().equals(stack.name())) continue;
-            var intervals = new ArrayList<PeProcedureFrame.StackInterval>();
-            long functionEnd = frame.address() + frame.size();
-            for (int index = 0; index < frame.rows().size(); index++) {
-                monitor.checkCancelled();
-                var row = frame.rows().get(index);
-                long end = index + 1 < frame.rows().size() ? frame.rows().get(index + 1).address() : functionEnd;
-                if (row.cleanupBoundary() || row.callerOffset() < 4 ||
-                        Long.compareUnsigned(row.address(), frame.address()) < 0 ||
-                        Long.compareUnsigned(end, functionEnd) > 0 ||
-                        Long.compareUnsigned(row.address(), end) >= 0) continue;
-                intervals.add(new PeProcedureFrame.StackInterval(new PdbContent.Range(row.address(), end),
-                    stack, 4 - row.callerOffset(), PdbContent.FrameBase.NONE));
-            }
-            result.putIfAbsent(frame.address(), new PeProcedureFrame(frame.size(), null, intervals));
-        }
-        return Map.copyOf(result);
     }
 
     private static Cell cell(Program program, String name) {

@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 from local_machine import machine_facts
-from local_records import locations_at_stops, verify_values
+from local_records import frame_fields, locations_at_stops, verify_values
 from local_reference import compiler_locations
 
 HERE = Path(__file__).resolve().parent
@@ -31,12 +31,13 @@ def tool(command, directory, transcript):
 def reference(args, root):
     directory = root / "reference"
     directory.mkdir()
-    tool([args.clang, "--target=x86_64-pc-windows-msvc", "-ffreestanding", "-fno-stack-protector",
-          "-funwind-tables", "-g", "-gcodeview", "-O2", "-c", HERE/"locals_witness.c", "-o", "locals.obj"],
-         directory, "compile.log")
+    for stem in ("locals_witness", "locals_frame_witness"):
+        tool([args.clang, "--target=x86_64-pc-windows-msvc", "-ffreestanding", "-fno-stack-protector",
+              "-funwind-tables", "-g", "-gcodeview", "-O2", "-c", HERE/(stem + ".c"), "-o", stem + ".obj"],
+             directory, stem + "-compile.log")
     tool([args.linker, "/nologo", "/machine:x64", "/entry:entry", "/subsystem:console", "/nodefaultlib",
           "/debug:full", "/brepro", "/map:locals.map", "/pdb:reference.pdb", "/pdbaltpath:locals.pdb",
-          "/out:locals.exe", "locals.obj"], directory, "link.log")
+          "/out:locals.exe", "locals_witness.obj", "locals_frame_witness.obj"], directory, "link.log")
     pe = PeImage((directory / "locals.exe").read_bytes())
     instructions = tool([args.objdump, "-d", "--x86-asm-syntax=intel", "locals.exe"], directory, "instructions.txt")
     machine = machine_facts(pe, (directory / "locals.map").read_text(), instructions)
@@ -97,7 +98,16 @@ def verify(args, root, projects, coverage=None):
         raise ValueError("Repeated PE export changed the files or per-variable coverage")
     tool([args.pdbutil, "dump", "-symbols", "locals.pdb"], case, "symbols.txt")
     hashes, inventory = runs[0]
-    locations = locations_at_stops(MsfFile(pdb.read_bytes()), pe, machine, omissions=inventory["omissions"], require_frame=True)
+    forged = MsfFile(pdb.read_bytes())
+    locations = locations_at_stops(forged, pe, machine, omissions=inventory["omissions"], require_frame=True)
+    compiler = MsfFile((root / "reference/reference.pdb").read_bytes())
+    original_frame = frame_fields(compiler, pe, "forge_frame_pushes")
+    if original_frame[0] <= 0 or original_frame[1] <= 0 or original_frame[2:] != (1, 1):
+        raise ValueError(f"Frame fixture did not produce an allocated area and saved registers: {original_frame}")
+    actual_frame = frame_fields(forged, pe, "forge_frame_pushes")
+    if actual_frame != original_frame:
+        raise ValueError(f"Forge frame {actual_frame} disagrees with compiler frame {original_frame}")
+    write_json(case / "frame-pushes.json", {"compiler": original_frame, "forge": actual_frame})
     write_json(case / "locations.json", locations)
     verify_values(locations, machine, oracle)
     manifest = package_inputs(root, image, original, machine, pdb)
