@@ -27,8 +27,7 @@ import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
  * inside the call, and reads the registers the callee did not save as the callee left them.
  * That byte therefore keeps a location only if the call cannot change the registers it reads.
  * Otherwise it takes the location after the call when that one reads only registers the call
- * keeps, and is unavailable when it does not. GCC ends such locations at the same byte, and
- * the unwind rows keep only rules that hold on both sides of a call for the same reason.
+ * keeps, and is unavailable when it does not. GCC ends such locations at the same byte.
  */
 public final class SuspendedCallerLocations {
     private SuspendedCallerLocations() {
