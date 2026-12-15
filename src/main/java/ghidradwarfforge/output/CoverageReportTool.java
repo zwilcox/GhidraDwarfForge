@@ -89,7 +89,7 @@ public final class CoverageReportTool {
                 return result.comparable() ? 0 : 2;
             }
             if (report.coverage() == null) {
-                out.printf("Coverage: UNAVAILABLE (schema %d).%n", report.claims().schemaVersion());
+                out.println("Coverage: UNAVAILABLE (schema " + report.claims().schemaVersion() + ").");
                 check(cancelled, out);
                 return 0;
             }
