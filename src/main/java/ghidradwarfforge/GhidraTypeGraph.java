@@ -304,12 +304,18 @@ public final class GhidraTypeGraph {
                 }
             }
             List<ProgramTypeModel.LocalVariable> locals = new ArrayList<>();
+            // Read saved scopes before parameter recovery, but report their diagnostics where they always were.
+            var scopeDiagnostics = new ArrayList<String>();
+            var savedScopes = GhidraLexicalScopes.read(function, monitor, scopeDiagnostics::add);
             var recovery = recoveredParameters.get(address);
             if (recovery != null && acceptRecoveredParameters(function)) {
                 java.util.Set<String> names = new java.util.HashSet<>();
                 for (Variable local : function.getLocalVariables()) {
                     names.add(local.getName());
                 }
+                // A saved scope can show a function-level local under another name, which a parameter must not take.
+                savedScopes.ifPresent(saved -> saved.locals().stream().filter(local -> local.block().isEmpty())
+                    .forEach(local -> names.add(local.displayName())));
                 String omission = recovery.omission();
                 for (var parameter : recovery.parameters()) {
                     if (!names.add(parameter.name()) ||
@@ -425,7 +431,7 @@ public final class GhidraTypeGraph {
             boolean scopeAccepted = false;
             var scopeProperties = program.getUsrPropertyManager().getPropertyMap(GhidraLexicalScopes.PROPERTY_NAME);
             boolean scopeRecorded = scopeProperties != null && scopeProperties.hasProperty(function.getEntryPoint());
-            var savedScopes = GhidraLexicalScopes.read(function, monitor, diagnostic);
+            scopeDiagnostics.forEach(diagnostic);
             if (savedScopes.isPresent()) {
                 var scope = GhidraLexicalScopes.exportScope(savedScopes.get(), symbol, locals,
                     memoryLocals.keySet(), rebaseDelta, monitor, diagnostic);
