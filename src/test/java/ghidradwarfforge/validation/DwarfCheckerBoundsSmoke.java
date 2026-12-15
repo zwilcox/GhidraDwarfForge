@@ -11,6 +11,7 @@ import java.util.Map;
 public final class DwarfCheckerBoundsSmoke {
     private static final int CU = 0x11, STRUCTURE = 0x13, MEMBER = 0x0d, VARIABLE = 0x34, BASE_TYPE = 0x24, PARAMETER = 0x05;
     private static final int SIBLING = 0x01, LOCATION = 0x02, REF4 = 0x13, SEC_OFFSET = 0x17, EXPRLOC = 0x18;
+    private static final int REF_ADDR = 0x10;
     private static final int DATA4 = 0x06, STRING = 0x08, DATA1 = 0x0b, FLAG_PRESENT = 0x19;
     private static final DwarfAddressSpace CODE = space();
 
@@ -194,6 +195,7 @@ public final class DwarfCheckerBoundsSmoke {
             .uleb(8).uleb(VARIABLE).u8(0).uleb(LOCATION).uleb(SEC_OFFSET).u16(0)
             .uleb(9).uleb(STRUCTURE).u8(0).uleb(SIBLING).uleb(DATA4).u16(0)
             .uleb(10).uleb(PARAMETER).u8(0).u16(0)
+            .uleb(11).uleb(STRUCTURE).u8(1).uleb(SIBLING).uleb(REF_ADDR).u16(0)
             .u8(0);
     }
 
@@ -210,6 +212,18 @@ public final class DwarfCheckerBoundsSmoke {
         // A constant that happens to hold the next sibling's offset is still not a reference.
         rejects("DW_AT_sibling is not a reference within its unit", () -> read(declarations(), new Bytes().unit(0,
             new Bytes().uleb(1).uleb(9).u32(18).u8(0).bytes())));
+        // DW_FORM_ref_addr names the sibling by section offset. Its unit starts at 14, its structure at 27
+        // (unit offset 13) and its variable at 34 (unit offset 20); the unit ends at 40.
+        accepts("section-relative sibling", () -> sectionSibling(34));
+        rejects("refers to 0x14, not its next sibling at 0x22", () -> sectionSibling(20));
+        rejects("DW_AT_sibling is not a reference within its unit", () -> sectionSibling(12));
+        rejects("DW_AT_sibling is not a reference within its unit", () -> sectionSibling(40));
+    }
+
+    private static void sectionSibling(int structure) throws IOException {
+        var first = new Bytes().unit(0, new Bytes().uleb(1).u8(0).bytes());
+        var dies = new Bytes().uleb(1).uleb(11).u32(structure).uleb(3).u8(0).uleb(4).u32(25).u8(0);
+        read(declarations(), first.unit(0, dies.bytes()));
     }
 
     private static void sibling(int structure, int variable) throws IOException {

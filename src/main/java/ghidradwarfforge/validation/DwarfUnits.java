@@ -113,10 +113,7 @@ final class DwarfUnits {
                     }
                 }
                 var nextSibling = values.get(0x01);
-                if (nextSibling != null) {
-                    if (!nextSibling.unitReference()) throw new IOException("DW_AT_sibling is not a reference within its unit");
-                    nextSiblings.push(new NextSibling(depth, offset, unit.offset() + nextSibling.value()));
-                }
+                if (nextSibling != null) nextSiblings.push(new NextSibling(depth, offset, siblingTarget(unit, nextSibling)));
                 while (!scopes.isEmpty() && scopes.peek().depth() >= depth) scopes.pop();
                 // A null DIE ends this parent's child list, even if the parent has no address ranges.
                 if (tag == 0) siblingRanges.remove(depth + 1);
@@ -277,6 +274,16 @@ final class DwarfUnits {
             previous = span;
         }
         return DwarfAddressSpace.mergeSorted(ranges);
+    }
+
+    /** The section offset DW_AT_sibling names: a unit-relative reference, or a DW_FORM_ref_addr inside this unit. */
+    private static long siblingTarget(DwarfUnitHeader unit, DwarfValue sibling) throws IOException {
+        if (sibling.unitReference()) return unit.offset() + sibling.value();
+        if (sibling.form() == DwarfValue.REF_ADDR && sibling.value() >= unit.offset() &&
+                sibling.value() < unit.entries().end()) {
+            return sibling.value();
+        }
+        throw new IOException("DW_AT_sibling is not a reference within its unit");
     }
 
     private static void checkSibling(TreeMap<BigInteger, Sibling> siblings, int tag, DwarfAddressSpace.Span span) throws IOException {
