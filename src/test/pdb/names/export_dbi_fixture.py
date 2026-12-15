@@ -41,10 +41,11 @@ def write_json(path, value):
 
 
 def export(args, project, image, log, pdb=None, success=True, *, project_name="Names", source_lines=None,
-           coverage=None, coverage_label=None):
+           coverage=None, coverage_label=None, program_name=None):
+    program = program_name if program_name is not None else image.name
     if WINDOWS:
         command = ["pwsh", "-NoProfile", "-File", args.wrapper, "-GhidraDirectory", args.ghidra,
-            "-ProjectDirectory", project, "-ProjectName", project_name, "-Program", image.name, "-Input", image,
+            "-ProjectDirectory", project, "-ProjectName", project_name, "-Program", program, "-Input", image,
             "-Log", log]
         if pdb:
             command.extend(["-Output", pdb])
@@ -52,7 +53,7 @@ def export(args, project, image, log, pdb=None, success=True, *, project_name="N
             command.extend(["-SourceLines", str(source_lines)])
     else:
         command = [args.wrapper, f"--ghidra-dir={args.ghidra}", f"--project-dir={project}",
-            f"--project-name={project_name}", f"--program={image.name}", f"--input={image}", f"--log={log}"]
+            f"--project-name={project_name}", f"--program={program}", f"--input={image}", f"--log={log}"]
         if pdb:
             command.append(f"--output={pdb}")
         if source_lines is not None:
@@ -160,6 +161,11 @@ def verify_shared_pdb_name(args, headless, project_root, original, out, coverage
     run([headless, project, "Names", "-import", first, second], folder / "import.log")
     export(args, project, first, folder / "first.log", coverage=coverage)
     before = (digest(pdb), digest(source))
+    alternate_spelling = first.with_name(first.name.upper())
+    if alternate_spelling.exists() and first.samefile(alternate_spelling):
+        export(args, project, alternate_spelling, folder / "alternate-spelling.log", pdb,
+               coverage=coverage, program_name=first.name)
+        assert before == (digest(pdb), digest(source))
     log = export(args, project, second, folder / "different.log", success=False, coverage=coverage)
     assert '"status":"FATAL"' in log and "different PE module" in log
     assert before == (digest(pdb), digest(source))

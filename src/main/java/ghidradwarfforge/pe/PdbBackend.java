@@ -76,7 +76,7 @@ public final class PdbBackend implements ExportBackend<PdbBackend.Result> {
             plan.locations());
     }
 
-    private byte[] ownershipMarker(PeWriterContext.Ownership ownership) {
+    private byte[] ownershipMarker(PeWriterContext.Ownership ownership) throws IOException {
         if (ownership == null) return null;
         if (inputPath == null) return PdbOwnership.marker(ownership.imageSha256(), ownership.sourceSha256());
         return PdbOwnership.marker(ownership.imageSha256(), ownership.sourceSha256(), inputPath);

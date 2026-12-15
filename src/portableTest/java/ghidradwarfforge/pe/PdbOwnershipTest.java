@@ -80,6 +80,10 @@ final class PdbOwnershipTest {
     void pathBoundMarkerAcceptsRebuildsAndRejectsAnotherInputWithTheSameName() throws IOException {
         Path input = tmp.resolve("original/module.exe");
         Path anotherInput = tmp.resolve("elsewhere/module.exe");
+        for (Path file : List.of(input, anotherInput)) {
+            Files.createDirectories(file.getParent());
+            Files.write(file, new byte[] {1});
+        }
         byte[] marker = PdbOwnership.marker(IMAGE, SOURCE, input);
         Path file = Files.write(tmp.resolve("path-bound.pdb"), pdb(1, marker));
         PdbOwnership.sealStage(file, marker, () -> false);
@@ -90,6 +94,29 @@ final class PdbOwnershipTest {
         assertThrows(IOException.class,
             () -> PdbOwnership.verify(file, SOURCE, snapshot, anotherInput, IMAGE, () -> false));
         assertArrayEquals(original, Files.readAllBytes(file));
+    }
+
+    @Test
+    void pathBoundMarkerUsesTheActualSpellingWithoutFoldingDistinctEntries() throws IOException {
+        Path actual = Files.write(tmp.resolve("Fixture.exe"), new byte[] {1});
+        Path otherSpelling = tmp.resolve("fixture.exe");
+        byte[] marker = PdbOwnership.marker(IMAGE, SOURCE, actual);
+        Path directoryAlias = Files.createDirectory(tmp.resolve("alias-parent")).resolve("..").resolve(actual.getFileName());
+        assertArrayEquals(marker, PdbOwnership.marker(IMAGE, SOURCE, directoryAlias));
+        Path file = Files.write(tmp.resolve("Fixture.pdb"), pdb(1, marker));
+        PdbOwnership.sealStage(file, marker, () -> false);
+        String snapshot = digest(Files.readAllBytes(file));
+        if (Files.exists(otherSpelling)) {
+            assertTrue(Files.isSameFile(actual, otherSpelling));
+            assertArrayEquals(marker, PdbOwnership.marker(IMAGE, SOURCE, otherSpelling));
+            PdbOwnership.verify(file, SOURCE, snapshot, otherSpelling, IMAGE, () -> false);
+        }
+        else {
+            Files.write(otherSpelling, new byte[] {1});
+            assertFalse(Files.isSameFile(actual, otherSpelling));
+            assertThrows(IOException.class,
+                () -> PdbOwnership.verify(file, SOURCE, snapshot, otherSpelling, IMAGE, () -> false));
+        }
     }
 
     @Test

@@ -33,7 +33,7 @@ final class PdbOwnership {
         return ByteBuffer.allocate(SIZE).put(MAGIC).put(hashBytes(imageSha256)).put(hashBytes(sourceSha256)).array();
     }
 
-    static byte[] marker(String imageSha256, String sourceSha256, Path inputPath) {
+    static byte[] marker(String imageSha256, String sourceSha256, Path inputPath) throws IOException {
         byte[] bytes = Arrays.copyOf(marker(imageSha256, sourceSha256), PATH_SIZE);
         System.arraycopy(PATH_MAGIC, 0, bytes, 0, PATH_MAGIC.length);
         System.arraycopy(pathHash(inputPath), 0, bytes, SIZE, HASH_BYTES);
@@ -102,8 +102,9 @@ final class PdbOwnership {
         }
     }
 
-    private static byte[] pathHash(Path inputPath) {
-        return FileDigests.newSha256().digest(inputPath.toString().getBytes(StandardCharsets.UTF_8));
+    private static byte[] pathHash(Path inputPath) throws IOException {
+        Path entry = inputPath.toRealPath(LinkOption.NOFOLLOW_LINKS);
+        return FileDigests.newSha256().digest(entry.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     private static byte[] readMarker(FileChannel file, long offset, int size) throws IOException {

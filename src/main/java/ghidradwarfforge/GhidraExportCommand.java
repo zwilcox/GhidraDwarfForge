@@ -535,7 +535,7 @@ public final class GhidraExportCommand {
             var partPaths = bundle.fileNames().stream().map(paths.source().getParent()::resolve).toList();
             GhidraProjectOutputProtection.requireSafeOutputs(currentProgram, partPaths, monitor);
         }
-        String module = input.getFileName().toString();
+        String module = paths.input().toRealPath(LinkOption.NOFOLLOW_LINKS).getFileName().toString();
         var control = new ExportControl(monitor::isCancelled, script::println);
         class Generation implements CompanionArtifactPublisher.GenerationWriter {
             PdbExportReport.Prepared report;
