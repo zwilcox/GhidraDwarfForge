@@ -73,6 +73,7 @@ public final class CompanionArtifactPublisher {
     }
 
     public static void validate(Path input, List<Path> outputs, Path... additionalInputs) throws IOException {
+        requireSupportedHost();
         List<Path> targets = resolve(input, outputs);
         for (Path additional : additionalInputs) {
             Path protectedPath = FileSystemPaths.resolveLeaf(additional, "protected input");
@@ -82,8 +83,7 @@ public final class CompanionArtifactPublisher {
                 }
             }
         }
-        // The exporter calls validate before analyzing functions. Fresh outputs only need
-        // exclusive creation, while replacing an existing leaf requires host exchange support.
+        // Open the exchange implementation early when replacing an existing output.
         for (Path target : targets) {
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                 PublicationExchange.open();
