@@ -614,6 +614,40 @@ class PdbTypesTest {
     }
 
     @Test
+    void aDeclaredStructureIsOnlyAForwardReferenceAndAnEmptyArrayHasNoSize() throws Exception {
+        // struct placeholder; typedef struct placeholder placeholder_t; struct packet { int count; char data[0]; };
+        var model = new PdbTypes(List.of(new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
+            new PdbTypes.Base("char", "char", 1, PdbTypes.Encoding.SIGNED_CHAR),
+            new PdbTypes.Aggregate("placeholder", "placeholder", 0, false, false, List.of(), null, true),
+            new PdbTypes.Typedef("placeholder_t", "placeholder_t", "placeholder"),
+            new PdbTypes.Pointer("placeholder*", 8, PdbTypes.PointerKind.POINTER, "placeholder"),
+            new PdbTypes.Array("char[0]", 0, "char", 0),
+            new PdbTypes.Aggregate("packet", "packet", 4, false, false,
+                List.of(new PdbTypes.Member("count", "int", 0), new PdbTypes.Member("data", "char[0]", 4)))));
+        var table = new TypeTable(model, 8);
+        int forward = table.index("placeholder");
+        ByteBuffer record = ByteBuffer.wrap(record(table, "placeholder")).order(ByteOrder.LITTLE_ENDIAN);
+        assertEquals(TypeRecords.LF_STRUCTURE, record.getShort(2) & 0xFFFF);
+        assertEquals(TypeRecords.PROPERTY_FORWARD_REFERENCE, record.getShort(6) & 0xFFFF);
+        assertEquals(forward, fields(table, "placeholder*").get(1));
+        assertEquals(forward, table.index("placeholder_t"));
+        assertEquals(List.of("placeholder_t", "packet"), table.udts().stream().map(TypeTable.Udt::name).toList());
+        Path pdb = file(write(model, 0x8664), "declared.pdb");
+        String dump = PdbWriterTest.pdbutil("dump", "-types", pdb.toString());
+        Matcher named = RECORD.matcher(dump);
+        List<String> placeholders = new ArrayList<>();
+        while (named.find()) {
+            if ("placeholder".equals(named.group(3))) placeholders.add(named.group(2));
+        }
+        // pdbutil names a forward reference's definition, or itself when there is none.
+        assertEquals(List.of("LF_STRUCTURE"), placeholders, dump);
+        assertTrue(dump.contains(String.format("options: forward ref (= 0x%04X), sizeof 0", forward)), dump);
+        String layouts = TypeLayouts.layoutsOf(pdb.toString());
+        TypeLayouts.assertListed(layouts, "struct packet = 4 {count@0 t74; data@4 [0]t70}");
+        TypeLayouts.assertListed(layouts, "udt placeholder_t = struct placeholder");
+    }
+
+    @Test
     void typedefCyclesAndFlattenedOffsetsPastFourGigabytesAreRejected() {
         var cycle = new PdbTypes(List.of(new PdbTypes.Pointer("a*", 8, PdbTypes.PointerKind.POINTER, "a"),
             new PdbTypes.Typedef("a", "a", "b"), new PdbTypes.Typedef("b", "b", "a")));
@@ -661,7 +695,9 @@ class PdbTypesTest {
             () -> new PdbTypes.Member("m", "int", 0, 1, 0x100),
             () -> new PdbTypes.Member("m", "int", 0, 0, 1),
             () -> new PdbTypes.Aggregate("s", "s", -1, false, false, List.of()),
-            () -> new PdbTypes.Opaque("o", "o", -1));
+            () -> new PdbTypes.Opaque("o", "o", -1),
+            () -> new PdbTypes.Aggregate("s", "s", 1, false, false, List.of(), null, true),
+            () -> new PdbTypes.Aggregate("s", "s", 0, false, false, List.of(new PdbTypes.Member("m", "int", 0)), null, true));
         for (int i = 0; i < malformed.size(); i++) {
             assertThrows(IllegalArgumentException.class, malformed.get(i), "case " + i);
         }

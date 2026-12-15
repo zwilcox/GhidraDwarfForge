@@ -139,7 +139,8 @@ public final class PdbTypeMapper {
             case TypeGraph.EnumType enumeration -> enumeration(enumeration);
             case TypeGraph.AggregateType aggregate -> new PdbTypes.Aggregate(key, aggregate.name(),
                 aggregate.byteSize(), aggregate.kind() == TypeGraph.AggregateKind.UNION, false,
-                aggregate.members().stream().map(member -> member(graph, member)).toList());
+                aggregate.members().stream().map(member -> member(graph, member)).toList(), null,
+                aggregate.declaration());
             case TypeGraph.SubroutineType function -> new PdbTypes.Procedure(key, function.returnType().key(),
                 parameters(function.parameters()), function.variadic(),
                 convention(function.callingConvention(), function.nonDefaultCallingConvention(),

@@ -246,9 +246,11 @@ public record PdbTypes(List<Type> types) {
      *
      * @param members the data members, in offset order as declared
      * @param cxx the C++ parts, or null for a C structure or union
+     * @param declaration whether the program names the type without defining it; such a type has
+     *     no size or members and is written only as a forward reference
      */
     public record Aggregate(String key, String name, long size, boolean union, boolean scoped, List<Member> members,
-            Cxx cxx) implements Type {
+            Cxx cxx, boolean declaration) implements Type {
         public Aggregate {
             text(key, "key");
             text(name, "name");
@@ -256,9 +258,18 @@ public record PdbTypes(List<Type> types) {
                 throw new IllegalArgumentException("negative aggregate size");
             }
             members = List.copyOf(members);
+            if (declaration && (size != 0 || !members.isEmpty())) {
+                throw new IllegalArgumentException("a declared aggregate has no size or members: " + key);
+            }
         }
 
-        /** A C structure or union. */
+        /** A defined structure, class or union. */
+        public Aggregate(String key, String name, long size, boolean union, boolean scoped, List<Member> members,
+                Cxx cxx) {
+            this(key, name, size, union, scoped, members, cxx, false);
+        }
+
+        /** A defined C structure or union. */
         public Aggregate(String key, String name, long size, boolean union, boolean scoped, List<Member> members) {
             this(key, name, size, union, scoped, members, null);
         }

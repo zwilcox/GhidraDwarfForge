@@ -1,10 +1,13 @@
 package ghidradwarfforge;
 
 import java.util.ArrayList;
+import java.lang.reflect.Proxy;
 import java.util.List;
 
 import ghidra.program.model.data.CategoryPath;
 import ghidra.program.model.data.ArrayDataType;
+import ghidra.program.model.data.CharDataType;
+import ghidra.program.model.data.IntegerDataType;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DefaultDataType;
 import ghidra.program.model.data.StructureDataType;
@@ -13,6 +16,7 @@ import ghidra.program.model.data.Undefined1DataType;
 import ghidra.program.model.data.UnsignedIntegerDataType;
 import ghidra.util.UniversalID;
 import ghidra.util.UniversalIdGenerator;
+import ghidra.program.model.listing.Data;
 import ghidra.program.model.listing.Program;
 import ghidra.util.task.TaskMonitor;
 import ghidradwarfforge.types.TypeGraph;
@@ -58,6 +62,7 @@ public final class DefaultTypeIdentitySmoke {
         require(!types.reserve(imported).key().equals(types.reserve(distinct).key()),
             "distinct persisted IDs must not collapse by matching shape or name");
         collidingLayouts();
+        zeroLengthTypes();
         System.out.println("default-type-identity-smoke=PASS");
     }
 
@@ -137,6 +142,57 @@ public final class DefaultTypeIdentitySmoke {
         require(types.reserve(type).key().equals("uid:" +
                 Long.toUnsignedString(type.getUniversalID().getValue(), 16)),
             "non-default type ID must remain authoritative");
+    }
+
+    /**
+     * Ghidra reports a zero-length type as one byte. A placeholder structure is a declaration
+     * with no size; a zero-element array, a typedef of the placeholder and a constant
+     * zero-element array have no size either, and a flexible array member does not extend past
+     * its structure.
+     */
+    private static void zeroLengthTypes() throws Exception {
+        var types = new GhidraDataTypes(null, ignored -> { });
+        var placeholder = new StructureDataType("Placeholder", 0);
+        var flexible = new ArrayDataType(CharDataType.dataType, 0, 1);
+        var packet = new StructureDataType("Packet", 0);
+        packet.add(IntegerDataType.dataType, "count", null);
+        var member = packet.add(flexible, "data", null);
+        var alias = new TypedefDataType("placeholder_t", placeholder);
+        require(placeholder.getLength() == 1 && placeholder.isNotYetDefined() && flexible.getLength() == 1 &&
+                flexible.isZeroLength() && alias.getLength() == 1 && alias.isZeroLength() && packet.getLength() == 4 &&
+                !packet.isNotYetDefined() && member.getOffset() == 4 && member.getLength() == 0,
+            "Ghidra no longer reports zero-length types as this check expects");
+        var placeholderRef = types.reserve(placeholder);
+        var flexibleRef = types.reserve(flexible);
+        var packetRef = types.reserve(packet);
+        var aliasRef = types.reserve(alias);
+        Data constantObject = (Data) Proxy.newProxyInstance(Data.class.getClassLoader(), new Class<?>[] {Data.class},
+            (proxy, method, arguments) -> method.getName().equals("isConstant") ? Boolean.TRUE : null);
+        var constantRef = types.reserveObject(new ArrayDataType(CharDataType.dataType, 0, 1), constantObject);
+        var nodes = types.finish(null, TaskMonitor.DUMMY).byKey();
+        var failures = new ArrayList<String>();
+        if (!(nodes.get(placeholderRef.key()) instanceof TypeGraph.AggregateType declared &&
+                declared.byteSize() == 0 && declared.members().isEmpty() && declared.declaration())) {
+            failures.add("an undefined structure has a size: " + nodes.get(placeholderRef.key()));
+        }
+        if (!(nodes.get(flexibleRef.key()) instanceof TypeGraph.ArrayType array &&
+                array.byteSize() == 0 && array.elementCount() == 0)) {
+            failures.add("a zero-element array has a size: " + nodes.get(flexibleRef.key()));
+        }
+        if (!(nodes.get(aliasRef.key()) instanceof TypeGraph.TypedefType typedef && typedef.byteSize() == 0)) {
+            failures.add("a typedef of an undefined structure has a size: " + nodes.get(aliasRef.key()));
+        }
+        if (!(nodes.get(constantRef.key()) instanceof TypeGraph.QualifiedType constant && constant.byteSize() == 0)) {
+            failures.add("a constant zero-element array has a size: " + nodes.get(constantRef.key()));
+        }
+        if (!(nodes.get(packetRef.key()) instanceof TypeGraph.AggregateType structure && !structure.declaration() &&
+                structure.byteSize() == 4 && structure.members().size() == 2 &&
+                structure.members().get(1).byteOffset() == 4 &&
+                nodes.get(structure.members().get(1).type().key()) instanceof TypeGraph.ArrayType data &&
+                data.byteSize() == 0)) {
+            failures.add("a flexible array member extends past its structure: " + nodes.get(packetRef.key()));
+        }
+        if (!failures.isEmpty()) throw new AssertionError(String.join("\n", failures));
     }
 
     private static void require(boolean condition, String message) {
