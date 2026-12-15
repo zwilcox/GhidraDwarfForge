@@ -398,6 +398,26 @@ def main():
             # The production Java CLI also has a stricter mode for newly exported sidecars.
             check("cli/export-with-source", frames["with_sections"](True, "<", source_sections),
                 mode="--verify-export", units=1)
+            # Every exported line table must be the one a unit references, and it must be DWARF 5.
+            # A table with a valid file list and no rows still represents a failed decompilation.
+            line = source_sections[".debug_line"]
+            program = 19  # DW_LNE_set_address, one row and DW_LNE_end_sequence for an eight-byte address
+            empty_table = struct.pack("<I", len(line) - 4 - program) + line[4:-program]
+            check("cli/export-file-table-without-rows", frames["with_sections"](True, "<",
+                {**source_sections, ".debug_line": empty_table}), mode="--verify-export", units=1, line_rows=0)
+            unit = struct.pack("<HBBI", 5, 1, 8, 0) + b"\x01example.c\0"
+            name_only = {".debug_abbrev": bytes([1, 0x11, 0, 3, 8, 0, 0, 0]),
+                ".debug_info": struct.pack("<I", len(unit)) + unit}
+            for label, table in (("byte", b"\xff"), ("table", line)):
+                check(f"cli/export-unreferenced-line-{label}", frames["with_sections"](True, "<",
+                    {**name_only, ".debug_line": table}), "line table is not referenced", mode="--verify-export")
+            check("cli/general-unreferenced-line-table", frames["with_sections"](True, "<",
+                {**name_only, ".debug_line": line}), units=1, line_rows=0)
+            check("cli/export-trailing-line-table", frames["with_sections"](True, "<",
+                {**source_sections, ".debug_line": line + line}), "line table is not referenced", mode="--verify-export")
+            older = frames["with_sections"](True, "<", scopes("<", 8, 4))
+            check("cli/export-line-version-4", older, "exported line program is not DWARF 5", mode="--verify-export")
+            check("cli/general-line-version-4", older, units=1)
             for section in (".debug_info", ".debug_abbrev", ".debug_line"):
                 empty = frames["with_sections"](True, "<", {**source_sections, section: b""})
                 missing = {name: data for name, data in source_sections.items() if name != section}
