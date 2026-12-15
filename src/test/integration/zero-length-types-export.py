@@ -22,7 +22,7 @@ EXPECTED = {
         'try casting to a known type, or void *.',
     'whatis aliased_handle': 'type = placeholder_t *',
     'ptype aliased_handle': 'type = struct placeholder {\n    <incomplete type>\n} *',
-    'print aliased_handle + 1': 'error: Cannot perform pointer math on incomplete type "placeholder_t", '
+    'print aliased_handle + 1': 'error: Cannot perform pointer math on incomplete type "placeholder", '
         'try casting to a known type, or void *.',
     'ptype struct placeholder': 'error: No struct type named placeholder.',
     'ptype current_packet': 'type = struct packet {\n    int count;\n    char data[0];\n} *',
