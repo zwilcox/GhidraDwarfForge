@@ -6,10 +6,6 @@ dist/
 # Python integration-test bytecode
 __pycache__/
 
-# Maven and historical unpacked/generated artifacts
-jna-wrapper/target/
-src/temp/
-
 # IDEs
 .idea/
 .settings/

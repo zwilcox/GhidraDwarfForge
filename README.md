@@ -173,7 +173,7 @@ cannot execute that layout directly; see the exact validation limits below.
 ## Build
 
 Build with JDK 25 and the official Ghidra 12.2 SDK. The SDK requires Gradle 9.1
-or newer. The repository wrapper supplies Gradle 9.8.0.
+or newer. The repository wrapper supplies Gradle 9.9.4.
 
 ```bash
 export JAVA_HOME=/path/to/jdk-25
