@@ -93,7 +93,13 @@ def main():
         assert 'No errors.' in (case / (variant + '-llvm.log')).read_text()
     run('forge-strict', ['python3', source / 'check-dwarfdump.py', output, case / 'forge-strict-checks.log',
         '--original', binary])
+    run('gdb-driver', ['bash', source / 'zero-length-types-gdb.sh', repository, case])
+    answers = {variant: json.loads((case / (variant + '-gdb.json')).read_text()) for variant in ('compiler', 'forge')}
+    assert answers['compiler'] == EXPECTED, answers['compiler']
+    assert answers['forge'] == EXPECTED, {command: answer for command, answer in answers['forge'].items()
+        if answer != EXPECTED[command]}
     dies = facts.die_records((case / 'forge-info.log').read_text())
+    write('raw-dies.json', dies)
 
     def named(tag, name):
         rows = [die for die in dies if die['tag'] == tag and facts.facts.die_name(die) == name]
@@ -116,11 +122,6 @@ def main():
     assert array['tag'] == 'DW_TAG_array_type' and 'DW_AT_byte_size' not in array['attrs'], array
     subrange, = [row for row in facts.children(dies, dies.index(array)) if row['tag'] == 'DW_TAG_subrange_type']
     assert int(subrange['attrs']['DW_AT_count'], 0) == 0, subrange
-    write('raw-dies.json', dies)
-    run('gdb-driver', ['bash', source / 'zero-length-types-gdb.sh', repository, case])
-    answers = {variant: json.loads((case / (variant + '-gdb.json')).read_text()) for variant in ('compiler', 'forge')}
-    assert answers['compiler'] == EXPECTED, answers['compiler']
-    assert answers['forge'] == EXPECTED, answers['forge']
     after = {name: support.digest(Path(name)) for name in before}
     write('protected-after.json', after)
     assert before == after
