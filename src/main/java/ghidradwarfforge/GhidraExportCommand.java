@@ -568,7 +568,7 @@ public final class GhidraExportCommand {
                 }
                 var context = new PeWriterContext(image.machine(), image.preferredImageBase(), image.identity(), image.sections(),
                     module, module + ".obj", files, ownership, bundle == null ? null : bundle.partitions(), classLayouts);
-                var result = new PdbBackend(context).write(model, stages.get(0), control);
+                var result = new PdbBackend(context, paths.input()).write(model, stages.get(0), control);
                 var artifacts = new ExportReport.Artifacts(paths.input().toString(), consistency.inputSha256(),
                     paths.artifact().toString(), FileDigests.read(stages.get(0), control.cancelled()).sha256(),
                     paths.source().toString(), sourceDigest);
@@ -579,7 +579,8 @@ public final class GhidraExportCommand {
         consistency.requireUnchanged(control.cancelled());
         var cleanup = CompanionArtifactPublisher.stageAndPublishOwnedPair(consistency.inputPath(), paths.artifact(),
             paths.source(), generation, (existing, previousPdb, previousSource) ->
-                PdbBackend.verifyOwnership(existing, previousPdb, previousSource, control.cancelled()),
+                PdbBackend.verifyOwnership(existing, previousPdb, previousSource, paths.input(),
+                    consistency.inputSha256(), control.cancelled()),
             generation::verify, monitor::checkCancelled);
         committedPdbReport = generation.report;
         cleanup.ifPresent(problem -> publicationWarnings.add(problem.getMessage()));

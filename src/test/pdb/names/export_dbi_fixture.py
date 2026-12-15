@@ -136,6 +136,52 @@ def replace_owned_pair(args, headless, project, case, out, facts, coverage):
             "oldName": previous["name"], "newName": revised["name"], "rva": rva}
 
 
+def verify_shared_pdb_name(args, headless, project_root, original, out, coverage=None):
+    folder = out / "shared-pdb-name"
+    inputs = folder / "inputs"
+    inputs.mkdir(parents=True)
+    first = inputs / "fixture.exe"
+    second = inputs / "different.exe"
+    pdb = inputs / "fixture.pdb"
+    source = inputs / "fixture.pdb.c"
+    shutil.copyfile(original, first)
+    alternate = folder / "different.c"
+    alternate.write_text("volatile int different_value = 17;\nint entry(void) { return different_value; }\n",
+                         encoding="utf-8")
+    obj = folder / "different.obj"
+    run([args.clang, "--target=x86_64-pc-windows-msvc", "-g", "-gcodeview", "-O0", "-ffreestanding",
+         "-c", alternate, "-o", obj], folder / "compile.log")
+    run([args.linker, "/entry:entry", "/subsystem:console", "/nodefaultlib", "/debug:full", "/brepro",
+         f"/pdb:{folder / 'compiler.pdb'}", "/pdbaltpath:fixture.pdb", f"/out:{second}", obj], folder / "link.log")
+    first_image, second_image = digest(first), digest(second)
+    assert first_image != second_image
+    project = project_root / "shared-pdb-name"
+    project.mkdir()
+    run([headless, project, "Names", "-import", first, second], folder / "import.log")
+    export(args, project, first, folder / "first.log", coverage=coverage)
+    before = (digest(pdb), digest(source))
+    log = export(args, project, second, folder / "different.log", success=False, coverage=coverage)
+    assert '"status":"FATAL"' in log and "different PE module" in log
+    assert before == (digest(pdb), digest(source))
+    assert (first_image, second_image) == (digest(first), digest(second))
+
+    same_name = folder / "other-input" / first.name
+    same_name.parent.mkdir()
+    shutil.copyfile(second, same_name)
+    run([headless, project, "SameName", "-import", same_name], folder / "same-name-import.log")
+    log = export(args, project, same_name, folder / "same-name.log", pdb, success=False,
+                 project_name="SameName", coverage=coverage)
+    assert '"status":"FATAL"' in log and "different PE" in log
+    assert before == (digest(pdb), digest(source))
+    assert (first_image, second_image) == (digest(first), digest(same_name))
+
+    shutil.copyfile(second, first)
+    run([headless, project, "Rebuilt", "-import", first], folder / "rebuilt-import.log")
+    export(args, project, first, folder / "rebuilt.log", project_name="Rebuilt", coverage=coverage)
+    assert digest(first) == digest(second) == second_image
+    assert all(old != new for old, new in zip(before, (digest(pdb), digest(source))))
+
+
 def run_fixture(args, project_root, coverage=None):
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -175,6 +221,7 @@ def run_fixture(args, project_root, coverage=None):
         hashes[name] = digest(payload / name)
     write_json(payload.parent / "manifest.json", {"pdb":"fixture.pdb", "rvas":facts["rvas"], "sha256":hashes})
     changed = replace_owned_pair(args, headless, project_root / "case-0", out / "case-0", out, facts, coverage)
+    verify_shared_pdb_name(args, headless, project_root, compiler / "input/fixture.exe", out, coverage)
     result = {"ownedReplacement": changed, "fixture": facts, "runs": reports, "publication": controls}
     write_json(out / "validation.json", result)
     if coverage is not None and coverage.enabled:

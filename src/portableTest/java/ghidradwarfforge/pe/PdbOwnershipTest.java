@@ -77,6 +77,36 @@ final class PdbOwnershipTest {
     }
 
     @Test
+    void pathBoundMarkerAcceptsRebuildsAndRejectsAnotherInputWithTheSameName() throws IOException {
+        Path input = tmp.resolve("original/module.exe");
+        Path anotherInput = tmp.resolve("elsewhere/module.exe");
+        byte[] marker = PdbOwnership.marker(IMAGE, SOURCE, input);
+        Path file = Files.write(tmp.resolve("path-bound.pdb"), pdb(1, marker));
+        PdbOwnership.sealStage(file, marker, () -> false);
+        byte[] original = Files.readAllBytes(file);
+        String snapshot = digest(original);
+        PdbOwnership.verify(file, SOURCE, snapshot, input, IMAGE, () -> false);
+        PdbOwnership.verify(file, SOURCE, snapshot, input, OTHER, () -> false);
+        assertThrows(IOException.class,
+            () -> PdbOwnership.verify(file, SOURCE, snapshot, anotherInput, IMAGE, () -> false));
+        assertArrayEquals(original, Files.readAllBytes(file));
+    }
+
+    @Test
+    void legacyMarkerRequiresTheOriginalImageHashAndModuleName() throws IOException {
+        Path file = sealed(1);
+        byte[] original = Files.readAllBytes(file);
+        String snapshot = digest(original);
+        Path input = tmp.resolve("fn0");
+        PdbOwnership.verify(file, SOURCE, snapshot, input, IMAGE, () -> false);
+        assertThrows(IOException.class,
+            () -> PdbOwnership.verify(file, SOURCE, snapshot, input, OTHER, () -> false));
+        assertThrows(IOException.class,
+            () -> PdbOwnership.verify(file, SOURCE, snapshot, tmp.resolve("fn1"), IMAGE, () -> false));
+        assertArrayEquals(original, Files.readAllBytes(file));
+    }
+
+    @Test
     void rejectsMissingMarkersAndPreservesExternalFiles() throws IOException {
         byte[] foreignMarker = PdbOwnership.marker(OTHER, SOURCE);
         foreignMarker[0] ^= 1;
@@ -113,9 +143,11 @@ final class PdbOwnershipTest {
         byte[] a = Files.readAllBytes(first);
         byte[] b = Files.readAllBytes(second);
         try (var input = FileChannel.open(first); var output = FileChannel.open(second)) {
-            int from = Math.toIntExact(new PdbOwnershipStream(input, () -> false).locate(PdbWriter.OWNERSHIP_STREAM, size));
-            int to = Math.toIntExact(new PdbOwnershipStream(output, () -> false).locate(PdbWriter.OWNERSHIP_STREAM, size));
-            System.arraycopy(a, from, b, to, size);
+            var from = new PdbOwnershipStream(input, () -> false).locate(PdbWriter.OWNERSHIP_STREAM);
+            var to = new PdbOwnershipStream(output, () -> false).locate(PdbWriter.OWNERSHIP_STREAM);
+            assertEquals(size, from.size());
+            assertEquals(size, to.size());
+            System.arraycopy(a, Math.toIntExact(from.offset()), b, Math.toIntExact(to.offset()), size);
         }
         Files.write(second, b);
         assertThrows(IOException.class, () -> PdbOwnership.verify(second, SOURCE, digest(b), () -> false));

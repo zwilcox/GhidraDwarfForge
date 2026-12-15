@@ -2512,6 +2512,12 @@ PE_NAMES_MUTANTS = [
      "!MessageDigest.isEqual(observed.digest(), hashBytes(previousPdbSha256))", "false"),
     ("pe-marker-disregards-sealed-contents", "ghidradwarfforge/pe/PdbOwnership.java", PE_OWNERSHIP_TEST,
      "!Arrays.equals(stored, SEAL, SIZE, computed, 0, HASH_BYTES)", "false"),
+    ("pe-marker-disregards-input-path", "ghidradwarfforge/pe/PdbOwnership.java", PE_OWNERSHIP_TEST,
+     "!Arrays.equals(stored, SIZE, PATH_SIZE, pathHash(inputPath), 0, HASH_BYTES)", "false"),
+    ("pe-marker-legacy-disregards-image", "ghidradwarfforge/pe/PdbOwnership.java", PE_OWNERSHIP_TEST,
+     "!Arrays.equals(stored, IMAGE_HASH, SOURCE_HASH, hashBytes(inputImageSha256), 0, HASH_BYTES)", "false"),
+    ("pe-marker-legacy-disregards-module-name", "ghidradwarfforge/pe/PdbOwnership.java", PE_OWNERSHIP_TEST,
+     "!streams.matchesModule(inputPath.getFileName().toString())", "false"),
 ]
 
 PE_REPORT_TEST = JUNIT + "ghidradwarfforge.output.PdbExportReportTest"
