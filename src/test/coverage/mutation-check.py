@@ -3363,6 +3363,8 @@ PE_CLASS_HIERARCHY_TEST = JUNIT + "ghidradwarfforge.targets.MsvcClassHierarchyTe
 PE_CLASS_LAYOUT = "ghidradwarfforge/pdbmodel/PdbClassLayouts.java"
 PE_CLASS_METHOD = "ghidradwarfforge/pdbmodel/PdbMemberFunctions.java"
 PE_CLASS_LAYOUT_TEST = JUNIT + "ghidradwarfforge.pdbmodel.PdbClassLayoutsTest"
+PE_CLASS_RECEIVER = "ghidradwarfforge/types/ClassScopeModel.java"
+PE_CLASS_METHOD_TEST = JUNIT + "ghidradwarfforge.pdbmodel.PdbMemberFunctionsTest"
 PE_NAMED_EXPORT = "ghidradwarfforge/pe/PeExportNames.java"
 PE_NAMED_EXPORT_TEST = JUNIT + "ghidradwarfforge.pe.PeExportNamesTest"
 PE_IMAGE_STORES = "ghidradwarfforge/targets/WindowsImageStores.java"
@@ -3412,6 +3414,10 @@ PE_CLASS_PIPELINE_MUTANTS = [
      "new PdbTypes.Qualified(qualifiers, entry.isConst(),", "new PdbTypes.Qualified(qualifiers, false,"),
     ("pe-class-loses-method-access", PE_CLASS_METHOD, PE_CLASS_LAYOUT_TEST,
      "PdbTypes.Access.valueOf(entry.access().name())", "PdbTypes.Access.PUBLIC"),
+    ("pe-class-accepts-foreign-receiver", PE_CLASS_RECEIVER, PE_CLASS_METHOD_TEST,
+     "if (!object.key().equals(binding.type().key())) {", "if (false) {"),
+    ("pe-class-refuses-aliased-receiver", PE_CLASS_RECEIVER, PE_CLASS_METHOD_TEST,
+     "var object = unqualified(indirection.target(), types);", "var object = types.get(indirection.target().key());"),
     ("pe-class-retains-thiscall-on-unified-abi", PDB_MAPPER, PE_CLASS_LAYOUT_TEST,
      "!distinguishNamedConventions && convention == PdbTypes.CallingConvention.THISCALL", "false"),
     ("pe-class-removes-x86-thiscall", PDB_MAPPER, PE_CLASS_LAYOUT_TEST,
