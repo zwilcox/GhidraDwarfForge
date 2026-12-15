@@ -5,7 +5,7 @@ import ghidradwarfforge.targets.DwarfValidationProfile;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,8 +24,68 @@ final class DwarfFrames {
     private final List<String> alignment = new ArrayList<>();
     /** With code, each FDE must describe executable code, and no two in one section may overlap. */
     private final DwarfAddressSpace code;
-    private final List<DwarfAddressSpace.Span> described = new ArrayList<>();
+    private final Ranges described = new Ranges();
     private long count;
+
+    /**
+     * The described ranges of one section, as unsigned first and last addresses. Two longs per FDE cost less than
+     * the smallest FDE that encodes them, so a crafted section cannot make the overlap check outgrow its input.
+     */
+    private static final class Ranges {
+        private long[] first = new long[0];
+        private long[] last = new long[0];
+        private int size;
+
+        void add(BigInteger begin, BigInteger end) {
+            reserve(1);
+            // A nonempty range ends at most at 2^64, so its last address fits.
+            first[size] = ordered(begin.longValue());
+            last[size] = ordered(end.subtract(BigInteger.ONE).longValue());
+            size++;
+        }
+
+        void addAll(Ranges other) {
+            reserve(other.size);
+            System.arraycopy(other.first, 0, first, size, other.size);
+            System.arraycopy(other.last, 0, last, size, other.size);
+            size += other.size;
+        }
+
+        private void reserve(int more) {
+            int needed = Math.addExact(size, more);
+            if (needed <= first.length) return;
+            int capacity = Math.max(needed, Math.max(16, first.length + (first.length >> 1)));
+            first = Arrays.copyOf(first, capacity);
+            last = Arrays.copyOf(last, capacity);
+        }
+
+        /**
+         * Closed ranges are disjoint exactly when, with first and last addresses sorted separately, every first
+         * address follows the previous last one. The first that does not is the start of the earliest range that
+         * overlaps another.
+         */
+        void requireDisjoint(String name) throws IOException {
+            Arrays.sort(first, 0, size);
+            Arrays.sort(last, 0, size);
+            for (int index = 1; index < size; index++) {
+                if (first[index] <= last[index - 1]) {
+                    throw new IOException("overlapping FDE ranges in " + name + " at 0x" +
+                        Long.toHexString(ordered(first[index])));
+                }
+            }
+        }
+
+        void clear() {
+            first = new long[0];
+            last = new long[0];
+            size = 0;
+        }
+
+        /** Flipping the sign bit maps unsigned order onto signed order, and back. */
+        private static long ordered(long value) {
+            return value ^ Long.MIN_VALUE;
+        }
+    }
 
     private DwarfFrames(Map<String, DwarfInput> sections, Map<String, Long> addresses, int elfWidth,
             int machine, boolean bigEndian, DwarfAddressSpace code) {
@@ -60,13 +120,7 @@ final class DwarfFrames {
         for (var input : section.fragments()) {
             if (input.remaining() != 0) readFragment(name, eh, input);
         }
-        described.sort(Comparator.comparing(DwarfAddressSpace.Span::begin));
-        for (int index = 1; index < described.size(); index++) {
-            var span = described.get(index);
-            if (span.begin().compareTo(described.get(index - 1).end()) < 0) {
-                throw new IOException("overlapping FDE ranges in " + name + " at 0x" + span.begin().toString(16));
-            }
-        }
+        described.requireDisjoint(name);
         described.clear();
     }
 
@@ -216,9 +270,11 @@ final class DwarfFrames {
         var end = begin.add(DwarfAddressSpace.unsigned(length));
         body.require(end.compareTo(BigInteger.ONE.shiftLeft(8 * cie.width())) <= 0, "FDE range exceeds target address space");
         if (code != null && !begin.equals(end)) {
-            body.require(code.containsCode(begin, end, false), "FDE range 0x" + begin.toString(16) + "..0x" +
-                end.toString(16) + " outside a valid .text range");
-            described.add(new DwarfAddressSpace.Span(begin, end));
+            if (!code.containsCode(begin, end, false)) {
+                body.require(false, "FDE range 0x" + begin.toString(16) + "..0x" + end.toString(16) +
+                    " outside a valid .text range");
+            }
+            described.add(begin, end);
         }
         if (cie.augmented()) {
             var extra = body.take(body.leb(false));

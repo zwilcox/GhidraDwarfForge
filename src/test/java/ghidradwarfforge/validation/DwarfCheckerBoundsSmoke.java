@@ -14,6 +14,8 @@ public final class DwarfCheckerBoundsSmoke {
     private static final int REF_ADDR = 0x10;
     private static final int DATA4 = 0x06, STRING = 0x08, DATA1 = 0x0b, FLAG_PRESENT = 0x19;
     private static final DwarfAddressSpace CODE = space();
+    /** Code that spans 2^63 and code that ends at 2^64, where signed order and exclusive ends would fail. */
+    private static final DwarfAddressSpace HIGH_CODE = highSpace();
 
     public static void main(String[] args) throws IOException {
         limits();
@@ -33,6 +35,16 @@ public final class DwarfCheckerBoundsSmoke {
         try {
             return new DwarfAddressSpace(8, List.of(new DwarfAddressSpace.Section(0x1000, 0x100, true),
                 new DwarfAddressSpace.Section(0x2000, 0x100, false)));
+        }
+        catch (IOException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    private static DwarfAddressSpace highSpace() {
+        try {
+            return new DwarfAddressSpace(8, List.of(new DwarfAddressSpace.Section(0x7fff_ffff_ffff_f000L, 0x2000, true),
+                new DwarfAddressSpace.Section(0xffff_ffff_ffff_f000L, 0x1000, true)));
         }
         catch (IOException impossible) {
             throw new AssertionError(impossible);
@@ -301,6 +313,14 @@ public final class DwarfCheckerBoundsSmoke {
         rejects("FDE range 0x10f0..0x1110 outside a valid .text range", () -> frames(true, 0x10f0, 0x20));
         rejects("overlapping FDE ranges in .debug_frame at 0x1008", () -> frames(true, 0x1008, 0x10, 0x1000, 0x10));
         rejects("overlapping FDE ranges in .debug_frame at 0x1000", () -> frames(true, 0x1000, 0x10, 0x1000, 0x10));
+        rejects("overlapping FDE ranges in .debug_frame at 0x100f", () -> frames(true, 0x1000, 0x10, 0x100f, 0x10));
+        // Addresses compare as unsigned values, and a range may end at 2^64.
+        accepts("adjacent FDEs across 2^63", () -> highFrames(0x7fff_ffff_ffff_fff0L, 0x20, 0x8000_0000_0000_0010L, 0x10));
+        rejects("overlapping FDE ranges in .debug_frame at 0x8000000000000000",
+            () -> highFrames(0x7fff_ffff_ffff_fff0L, 0x20, 0x8000_0000_0000_0000L, 0x20));
+        accepts("adjacent FDEs ending at 2^64", () -> highFrames(0xffff_ffff_ffff_fff0L, 0x10, 0xffff_ffff_ffff_ffe0L, 0x10));
+        rejects("overlapping FDE ranges in .debug_frame at 0xfffffffffffffff8",
+            () -> highFrames(0xffff_ffff_ffff_ffe0L, 0x20, 0xffff_ffff_ffff_fff8L, 0x8));
         // Without code, as for original files, neither rule applies.
         accepts("original FDEs", () -> frames(false, 0x2000, 0x10, 0x1000, 0x10, 0x1000, 0x10));
         // .eh_frame and .debug_frame are checked separately, since both can describe the same function.
@@ -317,6 +337,11 @@ public final class DwarfCheckerBoundsSmoke {
 
     private static void eh(Bytes frame) throws IOException {
         DwarfFrames.verify(Map.of(".eh_frame", frame.input(".eh_frame")), Map.of(), 8, 62, false, CODE);
+    }
+
+    private static void highFrames(long... ranges) throws IOException {
+        DwarfFrames.verify(Map.of(".debug_frame", debugFrame(ranges).input(".debug_frame")), Map.of(), 8, 62, false,
+            HIGH_CODE);
     }
 
     private static void frames(boolean export, long... ranges) throws IOException {
