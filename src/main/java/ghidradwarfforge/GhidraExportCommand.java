@@ -523,7 +523,9 @@ public final class GhidraExportCommand {
         var protectedInputs = collectProtectedInputs(paths.input(), null, null);
         CompanionArtifactPublisher.validate(consistency.inputPath(), outputs, protectedInputs.toArray(Path[]::new));
         String sourceName = paths.source().getFileName().toString();
-        var model = GhidraPeSymbols.extract(currentProgram, image, consistency.observedInput(), target, sourceName, monitor, script::println);
+        var extraction = GhidraPeSymbols.extract(currentProgram, image, consistency.observedInput(), target,
+            sourceName, monitor, script::println);
+        var model = extraction.model();
         var classLayouts = GhidraMsvcRtti.read(currentProgram, image, consistency.observedInput(), monitor, script::println);
         var source = model.program().syntheticSource();
         int lineTarget = parseSourceLineTarget(options.get("source-lines"));
@@ -572,7 +574,8 @@ public final class GhidraExportCommand {
                 var artifacts = new ExportReport.Artifacts(paths.input().toString(), consistency.inputSha256(),
                     paths.artifact().toString(), FileDigests.read(stages.get(0), control.cancelled()).sha256(),
                     paths.source().toString(), sourceDigest);
-                report = PdbExportReport.completed(result, context, artifacts).prepare(control.cancelled());
+                report = PdbExportReport.completed(result, context, artifacts, source, extraction.skippedFunctions(),
+                    control.cancelled()).prepare(control.cancelled());
             }
         }
         var generation = new Generation();

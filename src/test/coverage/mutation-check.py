@@ -2516,6 +2516,12 @@ PE_NAMES_MUTANTS = [
 
 PE_REPORT_TEST = JUNIT + "ghidradwarfforge.output.PdbExportReportTest"
 PE_REPORT_MUTANTS = [
+    ("pe-report-hides-source-failure", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     'coverage != null && (coverage.failed() != 0 || coverage.omitted() != 0) ? "PARTIAL" : "SUCCESS"', '"SUCCESS"'),
+    ("pe-report-accepts-inconsistent-language-basis", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     'basis.language().name().equals(values.get("language"))', "true"),
+    ("pe-report-admits-unaccounted-source-reasons", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     '(long) counts.totalDetails + counts.additional == (long) counts.failed + counts.omitted + counts.skipped', "true"),
     ("pe-report-discards-symbol-omissions", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
      "result.publicNamesExported(), result.inventory().omissions()", "result.publicNamesExported(), List.of()"),
     ("pe-report-emits-names-only-details", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,

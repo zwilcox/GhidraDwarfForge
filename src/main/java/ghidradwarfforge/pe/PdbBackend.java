@@ -12,6 +12,7 @@ import ghidradwarfforge.export.ExportBackend;
 import ghidradwarfforge.export.ExportControl;
 import ghidradwarfforge.export.ExportInventory;
 import ghidradwarfforge.export.ExportModel;
+import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.pdb.PdbWriter;
 
 /** Writes the recovered names into the publisher's private PDB stage. */
@@ -23,12 +24,32 @@ public final class PdbBackend implements ExportBackend<PdbBackend.Result> {
         this.context = Objects.requireNonNull(context);
     }
 
+    public enum ModuleLanguageBasis {
+        SYNTHETIC_C(PdbContent.Language.C),
+        MODEL_CXX(PdbContent.Language.CXX),
+        MSVC_CLASS_LAYOUT(PdbContent.Language.CXX);
+
+        private final PdbContent.Language language;
+
+        ModuleLanguageBasis(PdbContent.Language language) { this.language = language; }
+
+        public PdbContent.Language language() { return language; }
+    }
+
     public record Result(ExportModel.Target target, String identitySource,
-            ExportInventory inventory, int publicNamesExported, PdbLocationInventory locations) implements ExportBackend.StagedResult {
+            ExportInventory inventory, int publicNamesExported, PdbLocationInventory locations,
+            ModuleLanguageBasis languageBasis, int lineRecords) implements ExportBackend.StagedResult {
         public Result {
             Objects.requireNonNull(inventory);
             Objects.requireNonNull(locations);
+            Objects.requireNonNull(languageBasis);
             if (publicNamesExported < 0) throw new IllegalArgumentException("Negative public name count");
+            if (lineRecords < 0) throw new IllegalArgumentException("Negative source line record count");
+        }
+
+        public Result(ExportModel.Target target, String identitySource, ExportInventory inventory,
+                int publicNamesExported, PdbLocationInventory locations) {
+            this(target, identitySource, inventory, publicNamesExported, locations, ModuleLanguageBasis.SYNTHETIC_C, 0);
         }
 
         public Result(ExportModel.Target target, String identitySource, ExportInventory inventory, int publicNamesExported) {
@@ -66,7 +87,7 @@ public final class PdbBackend implements ExportBackend<PdbBackend.Result> {
         }
         control.checkCancelled();
         return new Result(target, context.identity().source().name(), plan.inventory(), plan.content().publics().size(),
-            plan.locations());
+            plan.locations(), plan.languageBasis(), plan.content().modules().getFirst().lines().size());
     }
 
     /** Identify the currently locked, intact Forge pair even after the PE has been rebuilt. */
