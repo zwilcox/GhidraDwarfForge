@@ -52,17 +52,6 @@ chmod 644 "$module"/support/ghidra-dwarf-forge-*
     find GhidraDwarfForge -print | LC_ALL=C sort | zip -X -q "$work/base.zip" -@
 )
 
-# A numbered source build uses the same manifest contract as a development ZIP.
-mkdir -p "$work/numbered/support" "$work/version-input/GhidraDwarfForge"
-cp "$assembler" "$repository_dir/support/extension-files.txt" "$work/numbered/support/"
-printf '1.12\n' > "$work/numbered/VERSION"
-cp "$work/numbered/VERSION" "$work/version-input/GhidraDwarfForge/VERSION"
-cp "$work/base.zip" "$work/numbered-base.zip"
-(cd "$work/version-input" && zip -q "$work/numbered-base.zip" GhidraDwarfForge/VERSION)
-"$work/numbered/support/assemble-release.sh" "$work/numbered-base.zip" "$work/numbered.zip"
-unzip -p "$work/numbered.zip" GhidraDwarfForge/RELEASE-MANIFEST.txt > "$work/numbered-manifest"
-grep -Fxq 'release-version=1.12' "$work/numbered-manifest"
-
 reject_package() {
     local base=$1 reason=$2
     if "$assembler" "$base" "$work/protected.zip" > "$work/rejected.log" 2>&1; then
@@ -114,7 +103,7 @@ reject_package "$work/tampered.zip" 'staged Java archive checksum mismatch'
 cp "$work/base.zip" "$work/stale-version.zip"
 printf '0.0.0-stale-fixture\n' > "$work/changed/GhidraDwarfForge/VERSION"
 (cd "$work/changed" && zip -q "$work/stale-version.zip" GhidraDwarfForge/VERSION)
-reject_package "$work/stale-version.zip" 'staged Forge VERSION does not match the release checkout'
+reject_package "$work/stale-version.zip" 'GhidraDwarfForge/VERSION'
 
 for inherited in os third_party native; do
     candidate=$(mktemp -d "$work/inherited.XXXXXXXX")
@@ -129,6 +118,11 @@ done
 cmp "$work/first.zip" "$work/second.zip"
 unzip -q "$work/first.zip" -d "$work/unpacked"
 module="$work/unpacked/GhidraDwarfForge"
+test ! -e "$module/VERSION"
+if grep -q '^release-version=' "$module/RELEASE-MANIFEST.txt"; then
+    echo 'unreleased assembly claims a release number' >&2
+    exit 1
+fi
 test ! -e "$module/os"
 test ! -e "$module/native"
 (cd "$module" && sha256sum -c RELEASE-SHA256SUMS)

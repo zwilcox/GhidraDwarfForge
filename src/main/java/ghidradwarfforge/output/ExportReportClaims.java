@@ -285,7 +285,7 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
         }
 
         private WithCoverage read() throws IOException {
-            Set<String> present = object("report", ROOT_FIELDS, Set.of("coverage", "native", "producer"), name -> {
+            Set<String> present = object("report", ROOT_FIELDS, Set.of("coverage", "native", "producer", "releaseVersion"), name -> {
                 switch (name) {
                     case "schemaVersion" -> {
                         schema = integer();
@@ -318,6 +318,9 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
                         }
                     });
                     case "producer" -> producer = nullable(() -> text(true));
+                    case "releaseVersion" -> {
+                        if (!ReleaseVersion.valid(text(true))) throw invalid("invalid release version");
+                    }
                     case "native" -> object("native", Set.of("libdwarfVersion"),
                         ignored -> producer = nullable(() -> text(true)));
                     case "failure" -> failure = nullable(() -> {

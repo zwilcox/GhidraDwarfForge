@@ -36,6 +36,12 @@ public final class ExportReportClaimsSmoke {
         objectFields(partial);
         scalarContracts(success, partial);
         completedClaims(parse(success.toString()));
+        require(!success.has("releaseVersion"), "unreleased report claims a release number");
+        JsonObject numbered = success.deepCopy();
+        numbered.addProperty("releaseVersion", "1.12");
+        require(parse(numbered.toString()).equals(parse(success.toString())), "release number changed ordinary claims");
+        numbered.addProperty("releaseVersion", "0.1.0-alpha.2");
+        reject(numbered.toString());
         lexicalControls(success);
         budgets(success);
         resources(success);

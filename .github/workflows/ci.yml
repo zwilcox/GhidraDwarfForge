@@ -479,8 +479,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release build/test-results/release-package
-          version=$(tr -d '\r\n' < VERSION)
-          output="release/GhidraDwarfForge-$version-ghidra-12.2.zip"
+          output="release/GhidraDwarfForge-unreleased-ghidra-12.2.zip"
           support/assemble-release.sh base-extension/*.zip "$output"
           support/assemble-release.sh base-extension/*.zip \
             release/rebuilt.zip
