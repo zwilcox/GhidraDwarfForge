@@ -44,6 +44,7 @@ public final class LexicalScopeEvidenceSmoke {
             new HeadlessGhidraApplicationConfiguration());
         for (String language : List.of("x86:LE:64:default", "AARCH64:LE:64:v8A",
                 "ARM:LE:32:v8", "MIPS:BE:32:default", "MIPS:LE:32:default")) check(language);
+        wrappingRebase();
         System.out.println("lexical-scope-evidence-smoke=PASS checks=" + checks);
     }
 
@@ -219,6 +220,47 @@ public final class LexicalScopeEvidenceSmoke {
             Files.deleteIfExists(saved);
             Files.deleteIfExists(directory);
         }
+    }
+
+    /**
+     * A whole-program rebase can carry a distant fragment of a 32-bit function across the top of the
+     * address space. Its saved offset is still exact modulo the space, so the block must follow it.
+     */
+    private static void wrappingRebase() throws Exception {
+        var language = DefaultLanguageService.getLanguageService().getLanguage(new LanguageID("ARM:LE:32:v8"));
+        Object owner = new Object();
+        var program = new ProgramDB("lexical-wrap", language, language.getDefaultCompilerSpec(), owner);
+        try {
+            int tx = program.startTransaction("wrapping rebase");
+            try {
+                var space = language.getDefaultSpace();
+                var entry = space.getAddress(0x10000);
+                var far = space.getAddress(0x81000000L);
+                program.getMemory().createInitializedBlock("near", entry, 0x40, (byte) 0, TaskMonitor.DUMMY, false);
+                program.getMemory().createInitializedBlock("far", far, 0x40, (byte) 0, TaskMonitor.DUMMY, false);
+                var body = new AddressSet(entry, entry.add(0x1f));
+                body.add(far, far.add(0x1f));
+                var function = program.getFunctionManager().createFunction("wrapped", entry, body, SourceType.USER_DEFINED);
+                GhidraLexicalScopes.save(function, "analyst-recorded lexical ownership",
+                    List.of(new Block("outer", "", body), new Block("tail", "outer", new AddressSet(far, far.add(7)))),
+                    List.of(), TaskMonitor.DUMMY);
+                var base = program.getImageBase();
+                for (long shift : List.of(0x80000000L, 0L)) {
+                    program.setImageBase(base.addWrap(shift), true);
+                    var moved = program.getFunctionManager().getFunctionAt(entry.addWrap(shift));
+                    require(moved != null, "rebased wrapped function exists");
+                    var diagnostics = new ArrayList<String>();
+                    var scope = GhidraLexicalScopes.read(moved, TaskMonitor.DUMMY, diagnostics::add)
+                        .orElseThrow(() -> new AssertionError("rebase by " + Long.toHexString(shift) + " dropped saved scopes: " + diagnostics));
+                    var tail = scope.blocks().getLast();
+                    require(diagnostics.isEmpty() && tail.id().equals("tail") &&
+                        tail.body().getMinAddress().equals(far.addWrap(shift)) && tail.body().getMaxAddress().equals(far.addWrap(shift + 7)),
+                        "wrapped fragment block follows the rebase: " + tail.body());
+                }
+            }
+            finally { program.endTransaction(tx, false); }
+        }
+        finally { program.release(owner); }
     }
 
     private static void exportedLocalIdentity(Function function) throws Exception {

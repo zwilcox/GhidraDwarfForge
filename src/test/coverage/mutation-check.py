@@ -2059,6 +2059,9 @@ BOUNDED_SWITCH_MUTANTS = [
 ]
 
 LEXICAL_RECORD_MUTANTS = [
+    ('lexical-record-refuses-wrapped-rebase', "ghidradwarfforge/GhidraLexicalScopes.java", LEXICAL_RECORD_TEST,
+     'body.add(function.getEntryPoint().addWrap(low), function.getEntryPoint().addWrap(high));',
+     'if (Long.compareUnsigned(function.getEntryPoint().getOffset() + high, function.getEntryPoint().getAddressSpace().getMaxAddress().getOffset()) > 0) throw invalid("rebased lexical range overflow");\n                    body.add(function.getEntryPoint().addWrap(low), function.getEntryPoint().addWrap(high));'),
     ('lexical-record-ignores-type-id', "ghidradwarfforge/GhidraLexicalScopes.java", LEXICAL_RECORD_TEST,
      'function.getProgram().getDataTypeManager().getID(variable.getDataType()) != typeId ||', ''),
     ('lexical-record-ignores-size', "ghidradwarfforge/GhidraLexicalScopes.java", LEXICAL_RECORD_TEST,

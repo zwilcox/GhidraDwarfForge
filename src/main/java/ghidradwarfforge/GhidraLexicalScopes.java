@@ -341,12 +341,11 @@ public final class GhidraLexicalScopes {
                     long low = input.readLong();
                     long high = input.readLong();
                     if (low > high) throw invalid("reversed lexical range");
-                    try {
-                        body.add(function.getEntryPoint().addNoWrap(low), function.getEntryPoint().addNoWrap(high));
-                    }
-                    catch (ghidra.program.model.address.AddressOverflowException overflow) {
-                        throw invalid("rebased lexical range overflow");
-                    }
+                    // A saved offset is exact modulo the address space. A whole-program rebase can carry
+                    // a distant fragment across the top of the space. A range split by the wrap is
+                    // rejected by the address set, and validation below requires the translated
+                    // range to lie inside the current function body.
+                    body.add(function.getEntryPoint().addWrap(low), function.getEntryPoint().addWrap(high));
                 }
                 blocks.add(new Block(id, parent, body));
             }
