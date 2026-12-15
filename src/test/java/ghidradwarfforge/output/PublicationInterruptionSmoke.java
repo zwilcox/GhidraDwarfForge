@@ -237,6 +237,9 @@ public final class PublicationInterruptionSmoke {
         record.setProperty(identity, key.replaceFirst("ino=-?[0-9]+", key.endsWith("ino=1)") ? "ino=2" : "ino=1"));
         try (var stream = Files.newOutputStream(inventory)) { record.store(stream, null); }
         recoveryRefuses(inventory, targets, "divergent");
+        record.setProperty(identity, key + " extra");
+        try (var stream = Files.newOutputStream(inventory)) { record.store(stream, null); }
+        recoveryRefuses(inventory, targets, "divergent");
         record.setProperty(identity, key);
 
         String digest = "file.0.new.sha256";

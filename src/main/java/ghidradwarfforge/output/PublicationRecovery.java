@@ -219,14 +219,16 @@ public final class PublicationRecovery {
             String actual = observed.getProperty(prefix + "." + key);
             if ((expected != null || (key.equals("accessAcl") && record.containsKey(prefix + ".permissions"))) &&
                     !Objects.equals(expected, actual) &&
-                    !(key.equals("fileKey") && renumberedLinuxDevice(expected, actual))) return false;
+                    !(key.equals("fileKey") && renumberedLinuxDevice(System.getProperty("os.name"), expected, actual))) {
+                return false;
+            }
         }
         return true;
     }
 
     /** Linux may assign a different device number on remount. All other recovery evidence still has to match. */
-    private static boolean renumberedLinuxDevice(String expected, String actual) {
-        if (!System.getProperty("os.name").equals("Linux") || expected == null || actual == null) return false;
+    static boolean renumberedLinuxDevice(String host, String expected, String actual) {
+        if (!host.equals("Linux") || expected == null || actual == null) return false;
         var recordedKey = LINUX_FILE_KEY.matcher(expected);
         var currentKey = LINUX_FILE_KEY.matcher(actual);
         return recordedKey.matches() && currentKey.matches() && recordedKey.group(1).equals(currentKey.group(1));
