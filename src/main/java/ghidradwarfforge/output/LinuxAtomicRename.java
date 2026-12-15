@@ -15,6 +15,7 @@ import java.util.Arrays;
 public final class LinuxAtomicRename {
     private interface LibC extends Library {
         int renameat2(int oldDirectory, byte[] oldPath, int newDirectory, byte[] newPath, int flags);
+        String strerror(int error);
     }
 
     private static final int AT_FDCWD = -100;
@@ -79,8 +80,17 @@ public final class LinuxAtomicRename {
             throw new IOException("Linux atomic " + operation + " rename is unavailable", unavailable);
         }
         if (result != 0) {
+            String detail;
+            try {
+                detail = libc.strerror(error);
+            }
+            catch (LinkageError | RuntimeException unavailable) {
+                // Reporting a native error must preserve the original rename failure.
+                detail = null;
+            }
+            String reason = detail == null || detail.isBlank() ? "" : ": " + detail;
             throw new IOException("Linux atomic " + operation + " rename failed (errno=" + error +
-                ") from " + stage + " to " + destination);
+                reason + ") from " + stage + " to " + destination);
         }
     }
 

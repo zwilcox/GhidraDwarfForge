@@ -12,16 +12,20 @@ import java.nio.file.Path;
 interface PublicationExchange {
     void exchange(Path privateName, Path publicName) throws IOException;
 
+    static void requireSupportedHost(String host) throws IOException {
+        if (!host.equals("Linux") && !host.startsWith("Windows")) {
+            throw new IOException("GhidraDwarfForge export requires a Linux or Windows host (found " + host + ")");
+        }
+    }
+
     static PublicationExchange open() throws IOException {
         String host = System.getProperty("os.name");
+        requireSupportedHost(host);
         if (host.equals("Linux")) return LinuxAtomicRename.forOutputExchange()::exchange;
-        if (host.startsWith("Windows")) {
-            try { return new WindowsExchange(); }
-            catch (RuntimeException | LinkageError unavailable) {
-                throw new IOException("Windows transactional rename is unavailable", unavailable);
-            }
+        try { return new WindowsExchange(); }
+        catch (RuntimeException | LinkageError unavailable) {
+            throw new IOException("Windows transactional rename is unavailable", unavailable);
         }
-        throw new IOException("No atomic file exchange is available on " + host);
     }
 
     final class WindowsExchange implements PublicationExchange {

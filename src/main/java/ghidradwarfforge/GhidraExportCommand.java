@@ -153,6 +153,7 @@ public final class GhidraExportCommand {
             return;
         }
 
+        CompanionArtifactPublisher.requireSupportedHost();
         String executablePath = options.getOrDefault("input", currentProgram.getExecutablePath());
         if (executablePath == null || executablePath.isBlank()) {
             throw new IllegalStateException("The current program has no executable path; supply --input=<original executable>");

@@ -304,6 +304,12 @@ for argument in "$@"; do
     esac
 done
 
+host=$(uname -s) || die_usage "cannot identify the export host"
+case "$host" in
+    Linux|MSYS*|MINGW*|CYGWIN*) ;;
+    *) die_usage "export requires a Linux or Windows host (found $host)" ;;
+esac
+
 [[ "$debug_compression" == none || "$debug_compression" == zlib ]] ||
     die_usage "--compress-debug-sections must be none or zlib"
 case "$source_context" in

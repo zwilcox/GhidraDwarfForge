@@ -59,6 +59,19 @@ function Assert-RejectedLog([string] $LogPath, [string[]] $Options, [string] $Wo
 
 try {
     New-Item -ItemType Directory -Path $fakeSupport -Force | Out-Null
+    $unsupportedRunner = Join-Path $work 'invoke-unsupported-host.ps1'
+    [IO.File]::WriteAllText($unsupportedRunner, @'
+param([string] $Wrapper, [switch] $Help)
+Set-Variable -Name IsLinux -Value $false -Force
+Set-Variable -Name IsWindows -Value $false -Force
+& $Wrapper -Help:$Help
+exit $LASTEXITCODE
+'@)
+    & $powershell -NoLogo -NoProfile -File $unsupportedRunner -Wrapper $wrapper -Help | Out-Null
+    Assert-Condition ($LASTEXITCODE -eq 0) 'unsupported host refused help'
+    $unsupported = @(& $powershell -NoLogo -NoProfile -File $unsupportedRunner -Wrapper $wrapper 2>&1)
+    Assert-Condition ($LASTEXITCODE -eq 64) 'unsupported host did not return usage status'
+    Assert-Condition (($unsupported -join "`n") -match 'export requires a Linux or Windows host') 'missing unsupported host diagnostic'
     [IO.File]::WriteAllText($locationRunner, @'
 param([string] $Wrapper, [string] $Directory, [string] $ArgumentsFile)
 $ErrorActionPreference = 'Stop'

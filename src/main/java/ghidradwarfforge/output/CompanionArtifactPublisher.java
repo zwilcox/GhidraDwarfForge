@@ -150,6 +150,11 @@ public final class CompanionArtifactPublisher {
         return publishResolved(resolve(input, outputs), false, StagePermissions.EXPORT, writer, check, pollCancellation, hook);
     }
 
+    /** Check host support without opening native libraries or touching output paths. */
+    public static void requireSupportedHost() throws IOException {
+        PublicationExchange.requireSupportedHost(System.getProperty("os.name"));
+    }
+
     static Optional<IOException> publishResolved(List<Path> targets, boolean exclusive, StagePermissions permissions,
             GenerationWriter writer,
             ArtifactPairPublisher.PrePublishCheck check, ArtifactPairPublisher.PrePublishCheck pollCancellation,
@@ -165,6 +170,7 @@ public final class CompanionArtifactPublisher {
         Objects.requireNonNull(pollCancellation, "pollCancellation");
         Objects.requireNonNull(check, "check");
         Objects.requireNonNull(hook, "hook");
+        requireSupportedHost();
         check.check();
         List<State> previous = new ArrayList<>();
         for (Path target : targets) {
