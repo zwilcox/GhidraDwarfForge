@@ -49,7 +49,9 @@ fn width(r_type: elf::RelocationType, bytes: &[u8], at: usize) -> Result<usize> 
             .take(10)
             .position(|octet| octet & 0x80 == 0)
             .map(|last| last + 1)
-            .ok_or("RISC-V ULEB128 relocation field is unterminated, overlong or outside section")?,
+            .ok_or(
+                "RISC-V ULEB128 relocation field is unterminated, overlong or outside section",
+            )?,
         _ => unreachable!("not a RISC-V difference relocation"),
     })
 }
