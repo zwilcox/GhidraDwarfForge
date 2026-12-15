@@ -1,6 +1,7 @@
 // Exercise an actual native decompiler instruction-limit failure with saved scopes.
 // @category DWARF.Tests
 import java.nio.file.Path;
+import java.util.List;
 import java.util.ArrayList;
 
 import ghidra.app.decompiler.DecompileOptions;
@@ -15,7 +16,7 @@ import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.output.ArtifactPairPublisher;
+import ghidradwarfforge.output.CompanionArtifactPublisher;
 
 public class LexicalDecompilerFailureExport extends GhidraScript {
     @Override
@@ -60,10 +61,11 @@ public class LexicalDecompilerFailureExport extends GhidraScript {
         var model = GhidraCompilerCallPolicy.apply(currentProgram, target, elf, extracted, monitor, this::println);
         if (model.lexicalScopes().size() != 1) throw new AssertionError("scope evidence unexpectedly removed before emission");
         Path sourceOutput = Path.of(output + ".c");
-        ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
-            staged -> new MinimalDwarfSidecarExporter().export(input, staged,
-                MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model, sourceOutput.getFileName().toString()),
-            source::writeAtomically, monitor::checkCancelled);
+        CompanionArtifactPublisher.stageAndPublish(input, List.of(output, sourceOutput), stages -> {
+            new MinimalDwarfSidecarExporter().export(input, stages.get(0),
+                MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model, sourceOutput.getFileName().toString());
+            source.writeAtomically(stages.get(1));
+        }, monitor::checkCancelled);
         failures.forEach(message -> println("native-decompiler-failure=" + message));
         println("lexical-decompiler-failure=PASS");
     }

@@ -6,7 +6,7 @@ import ghidradwarfforge.*;
 import ghidradwarfforge.elf.DebugSectionCompression;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.output.ArtifactPairPublisher;
+import ghidradwarfforge.output.CompanionArtifactPublisher;
 import ghidradwarfforge.output.ExportReport;
 import ghidradwarfforge.output.FileDigests;
 import ghidradwarfforge.output.UnwindEvidenceJson;
@@ -97,18 +97,15 @@ public class ExportRecoveredFrames extends GhidraScript {
         var sectionModes = GhidraArm32SectionModes.extract(currentProgram, image, functions, target, delta, monitor, diagnostic);
         consistency.requireUnchanged(monitor::isCancelled);
         var result = new MinimalDwarfSidecarExporter.ExportResult[1];
-        var stagedFiles = new Path[2];
         var unwindJson = new String[1];
-        ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
-            staged -> { stagedFiles[0] = staged; result[0] = new MinimalDwarfSidecarExporter(DebugSectionCompression.parse(args[1])).exportWithFrames(
-                input, staged, MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model,
-                sourceOutput.getFileName().toString(), monitor::isCancelled, modes, aliases, aliasModes, sectionModes, diagnostic, plan); },
-            staged -> { stagedFiles[1] = staged; source.writeAtomically(staged); },
-            () -> {
-                consistency.requireUnchanged(monitor::isCancelled);
-                unwindJson[0] = UnwindEvidenceJson.describe(image, recovered, delta, consistency.inputSha256(),
-                    FileDigests.read(stagedFiles[0]).sha256(), FileDigests.read(stagedFiles[1]).sha256(), monitor::isCancelled);
-            });
+        CompanionArtifactPublisher.stageAndPublish(input, List.of(output, sourceOutput), stages -> {
+            result[0] = new MinimalDwarfSidecarExporter(DebugSectionCompression.parse(args[1])).exportWithFrames(
+                input, stages.get(0), MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model,
+                sourceOutput.getFileName().toString(), monitor::isCancelled, modes, aliases, aliasModes, sectionModes, diagnostic, plan);
+            source.writeAtomically(stages.get(1));
+            unwindJson[0] = UnwindEvidenceJson.describe(image, recovered, delta, consistency.inputSha256(),
+                FileDigests.read(stages.get(0)).sha256(), FileDigests.read(stages.get(1)).sha256(), monitor::isCancelled);
+        }, () -> consistency.requireUnchanged(monitor::isCancelled));
         if (!result[0].sectionNames().contains(".debug_frame")) throw new AssertionError("frame section missing from exporter result");
         var report = ExportReport.completed(internal(result[0].target()), result[0].producer(), input,
             consistency.inputSha256(), output, FileDigests.read(output).sha256(), sourceOutput, FileDigests.read(sourceOutput).sha256(),

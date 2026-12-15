@@ -13,7 +13,7 @@ import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.output.ArtifactPairPublisher;
+import ghidradwarfforge.output.CompanionArtifactPublisher;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -77,10 +77,11 @@ public class InheritanceDecompilerFailureExport extends GhidraScript {
             throw new AssertionError("saved independent relationships disappeared before emission");
         }
         Path sourceOutput = Path.of(output + ".c");
-        ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
-            staged -> new MinimalDwarfSidecarExporter().export(input, staged,
-                MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model, sourceOutput.getFileName().toString(), monitor::isCancelled, List.of(), this::println),
-            source::writeAtomically, monitor::checkCancelled);
+        CompanionArtifactPublisher.stageAndPublish(input, List.of(output, sourceOutput), stages -> {
+            new MinimalDwarfSidecarExporter().export(input, stages.get(0),
+                MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model, sourceOutput.getFileName().toString(), monitor::isCancelled, List.of(), this::println);
+            source.writeAtomically(stages.get(1));
+        }, monitor::checkCancelled);
         failures.forEach(message -> println("native-decompiler-failure=" + message));
         println("inheritance-decompiler-failure=PASS");
     }

@@ -45,7 +45,7 @@ public final class PathTraversalSmoke {
         if (java.io.File.separatorChar != '\\') {
             Path plain = root.resolve("out");
             Path dotted = root.resolve("out.");
-            ArtifactPairPublisher.stageAndPublish(plain, dotted,
+            FixtureArtifactPairPublisher.stageAndPublish(plain, dotted,
                 stage -> Files.writeString(stage, "plain artifact"),
                 stage -> Files.writeString(stage, "dotted source"), () -> { });
             text(plain, "plain artifact");
@@ -110,10 +110,10 @@ public final class PathTraversalSmoke {
             Path second = directory.resolve(reversed ? "out" : "out.");
             require(!Files.exists(first) && !Files.exists(second),
                 "Windows final aliases must initially be absent");
-            reject(() -> ArtifactPairPublisher.publish(artifactStage, first,
+            reject(() -> FixtureArtifactPairPublisher.publish(artifactStage, first,
                 sourceStage, second), "must not end in a dot or space");
             unchanged(protectedFiles, before, beforeTimes);
-            reject(() -> ArtifactPairPublisher.stageAndPublish(first, second,
+            reject(() -> FixtureArtifactPairPublisher.stageAndPublish(first, second,
                 stage -> { throw new AssertionError("artifact callback ran for ambiguous leaf"); },
                 stage -> { throw new AssertionError("source callback ran for ambiguous leaf"); },
                 () -> { throw new AssertionError("publication check ran for ambiguous leaf"); }),
@@ -160,7 +160,7 @@ public final class PathTraversalSmoke {
             "explicit output directory changed traversal");
         Path lookalike = otherParent.resolve(output.getFileName());
         Files.writeString(lookalike, "untouched lexical lookalike");
-        ArtifactPairPublisher.stageAndPublish(output, Path.of(output + ".c"),
+        FixtureArtifactPairPublisher.stageAndPublish(output, Path.of(output + ".c"),
             stage -> Files.writeString(stage, "artifact"),
             stage -> Files.writeString(stage, "source"), () -> { });
         text(explicit.artifact(), "artifact");
@@ -243,7 +243,7 @@ public final class PathTraversalSmoke {
                     }
                     byte[][] contents = contents(files);
                     FileTime[] times = times(files);
-                    reject(() -> ArtifactPairPublisher.publish(selected[0], selected[1],
+                    reject(() -> FixtureArtifactPairPublisher.publish(selected[0], selected[1],
                         selected[2], selected[3]), "distinct");
                     unchanged(files, contents, times);
                 }
@@ -251,7 +251,7 @@ public final class PathTraversalSmoke {
         }
         Path directory = Files.createDirectory(root.resolve("same-final-callbacks"));
         Path target = Files.writeString(directory.resolve("target"), "sentinel");
-        reject(() -> ArtifactPairPublisher.stageAndPublish(target, target,
+        reject(() -> FixtureArtifactPairPublisher.stageAndPublish(target, target,
             stage -> { throw new AssertionError("artifact callback ran for aliased finals"); },
             stage -> { throw new AssertionError("source callback ran for aliased finals"); },
             () -> { }), "distinct");
@@ -270,7 +270,7 @@ public final class PathTraversalSmoke {
             FileTime time = Files.getLastModifiedTime(referent);
             Files.delete(files[stage]);
             Files.createSymbolicLink(files[stage], referent);
-            reject(() -> ArtifactPairPublisher.publish(files[0], files[1], files[2], files[3]),
+            reject(() -> FixtureArtifactPairPublisher.publish(files[0], files[1], files[2], files[3]),
                 "staged artifact is missing");
             require(Files.isSymbolicLink(files[stage]), "rejected staged link was removed");
             text(referent, "unrelated bytes");
@@ -291,9 +291,9 @@ public final class PathTraversalSmoke {
             Files.delete(files[target]);
             Files.createDirectory(files[target]);
             Path child = Files.writeString(files[target].resolve("sentinel"), "directory contents");
-            reject(() -> ArtifactPairPublisher.publish(files[0], files[1], files[2], files[3]),
+            reject(() -> FixtureArtifactPairPublisher.publish(files[0], files[1], files[2], files[3]),
                 "destination must be a regular file or symbolic link");
-            reject(() -> ArtifactPairPublisher.stageAndPublish(files[1], files[3],
+            reject(() -> FixtureArtifactPairPublisher.stageAndPublish(files[1], files[3],
                 stage -> { throw new AssertionError("callback ran for a directory target"); },
                 stage -> { throw new AssertionError("callback ran for a directory target"); },
                 () -> { }), "destination must be a regular file or symbolic link");
@@ -316,9 +316,9 @@ public final class PathTraversalSmoke {
                 process.exitValue() == 0, "cannot create POSIX FIFO control");
             require(Files.readAttributes(files[1], java.nio.file.attribute.BasicFileAttributes.class,
                 LinkOption.NOFOLLOW_LINKS).isOther(), "FIFO control is not a special file");
-            reject(() -> ArtifactPairPublisher.publish(files[0], files[1], files[2], files[3]),
+            reject(() -> FixtureArtifactPairPublisher.publish(files[0], files[1], files[2], files[3]),
                 "destination must be a regular file or symbolic link");
-            reject(() -> ArtifactPairPublisher.stageAndPublish(files[1], files[3],
+            reject(() -> FixtureArtifactPairPublisher.stageAndPublish(files[1], files[3],
                 stage -> { throw new AssertionError("callback ran for FIFO target"); },
                 stage -> { throw new AssertionError("callback ran for FIFO target"); },
                 () -> { }), "destination must be a regular file or symbolic link");
@@ -333,7 +333,7 @@ public final class PathTraversalSmoke {
         Path sentinel = Files.writeString(referent.resolve("sentinel"), "unrelated directory");
         Path artifact = root.resolve("directory-link.dbg");
         Files.createSymbolicLink(artifact, referent);
-        ArtifactPairPublisher.stageAndPublish(artifact, Path.of(artifact + ".c"),
+        FixtureArtifactPairPublisher.stageAndPublish(artifact, Path.of(artifact + ".c"),
             stage -> Files.writeString(stage, "artifact"),
             stage -> Files.writeString(stage, "source"), () -> { });
         text(artifact, "artifact");
@@ -358,7 +358,7 @@ public final class PathTraversalSmoke {
             // Deleting the owned source stage after the first install forces
             // failure after the old source link has also moved into its backup.
             try {
-                ArtifactPairPublisher.publish(files[0], files[1], files[2], files[3],
+                FixtureArtifactPairPublisher.publish(files[0], files[1], files[2], files[3],
                     () -> Files.delete(files[2]));
                 throw new AssertionError("controlled missing source stage was ignored");
             }
@@ -378,7 +378,7 @@ public final class PathTraversalSmoke {
             }
             Files.writeString(files[0], "new artifact");
             Files.writeString(files[2], "new source");
-            ArtifactPairPublisher.publish(files[0], files[1], files[2], files[3]);
+            FixtureArtifactPairPublisher.publish(files[0], files[1], files[2], files[3]);
             require(!Files.isSymbolicLink(files[1]) && !Files.isSymbolicLink(files[3]),
                 "publication followed output leaf links");
             text(files[1], "new artifact");
