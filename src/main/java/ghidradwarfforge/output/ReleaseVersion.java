@@ -25,9 +25,11 @@ final class ReleaseVersion {
     private static String readInstalledNumber() {
         var source = ReleaseVersion.class.getProtectionDomain().getCodeSource();
         if (source == null) return null;
+        var jarLocation = source.getLocation();
+        if (jarLocation == null) return null;
         try {
-            var location = source.getLocation().toURI();
-            if (!location.getScheme().equals("file")) return null;
+            var location = jarLocation.toURI();
+            if (!"file".equals(location.getScheme())) return null;
             Path jar = Path.of(location);
             Path lib = jar.getParent();
             if (lib == null || lib.getParent() == null || !lib.endsWith("lib") ||
