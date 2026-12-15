@@ -2516,6 +2516,10 @@ PE_NAMES_MUTANTS = [
 
 PE_REPORT_TEST = JUNIT + "ghidradwarfforge.output.PdbExportReportTest"
 PE_REPORT_MUTANTS = [
+    ("pe-report-ignores-machine-architecture", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     'require(architecture.equals(target.name()), "architecture disagrees with machine");', ""),
+    ("pe-report-ignores-machine-width", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     'require(addressBits == target.addressBytes() * Byte.SIZE, "addressBits disagrees with machine");', ""),
     ("pe-report-discards-symbol-omissions", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
      "result.publicNamesExported(), result.inventory().omissions()", "result.publicNamesExported(), List.of()"),
     ("pe-report-emits-names-only-details", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
