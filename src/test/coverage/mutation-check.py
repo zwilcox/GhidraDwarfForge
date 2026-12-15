@@ -3451,8 +3451,9 @@ PE_EXPERIMENTAL_MUTANTS = [
     ("pe-scope-accepts-live-test-claim", PE_TARGET_SCOPE_SOURCE, PE_REPORT_TEST,
      "text(true).equals(STATIC_ONLY)", "!text(true).isEmpty()"),
     ("pe-scope-admits-unmarked-schema-eight", PE_TARGET_SCOPE_SOURCE, PE_REPORT_TEST,
-     '(schemaVersion == EXPERIMENTAL_SCHEMA) == fields.contains("targetScope")',
-     '(schemaVersion == EXPERIMENTAL_SCHEMA) || !fields.contains("targetScope")'),
+     'schemaVersion >= SOURCE_SCHEMA && PeTarget.isExperimentalStatic(machine)) == hasScope, "experimental scope")',
+     'schemaVersion >= SOURCE_SCHEMA && PeTarget.isExperimentalStatic(machine)) == hasScope || '
+     'schemaVersion == EXPERIMENTAL_SCHEMA, "experimental scope")'),
     ("pe-scope-accepts-wrong-machine", PE_TARGET_SCOPE_SOURCE, PE_REPORT_TEST,
      'require(PeTarget.isExperimentalStatic(machine), "experimental machine")', 'require(machine > 0, "experimental machine")'),
     ("pe-scope-marks-a-live-profile-experimental", "ghidradwarfforge/pe/PeTarget.java", PE_REPORT_TEST,
