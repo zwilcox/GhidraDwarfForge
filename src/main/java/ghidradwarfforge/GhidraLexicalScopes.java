@@ -329,6 +329,8 @@ public final class GhidraLexicalScopes {
             int blockCount = count(input.readInt(), MAX_BLOCKS);
             var blocks = new ArrayList<Block>();
             int ranges = 0;
+            var space = function.getEntryPoint().getAddressSpace();
+            long extent = space.getMaxAddress().subtract(space.getMinAddress());
             for (int index = 0; index < blockCount; index++) {
                 monitor.checkCancelled();
                 String id = input.readUTF();
@@ -341,7 +343,14 @@ public final class GhidraLexicalScopes {
                     long low = input.readLong();
                     long high = input.readLong();
                     if (low > high) throw invalid("reversed lexical range");
-                    // A saved offset is exact modulo the address space. A whole-program rebase can carry
+                    // The save path writes exact offsets, so the entry point and the whole range fit in
+                    // one address space. The comparison is unsigned because a 64-bit space spans every
+                    // long offset. Without this bound, an offset shifted by a whole 32-bit space would
+                    // wrap onto a valid range.
+                    if (Long.compareUnsigned(Math.max(high, 0) - Math.min(low, 0), extent) > 0) {
+                        throw invalid("lexical range exceeds the address space");
+                    }
+                    // A bounded offset is exact modulo the address space. A whole-program rebase can carry
                     // a distant fragment across the top of the space. A range split by the wrap is
                     // rejected by the address set, and validation below requires the translated
                     // range to lie inside the current function body.

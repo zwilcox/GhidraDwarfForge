@@ -265,7 +265,8 @@ public final class LexicalScopeEvidenceSmoke {
 
     private static void exportedLocalIdentity(Function function) throws Exception {
         var messages = new ArrayList<String>();
-        var saved = GhidraLexicalScopes.read(function, TaskMonitor.DUMMY, messages::add).orElseThrow();
+        var saved = GhidraLexicalScopes.read(function, TaskMonitor.DUMMY, messages::add)
+            .orElseThrow(() -> new AssertionError("saved lexical scopes must decode: " + messages));
         var ranges = new ArrayList<FunctionRange>();
         for (var range : function.getBody().getAddressRanges()) {
             ranges.add(new FunctionRange(GhidraImageBase.toElfAddress(range.getMinAddress(), 0), range.getLength()));
