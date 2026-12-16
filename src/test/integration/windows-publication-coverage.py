@@ -21,7 +21,8 @@ def main():
     jna = framework / 'Framework/Pty/lib'
     classpath = [jar, args.tests, jna / 'jna-5.14.0.jar', jna / 'jna-platform-5.14.0.jar']
     classes = ['ghidradwarfforge.output.' + name for name in ('CompanionArtifactPublisherSmoke',
-        'CompanionObservationRecoverySmoke', 'PublicationInterruptionSmoke', 'PublicationRecoveryAccessSmoke')]
+        'CompanionObservationRecoverySmoke', 'PublicationInterruptionSmoke', 'PublicationRecoveryAccessSmoke',
+        'FixtureArtifactPairPublisher')]
     measured = Collection('windows-publication', jar, 'windows', test_classes=classes)
     results = args.results.resolve()
     results.mkdir(parents=True, exist_ok=True)
