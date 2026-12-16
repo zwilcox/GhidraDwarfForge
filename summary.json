@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "c3f310c610dffde63f04dc704bb875769b3a6afa",
-    "runId": 49724424312,
+    "commit": "83ebf4de1f2185a91f04f9731b1c80461c7966c4",
+    "runId": 49858945590,
     "metric": "LINE",
-    "covered": 29077,
-    "missed": 3318,
+    "covered": 29122,
+    "missed": 3317,
     "percent": "89.8",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "a0da6bb5abde8a1e80657a8ff0125cc09ce3218108df8381ab8040471b863a34",
+    "xmlSha256": "88aee75e2beda6cf3584776366d105018d2f81f9d432156ac6885ee2913bc160",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -366,7 +366,7 @@
         {
             "source": "ghidradwarfforge/GhidraExportCommand.java",
             "covered": 0,
-            "missed": 491,
+            "missed": 492,
             "percent": "0.0"
         },
         {
@@ -1697,9 +1697,9 @@
         },
         {
             "source": "ghidradwarfforge/pe/PdbBackend.java",
-            "covered": 30,
-            "missed": 7,
-            "percent": "81.1"
+            "covered": 39,
+            "missed": 5,
+            "percent": "88.6"
         },
         {
             "source": "ghidradwarfforge/pe/PdbLocalPlan.java",
@@ -1715,15 +1715,15 @@
         },
         {
             "source": "ghidradwarfforge/pe/PdbOwnership.java",
-            "covered": 55,
+            "covered": 81,
             "missed": 0,
             "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/pe/PdbOwnershipStream.java",
-            "covered": 94,
+            "covered": 104,
             "missed": 1,
-            "percent": "98.9"
+            "percent": "99.0"
         },
         {
             "source": "ghidradwarfforge/pe/PdbProcedureScopes.java",
