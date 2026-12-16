@@ -44,6 +44,16 @@ public final class CompanionPublicationFailureSmoke {
     private static void filesystemWithoutHardLinks(Path root) throws Exception {
         try (var zip = java.nio.file.FileSystems.newFileSystem(root.resolve("outputs.zip"), java.util.Map.of("create", "true"))) {
             Path directory = Files.createDirectory(zip.getPath("/outputs"));
+            try {
+                WindowsRecoveryAccess.createDirectory(directory.resolve(".forge-nonnative"));
+                throw new AssertionError("passed a ZIP filesystem path to Win32");
+            }
+            catch (IOException failure) {
+                require(failure.getMessage().contains("native paths") && failure.getMessage().contains(directory.toString()),
+                    "missing Windows filesystem diagnostic: " + failure);
+            }
+            noStages(directory);
+            cases++;
             Path input = Files.writeString(directory.resolve("image"), "original");
             var targets = outputs(directory);
             for (boolean existing : List.of(false, true)) {

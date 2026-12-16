@@ -6,6 +6,7 @@ import com.sun.jna.WString;
 import com.sun.jna.win32.StdCallLibrary;
 import java.io.IOException;
 import java.nio.file.FileSystemException;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 
 /** Swap two existing leaf names without exposing an empty public name or discarding its occupant. */
@@ -72,7 +73,11 @@ interface PublicationExchange {
             }
         }
 
-        static WString wide(Path file) {
+        static WString wide(Path file) throws IOException {
+            if (file.getFileSystem() != FileSystems.getDefault()) {
+                throw new IOException("Windows export publication requires native paths and hard links " +
+                    "on the output filesystem: " + file);
+            }
             String path = file.toAbsolutePath().toString();
             if (path.startsWith("\\\\?\\")) return new WString(path);
             return new WString(path.startsWith("\\\\") ? "\\\\?\\UNC\\" + path.substring(2) : "\\\\?\\" + path);
