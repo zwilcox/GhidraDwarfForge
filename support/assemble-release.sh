@@ -44,18 +44,6 @@ while IFS= read -r member; do
         exit 1
     fi
 done < "$repository_dir/support/extension-files.txt"
-release_version=$(cat -- "$module/VERSION")
-release_version=${release_version%$'\r'}
-[[ "$release_version" =~ ^1\.(0|[1-9][0-9]*)$ ||
-    "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || {
-    echo "invalid semantic version in VERSION: $release_version" >&2
-    exit 1
-}
-expected_version=$(cat -- "$repository_dir/VERSION")
-[[ "$release_version" == "${expected_version%$'\r'}" ]] || {
-    echo "staged Forge VERSION does not match the release checkout" >&2
-    exit 1
-}
 if [[ $(sed -n 's/^version=//p' "$module/extension.properties" | tr -d '\r') != "$ghidra_version" ]]; then
     echo "base extension must target Ghidra $ghidra_version" >&2
     exit 1
@@ -78,7 +66,6 @@ done
 ) || { echo "staged Java archive checksum mismatch" >&2; exit 1; }
 
 {
-    echo "release-version=$release_version"
     echo "ghidra-version=$ghidra_version"
     echo "dwarf-producer=java"
     echo "dwarf-validator=java"

@@ -51,9 +51,11 @@ def assemble(source, number, directory):
         files = payload(archive)
         if files[SUMS] != manifest_sums(files):
             raise ValueError("CI extension file checksums disagree")
-        old_version = files[VERSION].decode("ascii").strip()
         manifest = files[MANIFEST].decode("ascii").splitlines()
-        if [v for v in manifest if v.startswith("release-version=")] != [f"release-version={old_version}"]:
+        version_entries = [row for row in manifest if row.startswith("release-version=")]
+        legacy = VERSION in files
+        expected = [f"release-version={files[VERSION].decode('ascii').strip()}"] if legacy else []
+        if version_entries != expected:
             raise ValueError("CI extension VERSION and release manifest disagree")
         ghidra, = [v.removeprefix("ghidra-version=") for v in manifest if v.startswith("ghidra-version=")]
         properties = files[ROOT + "extension.properties"].decode().splitlines()
@@ -61,7 +63,9 @@ def assemble(source, number, directory):
                 [v for v in properties if v.startswith("version=")] != [f"version={ghidra}"]):
             raise ValueError("Ghidra compatibility metadata disagrees")
         files[VERSION] = (number + "\n").encode()
-        manifest[manifest.index(f"release-version={old_version}")] = f"release-version={number}"
+        if legacy:
+            manifest.remove(expected[0])
+        manifest.insert(0, f"release-version={number}")
         files[MANIFEST] = ("\n".join(manifest) + "\n").encode()
         files[SUMS] = manifest_sums(files)
         stem = f"{number}_ghidra_version_{ghidra}"
@@ -70,6 +74,11 @@ def assemble(source, number, directory):
         with zipfile.ZipFile(zipped, "x") as out:
             for entry in archive.infolist():
                 out.writestr(entry, files[entry.filename])
+            if not legacy:
+                stamp = zipfile.ZipInfo(VERSION)
+                stamp.create_system = 3
+                stamp.external_attr = (stat.S_IFREG | 0o644) << 16
+                out.writestr(stamp, files[VERSION])
 
     # The tarball uses the exact numbered ZIP's entries and Unix permissions.
     with zipfile.ZipFile(zipped) as packaged, tarred.open("xb") as raw:

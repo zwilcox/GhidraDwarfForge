@@ -18,13 +18,16 @@ import numbered_assets as assets
 import numbered_release as releases
 
 
-def fixture():
+def fixture(legacy=False):
     root = assets.ROOT
     files = {root: b"", root + "support/": b"", root + "support/tool": b"#!/bin/sh\nexit 0\n",
              root + "lib/": b"", root + "lib/plugin.jar": b"binary\0payload\xff",
-             root + "LICENSE": b"license\n", assets.VERSION: b"0.1.0-alpha.2\n",
+             root + "LICENSE": b"license\n",
              root + "extension.properties": b"name=GhidraDwarfForge\nversion=12.2\n",
-             assets.MANIFEST: b"release-version=0.1.0-alpha.2\nghidra-version=12.2\n"}
+             assets.MANIFEST: b"ghidra-version=12.2\n"}
+    if legacy:
+        files[assets.VERSION] = b"0.1.0-alpha.2\n"
+        files[assets.MANIFEST] = b"release-version=0.1.0-alpha.2\n" + files[assets.MANIFEST]
     files[assets.SUMS] = assets.manifest_sums(files)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as archive:
@@ -147,6 +150,16 @@ class NumberedRelease(unittest.TestCase):
                 self.assertEqual(list(gh.tags), [item["tag"] for item in selected])
                 self.assertTrue(all(not record["draft"] for record in gh.records.values()))
 
+    def test_number_a_previously_validated_legacy_archive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            old = directory / "legacy.zip"
+            old.write_bytes(fixture(legacy=True))
+            self.assertEqual(assets.assemble(old, "1.12", directory), "12.2")
+            with zipfile.ZipFile(directory / "1.12_ghidra_version_12.2.zip") as archive:
+                self.assertEqual(archive.read(assets.VERSION), b"1.12\n")
+                self.assertEqual(archive.read(assets.MANIFEST), b"release-version=1.12\nghidra-version=12.2\n")
+
     def test_order_retry_and_installation_payload(self):
         gh = Service()
         first = gh.add(1, "in_progress")
@@ -167,13 +180,16 @@ class NumberedRelease(unittest.TestCase):
                 self.assertEqual(zipped.name, version + "_ghidra_version_12.2.zip")
                 with zipfile.ZipFile(io.BytesIO(fixture())) as old, zipfile.ZipFile(zipped) as new:
                     with tarfile.open(zipped.with_suffix(".tar.gz")) as tar:
-                        self.assertEqual(set(old.namelist()), set(new.namelist()))
+                        self.assertEqual(set(old.namelist()) | {assets.VERSION}, set(new.namelist()))
                         self.assertEqual([e.filename.rstrip("/") for e in new.infolist()], tar.getnames())
                         self.assertEqual(new.read(assets.VERSION), (version + "\n").encode())
                         self.assertIn(f"release-version={version}\n".encode(), new.read(assets.MANIFEST))
                         for entry in new.infolist():
                             member = tar.getmember(entry.filename.rstrip("/"))
-                            self.assertEqual(entry.external_attr, old.getinfo(entry.filename).external_attr)
+                            if entry.filename == assets.VERSION:
+                                self.assertEqual(entry.external_attr, (stat.S_IFREG | 0o644) << 16)
+                            else:
+                                self.assertEqual(entry.external_attr, old.getinfo(entry.filename).external_attr)
                             self.assertEqual(member.mode, stat.S_IMODE(entry.external_attr >> 16))
                             if entry.is_dir():
                                 self.assertTrue(member.isdir())

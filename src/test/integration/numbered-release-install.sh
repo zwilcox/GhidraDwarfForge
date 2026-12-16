@@ -60,6 +60,21 @@ for format in zip tar; do
             exit 1
         }
     test -s "$format.dbg.c"
+    # Older validated archives can still be promoted by the numbering workflow.
+    if unzip -Z1 "$module/lib/GhidraDwarfForge.jar" | grep -Fx 'ghidradwarfforge/output/ReleaseVersion.class' >/dev/null; then
+        python3 - "$module/VERSION" "$format.log" "$downloads"/*.zip <<'PY_REPORT'
+import json
+from pathlib import Path
+import re
+import sys
+
+version = Path(sys.argv[1]).read_text(encoding="ascii").strip()
+assert Path(sys.argv[3]).name.startswith(version + "_ghidra_version_"), version
+transcript = Path(sys.argv[2]).read_text(encoding="utf-8")
+report, = re.findall(r"GhidraDwarfForge report: (\{[^\n]+\})", transcript)
+assert json.loads(report)["releaseVersion"] == version
+PY_REPORT
+    fi
     readelf --debug-dump=info "$format.dbg" > "$format.dies"
     grep -Fq 'forge_release_probe' "$format.dies"
     sha256sum -c input.sha256

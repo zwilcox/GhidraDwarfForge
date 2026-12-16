@@ -2579,6 +2579,14 @@ PE_CONTEXT_MUTANTS = [
     ("pe-context-aliases-source-names", PE_CONTEXT, PE_CONTEXT_TEST,
      "!recordedNames.add(source.recordedName())", "false"),
 ]
+
+RELEASE_VERSION_TEST = JUNIT + "ghidradwarfforge.output.ReleaseVersionTest"
+RELEASE_VERSION_MUTANTS = [
+    ("release-version-reads-absent-location", "ghidradwarfforge/output/ReleaseVersion.java", RELEASE_VERSION_TEST,
+     "        if (jarLocation == null) return null;\n", ""),
+    ("release-version-accepts-remote-scheme", "ghidradwarfforge/output/ReleaseVersion.java", RELEASE_VERSION_TEST,
+     'if (!"file".equals(location.getScheme())) return null;', "if (false) return null;"),
+]
 REGISTER_RESOLUTION_TEST = JUNIT + "ghidradwarfforge.dwarf.DwarfRegisterResolutionTest"
 REGISTER_RESOLUTION_MUTANTS = [
     ("neutral-register-drops-language", REGISTER_MAP, REGISTER_RESOLUTION_TEST,
@@ -3497,7 +3505,7 @@ def main():
     if args.portable_tests and args.junit:
         mutants += PE_EXPERIMENTAL_MUTANTS + PE_CLASS_PIPELINE_MUTANTS + PE_MACHINE_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
         if args.ghidra:
-            mutants += PE_REPORT_MUTANTS + WINDOWS_X64_ABI_MUTANTS
+            mutants += PE_REPORT_MUTANTS + RELEASE_VERSION_MUTANTS + WINDOWS_X64_ABI_MUTANTS
     if args.only:
         selected = set(args.only)
         unknown = selected - {row[0] for row in mutants}
@@ -3537,7 +3545,7 @@ def main():
                 FORMATTER_SELECTION_TEST,
 
 
-                REPORT_INVENTORY_TEST, PE_REPORT_TEST, PE_PLAN_TEST, PE_VARIABLE_TEST, PE_FRAME_TEST, PE_CONVENTION_TEST,
+                REPORT_INVENTORY_TEST, PE_REPORT_TEST, RELEASE_VERSION_TEST, PE_PLAN_TEST, PE_VARIABLE_TEST, PE_FRAME_TEST, PE_CONVENTION_TEST,
                 FIRMWARE_INPUT_TEST,
                 STACK_TRANSFER_TEST, ARM_ABI_METADATA_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, CORTEX_M_CODE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, TARGET_DESCRIPTOR_TEST, TYPE_IDENTITY_TEST, STORAGE_REFINEMENT_TEST, REPORT_LEXICAL_TEST, PROTECT_TEST, UNWIND_REPORT_TEST, MMIO_TEST, CXX_SELECTION_TEST,
                 SOURCE_FILES_TEST, SOURCE_BUNDLE_TEST,
