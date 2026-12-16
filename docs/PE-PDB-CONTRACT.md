@@ -49,6 +49,8 @@ An intact Forge PDB and source can be replaced after the executable at its recor
 
 Older Forge ownership markers contain no input-path digest. An intact legacy pair can be upgraded in place when the current executable matches both the sealed image hash and the recorded DBI module filename. If that image has already been rebuilt, export to a fresh destination.
 
+Byte-for-byte PDB reproducibility checks use the same original executable path. Copying the executable to a different path changes the ownership marker and PDB seal.
+
 An NB10 fixture named `fixture.exe` recorded `renamed.pdb`. On both hosted Windows runners, WinDbg loaded private symbols and source from `renamed.pdb`. A directory containing only `fixture.pdb` produced a missing-file diagnostic for `renamed.pdb`. The RSDS fixture behaved the same way. [Hosted filename checks](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/47687288758)
 
 ### Recorded source names
