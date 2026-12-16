@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "68625b08c90bf29379d12c07a56a0765a61e54b1",
-    "runId": 49240844118,
+    "commit": "c3f310c610dffde63f04dc704bb875769b3a6afa",
+    "runId": 49724424312,
     "metric": "LINE",
-    "covered": 29051,
+    "covered": 29077,
     "missed": 3318,
-    "percent": "89.7",
+    "percent": "89.8",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "262f67590b324ccf5e43e12543cba2ec3c382d24cd5493e522fae7c0a2dc133b",
+    "xmlSha256": "a0da6bb5abde8a1e80657a8ff0125cc09ce3218108df8381ab8040471b863a34",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -593,7 +593,7 @@
         },
         {
             "source": "ghidradwarfforge/StackValueFlow.java",
-            "covered": 541,
+            "covered": 545,
             "missed": 7,
             "percent": "98.7"
         },
@@ -1829,9 +1829,9 @@
         },
         {
             "source": "ghidradwarfforge/source/SyntheticSourceFile.java",
-            "covered": 138,
+            "covered": 160,
             "missed": 4,
-            "percent": "97.2"
+            "percent": "97.6"
         },
         {
             "source": "ghidradwarfforge/targets/Aarch64ParameterAllocation.java",
