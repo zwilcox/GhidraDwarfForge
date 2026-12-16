@@ -235,8 +235,10 @@ public final class CompanionPublicationFailureSmoke {
             });
             require(installed, "failed writer reported a committed generation");
             var cleanup = warning.orElseThrow(() -> new AssertionError("cleanup failure was hidden"));
-            require(cleanup.getMessage().contains(obstruction[0].getParent().toString()),
-                "committed cleanup warning lost the recovery path");
+            // The publisher resolves the output directory before creating the recovery generation.
+            Path recovery = obstruction[0].getParent().toRealPath();
+            require(cleanup.getMessage().contains(recovery.toString()),
+                "committed cleanup warning lost the recovery path " + recovery + ": " + cleanup.getMessage());
             require(cleanup.getCause() instanceof java.nio.file.DirectoryNotEmptyException, "missing cleanup cause");
         }
         catch (IOException observed) {
