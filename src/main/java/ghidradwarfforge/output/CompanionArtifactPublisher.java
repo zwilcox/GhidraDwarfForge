@@ -189,8 +189,9 @@ public final class CompanionArtifactPublisher {
                 ? PosixPublicationAccess.creationDefaults(directory) : null;
             State source = previous.get(1);
             var indexAccess = source == null || source.link() != null ? defaults : source.access();
-            writer.installSourceFiles((plan, protectedPaths, cancelled) ->
-                SourceBundleStore.install(targets.get(1), plan, protectedPaths, cancelled, (n, p) -> { }, indexAccess));
+            SourceBundleStore.Installer installSources = (plan, protectedPaths, cancelled) ->
+                SourceBundleStore.install(targets.get(1), plan, protectedPaths, cancelled, (n, p) -> { }, indexAccess);
+            if (ownership == null) writer.installSourceFiles(installSources);
             for (int index = 0; index < stages.length; index++) {
                 // The existing line-table writer derives its source directory
                 // from the stage parent. Keep stages beside the final files.
@@ -247,13 +248,19 @@ public final class CompanionArtifactPublisher {
             for (int index = 0; index < targets.size(); index++) {
                 requireUnchanged(targets.get(index), previous.get(index), pollCancellation);
             }
-            if (ownership != null && (previous.get(0) != null || previous.get(1) != null)) {
+            if (ownership != null) {
                 State artifact = previous.get(0);
                 State sourceFile = previous.get(1);
-                if (artifact == null || sourceFile == null || artifact.link() != null || sourceFile.link() != null) {
-                    throw new IOException("Replacing an owned generation requires both previous regular files");
+                if (artifact != null || sourceFile != null) {
+                    if (artifact == null || sourceFile == null || artifact.link() != null || sourceFile.link() != null) {
+                        throw new IOException("Replacing an owned generation requires both previous regular files");
+                    }
+                    ownership.verify(targets.get(0), artifact.sha256(), sourceFile.sha256());
                 }
-                ownership.verify(targets.get(0), artifact.sha256(), sourceFile.sha256());
+                // Owned-pair writers can stage references before installing the source files.
+                // Publish those files only after the journal holds both destinations and ownership passes.
+                writer.installSourceFiles(installSources);
+                check.check();
             }
             for (int index = 0; index < targets.size(); index++) {
                 pollCancellation.check();

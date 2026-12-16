@@ -1720,11 +1720,13 @@ STACK_CARRIER_MUTANTS = [
     ("scalar-metadata-accepts-detached-parameter", STACK_FLOW, STACK_CARRIER_TEST,
      'function.getParameter(parameter.getOrdinal()) != parameter ||', ''),
     ("indirect-metadata-ignores-pointee", STACK_FLOW, INDIRECT_METADATA_TEST,
-     '!effective.getDataType().isEquivalent(parameter.getFormalDataType()) ||', ''),
+     ' && effective.getDataType().isEquivalent(formal)', ''),
     ("indirect-metadata-accepts-empty-object", STACK_FLOW, INDIRECT_METADATA_TEST,
-     'parameter.getFormalDataType().getLength() <= 0 ||', ''),
+     'formal.getLength() <= 0 || ', ''),
     ("indirect-metadata-accepts-narrow-abi-pointer", STACK_FLOW, INDIRECT_METADATA_TEST,
      'bytes != memory.getPointerSize()', 'false'),
+    ("indirect-correction-admits-scalar", STACK_FLOW, STACK_CARRIER_TEST,
+     'return object instanceof Composite;', 'return true;'),
     ("stack-narrow-load-retires-intact-memory", STACK_FLOW, STACK_CARRIER_TEST,
      "if (opcode == PcodeOp.LOAD && operation.getNumInputs() == 2 && output.getSize() >= bytes) {",
      "if (opcode == PcodeOp.LOAD && output.getSize() < bytes) slots.clear();\n        if (opcode == PcodeOp.LOAD && operation.getNumInputs() == 2 && output.getSize() >= bytes) {"),
@@ -2065,6 +2067,15 @@ BOUNDED_SWITCH_MUTANTS = [
 ]
 
 LEXICAL_RECORD_MUTANTS = [
+    ('lexical-record-aliases-shifted-offset', "ghidradwarfforge/GhidraLexicalScopes.java", LEXICAL_RECORD_TEST,
+     'if (Long.compareUnsigned(Math.max(high, 0) - Math.min(low, 0), extent) > 0) {', 'if (false) {'),
+    ('lexical-record-bounds-high-offset-only', "ghidradwarfforge/GhidraLexicalScopes.java", LEXICAL_RECORD_TEST,
+     'Math.max(high, 0) - Math.min(low, 0), extent)', 'Math.max(high, 0), extent)'),
+    ('lexical-record-signed-extent', "ghidradwarfforge/GhidraLexicalScopes.java", LEXICAL_RECORD_TEST,
+     'Long.compareUnsigned(Math.max(high, 0)', 'Long.compare(Math.max(high, 0)'),
+    ('lexical-record-refuses-wrapped-rebase', "ghidradwarfforge/GhidraLexicalScopes.java", LEXICAL_RECORD_TEST,
+     'body.add(function.getEntryPoint().addWrap(low), function.getEntryPoint().addWrap(high));',
+     'if (Long.compareUnsigned(function.getEntryPoint().getOffset() + high, function.getEntryPoint().getAddressSpace().getMaxAddress().getOffset()) > 0) throw invalid("rebased lexical range overflow");\n                    body.add(function.getEntryPoint().addWrap(low), function.getEntryPoint().addWrap(high));'),
     ('lexical-record-ignores-type-id', "ghidradwarfforge/GhidraLexicalScopes.java", LEXICAL_RECORD_TEST,
      'function.getProgram().getDataTypeManager().getID(variable.getDataType()) != typeId ||', ''),
     ('lexical-record-ignores-size', "ghidradwarfforge/GhidraLexicalScopes.java", LEXICAL_RECORD_TEST,
@@ -2299,6 +2310,15 @@ PE_SECTION_TEST = JUNIT + "ghidradwarfforge.pe.PeSectionMappingTest"
 WINDOWS_X64_ABI = "ghidradwarfforge/targets/WindowsX64CallingConvention.java"
 WINDOWS_X64_TEST = "ghidradwarfforge.WindowsX64AllocationSmoke"
 WINDOWS_X64_ABI_MUTANTS = [
+    ("win64-union-carrier-uses-formal-width", STACK_FLOW, WINDOWS_X64_TEST,
+     'indirect && !parameter.isForcedIndirect() && storage != null ? storage.size() : parameter.getLength()',
+     'parameter.getLength()'),
+    ("win64-union-carrier-requires-ghidra-pointer", STACK_FLOW, WINDOWS_X64_TEST,
+     'if (!parameter.isForcedIndirect()) {', 'if (false) {'),
+    ("win64-union-alias-not-resolved", STACK_FLOW, WINDOWS_X64_TEST,
+     'while (object instanceof TypeDef alias) object = alias.getBaseDataType();', ''),
+    ("win64-union-pointer-register-uses-formal-width", STACK_FLOW, WINDOWS_X64_TEST,
+     'register.bitSize() == storage.size() * Byte.SIZE', 'register.bitSize() == parameter.getLength() * Byte.SIZE'),
     ("win64-drops-clangwindows", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
      'compiler.equals("windows") || compiler.equals("clangwindows")', 'compiler.equals("windows")'),
     ("win64-first-home-overlaps-return", WINDOWS_X64_ABI, WINDOWS_X64_TEST,
@@ -2518,6 +2538,12 @@ PE_NAMES_MUTANTS = [
      "!MessageDigest.isEqual(observed.digest(), hashBytes(previousPdbSha256))", "false"),
     ("pe-marker-disregards-sealed-contents", "ghidradwarfforge/pe/PdbOwnership.java", PE_OWNERSHIP_TEST,
      "!Arrays.equals(stored, SEAL, SIZE, computed, 0, HASH_BYTES)", "false"),
+    ("pe-marker-disregards-input-path", "ghidradwarfforge/pe/PdbOwnership.java", PE_OWNERSHIP_TEST,
+     "!Arrays.equals(stored, SIZE, PATH_SIZE, pathHash(inputPath), 0, HASH_BYTES)", "false"),
+    ("pe-marker-legacy-disregards-image", "ghidradwarfforge/pe/PdbOwnership.java", PE_OWNERSHIP_TEST,
+     "!Arrays.equals(stored, IMAGE_HASH, SOURCE_HASH, hashBytes(inputImageSha256), 0, HASH_BYTES)", "false"),
+    ("pe-marker-legacy-disregards-module-name", "ghidradwarfforge/pe/PdbOwnership.java", PE_OWNERSHIP_TEST,
+     "!streams.matchesModule(inputPath.getFileName().toString())", "false"),
 ]
 
 PE_REPORT_TEST = JUNIT + "ghidradwarfforge.output.PdbExportReportTest"
