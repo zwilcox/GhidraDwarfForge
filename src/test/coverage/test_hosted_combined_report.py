@@ -92,7 +92,8 @@ class CohortAdmission(unittest.TestCase):
             'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
             'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
         names.record['host'] = 'posix'
-        labels = ('case-0-first', 'case-0-repeat', 'foreign-error', 'edited-source-error', 'orphan-source-error',
+        labels = ('case-0-first', 'case-0-repeat', 'publication-logs-foreign', 'publication-logs-lone-pdb',
+            'publication-logs-edited-source', 'publication-logs-orphan-source',
             'cancelled-staged-source', 'case-0x2000000-first', 'case-0x2000000-repeat',
             'owned-replacement-before', 'owned-replacement-after')
         labels += ('shared-pdb-name-first', 'shared-pdb-name-different', 'shared-pdb-name-same-name',
@@ -104,7 +105,8 @@ class CohortAdmission(unittest.TestCase):
             'recordCounts': {'procedure': 2, 'data': 1, 'public': 1}, 'debugSha256': '8' * 64, 'sourceSha256': '9' * 64}
         self.names_oracle = {'status': 'PASS_HOST_PE_NAMES', 'fixture': {'inputSha256': 'a' * 64},
             'runs': {'0': names_run, '0x2000000': copy.deepcopy(names_run)},
-            'publication': {'foreign': 'FATAL', 'edited-source': 'FATAL', 'orphan-source': 'FATAL', 'cancelled': 'CANCELLED'},
+            'publication': {'foreign': 'FATAL', 'lone-pdb': 'FATAL', 'edited-source': 'FATAL',
+                'orphan-source': 'FATAL', 'cancelled': 'CANCELLED'},
             'ownedReplacement': {'oldName': 'curated_scale', 'newName': 'revised_scale', 'beforePdbSha256': '8' * 64,
                 'afterPdbSha256': 'b' * 64, 'beforeSourceSha256': '9' * 64, 'afterSourceSha256': 'c' * 64}}
         coverage.save(oracle, self.names_oracle)
@@ -297,6 +299,15 @@ class CohortAdmission(unittest.TestCase):
                     {**record, 'sessions': [row for row in sessions if row != removed]}, self.names_oracle)
         with self.assertRaisesRegex(ValueError, 'ownership checks'):
             hosted.host_pe_names_oracle({**record, 'sessions': [*sessions, alternate]}, self.names_oracle)
+
+    def test_names_coverage_requires_lone_pdb_refusal(self):
+        record = self.records['host-pe-names'].record
+        sessions = [row for row in record['sessions'] if row['label'] != 'publication-logs-lone-pdb']
+        with self.assertRaisesRegex(ValueError, 'ownership checks'):
+            hosted.host_pe_names_oracle({**record, 'sessions': sessions}, self.names_oracle)
+        publication = {**self.names_oracle['publication'], 'lone-pdb': 'SUCCESS'}
+        with self.assertRaisesRegex(ValueError, 'ownership checks'):
+            hosted.host_pe_names_oracle(record, {**self.names_oracle, 'publication': publication})
 
     def test_missing_collection_rejected(self):
         record = self.records['host-elf-export']
