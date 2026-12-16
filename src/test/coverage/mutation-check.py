@@ -2413,6 +2413,22 @@ PE_MACHINE_PIPELINE_MUTANTS = [
 ]
 
 PE_LOCATION_MUTANTS = [
+    ("pe-amd64-counts-pushes-as-allocation", "ghidradwarfforge/targets/WindowsAmd64UnwindInfo.java",
+     JUNIT + "ghidradwarfforge.targets.WindowsAmd64UnwindInfoTest",
+     "return new WindowsAmd64UnwindInfo(prologueBytes, allocated, pushed);",
+     "return new WindowsAmd64UnwindInfo(prologueBytes, allocated + pushed, pushed);"),
+    ("pe-amd64-counts-xmm-saves-as-pushes", "ghidradwarfforge/targets/WindowsAmd64UnwindInfo.java",
+     JUNIT + "ghidradwarfforge.targets.WindowsAmd64UnwindInfoTest",
+     "return new WindowsAmd64UnwindInfo(prologueBytes, allocated, pushed);",
+     "return new WindowsAmd64UnwindInfo(prologueBytes, allocated, pushed + 16 * xmmSlots.size());"),
+    ("pe-i386-anchors-at-cleanup", "ghidradwarfforge/targets/WindowsI386StackFrames.java",
+     JUNIT + "ghidradwarfforge.pe.WindowsI386StackFramesTest",
+     "row.cleanupBoundary() || row.callerOffset()", "row.callerOffset()"),
+    ("pe-i386-anchors-relative-to-caller", "ghidradwarfforge/targets/WindowsI386StackFrames.java",
+     JUNIT + "ghidradwarfforge.pe.WindowsI386StackFramesTest",
+     "RETURN_ADDRESS_BYTES - row.callerOffset()", "-row.callerOffset()"),
+    ("pe-frame-drops-proven-register-frame", PE_LOCATIONS, PE_INTERVAL_TEST,
+     "return frameRelative(memory.byteOffset(), ranges);", "return relative(register, memory.byteOffset(), ranges, false);"),
     ("pe-type-drops-formal-name", PE_SCOPES, PE_PLAN_TEST,
      "function, block, parameter.name(), parameter.name(),", 'function, block, parameter.name(), "",'),
     ("pe-type-relabels-formal-as-local", PE_SCOPES, PE_PLAN_TEST,

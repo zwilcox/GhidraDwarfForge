@@ -114,6 +114,23 @@ final class PdbLocalPlanTest {
     }
 
     @Test
+    void usesTheFrameOnlyInsideItsProvenStackPointerWindow() {
+        var identity = new RegisterIdentity("pe-x86_64", "x86:LE:64:default", "RSP");
+        var stack = new PdbContent.Register("RSP", 0, 64);
+        var visible = new PdbContent.Range(10, 20);
+        var framed = new PdbContent.Range(12, 16);
+        var anchor = new PdbLocalPlan.AnchorRange(framed,
+            new PdbStorageLowering.StackAnchor(stack, -32, PdbContent.FrameBase.STACK_POINTER));
+        var plan = PdbLocalPlan.build("value", "int", true, 4,
+            List.of(new LocationRange(10, 20, new RegisterRelativeStorage(identity, 40), evidence)),
+            List.of(visible), List.of(anchor), PdbContent.FrameBase.STACK_POINTER, lower, offset -> 0, control);
+        assertEquals(List.of(
+            new PdbContent.RegisterRelative(stack, 40, List.of(new PdbContent.Range(10, 12), new PdbContent.Range(16, 20))),
+            new PdbContent.FrameRelative(40, List.of(framed))), plan.local().locations());
+        assertTrue(plan.intervals().stream().allMatch(PdbLocalPlan.Interval::emitted));
+    }
+
+    @Test
     void rejectsOverlappingVisibilityAndKeepsAnEmptyScopeUnoptimized() {
         var plan = local(List.of(), List.of());
         assertTrue(plan.local().locations().isEmpty());
