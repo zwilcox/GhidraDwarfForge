@@ -118,8 +118,14 @@ def host_pe_names_oracle(record, oracle):
     labels = ['case-0-first', 'case-0-repeat', *(f'publication-logs-{case}' for case in refused),
         'cancelled-staged-source', 'case-0x2000000-first', 'case-0x2000000-repeat',
         'owned-replacement-before', 'owned-replacement-after']
+    recorded = [row.get('label') for row in record['sessions']]
+    labels.append('shared-pdb-name-first')
+    # Only case-insensitive input filesystems can exercise the alternate spelling.
+    if 'shared-pdb-name-alternate-spelling' in recorded:
+        labels.append('shared-pdb-name-alternate-spelling')
+    labels.extend(('shared-pdb-name-different', 'shared-pdb-name-same-name', 'shared-pdb-name-rebuilt'))
     publication = {**dict.fromkeys(refused, 'FATAL'), 'cancelled': 'CANCELLED'}
-    if (oracle.get('status') != 'PASS_HOST_PE_NAMES' or [row.get('label') for row in record['sessions']] != labels
+    if (oracle.get('status') != 'PASS_HOST_PE_NAMES' or recorded != labels
             or oracle.get('publication') != publication):
         raise ValueError('PE names coverage requires repeat, rebased, cancellation and ownership checks')
     runs = oracle.get('runs', {})

@@ -96,6 +96,8 @@ class CohortAdmission(unittest.TestCase):
             'publication-logs-edited-source', 'publication-logs-orphan-source',
             'cancelled-staged-source', 'case-0x2000000-first', 'case-0x2000000-repeat',
             'owned-replacement-before', 'owned-replacement-after')
+        labels += ('shared-pdb-name-first', 'shared-pdb-name-different', 'shared-pdb-name-same-name',
+            'shared-pdb-name-rebuilt')
         for label in labels:
             with names.jvm_option(label):
                 (names.root / names.record['sessions'][-1]['file']).write_bytes(b'not real probes')
@@ -283,6 +285,20 @@ class CohortAdmission(unittest.TestCase):
         changed['ownedReplacement']['afterPdbSha256'] = changed['ownedReplacement']['beforePdbSha256']
         with self.assertRaisesRegex(ValueError, 'distinct replacement'):
             hosted.host_pe_names_oracle(record, changed)
+
+    def test_names_coverage_requires_each_shared_pdb_probe(self):
+        record = self.records['host-pe-names'].record
+        sessions = record['sessions']
+        start = next(i for i, row in enumerate(sessions) if row['label'] == 'shared-pdb-name-first')
+        alternate = {'label': 'shared-pdb-name-alternate-spelling'}
+        hosted.host_pe_names_oracle(
+            {**record, 'sessions': [*sessions[:start + 1], alternate, *sessions[start + 1:]]}, self.names_oracle)
+        for removed in sessions[start:]:
+            with self.subTest(label=removed['label']), self.assertRaisesRegex(ValueError, 'ownership checks'):
+                hosted.host_pe_names_oracle(
+                    {**record, 'sessions': [row for row in sessions if row != removed]}, self.names_oracle)
+        with self.assertRaisesRegex(ValueError, 'ownership checks'):
+            hosted.host_pe_names_oracle({**record, 'sessions': [*sessions, alternate]}, self.names_oracle)
 
     def test_names_coverage_requires_lone_pdb_refusal(self):
         record = self.records['host-pe-names'].record
