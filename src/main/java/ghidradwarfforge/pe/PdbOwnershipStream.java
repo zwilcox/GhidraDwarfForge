@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.function.BooleanSupplier;
 
-/** Locates Forge's version-one ownership stream in the MSF layout produced by the Java writer. */
+/** Locates Forge's ownership stream in the MSF layout produced by the Java writer. */
 final class PdbOwnershipStream {
     private static final byte[] MSF_MAGIC =
         "Microsoft C/C++ MSF 7.00\r\n\u001aDS\0\0\0".getBytes(StandardCharsets.US_ASCII);
@@ -39,7 +39,9 @@ final class PdbOwnershipStream {
     }
 
     /** A marker smaller than one block occupies one physical extent, regardless of its stream number. */
-    long locate(String name, int markerSize) throws IOException {
+    record Marker(long offset, int size) { }
+
+    Marker locate(String name) throws IOException {
         Stream info = stream(1);
         require(info.word(0) == 20000404); // VC70 PDB info stream version
         int namesSize = info.word(28);
@@ -72,8 +74,21 @@ final class PdbOwnershipStream {
         }
         require(match > 1);
         Stream marker = stream(match);
-        require(marker.size == markerSize && markerSize > 0 && markerSize <= BLOCK);
-        return marker.blockAt(0);
+        require(marker.size > 0 && marker.size <= BLOCK);
+        return new Marker(marker.blockAt(0), marker.size);
+    }
+
+    /** The PE backend records the input filename as the first and only DBI module name. */
+    boolean matchesModule(String moduleName) throws IOException {
+        final int dbiHeaderBytes = 64;
+        final int moduleHeaderBytes = 64;
+        Stream dbi = stream(3);
+        require(dbi.word(0) == -1 && dbi.word(4) == 19990903);
+        int moduleBytes = dbi.word(24);
+        require(moduleBytes > moduleHeaderBytes && moduleBytes <= dbi.size - dbiHeaderBytes);
+        byte[] expected = (moduleName + "\0").getBytes(StandardCharsets.UTF_8);
+        return expected.length <= moduleBytes - moduleHeaderBytes &&
+            dbi.matches(dbiHeaderBytes + moduleHeaderBytes, expected);
     }
 
     private Stream stream(int index) throws IOException {
