@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "938aba375bbd607f0e0b18047f5f8926331e0122",
-    "runId": 50074749583,
+    "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
+    "runId": 50128939323,
     "metric": "LINE",
-    "covered": 29168,
-    "missed": 3314,
+    "covered": 29185,
+    "missed": 3315,
     "percent": "89.8",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "aa1f4a0ba4650ad60b8d9fd816e6d75795073dea1c388a6baa245327f4f32678",
+    "xmlSha256": "48145d9ccdfed816e1ac9a263fb8836f31fefa26e44d6737c906a6b50fae08a5",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -366,7 +366,7 @@
         {
             "source": "ghidradwarfforge/GhidraExportCommand.java",
             "covered": 0,
-            "missed": 494,
+            "missed": 495,
             "percent": "0.0"
         },
         {
@@ -1511,7 +1511,7 @@
         },
         {
             "source": "ghidradwarfforge/output/SourceBundle.java",
-            "covered": 188,
+            "covered": 187,
             "missed": 2,
             "percent": "98.9"
         },
@@ -1739,9 +1739,9 @@
         },
         {
             "source": "ghidradwarfforge/pe/PdbSymbolPlan.java",
-            "covered": 199,
+            "covered": 210,
             "missed": 9,
-            "percent": "95.7"
+            "percent": "95.9"
         },
         {
             "source": "ghidradwarfforge/pe/PdbVariableDeclarations.java",
@@ -1775,9 +1775,9 @@
         },
         {
             "source": "ghidradwarfforge/pe/PeWriterContext.java",
-            "covered": 43,
+            "covered": 47,
             "missed": 1,
-            "percent": "97.7"
+            "percent": "97.9"
         },
         {
             "source": "ghidradwarfforge/performance/ExportPhase.java",
@@ -1823,9 +1823,9 @@
         },
         {
             "source": "ghidradwarfforge/source/SourcePartitionPlan.java",
-            "covered": 100,
+            "covered": 103,
             "missed": 3,
-            "percent": "97.1"
+            "percent": "97.2"
         },
         {
             "source": "ghidradwarfforge/source/SyntheticSourceFile.java",
