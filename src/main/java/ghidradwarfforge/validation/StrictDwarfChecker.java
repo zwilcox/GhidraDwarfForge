@@ -52,12 +52,14 @@ public final class StrictDwarfChecker {
                 if (!s.isInactive() && s.isAllocated()) allocations.add(new DwarfAddressSpace.Section(s.virtualAddress(), s.size(),
                     s.isExecutableAllocation(), image.type() == 1 ? index : 0));
             }
-            var units = DwarfUnits.read(sections, new DwarfAddressSpace(width, allocations), mode);
+            var space = new DwarfAddressSpace(width, allocations);
+            var units = DwarfUnits.read(sections, space, mode);
             var addresses = new HashMap<String, Long>();
             for (var section : image.sections()) {
                 if (!section.isInactive()) addresses.putIfAbsent(section.name(), section.virtualAddress());
             }
-            var frames = DwarfFrames.verify(sections, addresses, width, image.machine(), image.byteOrder() == ByteOrder.BIG_ENDIAN);
+            var frames = DwarfFrames.verify(sections, addresses, width, image.machine(), image.byteOrder() == ByteOrder.BIG_ENDIAN,
+                DwarfFrames.exportedCode(mode, image.type(), space));
             ElfValidationSections.requireUnchanged(image);
             frames.alignment().forEach(output::println);
             output.println("forge-dwarf-check 1 units=" + units.units() + " entries=" + units.entries() +
