@@ -3,6 +3,7 @@ package ghidradwarfforge.pe;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.source.SourcePartitionPlan;
 import ghidradwarfforge.targets.MsvcClassHierarchy;
 
@@ -65,6 +66,7 @@ public record PeWriterContext(int machine, long preferredImageBase, PeImage.Iden
                 throw new IllegalArgumentException("Expected COFF sections in original file order");
             }
         }
+        requireSourceFileCount(sources.size());
         sources = List.copyOf(sources);
         classLayouts = List.copyOf(classLayouts);
         if (partitions != null && partitions.parts().size() != sources.size()) {
@@ -76,6 +78,13 @@ public record PeWriterContext(int machine, long preferredImageBase, PeImage.Iden
             if (!logicalNames.add(source.logicalName()) || !recordedNames.add(source.recordedName())) {
                 throw new IllegalArgumentException("Duplicate logical or recorded source name");
             }
+        }
+    }
+
+    public static void requireSourceFileCount(int count) {
+        if (count > PdbContent.Module.MAX_SOURCE_FILES) {
+            throw new IllegalArgumentException("PE/PDB modules support at most " + PdbContent.Module.MAX_SOURCE_FILES +
+                " source files, got " + count + "; increase --source-lines to create fewer parts");
         }
     }
 
