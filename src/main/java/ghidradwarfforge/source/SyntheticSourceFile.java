@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 import ghidradwarfforge.output.FileSystemPaths;
 
@@ -172,13 +173,44 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
             boundaries, mergeSourceLines(sourceLines), tokens);
     }
 
+    /**
+     * Finds the first line whose code, outside comments, names the function as a declarator.
+     * Block comments are tracked across lines, because a wrapped comment's continuation need
+     * not begin with an asterisk. Without such a line the function gets no declaration row.
+     */
     private static int declarationLine(String text, String functionName) {
+        var declarator = Pattern.compile("(?<![A-Za-z0-9_$])" + Pattern.quote(functionName) + "\\s*\\(");
         String[] lines = text.split("\\n", -1);
+        boolean inComment = false;
         for (int index = 0; index < lines.length; index++) {
-            String line = lines[index].strip();
-            if (!line.isEmpty() && !line.startsWith("/*") && !line.startsWith("*") &&
-                    !line.startsWith("//") && line.contains(functionName) &&
-                    line.contains("(")) {
+            String line = lines[index];
+            var code = new StringBuilder();
+            int position = 0;
+            while (position < line.length()) {
+                if (inComment) {
+                    int close = line.indexOf("*/", position);
+                    if (close < 0) {
+                        break;
+                    }
+                    inComment = false;
+                    position = close + 2;
+                    continue;
+                }
+                int open = line.indexOf("/*", position);
+                int lineComment = line.indexOf("//", position);
+                if (lineComment >= 0 && (open < 0 || lineComment < open)) {
+                    code.append(line, position, lineComment);
+                    break;
+                }
+                if (open < 0) {
+                    code.append(line, position, line.length());
+                    break;
+                }
+                code.append(line, position, open).append(' ');
+                inComment = true;
+                position = open + 2;
+            }
+            if (declarator.matcher(code).find()) {
                 return index + 1;
             }
         }
