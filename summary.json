@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "3c1456c6ac3b66aebe0bc4c82c0f9726a3c56641",
-    "runId": 49929065356,
+    "commit": "e12441a19083e03f0a959fb17d3afce0110bf806",
+    "runId": 50001504120,
     "metric": "LINE",
-    "covered": 29127,
-    "missed": 3317,
+    "covered": 29159,
+    "missed": 3314,
     "percent": "89.8",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "075e6ce930633097360a26b65c70f5e131eaf64a80a1cdf1bad7be0032897cd6",
+    "xmlSha256": "528765053ba02b53f434052c6ec9dbc8c79005034bed3fc1ed56dcc2b3b8f958",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -366,7 +366,7 @@
         {
             "source": "ghidradwarfforge/GhidraExportCommand.java",
             "covered": 0,
-            "missed": 492,
+            "missed": 494,
             "percent": "0.0"
         },
         {
@@ -485,9 +485,9 @@
         },
         {
             "source": "ghidradwarfforge/GhidraSyntheticSource.java",
-            "covered": 129,
-            "missed": 32,
-            "percent": "80.1"
+            "covered": 132,
+            "missed": 30,
+            "percent": "81.5"
         },
         {
             "source": "ghidradwarfforge/GhidraTargetAgreement.java",
@@ -965,7 +965,7 @@
         },
         {
             "source": "ghidradwarfforge/elf/ElfDebugRelocations.java",
-            "covered": 167,
+            "covered": 168,
             "missed": 4,
             "percent": "97.7"
         },
@@ -1055,7 +1055,7 @@
         },
         {
             "source": "ghidradwarfforge/elf/ElfValidationSections.java",
-            "covered": 102,
+            "covered": 105,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1157,9 +1157,9 @@
         },
         {
             "source": "ghidradwarfforge/elf/RiscvDwarfDifferences.java",
-            "covered": 35,
-            "missed": 6,
-            "percent": "85.4"
+            "covered": 49,
+            "missed": 3,
+            "percent": "94.2"
         },
         {
             "source": "ghidradwarfforge/elf/SectionlessDynamicSymbols.java",
@@ -2159,13 +2159,13 @@
         },
         {
             "source": "ghidradwarfforge/validation/DwarfInput.java",
-            "covered": 83,
+            "covered": 84,
             "missed": 1,
             "percent": "98.8"
         },
         {
             "source": "ghidradwarfforge/validation/DwarfLineProgram.java",
-            "covered": 162,
+            "covered": 171,
             "missed": 0,
             "percent": "100.0"
         },
@@ -2189,7 +2189,7 @@
         },
         {
             "source": "ghidradwarfforge/validation/DwarfUnits.java",
-            "covered": 177,
+            "covered": 178,
             "missed": 1,
             "percent": "99.4"
         },
