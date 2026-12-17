@@ -54,6 +54,7 @@ public final class DwarfOperandSmoke {
             for (int offsetWidth : List.of(4, 8)) {
                 testStrings(order, offsetWidth);
                 testLegacyOffsets(order, offsetWidth);
+                testVariableLengthRelocation(order, offsetWidth);
             }
             testAddresses(order);
             testIndexForms(order);
@@ -125,6 +126,18 @@ public final class DwarfOperandSmoke {
                 }
             }
         }
+    }
+
+    // A RISC-V ULEB128 difference keeps its span but has no value. A fixed-width operand of the
+    // same length must refuse it rather than read zero. An ordinary relocation there still applies.
+    private static void testVariableLengthRelocation(ByteOrder order, int width) throws IOException {
+        var bytes = new byte[width];
+        java.util.Arrays.fill(bytes, (byte)0x80);
+        bytes[width - 1] = 0;
+        var uleb = new DwarfInput(".debug_info", bytes, order, new TreeMap<>(Map.of(0, Relocation.variableLength(width))));
+        rejected("variable-length relocation", () -> uleb.at(0).relocated(width));
+        var fixed = new DwarfInput(".debug_info", bytes, order, new TreeMap<>(Map.of(0, new Relocation(97, 0, width))));
+        require(fixed.at(0).relocated(width) == 97, "fixed-width relocation value");
     }
 
     private static void testIndexForms(ByteOrder order) throws IOException {

@@ -102,6 +102,9 @@ end_unit:
             assert (rows >= 2 if obj.name.endswith('-debug.o') else rows == 0), report
     for obj, diagnostic in compiler_reader_corpus.riscv_difference_controls(work):
         verify(obj, obj.name, diagnostic)
+    for obj in compiler_reader_corpus.riscv_uleb_objects(work, llvm):
+        report = verify(obj, obj.name)
+        assert int(re.search(r' locations=(\d+)', report)[1]) > 0, report
     frame_controls = 0
     for kind, obj, linked in compiler_reader_corpus.frame_objects(work):
         for image in (obj, linked):

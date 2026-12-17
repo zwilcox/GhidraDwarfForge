@@ -18,9 +18,16 @@ import ghidradwarfforge.pdb.PdbWriter;
 public final class PdbBackend implements ExportBackend<PdbBackend.Result> {
     public static final String PRODUCER = "GhidraDwarfForge Java PDB";
     private final PeWriterContext context;
+    private final Path inputPath;
 
     public PdbBackend(PeWriterContext context) {
+        this(context, null);
+    }
+
+    /** The production caller supplies the resolved original executable path. */
+    public PdbBackend(PeWriterContext context, Path inputPath) {
         this.context = Objects.requireNonNull(context);
+        this.inputPath = inputPath;
     }
 
     public record Result(ExportModel.Target target, String identitySource,
@@ -48,7 +55,7 @@ public final class PdbBackend implements ExportBackend<PdbBackend.Result> {
         if (!target.equals(model.target())) throw new IOException("Export model target differs from the bound PE image");
         var plan = PdbSymbolPlan.build(context, model, control);
         var ownership = context.ownership();
-        byte[] marker = ownership == null ? null : PdbOwnership.marker(ownership.imageSha256(), ownership.sourceSha256());
+        byte[] marker = ownershipMarker(ownership);
         byte[] pdb = PdbWriter.write(plan.content(), control.cancelled(), marker);
         control.checkCancelled();
         try (var out = Files.newOutputStream(stagedDebugFile, StandardOpenOption.WRITE,
@@ -61,17 +68,25 @@ public final class PdbBackend implements ExportBackend<PdbBackend.Result> {
                 offset += count;
             }
         }
-        if (ownership != null) {
-            PdbOwnership.sealStage(stagedDebugFile, ownership.imageSha256(), ownership.sourceSha256(), control.cancelled());
+        if (marker != null) {
+            PdbOwnership.sealStage(stagedDebugFile, marker, control.cancelled());
         }
         control.checkCancelled();
         return new Result(target, context.identity().source().name(), plan.inventory(), plan.content().publics().size(),
             plan.locations());
     }
 
+    private byte[] ownershipMarker(PeWriterContext.Ownership ownership) throws IOException {
+        if (ownership == null) return null;
+        if (inputPath == null) return PdbOwnership.marker(ownership.imageSha256(), ownership.sourceSha256());
+        return PdbOwnership.marker(ownership.imageSha256(), ownership.sourceSha256(), inputPath);
+    }
+
     /** Identify the currently locked, intact Forge pair even after the PE has been rebuilt. */
     public static void verifyOwnership(Path pdb, String previousPdbSha256,
-            String previousSourceSha256, BooleanSupplier cancelled) throws IOException {
-        PdbOwnership.verify(pdb, previousSourceSha256, previousPdbSha256, cancelled);
+            String previousSourceSha256, Path inputPath, String inputImageSha256,
+            BooleanSupplier cancelled) throws IOException {
+        PdbOwnership.verify(pdb, previousSourceSha256, previousPdbSha256,
+            Objects.requireNonNull(inputPath, "original PE path"), inputImageSha256, cancelled);
     }
 }
