@@ -129,6 +129,7 @@ final class DwarfInput {
         var relocation = match.getValue();
         require(match.getKey() == offset && relocation.width() == width,
             "ELF relocation does not cover exactly the DWARF operand");
+        require(!relocation.variableLength(), "ELF variable-length relocation at a fixed-width DWARF operand");
         require(!relocation.unresolved() || (personality && relocation.relative() == relative),
             "unresolved CFI relocation outside a matching personality pointer");
         return relocation.value();

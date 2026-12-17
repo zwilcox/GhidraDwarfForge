@@ -34,7 +34,7 @@ PINS = {
     "source/src/frames.rs": "6a0e862bc6b490de665e0c46cf87b763313e5d8d987607e3684ede36d5e3dac9",
     "source/src/lists.rs": "797aca6869242b1b1f1349e3d7c760642a029e457e3cae2fb21730f71cd18044",
     "source/src/main.rs": "c66e1de201dddb7e4763d00a009a96948bd472acda4a900344f3b74c284661c9",
-    "source/src/riscv_differences.rs": "015c08ab4d981e8aa89743f89f2e09a4e044881a9e85ba5217c3f5f5a6f60e4a",
+    "source/src/riscv_differences.rs": "ab16cfbfc8a71f2e3227db0b5893ce025b243d50fc696169d24a81e10663b447",
     "source/src/units.rs": "adddf78cd6ec9f5e33dbcb44ad1b549799ad308750a08c533f85ed130c196a0f"
 }
 PROFILE = "forge-dwarf-check-1.0.0-and-llvm-verify"
