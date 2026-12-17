@@ -267,7 +267,7 @@ pull request's own copy of a workflow. Formal reviews and their dismissals arriv
 way: they start
 [`cross-track-review-event.yml`](../../.github/workflows/cross-track-review-event.yml),
 which has no token and only finishes, and its completion starts the gate through
-`workflow_run`, again with main's workflow and script. A run every ten minutes catches any
+`workflow_run`, again with main's workflow and script. A run every half hour catches any
 event that never arrives.
 
 Each run first lists the heads its event concerns, and writes nothing: the head of the pull

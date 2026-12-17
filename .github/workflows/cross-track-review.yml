@@ -8,7 +8,7 @@ name: Cross-track review
 # comment, which arrives as an issue_comment event. pull_request_review is not a trigger
 # here, because it runs the pull request's own copy of a workflow; formal reviews and
 # dismissals reach this workflow through workflow_run, when "Cross-track review event"
-# finishes. The schedule catches any event that never arrives.
+# finishes. The schedule, every half hour, catches any event that never arrives.
 #
 # Each run first lists the heads its event concerns, writing nothing: a pull request
 # event's or a review hand-off's own head, a commented pull request's head, or for the
@@ -43,7 +43,7 @@ on:
         workflows: [Cross-track review event]
         types: [completed]
     schedule:
-        - cron: "*/10 * * * *"
+        - cron: "*/30 * * * *"
     workflow_dispatch:
         inputs:
             head:
