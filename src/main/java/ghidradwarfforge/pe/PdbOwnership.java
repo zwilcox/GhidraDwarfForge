@@ -19,10 +19,13 @@ import ghidradwarfforge.pdb.PdbWriter;
 /** Identifies an intact Forge PDB and its published source before replacement. */
 final class PdbOwnership {
     private static final byte[] MAGIC = "GhidraDwarfForge\0PDB\0v1\0".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] PATH_MAGIC = "GhidraDwarfForge\0PDB\0v2\0".getBytes(StandardCharsets.US_ASCII);
     private static final int HASH_BYTES = 32;
+    private static final int IMAGE_HASH = MAGIC.length;
     private static final int SOURCE_HASH = MAGIC.length + HASH_BYTES;
     private static final int SEAL = SOURCE_HASH + HASH_BYTES;
     private static final int SIZE = SEAL + HASH_BYTES;
+    private static final int PATH_SIZE = SIZE + HASH_BYTES;
 
     private PdbOwnership() { }
 
@@ -30,13 +33,26 @@ final class PdbOwnership {
         return ByteBuffer.allocate(SIZE).put(MAGIC).put(hashBytes(imageSha256)).put(hashBytes(sourceSha256)).array();
     }
 
+    static byte[] marker(String imageSha256, String sourceSha256, Path inputPath) throws IOException {
+        byte[] bytes = Arrays.copyOf(marker(imageSha256, sourceSha256), PATH_SIZE);
+        System.arraycopy(PATH_MAGIC, 0, bytes, 0, PATH_MAGIC.length);
+        System.arraycopy(pathHash(inputPath), 0, bytes, SIZE, HASH_BYTES);
+        return bytes;
+    }
+
     /** Only the publisher's private stage is opened for writing. */
     static void sealStage(Path stage, String imageSha256, String sourceSha256, BooleanSupplier cancelled)
             throws IOException {
-        byte[] expected = marker(imageSha256, sourceSha256);
+        sealStage(stage, marker(imageSha256, sourceSha256), cancelled);
+    }
+
+    static void sealStage(Path stage, byte[] expected, BooleanSupplier cancelled) throws IOException {
         try (var file = FileChannel.open(stage, LinkOption.NOFOLLOW_LINKS, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
-            long offset = new PdbOwnershipStream(file, cancelled).locate(PdbWriter.OWNERSHIP_STREAM, SIZE);
-            if (!Arrays.equals(readMarker(file, offset), expected)) throw new IOException("Unexpected staged PDB marker");
+            var marker = new PdbOwnershipStream(file, cancelled).locate(PdbWriter.OWNERSHIP_STREAM);
+            long offset = marker.offset();
+            if (marker.size() != expected.length || !Arrays.equals(readMarker(file, offset, marker.size()), expected)) {
+                throw new IOException("Unexpected staged PDB marker");
+            }
             var seal = ByteBuffer.wrap(hashWithZeroSeal(file, offset + SEAL, cancelled, null));
             while (seal.hasRemaining()) {
                 check(cancelled);
@@ -48,11 +64,21 @@ final class PdbOwnership {
     /** Verify the same bytes as the publisher's snapshot before authorizing replacement under its lock. */
     static void verify(Path existing, String previousSourceSha256, String previousPdbSha256,
             BooleanSupplier cancelled) throws IOException {
+        verify(existing, previousSourceSha256, previousPdbSha256, null, null, cancelled);
+    }
+
+    static void verify(Path existing, String previousSourceSha256, String previousPdbSha256,
+            Path inputPath, String inputImageSha256, BooleanSupplier cancelled) throws IOException {
         byte[] source = hashBytes(previousSourceSha256);
         try (var file = FileChannel.open(existing, LinkOption.NOFOLLOW_LINKS, StandardOpenOption.READ)) {
-            long offset = new PdbOwnershipStream(file, cancelled).locate(PdbWriter.OWNERSHIP_STREAM, SIZE);
-            byte[] stored = readMarker(file, offset);
-            if (!Arrays.equals(MAGIC, 0, MAGIC.length, stored, 0, MAGIC.length) ||
+            var streams = new PdbOwnershipStream(file, cancelled);
+            var marker = streams.locate(PdbWriter.OWNERSHIP_STREAM);
+            long offset = marker.offset();
+            boolean pathBound = marker.size() == PATH_SIZE;
+            if (!pathBound && marker.size() != SIZE) throw new IOException("PDB has no valid Forge ownership stream");
+            byte[] magic = pathBound ? PATH_MAGIC : MAGIC;
+            byte[] stored = readMarker(file, offset, marker.size());
+            if (!Arrays.equals(magic, 0, magic.length, stored, 0, magic.length) ||
                     !Arrays.equals(source, 0, HASH_BYTES, stored, SOURCE_HASH, SEAL)) {
                 throw new IOException("PDB ownership marker does not identify the published Forge source");
             }
@@ -62,11 +88,27 @@ final class PdbOwnership {
                     !MessageDigest.isEqual(observed.digest(), hashBytes(previousPdbSha256))) {
                 throw new IOException("PDB differs from its sealed Forge generation or publication snapshot");
             }
+            if (inputPath != null) {
+                if (pathBound) {
+                    if (!Arrays.equals(stored, SIZE, PATH_SIZE, pathHash(inputPath), 0, HASH_BYTES)) {
+                        throw new IOException("PDB belongs to a different PE module path. Choose a separate output path.");
+                    }
+                }
+                else if (!Arrays.equals(stored, IMAGE_HASH, SOURCE_HASH, hashBytes(inputImageSha256), 0, HASH_BYTES) ||
+                        !streams.matchesModule(inputPath.getFileName().toString())) {
+                    throw new IOException("Legacy PDB ownership cannot identify this PE input. Choose a separate output path.");
+                }
+            }
         }
     }
 
-    private static byte[] readMarker(FileChannel file, long offset) throws IOException {
-        ByteBuffer data = ByteBuffer.allocate(SIZE);
+    private static byte[] pathHash(Path inputPath) throws IOException {
+        Path entry = inputPath.toRealPath(LinkOption.NOFOLLOW_LINKS);
+        return FileDigests.newSha256().digest(entry.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static byte[] readMarker(FileChannel file, long offset, int size) throws IOException {
+        ByteBuffer data = ByteBuffer.allocate(size);
         while (data.hasRemaining()) {
             if (file.read(data, offset + data.position()) <= 0) throw new IOException("Truncated PDB ownership marker");
         }

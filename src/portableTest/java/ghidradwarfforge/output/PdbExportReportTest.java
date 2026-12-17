@@ -243,9 +243,15 @@ class PdbExportReportTest {
             assertEquals(1, terminalStatus(path));
             report.addProperty("targetScope", staticScope);
             report.addProperty("machine", 0x8664);
+            String architecture = report.get("architecture").getAsString();
+            int addressBits = report.get("addressBits").getAsInt();
+            report.addProperty("architecture", "x86_64");
+            report.addProperty("addressBits", 64);
             Files.writeString(path, report.toString());
             assertEquals(1, terminalStatus(path));
             report.addProperty("machine", machine);
+            report.addProperty("architecture", architecture);
+            report.addProperty("addressBits", addressBits);
             report.remove("targetScope");
             Files.writeString(path, report.toString());
             assertEquals(1, terminalStatus(path));
@@ -524,6 +530,43 @@ class PdbExportReportTest {
         json.remove("globalsExported");
         json.remove("publicNamesExported");
         Files.writeString(output, json.toString());
+        assertEquals(1, terminalStatus(output));
+    }
+
+    @Test
+    void terminalStatusRejectsAContradictoryPeTarget() throws Exception {
+        Path output = temp.resolve("target.json");
+        String valid = report().checkedJson(() -> false);
+        var reversed = new com.google.gson.JsonObject();
+        for (var entry : JsonParser.parseString(valid).getAsJsonObject().entrySet().stream().toList().reversed()) {
+            reversed.add(entry.getKey(), entry.getValue());
+        }
+        Files.writeString(output, reversed.toString());
+        assertEquals(0, terminalStatus(output));
+
+        reversed.addProperty("addressBits", 32);
+        Files.writeString(output, reversed.toString());
+        assertEquals(1, terminalStatus(output));
+
+        var machine = JsonParser.parseString(valid).getAsJsonObject();
+        machine.addProperty("machine", 0xaa64);
+        Files.writeString(output, machine.toString());
+        assertEquals(1, terminalStatus(output));
+
+        var architecture = JsonParser.parseString(valid).getAsJsonObject();
+        architecture.addProperty("architecture", "aarch64");
+        Files.writeString(output, architecture.toString());
+        assertEquals(1, terminalStatus(output));
+    }
+
+    @Test
+    void terminalStatusRejectsAnUnsupportedPeMachine() throws Exception {
+        var json = JsonParser.parseString(report().checkedJson(() -> false)).getAsJsonObject();
+        json.addProperty("machine", 0x0200);
+        Path output = temp.resolve("unsupported-machine.json");
+        Files.writeString(output, json.toString());
+        var rejected = assertThrows(IOException.class, () -> PdbExportReport.validate(output, () -> false));
+        assertTrue(rejected.getMessage().contains("Unsupported PE COFF machine 0x0200"), rejected::getMessage);
         assertEquals(1, terminalStatus(output));
     }
 

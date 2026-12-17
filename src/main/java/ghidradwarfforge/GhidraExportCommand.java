@@ -510,7 +510,7 @@ public final class GhidraExportCommand {
     private void runPeExport(Path input, Path requestedOutput, String[] arguments, Map<String, String> options,
             GhidraExportConsistency consistency) throws Exception {
         for (String option : options.keySet()) {
-            if (!Set.of("export", "input", "output", "packaged-natives", "source-lines").contains(option)) {
+            if (!Set.of("export", "input", "output", "packaged-natives", "source-lines", "decompile-timeout").contains(option)) {
                 throw new IllegalArgumentException("The PE/PDB exporter does not support --" + option);
             }
         }
@@ -523,8 +523,9 @@ public final class GhidraExportCommand {
         var protectedInputs = collectProtectedInputs(paths.input(), null, null);
         CompanionArtifactPublisher.validate(consistency.inputPath(), outputs, protectedInputs.toArray(Path[]::new));
         String sourceName = paths.source().getFileName().toString();
+        int decompileTimeout = GhidraSyntheticSource.timeoutSeconds(options.get("decompile-timeout"));
         var extraction = GhidraPeSymbols.extract(currentProgram, image, consistency.observedInput(), target,
-            sourceName, monitor, script::println);
+            sourceName, monitor, script::println, decompileTimeout);
         var model = extraction.model();
         var classLayouts = GhidraMsvcRtti.read(currentProgram, image, consistency.observedInput(), monitor, script::println);
         var source = model.program().syntheticSource();
@@ -534,10 +535,11 @@ public final class GhidraExportCommand {
         var protectedSourcePaths = new ArrayList<>(protectedInputs);
         protectedSourcePaths.addAll(outputs);
         if (bundle != null) {
+            PeWriterContext.requireSourceFileCount(bundle.manifest().parts().size());
             var partPaths = bundle.fileNames().stream().map(paths.source().getParent()::resolve).toList();
             GhidraProjectOutputProtection.requireSafeOutputs(currentProgram, partPaths, monitor);
         }
-        String module = input.getFileName().toString();
+        String module = paths.input().toRealPath(LinkOption.NOFOLLOW_LINKS).getFileName().toString();
         var control = new ExportControl(monitor::isCancelled, script::println);
         class Generation implements CompanionArtifactPublisher.GenerationWriter {
             PdbExportReport.Prepared report;
@@ -570,7 +572,7 @@ public final class GhidraExportCommand {
                 }
                 var context = new PeWriterContext(image.machine(), image.preferredImageBase(), image.identity(), image.sections(),
                     module, module + ".obj", files, ownership, bundle == null ? null : bundle.partitions(), classLayouts);
-                var result = new PdbBackend(context).write(model, stages.get(0), control);
+                var result = new PdbBackend(context, paths.input()).write(model, stages.get(0), control);
                 var artifacts = new ExportReport.Artifacts(paths.input().toString(), consistency.inputSha256(),
                     paths.artifact().toString(), FileDigests.read(stages.get(0), control.cancelled()).sha256(),
                     paths.source().toString(), sourceDigest);
@@ -582,7 +584,8 @@ public final class GhidraExportCommand {
         consistency.requireUnchanged(control.cancelled());
         var cleanup = CompanionArtifactPublisher.stageAndPublishOwnedPair(consistency.inputPath(), paths.artifact(),
             paths.source(), generation, (existing, previousPdb, previousSource) ->
-                PdbBackend.verifyOwnership(existing, previousPdb, previousSource, control.cancelled()),
+                PdbBackend.verifyOwnership(existing, previousPdb, previousSource, paths.input(),
+                    consistency.inputSha256(), control.cancelled()),
             generation::verify, monitor::checkCancelled);
         committedPdbReport = generation.report;
         cleanup.ifPresent(problem -> publicationWarnings.add(problem.getMessage()));

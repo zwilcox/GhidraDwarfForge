@@ -31,14 +31,15 @@ final class GhidraPeSymbols {
 
     static Extraction extract(Program program, PeImage image, FileDigests.Observation original,
             ExportModel.Target target, String sourceName,
-            TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException, IOException {
+            TaskMonitor monitor, Consumer<String> diagnostic, int decompileTimeout) throws CancelledException, IOException {
         String languageId = program.getLanguageID().getIdAsString();
         long delta = AddressNormalizer.rebaseDelta(program.getImageBase().getOffset(), image.preferredImageBase());
         var extraction = GhidraFunctionSymbols.extractDetailed(program, monitor, diagnostic, delta);
         var functions = extraction.functions();
         var abi = ghidradwarfforge.targets.WindowsX64CallingConvention.forProgram(program, image);
         var allocation = abi.<GhidraParameterAllocation>map(profile -> profile).orElse(GhidraParameterAllocation.UNCHANGED);
-        var decompiled = GhidraSyntheticSource.decompileDetailed(program, functions, delta, monitor, allocation, diagnostic);
+        var decompiled = GhidraSyntheticSource.decompileDetailed(program, functions, delta, monitor, allocation,
+            diagnostic, decompileTimeout);
         var registers = abi.isPresent() ? abi.get().registers(monitor) : languageRegisters(program, target, monitor);
         ProgramTypeModel types;
         var path = original.path();

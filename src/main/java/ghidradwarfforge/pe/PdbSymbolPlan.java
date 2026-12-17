@@ -2,9 +2,11 @@ package ghidradwarfforge.pe;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.List;
 import java.util.OptionalLong;
@@ -16,6 +18,7 @@ import ghidradwarfforge.export.ExportInventory.Omission;
 import ghidradwarfforge.export.ExportModel;
 import ghidradwarfforge.export.ExportRequest.PublicName;
 import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.output.SourceBundle;
 import ghidradwarfforge.types.LexicalScopeModel;
 import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.pdb.PdbIdentity;
@@ -39,6 +42,26 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
     static final int MAX_DATA_OR_PUBLIC_NAME_BYTES = 0xff00 - 15;
 
     static PdbSymbolPlan build(PeWriterContext context, ExportModel model, ExportControl control) {
+        control.checkCancelled();
+        var partitions = context.partitions();
+        if (partitions != null && model.program().syntheticSource() != null) {
+            partitions.requireSource(model.program().syntheticSource());
+        }
+        var files = new ArrayList<PdbContent.SourceFile>();
+        for (int index = 0; index < context.sources().size(); index++) {
+            control.checkCancelled();
+            var file = context.sources().get(index);
+            byte[] checksum = file.sha256();
+            if (partitions != null) {
+                var part = SourceBundle.Part.fromPartition(partitions.parts().get(index));
+                String leaf = part.fileName();
+                if (!leaf.equals(file.recordedName()) || !leaf.equals(file.logicalName()) ||
+                        !Arrays.equals(HexFormat.of().parseHex(part.sha256()), checksum)) {
+                    throw new IllegalArgumentException("PDB source file does not match source partition " + part.file());
+                }
+            }
+            files.add(new PdbContent.SourceFile(file.recordedName(), PdbContent.ChecksumKind.SHA256, checksum));
+        }
         var omissions = new ArrayList<Omission>();
         var sections = new ArrayList<PdbSection>();
         for (var original : context.sections()) {
@@ -210,11 +233,6 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
         var languageBasis = ModuleLanguageBasis.SYNTHETIC_C;
         if (model.moduleLanguage() == ExportModel.Language.CXX) languageBasis = ModuleLanguageBasis.MODEL_CXX;
         else if (!context.classLayouts().isEmpty()) languageBasis = ModuleLanguageBasis.MSVC_CLASS_LAYOUT;
-        var files = new ArrayList<PdbContent.SourceFile>();
-        for (var file : context.sources()) {
-            control.checkCancelled();
-            files.add(new PdbContent.SourceFile(file.recordedName(), PdbContent.ChecksumKind.SHA256, file.sha256()));
-        }
         var lines = new ArrayList<PdbContent.Line>();
         for (var row : model.program().instructionLines()) {
             control.checkCancelled();
@@ -224,8 +242,8 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
                         range.end() - range.start(), row.address(), row.byteLength())))) continue;
             int file = 0;
             int number = row.logicalLine();
-            if (context.partitions() != null) {
-                var position = context.partitions().locate(number);
+            if (partitions != null) {
+                var position = partitions.locate(number);
                 file = position.file() - 1;
                 number = position.line();
             }

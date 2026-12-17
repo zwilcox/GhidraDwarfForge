@@ -68,7 +68,9 @@ int main(void) { return retained(2) != 5; }
         if version == 5 and not second:
             run([llvm, "--verify", "--debug-info", "--debug-line", image])
         verify(image, "original")
-        verify(image, "export", "outside a valid")
+        # Forge exports only DWARF 5, so Java export mode rejects an older line table first.
+        older = version < 5 and not args.rust_checker
+        verify(image, "export", "exported line program is not DWARF 5" if older else "outside a valid")
         assert hashlib.sha256(image.read_bytes()).digest() == original
 
     for version in (4, 5):
