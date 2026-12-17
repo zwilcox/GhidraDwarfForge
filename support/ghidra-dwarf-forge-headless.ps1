@@ -302,7 +302,8 @@ if ($FirmwareInputs -and $Log) {
     Exit-Usage '-FirmwareInputs requires a private temporary log; omit -Log to protect every selected input'
 }
 
-$headless = Join-Path $GhidraDirectory 'support\analyzeHeadless.bat'
+$launcherName = if ($IsWindows) { 'analyzeHeadless.bat' } else { 'analyzeHeadless' }
+$headless = Join-Path (Join-Path $GhidraDirectory 'support') $launcherName
 $requiredFiles = @($headless)
 foreach ($required in $requiredFiles) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {

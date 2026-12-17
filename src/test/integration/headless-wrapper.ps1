@@ -4,7 +4,8 @@ $wrapper = Join-Path $repositoryDirectory 'support\ghidra-dwarf-forge-headless.p
 $work = Join-Path ([IO.Path]::GetTempPath()) "ghidra-dwarf-forge-wrapper-test-$([guid]::NewGuid())"
 $fakeGhidra = Join-Path $work 'fake-ghidra'
 $fakeSupport = Join-Path $fakeGhidra 'support'
-$launcher = Join-Path $fakeSupport 'analyzeHeadless.bat'
+$launcherName = if ($IsWindows) { 'analyzeHeadless.bat' } else { 'analyzeHeadless' }
+$launcher = Join-Path $fakeSupport $launcherName
 $argumentLog = Join-Path $work 'arguments.txt'
 $locationRunner = Join-Path $work 'invoke-from-location.ps1'
 $powershell = (Get-Process -Id $PID).Path
@@ -76,7 +77,7 @@ for ($index = 0; $index -lt $options.Count; $index += 2) {
 & $Wrapper @parameters
 exit $LASTEXITCODE
 '@)
-    if ($env:OS -eq 'Windows_NT') {
+    if ($IsWindows) {
         [IO.File]::WriteAllText($launcher, @'
 @echo off
 > "%FAKE_ARGUMENT_LOG%" echo launched %*
