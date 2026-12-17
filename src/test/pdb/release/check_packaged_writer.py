@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import tempfile
 from urllib.parse import unquote, urlparse
@@ -78,14 +77,16 @@ def check(ghidra, module, reference, result_path, jdk):
     jar = (module / "lib/GhidraDwarfForge.jar").resolve(strict=True)
     classes = writer_dependencies(jar, jdk / "bin/jdeps")
     baseline = report(reference / "export.log")
-    artifacts = {key: reference / Path(baseline["artifacts"][key + "Path"]).name for key in ("input", "output", "source")}
-    if any(sha(path) != baseline["artifacts"][key + "Sha256"] for key, path in artifacts.items()):
+    original = Path(baseline["artifacts"]["inputPath"])
+    artifacts = {key: reference / Path(baseline["artifacts"][key + "Path"]).name for key in ("output", "source")}
+    if (sha(original) != baseline["artifacts"]["inputSha256"] or
+            any(sha(path) != baseline["artifacts"][key + "Sha256"] for key, path in artifacts.items())):
         raise ValueError("the reference pair has changed since the installed export")
     result_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=result_path.parent, prefix="pdb-runtime-") as work:
         work = Path(work).resolve()
-        original = work / artifacts["input"].name
-        shutil.copyfile(artifacts["input"], original)
+        # Keep the input path in the sealed ownership stream identical to the reference.
+        output = work / artifacts["output"].name
         log, trace = work / "export.log", work / "runtime.trace"
         environment = os.environ.copy()
         logging = f"-Xlog:class+load=info:file={work}/classes-%p.log"
@@ -93,7 +94,8 @@ def check(ghidra, module, reference, result_path, jdk):
         with log.open("wb") as stream:
             process = subprocess.run(["strace", "-f", "-qq", "-s", "2048", "-e", "trace=execve,execveat,open,openat,openat2",
                 "-o", trace, module / "support/ghidra-dwarf-forge-headless", "--ghidra-dir=" + str(ghidra),
-                "--import=" + str(original)], env=environment, cwd=work, stdout=stream, stderr=subprocess.STDOUT, timeout=360)
+                "--import=" + str(original), "--output=" + str(output)],
+                env=environment, cwd=work, stdout=stream, stderr=subprocess.STDOUT, timeout=360)
         if process.returncode:
             raise RuntimeError(f"traced PE export failed ({process.returncode}): " +
                 "\n".join(log.read_text(errors="replace").splitlines()[-18:]))
@@ -105,9 +107,10 @@ def check(ghidra, module, reference, result_path, jdk):
         if not loaded or any(urlparse(uri).scheme != "file" or not Path(unquote(urlparse(uri).path)).samefile(jar)
                 for uri in loaded):
             raise ValueError(f"could not bind the active Java PDB writer to the installed artifact: {loaded}")
-        for key, previous in artifacts.items():
+        expected_paths = {"input": original, **{key: work / path.name for key, path in artifacts.items()}}
+        for key, expected in expected_paths.items():
             actual = Path(current["artifacts"][key + "Path"])
-            if actual.parent.resolve() != work or actual.name != previous.name or sha(actual) != sha(previous):
+            if not actual.samefile(expected) or sha(actual) != baseline["artifacts"][key + "Sha256"]:
                 raise ValueError(f"traced {key} differs from verified input or normal export")
         result = {"jarSha256": sha(jar), "writerClasses": classes, "externalJavaModules": ["java.base"],
             "observedCommands": trace_export(trace), "imageSha256": sha(original), "pdbSha256": sha(artifacts["output"]),

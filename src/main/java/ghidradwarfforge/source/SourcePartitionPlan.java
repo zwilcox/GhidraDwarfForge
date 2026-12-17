@@ -31,6 +31,7 @@ public final class SourcePartitionPlan {
         private final int lastLogicalLine;
         private final boolean oversized;
         private final byte[] utf8;
+        private final String sha256;
 
         private Part(int file, int first, int last, int limit, byte[] utf8) {
             this.file = file;
@@ -38,6 +39,7 @@ public final class SourcePartitionPlan {
             this.lastLogicalLine = last;
             this.oversized = last - first + 1 > limit;
             this.utf8 = utf8;
+            this.sha256 = digest(utf8);
         }
 
         public int file() { return file; }
@@ -45,6 +47,8 @@ public final class SourcePartitionPlan {
         public int lastLogicalLine() { return lastLogicalLine; }
         public boolean oversized() { return oversized; }
         public byte[] utf8() { return utf8.clone(); }
+        public int byteCount() { return utf8.length; }
+        public String sha256() { return sha256; }
     }
 
     private final List<Part> parts;

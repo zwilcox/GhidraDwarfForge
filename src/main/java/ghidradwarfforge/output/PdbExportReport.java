@@ -210,6 +210,8 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
     private static final class Parser extends ReportValueReader {
         private int schemaVersion;
         private int machine;
+        private int addressBits;
+        private String architecture;
 
         Parser(JsonReader json, BooleanSupplier cancelled, ReportJsonReader.Limits limits) {
             super(json, cancelled, limits);
@@ -228,8 +230,9 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                     case "targetScope" -> require(text(true).equals(STATIC_ONLY), field);
                     case "format" -> require(text(true).equals("PE_PDB"), field);
                     case "status" -> require(text(true).equals("SUCCESS"), field);
-                    case "producer", "architecture" -> text(true);
-                    case "addressBits" -> require(Set.of(32, 64).contains(integer()), field);
+                    case "producer" -> text(true);
+                    case "architecture" -> architecture = text(true);
+                    case "addressBits" -> addressBits = integer();
                     case "machine" -> {
                         machine = integer();
                         require(machine > 0 && machine <= 0xffff, field);
@@ -264,6 +267,15 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                     default -> throw invalid("unknown PE/PDB field");
                 }
             });
+            PeTarget target;
+            try {
+                target = PeTarget.forMachine(machine);
+            }
+            catch (IllegalArgumentException unsupported) {
+                throw invalid(unsupported.getMessage());
+            }
+            require(architecture.equals(target.name()), "architecture disagrees with machine");
+            require(addressBits == target.addressBytes() * Byte.SIZE, "addressBits disagrees with machine");
             require((schemaVersion >= LOCATION_SCHEMA) == fields.contains("locations"), "location inventory");
             require((schemaVersion == EXPERIMENTAL_SCHEMA) == fields.contains("targetScope"), "experimental scope");
             if (schemaVersion == EXPERIMENTAL_SCHEMA) require(PeTarget.isExperimentalStatic(machine), "experimental machine");

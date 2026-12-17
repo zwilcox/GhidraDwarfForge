@@ -41,22 +41,31 @@ def write_json(path, value):
 
 
 def export(args, project, image, log, pdb=None, success=True, *, project_name="Names", source_lines=None,
-           coverage=None, coverage_label=None):
+           coverage=None, coverage_label=None, program_name=None, decompile_timeout=None, gdb_loader=False):
+    program = program_name if program_name is not None else image.name
     if WINDOWS:
         command = ["pwsh", "-NoProfile", "-File", args.wrapper, "-GhidraDirectory", args.ghidra,
-            "-ProjectDirectory", project, "-ProjectName", project_name, "-Program", image.name, "-Input", image,
+            "-ProjectDirectory", project, "-ProjectName", project_name, "-Program", program, "-Input", image,
             "-Log", log]
         if pdb:
             command.extend(["-Output", pdb])
         if source_lines is not None:
             command.extend(["-SourceLines", str(source_lines)])
+        if decompile_timeout is not None:
+            command.extend(["-DecompileTimeout", str(decompile_timeout)])
+        if gdb_loader:
+            command.append("-GdbLoader")
     else:
         command = [args.wrapper, f"--ghidra-dir={args.ghidra}", f"--project-dir={project}",
-            f"--project-name={project_name}", f"--program={image.name}", f"--input={image}", f"--log={log}"]
+            f"--project-name={project_name}", f"--program={program}", f"--input={image}", f"--log={log}"]
         if pdb:
             command.append(f"--output={pdb}")
         if source_lines is not None:
             command.append(f"--source-lines={source_lines}")
+        if decompile_timeout is not None:
+            command.append(f"--decompile-timeout={decompile_timeout}")
+        if gdb_loader:
+            command.append("--gdb-loader")
     label = coverage_label or log.parent.name + "-" + log.stem
     run(command, log.with_suffix(".wrapper.log"), success, coverage=coverage, label=label)
     return log.read_text(encoding="utf-8", errors="replace")
@@ -72,7 +81,9 @@ def reader(headless, project, image, pdb, directory, label):
 def verify_publication(args, headless, project, image, case, compiler_pdb, results, coverage):
     original = digest(image)
     outcomes = {}
-    for failure in ("foreign", "edited-source", "orphan-source", "cancelled"):
+    logs = results / "publication-logs"
+    logs.mkdir()
+    for failure in ("foreign", "lone-pdb", "edited-source", "orphan-source", "cancelled"):
         folder = results / failure
         folder.mkdir()
         pdb = folder / "fixture.pdb"
@@ -85,17 +96,19 @@ def verify_publication(args, headless, project, image, case, compiler_pdb, resul
             assert not pdb.exists() and not source.exists()
             outcomes[failure] = "CANCELLED"
             continue
-        shutil.copyfile(case / "first.c", source)
-        if failure == "foreign":
+        if failure != "lone-pdb":
+            shutil.copyfile(case / "first.c", source)
+        if failure in ("foreign", "lone-pdb"):
             shutil.copyfile(compiler_pdb, pdb)
         elif failure == "edited-source":
             shutil.copyfile(case / "first.pdb", pdb)
             with source.open("ab") as stream:
                 stream.write(b"/* analyst edit */\n")
-        before = {path.name: digest(path) for path in (source, pdb) if path.exists()}
-        log = export(args, project, image, folder / "error.log", pdb, success=False, coverage=coverage)
+        before = {path.name: digest(path) for path in folder.iterdir()}
+        log = export(args, project, image, logs / (failure + ".log"), pdb, success=False,
+                     source_lines=4, coverage=coverage)
         assert '"status":"FATAL"' in log
-        after = {path.name: digest(path) for path in (source, pdb) if path.exists()}
+        after = {path.name: digest(path) for path in folder.iterdir()}
         assert before == after, failure
         outcomes[failure] = "FATAL"
     assert digest(image) == original
@@ -136,6 +149,57 @@ def replace_owned_pair(args, headless, project, case, out, facts, coverage):
             "oldName": previous["name"], "newName": revised["name"], "rva": rva}
 
 
+def verify_shared_pdb_name(args, headless, project_root, original, out, coverage=None):
+    folder = out / "shared-pdb-name"
+    inputs = folder / "inputs"
+    inputs.mkdir(parents=True)
+    first = inputs / "fixture.exe"
+    second = inputs / "different.exe"
+    pdb = inputs / "fixture.pdb"
+    source = inputs / "fixture.pdb.c"
+    shutil.copyfile(original, first)
+    alternate = folder / "different.c"
+    alternate.write_text("volatile int different_value = 17;\nint entry(void) { return different_value; }\n",
+                         encoding="utf-8")
+    obj = folder / "different.obj"
+    run([args.clang, "--target=x86_64-pc-windows-msvc", "-g", "-gcodeview", "-O0", "-ffreestanding",
+         "-c", alternate, "-o", obj], folder / "compile.log")
+    run([args.linker, "/entry:entry", "/subsystem:console", "/nodefaultlib", "/debug:full", "/brepro",
+         f"/pdb:{folder / 'compiler.pdb'}", "/pdbaltpath:fixture.pdb", f"/out:{second}", obj], folder / "link.log")
+    first_image, second_image = digest(first), digest(second)
+    assert first_image != second_image
+    project = project_root / "shared-pdb-name"
+    project.mkdir()
+    run([headless, project, "Names", "-import", first, second], folder / "import.log")
+    export(args, project, first, folder / "first.log", coverage=coverage)
+    before = (digest(pdb), digest(source))
+    alternate_spelling = first.with_name(first.name.upper())
+    if alternate_spelling.exists() and first.samefile(alternate_spelling):
+        export(args, project, alternate_spelling, folder / "alternate-spelling.log", pdb,
+               coverage=coverage, program_name=first.name)
+        assert before == (digest(pdb), digest(source))
+    log = export(args, project, second, folder / "different.log", success=False, coverage=coverage)
+    assert '"status":"FATAL"' in log and "different PE module" in log
+    assert before == (digest(pdb), digest(source))
+    assert (first_image, second_image) == (digest(first), digest(second))
+
+    same_name = folder / "other-input" / first.name
+    same_name.parent.mkdir()
+    shutil.copyfile(second, same_name)
+    run([headless, project, "SameName", "-import", same_name], folder / "same-name-import.log")
+    log = export(args, project, same_name, folder / "same-name.log", pdb, success=False,
+                 project_name="SameName", coverage=coverage)
+    assert '"status":"FATAL"' in log and "different PE" in log
+    assert before == (digest(pdb), digest(source))
+    assert (first_image, second_image) == (digest(first), digest(same_name))
+
+    shutil.copyfile(second, first)
+    run([headless, project, "Rebuilt", "-import", first], folder / "rebuilt-import.log")
+    export(args, project, first, folder / "rebuilt.log", project_name="Rebuilt", coverage=coverage)
+    assert digest(first) == digest(second) == second_image
+    assert all(old != new for old, new in zip(before, (digest(pdb), digest(source))))
+
+
 def run_fixture(args, project_root, coverage=None):
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -154,8 +218,8 @@ def run_fixture(args, project_root, coverage=None):
         import_log = run([headless, project, "Names", "-import", image, "-scriptPath", HERE,
             "-postScript", "PrepareDbiFixture.java", str(facts["preferredBase"]), *rvas, delta], case / "curation.log")
         assert "PrepareDbiFixture.java> Prepared the recovered M2 PE symbols" in import_log
-        for attempt in ("first", "repeat"):
-            export(args, project, image, case / (attempt + ".log"), coverage=coverage)
+        for attempt, timeout in (("first", None), ("repeat", 37)):
+            export(args, project, image, case / (attempt + ".log"), coverage=coverage, decompile_timeout=timeout)
             for ext, leaf in ((".pdb", "fixture.pdb"), (".c", "fixture.pdb.c")):
                 shutil.copyfile(case / leaf, case / (attempt + ext))
         pdb = case / "fixture.pdb"
@@ -165,6 +229,14 @@ def run_fixture(args, project_root, coverage=None):
         if delta == "0":
             reference = reader(headless, project, image, compiler / "reference.pdb", compiler, "reference-inventory")
             controls = verify_publication(args, headless, project, image, case, compiler / "reference.pdb", out, coverage)
+            refused = out / "unsupported-pe-option"
+            refused.mkdir()
+            original = digest(image)
+            log = export(args, project, image, out / "unsupported-pe-option.log", refused / "fixture.pdb",
+                         success=False, coverage=coverage, coverage_label="unsupported-pe-option", gdb_loader=True)
+            assert "The PE/PDB exporter does not support --gdb-loader" in log
+            assert digest(image) == original and not any(refused.iterdir())
+            controls["unsupported-pe-option"] = "FATAL"
         reports[delta] = inspect(case, facts, reference)
     assert reports["0"]["coordinates"] == reports["0x2000000"]["coordinates"]
     payload = out / "inputs" / "symbols"
@@ -175,6 +247,7 @@ def run_fixture(args, project_root, coverage=None):
         hashes[name] = digest(payload / name)
     write_json(payload.parent / "manifest.json", {"pdb":"fixture.pdb", "rvas":facts["rvas"], "sha256":hashes})
     changed = replace_owned_pair(args, headless, project_root / "case-0", out / "case-0", out, facts, coverage)
+    verify_shared_pdb_name(args, headless, project_root, compiler / "input/fixture.exe", out, coverage)
     result = {"ownedReplacement": changed, "fixture": facts, "runs": reports, "publication": controls}
     write_json(out / "validation.json", result)
     if coverage is not None and coverage.enabled:

@@ -68,6 +68,7 @@ final class DwarfUnits {
             }
         }
         if (reader.units == 0 && mode != Mode.ORIGINAL) throw new IOException("missing DWARF compilation unit");
+        if (mode == Mode.EXPORT) reader.lines.requireReferenced();
         var aranges = sections.get(".debug_aranges");
         if (aranges != null) {
             for (var part : aranges.fragments()) {

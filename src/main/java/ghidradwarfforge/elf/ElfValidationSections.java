@@ -25,9 +25,23 @@ public final class ElfValidationSections {
 
     private ElfValidationSections() {}
 
-    public record Relocation(long value, int symbolSection, int width, boolean relative, boolean unresolved) {
+    /**
+     * A relocated debug field. A variable-length field, such as a RISC-V ULEB128 difference, keeps its
+     * span for overlap checks but has no fixed-width value, so fixed-width reads refuse it.
+     */
+    public record Relocation(long value, int symbolSection, int width, boolean relative, boolean unresolved,
+            boolean variableLength) {
         public Relocation(long value, int symbolSection, int width) {
             this(value, symbolSection, width, false, false);
+        }
+
+        public Relocation(long value, int symbolSection, int width, boolean relative, boolean unresolved) {
+            this(value, symbolSection, width, relative, unresolved, false);
+        }
+
+        /** A variable-length field the linker rewrote in place. */
+        public static Relocation variableLength(int width) {
+            return new Relocation(0, 0, width, false, false, true);
         }
     }
     public record Fragment(int sectionIndex, int groupIndex, int start, int end, long address) {}
