@@ -26,8 +26,8 @@ public final class MipsWideSignatureBoundarySmoke {
                 for (var order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
                     byte[] record = ByteBuffer.allocate(24).order(order).putShort((short) 0)
                         .put(new byte[] {64, 2, 2, 2, 0, 1}).putInt(0).putInt(0).putInt(1).putInt(0).array();
-                    var fixture = ElfBuildIdFixtures.create(root.resolve("input"), wide, order, record,
-                        List.of(new ElfBuildIdFixtures.View(0, 24, 8, 0x7000002a, 2)), List.of(), false, false, false, 0);
+                    var fixture = ElfMetadataFixtures.create(root.resolve("input"), wide, order, record,
+                        List.of(new ElfMetadataFixtures.View(0, 24, 8, 0x7000002a, 2)), List.of(), false, false, false, 0);
                     fixture.patch(18, 2, 8);
                     fixture.patch(wide ? 48 : 36, 4, wide ? 0x80000007L : 0x80000027L);
                     run(ElfImage.read(fixture.path()));

@@ -103,12 +103,12 @@ public final class MipsFloatingCallPolicySmoke {
         System.out.println("mips-floating-call-policy-smoke=PASS checks=" + checks);
     }
 
-    private static ElfBuildIdFixtures.Fixture fixture(Path path, ByteOrder order, int abi, int carrier) throws Exception {
+    private static ElfMetadataFixtures.Fixture fixture(Path path, ByteOrder order, int abi, int carrier) throws Exception {
         byte[] bytes = ByteBuffer.allocate(24).order(order).putShort((short) 0)
             .put(new byte[] { 32, 2, 1, 1, 0, (byte) abi }).putInt(0).putInt(0).putInt(1).putInt(0).array();
-        var f = ElfBuildIdFixtures.create(path, false, order, bytes,
-            (carrier & 1) != 0 ? List.of(new ElfBuildIdFixtures.View(0, 24, 8, 0x7000002a, 2)) : List.of(),
-            (carrier & 2) != 0 ? List.of(new ElfBuildIdFixtures.View(0, 24, 8, 0x70000003, 4)) : List.of(),
+        var f = ElfMetadataFixtures.create(path, false, order, bytes,
+            (carrier & 1) != 0 ? List.of(new ElfMetadataFixtures.View(0, 24, 8, 0x7000002a, 2)) : List.of(),
+            (carrier & 2) != 0 ? List.of(new ElfMetadataFixtures.View(0, 24, 8, 0x70000003, 4)) : List.of(),
             false, false, false, 0);
         f.patch(18, 2, 8);
         f.patch(36, 4, 0x70001007);

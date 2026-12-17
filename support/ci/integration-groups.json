@@ -1264,7 +1264,8 @@
                 "mips32be": "primary",
                 "mips32le": "primary"
             },
-            "stepSha256": "20a3a1a939ec19507c3bb871bf08df4cb25a4badecee5cd90c065eae8efa82e0"
+            "stepSha256": "20a3a1a939ec19507c3bb871bf08df4cb25a4badecee5cd90c065eae8efa82e0",
+            "retiredBecause": "ElfBuildId, the class it tested, has been removed: no production path reached it."
         },
         {
             "id": "target-078",

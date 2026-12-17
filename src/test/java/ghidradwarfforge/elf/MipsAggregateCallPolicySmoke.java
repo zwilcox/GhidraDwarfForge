@@ -114,19 +114,19 @@ public final class MipsAggregateCallPolicySmoke {
         System.out.println("mips-aggregate-call-policy-smoke=PASS checks=" + checks);
     }
 
-    private static ElfBuildIdFixtures.Fixture fixture(Path path, ByteOrder order, int abi, int carrier) throws Exception {
+    private static ElfMetadataFixtures.Fixture fixture(Path path, ByteOrder order, int abi, int carrier) throws Exception {
         byte[] bytes = ByteBuffer.allocate(24).order(order).putShort((short) 0)
             .put(new byte[] { 32, 2, 1, 1, 0, (byte) abi }).putInt(0).putInt(0).putInt(1).putInt(0).array();
-        var f = ElfBuildIdFixtures.create(path, false, order, bytes,
-            (carrier & 1) != 0 ? List.of(new ElfBuildIdFixtures.View(0, 24, 8, 0x7000002a, 2)) : List.of(),
-            (carrier & 2) != 0 ? List.of(new ElfBuildIdFixtures.View(0, 24, 8, 0x70000003, 4)) : List.of(),
+        var f = ElfMetadataFixtures.create(path, false, order, bytes,
+            (carrier & 1) != 0 ? List.of(new ElfMetadataFixtures.View(0, 24, 8, 0x7000002a, 2)) : List.of(),
+            (carrier & 2) != 0 ? List.of(new ElfMetadataFixtures.View(0, 24, 8, 0x70000003, 4)) : List.of(),
             false, false, false, 0);
         f.patch(18, 2, 8);
         f.patch(36, 4, 0x70001007);
         return f;
     }
 
-    private static void metadataBoundaries(ElfBuildIdFixtures.Fixture fixture, ProgramTypeModel model) throws Exception {
+    private static void metadataBoundaries(ElfMetadataFixtures.Fixture fixture, ProgramTypeModel model) throws Exception {
         byte[] original = Files.readAllBytes(fixture.path());
         // Flip one independent ABI assertion at a time, leaving a valid ELF and typed record.
         for (long[] field : List.of(new long[] {16, 2, 1}, new long[] {16, 2, 4},
@@ -157,8 +157,8 @@ public final class MipsAggregateCallPolicySmoke {
             }
         }
         byte[] record = Arrays.copyOfRange(original, (int) fixture.dataOffset(), (int) fixture.dataOffset() + 24);
-        var wide = ElfBuildIdFixtures.create(fixture.path().resolveSibling("o32-record-in-elf64.elf"), true,
-            fixture.order(), record, List.of(new ElfBuildIdFixtures.View(0, 24, 8, 0x7000002a, 2)),
+        var wide = ElfMetadataFixtures.create(fixture.path().resolveSibling("o32-record-in-elf64.elf"), true,
+            fixture.order(), record, List.of(new ElfMetadataFixtures.View(0, 24, 8, 0x7000002a, 2)),
             List.of(), false, false, false, 0);
         try {
             wide.patch(18, 2, 8);

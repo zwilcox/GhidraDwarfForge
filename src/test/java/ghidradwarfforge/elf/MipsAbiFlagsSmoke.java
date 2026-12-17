@@ -78,10 +78,10 @@ public final class MipsAbiFlagsSmoke {
                     f.patch(16, 2, 1);
                     require(!unchanged(path, MipsAbiFlags.Status.AVAILABLE).fp32PairContract(),
                         "relocatable object selected executable profile");
-                    var section = new ElfBuildIdFixtures.View(0, 24, 8, 0x7000002a, 2);
-                    var segment = new ElfBuildIdFixtures.View(0, 24, 8, 0x70000003, 4);
+                    var section = new ElfMetadataFixtures.View(0, 24, 8, 0x7000002a, 2);
+                    var segment = new ElfMetadataFixtures.View(0, 24, 8, 0x70000003, 4);
                     for (boolean duplicateSections : new boolean[] { false, true }) {
-                        var duplicate = ElfBuildIdFixtures.create(path, elf64, order, record,
+                        var duplicate = ElfMetadataFixtures.create(path, elf64, order, record,
                             duplicateSections ? List.of(section, section) : List.of(section),
                             duplicateSections ? List.of(segment) : List.of(segment, segment),
                             false, false, false, 0);
@@ -127,11 +127,11 @@ public final class MipsAbiFlagsSmoke {
             .put(new byte[] { 32, 2, 1, 1, 0, 1 }).putInt(0).putInt(0).putInt(1).putInt(0).array();
     }
 
-    private static ElfBuildIdFixtures.Fixture fixture(Path path, boolean elf64,
+    private static ElfMetadataFixtures.Fixture fixture(Path path, boolean elf64,
             ByteOrder order, byte[] bytes, int carrier) throws IOException {
-        var f = ElfBuildIdFixtures.create(path, elf64, order, bytes,
-            (carrier & 1) != 0 ? List.of(new ElfBuildIdFixtures.View(0, bytes.length, 8, 0x7000002a, 2)) : List.of(),
-            (carrier & 2) != 0 ? List.of(new ElfBuildIdFixtures.View(0, bytes.length, 8, 0x70000003, 4)) : List.of(),
+        var f = ElfMetadataFixtures.create(path, elf64, order, bytes,
+            (carrier & 1) != 0 ? List.of(new ElfMetadataFixtures.View(0, bytes.length, 8, 0x7000002a, 2)) : List.of(),
+            (carrier & 2) != 0 ? List.of(new ElfMetadataFixtures.View(0, bytes.length, 8, 0x70000003, 4)) : List.of(),
             false, false, false, 0);
         f.patch(18, 2, 8);
         f.patch(elf64 ? 48 : 36, 4, 0x70001007);
