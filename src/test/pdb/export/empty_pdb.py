@@ -87,13 +87,21 @@ def verify_pdb(path, target, guid, age, signature, symbols, object_name):
 
 
 def export_case(args, root, pe, origin, guid, age, signature, leaf, collection, *, variant=None):
+    fixture = root / (variant or origin)
+    input_dir = fixture / "input"
+    input_dir.mkdir(parents=True)
+    original = input_dir / "fixture.exe"
+    original.write_bytes(pe.data)
+    before = sha(original)
     files = {}
     for execution in ("first", "repeat"):
-        case = root / (variant or origin) / execution
-        case.mkdir(parents=True)
-        original = case / "fixture.exe"
-        original.write_bytes(pe.data)
-        before = sha(original)
+        case = fixture / execution
+        case.mkdir()
+        pdb = (input_dir if execution == "first" else case) / leaf
+        command = [args.wrapper, "--ghidra-dir=" + str(args.ghidra), "--import=" + str(original)]
+        if execution == "repeat":
+            # Publish a fresh pair while keeping the PE path bound into the PDB unchanged.
+            command.append("--output=" + str(pdb))
         transcript = case / "export.log"
         with collection.jvm_option(f"{root.name}-{variant or origin}-{execution}") as option:
             env = os.environ.copy()
@@ -102,8 +110,7 @@ def export_case(args, root, pe, origin, guid, age, signature, leaf, collection, 
                     raise ValueError("The headless launcher requires plain coverage paths")
                 env['GHIDRA_HEADLESS_JAVA_OPTIONS'] = ' '.join(filter(None, (
                     env.get('GHIDRA_HEADLESS_JAVA_OPTIONS'), option)))
-            run([args.wrapper, "--ghidra-dir=" + str(args.ghidra), "--import=" + str(original)],
-                case, transcript, env)
+            run(command, case, transcript, env)
         matches = REPORT.findall(transcript.read_text(encoding="utf-8"))
         assert len(matches) == 1, transcript
         report = json.loads(matches[0])
@@ -111,8 +118,7 @@ def export_case(args, root, pe, origin, guid, age, signature, leaf, collection, 
                 report["guidWire"], report["age"], report["signature"]) == (
                     "SUCCESS", "PE_PDB", origin, pe.machine, guid.hex(), age, signature), report
         assert report["functionsExported"] >= 2 and report["publicNamesExported"] >= 1, report
-        pdb = case / leaf
-        source = case / (leaf + ".c")
+        source = pdb.with_name(leaf + ".c")
         assert source.stat().st_size and before == sha(original), original
         for name, path in (("input", original), ("output", pdb), ("source", source)):
             assert Path(report["artifacts"][name + "Path"]).samefile(path)
@@ -122,10 +128,12 @@ def export_case(args, root, pe, origin, guid, age, signature, leaf, collection, 
             case, transcript)
         verify_pdb(pdb, pe.machine, guid, age, signature, transcript.read_text(encoding="utf-8"), original.name + ".obj")
         if execution == "first":
-            files = {"fixture.exe": original, leaf: pdb, source.name: source}
+            # Archive the default pair so Ghidra cannot load it during the next import.
+            files = {"fixture.exe": original, leaf: pdb.rename(case / leaf),
+                     source.name: source.rename(case / source.name)}
         else:
-            for name, first in files.items():
-                assert first.read_bytes() == (case / name).read_bytes(), (origin, name)
+            for artifact in (pdb, source):
+                assert files[artifact.name].read_bytes() == artifact.read_bytes(), (origin, artifact.name)
     return files
 
 
