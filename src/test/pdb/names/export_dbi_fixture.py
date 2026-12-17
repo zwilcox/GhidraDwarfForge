@@ -41,7 +41,7 @@ def write_json(path, value):
 
 
 def export(args, project, image, log, pdb=None, success=True, *, project_name="Names", source_lines=None,
-           coverage=None, coverage_label=None, program_name=None):
+           coverage=None, coverage_label=None, program_name=None, decompile_timeout=None, gdb_loader=False):
     program = program_name if program_name is not None else image.name
     if WINDOWS:
         command = ["pwsh", "-NoProfile", "-File", args.wrapper, "-GhidraDirectory", args.ghidra,
@@ -51,6 +51,10 @@ def export(args, project, image, log, pdb=None, success=True, *, project_name="N
             command.extend(["-Output", pdb])
         if source_lines is not None:
             command.extend(["-SourceLines", str(source_lines)])
+        if decompile_timeout is not None:
+            command.extend(["-DecompileTimeout", str(decompile_timeout)])
+        if gdb_loader:
+            command.append("-GdbLoader")
     else:
         command = [args.wrapper, f"--ghidra-dir={args.ghidra}", f"--project-dir={project}",
             f"--project-name={project_name}", f"--program={program}", f"--input={image}", f"--log={log}"]
@@ -58,6 +62,10 @@ def export(args, project, image, log, pdb=None, success=True, *, project_name="N
             command.append(f"--output={pdb}")
         if source_lines is not None:
             command.append(f"--source-lines={source_lines}")
+        if decompile_timeout is not None:
+            command.append(f"--decompile-timeout={decompile_timeout}")
+        if gdb_loader:
+            command.append("--gdb-loader")
     label = coverage_label or log.parent.name + "-" + log.stem
     run(command, log.with_suffix(".wrapper.log"), success, coverage=coverage, label=label)
     return log.read_text(encoding="utf-8", errors="replace")
@@ -210,8 +218,8 @@ def run_fixture(args, project_root, coverage=None):
         import_log = run([headless, project, "Names", "-import", image, "-scriptPath", HERE,
             "-postScript", "PrepareDbiFixture.java", str(facts["preferredBase"]), *rvas, delta], case / "curation.log")
         assert "PrepareDbiFixture.java> Prepared the recovered M2 PE symbols" in import_log
-        for attempt in ("first", "repeat"):
-            export(args, project, image, case / (attempt + ".log"), coverage=coverage)
+        for attempt, timeout in (("first", None), ("repeat", 37)):
+            export(args, project, image, case / (attempt + ".log"), coverage=coverage, decompile_timeout=timeout)
             for ext, leaf in ((".pdb", "fixture.pdb"), (".c", "fixture.pdb.c")):
                 shutil.copyfile(case / leaf, case / (attempt + ext))
         pdb = case / "fixture.pdb"
@@ -221,6 +229,14 @@ def run_fixture(args, project_root, coverage=None):
         if delta == "0":
             reference = reader(headless, project, image, compiler / "reference.pdb", compiler, "reference-inventory")
             controls = verify_publication(args, headless, project, image, case, compiler / "reference.pdb", out, coverage)
+            refused = out / "unsupported-pe-option"
+            refused.mkdir()
+            original = digest(image)
+            log = export(args, project, image, out / "unsupported-pe-option.log", refused / "fixture.pdb",
+                         success=False, coverage=coverage, coverage_label="unsupported-pe-option", gdb_loader=True)
+            assert "The PE/PDB exporter does not support --gdb-loader" in log
+            assert digest(image) == original and not any(refused.iterdir())
+            controls["unsupported-pe-option"] = "FATAL"
         reports[delta] = inspect(case, facts, reference)
     assert reports["0"]["coordinates"] == reports["0x2000000"]["coordinates"]
     payload = out / "inputs" / "symbols"

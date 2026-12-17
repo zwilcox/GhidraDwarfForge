@@ -94,7 +94,7 @@ class CohortAdmission(unittest.TestCase):
         names.record['host'] = 'posix'
         labels = ('case-0-first', 'case-0-repeat', 'publication-logs-foreign', 'publication-logs-lone-pdb',
             'publication-logs-edited-source', 'publication-logs-orphan-source',
-            'cancelled-staged-source', 'case-0x2000000-first', 'case-0x2000000-repeat',
+            'cancelled-staged-source', 'unsupported-pe-option', 'case-0x2000000-first', 'case-0x2000000-repeat',
             'owned-replacement-before', 'owned-replacement-after')
         labels += ('shared-pdb-name-first', 'shared-pdb-name-different', 'shared-pdb-name-same-name',
             'shared-pdb-name-rebuilt')
@@ -106,7 +106,7 @@ class CohortAdmission(unittest.TestCase):
         self.names_oracle = {'status': 'PASS_HOST_PE_NAMES', 'fixture': {'inputSha256': 'a' * 64},
             'runs': {'0': names_run, '0x2000000': copy.deepcopy(names_run)},
             'publication': {'foreign': 'FATAL', 'lone-pdb': 'FATAL', 'edited-source': 'FATAL',
-                'orphan-source': 'FATAL', 'cancelled': 'CANCELLED'},
+                'orphan-source': 'FATAL', 'cancelled': 'CANCELLED', 'unsupported-pe-option': 'FATAL'},
             'ownedReplacement': {'oldName': 'curated_scale', 'newName': 'revised_scale', 'beforePdbSha256': '8' * 64,
                 'afterPdbSha256': 'b' * 64, 'beforeSourceSha256': '9' * 64, 'afterSourceSha256': 'c' * 64}}
         coverage.save(oracle, self.names_oracle)
@@ -306,6 +306,15 @@ class CohortAdmission(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'ownership checks'):
             hosted.host_pe_names_oracle({**record, 'sessions': sessions}, self.names_oracle)
         publication = {**self.names_oracle['publication'], 'lone-pdb': 'SUCCESS'}
+        with self.assertRaisesRegex(ValueError, 'ownership checks'):
+            hosted.host_pe_names_oracle(record, {**self.names_oracle, 'publication': publication})
+
+    def test_names_coverage_requires_the_unsupported_option_refusal(self):
+        record = self.records['host-pe-names'].record
+        sessions = [row for row in record['sessions'] if row['label'] != 'unsupported-pe-option']
+        with self.assertRaisesRegex(ValueError, 'ownership checks'):
+            hosted.host_pe_names_oracle({**record, 'sessions': sessions}, self.names_oracle)
+        publication = {**self.names_oracle['publication'], 'unsupported-pe-option': 'SUCCESS'}
         with self.assertRaisesRegex(ValueError, 'ownership checks'):
             hosted.host_pe_names_oracle(record, {**self.names_oracle, 'publication': publication})
 
