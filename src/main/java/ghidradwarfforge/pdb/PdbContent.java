@@ -353,6 +353,8 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
      */
     public record Module(String name, String objectName, Language language, List<Procedure> procedures,
             List<Data> data, List<SourceFile> files, List<Line> lines) {
+        public static final int MAX_SOURCE_FILES = 0xffff;
+
         public Module {
             requireName(name, "module");
             requireName(objectName, "object");
@@ -363,7 +365,7 @@ public record PdbContent(PdbIdentity identity, int machine, long imageBase, List
             data = List.copyOf(data);
             files = List.copyOf(files);
             lines = List.copyOf(lines);
-            if (files.size() > 0xffff) {
+            if (files.size() > MAX_SOURCE_FILES) {
                 throw new IllegalArgumentException("too many source files in " + name + ": " + files.size());
             }
             if (files.stream().map(SourceFile::name).distinct().count() != files.size()) {

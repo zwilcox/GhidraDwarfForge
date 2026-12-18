@@ -1,10 +1,13 @@
 package ghidradwarfforge.source;
 
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import ghidradwarfforge.dwarf.Dwarf5LineTable;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.source.SyntheticSourceFile.*;
 
 /** Failed/omitted text has no executable rows; source and token evidence stay consistent. */
@@ -16,6 +19,7 @@ public final class SyntheticSourceDispositionSmoke {
     static void run() {
         dispositions();
         normalizedRows();
+        commentedDeclarations();
         unavailableRows();
         frozenTokens();
         System.out.println("synthetic-source-dispositions=PASS checks=" + checks);
@@ -78,6 +82,40 @@ public final class SyntheticSourceDispositionSmoke {
         require(source.functionTokens().getFirst().lines().equals(List.of(
             new SourceLine(15, List.of(0x1004L, 0x1008L)), new SourceLine(15, List.of(0x100cL)))),
             "token provenance excludes synthetic declaration and out-of-text rows");
+    }
+
+    private static void commentedDeclarations() {
+        // A wrapped block comment can name the function on a line that starts with neither
+        // comment marker. Only the real declarator may take the function's entry address.
+        String c = "/* WARNING:\n   helper() has overlapping symbols */\nint helper(void) {\n return 1;\n}";
+        var source = SyntheticSourceFile.build("fixture", "language", List.of(new FunctionText("helper", 0x1000, c, null,
+            List.of(new RelativeLine(4, List.of(0x1000L))))));
+        int start = source.functions().getFirst().startLine();
+        require(source.mappedLines().equals(List.of(new SourceLine(start + 2, List.of(0x1000L)),
+            new SourceLine(start + 3, List.of(0x1000L)))), "a comment continuation took the declaration row");
+        var emission = Dwarf5LineTable.buildWithPlan("fixture.c", "/fixture", 8, ByteOrder.LITTLE_ENDIAN,
+            List.of(new FunctionSymbol("helper", 0x1000, 16)), source.mappedLines());
+        require(emission.sequences().getFirst().rows().getFirst().equals(new Dwarf5LineTable.LineRow(0x1000, start + 2)),
+            "the entry row is not on the declaration");
+        declaration("helper", "/* note */ int helper(void) {\n}", 1);
+        declaration("helper", "int/* c */helper(void)", 1);
+        declaration("helper", "/* helper(\n   still comment */ /* again helper(\n */ int helper(void)\n{\n}", 3);
+        declaration("helper", "/* see // helper(\n */\nint helper(void)", 3);
+        declaration("helper", "int y; // note /* helper(\nint helper(void)", 2);
+        declaration("helper", "int a = 1 /* helper( */;\nint helper(void)", 2);
+        declaration("helper", "/* unterminated helper(\nint helper(void)", 0);
+        declaration("helper", "int helper_impl(void);\nint my_helper(void);\nint helper (void)\n{\n}", 3);
+        declaration("helper", "helper(void)", 1);
+        declaration("operator+", "int C::operator+(int)", 1);
+        declaration("a.b", "int axb(void);\nint a.b(void)", 2);
+    }
+
+    private static void declaration(String name, String c, int expected) {
+        var source = SyntheticSourceFile.build("fixture", "language", List.of(new FunctionText(name, 0x1000, c, null)));
+        int start = source.functions().getFirst().startLine();
+        require(source.mappedLines().equals(expected == 0 ? List.of() :
+            List.of(new SourceLine(start + expected - 1, List.of(0x1000L)))),
+            "declaration of " + name + " expected on relative line " + expected + " in " + c);
     }
 
     private static void unavailableRows() {
