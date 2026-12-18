@@ -12,6 +12,7 @@ import ghidradwarfforge.export.ExportBackend;
 import ghidradwarfforge.export.ExportControl;
 import ghidradwarfforge.export.ExportModel;
 import ghidradwarfforge.export.ExportRequest;
+import ghidradwarfforge.output.FileDigests;
 import ghidradwarfforge.pdb.PdbIdentity;
 import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.pdb.PdbWriter;
@@ -27,6 +28,22 @@ class PdbBackendTest {
     private static ExportModel model(ExportModel.Target target) {
         return new ExportModel(target, "x86:LE:64:default", "windows", ExportModel.Language.C,
             new ExportRequest(List.of(), null, null, "probe.pdb.c", null));
+    }
+
+    @Test
+    void sealsLegacyOwnershipForBackendCallersThatOmitTheInputPath() throws Exception {
+        String image = "12".repeat(32);
+        String source = "34".repeat(32);
+        var id = new PeImage.Identity(PeImage.IdentitySource.IMAGE_SHA256, new byte[16], 7, 1, new byte[0]);
+        var ownership = new PeWriterContext.Ownership(image, source);
+        var context = new PeWriterContext(0x8664, 0, id, List.of(), "probe.exe", "probe.obj", List.of(), ownership);
+        var backend = new PdbBackend(context);
+        Path stage = Files.createFile(directory.resolve("legacy.pdb"));
+        backend.write(model(PeTarget.forMachine(0x8664).describe(0)), stage, RUN);
+        String snapshot = FileDigests.read(stage).sha256();
+        PdbBackend.verifyOwnership(stage, snapshot, source, directory.resolve("probe.exe"), image, () -> false);
+        assertThrows(java.io.IOException.class,
+            () -> PdbBackend.verifyOwnership(stage, snapshot, source, directory.resolve("other.exe"), image, () -> false));
     }
 
     @Test

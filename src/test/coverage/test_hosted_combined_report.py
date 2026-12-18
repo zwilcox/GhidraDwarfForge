@@ -92,9 +92,12 @@ class CohortAdmission(unittest.TestCase):
             'FORGE_INTEGRATION_COVERAGE_OUTPUT': str(self.job / 'collections'),
             'FORGE_INTEGRATION_COVERAGE_AGENT': str(agent)})
         names.record['host'] = 'posix'
-        labels = ('case-0-first', 'case-0-repeat', 'foreign-error', 'edited-source-error', 'orphan-source-error',
-            'cancelled-staged-source', 'case-0x2000000-first', 'case-0x2000000-repeat',
+        labels = ('case-0-first', 'case-0-repeat', 'publication-logs-foreign', 'publication-logs-lone-pdb',
+            'publication-logs-edited-source', 'publication-logs-orphan-source',
+            'cancelled-staged-source', 'unsupported-pe-option', 'case-0x2000000-first', 'case-0x2000000-repeat',
             'owned-replacement-before', 'owned-replacement-after')
+        labels += ('shared-pdb-name-first', 'shared-pdb-name-different', 'shared-pdb-name-same-name',
+            'shared-pdb-name-rebuilt')
         for label in labels:
             with names.jvm_option(label):
                 (names.root / names.record['sessions'][-1]['file']).write_bytes(b'not real probes')
@@ -102,7 +105,8 @@ class CohortAdmission(unittest.TestCase):
             'recordCounts': {'procedure': 2, 'data': 1, 'public': 1}, 'debugSha256': '8' * 64, 'sourceSha256': '9' * 64}
         self.names_oracle = {'status': 'PASS_HOST_PE_NAMES', 'fixture': {'inputSha256': 'a' * 64},
             'runs': {'0': names_run, '0x2000000': copy.deepcopy(names_run)},
-            'publication': {'foreign': 'FATAL', 'edited-source': 'FATAL', 'orphan-source': 'FATAL', 'cancelled': 'CANCELLED'},
+            'publication': {'foreign': 'FATAL', 'lone-pdb': 'FATAL', 'edited-source': 'FATAL',
+                'orphan-source': 'FATAL', 'cancelled': 'CANCELLED', 'unsupported-pe-option': 'FATAL'},
             'ownedReplacement': {'oldName': 'curated_scale', 'newName': 'revised_scale', 'beforePdbSha256': '8' * 64,
                 'afterPdbSha256': 'b' * 64, 'beforeSourceSha256': '9' * 64, 'afterSourceSha256': 'c' * 64}}
         coverage.save(oracle, self.names_oracle)
@@ -208,7 +212,8 @@ class CohortAdmission(unittest.TestCase):
         self.summary = {'schema': 1, 'status': 'PASS', 'commit': 'a' * 40,
             'productionJarSha256': coverage.digest(self.jar),
             'cohort': {'commit': 'a' * 40, 'run': '7', 'job': 'linux-x86-export-reference'},
-            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'sessions': 49, 'productionClasses': 1,
+            'layers': {'headless': {'xmlSha256': coverage.digest(xml), 'productionClasses': 1,
+                'sessions': sum(len(record.record['sessions']) for record in self.records.values()),
                 'suites': sorted(self.records), 'unmeasuredForcedHalts': [],
                 'receipts': {record.root.name: coverage.digest(record.root / 'receipt.json')
                     for record in self.records.values()}}}}
@@ -223,7 +228,7 @@ class CohortAdmission(unittest.TestCase):
 
     def test_complete_same_cohort_inventory(self):
         rows, origin = self.load()
-        self.assertEqual(len(rows), 49)
+        self.assertEqual(len(rows), self.summary['layers']['headless']['sessions'])
         self.assertEqual(origin['run'], '7')
         self.assertEqual(origin['job'], 'linux-x86-export-reference')
 
@@ -280,6 +285,38 @@ class CohortAdmission(unittest.TestCase):
         changed['ownedReplacement']['afterPdbSha256'] = changed['ownedReplacement']['beforePdbSha256']
         with self.assertRaisesRegex(ValueError, 'distinct replacement'):
             hosted.host_pe_names_oracle(record, changed)
+
+    def test_names_coverage_requires_each_shared_pdb_probe(self):
+        record = self.records['host-pe-names'].record
+        sessions = record['sessions']
+        start = next(i for i, row in enumerate(sessions) if row['label'] == 'shared-pdb-name-first')
+        alternate = {'label': 'shared-pdb-name-alternate-spelling'}
+        hosted.host_pe_names_oracle(
+            {**record, 'sessions': [*sessions[:start + 1], alternate, *sessions[start + 1:]]}, self.names_oracle)
+        for removed in sessions[start:]:
+            with self.subTest(label=removed['label']), self.assertRaisesRegex(ValueError, 'ownership checks'):
+                hosted.host_pe_names_oracle(
+                    {**record, 'sessions': [row for row in sessions if row != removed]}, self.names_oracle)
+        with self.assertRaisesRegex(ValueError, 'ownership checks'):
+            hosted.host_pe_names_oracle({**record, 'sessions': [*sessions, alternate]}, self.names_oracle)
+
+    def test_names_coverage_requires_lone_pdb_refusal(self):
+        record = self.records['host-pe-names'].record
+        sessions = [row for row in record['sessions'] if row['label'] != 'publication-logs-lone-pdb']
+        with self.assertRaisesRegex(ValueError, 'ownership checks'):
+            hosted.host_pe_names_oracle({**record, 'sessions': sessions}, self.names_oracle)
+        publication = {**self.names_oracle['publication'], 'lone-pdb': 'SUCCESS'}
+        with self.assertRaisesRegex(ValueError, 'ownership checks'):
+            hosted.host_pe_names_oracle(record, {**self.names_oracle, 'publication': publication})
+
+    def test_names_coverage_requires_the_unsupported_option_refusal(self):
+        record = self.records['host-pe-names'].record
+        sessions = [row for row in record['sessions'] if row['label'] != 'unsupported-pe-option']
+        with self.assertRaisesRegex(ValueError, 'ownership checks'):
+            hosted.host_pe_names_oracle({**record, 'sessions': sessions}, self.names_oracle)
+        publication = {**self.names_oracle['publication'], 'unsupported-pe-option': 'SUCCESS'}
+        with self.assertRaisesRegex(ValueError, 'ownership checks'):
+            hosted.host_pe_names_oracle(record, {**self.names_oracle, 'publication': publication})
 
     def test_missing_collection_rejected(self):
         record = self.records['host-elf-export']
