@@ -85,7 +85,7 @@ public final class GhidraExportCommand {
                 boolean cancelled = failure instanceof CancelledException || failure instanceof CancellationException;
                 script.printerr("GhidraDwarfForge report: " +
                     ExportReport.terminal(cancelled ? ExportReport.Status.CANCELLED : ExportReport.Status.FATAL,
-                        failure).toJsonWithCoverage(null, () -> false));
+                        failure).toTerminalJson());
                 throw failure;
             }
             publicationWarnings.add("Export committed. Post-publication processing failed: " + failure);
