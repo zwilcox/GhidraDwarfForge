@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
-    "runId": 50251236472,
+    "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
+    "runId": 50281468391,
     "metric": "LINE",
-    "covered": 29295,
-    "missed": 3319,
-    "percent": "89.8",
+    "covered": 29423,
+    "missed": 3321,
+    "percent": "89.9",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "6762e75d196ec5a2d0295a2b1d649a93fcc6c063d6569c77c56b009d67e91ec6",
+    "xmlSha256": "1248a4c5e058f9cb62ca00781f74b31f0932333bf49c99f9811a5860d00d3906",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -280,6 +280,12 @@
             "percent": "99.3"
         },
         {
+            "source": "ghidradwarfforge/GhidraCallReturns.java",
+            "covered": 41,
+            "missed": 2,
+            "percent": "95.3"
+        },
+        {
             "source": "ghidradwarfforge/GhidraClassBindings.java",
             "covered": 77,
             "missed": 3,
@@ -497,7 +503,7 @@
         },
         {
             "source": "ghidradwarfforge/GhidraTypeGraph.java",
-            "covered": 500,
+            "covered": 505,
             "missed": 14,
             "percent": "97.3"
         },
@@ -593,9 +599,9 @@
         },
         {
             "source": "ghidradwarfforge/StackValueFlow.java",
-            "covered": 545,
+            "covered": 558,
             "missed": 7,
-            "percent": "98.7"
+            "percent": "98.8"
         },
         {
             "source": "ghidradwarfforge/TruncatedStackDepth.java",
@@ -1268,6 +1274,12 @@
             "covered": 72,
             "missed": 7,
             "percent": "91.1"
+        },
+        {
+            "source": "ghidradwarfforge/locations/SuspendedCallerLocations.java",
+            "covered": 69,
+            "missed": 0,
+            "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/locations/TargetRegisterMap.java",

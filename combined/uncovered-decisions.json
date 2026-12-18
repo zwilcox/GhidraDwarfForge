@@ -1,7 +1,7 @@
 {
     "schema": 1,
-    "productionJarSha256": "ee860345487e0d558c591a398d7c5fe7dce24eca05049cf26a553674626ea353",
-    "xmlSha256": "d8f18f6c7762cc900016fddbae9c96fc91a5eda67788fd1623e059245e1d678b",
+    "productionJarSha256": "59e0dd07d754bfb124cd629cae3771e2abfdfd29819e0f7a9db406eeac8b451c",
+    "xmlSha256": "8f1143cd059211226cac8544997904c3abaf487d2fefb00d0cce4f336d53f036",
     "meaning": "Unexecuted lines or decision outcomes in this measurement. This alone does not establish missing tests or missing assertions. JaCoCo excludes exception-handler edges.",
     "groups": {
         "binaryAndLocationCorrectness": {
@@ -69,22 +69,10 @@
                     "missedBranches": 1
                 },
                 {
-                    "line": 167,
-                    "lineCovered": true,
-                    "coveredBranches": 5,
-                    "missedBranches": 1
-                },
-                {
                     "line": 173,
                     "lineCovered": true,
-                    "coveredBranches": 2,
-                    "missedBranches": 2
-                },
-                {
-                    "line": 174,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 0
+                    "coveredBranches": 3,
+                    "missedBranches": 1
                 },
                 {
                     "line": 184,
@@ -917,6 +905,26 @@
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
+                }
+            ],
+            "ghidradwarfforge/GhidraCallReturns.java": [
+                {
+                    "line": 68,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 69,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 77,
+                    "lineCovered": true,
+                    "coveredBranches": 3,
+                    "missedBranches": 1
                 }
             ],
             "ghidradwarfforge/GhidraCompilerCallPolicy.java": [
@@ -2853,64 +2861,58 @@
                     "missedBranches": 1
                 },
                 {
-                    "line": 245,
+                    "line": 246,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 255,
+                    "line": 256,
                     "lineCovered": true,
                     "coveredBranches": 2,
                     "missedBranches": 2
                 },
                 {
-                    "line": 257,
+                    "line": 258,
                     "lineCovered": true,
                     "coveredBranches": 2,
                     "missedBranches": 2
                 },
                 {
-                    "line": 261,
+                    "line": 262,
                     "lineCovered": true,
                     "coveredBranches": 4,
                     "missedBranches": 2
                 },
                 {
-                    "line": 269,
+                    "line": 270,
                     "lineCovered": true,
                     "coveredBranches": 7,
                     "missedBranches": 1
                 },
                 {
-                    "line": 273,
+                    "line": 274,
                     "lineCovered": true,
                     "coveredBranches": 2,
                     "missedBranches": 2
                 },
                 {
-                    "line": 275,
+                    "line": 276,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
-                    "line": 300,
+                    "line": 301,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 358,
+                    "line": 359,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 3
-                },
-                {
-                    "line": 359,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 0
                 },
                 {
                     "line": 360,
@@ -2919,109 +2921,103 @@
                     "missedBranches": 0
                 },
                 {
-                    "line": 380,
+                    "line": 361,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 381,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
-                    "line": 392,
+                    "line": 393,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 395,
+                    "line": 396,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 420,
+                    "line": 421,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 441,
+                    "line": 448,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 442,
+                    "line": 449,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 443,
+                    "line": 450,
                     "lineCovered": true,
                     "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 444,
-                    "lineCovered": true,
-                    "coveredBranches": 11,
                     "missedBranches": 1
                 },
                 {
                     "line": 451,
                     "lineCovered": true,
+                    "coveredBranches": 11,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 458,
+                    "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 462,
+                    "line": 469,
                     "lineCovered": true,
                     "coveredBranches": 4,
                     "missedBranches": 2
                 },
                 {
-                    "line": 474,
+                    "line": 481,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 475,
+                    "line": 482,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 538,
+                    "line": 545,
                     "lineCovered": true,
                     "coveredBranches": 4,
                     "missedBranches": 2
                 },
                 {
-                    "line": 539,
+                    "line": 546,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 3
                 },
                 {
-                    "line": 540,
+                    "line": 547,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 599,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 600,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 605,
+                    "line": 606,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
@@ -3029,107 +3025,119 @@
                 {
                     "line": 607,
                     "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 612,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 614,
+                    "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 609,
+                    "line": 616,
                     "lineCovered": true,
                     "coveredBranches": 7,
                     "missedBranches": 1
                 },
                 {
-                    "line": 624,
+                    "line": 631,
                     "lineCovered": true,
                     "coveredBranches": 3,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 636,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 638,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
                     "line": 643,
                     "lineCovered": true,
-                    "coveredBranches": 3,
+                    "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 685,
+                    "line": 645,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 723,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 727,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 761,
+                    "line": 650,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 766,
+                    "line": 692,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 730,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 734,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 768,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 770,
+                    "line": 773,
+                    "lineCovered": true,
+                    "coveredBranches": 3,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 777,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
-                    "line": 792,
+                    "line": 799,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 801,
+                    "line": 808,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 802,
+                    "line": 809,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 803,
+                    "line": 810,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 815,
+                    "line": 822,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 835,
+                    "line": 842,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
@@ -4315,19 +4323,13 @@
                 {
                     "line": 164,
                     "lineCovered": true,
-                    "coveredBranches": 2,
-                    "missedBranches": 2
+                    "coveredBranches": 3,
+                    "missedBranches": 1
                 },
                 {
                     "line": 176,
                     "lineCovered": true,
                     "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 189,
-                    "lineCovered": true,
-                    "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
@@ -4919,69 +4921,57 @@
                     "missedBranches": 1
                 },
                 {
-                    "line": 288,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
                     "line": 290,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 368,
-                    "lineCovered": true,
-                    "coveredBranches": 3,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 369,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 381,
+                    "line": 292,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
-                    "line": 384,
+                    "line": 302,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 390,
+                    "line": 311,
                     "lineCovered": true,
-                    "coveredBranches": 2,
-                    "missedBranches": 2
+                    "coveredBranches": 3,
+                    "missedBranches": 1
                 },
                 {
-                    "line": 391,
+                    "line": 312,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 392,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 0
-                },
-                {
-                    "line": 402,
+                    "line": 313,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 3
                 },
                 {
-                    "line": 403,
+                    "line": 391,
+                    "lineCovered": true,
+                    "coveredBranches": 3,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 392,
                     "lineCovered": true,
                     "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 404,
+                    "lineCovered": true,
+                    "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
@@ -4993,8 +4983,8 @@
                 {
                     "line": 413,
                     "lineCovered": true,
-                    "coveredBranches": 3,
-                    "missedBranches": 1
+                    "coveredBranches": 2,
+                    "missedBranches": 2
                 },
                 {
                     "line": 414,
@@ -5009,16 +4999,40 @@
                     "missedBranches": 0
                 },
                 {
-                    "line": 444,
+                    "line": 425,
+                    "lineCovered": true,
+                    "coveredBranches": 3,
+                    "missedBranches": 3
+                },
+                {
+                    "line": 426,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 449,
+                    "line": 430,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
+                },
+                {
+                    "line": 436,
+                    "lineCovered": true,
+                    "coveredBranches": 3,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 437,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 438,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
                 },
                 {
                     "line": 467,
@@ -5027,169 +5041,181 @@
                     "missedBranches": 1
                 },
                 {
-                    "line": 471,
+                    "line": 472,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 482,
+                    "line": 490,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 494,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 505,
                     "lineCovered": true,
                     "coveredBranches": 4,
                     "missedBranches": 2
                 },
                 {
-                    "line": 483,
+                    "line": 506,
                     "lineCovered": true,
                     "coveredBranches": 2,
                     "missedBranches": 2
                 },
                 {
-                    "line": 488,
+                    "line": 511,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 3
                 },
                 {
-                    "line": 512,
+                    "line": 535,
                     "lineCovered": true,
                     "coveredBranches": 4,
                     "missedBranches": 2
                 },
                 {
-                    "line": 516,
+                    "line": 539,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 537,
+                    "line": 560,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 592,
+                    "line": 615,
                     "lineCovered": true,
                     "coveredBranches": 6,
                     "missedBranches": 2
                 },
                 {
-                    "line": 605,
+                    "line": 628,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 609,
+                    "line": 632,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 696,
+                    "line": 719,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
-                    "line": 701,
+                    "line": 724,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 703,
+                    "line": 726,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 709,
+                    "line": 732,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
-                    "line": 730,
+                    "line": 753,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 3
                 },
                 {
-                    "line": 742,
+                    "line": 765,
                     "lineCovered": true,
                     "coveredBranches": 4,
                     "missedBranches": 2
                 },
                 {
-                    "line": 749,
+                    "line": 772,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
-                    "line": 758,
+                    "line": 781,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 771,
+                    "line": 794,
                     "lineCovered": true,
                     "coveredBranches": 4,
                     "missedBranches": 2
                 },
                 {
-                    "line": 774,
+                    "line": 797,
                     "lineCovered": true,
                     "coveredBranches": 4,
                     "missedBranches": 2
                 },
                 {
-                    "line": 777,
+                    "line": 800,
                     "lineCovered": true,
                     "coveredBranches": 9,
                     "missedBranches": 1
                 },
                 {
-                    "line": 807,
+                    "line": 830,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 811,
+                    "line": 834,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 839,
+                    "line": 862,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 843,
+                    "line": 866,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 845,
+                    "line": 868,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 846,
+                    "line": 869,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 853,
+                    "line": 876,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0

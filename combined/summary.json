@@ -4,29 +4,29 @@
     "measurement": "SINGLE_CI_RUN",
     "publicationEligible": true,
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
-    "runId": 50251236472,
+    "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
+    "runId": 50281468391,
     "sessions": 900,
-    "productionJarSha256": "ee860345487e0d558c591a398d7c5fe7dce24eca05049cf26a553674626ea353",
-    "inventorySha256": "9fa89c26243da6eb56c411c0550cb3f4862b7caed9398f6a1ad3b59d6b528ea3",
+    "productionJarSha256": "59e0dd07d754bfb124cd629cae3771e2abfdfd29819e0f7a9db406eeac8b451c",
+    "inventorySha256": "8d1415bdc84b44dfa93daa0c1628bcd7524ec48657917ee64425145f654729ea",
     "origins": [
         {
             "kind": "javaexec",
-            "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
-            "run": "50251236472",
+            "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
+            "run": "50281468391",
             "job": "extension-build",
-            "manifestSha256": "27134fb2c12c535fc7cef89858302407d974138d426f669e1e9f5a9b2362ee0b",
+            "manifestSha256": "007eca7e3edbe9b284e667194d6013fc2c4260ccbb6fd16fb7e93dcd20e2fda5",
             "sessions": 194
         },
         {
             "kind": "linux",
-            "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
-            "run": "50251236472",
+            "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
+            "run": "50281468391",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
                 "inventorySha256": "4741ac2538e4bef7ee8a0a7a45170250c0dd96f7965790ac39c797efa6a82104",
-                "groupsSha256": "b6929dfe3a18f66bf7af1ff4209bc56c97f107887cce59291c00fb61b7a842db",
+                "groupsSha256": "772793cbdd7a2c2ada807ce60790030cd2909752b0531ab53d69f61b93b482ad",
                 "groups": {
                     "i386-mmio": {
                         "collections": 1,
@@ -62,155 +62,155 @@
                     }
                 }
             },
-            "summarySha256": "5d618772f1bb469689d4c3e573f9f5acf01c8338da8fe07e4046572cda45c9ee",
+            "summarySha256": "d81c0b7b5d7a6cf9a37b48bae9dc28b54a7a644ddc7390acbdd2c428c84f22f3",
             "receipts": {
-                "annotation-export-o2nrf8ez": "a1e2c834505d144f2696cfde2efe22448dfa5d27f751ae229c76a742e984c651",
-                "annotation-export-sx_cxxm6": "2e45e914ada6f7cd723f26a80d945d6c9ae126f50419d814bd6b90b228b8a6a4",
-                "annotation-inventory-s6966ysq": "864f94a05a0c919e56810483d24c5d9c8ef70488733e53b9d3805e0d04b3b0e6",
-                "bitfield-values-l4ypzd0i": "0578557f7ad20f40fa860888747e412f356bd38a717cb491fb341705476723bc",
-                "call-site-packaged-uhm2jvz_": "d20f595ba1b5eff30c32b31df7d9c3c90dff8a1278e9101f0b227dc07aa2e4f8",
-                "call-site-packaged-vlh79rm4": "d7c7aab93f429bf34549ec4bc29300e02c8585c29aa45ed83f4dc4654074324b",
-                "callable-type-producer-2195sn67": "2f0c2327070d1490924660342dac290c6fe1f3b9f6d65821ae97315de691952d",
-                "calling-convention-lqfvfh6c": "2f24f7a5c52c63d35ebb1ea3134935bc3ffb1aa56007cfd45a75744f555b6a52",
-                "calling-convention-x3qreq6u": "f0dbfdd0c28e87777e8035014d07229521f81f1f6f85d342de10fe58912f1e8a",
-                "calling-convention-yrwxpe7c": "7f8c281f0502cbc5315fab32b87f1278cf38016c29321c91d62fe4d36adea8ef",
-                "cfi-composition-explicit-0zbd89b8": "c739781911b3b07d1caf68be1f3f02733d747798bcec46bf5631971146f80ac2",
-                "cfi-composition-gabi-c6nvz381": "d0e7d17e50c6c9b98a04acc7a7513117104661de0325b1464b27726a5a32683c",
-                "cfi-composition-gnu-owqa8tge": "f6503806d6310653c43437776b2427ee61d7b5ebeeb4913d5b09e7c234b1e4c6",
-                "cfi-composition-plain-n0ksctme": "764e50262b309f15d07b19d128bb21be9f9de3f7653439d205eabc6373b993b3",
-                "cfi-composition-zstd-dwrzee6m": "7975f9194f28e23c752befb79add1cbde8193ad1115a4444b17f014803f9dc8e",
-                "cfi-encoder-9ng3tct3": "caae8fc748e20db6911120682ed537d0e9de96cdbfab9ca6ba6ddf0c5d41b7af",
-                "class-scopes-1dbkg4hg": "d126f86c8ccc501a5ffbcf28d6962f8e685043d6190327bd4564835c79bddc21",
-                "custom-call-storage-1wne65ig": "3080218f0df4a92578ad91424bd6d6292bbafa5d0a892ef7f1511bee34d61b5f",
-                "custom-call-storage-5dh2w752": "90deb331d626ed1ace38e3b39d3b46675ab60b9ba31fab2157dd1926d7af5c0a",
-                "custom-call-storage-9yi8wyn6": "bbe72656a04b97bf7f862629780259b3bb2d62e6b974769a1bef3f64f7b3c5d9",
-                "custom-call-storage-e38930iw": "c181fb828b6e70f86c1101db3232d7653219ff4f0e3bd5ef21d43612fa275390",
-                "custom-call-storage-hucoapg5": "8b6d227d1977e2a479ad5a5af67fa9e23ddcea3f27f089222a59d7b87687851c",
-                "custom-call-storage-uxx8622r": "4b6e0dbbedf93f424b0ed9d14298add60c9e51d29ed10c3014144f6b41a733fc",
-                "equate-constants-6bhswcxl": "d6ed275a9c7c14e5c2fdd57caa611dd6336cb91b262b82158ea5ec85997b6c12",
-                "equate-evidence-8hg5idj4": "71110294541ba6c234b380926add0bc3e558bee1cb7118209c17f98a15ca673d",
-                "equate-retained-names-d2do7an2": "bdf2c1b5cc97849a7e04a000eb02640ba2408c2dad691c88e12e10b57854cdea",
-                "external-declarations-pq01gow5": "f18aa718b08eb138edf41f6fc604baf8e6ef028ba31a216d59db953093678b16",
-                "failed-source-export-iqmrmr_n": "a0b8874a1d128d48bdb10cece591807699f991affc84cc743505087fa08fb551",
-                "failed-source-export-n_qtlqsn": "6b64657ad460cc2b5083a79e49ec8da5a2472cd769e00e6bb998cb3b35f93a44",
-                "formatter-export-5a7a8596": "191e32f14028b848f3d93761afe8b5f36d1e6128d4af3d24fee48f4d4662b905",
-                "formatter-export-6xag1mqt": "dd03be081a35da09539a8fae6c51aeec6364b8190ce0031083a7174dc15ad513",
-                "formatter-export-b8h0v_ue": "e103afe69681932bb90f1b48af8b7158172f50b2ec01db86f2f5715fada638ae",
-                "function-entry-alias-export-9liq08rf": "32d49d1c3890a06831c7368d4bfb71d31c1dff2d5c7b7956183585d1bba121ba",
-                "function-entry-export-2pgk4rvk": "828d27d7403b14ce65387a673134c290068cbd53e00d0b37f159ee7020e994ae",
-                "gdb-companion-u2eih7tj": "29dd69717d0c20a3c351384c9ef043a17503b064c09bc6244590011ab7dfa85f",
-                "gui-script-manager-compressed-6qappxbr": "3809b3c2d827a579d00c5a9abc701135f588f057060b193406baa47d7b499310",
-                "gui-script-manager-g5ruxd5i": "0b5fb12ae75659cdd06a5e9bdb356c2e1f28c473ffdfe5ad7624998f3596c75a",
-                "gui-script-manager-loader-dplkdr4k": "f72fa38515db12cd82b790cf2dfec65014e50164a0d991026e40ec76e3df8239",
-                "gui-script-manager-unwind-7y8hnjkf": "51f429af898ddc50d3bc3bde6dc8b6b66a5a16e1380ca8181593cf947c76a3b1",
-                "inheritance-names-issbjqwk": "7c0b000d9ae7cab98cbe370b9df23178dab4a349005ffcfe2eb190e35c18d8bd",
-                "inheritance-producer-bnj4pj2w": "2677b72ed4f91152d508d7b802fdaa3277d071f7b8d76fe681c5fe74f3e60c4d",
-                "instruction-context-m7o0r4kd": "bff37b390aaf1e87bd8587be417e021a08a6640eae1c4a065dfecef456a46ba3",
-                "lexical-shadow-1j5t0nen": "158000213ceb106427c8d41f12a5035225726b3f1c47326fe770e4c0d064c7ab",
-                "lexical-shadow-6bpan88r": "f5118ff5d10b0efbc7338ac952edc1666936113a9917071496d4cf911472794a",
-                "lexical-shadow-860x_35k": "079db2442f16042c17200f7d6143f4c0b0fbbcd81d242fdda37e8d31a76a6f6f",
-                "lexical-shadow-9klg9p5h": "1b4e6ae30f71e8fb75ba52bcad002210030d6408b24ec8bcf62c3e48bec0a558",
-                "lexical-shadow-eca7vlny": "e83e70318e91407e91aacef6056fa7ad29c136e4a2964d6bcd6f092136f08637",
-                "lexical-shadow-ftnteb5r": "06cd233080cafa5170d6a72410095291610a91c9e9576da9d6653fb8bcc1a4f8",
-                "lexical-shadow-hwnzveh1": "1f8ac604d974ab8529336aafddec349f598c4b9577358d64da3e0bda4b3f63d6",
-                "lexical-shadow-i8mfrlyp": "ceb6e37b75e39a5ad62b25956ce3b3b46900b7682ac484c40378ad6bc5e064a8",
-                "lexical-shadow-pzqs_n0s": "4ff91d1d366a9904c17065a2a8bb1cee0985e1711d3285c10c517246fc859ae4",
-                "lexical-shadow-qgn5q3bv": "93ee4fed4bd8de936f1e6e0b35188da737a2e64192c7c24c14ff9ec018704788",
-                "lexical-shadow-rxwb84wm": "f41490e0dc4fc6750f722469fae4b286cad3e00186636633cfa7870dfa60e862",
-                "lexical-shadow-y18v0ygw": "ca4a29edebdca2c70dc2ddd5461691a296ee5c51fb528779550e8989f5127bba",
-                "lexical-statics-6u0wr1bu": "67d78f07216f1fdf758c66007889eeaba63ccc11a83e1f00eaf581f8f1b37f89",
-                "lexical-statics-8777qow3": "2ab6865bef96724354ef01bd699a4c3bd4726f3f83a43044ef4ca68becc6cf48",
-                "lexical-statics-_rf8qciy": "558991b76115c8f1d65401c91df7c06f1ac0428a42e55d55c7b1f90b43385d61",
-                "lexical-statics-controls-4kljhzch": "2478af9735f8fa5e25d2d94b51de5936b37ad8005b84bc4e02d63a9be983cfad",
-                "lexical-statics-controls-ovext255": "ddbb7eb9173a7a1874ddecab4f84b26505137bceb0dca2e16e14aca0a162bc1b",
-                "lexical-statics-controls-xuncp9j2": "3e7c4403256b67adbabc87ea7ea1fae7c268a0d40f06646bc406e18dabb487b6",
-                "lexical-statics-dyqb0dhy": "954460180cc43e1a4d0e185cb85dbed45dbf1c251bf9f1b72f3bb42185b45740",
-                "lexical-statics-fcse4hon": "713f5bfc3793ff5dac5d0ace28724b22fa8e81468b40d304a98a281aaeeb9e13",
-                "lexical-statics-yuteohzd": "db538341a74328cd276b42b62bf25744b84e27f3e73acd8bd06ceee37a1ef451",
-                "location-width-producer-1f0b5xk5": "4d5f44a6ffdd749dd8c78dfc99b4be96a5b40b1f669fb818783d76e16dc4ce28",
-                "location-width-producer-1l789uif": "0eca4e767c32f6dabaa4d25507dbfadd27f256851e7f218262107abe0cadf64b",
-                "location-width-producer-8zhzq8ll": "f303f9bb6a64c9228a18af60790ef12377fc68931eaa072ccc408c00e1473cda",
-                "location-width-producer-_yy5cp58": "dec01e25aff688227471876fd71982b57e0b67e5e5e392bccfefbb660b8b9ad8",
-                "location-width-producer-ij0bg57p": "99b3a57428cca5788639ffedc3b2851e6709548b7eb393ef7ef970da2dc93ab0",
-                "location-width-producer-s1u5wnai": "67c2e19b66197d82c418d4489c38085ed5d4ed7dd37d80d689eb190bbaa151a3",
-                "location-width-producer-uwhgutib": "7afe746ac928717b334784d51c332fb9539fa98daecff06aae5432d9f15609f9",
-                "location-width-producer-xd1qcgr4": "f806282ee61b751291a6d120f76e5696c845e4c30e95e80a91367e4f520de3db",
-                "mmio-failure-controls-ue5jkgu6": "45120d48f5b2efab34351ae615d81e4fb3accbbe3c4a0b27b11e580f4c53ef8e",
-                "multifile-bundle-clbnzqg0": "366ef459f980144edf9bfebc26dbf6ba78e17a9dd149ed53adda3450bd1ca2e2",
-                "namespace-globals-g2nn_9tr": "98851886c9ef9e933509021ab3554b095f604c03b1dec8ac4427f809a5d3b1b3",
-                "object-parameter-90h9eehc": "e4e2fcd924c9865c45d2e7a57a69da90b9960ef1773ad3250f87c9b4a67373bb",
-                "object-parameter-994na_c5": "e6a31a2baa4e41d85152be609f4e603060c27be59f1cb19c96df38c62756561a",
-                "object-parameter-c1mdxq6o": "6ee4d10cc1cf0020f2d7b960f4999ee58cd99039639424d968621b99f454d1b9",
-                "object-parameter-q3h3640v": "1e7ca954ed03dd3c18c6b36d7c9ad841f4b9f3fa14562cdfac220d01ea0ece67",
-                "object-parameter-qv6578on": "3cc8d47b1ad1c71747e1e1bfc359c97c065c44aaadee6558fa6a304d67518cbf",
-                "object-parameter-suchc8nr": "b98e84e6a0895be99770334b94b3f09be5023e8867282eef879c96bf90e07d3c",
-                "object-parameter-t_2vy53r": "347879c4988b6d73381e5e3c5e0ddecc8b23986303b52d37734a5e4dfabc0bbd",
-                "object-parameter-twiox4fx": "ed6b369c2245df9cbf5be079be81938efd29fc62b877f3546214ea4a6d699b80",
-                "object-parameter-urkcvwdn": "5c7575539997e8dbeadb52f3d4358b048d722c034153c38891efb2064c2addf8",
-                "object-parameter-z4g8w0tw": "a64569a030e77c588c77737e5bcba2633a0c8818c3337676dae325e3deb988a4",
-                "object-parameter-zi_r8de5": "adf295bf5da6947eb0aa377cefa52f16904153c15f3da27763fd305c531b127b",
-                "object-parameter-zksjaqs9": "2655eb863116a9b880caa26a02cb0020fe65ac67a6a0fbda2d08279dd8c993bc",
-                "object-return-cb8xm_q3": "11b179e78d1ff88043e8669b51931ec0408483ce6f67aac4a279e46060086551",
-                "object-return-ffspzw87": "dc27d247795f2be2bc3beaef036791e27d5dc77b3538360497cd343d6d3e54fc",
-                "object-return-zra6nmgt": "6c619acf4b13fbc568ef06239cb02e1c65389ddf98d40a0c8912147ddd1e161f",
-                "producer-failures-53g44thl": "c6148142b19de73c659ab5e84c671d8f5f768b17a092136469f98f174113b35c",
-                "qualified-type-producer-7cxvkljy": "69a5c3d1b2c01c929016116ee34eb5cfb9135b4787affb1dda4e5d63d1074b85",
-                "recovered-parameters-mznmehgc": "756f125c571b458605e98228e0b9c464e9a2ea4bcc4271d9fc53314de65f6583",
-                "recovered-returns-4bdhu7d3": "e5d05cddabac274a4166031bb55c59b0470da47499fef6701350bd15ad2fa64c",
-                "recovered-statics-controls-an2d7fa5": "edb59ea7d8a67d5bdb4a6e95cf8510839bdea67d39230350bc79122054cf10ae",
-                "recovered-statics-controls-gtoc4czo": "59c6ffad201309fc0f0395447aabd98c21ca9975eb8ea50b6b2ff785c365f11a",
-                "recovered-statics-controls-sjbfbb4h": "4d5c42e6ed3633b76c524da9159f9bb0fa39d41ed16f1738f776c645b3f9e916",
-                "recovered-statics-positive-g01dv28_": "d754e93c6cdaf975a89411fb22209463b49859f259149f3bcdd8f8310df84924",
-                "recovered-statics-positive-n9qmq1hf": "1e926937a0ffb8bc73ec18e54762907c2287736db339cfc58154370278383bdf",
-                "recovered-statics-positive-wjk1dwet": "f8f432fde82c50600735dc130687bafc6afa01353cd88e9d6bfb2a6743108836",
-                "saved-inheritance-03lcnqg5": "0acb91cbfc96498e7531574aa4bf1fc2191d445751e1091a096e744b10aa308f",
-                "saved-inheritance-0e6xpf2b": "4274656e49ba78d1ec1aed77277a940872c32c3c92f0193d9e427a6dc0c01196",
-                "saved-inheritance-30yjdrv3": "23803bc9f7db44b8d28a30531b5f3d8f3013fc57486a4b448eb78148c9f30fff",
-                "saved-inheritance-3elgwcgu": "8f87532c1631203cb186de039035e230d3aee1fa956e9342fc55991dac374fa7",
-                "saved-inheritance-4101hnph": "a45d1b0213410b6e6783dd63eddb1c1a7b63f2514391694c6a4a462c51ff99ff",
-                "saved-inheritance-56kaskvq": "14c413482abc464051e61fa58d411edbf6bf23eef40508898cd98b5643f2a64a",
-                "saved-inheritance-9nc6i2d8": "06159fe2b057f3edd0fbea305461c7f3cabcf0bbd113e73731acf8527c71233f",
-                "saved-inheritance-ahmld2q0": "f6678b716a7cfe689d9912582c9124a1cfc7a69d6726239e3741b6e105d481fe",
-                "saved-inheritance-ay7u_h33": "d33284381d2e69f240a982b455e179a4ac58f1d804cae8395480efbb00ded0e5",
-                "saved-inheritance-chgizygf": "28b104f15510d2195f1b0b959793cb440a306402b3bdafaec9e13e9e18ec6a56",
-                "saved-inheritance-cnj5hjlx": "80e921f46034933c525b82bfe1304bf06d29301a5791178b90a5dffcb30aea11",
-                "saved-inheritance-eb4s2dgq": "b349c484d73850ef68d9bf1e3ff64a2e04619b9d763a694d1a583c3c124523df",
-                "saved-inheritance-f6w3u5tu": "44939ef177e692b8c47f0bb4edf62f83f7315acea0c0e2fa6f72e33e4f69b975",
-                "saved-inheritance-gc_ytbon": "70718c870816e436bf6a6f421fe8f5a0dffbe2eeea2aac7fac8435a297bf2552",
-                "saved-inheritance-hcsohhkf": "cf836ff24f5761b6c874fd97df9caa4bc9597806c2a18b45a4063d560cdada4a",
-                "saved-inheritance-kegxiyx3": "a03e8f79625b53f0ca5fc3a4e2c0e9dce826384a53efa8a2751addd65cf759bd",
-                "saved-inheritance-kmb2tpf5": "fb424d1aa0b61b89385aa2f7be8782002a614a84f91cc771e274cbf2fa4f00a2",
-                "saved-inheritance-lv977r92": "619e2fcca10b5c39018a17a17977d3c71a59c4149000d03d90e6b5453966a85e",
-                "saved-inheritance-ly2kfo2g": "aebf0aadaf0d732bb4bc7383b8d7b74a1f75c99c3adc6de3d8da3173ab854df5",
-                "saved-inheritance-m2ga5dvg": "41b6eeb480796dcae490f191910011f50597269bf49a0f80b04338dd32528b3d",
-                "saved-inheritance-n5wlc8t1": "9a47edf883a4d87aeeaa8792c08bebc684f6241caeb3eac0a694847830cf306c",
-                "saved-inheritance-nk_9bfrp": "e29d3955283e0d9cd09f2c1838a167a2f9e118216a6f0158eff6929ed428e684",
-                "saved-inheritance-opzhzxiq": "44517a3544ecec641e8bff7c78e8e7a98e1f298235e2d705085f59d6131bba6d",
-                "saved-inheritance-phc0kgwx": "5f57e9ec0be1ebb939c5702fa1a80c23931c3bd3c5df6f28f38a149077cdfdef",
-                "saved-inheritance-rf0s_eut": "cc8950f6ce337cfcf21bdff55d937c12686166e6c564ff22e14d7300f8710672",
-                "saved-inheritance-rmr4m682": "2d3582e3b1acad89d0de2e6a75d37076b954364d6b4fc6c9844b819056c9eea9",
-                "saved-inheritance-snz465v5": "0487a63e46423ed82da19186ca48f9388accc31dadf92670925bf0632193fa82",
-                "saved-inheritance-tvg15c18": "f938852f9b46eea20c44ded78e140118efcc6aef574cbd29a5be7f92f324c105",
-                "saved-inheritance-v31qa1vm": "972919f1aa25eb7129f35a8bd692aeb86d097520909c4655c3c86615069a8f94",
-                "saved-inheritance-vkj16ptv": "1520581a4972a6fe654c8526978a92eece1910cbf661029e0e388ece290e5410",
-                "saved-inheritance-wa4lzatf": "ac437fa234a4e70d87d8cee1ce226ab5842616fbc82c89043b4c4a7c642d1259",
-                "saved-inheritance-xf6zn06y": "8429848c825c19f0463468e3ddaa99dc93fc751223a01aef83aecccce001a6ce",
-                "saved-inheritance-xgb_kifw": "792fef0de0713de128e973324052cc4a1c7adb4beb3ab8fe7c50af226a589467",
-                "saved-inheritance-zj2e701h": "e7453b23d22e387577efe5c396ad2427715765f94d7e353a01cc390f129b005d",
-                "source-context-kea_oik8": "81c82e67fc189313eb8eaf29c94673d3c5d5c0e86cfc5881c892209be7c6f8a9",
-                "source-relocation-i4gmskbu": "a1fe0ce14126aed14d1b439e1b356e5acfcdd1d43f307d49a86b5a3fff31dd02",
-                "source-relocation-iafzgic2": "4ac808a0cda3a24ea4aee83303dc3fae9eea4646f7f5e49c228cbe372d969f06",
-                "source-relocation-mwix46fh": "af90d122e88ced504b01b6ee7a39033a774396ac3c9351ab54bbb29b0d120fbd",
-                "source-relocation-yae1l8aw": "16ab7634f2deccd8f295cf5d4411dedf8be16d1b7702b353995f5db284ef656f",
-                "stack-control-flow-1fz_6240": "46c719e5287ba54f0bac56f3da048805adb1a1a8e4560383dd1ad0bcd63c91c0",
-                "stack-control-flow-1nqa6haz": "ab42dc1976d10799e0c0ecf7fed85a54aae62af94691db0c6f45700f3ed95671",
-                "stack-control-flow-4eo2aa7w": "2e871680422c92c030aa39dd9798b68e66b3ca2bace6568a53a6aa11e8738119",
-                "stack-control-flow-5zh38gy0": "18e0ba4a3a2011eebbc6697ac2717b8fac999d8fbf352e1f690660572626eed1",
-                "stack-control-flow-_jhbavdo": "1dea882e5a0552a5a577861f48ee9abb8a5f33034420ac53569ec2e89fc6a658",
-                "stack-control-flow-l_3cxvgm": "309ff0a7a1cf0c95aac8831b1a2e3a64534ffb80c2ee08f0bce93cbecf52fe66",
-                "stack-value-transitions-g5vnlz5g": "0d4190f4729875f42b4f722bfcfc014b44edbbd8ff5a95bb73ae278939c2e0b0",
-                "stack-value-transitions-t_pfa_kq": "3b2777c2db7eac9d5603644adf13ad99a2d81d7e415d03ba6b5b9601239a8fd2",
-                "stack-value-transitions-yfornxxj": "62374d123085b240202470822a84acf10448073dc367748ad6c10ddbdaf4dbf0"
+                "annotation-export-_5xllegp": "f2abfc33d3e242c1279e931edd4e67f3ef5f0dc6b23cd3cde5a0edf639a204bc",
+                "annotation-export-zsiiwhco": "03e9aa788423a1e9eb293a14fc8cdd19a93206761d928afd7739b3d6b3d84d7f",
+                "annotation-inventory-pz3apqvv": "2444454efa9479daee1759e00699a47e0a1c92755c14c85c7d5a232e505fd972",
+                "bitfield-values-739vqjlo": "809fc8f7487633dbc72277de24a66e0457017a5641f2d945fcc8dc8c4eea5e29",
+                "call-site-packaged-cfpvk46l": "3d5d552ab6911bf056d69eb2ab8231bf7d046953e7c1e0b7746fc59c1c693c42",
+                "call-site-packaged-hcsbx6cy": "493b1f9d01b8371b3bf291ff257db51032a294123fa51ff04eff601253d915ec",
+                "callable-type-producer-3yf8i5gw": "04db689f0c28cd5afa0e7ff1ad9572397d2835f98121c0ddb44fea969877cb14",
+                "calling-convention-8r4ss9p7": "ac7acc7283b82c47efde5872ca8d88edeeddcb43686ae111cbd0a97169bd3d3a",
+                "calling-convention-p2pq6wsy": "7f6fee9833cf347721f4529b091cd2b6682944a652d4169d6bf43fc37ce2437f",
+                "calling-convention-zjljxa1i": "578090f74ee438723ead3cc481ea34d71bf1a8c8f3be39156d79ca2ff783458b",
+                "cfi-composition-explicit-7efgxrre": "07945fea31636b39321804bf30efd0f1ff1325fbcb6d79fb1018ee7d1f779cc4",
+                "cfi-composition-gabi-wxed72rf": "e6f855c7a9e0765e891f9a88870c4981b8586ab3ff475e80c66b423ec761b1a5",
+                "cfi-composition-gnu-7xevw026": "c741f1257058b3a4316268ff8213e31d4d8cbaf53eb376d8517c6909aa7adf3f",
+                "cfi-composition-plain-40o72ghk": "6816c2d12d1807892cec52499111a09d4d7e310fd15f22b668973115f0a8b1ae",
+                "cfi-composition-zstd-_gi4vq3n": "44b23105c655ab98c0f0c1ac1fe995da2b0ef3c2086f185faef53da5db65d629",
+                "cfi-encoder-0lr2uypy": "c124fe346886fc8f8dadcf3f64fa50e6e2df390c288d9842c4bd21e4ebe1470f",
+                "class-scopes-p4zxnj28": "ea630be0e6e18974789a82fcc0ff3f6d8cd2e20c168d7ac0b5277ca707e9b135",
+                "custom-call-storage-4br4uxpa": "f2ea4921db6d71a48ed496a9788b28a3c9efc22d9918f6ed05c4e17a8f75ed3b",
+                "custom-call-storage-7rrq_6gg": "a3de7350d3a7b78b5ae981b57f34b4223aa380c322a981f0f7748f76aec9de44",
+                "custom-call-storage-h14oq3fl": "b976c2d4b116cbb5d05dcb38d6c5f1d895c03ae25b2f16c629749e981558d085",
+                "custom-call-storage-lycrj3x5": "ea849433b78d379bc29030858a380a833f6026c9aadd4b41f20fc7680d524025",
+                "custom-call-storage-pxbxovjb": "9489abfaa600eb32745de688e471dddcd1d6d2b1ba348c277110a9dddc76a41d",
+                "custom-call-storage-t13k7fod": "9572db4a565c8dd0eff313eb2d2c18c698108172594b47220a358646c1b1b3ce",
+                "equate-constants-srpgxy17": "f45bc8dbb56fbb128bdd4b05cff4fc235e45099fc47a8893411cbf7ab5dc681b",
+                "equate-evidence-my0t501l": "b00b03d352b1ec752f156da5347901d60ba0725db6a32d212d5e78890ba745fd",
+                "equate-retained-names-fupa_266": "c8f29a07b53aad2cd3a43727f52b1dc9e1d37ae04992d056969ece93fbcd784b",
+                "external-declarations-nefs6e6j": "b732a3883c6ede522803cc8abdec907c35ff1a939d1fb7efa2de0c33d37ea956",
+                "failed-source-export-9_g7tyuj": "bf5272169b0299cd5970e0d284081edf5c3eaa670cb2565283529507efacfb6d",
+                "failed-source-export-aixllz8k": "739c7a3541c9cd740288f3184c97273d45de2002108767fa0ba748a7eb1ead1b",
+                "formatter-export-2ib00eg3": "88cbe392f5c79ba7e1aba463a0ef29f81b2834bcbdb5ff43773f3e8b838368ec",
+                "formatter-export-qmuuedrx": "1787557001d1375b824343d9ad83383067b6f86b2c17d18e946d9d7b385f1075",
+                "formatter-export-ys3k1r7u": "6b92d565e754971e2176d88e48eeede97a9c3a547646a58f39c6a832f63af1fd",
+                "function-entry-alias-export-lyb8tsbz": "0de2f3eff653e2b23d2aa2db3098d1797df5fc2069344416410f6caae15aca69",
+                "function-entry-export-d_74xm76": "548ab695cc9157459b635473a54808faf535d5d34759da8d69c578f5c2ebf31d",
+                "gdb-companion-ckpjwmyk": "dfe5346efca95e9802ade2a4643a975cc031427a364e3d0bc23caad4ae13b6fe",
+                "gui-script-manager-compressed-93q402yr": "2693a289e7064bd1e59dbfba89a0b31751676c5ac4f5c4d7e73bfd989f68c7be",
+                "gui-script-manager-loader-2b554xg1": "288718a0b5769269367744f1fdb7e8bc1e5c24466258ae97a24e64846318bf0e",
+                "gui-script-manager-q7_12oau": "6241589b3d48e2ca6c3e79f3caa7f6c89889c3c8e664bfac91a5af9c0c153253",
+                "gui-script-manager-unwind-3_v86ugb": "d3f421d3b7c35d9df0c6f250269eb76e2b4c95b2735a93bdb92a95a4e381d5aa",
+                "inheritance-names-qrhflgdt": "a373e805d0038846ebf4e0479c4a91b473720da6d7a177a409543f1bc137a141",
+                "inheritance-producer-cfttx_ai": "09d2c944058aa8a73f124e984c51fa05bbcf4de1d803f31605f19680e552dd40",
+                "instruction-context-70tax44w": "e9eefc7c1cb8cee15f483efadf82e5c72506cbcc82a27ef853dd3251b9693500",
+                "lexical-shadow-1m5eey7w": "58d384b806314748b0619c7e5235f88b464a37e28cc0fac80e829e1b7370b25c",
+                "lexical-shadow-2nao8rkg": "c26c81c5ad5548fe0ba2aa7f1c4abe843b44acf27b871d0576187bef8309234a",
+                "lexical-shadow-8f_mi3bm": "e96cce13494fb70f645816732b2f04573d854189dc0cb8710fcf279fbabd8a69",
+                "lexical-shadow-_q88xnw2": "48fe7dba374f56ac7b66926d4a4c46cd3fac264d7a479ce442fc69eebc3560ad",
+                "lexical-shadow-d05tz5va": "1e2892cdb348a2b73a68c7e0a9ade49f77c1a84a224bffb4445d3d37bdfd6b99",
+                "lexical-shadow-d6sd7_vy": "b7a0d212ccc969a19d57d0c087938ca058a6e61a17a76030b3b701ddabb68a52",
+                "lexical-shadow-e8rxa1_e": "e6fcec03e89f47be0b9f4ed129f100ac4813b4db07729880ac98c03ee8b31d4a",
+                "lexical-shadow-h2odwaes": "a3220ef9385ec94dfdd25158d71e2a49a295b7024aec1c94ea5861993ec3b384",
+                "lexical-shadow-ha6a6zir": "a458ef460fe1b6267934bf36196d6eff4a6645761206c0efe59663d2b25c66ae",
+                "lexical-shadow-porpdjy2": "6385a34325ea54dc96b8c52af352f3555c1a762c650f3d25926e646b145b76d7",
+                "lexical-shadow-y6nucqlq": "57875a50f767f34a9284d01e0f4bbcc92c6eabb351cd4b389ef16fe4593eb6f8",
+                "lexical-shadow-zoy88jti": "29ef66330d740111b8b21b55c6922bcd07e9cc8d349b55691eda4d6b9b5bcb7d",
+                "lexical-statics-2saj5pe5": "50c3ba545db350ea4ce9e8d1814b758bdf14eeb3823b99d2f4ce1071696c6733",
+                "lexical-statics-_53_xe57": "3f5c44f2984f113d2acb3d54686fb75e4ae7fc316b3a94dec64ec6c69da630de",
+                "lexical-statics-asahve2v": "70d9632a2f6076daae16b483e554725378703a02c3ba5a66d491b62814866321",
+                "lexical-statics-controls-2r49cq2d": "766fd7fdd5e4029f04d83c834800d3ce2ab777962efa23ed877bc265a9381bfe",
+                "lexical-statics-controls-36i9fc4a": "174a5bba6645890a1b6da8d2ac6de764fc6267b224ab09e6b98f004fc323da2d",
+                "lexical-statics-controls-3sw84_oh": "af11b546542bb2a7ada9a7b79a62a76fd32aa87362de4805db00701015590c15",
+                "lexical-statics-q7iig49i": "d8ec0eee407083c6c926c7a6f9067be4b0b8ff8ad9c427e9612f21d31265c6c0",
+                "lexical-statics-w1vzjuvw": "53d6a46ad7afaa70999c7ff08a24cb3859dcc3d028d44f62c57444bdc260211e",
+                "lexical-statics-xtbqi1w4": "5258aadef386a74ab696f710ef58a649badda1a99d87bcfa0ea54ccb0ad37618",
+                "location-width-producer-03dug82u": "421987da1087b8df4aa34cb29bc560b1644c969be1677d9fcc0a0c2b12f0e6b6",
+                "location-width-producer-2pfiqeww": "69afa63ea8cdef0a2340192898fd39aa2825d3cadf686744ed834e088ab5e144",
+                "location-width-producer-8wgut1ri": "165752d68101f4d8de2f1af40950c83591582cff3602bc91269114946de5f30d",
+                "location-width-producer-_3zzvn8g": "df529ceb541241ab179518bd699dfb1dd5df26233acba52a5805ca9d79478dfa",
+                "location-width-producer-rc00jhm6": "35070039a9f07b5b40b58886fc7daa14243d237831bf305f4dfaee7dd9ecbc61",
+                "location-width-producer-vavrr0q2": "4cd3c26bce030db895043a157ac9077f2f9a3f3c2ae1b25df354a19636d7cf09",
+                "location-width-producer-xjvig_98": "2e1dfd8d2f81244dda1f7cbb1d18fbb716fc3982268dccb3149bf8fa2ca19dc8",
+                "location-width-producer-z7vbd8mh": "920b7b8715d7d56f9bbfc1d8edfabc4271d1887269e24e610fc7309d912638ab",
+                "mmio-failure-controls-dodak4zi": "a19e47d69312f4d0642bb7149e3f049ef51571a207179c64e47ae03043fc3324",
+                "multifile-bundle-vuq72ys4": "6b96069e4529e8d9be3bafd839a31cf1409d538119434a413ed2610a47ad4f8a",
+                "namespace-globals-iry12mh6": "fbb3a0e30ab1231579a0b85e416f128c1c7019d1e530d7bfeedd3abd52de11a5",
+                "object-parameter-4u9jnmad": "b6303047fc3dd045371f1d0084a3cdd3c3fe1d59ad3e9b6a2cb6bcfe0235ff7a",
+                "object-parameter-5jzu2bk5": "84702e409ffb4c626c3716ed12420a7c1610991727ce53171d6b3fc9494b94b5",
+                "object-parameter-6uuy_hfr": "ffab033cd4cf88dcd0825224d25c126d00f199fbd72e90481d7a9e00132ee07c",
+                "object-parameter-8iyhhnqd": "da279336b8084c4827d8f9ac6896b9c3f7e3d4a85b6249f11c72da47d398bf9b",
+                "object-parameter-9s6htqbc": "816a76a628b1e178192d57d56806d35cce0630bb327c6b1a807669602bc9c2c5",
+                "object-parameter-az_0yqb7": "5aab4b64dd36171fc16299c2493579b3dead196d1d4e2dee72b5f3bb25879c77",
+                "object-parameter-jq16hgo2": "682c41aa02f3eab2695fcf02d91cc28e5ea157d81711e1881b6c3218025d421a",
+                "object-parameter-oex4fu0m": "f5bfecebf2d0f131cbca15741a96fa6f8911c21a826b47de386dde830e137fba",
+                "object-parameter-oouwldzt": "36bb470ca27544f56b5e05fe7fba19deb5ec02b2d48b5dcec7cd107861d78e22",
+                "object-parameter-sb51pd3s": "23d83460d77ed7e10bc6bdec22c1560630a052e1d5a9d3cf8f6145919c4b54ac",
+                "object-parameter-xu3uy4gs": "cb309bdcecea28da02c644f09b9eacb97aacbccaa0db368dcdd5879301f9602a",
+                "object-parameter-z695krus": "1071587b2967d11c549800b6bb39888c69258c960139a038196b766dc879d42c",
+                "object-return-035biple": "5897b1b67152410b83130f8188b61bebd06e69a5acb12f61f394c69cb64bd9c7",
+                "object-return-mwjfoc2v": "909faf59528b353fc98f1e17cc2765552cbc46b00ad5d19fff9d77963345b836",
+                "object-return-pslqj8bg": "409d3dd97f5fe5a804e6be12b491212ec7f77c6b2b5a250628565f5a077fab43",
+                "producer-failures-wuj6m6uh": "4ec16916102ccdb7515975eb2730aa5e5c347b7d49f3f524b8639fefa44c2379",
+                "qualified-type-producer-xunrc8mm": "d7ef595c8a5ffa248e3190764c11d3855e1d62339a4cdefdefb24be071968912",
+                "recovered-parameters-o0ujol5j": "2e6c00c76e42dc2ec3ea9365aa6d613ec03f1f86b7ffc7091443f6da819ab5a9",
+                "recovered-returns-1n0uejei": "1a6ae3f4d9129fe629eb3b9fc52da0ca15283815131d235c3d83afae318fa584",
+                "recovered-statics-controls-3jablq3_": "d76494cbe4d9af5340be28cdfd3ac9c364e8ed102c916e1c5dbcd2944dc13bb2",
+                "recovered-statics-controls-6l2qrncf": "b459b18bbaffcd0e8dda6ddb4ac10b83b50709213c40827b35a2158c08c1b322",
+                "recovered-statics-controls-jzumecqt": "058afeedfb2abde43afc843bdc1216391d6298dd71f7293c509f8ff086aa8ad8",
+                "recovered-statics-positive-l5tlxhy9": "a604c30ce1b4fd17814dd4a2359ea2605fe091708542eb6845cd0bf2432b6271",
+                "recovered-statics-positive-uifdjw_l": "22de019c1b72ec80f630b98fdeeb6d83a0f09745029733bb91d711bdfde4114d",
+                "recovered-statics-positive-ybvz794b": "92483fa50c8def8eebf18ace5b0111721ad0c1542f17ffe58edf029e5208e681",
+                "saved-inheritance-18_imy4r": "607b2c4257b5cb533409f886ff1cacb6d5d8984e5d5119ebdd3afd39d987cc3a",
+                "saved-inheritance-1kcqsahc": "6ae87db78ebe1499b9ad31d9aec53a55e89937496bfd66401e61b6aa75080846",
+                "saved-inheritance-2n27sp7x": "9255abb22e8ed8c3b9566df98580d2baa7e65a716a2543f0819bf1f3cfc9fc95",
+                "saved-inheritance-3x7svo40": "357583bba5eb6309a40f28c69ec01b8255a3797d0017c5c8bc4656336bd44655",
+                "saved-inheritance-5bz26su2": "2068d2f55bb91916d0e63d5cc089fdf76209f9f69db47aa4899af944a8b79335",
+                "saved-inheritance-6bljihek": "654ac57ecdfaa6eb616ca106c7f4dd9d5da1f03a3898e335738091be70cf5782",
+                "saved-inheritance-6vbr6x3w": "51b4509af548352af3cab65f3dd255e11054934dc44305263ed5290202bf3138",
+                "saved-inheritance-9csruh46": "99ccdbdfab28bf906b61e75516568fb0f3dc00f3506997d16d1bfffec3a1cc1a",
+                "saved-inheritance-9sdz5_xp": "6ea71110715aea33e472a7610be02d63a80510b5b6d99ad12bf3476ea753c221",
+                "saved-inheritance-as1srcnz": "58f6520b79bd59d1b06f3ede19155f516b848ef876b47ebc801b49b58bd6424e",
+                "saved-inheritance-ax1f33jn": "1531ec734e7ad4673537209c9c57201931fdf85182406ddee533a90030064bba",
+                "saved-inheritance-bpij3xio": "c94dfb33fe29624cfef5a1e7a8815d1a6c5f420df69da00aa86251c5db46f5da",
+                "saved-inheritance-bvbod23b": "89c7ace2d6e92768944b38b9d21c9927a0c89c06d3f1808b72ac7d3dd5ea6310",
+                "saved-inheritance-ca64_2wy": "5f3481b38240997a53b195aa2787a32255e89dd0dfde591d797c7ee6b6c72030",
+                "saved-inheritance-ccjexag5": "c8d2bdb393ca2ac5ccfec8ba12eedc51a0c196b6506e0e003a308371e5d20fb1",
+                "saved-inheritance-e99kuvyh": "8b40282a4317ed0912de237af428ef69546d0e5147c026980ff101d8fbadbece",
+                "saved-inheritance-f7l37vxz": "196890f60d57ae19526ef7a8e079b60ad200799ce11335825ba0e9a0455b6219",
+                "saved-inheritance-fjvbql0n": "0ad41621c293b20eab736ce73455314f67270a6a80d42f2697acd84b6c811596",
+                "saved-inheritance-g5jjp2vv": "69bab80e99a74265a289d9470feb4987b81d30ec4ffdc22b56f6e1e0ef29289f",
+                "saved-inheritance-gcgns6k3": "282e4976c2c2c82bec90e80c3156d6ac370c4a642441200932b475140859010e",
+                "saved-inheritance-h40gg_w7": "380d82a3d3eb29070982c1f0d7e7071f52640693edd8157ccc370b19f0cbe136",
+                "saved-inheritance-ivjn0993": "207b01eb8380141b1fd7b58f1583fa640e3d9d42254b45eb2624f5949b575c8a",
+                "saved-inheritance-jpstws44": "b2eeee01b4361b05618dfdad72080f930b6b33c30b2b619940f7a6ba751fc2b4",
+                "saved-inheritance-klqbzp80": "daca39e1a2be8bfe9c52876033693a6918827383d73e25da3bef05b926984ddc",
+                "saved-inheritance-merhvcjg": "858d3410519770a63f048ec39bda2dc7bbffdb9da33b66b250ba254a7ac085a7",
+                "saved-inheritance-n4junfa_": "5ee7ef066a905c42dedb6a5adb66561007525974f5d6dfd517875d5b5d351552",
+                "saved-inheritance-oev77fba": "de8d557968ec6c6f9549412e65d78604ae1864a18bf9cd6f4f4f0051780ce91c",
+                "saved-inheritance-pk1cf6j4": "8812d40692d03b81643a98ed3f14db0b0f286ddc4118d1dc1648bd207f5ea6ff",
+                "saved-inheritance-rgbnu4us": "b02221bd2a7770348e74d6cf6a8c90ce7127e3e6736c8df3777e00011d8e8717",
+                "saved-inheritance-roa0l5y1": "38767b09be88543effb89b391380333984d9b8230e4b7ea8512ad81c858a1b5f",
+                "saved-inheritance-ta9ig0oy": "1b4c7c6eb8dd8348e7e0d02b9fa5241b7ffa5d02e97a8e2bd120632325eb3d0b",
+                "saved-inheritance-tin338f3": "6f4c50a17b36ae17b38d1158df1f462ad7b547e0c4da023bbdd38d9479257f1d",
+                "saved-inheritance-uydqt0c9": "deee3c53fe70f323bb85353fdf607edb4ba897d969b7b322f9d354abc444b895",
+                "saved-inheritance-wjh0puw_": "070b4b57c60a548471c03ee01ae618f4ce44f5f6be081eea2256c494c89e39c4",
+                "source-context-a_sjpsqh": "4bc2cee0c4e092443b8f60c4deb207882e7e75685018fe2a9a289b961845b2f4",
+                "source-relocation-ccael1lx": "5b0c95f3cc80a7752dfc3371695fcad1f9eb45bfa4a65ea4fdc2f7c88dc188d9",
+                "source-relocation-rjvpmk83": "b3c57b4f5a1d12f5a50ddaa13935db1d3ec4667b48b3716e9a05e2762dc75836",
+                "source-relocation-xt0_gw7w": "6572baf0499b291bda2b81ea97165368e4fc665a7c1d80f23ddf2e4e17fc9d7a",
+                "source-relocation-xy1y2i9p": "5a172ff1b3022d285e939d49b93742b5d451f254aff85d1110cb2a0bec38c538",
+                "stack-control-flow-296qs4d5": "b458dc3bed5ba443fea0cb996de9d41d98769c4c7e82d6c4100ca3eeacfb1f07",
+                "stack-control-flow-8_13y0qw": "e92fbac86d5ba520eafaaace873294440fc3bab1ec044b9f142914ef8df8aef4",
+                "stack-control-flow-a9746i2e": "00bf883bced2e2c76dc6da1f781bf5d881e2302ac792ccb6dd1e10d7911e0908",
+                "stack-control-flow-fx7_s69t": "1184e9bc365d1a25b2548439481c89a7d7a08a551116becc96a97c1416aeee6c",
+                "stack-control-flow-v5wogsly": "5cf42d44dce0e5cf6d6e7a87bb0b2309560d865de0dcf40f731826a0cf990bd5",
+                "stack-control-flow-xiof4tlb": "e228feaf485030d1f327f627b50e0066755a413ba43c3419a719884247b481b3",
+                "stack-value-transitions-d5i6gl6f": "f1aa42f9e300e02726db7a8e0cdf8653d85ff6353cfe265c16ce9a1ec68c520a",
+                "stack-value-transitions-nm7vf6sw": "9d807b3a17b673d12dc5248306abee7702e5b9088f91baea896c1a23f1169ff9",
+                "stack-value-transitions-z1qpp_j3": "3e3a82a000f88e89a7d6fc3ad2ffc14cdceb1a02537bad6a31756bf2965767a0"
             },
             "sessions": 582,
             "suites": [
@@ -269,13 +269,13 @@
         },
         {
             "kind": "linux_aarch64",
-            "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
-            "run": "50251236472",
+            "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
+            "run": "50281468391",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
                 "inventorySha256": "4741ac2538e4bef7ee8a0a7a45170250c0dd96f7965790ac39c797efa6a82104",
-                "groupsSha256": "1da69ab7597c0bb54dcbfbe2e6b778aa3b0880cb01c6acf977f3549650f853f5",
+                "groupsSha256": "2e797e2c9d89d58aaccf0efd542f9224b1db49c27fbe7fd2910473624e70f252",
                 "groups": {
                     "primary": {
                         "collections": 4,
@@ -303,18 +303,18 @@
                     }
                 }
             },
-            "summarySha256": "b0c8152d471d6ab2ada0cbdcad4bc7208e402b0e02083248c21928cfa1ab379b",
+            "summarySha256": "32b5b854ed01c5b0125421949a7a764f1b27ed67a3e2200f4b0c5b3b2cebaac6",
             "receipts": {
-                "bitfield-values-y8mgag77": "780f11aa8997b52e487db9205f35960bd5f5b04a4374148bba7bc76a483c8de1",
-                "cfi-composition-zstd-nf8uurar": "7b50fddff6e261fc21f61973c33f0399f588d8b7433267502b5bfea4020fff37",
-                "location-width-producer-59ika2vg": "ff3f5f8597f75eb1cb88e987ae776871cf1b4d75ed4c09d44ce1849885f9318a",
-                "location-width-producer-5bwm0c8a": "17600b0509326da8ccfdcd0af18b6f47e915674fd0a566fe979299c473e12c1c",
-                "location-width-producer-d0dha8v3": "6ed7756190b6a50e8d7981bbe78426cea755e193d5d37a2c393308cb5212c266",
-                "location-width-producer-r0go4y7z": "4f3be6e02bdd93810bee6abfe314bea026ca4de05d20a3eb7adb7dca37cd1bf3",
-                "namespace-globals-a2bgqcax": "0b42c1fca1299856f57f7233c0af491e40db18c616f65777187becda28c745bc",
-                "stack-value-transitions-bmyh4r3_": "4841f3b44e553d7364f7e5ad2c868afdba8951ffff1d67bed8c134063975ea11",
-                "stack-value-transitions-et1llnzk": "50ba56de839d0620e7c86dcb781706b173af4f62286720d642c6202e7b9fef43",
-                "stack-value-transitions-xng074uc": "022637f0caf6ce3026fb3d17a45b51ea630238b986355afa1d094c5819ba5322"
+                "bitfield-values-dnxfx3ow": "38721ddff4a2b8c2521ecaff4d67a00ef4270e571fad7b9b5fa1c2724d199fb4",
+                "cfi-composition-zstd-i0v_ga9v": "8c2375dee11f5502f6d1095da4852c1bbc3d6f4117d30a3dac31e06c7220a3e8",
+                "location-width-producer-7fok__2j": "c6575925f0ef4c531eb64eb0356197d2295f42b48a920befa672255c8603024d",
+                "location-width-producer-bf93_1cs": "345ea8f89cc3251dc04c09edc51ca1460403ed48214bb044b8ac721dde9c2b15",
+                "location-width-producer-hsvcmyno": "b6278f1a4a8beb8def97a417da384147b4c7c3255d640f9afb49c2912252dcd2",
+                "location-width-producer-yj0ocfe3": "a043f94101654cf3ba6d28be41c633de684fd3db95872d744c6583651810d383",
+                "namespace-globals-f8sps7ck": "dfca1fad3990a27ff43e2c5560503b51e266aa692eb43466b4ff52865bd6eb5d",
+                "stack-value-transitions-79zwmc_t": "49a5246f4ba2a8740f702ab690b96b340f6c543ebe465e782f94cfc763572785",
+                "stack-value-transitions-g_3elryl": "ac6c2ee3ff71926f5329dc2e1ef0080d10940c23a79c0285c8cc4d0c5483575e",
+                "stack-value-transitions-n229k7af": "bdd9cb8663050f939fceeb88671f774cf9528522f72e819ffdae0dfd01c902c7"
             },
             "sessions": 34,
             "suites": [
@@ -328,13 +328,13 @@
         },
         {
             "kind": "linux_arm32",
-            "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
-            "run": "50251236472",
+            "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
+            "run": "50281468391",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
                 "inventorySha256": "4741ac2538e4bef7ee8a0a7a45170250c0dd96f7965790ac39c797efa6a82104",
-                "groupsSha256": "bf633b0eeef954c08de839b1a4243969bc683c892f0ec0da39c7eb2c7153bf0b",
+                "groupsSha256": "0b49ad0e7b8cdcd762df78f7de239facf335dff54cf4943fe0d11da098020135",
                 "groups": {
                     "aggregate": {
                         "collections": 0,
@@ -354,13 +354,13 @@
                     }
                 }
             },
-            "summarySha256": "f6ca5c8fc5766308f3265a59e7f2af10e43252b356c5c4f1477ef632e0b64bb5",
+            "summarySha256": "b44b15cac66e46bd46b61be1c6c37f589a5c210eb429d753ecee6cbfb07dc877",
             "receipts": {
-                "context-boundaries-bhlhs2u4": "f53527fde1b3158a8c2125c597320ba7664c6a9a47572fc539c411f09dbff7ff",
-                "location-width-producer-d5mhn1m7": "128fcdbaff0f31da39557995db06c2dfbf20cdaebe034a97d0a2e467a05c8b29",
-                "location-width-producer-gp5u_9vp": "49e62a5eb1e4cef7fbf3045929000438c999f896d345c37cc85e5ce3f1819120",
-                "location-width-producer-jt9tiuaq": "b18cefc0858ccf6e9ec5b77ac72694e672a60ec25fa9ea149adf50779888819f",
-                "location-width-producer-uituqlkj": "ee8c071b53414f91ed64b357430a50d324319c30dae43ec8969d9f57375648d6"
+                "context-boundaries-83f5edgu": "889e238b2b41e042875ddbe01e7e61747e7f6e63d462fcfee3bae3f36e21569a",
+                "location-width-producer-b2trmphi": "8e30987db07dbaab67bb3194dc86f189b0854ba10fbdc0f012ec8d7970452573",
+                "location-width-producer-gpe0mcln": "aebd993749056d53e8a928b1952336d13147e9e517841e5f36dd0d938d413490",
+                "location-width-producer-tmbnqapb": "e4edfae4d9932318ae6aa2af9b4364ec724492442453d6fb9c00b3a8317fba17",
+                "location-width-producer-too1stn8": "4d4702e256226edbcd3ff613feef46cd1cae1617db2e51a78263a14b84531d9b"
             },
             "sessions": 7,
             "suites": [
@@ -371,13 +371,13 @@
         },
         {
             "kind": "linux_mips32be",
-            "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
-            "run": "50251236472",
+            "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
+            "run": "50281468391",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
                 "inventorySha256": "4741ac2538e4bef7ee8a0a7a45170250c0dd96f7965790ac39c797efa6a82104",
-                "groupsSha256": "835e4d7d8b896cd2ef3f3659dff9000a0d04a2b8a5c29c005204a745683c45d7",
+                "groupsSha256": "75ac28ac02b06f37112639b035fbca6d01eeaf494fb7ba55dce0a21d03d334b8",
                 "groups": {
                     "abi32": {
                         "collections": 0,
@@ -393,14 +393,14 @@
                     }
                 }
             },
-            "summarySha256": "084954eba75d440c5c35733e5f8412c7f918b4d28f4bfacbe0fb92a0ad8b2a7d",
+            "summarySha256": "f61f930debde17696c9257c2b3ac51b5ca2a0e4680551d01423503ddb2228806",
             "receipts": {
-                "context-boundaries-334_wxzn": "a59ab8847461d0550348208232da0a7b9fe2e7beae62c8a76dc3d97903a59679",
-                "location-width-producer-1btmyy_o": "d612bc9d27db665657c723cd012ede4c69d797c93485750a314c3d02db5beda6",
-                "location-width-producer-1wpnt3v3": "944dec8412541b714005c7fc92a95cc00d3e048fd20a0d6563e31e55da0a75aa",
-                "location-width-producer-f4cveb21": "d5b7a8a412d2ab8a8f372dbc70988b6be9e393f971c995a7f7471e9e9da3dffe",
-                "location-width-producer-gsu0ootm": "1e07b406c9edfdfa0a90bc9bbf4a8ac4b1a90435711fc08f75c555f9b5f739eb",
-                "mips-truncated-space-t3t80x6w": "860bd8b9379fd73b15c4c058d012ae2602afc14f9620e46fcce16ff7f77f5115"
+                "context-boundaries-ruifrkfn": "417423c3e46ffc8fe3bb834c7d1b572a23177cdde93c289682512340053f83bb",
+                "location-width-producer-lvr343bm": "f9af99132b1cd99aea8514decbb733efd605c4ff5fa005c289161097421d62b0",
+                "location-width-producer-r41vx8qs": "00f147557aca05c201aaaa1553f22a473c6be1c41bad2c5c9642dcdb1da47260",
+                "location-width-producer-yu_9e4d5": "dbb22a39961825221ff9dd286d1ca710fecf1ea45bde9fb62325fd3daab9309a",
+                "location-width-producer-z22gbqsv": "8060695aebab10b2bdb3b6f8edda1108a8c4a7c33a8937102ee4abf844ad1623",
+                "mips-truncated-space-ez9dc5zs": "d7f58e565a072f2e7e4bd49f835b625d5bdabf07eee27b24b792643408a47aa6"
             },
             "sessions": 11,
             "suites": [
@@ -412,13 +412,13 @@
         },
         {
             "kind": "linux_mips32le",
-            "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
-            "run": "50251236472",
+            "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
+            "run": "50281468391",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
                 "inventorySha256": "4741ac2538e4bef7ee8a0a7a45170250c0dd96f7965790ac39c797efa6a82104",
-                "groupsSha256": "848bf2fa6da454ca6953de7c5d88189a60e5ebb990384fa854139d51ee99edb0",
+                "groupsSha256": "e9f595c51fbb38c2c87fde864b6b4b492b6de24ed103c3deacda71ca79e4f5f2",
                 "groups": {
                     "abi32": {
                         "collections": 0,
@@ -434,14 +434,14 @@
                     }
                 }
             },
-            "summarySha256": "c15a4ccb1a7ac75a5c2ec68f05d080fae833cf3c4baf07ad7856a437dfbdebf9",
+            "summarySha256": "a7d7b763fe30d5aed68ca14dfb7788c9a8cc340ef7ffedafe54d06af78927c49",
             "receipts": {
-                "context-boundaries-eou_ripy": "3e4b60863d34329e68f7ac61504626d3fbbc346ec46ef09b79b71ca9c814ca70",
-                "location-width-producer-cej44l6f": "12f4dc47c890c8e3a412f784a6da42550bea8edc7f83a6d7d54c2fc2b8b6d426",
-                "location-width-producer-o0etp5sf": "ac07659ea290e7302869fa7934a2ce2f263dd1e434be5867fddb6a8f435782e7",
-                "location-width-producer-pfucln7b": "5a0895b1bc0c067a64a510ac9988552433a973ab5ea7e34624fa0cc5994cfea8",
-                "location-width-producer-pig9qm9f": "146608117e96c3b49d06d2c5b3ac328367611a9b77b8f0b680be8fc5ae69b9ed",
-                "mips-truncated-space-bfjpha37": "7b5afb4cd8f128c31c783e1139c98f473340d72b087e921faaa9c8b25f220057"
+                "context-boundaries-mnqcwwdx": "1a3702fd9c34db7763b0f1be4c45c012953f5fd38b5a15416bc187851d50bed0",
+                "location-width-producer-5m8us7au": "30b578d90ba6f9cb0b890eb2314d8f3a0b921ed186d489ed6954ca0a82198d17",
+                "location-width-producer-6rvcsdnv": "1fd08cb9c56068c16c03f14f2edcb2408df7da0b6cbe194cafce9ba7e75118c0",
+                "location-width-producer-_gduec4r": "cc11fe7dabba61a17e2b1246d7196b2e8d9b853a50661cea4b26f4d763fc6224",
+                "location-width-producer-ciwjqelz": "80e16af49c5964c2c64e2354ea3a5acb40a3dca6d91dcb490e59dac98b911503",
+                "mips-truncated-space-lbybghb2": "11c86e2299bb450022525f529d2986c5061c12c368a9011e4e0293192568d263"
             },
             "sessions": 11,
             "suites": [
@@ -453,19 +453,19 @@
         },
         {
             "kind": "linux_host",
-            "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
-            "run": "50251236472",
+            "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
+            "run": "50281468391",
             "job": "linux-x86-export-reference",
-            "summarySha256": "cccc066a80f22b4cbba843984af5265792fce97685a241ef8f0f1b73abcc360c",
+            "summarySha256": "dd7496077052bd3798d2fd758dd119ed4b8228755eab53901e95a75add8418d0",
             "receipts": {
-                "host-elf-export-qk9i99ny": "db30492c08d469632d6917c16473b9dd6aecf469b5adb65b0379f2686ece4e99",
-                "host-pe-classes-p1o97zxn": "93a59396ced9452ead437a8969bb0419402eb9bff693f672bd7b63a1123a5317",
-                "host-pe-experimental-dcyxvw_m": "aaa5f8281f7ba58ecb5b75cf5078504d309c8205bb406ba9e9463cdd921faa47",
-                "host-pe-export-q1ikk3_c": "d6f54496ab79b646ec442c68a3b6f5c4604d095999f9a03f19d4e4ae8c744d47",
-                "host-pe-lines-e14at9bh": "ef82f35992c2050aa006772ad6d70f2195377187ca250d7d4cb2af020862c87a",
-                "host-pe-locals-bvobqd58": "060dcd3b74fa3d4198c54e99f3780e11d827e5388e209031cc39855373e5c718",
-                "host-pe-machines-tnx0yy0s": "4deb3f89d1d7a5bd0fbf38f2fa895e49381b0b5a5fedeb39c1eaa4c21ad277cb",
-                "host-pe-names-z425yli0": "b567e406b348f23622576a30939ebbdbfb5b7d1e63f154a07bebb7b4386da006"
+                "host-elf-export-r03ucsed": "c83c0fd630531fb438c5c6e6bf3c250cbe21d8b489953c001e4b91a5eca5e416",
+                "host-pe-classes-sn_ikr4v": "deb9b939fa4412ba8df49a834cd9c1dabe44407093b38c6266f471d125e25804",
+                "host-pe-experimental-uhyh24x3": "0017d74a8f3b86ae2b5c4a0e559f8c9e57ee1371654d60db07213c53004be080",
+                "host-pe-export-w7fnu6lz": "182d8a66c57e8092a2d1e99cd2b919b5086464cf7c5ae157ac646cdb7ee07690",
+                "host-pe-lines-afb0r_4o": "1ee52a2425dd9e804713c1f6db144466d16ca34e0b3a4cc3f66db726d1c2af90",
+                "host-pe-locals-7h9qghdf": "0aafe4347bf452a001cfb444f683dde2f286856005b5737c7d8b3ec7e314b07e",
+                "host-pe-machines-bf9krgpc": "b0570557694933c0af7b816a9ab075c10a656b1121d99d95bfdeff0eea4d4291",
+                "host-pe-names-2eojz_e8": "0f34d17a1a4f452a219159f12db6837b034994366db97a03d652478ee2a47fb6"
             },
             "sessions": 55,
             "suites": [
@@ -482,13 +482,13 @@
         },
         {
             "kind": "firmware",
-            "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
-            "run": "50251236472",
+            "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
+            "run": "50281468391",
             "job": "cortex-m-profile",
-            "summarySha256": "375c8dd471d7ee182f7f67de88b014293f20d1e45a35e0611d9bfa5733b59e1c",
+            "summarySha256": "fbe762abe7231506cae873846dd4920a738bbab1038c21148f235e43129f6595",
             "receipts": {
-                "raw-firmware-j09f_85n": "1975ef048d1882d7cb03376baffafd0de317b99304b97601290d38e5496bb5cb",
-                "raw-firmware-zi83o_ed": "6178e2432d4d4b68cb227b59afbc45b0439a8d8ec8bd303db24c5b4f4de6b284"
+                "raw-firmware-r_pp_ztl": "b827eff554c27e234c3c8527b3cb83bf236a1b9f594c5f98223411dfb265a367",
+                "raw-firmware-vihfg5ne": "a9faff2b1de17ca11b46845056e50fa925e1ad193fa8bd154595a8900503d917"
             },
             "sessions": 4,
             "suites": [
@@ -498,13 +498,13 @@
         },
         {
             "kind": "windows",
-            "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
-            "run": "50251236472",
+            "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
+            "run": "50281468391",
             "job": "windows-host",
-            "summarySha256": "b7493d74369d16963eef309eb4ec11b517460ca12b0f465c0163fee0405cbd02",
+            "summarySha256": "861a9f425c27caf81fe4436adea3f00f2332b6bab5a5938036f08150947f5dc2",
             "receipts": {
-                "host-elf-export-lhjjj7kk": "e32cf0fe42f9271e823a432ef1a5ce9b84caf2d86505fa5d5197cc5e13ba5e8b",
-                "windows-publication-f3f_dhqe": "7eb687741d6737dc2caa7460b81ea2601bb60a715b6739c6b64948c461a91404"
+                "host-elf-export-2otk5s6l": "6df18c34c3b3f3a932d79ee49fa557b1c827e94d26206eddf83dca0c130caaa3",
+                "windows-publication-axnlmihu": "d2722ecc1599868885d6d0adb8fef5c0fed3345aea257392ec1af4b3ab8381de"
             },
             "sessions": 2,
             "suites": [
@@ -518,12 +518,12 @@
         "combined": {
             "counters": {
                 "LINE": {
-                    "covered": 31830,
-                    "missed": 784
+                    "covered": 31959,
+                    "missed": 785
                 },
                 "BRANCH": {
-                    "covered": 26551,
-                    "missed": 3011
+                    "covered": 26651,
+                    "missed": 3014
                 }
             },
             "sources": {
@@ -1307,6 +1307,16 @@
                         "missed": 5
                     }
                 },
+                "ghidradwarfforge/GhidraCallReturns.java": {
+                    "LINE": {
+                        "covered": 41,
+                        "missed": 2
+                    },
+                    "BRANCH": {
+                        "covered": 27,
+                        "missed": 1
+                    }
+                },
                 "ghidradwarfforge/RegisterStability.java": {
                     "LINE": {
                         "covered": 127,
@@ -1519,7 +1529,7 @@
                 },
                 "ghidradwarfforge/GhidraTypeGraph.java": {
                     "LINE": {
-                        "covered": 507,
+                        "covered": 512,
                         "missed": 7
                     },
                     "BRANCH": {
@@ -1879,22 +1889,22 @@
                 },
                 "ghidradwarfforge/StackValueFlow.java": {
                     "LINE": {
-                        "covered": 546,
+                        "covered": 559,
                         "missed": 6
                     },
                     "BRANCH": {
-                        "covered": 731,
-                        "missed": 78
+                        "covered": 743,
+                        "missed": 84
                     }
                 },
                 "ghidradwarfforge/CallMemoryEffects.java": {
                     "LINE": {
-                        "covered": 138,
-                        "missed": 1
+                        "covered": 139,
+                        "missed": 0
                     },
                     "BRANCH": {
-                        "covered": 209,
-                        "missed": 19
+                        "covered": 211,
+                        "missed": 17
                     }
                 },
                 "ghidradwarfforge/GhidraFunctionSymbols.java": {
@@ -1913,8 +1923,8 @@
                         "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 236,
-                        "missed": 27
+                        "covered": 238,
+                        "missed": 25
                     }
                 },
                 "ghidradwarfforge/GhidraEquateNames.java": {
@@ -3077,6 +3087,16 @@
                         "missed": 0
                     }
                 },
+                "ghidradwarfforge/locations/SuspendedCallerLocations.java": {
+                    "LINE": {
+                        "covered": 69,
+                        "missed": 0
+                    },
+                    "BRANCH": {
+                        "covered": 57,
+                        "missed": 0
+                    }
+                },
                 "ghidradwarfforge/locations/TargetRegisterMap.java": {
                     "LINE": {
                         "covered": 57,
@@ -3868,18 +3888,18 @@
                     }
                 }
             },
-            "productionClasses": 1054,
-            "xmlSha256": "d8f18f6c7762cc900016fddbae9c96fc91a5eda67788fd1623e059245e1d678b"
+            "productionClasses": 1057,
+            "xmlSha256": "8f1143cd059211226cac8544997904c3abaf487d2fefb00d0cce4f336d53f036"
         },
         "javaexec": {
             "counters": {
                 "LINE": {
-                    "covered": 29295,
-                    "missed": 3319
+                    "covered": 29423,
+                    "missed": 3321
                 },
                 "BRANCH": {
-                    "covered": 24846,
-                    "missed": 4716
+                    "covered": 24944,
+                    "missed": 4721
                 }
             },
             "sources": {
@@ -4663,6 +4683,16 @@
                         "missed": 5
                     }
                 },
+                "ghidradwarfforge/GhidraCallReturns.java": {
+                    "LINE": {
+                        "covered": 41,
+                        "missed": 2
+                    },
+                    "BRANCH": {
+                        "covered": 27,
+                        "missed": 1
+                    }
+                },
                 "ghidradwarfforge/RegisterStability.java": {
                     "LINE": {
                         "covered": 127,
@@ -4875,7 +4905,7 @@
                 },
                 "ghidradwarfforge/GhidraTypeGraph.java": {
                     "LINE": {
-                        "covered": 500,
+                        "covered": 505,
                         "missed": 14
                     },
                     "BRANCH": {
@@ -5235,12 +5265,12 @@
                 },
                 "ghidradwarfforge/StackValueFlow.java": {
                     "LINE": {
-                        "covered": 545,
+                        "covered": 558,
                         "missed": 7
                     },
                     "BRANCH": {
-                        "covered": 727,
-                        "missed": 82
+                        "covered": 739,
+                        "missed": 88
                     }
                 },
                 "ghidradwarfforge/CallMemoryEffects.java": {
@@ -5269,8 +5299,8 @@
                         "missed": 2
                     },
                     "BRANCH": {
-                        "covered": 236,
-                        "missed": 27
+                        "covered": 238,
+                        "missed": 25
                     }
                 },
                 "ghidradwarfforge/GhidraEquateNames.java": {
@@ -6433,6 +6463,16 @@
                         "missed": 0
                     }
                 },
+                "ghidradwarfforge/locations/SuspendedCallerLocations.java": {
+                    "LINE": {
+                        "covered": 69,
+                        "missed": 0
+                    },
+                    "BRANCH": {
+                        "covered": 57,
+                        "missed": 0
+                    }
+                },
                 "ghidradwarfforge/locations/TargetRegisterMap.java": {
                     "LINE": {
                         "covered": 57,
@@ -7224,18 +7264,18 @@
                     }
                 }
             },
-            "productionClasses": 1054,
-            "xmlSha256": "bf125e486a4f13c44be8f95bec3ace9145a136c8def8b863a1653bcf2d7004ce"
+            "productionClasses": 1057,
+            "xmlSha256": "2ecec3b4559c2a1d67f88c22efc50fead84c72a5bd193851fdd7b3725d233d44"
         },
         "headless": {
             "counters": {
                 "LINE": {
-                    "covered": 23340,
-                    "missed": 9274
+                    "covered": 23436,
+                    "missed": 9308
                 },
                 "BRANCH": {
-                    "covered": 15001,
-                    "missed": 14561
+                    "covered": 15071,
+                    "missed": 14594
                 }
             },
             "sources": {
@@ -8019,14 +8059,24 @@
                         "missed": 98
                     }
                 },
-                "ghidradwarfforge/RegisterStability.java": {
+                "ghidradwarfforge/GhidraCallReturns.java": {
                     "LINE": {
-                        "covered": 108,
-                        "missed": 21
+                        "covered": 39,
+                        "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 102,
-                        "missed": 54
+                        "covered": 25,
+                        "missed": 3
+                    }
+                },
+                "ghidradwarfforge/RegisterStability.java": {
+                    "LINE": {
+                        "covered": 109,
+                        "missed": 20
+                    },
+                    "BRANCH": {
+                        "covered": 103,
+                        "missed": 53
                     }
                 },
                 "ghidradwarfforge/GhidraCustomCallStorage.java": {
@@ -8145,8 +8195,8 @@
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 109,
-                        "missed": 43
+                        "covered": 110,
+                        "missed": 42
                     }
                 },
                 "ghidradwarfforge/GhidraInstructionEvidence.java": {
@@ -8231,7 +8281,7 @@
                 },
                 "ghidradwarfforge/GhidraTypeGraph.java": {
                     "LINE": {
-                        "covered": 476,
+                        "covered": 481,
                         "missed": 38
                     },
                     "BRANCH": {
@@ -8591,22 +8641,22 @@
                 },
                 "ghidradwarfforge/StackValueFlow.java": {
                     "LINE": {
-                        "covered": 464,
+                        "covered": 477,
                         "missed": 88
                     },
                     "BRANCH": {
-                        "covered": 524,
-                        "missed": 285
+                        "covered": 536,
+                        "missed": 291
                     }
                 },
                 "ghidradwarfforge/CallMemoryEffects.java": {
                     "LINE": {
-                        "covered": 124,
-                        "missed": 15
+                        "covered": 125,
+                        "missed": 14
                     },
                     "BRANCH": {
-                        "covered": 143,
-                        "missed": 85
+                        "covered": 145,
+                        "missed": 83
                     }
                 },
                 "ghidradwarfforge/GhidraFunctionSymbols.java": {
@@ -8621,12 +8671,12 @@
                 },
                 "ghidradwarfforge/RegisterDefinitionFlow.java": {
                     "LINE": {
-                        "covered": 86,
-                        "missed": 86
+                        "covered": 88,
+                        "missed": 84
                     },
                     "BRANCH": {
-                        "covered": 112,
-                        "missed": 151
+                        "covered": 122,
+                        "missed": 141
                     }
                 },
                 "ghidradwarfforge/GhidraEquateNames.java": {
@@ -9789,6 +9839,16 @@
                         "missed": 31
                     }
                 },
+                "ghidradwarfforge/locations/SuspendedCallerLocations.java": {
+                    "LINE": {
+                        "covered": 35,
+                        "missed": 34
+                    },
+                    "BRANCH": {
+                        "covered": 19,
+                        "missed": 38
+                    }
+                },
                 "ghidradwarfforge/locations/TargetRegisterMap.java": {
                     "LINE": {
                         "covered": 24,
@@ -10580,18 +10640,18 @@
                     }
                 }
             },
-            "productionClasses": 1054,
-            "xmlSha256": "eccd321295d22cb35c980f0753ca328e2f1d8f084f8e77cd1e6d0e088373d4e6"
+            "productionClasses": 1057,
+            "xmlSha256": "abfbb14da2d1d09d08894c9f597f2c06e207f864a198db749c3bfc203a324643"
         },
         "native-java": {
             "counters": {
                 "LINE": {
-                    "covered": 13757,
-                    "missed": 18857
+                    "covered": 13981,
+                    "missed": 18763
                 },
                 "BRANCH": {
-                    "covered": 7757,
-                    "missed": 21805
+                    "covered": 7971,
+                    "missed": 21694
                 }
             },
             "sources": {
@@ -11375,14 +11435,24 @@
                         "missed": 98
                     }
                 },
-                "ghidradwarfforge/RegisterStability.java": {
+                "ghidradwarfforge/GhidraCallReturns.java": {
                     "LINE": {
-                        "covered": 0,
-                        "missed": 129
+                        "covered": 29,
+                        "missed": 14
                     },
                     "BRANCH": {
-                        "covered": 0,
-                        "missed": 156
+                        "covered": 17,
+                        "missed": 11
+                    }
+                },
+                "ghidradwarfforge/RegisterStability.java": {
+                    "LINE": {
+                        "covered": 56,
+                        "missed": 73
+                    },
+                    "BRANCH": {
+                        "covered": 53,
+                        "missed": 103
                     }
                 },
                 "ghidradwarfforge/GhidraCustomCallStorage.java": {
@@ -11497,12 +11567,12 @@
                 },
                 "ghidradwarfforge/DirectLeafCalls.java": {
                     "LINE": {
-                        "covered": 0,
-                        "missed": 135
+                        "covered": 51,
+                        "missed": 84
                     },
                     "BRANCH": {
-                        "covered": 0,
-                        "missed": 152
+                        "covered": 54,
+                        "missed": 98
                     }
                 },
                 "ghidradwarfforge/GhidraInstructionEvidence.java": {
@@ -11587,7 +11657,7 @@
                 },
                 "ghidradwarfforge/GhidraTypeGraph.java": {
                     "LINE": {
-                        "covered": 264,
+                        "covered": 269,
                         "missed": 250
                     },
                     "BRANCH": {
@@ -11948,11 +12018,11 @@
                 "ghidradwarfforge/StackValueFlow.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 552
+                        "missed": 565
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 809
+                        "missed": 827
                     }
                 },
                 "ghidradwarfforge/CallMemoryEffects.java": {
@@ -11977,12 +12047,12 @@
                 },
                 "ghidradwarfforge/RegisterDefinitionFlow.java": {
                     "LINE": {
-                        "covered": 5,
-                        "missed": 167
+                        "covered": 62,
+                        "missed": 110
                     },
                     "BRANCH": {
-                        "covered": 1,
-                        "missed": 262
+                        "covered": 70,
+                        "missed": 193
                     }
                 },
                 "ghidradwarfforge/GhidraEquateNames.java": {
@@ -12037,12 +12107,12 @@
                 },
                 "ghidradwarfforge/InstructionEffects.java": {
                     "LINE": {
-                        "covered": 0,
-                        "missed": 99
+                        "covered": 19,
+                        "missed": 80
                     },
                     "BRANCH": {
-                        "covered": 0,
-                        "missed": 172
+                        "covered": 19,
+                        "missed": 153
                     }
                 },
                 "ghidradwarfforge/pdb/LocalRecords.java": {
@@ -13145,6 +13215,16 @@
                         "missed": 43
                     }
                 },
+                "ghidradwarfforge/locations/SuspendedCallerLocations.java": {
+                    "LINE": {
+                        "covered": 7,
+                        "missed": 62
+                    },
+                    "BRANCH": {
+                        "covered": 2,
+                        "missed": 55
+                    }
+                },
                 "ghidradwarfforge/locations/TargetRegisterMap.java": {
                     "LINE": {
                         "covered": 22,
@@ -13936,18 +14016,18 @@
                     }
                 }
             },
-            "productionClasses": 1054,
-            "xmlSha256": "2840c836d8e9ebe86160d031e217de93eef5f65dc073710040a863de579b4798"
+            "productionClasses": 1057,
+            "xmlSha256": "c06ce794cd1e644a3dbfdf77d8a4768a6b42e613482086fd4ca4418effba16f2"
         },
         "windows": {
             "counters": {
                 "LINE": {
-                    "covered": 9756,
-                    "missed": 22858
+                    "covered": 9911,
+                    "missed": 22833
                 },
                 "BRANCH": {
-                    "covered": 5339,
-                    "missed": 24223
+                    "covered": 5485,
+                    "missed": 24180
                 }
             },
             "sources": {
@@ -14731,6 +14811,16 @@
                         "missed": 98
                     }
                 },
+                "ghidradwarfforge/GhidraCallReturns.java": {
+                    "LINE": {
+                        "covered": 29,
+                        "missed": 14
+                    },
+                    "BRANCH": {
+                        "covered": 17,
+                        "missed": 11
+                    }
+                },
                 "ghidradwarfforge/RegisterStability.java": {
                     "LINE": {
                         "covered": 85,
@@ -14853,12 +14943,12 @@
                 },
                 "ghidradwarfforge/DirectLeafCalls.java": {
                     "LINE": {
-                        "covered": 0,
-                        "missed": 135
+                        "covered": 51,
+                        "missed": 84
                     },
                     "BRANCH": {
-                        "covered": 0,
-                        "missed": 152
+                        "covered": 54,
+                        "missed": 98
                     }
                 },
                 "ghidradwarfforge/GhidraInstructionEvidence.java": {
@@ -14943,7 +15033,7 @@
                 },
                 "ghidradwarfforge/GhidraTypeGraph.java": {
                     "LINE": {
-                        "covered": 338,
+                        "covered": 343,
                         "missed": 176
                     },
                     "BRANCH": {
@@ -15304,11 +15394,11 @@
                 "ghidradwarfforge/StackValueFlow.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 552
+                        "missed": 565
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 809
+                        "missed": 827
                     }
                 },
                 "ghidradwarfforge/CallMemoryEffects.java": {
@@ -15333,12 +15423,12 @@
                 },
                 "ghidradwarfforge/RegisterDefinitionFlow.java": {
                     "LINE": {
-                        "covered": 6,
-                        "missed": 166
+                        "covered": 63,
+                        "missed": 109
                     },
                     "BRANCH": {
-                        "covered": 3,
-                        "missed": 260
+                        "covered": 72,
+                        "missed": 191
                     }
                 },
                 "ghidradwarfforge/GhidraEquateNames.java": {
@@ -16501,6 +16591,16 @@
                         "missed": 32
                     }
                 },
+                "ghidradwarfforge/locations/SuspendedCallerLocations.java": {
+                    "LINE": {
+                        "covered": 13,
+                        "missed": 56
+                    },
+                    "BRANCH": {
+                        "covered": 6,
+                        "missed": 51
+                    }
+                },
                 "ghidradwarfforge/locations/TargetRegisterMap.java": {
                     "LINE": {
                         "covered": 24,
@@ -17292,21 +17392,21 @@
                     }
                 }
             },
-            "productionClasses": 1054,
-            "xmlSha256": "8f66a9677577584fb9e962a1c869dff81a97c75c8de15abb07a8e83336174050"
+            "productionClasses": 1057,
+            "xmlSha256": "ccd48e7d8cb1e7c0d154021f8fa8ffa4beb4b81dc60931686547d2973877b184"
         }
     },
     "overall": {
         "LINE": {
-            "covered": 31830,
-            "missed": 784,
+            "covered": 31959,
+            "missed": 785,
             "percent": "97.6",
             "target": 85,
             "targetMet": true
         },
         "BRANCH": {
-            "covered": 26551,
-            "missed": 3011,
+            "covered": 26651,
+            "missed": 3014,
             "percent": "89.8",
             "target": 80,
             "targetMet": true
@@ -17314,18 +17414,18 @@
     },
     "groups": {
         "binaryAndLocationCorrectness": {
-            "sources": 261,
+            "sources": 263,
             "metrics": {
                 "LINE": {
-                    "covered": 24720,
-                    "missed": 532,
+                    "covered": 24849,
+                    "missed": 533,
                     "percent": "97.9",
                     "target": 95,
                     "targetMet": true
                 },
                 "BRANCH": {
-                    "covered": 22003,
-                    "missed": 2333,
+                    "covered": 22103,
+                    "missed": 2336,
                     "percent": "90.4",
                     "target": 90,
                     "targetMet": true
@@ -17373,22 +17473,191 @@
     },
     "changedCode": {
         "schema": 1,
-        "baseCommit": "e17708dd4d67551e92233b7d9bb3aa084b31a522",
-        "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
+        "baseCommit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
+        "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
         "scope": "Added or modified executable production Java lines; all branches on those lines",
         "exceptionHandling": "JaCoCo excludes catch edges; review failure and recovery assertions separately",
         "files": {
-            "ghidradwarfforge/GhidraExportCommand.java": {
+            "ghidradwarfforge/GhidraCallReturns.java": {
                 "changedLines": [
-                    88
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15,
+                    16,
+                    17,
+                    18,
+                    19,
+                    20,
+                    21,
+                    22,
+                    23,
+                    24,
+                    25,
+                    26,
+                    27,
+                    28,
+                    29,
+                    30,
+                    31,
+                    32,
+                    33,
+                    34,
+                    35,
+                    36,
+                    37,
+                    38,
+                    39,
+                    40,
+                    41,
+                    42,
+                    43,
+                    44,
+                    45,
+                    46,
+                    47,
+                    48,
+                    49,
+                    50,
+                    51,
+                    52,
+                    53,
+                    54,
+                    55,
+                    56,
+                    57,
+                    58,
+                    59,
+                    60,
+                    61,
+                    62,
+                    63,
+                    64,
+                    65,
+                    66,
+                    67,
+                    68,
+                    69,
+                    70,
+                    71,
+                    72,
+                    73,
+                    74,
+                    75,
+                    76,
+                    77,
+                    78,
+                    79,
+                    80,
+                    81,
+                    82,
+                    83,
+                    84,
+                    85,
+                    86,
+                    87,
+                    88,
+                    89
                 ],
                 "executableLines": [
-                    88
+                    33,
+                    34,
+                    35,
+                    36,
+                    37,
+                    38,
+                    39,
+                    40,
+                    41,
+                    42,
+                    43,
+                    44,
+                    45,
+                    46,
+                    47,
+                    48,
+                    49,
+                    54,
+                    55,
+                    56,
+                    57,
+                    58,
+                    59,
+                    60,
+                    61,
+                    65,
+                    66,
+                    68,
+                    69,
+                    70,
+                    71,
+                    72,
+                    73,
+                    74,
+                    75,
+                    77,
+                    78,
+                    79,
+                    82,
+                    83,
+                    84,
+                    86,
+                    87
+                ],
+                "uncoveredLines": [
+                    68,
+                    69
+                ],
+                "linesWithUncoveredBranches": [
+                    77
+                ],
+                "LINE": {
+                    "covered": 41,
+                    "missed": 2,
+                    "target": 90,
+                    "percent": "95.3",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 27,
+                    "missed": 1,
+                    "target": 85,
+                    "percent": "96.4",
+                    "targetMet": true
+                }
+            },
+            "ghidradwarfforge/GhidraTypeGraph.java": {
+                "changedLines": [
+                    225,
+                    426,
+                    427,
+                    428,
+                    429,
+                    430,
+                    431
+                ],
+                "executableLines": [
+                    225,
+                    427,
+                    428,
+                    430,
+                    431
                 ],
                 "uncoveredLines": [],
                 "linesWithUncoveredBranches": [],
                 "LINE": {
-                    "covered": 1,
+                    "covered": 5,
                     "missed": 0,
                     "target": 90,
                     "percent": "100.0",
@@ -17402,99 +17671,332 @@
                     "targetMet": null
                 }
             },
-            "ghidradwarfforge/output/ExportReport.java": {
+            "ghidradwarfforge/StackValueFlow.java": {
                 "changedLines": [
-                    238,
-                    239,
-                    240,
-                    241,
-                    242,
-                    243,
-                    244,
-                    246,
-                    247,
-                    248,
-                    249,
-                    250,
-                    251,
-                    252,
-                    253,
-                    254,
-                    255,
-                    256,
-                    257,
-                    258,
-                    259,
-                    260,
-                    261,
-                    262,
-                    263,
-                    264,
-                    265,
-                    266,
-                    267,
-                    268
+                    286,
+                    287,
+                    288,
+                    289,
+                    290,
+                    291,
+                    292,
+                    293,
+                    294,
+                    295,
+                    296,
+                    297,
+                    298,
+                    299,
+                    300,
+                    305,
+                    306,
+                    307,
+                    308,
+                    309,
+                    310,
+                    311,
+                    312,
+                    313,
+                    314,
+                    315
                 ],
                 "executableLines": [
-                    238,
-                    242,
-                    243,
-                    246,
-                    251,
-                    252,
-                    253,
-                    254,
-                    255,
-                    256,
-                    257,
-                    259,
-                    260,
-                    261,
-                    262,
-                    263,
-                    265,
-                    267,
-                    268
+                    286,
+                    287,
+                    288,
+                    289,
+                    290,
+                    291,
+                    292,
+                    295,
+                    296,
+                    297,
+                    298,
+                    299,
+                    300,
+                    311,
+                    312,
+                    313
                 ],
                 "uncoveredLines": [],
                 "linesWithUncoveredBranches": [
-                    251,
-                    256,
-                    262
+                    290,
+                    292,
+                    311,
+                    312,
+                    313
                 ],
                 "LINE": {
-                    "covered": 19,
+                    "covered": 16,
                     "missed": 0,
                     "target": 90,
                     "percent": "100.0",
                     "targetMet": true
                 },
                 "BRANCH": {
-                    "covered": 26,
-                    "missed": 4,
+                    "covered": 13,
+                    "missed": 7,
                     "target": 85,
-                    "percent": "86.7",
+                    "percent": "65.0",
+                    "targetMet": false
+                }
+            },
+            "ghidradwarfforge/locations/SuspendedCallerLocations.java": {
+                "changedLines": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15,
+                    16,
+                    17,
+                    18,
+                    19,
+                    20,
+                    21,
+                    22,
+                    23,
+                    24,
+                    25,
+                    26,
+                    27,
+                    28,
+                    29,
+                    30,
+                    31,
+                    32,
+                    33,
+                    34,
+                    35,
+                    36,
+                    37,
+                    38,
+                    39,
+                    40,
+                    41,
+                    42,
+                    43,
+                    44,
+                    45,
+                    46,
+                    47,
+                    48,
+                    49,
+                    50,
+                    51,
+                    52,
+                    53,
+                    54,
+                    55,
+                    56,
+                    57,
+                    58,
+                    59,
+                    60,
+                    61,
+                    62,
+                    63,
+                    64,
+                    65,
+                    66,
+                    67,
+                    68,
+                    69,
+                    70,
+                    71,
+                    72,
+                    73,
+                    74,
+                    75,
+                    76,
+                    77,
+                    78,
+                    79,
+                    80,
+                    81,
+                    82,
+                    83,
+                    84,
+                    85,
+                    86,
+                    87,
+                    88,
+                    89,
+                    90,
+                    91,
+                    92,
+                    93,
+                    94,
+                    95,
+                    96,
+                    97,
+                    98,
+                    99,
+                    100,
+                    101,
+                    102,
+                    103,
+                    104,
+                    105,
+                    106,
+                    107,
+                    108,
+                    109,
+                    110,
+                    111,
+                    112,
+                    113,
+                    114,
+                    115,
+                    116,
+                    117,
+                    118,
+                    119,
+                    120,
+                    121,
+                    122,
+                    123,
+                    124,
+                    125,
+                    126,
+                    127,
+                    128,
+                    129,
+                    130,
+                    131,
+                    132,
+                    133,
+                    134,
+                    135,
+                    136,
+                    137,
+                    138,
+                    139,
+                    140,
+                    141,
+                    142,
+                    143,
+                    144,
+                    145,
+                    146,
+                    147
+                ],
+                "executableLines": [
+                    41,
+                    42,
+                    43,
+                    45,
+                    46,
+                    51,
+                    52,
+                    53,
+                    57,
+                    58,
+                    59,
+                    60,
+                    61,
+                    62,
+                    63,
+                    64,
+                    65,
+                    66,
+                    67,
+                    68,
+                    70,
+                    74,
+                    75,
+                    76,
+                    77,
+                    78,
+                    82,
+                    83,
+                    84,
+                    85,
+                    86,
+                    87,
+                    88,
+                    89,
+                    91,
+                    92,
+                    93,
+                    94,
+                    95,
+                    97,
+                    98,
+                    101,
+                    102,
+                    104,
+                    105,
+                    108,
+                    109,
+                    111,
+                    112,
+                    115,
+                    116,
+                    117,
+                    118,
+                    121,
+                    125,
+                    126,
+                    127,
+                    128,
+                    132,
+                    133,
+                    134,
+                    135,
+                    136,
+                    137,
+                    141,
+                    142,
+                    143,
+                    144,
+                    145
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 69,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 57,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": "100.0",
                     "targetMet": true
                 }
             }
         },
         "pureRenames": [],
         "LINE": {
-            "covered": 20,
-            "missed": 0,
+            "covered": 131,
+            "missed": 2,
             "target": 90,
-            "percent": "100.0",
+            "percent": "98.5",
             "targetMet": true
         },
         "BRANCH": {
-            "covered": 26,
-            "missed": 4,
+            "covered": 97,
+            "missed": 8,
             "target": 85,
-            "percent": "86.7",
+            "percent": "92.4",
             "targetMet": true
         },
         "preferredBranchTarget": 90,
-        "preferredBranchTargetMet": false,
+        "preferredBranchTargetMet": true,
         "targetsMet": true,
         "status": "MEASURED"
     },
