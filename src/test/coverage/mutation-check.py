@@ -74,6 +74,20 @@ PROTECT_TEST = "ghidradwarfforge.GhidraProjectOutputProtectionSmoke"
 FIRMWARE = "ghidradwarfforge/firmware/FirmwareExportImage.java"
 # An oracle named "junit:<class>" runs that JUnit class through the console launcher.
 JUNIT = "junit:"
+PUBLICATION_HOST_TEST = JUNIT + "ghidradwarfforge.output.PublicationHostDiagnosticsTest"
+EXPORT_HOST_TEST = JUNIT + "ghidradwarfforge.GhidraExportHostTest"
+PUBLICATION_HOST_MUTANTS = [
+    ("export-skips-publication-host-preflight", "ghidradwarfforge/GhidraExportCommand.java", EXPORT_HOST_TEST,
+     "        CompanionArtifactPublisher.requireSupportedHost();\n        String executablePath",
+     "        String executablePath"),
+    ("linux-rename-error-drops-original-errno", "ghidradwarfforge/output/LinuxAtomicRename.java", PUBLICATION_HOST_TEST,
+     'rename failed (errno=" + error +', 'rename failed (errno=" + 0 +'),
+    ("linux-rename-error-propagates-strerror-failure", "ghidradwarfforge/output/LinuxAtomicRename.java", PUBLICATION_HOST_TEST,
+     "            detail = null;", "            throw unavailable;"),
+    ("windows-exchange-drops-native-cause", "ghidradwarfforge/output/PublicationExchange.java", PUBLICATION_HOST_TEST,
+     'throw new IOException("Windows transactional rename is unavailable", unavailable);',
+     'throw new IOException("Windows transactional rename is unavailable");'),
+]
 FIRMWARE_TEST = JUNIT + "ghidradwarfforge.firmware.FirmwareImageLifecycleTest"
 INHERITANCE = "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java"
 INHERITANCE_TEST = "ghidradwarfforge.dwarf.DwarfInheritanceExpressionSmoke"
@@ -3540,7 +3554,7 @@ def main():
     if args.portable_tests and args.junit:
         mutants += PE_EXPERIMENTAL_MUTANTS + PE_CLASS_PIPELINE_MUTANTS + PE_MACHINE_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
         if args.ghidra:
-            mutants += PE_REPORT_MUTANTS + WINDOWS_X64_ABI_MUTANTS
+            mutants += PE_REPORT_MUTANTS + WINDOWS_X64_ABI_MUTANTS + PUBLICATION_HOST_MUTANTS
     if args.only:
         selected = set(args.only)
         unknown = selected - {row[0] for row in mutants}
@@ -3581,6 +3595,7 @@ def main():
 
 
                 REPORT_INVENTORY_TEST, PE_REPORT_TEST, PE_PLAN_TEST, PE_VARIABLE_TEST, PE_FRAME_TEST, PE_CONVENTION_TEST,
+                PUBLICATION_HOST_TEST, EXPORT_HOST_TEST,
                 FIRMWARE_INPUT_TEST,
                 STACK_TRANSFER_TEST, ARM_ABI_METADATA_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, CORTEX_M_CODE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, TARGET_DESCRIPTOR_TEST, TYPE_IDENTITY_TEST, STORAGE_REFINEMENT_TEST, REPORT_LEXICAL_TEST, PROTECT_TEST, UNWIND_REPORT_TEST, MMIO_TEST, CXX_SELECTION_TEST,
                 SOURCE_FILES_TEST, SOURCE_BUNDLE_TEST,

@@ -22,6 +22,7 @@ public final class CompanionPublicationFailureSmoke {
         try {
             WindowsPublicationExchangeSmoke.exercise(root);
             exchangeAdmission(root);
+            unsupportedPublisherHost(root);
             filesystemWithoutHardLinks(root);
             preflight(root);
             invalidStages(root);
@@ -93,9 +94,42 @@ public final class CompanionPublicationFailureSmoke {
             catch (IOException expected) {
                 require(expected.getMessage().contains("represented losslessly"), "wrong path refusal: " + expected);
             }
+            try {
+                PublicationExchange.open().exchange(root.resolve("missing-exchange-stage"), target);
+                throw new AssertionError("native exchange accepted a missing source");
+            }
+            catch (IOException expected) {
+                require(expected.getMessage().contains("errno=2: ") &&
+                    !expected.getMessage().contains("errno=2: )"),
+                    "missing native errno explanation: " + expected);
+            }
             require(Files.readString(raw).equals("raw") && Files.readString(decoded).equals("decoded") &&
                 Files.readString(target).equals("original"), "lossy path exchange modified a file");
         }
+    }
+
+    private static void unsupportedPublisherHost(Path root) throws Exception {
+        Path dir = Files.createDirectory(root.resolve("unsupported-host"));
+        Path input = Files.writeString(dir.resolve("input"), "original");
+        List<Path> targets = outputs(dir);
+        String host = System.getProperty("os.name");
+        try {
+            System.setProperty("os.name", "unsupported publication host");
+            CompanionArtifactPublisher.stageAndPublish(input, targets,
+                stages -> { throw new AssertionError("unsupported host ran the writer"); },
+                () -> { throw new AssertionError("unsupported host reached transaction preflight"); });
+            throw new AssertionError("published on an unsupported host");
+        }
+        catch (IOException expected) {
+            require(expected.getMessage().contains("unsupported publication host"), "missing host diagnostic");
+        }
+        finally {
+            System.setProperty("os.name", host);
+        }
+        require(Files.readString(input).equals("original"), "changed the original on an unsupported host");
+        for (Path target : targets) require(Files.notExists(target), "created output on an unsupported host");
+        noStages(dir);
+        cases++;
     }
 
     private static void preflight(Path root) throws Exception {

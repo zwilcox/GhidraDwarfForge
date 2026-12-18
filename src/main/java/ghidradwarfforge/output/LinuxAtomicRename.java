@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.function.IntFunction;
 
 /**
  * Uses renameat2 to exchange two directory entries or install a new name exclusively.
@@ -15,6 +16,7 @@ import java.util.Arrays;
 public final class LinuxAtomicRename {
     private interface LibC extends Library {
         int renameat2(int oldDirectory, byte[] oldPath, int newDirectory, byte[] newPath, int flags);
+        String strerror(int error);
     }
 
     private static final int AT_FDCWD = -100;
@@ -79,9 +81,23 @@ public final class LinuxAtomicRename {
             throw new IOException("Linux atomic " + operation + " rename is unavailable", unavailable);
         }
         if (result != 0) {
-            throw new IOException("Linux atomic " + operation + " rename failed (errno=" + error +
-                ") from " + stage + " to " + destination);
+            throw failedRename(stage, destination, operation, error, libc::strerror);
         }
+    }
+
+    static IOException failedRename(Path stage, Path destination, String operation, int error,
+            IntFunction<String> describeError) {
+        String detail;
+        try {
+            detail = describeError.apply(error);
+        }
+        catch (LinkageError | RuntimeException unavailable) {
+            // Reporting a native error must preserve the original rename failure.
+            detail = null;
+        }
+        String reason = detail == null || detail.isBlank() ? "" : ": " + detail;
+        return new IOException("Linux atomic " + operation + " rename failed (errno=" + error +
+            reason + ") from " + stage + " to " + destination);
     }
 
     private byte[] pathBytes(Path path) throws IOException {
