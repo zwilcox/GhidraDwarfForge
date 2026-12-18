@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
-    "runId": 50206538860,
+    "commit": "0bc130918a9fa44995d915dfdc40565f6f89f98d",
+    "runId": 50251236472,
     "metric": "LINE",
-    "covered": 29280,
+    "covered": 29295,
     "missed": 3319,
     "percent": "89.8",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "54f347bffa3d69081d49f830786fda8c53ce0ca5be0b1b7d78a297711e7bc98e",
+    "xmlSha256": "6762e75d196ec5a2d0295a2b1d649a93fcc6c063d6569c77c56b009d67e91ec6",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -1397,9 +1397,9 @@
         },
         {
             "source": "ghidradwarfforge/output/ExportReport.java",
-            "covered": 281,
+            "covered": 296,
             "missed": 3,
-            "percent": "98.9"
+            "percent": "99.0"
         },
         {
             "source": "ghidradwarfforge/output/ExportReportClaims.java",
