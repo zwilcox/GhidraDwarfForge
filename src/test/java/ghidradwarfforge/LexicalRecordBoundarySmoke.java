@@ -43,6 +43,20 @@ final class LexicalRecordBoundarySmoke {
         byte[] overflow = bytes.clone();
         ByteBuffer.wrap(overflow).putLong(offsets.get("low"), Long.MAX_VALUE).putLong(offsets.get("high"), Long.MAX_VALUE);
         cases.add(overflow);
+        // The save path never writes an offset outside the address space. Shifted by one whole
+        // 32-bit space, a valid offset would wrap onto the same address, so both forms must fail.
+        var space = function.getEntryPoint().getAddressSpace();
+        long wrap = space.getMaxAddress().subtract(space.getMinAddress()) + 1;
+        if (wrap != 0) {
+            long low = ByteBuffer.wrap(bytes).getLong(offsets.get("low"));
+            long high = ByteBuffer.wrap(bytes).getLong(offsets.get("high"));
+            byte[] aliased = bytes.clone();
+            ByteBuffer.wrap(aliased).putLong(offsets.get("low"), low + wrap).putLong(offsets.get("high"), high + wrap);
+            cases.add(aliased);
+            byte[] spanning = bytes.clone();
+            ByteBuffer.wrap(spanning).putLong(offsets.get("low"), low - wrap);
+            cases.add(spanning);
+        }
         for (byte[] changed : cases) {
             String encoded = "GDFLS1:" + Base64.getEncoder().encodeToString(changed);
             properties.add(function.getEntryPoint(), encoded);
