@@ -1,7 +1,7 @@
 {
     "schema": 1,
-    "productionJarSha256": "b0d244bddb9ec07c89a91e440e10703c654dddbae97bd2d0d5fefded849e63d4",
-    "xmlSha256": "3775dbaf5069b38e87e593156e3d6e46a8fbd9e89365aa4fe6998e1ad92d198f",
+    "productionJarSha256": "4ef3b01605ff6c394f4c57cf4e447ce61b7b4f021df227994ac07acacce1c4b4",
+    "xmlSha256": "23958fcc4d6094076b5fcec8d917ea022f0fd475b4d7d0d8e09e16896e04d415",
     "meaning": "Unexecuted lines or decision outcomes in this measurement. This alone does not establish missing tests or missing assertions. JaCoCo excludes exception-handler edges.",
     "groups": {
         "binaryAndLocationCorrectness": {
@@ -2355,43 +2355,43 @@
             ],
             "ghidradwarfforge/GhidraPeSymbols.java": [
                 {
-                    "line": 50,
+                    "line": 52,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 51,
+                    "line": 53,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 63,
+                    "line": 65,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 71,
+                    "line": 73,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 96,
+                    "line": 99,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 3
                 },
                 {
-                    "line": 97,
+                    "line": 100,
                     "lineCovered": true,
                     "coveredBranches": 2,
                     "missedBranches": 2
                 },
                 {
-                    "line": 102,
+                    "line": 105,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
@@ -10437,31 +10437,37 @@
             ],
             "ghidradwarfforge/pe/PdbBackend.java": [
                 {
-                    "line": 38,
+                    "line": 53,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 42,
+                    "line": 54,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 63,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 43,
+                    "line": 64,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 46,
+                    "line": 67,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 47,
+                    "line": 68,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
@@ -10583,49 +10589,49 @@
             ],
             "ghidradwarfforge/pe/PdbSymbolPlan.java": [
                 {
-                    "line": 215,
+                    "line": 217,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 216,
+                    "line": 218,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 222,
+                    "line": 224,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 223,
+                    "line": 225,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 237,
+                    "line": 240,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 247,
+                    "line": 250,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 248,
+                    "line": 251,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 304,
+                    "line": 308,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
@@ -14247,55 +14253,43 @@
                     "missedBranches": 1
                 },
                 {
-                    "line": 602,
+                    "line": 604,
                     "lineCovered": true,
                     "coveredBranches": 2,
                     "missedBranches": 2
                 },
                 {
-                    "line": 603,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 604,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
                     "line": 605,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 4
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
                 },
                 {
                     "line": 606,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 4
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
                 },
                 {
                     "line": 607,
                     "lineCovered": false,
                     "coveredBranches": 0,
-                    "missedBranches": 0
+                    "missedBranches": 4
                 },
                 {
                     "line": 608,
                     "lineCovered": false,
                     "coveredBranches": 0,
+                    "missedBranches": 4
+                },
+                {
+                    "line": 609,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 621,
-                    "lineCovered": true,
-                    "coveredBranches": 1,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 622,
+                    "line": 610,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
@@ -14313,109 +14307,121 @@
                     "missedBranches": 0
                 },
                 {
-                    "line": 631,
-                    "lineCovered": true,
-                    "coveredBranches": 2,
-                    "missedBranches": 2
-                },
-                {
-                    "line": 634,
+                    "line": 625,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
+                },
+                {
+                    "line": 626,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 633,
+                    "lineCovered": true,
+                    "coveredBranches": 2,
+                    "missedBranches": 2
                 },
                 {
                     "line": 636,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 0
-                },
-                {
-                    "line": 653,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 0
-                },
-                {
-                    "line": 654,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 0
-                },
-                {
-                    "line": 686,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 687,
+                    "line": 638,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 703,
+                    "line": 655,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 656,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 688,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 689,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 705,
                     "lineCovered": true,
                     "coveredBranches": 2,
                     "missedBranches": 2
                 },
                 {
-                    "line": 704,
+                    "line": 706,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 709,
+                    "line": 711,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 3
                 },
                 {
-                    "line": 710,
+                    "line": 712,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 714,
+                    "line": 716,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
-                },
-                {
-                    "line": 715,
-                    "lineCovered": false,
-                    "coveredBranches": 0,
-                    "missedBranches": 0
                 },
                 {
                     "line": 717,
-                    "lineCovered": true,
-                    "coveredBranches": 3,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 718,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 726,
+                    "line": 719,
+                    "lineCovered": true,
+                    "coveredBranches": 3,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 720,
+                    "lineCovered": false,
+                    "coveredBranches": 0,
+                    "missedBranches": 0
+                },
+                {
+                    "line": 728,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
-                    "line": 727,
+                    "line": 729,
                     "lineCovered": true,
                     "coveredBranches": 2,
                     "missedBranches": 2
                 },
                 {
-                    "line": 728,
+                    "line": 730,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 3
@@ -14925,81 +14931,125 @@
             ],
             "ghidradwarfforge/output/PdbExportReport.java": [
                 {
-                    "line": 171,
+                    "line": 99,
+                    "lineCovered": true,
+                    "coveredBranches": 5,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 194,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 225,
+                    "line": 251,
                     "lineCovered": true,
-                    "coveredBranches": 17,
+                    "coveredBranches": 19,
                     "missedBranches": 1
                 },
                 {
-                    "line": 228,
+                    "line": 254,
                     "lineCovered": true,
                     "coveredBranches": 2,
                     "missedBranches": 2
                 },
                 {
-                    "line": 238,
+                    "line": 264,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 245,
+                    "line": 271,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 247,
+                    "line": 273,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 258,
+                    "line": 286,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 267,
+                    "line": 295,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 284,
+                    "line": 318,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
-                    "line": 285,
+                    "line": 319,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 294,
+                    "line": 348,
                     "lineCovered": true,
-                    "coveredBranches": 5,
+                    "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 304,
+                    "line": 351,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 310,
+                    "line": 373,
                     "lineCovered": true,
                     "coveredBranches": 5,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 383,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 389,
+                    "lineCovered": true,
+                    "coveredBranches": 5,
+                    "missedBranches": 1
+                }
+            ],
+            "ghidradwarfforge/output/PdbSourceCoverage.java": [
+                {
+                    "line": 31,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 51,
+                    "lineCovered": true,
+                    "coveredBranches": 5,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 69,
+                    "lineCovered": true,
+                    "coveredBranches": 3,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 71,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
                     "missedBranches": 1
                 }
             ],

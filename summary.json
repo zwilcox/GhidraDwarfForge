@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
-    "runId": 50128939323,
+    "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
+    "runId": 50206538860,
     "metric": "LINE",
-    "covered": 29185,
-    "missed": 3315,
+    "covered": 29280,
+    "missed": 3319,
     "percent": "89.8",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "48145d9ccdfed816e1ac9a263fb8836f31fefa26e44d6737c906a6b50fae08a5",
+    "xmlSha256": "54f347bffa3d69081d49f830786fda8c53ce0ca5be0b1b7d78a297711e7bc98e",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -366,7 +366,7 @@
         {
             "source": "ghidradwarfforge/GhidraExportCommand.java",
             "covered": 0,
-            "missed": 495,
+            "missed": 497,
             "percent": "0.0"
         },
         {
@@ -450,7 +450,7 @@
         {
             "source": "ghidradwarfforge/GhidraPeSymbols.java",
             "covered": 0,
-            "missed": 59,
+            "missed": 61,
             "percent": "0.0"
         },
         {
@@ -1457,9 +1457,15 @@
         },
         {
             "source": "ghidradwarfforge/output/PdbExportReport.java",
-            "covered": 229,
+            "covered": 276,
             "missed": 1,
             "percent": "99.6"
+        },
+        {
+            "source": "ghidradwarfforge/output/PdbSourceCoverage.java",
+            "covered": 37,
+            "missed": 0,
+            "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/output/PosixPublicationAccess.java",
@@ -1697,9 +1703,9 @@
         },
         {
             "source": "ghidradwarfforge/pe/PdbBackend.java",
-            "covered": 39,
+            "covered": 49,
             "missed": 5,
-            "percent": "88.6"
+            "percent": "90.7"
         },
         {
             "source": "ghidradwarfforge/pe/PdbLocalPlan.java",
@@ -1739,7 +1745,7 @@
         },
         {
             "source": "ghidradwarfforge/pe/PdbSymbolPlan.java",
-            "covered": 210,
+            "covered": 211,
             "missed": 9,
             "percent": "95.9"
         },

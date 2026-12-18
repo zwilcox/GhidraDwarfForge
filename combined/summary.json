@@ -4,29 +4,29 @@
     "measurement": "SINGLE_CI_RUN",
     "publicationEligible": true,
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
-    "runId": 50128939323,
+    "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
+    "runId": 50206538860,
     "sessions": 900,
-    "productionJarSha256": "b0d244bddb9ec07c89a91e440e10703c654dddbae97bd2d0d5fefded849e63d4",
-    "inventorySha256": "09e797323731fa93d183e199e2e89945e5f307b6e60965ea7999dcbf0203a0e3",
+    "productionJarSha256": "4ef3b01605ff6c394f4c57cf4e447ce61b7b4f021df227994ac07acacce1c4b4",
+    "inventorySha256": "9fa89c26243da6eb56c411c0550cb3f4862b7caed9398f6a1ad3b59d6b528ea3",
     "origins": [
         {
             "kind": "javaexec",
-            "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
-            "run": "50128939323",
+            "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
+            "run": "50206538860",
             "job": "extension-build",
-            "manifestSha256": "e0113d5f51c1c16b0be52b9e78bf1a9141aedf8c5917ff3f9c0a465a4036a291",
+            "manifestSha256": "ea82a54054ce2c2be603db2e2e35f325aa92572178dae76e70574c9e94ea79d9",
             "sessions": 194
         },
         {
             "kind": "linux",
-            "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
-            "run": "50128939323",
+            "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
+            "run": "50206538860",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
                 "inventorySha256": "4741ac2538e4bef7ee8a0a7a45170250c0dd96f7965790ac39c797efa6a82104",
-                "groupsSha256": "3af5d774e844a4d7d5c51a031ef05df87f5d23cc2abf330fb071824013cde986",
+                "groupsSha256": "2cbf20c613e8f531290950af99d8b3bad0c7b0ade8215d0eea176fb6565ad7a2",
                 "groups": {
                     "i386-mmio": {
                         "collections": 1,
@@ -62,155 +62,155 @@
                     }
                 }
             },
-            "summarySha256": "995582ca9bda35561c356c8c1fdc2fb7c589785dfb034ab90e26196ae92e4f65",
+            "summarySha256": "8afdea3a48f52c4eaf7a6195b782403b2af03fed7bf2cd82354d8c04c3975a81",
             "receipts": {
-                "annotation-export-v4w3bn9u": "0c78cd169f3ffc7a95fa036804c6e458ba65b719540d57174d773ecb4d85f1c6",
-                "annotation-export-yzbmrv76": "7c080b0e4aff8f6a16559cec5318dbb42004dc9da36cf9e9c319067c4b0778cd",
-                "annotation-inventory-w99_x46a": "045b68a6cbbc7d3c56cb0d4ea5483f0422d1d0cb326cc6e59eaeee78efe74674",
-                "bitfield-values-ncxqqnq6": "04258aa6ed32cf90757c75db9074329790ec01aea1cac7ca8be61a8ce17c0295",
-                "call-site-packaged-kv83_jde": "651a555b6e330d17e3d3aafa7f255cb26dbd41de6fe7d5f106d82154af8e13d3",
-                "call-site-packaged-lkpefy20": "5e9fb3013cec07e1010128298d3d965934abc331e8b7b99ba6acb31cd7893b50",
-                "callable-type-producer-0_a6srt3": "4d1e94e7c39810965aecd979ca95b09aba12d6a547353072e878bed89732e494",
-                "calling-convention-48c99kqe": "f78a24b05a74f945e6fc4691c1b4e9ce026a984c910e0db823c7178be72c22e3",
-                "calling-convention-rohkoyu4": "fc4ec6e7c499148e89ee227f0ead9379521c202c15864af87116ffc787076fa3",
-                "calling-convention-zi77_0qf": "9ebc42f8e54b69c4f2210dfc6022f959fcc8955a72c84e6c1de034729ac4aee5",
-                "cfi-composition-explicit-68ez81ik": "b08c42ffbbf17191e0669318414ede0dfc5387aac54aff679cd18097f4b9615e",
-                "cfi-composition-gabi-1nhul1k6": "a843e56a8080d4699e02fe13f909b0fb49870b031ff78a921bd234e22c44e796",
-                "cfi-composition-gnu-7tzk4vde": "79422c9d35c66f2b0e795c37d8914f6441c281d1f7813921f414d6f473f41539",
-                "cfi-composition-plain-me23bq0n": "dd1dd268e084d9426494f70218bb89fe93898871f9d9ad84772fd83bdf3daaa9",
-                "cfi-composition-zstd-4k2ftklx": "891ab4f3a2427f1d7d53cdde0af6299617a3d31ce574c9a0dec10ba690378fc1",
-                "cfi-encoder-380fpnrn": "e8f728b2747f17d84b1ac8e27153d7eedcee5303f9ee9af21d7791a688a6f682",
-                "class-scopes-is3x4w8y": "2823ad49c0dd50052da39015e98e1184c965882638ea52a5c4d0debbf11b409c",
-                "custom-call-storage-2kj0hw4_": "21f485965fa589237eee57aa4b8324b48e934b5adc9417e899d61463f4402220",
-                "custom-call-storage-3s0u50p7": "a61991c03b1572e36e9980baa5c9d2b00afe735307c81b35980f8773e5296bf3",
-                "custom-call-storage-625san9s": "0e67bed6edf8f9f50b72f2bd23e1e3eef1ca8cc6afe15a399683c59f7e26ac6f",
-                "custom-call-storage-j32xthtt": "5034e9426cf85a6a311a8e883d1daf1008f119b2807230b0d2075ce477c37ec9",
-                "custom-call-storage-mlc4lyl1": "f1630792e77d3bd3190ea9ad5790f232b0a63d2eb48513cbdad008fdcd1ad7ea",
-                "custom-call-storage-wnu95xj1": "f58dc8fc1cfe6698902b17b69b9ddc8dc5dcc9ff6e514ee5185f700ecf6a0007",
-                "equate-constants-_rlm_cn3": "88651cdee9c356136a9f09e4e97a23b4cf463ff7c66dc34ca8ddbb7b0f1e46cf",
-                "equate-evidence-h8ag88g8": "91288fa6a26af35f572a9a4fec1e0987f30d5c0e3967f772db0743bf9dde8e2d",
-                "equate-retained-names-ai0vdf6a": "f7aba7fc6319ddb05899671329e076a36960717aaa60b575d2ee91223e1ae905",
-                "external-declarations-30_x2ipu": "03118e9478001f49e94dda6a7cc92346dae1b53939822ed8fda084fa838c8854",
-                "failed-source-export-57hfz34j": "e4ced930175357bf80c59887ed2b0fb7d9f32290d16a73160648923e720cb09f",
-                "failed-source-export-8wwrckny": "7b091be2ff555ebe1c18e64e502961972f03fec273822471a62501d80c2bce71",
-                "formatter-export-ai8m_lyq": "cf0ad071bd59e660f72fdb644851c7e0f2d42d7b5d585ebd6d73ca65926beb29",
-                "formatter-export-r2_bjxeo": "0c6ea15e453ebe18351954c149f97d07c980e8bfc190dd81908169cb358a4c68",
-                "formatter-export-r9h37o5x": "95c0bdef7f42747b2bca6a7fa64d4d366f760fe05de6bb045217d1233819400b",
-                "function-entry-alias-export-4g9lgbly": "6aa09a9e3e0c26f95c3aa294e9aa075fca4a5f9c7d1a30e3fefca66cf4711cb2",
-                "function-entry-export-fy1fyg3i": "471bce6b68abfaf37fb67b193028b37dc78f9a912622c645761eccfda38ebb8e",
-                "gdb-companion-nq4ywebi": "d86fb02f0e124f9ccd887a376bfa2364c4a4c4e75cfe348796bfbf696a50f7f4",
-                "gui-script-manager-compressed-kme_t2c7": "42caf8b4f472260a6a9ddd1480972b9564af95dfe92bddc16643af3374bef07d",
-                "gui-script-manager-loader-rxtvqe8j": "51350be688aa8ce39245b2c2dea19fd316136c924a1e171d3201148ea9563128",
-                "gui-script-manager-mmpi34ng": "337c20a3b25840c44b7e543f7615b6e6100879d4b43192cb0a44c160d1b6aa78",
-                "gui-script-manager-unwind-28nyrcdd": "f563d7221043b13904cf60931069a1b9d4f0b008844b430537d2f22a1c1f8678",
-                "inheritance-names-flnc9aeq": "df12dc91f1275694f9bd4583d83b43c9cee184342a72e5c4ff707518ae0a3a5b",
-                "inheritance-producer-lid95r_0": "3a45562567a3ab0b9b2107b269ce4a56f5dede309ef0c74d33e7c01c88298767",
-                "instruction-context-yrad56h1": "86606e32a7118c7c19a545c7b6af66654ccdc5d23960b58ad2b99b53b40203a2",
-                "lexical-shadow-4f1l0efs": "c7b3058dab95c6533035aef936361e460e19dc809ed0cfc0e568c99df899b8dd",
-                "lexical-shadow-6mxjz2f3": "137e6a99e810b1b7a4c12e1c7503fede88a401e08d7609b29fd4aa14dba33d58",
-                "lexical-shadow-7wkzicdo": "d5b96440c71f435b9833834469620d52cad32b86aabde029f22590847458f0e0",
-                "lexical-shadow-8kxjggob": "c48b4cdb6d0bbea65aa6e3ef3aa1ab83b2caa7e21de42b51065c8e7f3bc7fb7a",
-                "lexical-shadow-_jytonxb": "60948c4a1181ee7cc4d4849c7e41d758cee5187ad7f999d02c19bbaf17e82318",
-                "lexical-shadow-alx3owre": "0160909b803ab4d7998dc98365595a332ae54a656ecb5c30e0a2b3c5e35dbeab",
-                "lexical-shadow-bu44fsvq": "3ef1c6e36cc41779927579b75d135197838747f81e82d5d3f2a5e054cf783a1a",
-                "lexical-shadow-g1t9lixj": "2bfe5d4d14bc6a8abb2c3e709f75f779f71cadf2eb66ab295a3b6666e054c99e",
-                "lexical-shadow-lpnsvxty": "e87c1a946413e2a749453cafad47f36137671dc886ea04353ec688c644821a6d",
-                "lexical-shadow-oc4x_cmi": "47ac8ea8fb7901c5e34916584bcb665033dad73bb2f14f242b0bc64b47991794",
-                "lexical-shadow-rt26or3m": "02ab15d8c1d8d9f038422dfb1ddb9c69aee40c661056afe046262243ace76f78",
-                "lexical-shadow-uw7l3pn7": "8749d8081931d74cd556b5d87736ac0eaadde1c59989ed095fadb03ce8c997e2",
-                "lexical-statics-12a9pkyu": "82524c8a287874616b1a602b54f3f057e5795efcd9194ebf109d3bfcf3d652db",
-                "lexical-statics-15g1bfk6": "06c12f1e322bed8ed8ea9ab6d6b0294b8b472a79cb239cd6c86eea46ed999ddc",
-                "lexical-statics-controls-6jy9bkg7": "5fb5a6d3e5fe64530d496c2f10e3b205efeb35baa8b4746d6802e9dfe202b35b",
-                "lexical-statics-controls-u_h94vmz": "4682190b374f98745cb682a49948f06307ceb7488ad698d817ada8fa410b1a3a",
-                "lexical-statics-controls-xh9rhe61": "b25386bf79d1d0b76e88ad57abb11973ab8d6d64502469bcdb7fcaf1ee4434fe",
-                "lexical-statics-db37bscu": "511118f46a12985fa7628358d31050405924d13ac8bd9e25e62207644aef8324",
-                "lexical-statics-o637bg3u": "150c1233f8e39f74b0c9ed914893a797cf63beb82a75e18439cec81ab38feb56",
-                "lexical-statics-uf_cuba5": "fd207444edd7f8a3873a0b50e78dcb13c0e163c2ef672998571daad4d4458e6c",
-                "lexical-statics-uls2vuhl": "5123ac0683b6edd8d54b3145046f25bfb6b650f1b0a4d79d5f4e8623e38ee067",
-                "location-width-producer-16ig_ujx": "94e55616cfa173c91e7b792903ad4a97a96c93e2bf202a7d46618314370805bd",
-                "location-width-producer-e9wyzkv3": "dea736a3fc4978067f5a35c31654316bfc35790a6fbf35cad6b68414ca57b033",
-                "location-width-producer-nz9t0mns": "e6876ef00a2698ca9e89e7aa247b32f44eaa6f390bb729c2105a2f3efb26f3a3",
-                "location-width-producer-oyi0woos": "0680634af75a126f20060777352479aa32f490729102c092fc78b52e22663747",
-                "location-width-producer-uvtietrd": "4db6461db1b37b4d045fff7a144f6b6d3d4122666b072ac20a120daa9981a088",
-                "location-width-producer-vhk9bp8x": "c4f8a96cdc7105174cb605c185e970209ae277e0410be23aab1db90000aef78f",
-                "location-width-producer-vugho62r": "c60580a04bcd2dabdc71be656cb1d3c7eab748741ca30885cdc3bbc78d086510",
-                "location-width-producer-ykn5wsvu": "2881fc21fb3e584ce1a5b6882692dee27b54f9c7b1783d091c0c5f3f1f305670",
-                "mmio-failure-controls-zcfs450_": "48cc8bbc9d5952562ac4b462994c59f109c2fc4637b254a4c62c246a0f0202e3",
-                "multifile-bundle-0jk7szf2": "7369986265811d44aab16f8de23aa0864a0585a646563e5badfbc8a6352990fa",
-                "namespace-globals-xfzltu31": "ce8a24977f4d6887d47760ed43415ab536ea7809bccb2b6bdf950c422bdd5ca6",
-                "object-parameter-08en28sp": "e79fc614c45171d38302288124a01d955df58e0765dcf3cd10dcf34f0758ca43",
-                "object-parameter-5xigg3w4": "a673ec21a5a996844955b4d9c2e05c1b8f339da5c89ab3d9112ba364236dfae1",
-                "object-parameter-8sgs3f_w": "f8d83408352e3e374e5292916309de231f113ecb7e06098d04ace838bfffe318",
-                "object-parameter-b12cm0aq": "fd955accbb53e93ae306a59fc34e87ef0f76d3d1979289df14ca9c28111abf28",
-                "object-parameter-c34fqwi0": "d97a26225d7cfa8991142d95b7d992d3a92d46964dbf720ef72452684752ada4",
-                "object-parameter-ejt9gspl": "a715c0fd7d787507bee35aeaa1e51767148893addae440044916742c388f7ab2",
-                "object-parameter-ekh6d_3a": "8b6106f3db37c53a2ac9717859f2ffecc4cb029a5894436211a03a5d7191214c",
-                "object-parameter-le0yv5cz": "0b739a0cfac6ed8b50349a0676ed70073922496aa793a6aa151cde1a4b385f66",
-                "object-parameter-odcidl_n": "a7c7e4d9a2ba19255937597643190353ba6d074c41d7fa5785185c30286e4ece",
-                "object-parameter-p3pgsw3_": "555ae37d50bc7230c9434df4eed69c02ea086a8e4bdf1c9b33a4a1d193258ac8",
-                "object-parameter-qmv915kv": "64e0965fbd36183649e659cd3490e551da23d06cb17331aaaa5a47ebbe15cb40",
-                "object-parameter-scw8_3eh": "276dfde31c821c4b37e0fff344c2c83e10d1fd8d836fb24d5756e9735fd9e98a",
-                "object-return-5_c7qnix": "8619ac3b1bb437cb5d7a946201e40f6020b00b3220fa8112fe2f00e2ca09c61b",
-                "object-return-sqofx5f0": "dbead65323f8af86f42bf985d832dbd0f1095dc37476ca6915c30f22f9e1f855",
-                "object-return-wsvvurn7": "6b1b04d65264b10915388504a83f1c13ac3b893b279222afd67be1abd6392113",
-                "producer-failures-sdj8nwyw": "d4c7dc7de49b5631d8519f2266b4d14ee45e18bcc2b80177f60eba1f79ece77a",
-                "qualified-type-producer-wzmkwau_": "fb6828cbeb93e5bff6827208fff614ddde97b7b990b844e91dea05b1d438ab2a",
-                "recovered-parameters-z8ymuu3o": "584146abfd79b99cff1758b49235ada1bd615e31d959161439a4375b0b36e12b",
-                "recovered-returns-l_4z7nyx": "5df88704b35f84c24c29245edbf84ed0d6aabd3644d856f6d04812a1407fc770",
-                "recovered-statics-controls-imtzbci1": "76f812df81f0357670797b8eb8972c7123738fcd1fb402ea9e32db9d94affbe7",
-                "recovered-statics-controls-q1kb5scm": "7ae80c6e531adc847ad3d5b5955a2e4daeb0e42a7afa465fe2b04922f7df97d5",
-                "recovered-statics-controls-rvdislb8": "787b5d98b6c5b247e2994d9eb082eae40a792d5b0ea521739d835528133d13c7",
-                "recovered-statics-positive-8b2i117h": "f3938352e4dca754e56c107d3ce070c5b2173ed13dc55d634bfed0710a022329",
-                "recovered-statics-positive-idk3xl1q": "e8c338c6aba7bdc5f536113f6dcc82fcd11a21e6759b3627c26a5dd4ea018f1c",
-                "recovered-statics-positive-nr2padmk": "e747c54b9e6564b896f8bc18972866b5f10b95f4b400bcadcd6faf771703aeda",
-                "saved-inheritance-3v1eveud": "20f43663378ea2030adcc04fc3ad94502694220ccaab40387bbbab7e2a168d94",
-                "saved-inheritance-3ya9_egq": "984f3618b7740e78ae2275e2ab2f055b31f01fae3c60042e2b930d8ad34d2768",
-                "saved-inheritance-4_q0b9le": "9c96a355551fe6fd0163a8158c9061a061aa59525009c82afde79bcb57d903ef",
-                "saved-inheritance-4swsi9b_": "b034f4d42edbfb6b00d38ef7c0715c37365560eda9a7efaae1777c44e49b798f",
-                "saved-inheritance-4xis0bmu": "d5a0b5fdcaa989c9c56f0f34ba14cc096342bc89e7c1b763f9c0aaf1fe0f5b55",
-                "saved-inheritance-52jv335t": "63720c9deff3c2a3f7bed49bc1beaac35d38772531c2a1fa180359bfbb6291b7",
-                "saved-inheritance-66lc2uhu": "9ee9b4537a1b9167f034c185d2035504e7590fdc71b7933afd604c6f805c0794",
-                "saved-inheritance-6nhosgml": "edf755561b7893778ebec3b620ee14fad5e930bc76edd71ad5684040bd79421a",
-                "saved-inheritance-75jebdpn": "9af551baa08c333651923ba566f20a95edfa9e3e98889fc93329ce835ad857b8",
-                "saved-inheritance-7794hdgi": "59527e8658363558c93ead80c617f5d52cb78048bcfca51828e5ce3c6444dca3",
-                "saved-inheritance-9aka4sdn": "e2fe8224df50a0c5a8a03c906f9cb32ad715144f2f22b43945b9a11ede4ff533",
-                "saved-inheritance-a4bqyj85": "68d387665d0f1f0b0b67f2a16b150a41e0feeb56526ed21fabde9f3d4ad1f63e",
-                "saved-inheritance-bt04wxt7": "359cdd866517fb60a87f3169b7e114a73b10f4cf37a6ed66161797cbec76cd45",
-                "saved-inheritance-d_dk_zkk": "c378f3fd9687ebd3e90fa16048237a5ee4706ddd498f687dc02405b8624e1b8d",
-                "saved-inheritance-e2qpqb2x": "58ec1e5c0a89669b9fef63e19e43cc444d4f6f4a58617634928c0e318f5aee2f",
-                "saved-inheritance-fdoye4fq": "ca06222cb000804103dfa13e76d708316917aa5773a9f3cd0f7604c5a11efbfa",
-                "saved-inheritance-flp_s0lt": "dfc7e85eafe896de3325a5eff7dcf710b9e0be6898abadb498a7b7596b109da5",
-                "saved-inheritance-i8j26p_m": "05560c7e00e6f84ddff0973d31d7ebcec23f4a27c4b00b075fa9993608d9cb56",
-                "saved-inheritance-k6nhkx7_": "e2267b01aabb95bbe584c54e7e219a1b8f33d70d78ad3bfbdf273973de9efc47",
-                "saved-inheritance-lhh68jl1": "b7f16e171feb5789bb517a58e57737f67bd94c3038fe2f7ef8daa5f9a31a4eae",
-                "saved-inheritance-nkfov9bd": "eb9b23b71b8312923d1ed8d96371db94426968f02d02a327693527d6a8e8c09e",
-                "saved-inheritance-nun694xq": "6b1d6e25c7a478f8c7c27a43e3387c3aad3a39caa0936f51932902d059dfe42b",
-                "saved-inheritance-pe2a7ikh": "5ac19ca1057fa2776c20e867a70ffb067fb57b83060146bb8bc730b92ad048ef",
-                "saved-inheritance-rgyu3fg9": "27e91e95b7ff01e4d36259b2477a8c3b88f1b98e48bcccaf71ded3c5edce03cb",
-                "saved-inheritance-t7pyu_yr": "b0a51842ccb0a782c10b52ad2d91fafd3ce5abcbb2bda6a51929abf025c25fb4",
-                "saved-inheritance-ttykmzl7": "970768cc9080a00ed171be6f9cd2c11458d22eeaefe96cf33f302cbefec7972a",
-                "saved-inheritance-vpcvq75w": "4c10eebd6e32e553295be3963a52eddb365ff630414a2cdcaf1447f624655283",
-                "saved-inheritance-wnhjfpr4": "3ceb5438e15a6f2dfa1de89ebd6832b849c3d64857849050ca488bd81cebd447",
-                "saved-inheritance-wpzxmbh4": "e902c953fa1cc108bd5dc9f90b53574af21286c3f789a10a5484b456b30bb353",
-                "saved-inheritance-wqohqzk2": "067f353930ec08bf3f796b98d38c4c894195900b40927fd50166d0f9c84b8c4c",
-                "saved-inheritance-wv6qthbk": "242b777323294ce6edf6b090e68f6703c11402ad5645b8188b759dcc8185abeb",
-                "saved-inheritance-x8vekm2q": "86ac4a54e0c0a9e2910d451862cc19e87c8c94b4eab23c0097efc99531f8de84",
-                "saved-inheritance-y20vq1le": "a702be56393b0fd8274347badb0ba7d5d1fd1d4a0f6a8966d055918c075e2e70",
-                "saved-inheritance-z01kldu7": "23613ac4df5753fb0b5ae3e9348fbadd3e650e7e1c999004f9c585a0bd6ec195",
-                "source-context-sjdk6j3q": "59a8529bf3b74178e10a6049483e725200e1f39cad1df2514a06d04389f8171d",
-                "source-relocation-968l9dmp": "c1e731837f1708445d5331227074180765a947038f46d2c6292b3d42c80543b0",
-                "source-relocation-f49q4aj6": "c67185cecc7627dfc2d250d8568cdad1c8f7391ca344108801ceee743ba53444",
-                "source-relocation-p6w6sgfm": "41e1f03693133e7d2c99090bd0993fec3d49dffe64e7dff4e4b5f76a40cb2c29",
-                "source-relocation-smca4wx9": "fcd3a018f906b8f8ead364e5979d8fc4689228bd9ea5fa81f2a6634dc61bf937",
-                "stack-control-flow-3xtqpkzx": "4649907c8ff2c50ef3b31b6073a0fdc32ca9eafdc79cc45da78b05a590a99981",
-                "stack-control-flow-f3prt5e4": "16267efb79c10c067389be1be4d47fde01042b3aadac639d4b69adf280308860",
-                "stack-control-flow-h5hs_k2b": "cb9c7f6bae7098f000c1d823cb502ce959415996aaa5b5cd004a82d5160117ea",
-                "stack-control-flow-t4li5yyl": "8d5b41685f1abd490fe57641bd388a42a2324980beea1db39719ac3366e1ae5d",
-                "stack-control-flow-w3jiogib": "e152349ebfc0c510a154b46679eb9c7af7ac9b57b5a187a554ec5f8560db63a3",
-                "stack-control-flow-zw2bh6vw": "ab780947a993817cce0881b830493bb54d3c48cf7a7fbac5a0721e8bed1ce68a",
-                "stack-value-transitions-57u9ki2o": "352ba7d35fc21b02c031bd64a336aed26b4dfaff5c4730534b104e23092497c7",
-                "stack-value-transitions-bklwstfn": "76446cdd49bc20aee51d100b75926af8ab10f2f5f44665743e47a3bcff26f49c",
-                "stack-value-transitions-eo2iftgq": "98a2c84d7825bff3cbf84ba2f0814fe92f4c96372e3ee0fdca236fedf8f62346"
+                "annotation-export-hw_dn_o8": "8c0c5edab352e6adbb634e9d66c89fc3bace272bbce0c73a1f79632e09af974d",
+                "annotation-export-xnhg7_1v": "930daff9e24cad0d8f98b4e2d7bfa7b98fff53a5d8d2e0d8fbcfe0583c3454e1",
+                "annotation-inventory-zjdlca_y": "9b9d13be8720f1b8fdee5229b37dcffb4b14076ca433d8145246681aedd414cb",
+                "bitfield-values-kfu72jqg": "936b0b16228794ae85d7ee49d6d129140293292efe8a4c14d39c3b4b2410eeb6",
+                "call-site-packaged-k4kn8p09": "590c0c49707b6d47d996fe5dedb9996e59bd53a1b982dbe214921746d1b83199",
+                "call-site-packaged-kwaexfzt": "f3cbe1a2be1f1710b302cc63367b308c1a4f48c4673c706947db47854be9deb1",
+                "callable-type-producer-27ievnua": "63ac23ad26648472e7a1066d912211644571d1025949f6b50f08a5ee5b427f11",
+                "calling-convention-f44503vd": "dc887314f18ba6c78690e716a45a5c7d8df1ea3900d2947a4f338669bd8d21fe",
+                "calling-convention-q0l437ez": "19751644a3f7c2c623c44f78360e3930cf974a955bb5d1bc2f8725eb99b593aa",
+                "calling-convention-ybmaxj58": "18f840168518ce06cdc70241a0a60a2b5d0e3c243d69fde9dfeb0e450ef797e7",
+                "cfi-composition-explicit-9c27sa3o": "607c4ec0f1f01539c063f0a3f134491388e7fae192c53e63cbc5f47939a00d49",
+                "cfi-composition-gabi-9fx8735m": "46e14e7bf5fbfd44555a92dc7044a46608681afac7bf06334b8e23fc4e73d9ed",
+                "cfi-composition-gnu-i4swqvz1": "711e13cae67afc75ad3cd921d795c545b39ea10515ddf2eccafaba382e2d46a4",
+                "cfi-composition-plain-0micqteh": "27532237bcd31b7781ff97e35066874b0d532927b589cee583a17753ea055afa",
+                "cfi-composition-zstd-m4xxgggi": "3eec4a0b969e38a42d56caa9bae28b3e1459adee99d6c58b1cd6228605529d36",
+                "cfi-encoder-oe8n16yd": "8dbd4a10dae4f0a9a80b7ded75a7ff9e9979333e699e082a7a390f75fcbfd7f1",
+                "class-scopes-whp65xun": "5c8f73aea79efdd943688fec17400b080b7f23161c3b39ddcc0859cedc61ebb3",
+                "custom-call-storage-7pl7d9fg": "e19445a53612e5ed86c2bee5086f0184acd732ee8b34fb27a2b9e6c2b66a2865",
+                "custom-call-storage-89klizul": "8c32ef1c2620c013b4bfbdafa5a7308896bb112447662e0784c1385f2b88a2dd",
+                "custom-call-storage-_7ofszcu": "8d425c2fffe8be519edb6903a2608dc0596c953c702e3db85037f50c3e2d9092",
+                "custom-call-storage-e7hn2gnr": "d0e19fa0be469974ea632cee4db867865f9ffcb25f50ad768bf1b8046093ee95",
+                "custom-call-storage-l6rl2p9_": "3771e7ec43168328d52eb654a0a5e9302e0ccbc1ed1c15fb9ba89f39416d567b",
+                "custom-call-storage-t9hz8e1a": "dee6ad7f081c7f1d2c2dd9f26ad9cd754a589d25521201858c29ef98c27d089d",
+                "equate-constants-tvxs2956": "b0cafb8bd8019e45a44bcba607c9a99565fcbb8cecbc226daf632220d6e1791f",
+                "equate-evidence-z_5k85jn": "03511a557176f085f66491d0bb240bc1d161ee1138f13cd12e4297f7f70a6db6",
+                "equate-retained-names-_wxn6vjm": "bc5c6b949e407bc9592f737a78a0e51b1c18100a087ad4263c100159024d9f86",
+                "external-declarations-4l3pv1a5": "ff9272e408952162ccc13f3c8366264e6f9a9cdc7df0c1d87ea87d1a01503fba",
+                "failed-source-export-9cmoqtoo": "b5ef7455cc6c74a7ffe5fae8a59b8bcb8eeccc6558cb9b7332a03ffd52c6adea",
+                "failed-source-export-h1e5x10s": "d441df0debced7a900ec4e95380aef217e77002e5550c5a76834de2d2e21306c",
+                "formatter-export-0esqibyu": "49abaf9219e41cb8bea6432de0594b0668f451e087b8e597fb0dbb74997ec98b",
+                "formatter-export-cqxsmy8e": "43537463e4b635906db9cb73a3042d3cf457f190915b67626350c1f53eca965d",
+                "formatter-export-trxvut5i": "1488d89309b9d6624e58ba6062a019beec211b4e2b0abff465ed3870bd434342",
+                "function-entry-alias-export-gdhqb9pd": "919fab0efee717d2e3e43307f96eef6499bf7e4a786f2e4a37d8424a36a7f7c4",
+                "function-entry-export-o04xqo5h": "c8f9759409253d169783a55342d6c2fbe7fd81633e40ad590aea5c3ccb3881e4",
+                "gdb-companion-a56gt99_": "ca1cde2f026fcd212b3b1be4a3ef52f62e4c165b4d03d9659b4fd3253d2830b1",
+                "gui-script-manager-1kz6wu8m": "0c696c01db05eb80937d9f390ba2dfad7a140992edcd908eaa843c5cb781230f",
+                "gui-script-manager-compressed-icfoggp5": "63647122375dcd175a21cdc6d5d9c6e8090931175f5ce4333561210b3344dd7b",
+                "gui-script-manager-loader-rhq4haze": "8b08e2f8a92cf32a04bc14e20d5fab91ee96be138c92d95c6e98e71d3ed32708",
+                "gui-script-manager-unwind-o_af70d5": "cdcbb90b04892525a305c0c8d35f408f67e4ab815c6329324262cf8b261a1027",
+                "inheritance-names-et480r4a": "5db6582fa754b36c7069c0caaf2a98c6b7b0f870a7b0e0a98b48b6a348aff289",
+                "inheritance-producer-gmmvxm9z": "da30742f8dff6c360bf98accc2130248ffc499ede87cde2a454703726de8926c",
+                "instruction-context-4lqprur2": "538cf260d34274fd5d925bb731319da39ef896cc41c8e6692e058d19b75d9ae2",
+                "lexical-shadow-01b8gsu2": "dad2058241f98a02d2b4dd687a265ba0c8b16aaadfb3fa0f1f1886bf408df63f",
+                "lexical-shadow-25k11pai": "4995f77670408550720be9330504825ec77ff3a5592bebf5a9335ae8e5c53b01",
+                "lexical-shadow-37mytd8x": "2bbb1f50678a348e41ec0885e4bdc4ff83e147b1ce4aa8af510955d27c8a411f",
+                "lexical-shadow-8l9knxsn": "1f543a390d3a285d0120700e97f13c1fcb0cd107c40318191633a72eb1c6192c",
+                "lexical-shadow-9lmy8yvx": "124547836c5162ca4a33f0a99f7c062e5849d8f1c21227d162e58ac5346cfcf0",
+                "lexical-shadow-ckaegmp4": "94c087c807c42b62d067ca3957c3cc3c18fb3dad11ca793815b83ca1ceea60c9",
+                "lexical-shadow-d_nnn_vx": "4f854a6ead4923ab0206418976d3e0ba383de6697b99a0cfb2d3645c71a99cb8",
+                "lexical-shadow-ehht4hc3": "f514cd10203457f95414d5d666a0aa5ff4c968882e7f04e69ad7514c97aaf001",
+                "lexical-shadow-jm_7rhe_": "a43fe9084d2ba2e99c1e128fd31ab661faf6fc0660f7cf69526a67ba30e42e22",
+                "lexical-shadow-jtptwp15": "bbd958a98acefd2929cc7496de5f2ab4fe23e80e4badf730a6f699ac488da78e",
+                "lexical-shadow-rqqxgyw8": "312091731675ec7b30fa136964ce6073c6971e41c895f11621c78bd120ed20e4",
+                "lexical-shadow-xb65t5xe": "1ca658f2792f945df4735f936f56a27ddd3d69c868349ee62067e19c98e3bf14",
+                "lexical-statics-0y2qhfst": "6bb77f532e3c3cd8f34aac37defd22c9832ed4bdf4d39e3789fcab8e2c36e8da",
+                "lexical-statics-2lqjfv2e": "74200185de2e8425c63ec7801bd889d2d2a515fe8bdbba328781d987426aded6",
+                "lexical-statics-31lsvhls": "621366244f2c59dd60fbaf9fef0c6afe1ece75e031856ba8336a33c23a320330",
+                "lexical-statics-9l94nva1": "fec23fdb68e3f683762f713e15f660dc7a0340dddcfc278e7944d0a3e17c87e4",
+                "lexical-statics-9sz1lug8": "a23839bea24263b1b5819bf382c19960c2304b3aa9b45cc7c5a266334d3e55e5",
+                "lexical-statics-controls-8mw8v9y2": "a022cbf69572f85d47a5155b65eceb035bba1b703c3a6502b386cb0e0c70eb00",
+                "lexical-statics-controls-mdojb1z6": "e9ebcee9dff4e8410444ef789262cdfbde7c27a286f0c496bc252bcd6d9cd2a6",
+                "lexical-statics-controls-wjcll3o4": "f589aa9c33a17e31d7e9b2871b6dd92af1f73354107c6b5fd7561fb7c86289b7",
+                "lexical-statics-lskssak9": "03ace95284f1e399fa04d532fce2703b51898ccfac84eb16b1cfbcd3bdafad42",
+                "location-width-producer-5oagkdfx": "d8a7e6d28ed939fb3917181c37171a341bc152c9794e2f183559d2e343038ba1",
+                "location-width-producer-_4fy91p6": "a49da08c7e89a4ffd9310d7a2207fc841b2fa637d4a46c395aacdb08eca38012",
+                "location-width-producer-asft0w5l": "e8b3453c2fd8bbfb4267ebbc21ca87488524f9d66e9b58cd49220145cbc955ca",
+                "location-width-producer-f0tj5ywb": "ecdd11ade1d094cea135243bfda8f4063fbcccb934124954c74d61fa54868be2",
+                "location-width-producer-fjoe663_": "36de6ebc72b6c5324a29b88ca6f7d36f793150fb1f94e90f29c3cfe932e30bad",
+                "location-width-producer-gxdxf_ue": "727a97cc2afafc2f5c0291e74e1669c66d29e3e38c0e70f6d6b19770157099da",
+                "location-width-producer-o5noujs7": "bd6972a359e4e4cfbe47a33f4746bb50926eef1abd67470df8394876a4dbc2ed",
+                "location-width-producer-v_3vd4um": "0ee055b2dbaf345918a57450ab78baf0887b18986e99b3fc62fbd468bfa91729",
+                "mmio-failure-controls-hnujvz25": "4f4317af1bc963c91bbfd27fd8912fb60f7772e5ee8fcfae66fa390a85d722b6",
+                "multifile-bundle-qq93ax3s": "080c7529efd3f706f35c269b659b01c9b822d15724c8b9334be2c6564a13c071",
+                "namespace-globals-4b6ryvn8": "a83e1f956efefbe08e85781336701dab144589cbad3be334097fdc9e9859dae6",
+                "object-parameter-1248koh3": "dbab1c14ddceff4fe38f11ca46d0483d75c386c81a6bbfccafb7a0497ca24c36",
+                "object-parameter-1dfqvyoi": "cfdf8c017244e31651c54ca36dfae22eb605f9af82f25404d72bdd290a3cc123",
+                "object-parameter-1lut9rdo": "bf25fbf8eab1680250a0b058fb3d22946684e9985407e93e30d64aadafc31825",
+                "object-parameter-2pybb4c5": "751db3d58f70beb95cefabfacf825a3208fd6caacd2906fe10e4a04062ec2c29",
+                "object-parameter-9jaqf8za": "03de32fb6dfa79a5bd787af18258a3ea68c8f4be321c90ae28689c1d9d55fa5e",
+                "object-parameter-brgh2ub_": "a5b611fc87099a090212006fb19e727f75e9421d54fe0426595b8b26c864c1fc",
+                "object-parameter-o62vuglh": "065517705ab39658db5e0f4b831bda7a1713f9da632976a29cd453df295f0b7d",
+                "object-parameter-qwexwnnf": "700c314bf9a75f68ea526115b05487993c26ee63de2e2b647c2910953ceb4f7b",
+                "object-parameter-r0pyde48": "2c6c5344187700bee9f9a18356519b3027f2f70e4e38578940fe3602749fe767",
+                "object-parameter-teamva56": "e2b8d132769ecd56cbd248096dd1afcb296e5c86c5e7576ffbaf8a259af1918a",
+                "object-parameter-u5m_3x1x": "8f7be77754c48461fe118c319d150c6b693c19c7cfb17e5eaa7422918eba9968",
+                "object-parameter-xebbyvns": "3c49a780faa5da59c6e81c9b09b20738c01523649de9a547b64f4c337c62a3ac",
+                "object-return-6wswmvwa": "36c2c3978b96bd5c18ea16c22c3918bc4209316dbeae0b5ae39f65503c493b6e",
+                "object-return-oj88a33g": "7caafe080140176c044721673fa4633b6363dd43c54ccdd5ccf50800806c169e",
+                "object-return-ua4blgo6": "5fbd3f09834e24564776208e140d64fd870578c5a69b0a8f4fa3e3d914de9bd9",
+                "producer-failures-awbzws2l": "5aa7ad32acbbe811decee2dccdbd14cb68ee11fc8efc3d7276bdb6def83ad255",
+                "qualified-type-producer-r8y4ic9f": "ba3a606cb7ce125a7507f8a1941c9565a483f1732b9b53bd7c29db1a8fc6f288",
+                "recovered-parameters-e4nze8_6": "e7dd2275bb7e13ff27235c2ba7be5b61c814493a2498e6bdeec28d0e67c2814e",
+                "recovered-returns-oamf7r8o": "f742ff21746ca3bd1ec237f307f285dad7b6fd23341d1ec5cd64a7241df2726a",
+                "recovered-statics-controls-30ajze09": "680e360f9ffeec4441fc5057867c771159822dfef814195bb956a4f3de01bac6",
+                "recovered-statics-controls-6ybagyxr": "6ef3f30a16b1f324edcc24057d5a540d8ddd3769e11793050e9cbcdf0f4ea9b9",
+                "recovered-statics-controls-a_qawhwv": "b493a0d7e0d8d45360e023440f5fc8aca4e3998b43b11b55d6fb9e740f5d49f6",
+                "recovered-statics-positive-geh3ve23": "4221f2a11932d76501316c74bc594aabf3b5cd79a577d721fa5570295550d5e4",
+                "recovered-statics-positive-j2gajtc9": "d87da88de8dab1836494f11d6025bfcf25d6c7dd0c36b045505f8ffebece7daa",
+                "recovered-statics-positive-opioedzd": "967bd94864917568555b1acf19703a3f23404cbb03342a9cc45c4ab35e9fb0b6",
+                "saved-inheritance-0zkvuyct": "ea34ef06459d6f297c2b9681f58539c9860e0c434b99ff19192dfbb45c810c17",
+                "saved-inheritance-1zxx0qs2": "70b5515dc80665f5650180ed13f3dae34f2705bd3489d80f76aac1c2640f84f8",
+                "saved-inheritance-3wc0vycu": "2eb819f250601023e353a97c540721445c2e3b3f642034d26c503d40f68a24c3",
+                "saved-inheritance-6yie3fuq": "c2c78945c471dfdf77d1479dd8762197fd270c0097f446c6592594fb1c9d10b6",
+                "saved-inheritance-7owf7g55": "7949455cde8a0bc4556515ff2538b35d8f75e649bf0369915993b28d60b0c41b",
+                "saved-inheritance-8_6r6zfc": "463552416108cc13da0b94b46a6856bc1d0eebc63510071453dd0d35ad5f03aa",
+                "saved-inheritance-8i_clbvi": "be9693067d274ad800ea34d86e1c07370bf577f2a3374c0096d2767dbb09350f",
+                "saved-inheritance-c58ukaz8": "ba9b339165f657afe2af382da37e82604917f3d403a546f94667f088af85c0a4",
+                "saved-inheritance-dqtqsh_7": "29af019dbac31974437f9b7ccaa0b11108a3ddd6305a56ca8cefc45a648d3425",
+                "saved-inheritance-e6qdhshq": "32a89fcb84ddbbe9446543e5a29a9db616baae6d5fe219fe48084da93bef5e1d",
+                "saved-inheritance-em0sjgrp": "5a42b60aea68b2eb356fa8d67c2913372662639f0aa577c83e7eb6f9406dbf52",
+                "saved-inheritance-f0do2qin": "9ee40e9328388b9ae186b463e189462d9088635fa0b8b7e62720b515ed5c95fa",
+                "saved-inheritance-fipytecf": "103a2ef499a80421b994069b0d5893a580de4e3f1a88fc47570769b8ec2efdb5",
+                "saved-inheritance-hm3bnttg": "0d724688dbc90241185acc2d0012cc658b56dd2a0c72de64a5400c180d59c5ef",
+                "saved-inheritance-i79d1d6d": "3a1b0ba966dc0de1a9138b32787920b3972bf4f64c1744ac98e4495ebcf4893c",
+                "saved-inheritance-ish91lzy": "7c5deb9a3bbb2afec814bb6d1a22cd04b93636402cc7ef863429dbde119f413e",
+                "saved-inheritance-jdeimkp9": "2bb7a60a9c25204aca59eedaae1c6538ecc6b5cc19e9ecbb8c1c6ba6ffbd723c",
+                "saved-inheritance-k0wji_uj": "4c4a6a6f183163532e9468144ef854222a5339a24312817e604962aa2ffb7c0c",
+                "saved-inheritance-k9refbu9": "44d0c1a5b891fdb257185bfda61accd9699d0b4f1f533f7126f1a261bbf7a541",
+                "saved-inheritance-k_viuj_6": "70e0957a81ed527688acaae2aab18e98a657d59f4c23b3a18d84deebcb7d505c",
+                "saved-inheritance-lslbe0mg": "6039ee294680864c16c4ff71a8df6d95865e6d412a2a25264a527d0b70c8c430",
+                "saved-inheritance-ltg7hocd": "c4ab4976c389715bdbee3fdbd990e72abf27037ffe2de4e0ad7056e5a241fb63",
+                "saved-inheritance-lwcrzuvq": "d0925230bff90f04159d37c007d086f22a6d83b3752a9ca165ec2ee702157af6",
+                "saved-inheritance-nbo_1o2v": "82512d24c0b5b443c568c942f14ffaf6e54f64442b6aeb0ed140399c9e07cc4c",
+                "saved-inheritance-oyquq13p": "93e2ff6e0bac5a7341ffbe5a32c9463c87d9069cf2ab6ed95a55b3273d9ec5fb",
+                "saved-inheritance-qqbmvx05": "484f6a73c061c6107cdc4dec6bef9445e62e022899fc1a50eb2b66ee17982c2e",
+                "saved-inheritance-qxbiw6el": "9cd30fafe0cee3a33032bd3e3adaaa666d7b348a1b47475c0132e11222a28e21",
+                "saved-inheritance-r5144qur": "92b0f7ad4399d86937b0c8127e94ce35573a854a51e2e0914631325e2b763e88",
+                "saved-inheritance-r8ieqv9l": "a9c0c677c102cd72106c98d0e3d795b0844c51d9cc5cf97bf74d4a16fd3c8647",
+                "saved-inheritance-rekzgmz9": "666119dfc15a9f1c4f3b28658d32d32647ae7a2c97a09764a657f997249ae06e",
+                "saved-inheritance-rmjrfwbd": "17191b11da9afde7503b0b9822aa10093c6a04afaf26e6ff9707078a23e4f308",
+                "saved-inheritance-rnebuo34": "8c10a4c0f8b5cba670922c2476d535969256aedbcb1c8b020b0ec29b0e896431",
+                "saved-inheritance-v4r4rt_9": "4dedc49b77a3c66bc0d28ce201ad0aebbc10d6ec3fbb6dfcf53a709c2b1e5349",
+                "saved-inheritance-w8_os0yy": "1907199a3fce0ae345005e707ba34626df41953a243fce564065bc8450f2c8ab",
+                "source-context-9ggpc6z7": "22faca902b1fd68a28303a5c090cd4521b09497226c54f7bd24cf58804691628",
+                "source-relocation-7sxkx3zc": "ca2c4675128e53790cf9ada3c8d1b102b7dc9d308080eae13f6cef187b07fa15",
+                "source-relocation-bawhlelp": "28b65eb49a37540476c36bd7cdc824b62da0d328a4ae0f1eff991a809e846c06",
+                "source-relocation-j4p2a35e": "41a4d5a79a685edbc2c348e697a26e79c9094647e9dafc0056bdfee913d293e4",
+                "source-relocation-qzjiby9g": "39e1096c40cc0af28eec8b15a2a2e03e25f0e4f9cd231eecaf15ce0c7852c49b",
+                "stack-control-flow-2cpr9uez": "5e0ccb291e5c77e835efb3e482f2f69abbcdd99f18e506d03ee99896b42161a2",
+                "stack-control-flow-lvp_8g3s": "bc0db8769088d13f266c0a7237ce25d731506003b29a1336a644a16dff11ee28",
+                "stack-control-flow-ly74oftm": "ed469556c573e927e51d0c64d4a87c69d1436d7cf3ef1077425520c64346c2f2",
+                "stack-control-flow-n3bkxk34": "dbbb980749aa0cc19b23f0538c576b27a205e9f6c06b570c5322ed4b93ced59c",
+                "stack-control-flow-nkvyeu21": "30825fda7f1402b3e7dbff43cd7c496664ed24f0c651e5e52acc12e0b1e9726f",
+                "stack-control-flow-ssgfj6_z": "072324767a0327c140776415c908368f90f1e610c4511d0f4ca981332ea5b7da",
+                "stack-value-transitions-1xqzwuv_": "edeb31e01c1f30d871389a9de93d7acb7c9a68f2fbba46d60e64b3f89e610538",
+                "stack-value-transitions-7rch_s2h": "d11b26f88dab3778f9437fb1b36a4aecf08884170c16ff077bd57b656a257e72",
+                "stack-value-transitions-f3607sdt": "faec772c6078ee0b6417b3cad0be277a7ffa1ba8b83f58a59ba4c1eacdd61518"
             },
             "sessions": 582,
             "suites": [
@@ -269,13 +269,13 @@
         },
         {
             "kind": "linux_aarch64",
-            "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
-            "run": "50128939323",
+            "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
+            "run": "50206538860",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
                 "inventorySha256": "4741ac2538e4bef7ee8a0a7a45170250c0dd96f7965790ac39c797efa6a82104",
-                "groupsSha256": "b107021c3b093a72092e6846aad8ab00a8420f385ae2bada889176180b09e1f8",
+                "groupsSha256": "2ea6cd7e1116f384bc872ea060d1d56b8d6f832b52ad435a3f9873a0334454b0",
                 "groups": {
                     "primary": {
                         "collections": 4,
@@ -303,18 +303,18 @@
                     }
                 }
             },
-            "summarySha256": "306e86c9e638fd6d7a85b6a7ff7787d9fad61342626fc6a46c975fc8644432a4",
+            "summarySha256": "4c9ab9db96b0a55a6116ef0ed12a9649418cc565b1fa85a622e23590ec933ea6",
             "receipts": {
-                "bitfield-values-esurs1mj": "3ade133f49fc2a03bdb223c4a9fea40e66c71e74c81aa9f6a0f6f31dfc0ef639",
-                "cfi-composition-zstd-a71h3ini": "2b06fc29ba31d69c687ef736366e776478599eb0f3951673ec1efa52a21a226a",
-                "location-width-producer-6jj0vkb9": "2a8d081dcc244164e53d6c61b56970bcc854e610fdcb67fde51237bd8019daf3",
-                "location-width-producer-fuoqv7e_": "17799a336dadf40f7c836e3f739e3996596099735fbd5f20a83d3c969cc0c7d2",
-                "location-width-producer-qskhwcw4": "d78272cceed573910e7fc829dcb0aa20ddc65f6724213de2cb2ce79baab8710c",
-                "location-width-producer-u5522py6": "7b136f2ab197911e6a62b6a22912a0e907ee82c7276c43bfe31e4512a8353558",
-                "namespace-globals-iuuks5nv": "bd202da14adeb469e109f6ad27073fba1f78ab8878e6b803f7b8a098b2ef2f49",
-                "stack-value-transitions-_h_3qekg": "bb0a26682784e19bfc0aee31478a0be4e3190d43666b3dbc4658da8cb9b5e44b",
-                "stack-value-transitions-f9tkmi51": "8b34d3ed8e211eec5aa902b02876f4e68ecf12534696ffd491a4d25166cab0ce",
-                "stack-value-transitions-w73yyuqh": "48d124de32d0fc670e62fc1d1ed80a78ff5636a628fb1eaa4d48cd6bac6dbff8"
+                "bitfield-values-l2f4a3xp": "59f29d674a81e6be545ec9e89600dad810f23e0505188f128b4f656b36afc0d8",
+                "cfi-composition-zstd-ioupmlc0": "5271fb23ee8008cd038a76643feb34ece51972d9d1b1af4ba1a982c3258cfe44",
+                "location-width-producer-_g9wncd5": "6eddb43d3fcee6446acb18bb1f28013c7ad5f5daf67a950554a98560d6335908",
+                "location-width-producer-_neog0pa": "37ad7705e52c3a816b295f8e04379234bf7a35dd06f4ff4a4d05c79e28b768f1",
+                "location-width-producer-lrh7jpha": "f7259866932de368570e6f896b61b67d8d66a62405a492adb78d41c714c5dbb9",
+                "location-width-producer-mv37i4y7": "cd6f3c12bb52f0e657f746411dca416a612839118dc22f8e297ca695556840a9",
+                "namespace-globals-8mfli4_9": "896bdf62a72abcf5a8dedc9e2a20d3321e34e5019cf7e25b9b2f6beb7c0fa56b",
+                "stack-value-transitions-34zuyw_7": "d681619eaf6a2e0e2c981f1572c4d0830890eb37ccf9971354ff953e5c4a70ad",
+                "stack-value-transitions-4vbh15cx": "e0ebd2299c6da1cd83db9da4b1018ce804896d6723f2e9f0fa67f6da0ddb4eed",
+                "stack-value-transitions-yfx_r24n": "2de8e48715d8f2513ee00db2da8762fdd11745689fe99b55b45f6e527bdff7b1"
             },
             "sessions": 34,
             "suites": [
@@ -328,13 +328,13 @@
         },
         {
             "kind": "linux_arm32",
-            "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
-            "run": "50128939323",
+            "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
+            "run": "50206538860",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
                 "inventorySha256": "4741ac2538e4bef7ee8a0a7a45170250c0dd96f7965790ac39c797efa6a82104",
-                "groupsSha256": "6d73f0ac96ba1f7ff6745866c4dff57b427d9482fd3176c143727fe183248983",
+                "groupsSha256": "0bfe800d183d6e352e248e3c34987f889c1e8e3b54695235af11dd666d2d9e01",
                 "groups": {
                     "aggregate": {
                         "collections": 0,
@@ -354,13 +354,13 @@
                     }
                 }
             },
-            "summarySha256": "b76171357063924f729847af1de6b78b28146429b60bbb218694a8ad7a78bbea",
+            "summarySha256": "6682565c999a9c64e6afa9b18aa7443ca5e44b8d93f3a032c1b0d41e9f2f59b9",
             "receipts": {
-                "context-boundaries-9dutmb8t": "3b717284538f79b2a80ac27a5a47f3be33bb2ffc30c7e644f4b1e915ebcd09f8",
-                "location-width-producer-1fqn1ssu": "af2448c3ca21addeb6dee0d3e436b7e8e1dfe814d4fdff612199aa00fd6a2fc5",
-                "location-width-producer-ngbkunb6": "fee4e2a35f302d4a749b6ef8d44065d3dda1b6c00e8553f5f9a932b9f216858b",
-                "location-width-producer-sl1rdo_s": "cf9193462d69e9c5a55bb524441aa525d411a92523339ab0b06f9c35acaaa4cb",
-                "location-width-producer-xasnj5f8": "879f017b1cae96cdc199405c19e61cc6c7023285164c6863cd3b7b2d2e70e543"
+                "context-boundaries-32wucsoo": "59c7ce87400d88380f19ccacb8bf13fd205695330128be7b58ea0cf73e68bb71",
+                "location-width-producer-ap7j_3ev": "1cabc7b06afb95bf6cf34d91ab9847837e23b41ca12fb39e61e66a3b21f71356",
+                "location-width-producer-ggmzx5dr": "5cfe1e37e62290e7b49f6f604c3467ab145028479c94bf6dfeb8c7f1d55078ee",
+                "location-width-producer-wfhmw7mm": "974680c8f50067e766c1a539f55be7cfcbdc278eb21f0545b2c3edbd11ed4dab",
+                "location-width-producer-yjskeb2s": "5df5576c7129351e6369fc2fdb4ecbd3762acfb1438bc74a902dc195c60c6aa2"
             },
             "sessions": 7,
             "suites": [
@@ -371,13 +371,13 @@
         },
         {
             "kind": "linux_mips32be",
-            "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
-            "run": "50128939323",
+            "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
+            "run": "50206538860",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
                 "inventorySha256": "4741ac2538e4bef7ee8a0a7a45170250c0dd96f7965790ac39c797efa6a82104",
-                "groupsSha256": "950a1024936e3e759a0c1b74eb4a69f4ebd0a48a8481742fc806a7a6e5c166c3",
+                "groupsSha256": "b0958e76dbbc0b33e4503d49b76b6a3fb1e0ab87567d300b41e97a0ff9669b4a",
                 "groups": {
                     "abi32": {
                         "collections": 0,
@@ -393,14 +393,14 @@
                     }
                 }
             },
-            "summarySha256": "6f0fcfa3e28085ce3079199e31c64e1550129cb88c216cae58b3d16b8b51a98b",
+            "summarySha256": "843b25ccd9bbffdf2361412821505992789e81c8b5a5e8ffa06babcf72198578",
             "receipts": {
-                "context-boundaries-5ahr0jus": "5ab118406ae88e6088784865b0ff4ed7b253b648faf7e317062dc016a9f7dccc",
-                "location-width-producer-53z7bgyf": "dd7a5b63cee1c9cc73763b8a7b798c56e955ae127d8f6ad26850f59ba1ec4bf4",
-                "location-width-producer-a2shk1m4": "486685d490baccbf7e973ada69ac477a2ecfc706bfc198661d79cf540ed9d28f",
-                "location-width-producer-ctzqgy04": "171427413338a90fe0704854176dcdac89119f2361bc09c81571f60092808ca0",
-                "location-width-producer-lki1kdn3": "6252267b469d2434133a91bfebae561c2fa09a7fd0ce26e1ec956eb992b1076f",
-                "mips-truncated-space-jzs3xagz": "0dd61f24bd9231f7278796b597e7b90d8b273a36eb652e114430c7aa90e58ecf"
+                "context-boundaries-vu52_6m_": "9460e99750da5ffe0c3d0680faf923a1731ff2253947b6148748b46452a62501",
+                "location-width-producer-3jm4je0z": "4cdb67b6547373d2a441d78660d26ebb098b5a1ae660b8f56ee944034220cbc3",
+                "location-width-producer-6e5_c278": "8995a20e352282e4cb4eee8e59f69c32516b37be8bcec0b0784d275cdf30c495",
+                "location-width-producer-oprwp872": "82e4e12d159ea07eb851ab6ae930ec5cceb9963360c606d68820eada2858d743",
+                "location-width-producer-v3z_1uka": "8144ca11ea49a686e3718aefc1a73b9b39e48ec362c172b8d7db401ffa8aa52e",
+                "mips-truncated-space-xsqn88sn": "72fe4736e31eed3c4a3ef03d449cd3dea70cd02ec00b3ed566a4df33abc438c7"
             },
             "sessions": 11,
             "suites": [
@@ -412,13 +412,13 @@
         },
         {
             "kind": "linux_mips32le",
-            "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
-            "run": "50128939323",
+            "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
+            "run": "50206538860",
             "job": "target-coverage",
             "integrationGroups": {
                 "attempt": 1,
                 "inventorySha256": "4741ac2538e4bef7ee8a0a7a45170250c0dd96f7965790ac39c797efa6a82104",
-                "groupsSha256": "dbece2d0989d3f151cf768aa3edce1036ad9aa5de1b2e5c140e59d6102bd66ac",
+                "groupsSha256": "e41e3edb15c39e9818c9451cdb01e200bf5ffe060aeed11f18005ddb1f3d2ae5",
                 "groups": {
                     "abi32": {
                         "collections": 0,
@@ -434,14 +434,14 @@
                     }
                 }
             },
-            "summarySha256": "397e089c7f0e09a9cea02fe978913c9f89014406148debffd3fc9d6489bae811",
+            "summarySha256": "799f1b74351e5fe3e93ac312a9fcfd8280d89e1351d7240cae692965b9b7e56f",
             "receipts": {
-                "context-boundaries-pp3jn7xq": "2a4e76f29e55bc914ddae07dea249a9522a902c49e459313c1e859b6a17b3afe",
-                "location-width-producer-4rxkp9zx": "1d58c733b0e040816628a1338c7e36b7fe0c52386e7c4e3b61934a31145dcb0c",
-                "location-width-producer-kkfptekh": "78f58d3661c97a3a1b12664d14287cf820136723b00cfc136750e00dad29896d",
-                "location-width-producer-mn0i9pz7": "0666e41486a4c86c9e3f94c40f0baeaac851f59537f299bb9e3d24796025b098",
-                "location-width-producer-ver9avck": "fe28130b691ef9435e68fd004680eb65e71e7a440f582d8d760abe0809032384",
-                "mips-truncated-space-d1irrwb0": "77700a973adfe547ae41cdaee8c6d70fd82c120bc0758073a15126af827f49f5"
+                "context-boundaries-4d9m9ujn": "fe45013adc59b57007f4d3bfbe85cd258f2e45e000edad78e215dae3a3b71582",
+                "location-width-producer-dnrsthrn": "22a26b4ddad851b8a9516e7799ccf041b72a33a393b326cffc599fb4433c5179",
+                "location-width-producer-nhzr7t0g": "433e6098e8e4a6678dd50c40a0ee9b4bfe130b152de7888e3c4a77446863bef0",
+                "location-width-producer-oduhvvy1": "82dfb90b0d3f2dd73278c45a5838c53022bbdd7735dc982753e0cbd9e9724fd6",
+                "location-width-producer-q6126uyt": "c8bd18751edd324e3627359ec6a708c7cd45c80c3499fa1f65847443af8404d2",
+                "mips-truncated-space-2t_bzcq8": "fa4391b3ade05639f5471815ba77ec6d6bd782217bb49c550de5a2a6f987f00a"
             },
             "sessions": 11,
             "suites": [
@@ -453,19 +453,19 @@
         },
         {
             "kind": "linux_host",
-            "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
-            "run": "50128939323",
+            "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
+            "run": "50206538860",
             "job": "linux-x86-export-reference",
-            "summarySha256": "14a240a026eb24503c3750bbbb25d9aa6b82540ee5d81319908c2e7ed9c6781c",
+            "summarySha256": "b8ac3c32275b4977a29a4b5e54a6967897fc08a04cfc1c68d189c8ed4f09a57e",
             "receipts": {
-                "host-elf-export-xfmm7xpk": "7edf561bb530b128b5857c82089aff67936afef6bdf48c308beb3b5efe94575b",
-                "host-pe-classes-x161j10t": "b6265365cb29d6840349984c963e6463a352af9321b78a5a3cfc072665ee5ab2",
-                "host-pe-experimental-pttyhig4": "0c6ce3ca092a3a89ddc97e87ce1090a73e6f386daf0574fe48dc39028a9471e4",
-                "host-pe-export-7_hgeucl": "7aa95199553ce7261a41a8fdd1433f1c93510ed7ba05343e6b9115b3067b4329",
-                "host-pe-lines-5x1mbgej": "d1727aad0454be8ffe35ef4310a32534a77c033f809317e276f852924a1840b9",
-                "host-pe-locals-a2s8aj29": "95ba1fc3d55a53f46d29ffaf764abbcd2557d82a1bbf24f33295c1cefbe5605c",
-                "host-pe-machines-9gov_u2a": "0f071f8adc1a65118ccfc500cc624380858883ccbef4f201317d1e8e501e555f",
-                "host-pe-names-g0_uoapb": "d83af04c40ba1a1b187c9fef65aaa10ff690faea5a4251ca047ca3498d294c64"
+                "host-elf-export-sxlfg6im": "d109c150435ae1a50387f6e99e45b827cfb31234538853e8b0a04894a34499c3",
+                "host-pe-classes-1y2knege": "70c27b1ee57e15c96770965523aeeb8cd3e8dac7eddf32c136d4155a8ca9b14d",
+                "host-pe-experimental-wjxwfwwk": "49326fdf1615e4a32335101bf8163b6a8881dc0f1dc9d42de298cdd2b92a8437",
+                "host-pe-export-60nxf4en": "0a93e0f6598015f946ff5ef16fb70c39f58b0518fbc2208784c9c25714661e76",
+                "host-pe-lines-gpq1asi5": "f1f6860e1a00d1c2d178bb291dd02fd95d8485d2bd77b32301f6857dac030da4",
+                "host-pe-locals-e1x8lvgd": "4bef3da04b24888e730f39d4c2e8e391867548353ef18f527dd5279b75781053",
+                "host-pe-machines-egzgvdaw": "2a10037f0203e72f83e43c49d352adf98695e82f940822381cc97f22893b0e9b",
+                "host-pe-names-pzhgle95": "9b330c10cd3437f1b9f80e1fecd71badc57c6b183acdec654cf18204b2c32b9b"
             },
             "sessions": 55,
             "suites": [
@@ -482,13 +482,13 @@
         },
         {
             "kind": "firmware",
-            "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
-            "run": "50128939323",
+            "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
+            "run": "50206538860",
             "job": "cortex-m-profile",
-            "summarySha256": "daa52a1eda6a3c4ff15aa604550ec14b17a61e5f3cc2a9933eab7a9e2199861a",
+            "summarySha256": "159929c489435a51d45723bdae2a3a2263269017a7c68d6d15ebf8b3a73d524f",
             "receipts": {
-                "raw-firmware-d666yygm": "b2dc48e76dfcade4fd52a4786ebdd84cdc3125b9ed1749c071436990a610f637",
-                "raw-firmware-k2tz_r0b": "cf83510309e9129800c4baa44f54d25b87473b2eb175cb4ae858af20626cf8c0"
+                "raw-firmware-w85i1_ra": "8d1902812d7595a4aee7cd9037bc5a053b9dd4215eb231827bbe8fc3a9f1e5d3",
+                "raw-firmware-xkrhg43f": "a26ddb928c448006eab17d6812e6e54cba56e972b5ba3c797b27cc787c3a015c"
             },
             "sessions": 4,
             "suites": [
@@ -498,13 +498,13 @@
         },
         {
             "kind": "windows",
-            "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
-            "run": "50128939323",
+            "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
+            "run": "50206538860",
             "job": "windows-host",
-            "summarySha256": "68326d6ba4300a4be7c282c5dae181a7c4f8cab7db75486eff4e81f36cb17411",
+            "summarySha256": "73282ced8ecf6b95025359eb4e99be35596b5ed84504e2fc9a8ff30624c9d4ae",
             "receipts": {
-                "host-elf-export-y1w_zuoe": "78953b9aac2211e486f69bc242affa14ef0a8442a96ca5c39a5e66194c43ca98",
-                "windows-publication-23yovsfi": "f71329587a66e0e3b01a7c27fbdcda8733e370137d39bce79b32da6ebc521a6e"
+                "host-elf-export-mu648eiu": "e3e512edc48e3256a583e6b4eaa32fd2f6743530de0112feadb9e404faa894ec",
+                "windows-publication-uvyh23qo": "b3bc888873c6821fe404bd9def4257c9abdfc60143385175fba8dd3a31c74ff2"
             },
             "sessions": 2,
             "suites": [
@@ -518,12 +518,12 @@
         "combined": {
             "counters": {
                 "LINE": {
-                    "covered": 31716,
+                    "covered": 31815,
                     "missed": 784
                 },
                 "BRANCH": {
-                    "covered": 26448,
-                    "missed": 3000
+                    "covered": 26528,
+                    "missed": 3008
                 }
             },
             "sources": {
@@ -817,6 +817,16 @@
                         "missed": 4
                     }
                 },
+                "ghidradwarfforge/output/PdbSourceCoverage.java": {
+                    "LINE": {
+                        "covered": 37,
+                        "missed": 0
+                    },
+                    "BRANCH": {
+                        "covered": 24,
+                        "missed": 4
+                    }
+                },
                 "ghidradwarfforge/output/ExportReportClaims.java": {
                     "LINE": {
                         "covered": 242,
@@ -849,12 +859,12 @@
                 },
                 "ghidradwarfforge/output/PdbExportReport.java": {
                     "LINE": {
-                        "covered": 229,
+                        "covered": 276,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 144,
-                        "missed": 13
+                        "covered": 199,
+                        "missed": 16
                     }
                 },
                 "ghidradwarfforge/output/CoverageReportJson.java": {
@@ -1799,7 +1809,7 @@
                 },
                 "ghidradwarfforge/GhidraPeSymbols.java": {
                     "LINE": {
-                        "covered": 57,
+                        "covered": 59,
                         "missed": 2
                     },
                     "BRANCH": {
@@ -1849,7 +1859,7 @@
                 },
                 "ghidradwarfforge/GhidraExportCommand.java": {
                     "LINE": {
-                        "covered": 455,
+                        "covered": 457,
                         "missed": 40
                     },
                     "BRANCH": {
@@ -3119,7 +3129,7 @@
                 },
                 "ghidradwarfforge/pe/PdbSymbolPlan.java": {
                     "LINE": {
-                        "covered": 215,
+                        "covered": 216,
                         "missed": 4
                     },
                     "BRANCH": {
@@ -3179,12 +3189,12 @@
                 },
                 "ghidradwarfforge/pe/PdbBackend.java": {
                     "LINE": {
-                        "covered": 40,
+                        "covered": 50,
                         "missed": 4
                     },
                     "BRANCH": {
-                        "covered": 11,
-                        "missed": 1
+                        "covered": 12,
+                        "missed": 2
                     }
                 },
                 "ghidradwarfforge/pe/PdbProcedureScopes.java": {
@@ -3858,18 +3868,18 @@
                     }
                 }
             },
-            "productionClasses": 1046,
-            "xmlSha256": "3775dbaf5069b38e87e593156e3d6e46a8fbd9e89365aa4fe6998e1ad92d198f"
+            "productionClasses": 1054,
+            "xmlSha256": "23958fcc4d6094076b5fcec8d917ea022f0fd475b4d7d0d8e09e16896e04d415"
         },
         "javaexec": {
             "counters": {
                 "LINE": {
-                    "covered": 29185,
-                    "missed": 3315
+                    "covered": 29280,
+                    "missed": 3319
                 },
                 "BRANCH": {
-                    "covered": 24757,
-                    "missed": 4691
+                    "covered": 24823,
+                    "missed": 4713
                 }
             },
             "sources": {
@@ -4163,6 +4173,16 @@
                         "missed": 6
                     }
                 },
+                "ghidradwarfforge/output/PdbSourceCoverage.java": {
+                    "LINE": {
+                        "covered": 37,
+                        "missed": 0
+                    },
+                    "BRANCH": {
+                        "covered": 19,
+                        "missed": 9
+                    }
+                },
                 "ghidradwarfforge/output/ExportReportClaims.java": {
                     "LINE": {
                         "covered": 242,
@@ -4195,12 +4215,12 @@
                 },
                 "ghidradwarfforge/output/PdbExportReport.java": {
                     "LINE": {
-                        "covered": 229,
+                        "covered": 276,
                         "missed": 1
                     },
                     "BRANCH": {
-                        "covered": 144,
-                        "missed": 13
+                        "covered": 190,
+                        "missed": 25
                     }
                 },
                 "ghidradwarfforge/output/CoverageReportJson.java": {
@@ -5146,7 +5166,7 @@
                 "ghidradwarfforge/GhidraPeSymbols.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 59
+                        "missed": 61
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -5196,7 +5216,7 @@
                 "ghidradwarfforge/GhidraExportCommand.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 495
+                        "missed": 497
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -6465,7 +6485,7 @@
                 },
                 "ghidradwarfforge/pe/PdbSymbolPlan.java": {
                     "LINE": {
-                        "covered": 210,
+                        "covered": 211,
                         "missed": 9
                     },
                     "BRANCH": {
@@ -6525,12 +6545,12 @@
                 },
                 "ghidradwarfforge/pe/PdbBackend.java": {
                     "LINE": {
-                        "covered": 39,
+                        "covered": 49,
                         "missed": 5
                     },
                     "BRANCH": {
-                        "covered": 10,
-                        "missed": 2
+                        "covered": 11,
+                        "missed": 3
                     }
                 },
                 "ghidradwarfforge/pe/PdbProcedureScopes.java": {
@@ -7204,18 +7224,18 @@
                     }
                 }
             },
-            "productionClasses": 1046,
-            "xmlSha256": "80c75e695c831686f873ae1492b1ffdb8e4ca4040372030870ff7c1d56747e97"
+            "productionClasses": 1054,
+            "xmlSha256": "e620f4888f4a60716cbda56e1f44eb7539542703a22f302e23b1ad12d1429e5e"
         },
         "headless": {
             "counters": {
                 "LINE": {
-                    "covered": 23232,
-                    "missed": 9268
+                    "covered": 23327,
+                    "missed": 9272
                 },
                 "BRANCH": {
-                    "covered": 14931,
-                    "missed": 14517
+                    "covered": 14991,
+                    "missed": 14545
                 }
             },
             "sources": {
@@ -7509,6 +7529,16 @@
                         "missed": 11
                     }
                 },
+                "ghidradwarfforge/output/PdbSourceCoverage.java": {
+                    "LINE": {
+                        "covered": 35,
+                        "missed": 2
+                    },
+                    "BRANCH": {
+                        "covered": 19,
+                        "missed": 9
+                    }
+                },
                 "ghidradwarfforge/output/ExportReportClaims.java": {
                     "LINE": {
                         "covered": 135,
@@ -7541,12 +7571,12 @@
                 },
                 "ghidradwarfforge/output/PdbExportReport.java": {
                     "LINE": {
-                        "covered": 164,
-                        "missed": 66
+                        "covered": 210,
+                        "missed": 67
                     },
                     "BRANCH": {
-                        "covered": 79,
-                        "missed": 78
+                        "covered": 118,
+                        "missed": 97
                     }
                 },
                 "ghidradwarfforge/output/CoverageReportJson.java": {
@@ -7661,12 +7691,12 @@
                 },
                 "ghidradwarfforge/output/ReportJsonReader.java": {
                     "LINE": {
-                        "covered": 108,
-                        "missed": 33
+                        "covered": 109,
+                        "missed": 32
                     },
                     "BRANCH": {
-                        "covered": 82,
-                        "missed": 44
+                        "covered": 83,
+                        "missed": 43
                     }
                 },
                 "ghidradwarfforge/output/ExportArtifactHashBinding.java": {
@@ -8491,7 +8521,7 @@
                 },
                 "ghidradwarfforge/GhidraPeSymbols.java": {
                     "LINE": {
-                        "covered": 57,
+                        "covered": 59,
                         "missed": 2
                     },
                     "BRANCH": {
@@ -8541,7 +8571,7 @@
                 },
                 "ghidradwarfforge/GhidraExportCommand.java": {
                     "LINE": {
-                        "covered": 429,
+                        "covered": 431,
                         "missed": 66
                     },
                     "BRANCH": {
@@ -9811,7 +9841,7 @@
                 },
                 "ghidradwarfforge/pe/PdbSymbolPlan.java": {
                     "LINE": {
-                        "covered": 188,
+                        "covered": 189,
                         "missed": 31
                     },
                     "BRANCH": {
@@ -9871,12 +9901,12 @@
                 },
                 "ghidradwarfforge/pe/PdbBackend.java": {
                     "LINE": {
-                        "covered": 38,
-                        "missed": 6
+                        "covered": 46,
+                        "missed": 8
                     },
                     "BRANCH": {
-                        "covered": 7,
-                        "missed": 5
+                        "covered": 8,
+                        "missed": 6
                     }
                 },
                 "ghidradwarfforge/pe/PdbProcedureScopes.java": {
@@ -10550,18 +10580,18 @@
                     }
                 }
             },
-            "productionClasses": 1046,
-            "xmlSha256": "b98169abe00682e80685bc5e248a1706c25916f7ca0b1386b97893a90d44f898"
+            "productionClasses": 1054,
+            "xmlSha256": "5c881cce63dcff2b2eb540d9499639810b8fdfb04d43444445e539f0ced4e841"
         },
         "native-java": {
             "counters": {
                 "LINE": {
                     "covered": 13744,
-                    "missed": 18756
+                    "missed": 18855
                 },
                 "BRANCH": {
                     "covered": 7747,
-                    "missed": 21701
+                    "missed": 21789
                 }
             },
             "sources": {
@@ -10855,6 +10885,16 @@
                         "missed": 18
                     }
                 },
+                "ghidradwarfforge/output/PdbSourceCoverage.java": {
+                    "LINE": {
+                        "covered": 0,
+                        "missed": 37
+                    },
+                    "BRANCH": {
+                        "covered": 0,
+                        "missed": 28
+                    }
+                },
                 "ghidradwarfforge/output/ExportReportClaims.java": {
                     "LINE": {
                         "covered": 138,
@@ -10888,11 +10928,11 @@
                 "ghidradwarfforge/output/PdbExportReport.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 230
+                        "missed": 277
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 157
+                        "missed": 215
                     }
                 },
                 "ghidradwarfforge/output/CoverageReportJson.java": {
@@ -11838,7 +11878,7 @@
                 "ghidradwarfforge/GhidraPeSymbols.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 59
+                        "missed": 61
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -11888,7 +11928,7 @@
                 "ghidradwarfforge/GhidraExportCommand.java": {
                     "LINE": {
                         "covered": 355,
-                        "missed": 140
+                        "missed": 142
                     },
                     "BRANCH": {
                         "covered": 137,
@@ -13158,7 +13198,7 @@
                 "ghidradwarfforge/pe/PdbSymbolPlan.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 219
+                        "missed": 220
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -13218,11 +13258,11 @@
                 "ghidradwarfforge/pe/PdbBackend.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 44
+                        "missed": 54
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 12
+                        "missed": 14
                     }
                 },
                 "ghidradwarfforge/pe/PdbProcedureScopes.java": {
@@ -13896,18 +13936,18 @@
                     }
                 }
             },
-            "productionClasses": 1046,
-            "xmlSha256": "650d622312bb77e8dec05ca35192a92390d3db1a20977deccae1fc1e2f7695fe"
+            "productionClasses": 1054,
+            "xmlSha256": "f7d08e9385c691d45fc49abdcf7a8bfe016b5890eb5eaac68cbdf2fc3472a043"
         },
         "windows": {
             "counters": {
                 "LINE": {
                     "covered": 9756,
-                    "missed": 22744
+                    "missed": 22843
                 },
                 "BRANCH": {
                     "covered": 5339,
-                    "missed": 24109
+                    "missed": 24197
                 }
             },
             "sources": {
@@ -14201,6 +14241,16 @@
                         "missed": 22
                     }
                 },
+                "ghidradwarfforge/output/PdbSourceCoverage.java": {
+                    "LINE": {
+                        "covered": 0,
+                        "missed": 37
+                    },
+                    "BRANCH": {
+                        "covered": 0,
+                        "missed": 28
+                    }
+                },
                 "ghidradwarfforge/output/ExportReportClaims.java": {
                     "LINE": {
                         "covered": 127,
@@ -14234,11 +14284,11 @@
                 "ghidradwarfforge/output/PdbExportReport.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 230
+                        "missed": 277
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 157
+                        "missed": 215
                     }
                 },
                 "ghidradwarfforge/output/CoverageReportJson.java": {
@@ -15184,7 +15234,7 @@
                 "ghidradwarfforge/GhidraPeSymbols.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 59
+                        "missed": 61
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -15234,7 +15284,7 @@
                 "ghidradwarfforge/GhidraExportCommand.java": {
                     "LINE": {
                         "covered": 293,
-                        "missed": 202
+                        "missed": 204
                     },
                     "BRANCH": {
                         "covered": 105,
@@ -16504,7 +16554,7 @@
                 "ghidradwarfforge/pe/PdbSymbolPlan.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 219
+                        "missed": 220
                     },
                     "BRANCH": {
                         "covered": 0,
@@ -16564,11 +16614,11 @@
                 "ghidradwarfforge/pe/PdbBackend.java": {
                     "LINE": {
                         "covered": 0,
-                        "missed": 44
+                        "missed": 54
                     },
                     "BRANCH": {
                         "covered": 0,
-                        "missed": 12
+                        "missed": 14
                     }
                 },
                 "ghidradwarfforge/pe/PdbProcedureScopes.java": {
@@ -17242,21 +17292,21 @@
                     }
                 }
             },
-            "productionClasses": 1046,
-            "xmlSha256": "2760b387cb01b661c6954cd4defd577bcf5486215eeaeda1a89ac6e42a44d80e"
+            "productionClasses": 1054,
+            "xmlSha256": "1c7535d4ce90454ff23f014139fa4f971d2f514c812a17cd20504f4600eb00ad"
         }
     },
     "overall": {
         "LINE": {
-            "covered": 31716,
+            "covered": 31815,
             "missed": 784,
             "percent": "97.6",
             "target": 85,
             "targetMet": true
         },
         "BRANCH": {
-            "covered": 26448,
-            "missed": 3000,
+            "covered": 26528,
+            "missed": 3008,
             "percent": "89.8",
             "target": 80,
             "targetMet": true
@@ -17267,15 +17317,15 @@
             "sources": 261,
             "metrics": {
                 "LINE": {
-                    "covered": 24707,
+                    "covered": 24720,
                     "missed": 532,
                     "percent": "97.9",
                     "target": 95,
                     "targetMet": true
                 },
                 "BRANCH": {
-                    "covered": 22002,
-                    "missed": 2332,
+                    "covered": 22003,
+                    "missed": 2333,
                     "percent": "90.4",
                     "target": 90,
                     "targetMet": true
@@ -17283,19 +17333,19 @@
             }
         },
         "fileTransactionsAndValidation": {
-            "sources": 31,
+            "sources": 32,
             "metrics": {
                 "LINE": {
-                    "covered": 3469,
+                    "covered": 3555,
                     "missed": 126,
-                    "percent": "96.5",
+                    "percent": "96.6",
                     "target": 95,
                     "targetMet": true
                 },
                 "BRANCH": {
-                    "covered": 2171,
-                    "missed": 233,
-                    "percent": "90.3",
+                    "covered": 2250,
+                    "missed": 240,
+                    "percent": "90.4",
                     "target": 90,
                     "targetMet": true
                 }
@@ -17323,22 +17373,28 @@
     },
     "changedCode": {
         "schema": 1,
-        "baseCommit": "938aba375bbd607f0e0b18047f5f8926331e0122",
-        "commit": "edb3f8add5c5a9e625bd141926d3b0b5c128d7a8",
+        "baseCommit": "80ba0e312bcf3f05b3005431f53f831895ed307c",
+        "commit": "24f11e1ad1fca4073c8e6426f212cc7b1178b87d",
         "scope": "Added or modified executable production Java lines; all branches on those lines",
         "exceptionHandling": "JaCoCo excludes catch edges; review failure and recovery assertions separately",
         "files": {
             "ghidradwarfforge/GhidraExportCommand.java": {
                 "changedLines": [
-                    537
+                    527,
+                    529,
+                    579,
+                    580
                 ],
                 "executableLines": [
-                    537
+                    527,
+                    529,
+                    579,
+                    580
                 ],
                 "uncoveredLines": [],
                 "linesWithUncoveredBranches": [],
                 "LINE": {
-                    "covered": 1,
+                    "covered": 4,
                     "missed": 0,
                     "target": 90,
                     "percent": "100.0",
@@ -17352,68 +17408,249 @@
                     "targetMet": null
                 }
             },
-            "ghidradwarfforge/output/SourceBundle.java": {
+            "ghidradwarfforge/GhidraPeSymbols.java": {
                 "changedLines": [
+                    30,
+                    31,
+                    32,
+                    72,
+                    74
+                ],
+                "executableLines": [
+                    30,
+                    72,
+                    74
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [],
+                "LINE": {
+                    "covered": 3,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 0,
+                    "missed": 0,
+                    "target": 85,
+                    "percent": null,
+                    "targetMet": null
+                }
+            },
+            "ghidradwarfforge/output/PdbExportReport.java": {
+                "changedLines": [
+                    26,
+                    28,
+                    33,
+                    39,
                     40,
-                    41,
-                    42,
                     43,
-                    162
-                ],
-                "executableLines": [
-                    41,
-                    162
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 2,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
-                }
-            },
-            "ghidradwarfforge/pdb/PdbContent.java": {
-                "changedLines": [
+                    83,
+                    84,
+                    85,
+                    86,
+                    87,
+                    88,
+                    89,
+                    90,
+                    91,
+                    92,
+                    93,
+                    94,
+                    95,
+                    98,
+                    99,
+                    100,
+                    103,
+                    104,
+                    107,
+                    108,
+                    172,
+                    238,
+                    239,
+                    249,
+                    250,
+                    254,
+                    258,
+                    274,
+                    275,
+                    308,
+                    309,
+                    310,
+                    311,
+                    312,
+                    313,
+                    314,
+                    315,
+                    322,
+                    323,
+                    324,
+                    325,
+                    326,
+                    327,
+                    328,
+                    329,
+                    330,
+                    331,
+                    332,
+                    333,
+                    334,
+                    335,
+                    336,
+                    337,
+                    338,
+                    339,
+                    340,
+                    341,
+                    342,
+                    343,
+                    344,
+                    345,
+                    346,
+                    347,
+                    348,
+                    349,
+                    350,
+                    351,
+                    352,
+                    353,
+                    354,
+                    355,
                     356,
                     357,
-                    368
+                    358,
+                    359,
+                    360,
+                    361,
+                    362,
+                    363,
+                    364,
+                    365,
+                    366
                 ],
                 "executableLines": [
-                    368
+                    83,
+                    89,
+                    90,
+                    91,
+                    98,
+                    99,
+                    100,
+                    103,
+                    104,
+                    107,
+                    249,
+                    254,
+                    258,
+                    274,
+                    275,
+                    308,
+                    309,
+                    310,
+                    311,
+                    312,
+                    313,
+                    315,
+                    323,
+                    324,
+                    325,
+                    326,
+                    328,
+                    329,
+                    330,
+                    331,
+                    332,
+                    333,
+                    334,
+                    335,
+                    336,
+                    337,
+                    338,
+                    339,
+                    340,
+                    342,
+                    344,
+                    345,
+                    347,
+                    348,
+                    349,
+                    351,
+                    352,
+                    353,
+                    356,
+                    360,
+                    361,
+                    362,
+                    363,
+                    365
                 ],
                 "uncoveredLines": [],
                 "linesWithUncoveredBranches": [
-                    368
+                    99,
+                    254,
+                    348,
+                    351
                 ],
                 "LINE": {
-                    "covered": 1,
+                    "covered": 54,
                     "missed": 0,
                     "target": 90,
                     "percent": "100.0",
                     "targetMet": true
                 },
                 "BRANCH": {
-                    "covered": 1,
-                    "missed": 1,
+                    "covered": 65,
+                    "missed": 5,
                     "target": 85,
-                    "percent": "50.0",
-                    "targetMet": false
+                    "percent": "92.9",
+                    "targetMet": true
                 }
             },
-            "ghidradwarfforge/pe/PdbSymbolPlan.java": {
+            "ghidradwarfforge/output/PdbSourceCoverage.java": {
                 "changedLines": [
+                    1,
+                    2,
+                    3,
+                    4,
                     5,
+                    6,
+                    7,
+                    8,
                     9,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15,
+                    16,
+                    17,
+                    18,
+                    19,
+                    20,
                     21,
+                    22,
+                    23,
+                    24,
+                    25,
+                    26,
+                    27,
+                    28,
+                    29,
+                    30,
+                    31,
+                    32,
+                    33,
+                    34,
+                    35,
+                    36,
+                    37,
+                    38,
+                    39,
+                    40,
+                    41,
+                    42,
                     43,
                     44,
                     45,
@@ -17434,124 +17671,188 @@
                     60,
                     61,
                     62,
-                    242,
-                    243
+                    63,
+                    64,
+                    65,
+                    66,
+                    67,
+                    68,
+                    69,
+                    70,
+                    71,
+                    72,
+                    73
                 ],
                 "executableLines": [
+                    16,
+                    17,
+                    19,
+                    21,
+                    22,
+                    23,
+                    27,
+                    28,
+                    29,
+                    30,
+                    31,
+                    32,
+                    33,
+                    34,
+                    35,
+                    37,
+                    38,
+                    39,
+                    42,
                     43,
-                    44,
                     45,
-                    46,
+                    47,
                     48,
                     49,
                     50,
                     51,
                     52,
                     53,
+                    57,
+                    61,
+                    62,
+                    64,
+                    67,
+                    68,
+                    69,
+                    70,
+                    71
+                ],
+                "uncoveredLines": [],
+                "linesWithUncoveredBranches": [
+                    31,
+                    51,
+                    69,
+                    71
+                ],
+                "LINE": {
+                    "covered": 37,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
+                    "covered": 24,
+                    "missed": 4,
+                    "target": 85,
+                    "percent": "85.7",
+                    "targetMet": true
+                }
+            },
+            "ghidradwarfforge/pe/PdbBackend.java": {
+                "changedLines": [
+                    15,
+                    34,
+                    35,
+                    36,
+                    37,
+                    38,
+                    39,
+                    40,
+                    41,
+                    42,
+                    43,
+                    44,
+                    45,
+                    47,
+                    48,
+                    52,
                     54,
                     55,
                     56,
                     57,
                     58,
-                    61,
-                    242,
-                    243
+                    59,
+                    97
+                ],
+                "executableLines": [
+                    34,
+                    35,
+                    36,
+                    37,
+                    41,
+                    43,
+                    52,
+                    54,
+                    55,
+                    59,
+                    97
                 ],
                 "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
+                "linesWithUncoveredBranches": [
+                    54
+                ],
                 "LINE": {
-                    "covered": 18,
+                    "covered": 11,
                     "missed": 0,
                     "target": 90,
                     "percent": "100.0",
                     "targetMet": true
                 },
                 "BRANCH": {
-                    "covered": 16,
-                    "missed": 0,
+                    "covered": 1,
+                    "missed": 1,
                     "target": 85,
-                    "percent": "100.0",
-                    "targetMet": true
+                    "percent": "50.0",
+                    "targetMet": false
                 }
             },
-            "ghidradwarfforge/pe/PeWriterContext.java": {
+            "ghidradwarfforge/pe/PdbSymbolPlan.java": {
                 "changedLines": [
-                    6,
-                    69,
-                    84,
-                    85,
-                    86,
-                    87,
-                    88,
-                    89,
-                    90
+                    27,
+                    35,
+                    36,
+                    233,
+                    234,
+                    235,
+                    260,
+                    261,
+                    286
                 ],
                 "executableLines": [
-                    69,
-                    85,
-                    86,
-                    89
+                    35,
+                    233,
+                    234,
+                    235,
+                    260,
+                    286
                 ],
                 "uncoveredLines": [],
                 "linesWithUncoveredBranches": [],
                 "LINE": {
+                    "covered": 6,
+                    "missed": 0,
+                    "target": 90,
+                    "percent": "100.0",
+                    "targetMet": true
+                },
+                "BRANCH": {
                     "covered": 4,
                     "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 2,
-                    "missed": 0,
                     "target": 85,
                     "percent": "100.0",
                     "targetMet": true
-                }
-            },
-            "ghidradwarfforge/source/SourcePartitionPlan.java": {
-                "changedLines": [
-                    34,
-                    42,
-                    50,
-                    51
-                ],
-                "executableLines": [
-                    42,
-                    50,
-                    51
-                ],
-                "uncoveredLines": [],
-                "linesWithUncoveredBranches": [],
-                "LINE": {
-                    "covered": 3,
-                    "missed": 0,
-                    "target": 90,
-                    "percent": "100.0",
-                    "targetMet": true
-                },
-                "BRANCH": {
-                    "covered": 0,
-                    "missed": 0,
-                    "target": 85,
-                    "percent": null,
-                    "targetMet": null
                 }
             }
         },
         "pureRenames": [],
         "LINE": {
-            "covered": 29,
+            "covered": 115,
             "missed": 0,
             "target": 90,
             "percent": "100.0",
             "targetMet": true
         },
         "BRANCH": {
-            "covered": 19,
-            "missed": 1,
+            "covered": 94,
+            "missed": 10,
             "target": 85,
-            "percent": "95.0",
+            "percent": "90.4",
             "targetMet": true
         },
         "preferredBranchTarget": 90,
