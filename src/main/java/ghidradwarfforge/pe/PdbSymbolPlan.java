@@ -24,6 +24,7 @@ import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.pdb.PdbIdentity;
 import ghidradwarfforge.pdb.PdbSection;
 import ghidradwarfforge.pdb.PdbTypes;
+import ghidradwarfforge.pe.PdbBackend.ModuleLanguageBasis;
 import ghidradwarfforge.pdbmodel.PdbTypeMapper;
 import ghidradwarfforge.types.GlobalScopeNames;
 import ghidradwarfforge.types.ProgramTypeModel.FunctionSignature;
@@ -31,7 +32,8 @@ import ghidradwarfforge.types.ProgramTypeModel.GlobalVariable;
 import ghidradwarfforge.types.ProgramTypeModel.FunctionStaticVariable;
 
 /** Lowers recovered symbols, checked code extents and source evidence into one synthetic PDB compiland. */
-record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationInventory locations) {
+record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationInventory locations,
+        ModuleLanguageBasis languageBasis) {
     private static final Comparator<Long> UNSIGNED = Long::compareUnsigned;
 
     // With the length, kind, fixed fields and terminating NUL, S_[GL]PROC32 needs
@@ -228,8 +230,9 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
         }
         control.checkCancelled();
         var identity = context.identity();
-        var language = model.moduleLanguage() == ExportModel.Language.CXX || !context.classLayouts().isEmpty()
-            ? PdbContent.Language.CXX : PdbContent.Language.C;
+        var languageBasis = ModuleLanguageBasis.SYNTHETIC_C;
+        if (model.moduleLanguage() == ExportModel.Language.CXX) languageBasis = ModuleLanguageBasis.MODEL_CXX;
+        else if (!context.classLayouts().isEmpty()) languageBasis = ModuleLanguageBasis.MSVC_CLASS_LAYOUT;
         var lines = new ArrayList<PdbContent.Line>();
         for (var row : model.program().instructionLines()) {
             control.checkCancelled();
@@ -254,7 +257,8 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
             }
             lines.add(new PdbContent.Line(files.get(file).name(), number, row.address(), row.address() + row.byteLength()));
         }
-        var module = new PdbContent.Module(context.moduleName(), context.objectName(), language, procedures, globals, files, lines);
+        var module = new PdbContent.Module(context.moduleName(), context.objectName(), languageBasis.language(),
+            procedures, globals, files, lines);
         var procedureSizes = new HashMap<Long, Long>();
         for (var procedure : procedures) procedureSizes.put(procedure.address(), procedure.length());
         var frames = new ArrayList<PdbContent.FrameData>();
@@ -279,7 +283,7 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
         var counts = new PdbProcedureScopes.Counts();
         for (var procedure : procedures) counts.add(procedure.scope(), control);
         return new PdbSymbolPlan(content, new ExportInventory(procedures.size(), globals.size(),
-            counts.parameters, counts.locals, counts.statics, omissions), locationCounts.finish());
+            counts.parameters, counts.locals, counts.statics, omissions), locationCounts.finish(), languageBasis);
     }
 
     static boolean fitsName(String name, long address, String field, int maxBytes, List<Omission> omissions) {

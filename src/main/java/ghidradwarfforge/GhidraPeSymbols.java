@@ -27,7 +27,9 @@ import ghidradwarfforge.source.InstructionLine;
 final class GhidraPeSymbols {
     private GhidraPeSymbols() { }
 
-    static ExportModel extract(Program program, PeImage image, FileDigests.Observation original,
+    record Extraction(ExportModel model, List<GhidraFunctionSymbols.SkippedFunction> skippedFunctions) { }
+
+    static Extraction extract(Program program, PeImage image, FileDigests.Observation original,
             ExportModel.Target target, String sourceName,
             TaskMonitor monitor, Consumer<String> diagnostic, int decompileTimeout) throws CancelledException, IOException {
         String languageId = program.getLanguageID().getIdAsString();
@@ -67,8 +69,9 @@ final class GhidraPeSymbols {
         var compiler = program.getCompilerSpec();
         var defaultConvention = compiler.getDefaultCallingConvention();
         var frames = WindowsI386Frames.extract(program, image, original, functions, delta, monitor, diagnostic);
-        return new ExportModel(target, languageId, compiler.getCompilerSpecID().getIdAsString(),
+        var model = new ExportModel(target, languageId, compiler.getCompilerSpecID().getIdAsString(),
             ExportModel.Language.C, request, defaultConvention == null ? "" : defaultConvention.getName(), frames);
+        return new Extraction(model, extraction.skippedFunctions());
     }
 
     private static TargetRegisterMap languageRegisters(Program program, ExportModel.Target target, TaskMonitor monitor)

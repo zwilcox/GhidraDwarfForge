@@ -60,7 +60,10 @@ def inspect(case, facts, reference):
         log = (case / f"{run}.log").read_text()
         report, = [json.loads(match[1]) for match in re.finditer(r"GhidraDwarfForge report: (\{[^\n]+\})", log)]
         assert (report["format"], report["status"], report["identitySource"], report["schemaVersion"]) == (
-            "PE_PDB", "SUCCESS", "RSDS", 7), report
+            "PE_PDB", "SUCCESS", "RSDS", 9), report
+        assert report["moduleLanguage"] == {"language": "C", "basis": "SYNTHETIC_C"}, report
+        assert re.search(r"language = c(?:\s|,|$)", llvm), llvm
+        assert report["sourceCoverage"]["decompiled"] > 0 and report["sourceCoverage"]["lineRecords"] > 0, report
         assert (report["functionsExported"], report["globalsExported"], report["publicNamesExported"]) == (
             counts["procedure"], counts["data"], counts["public"]), (counts, report)
         assert isinstance(report["omissions"], list)

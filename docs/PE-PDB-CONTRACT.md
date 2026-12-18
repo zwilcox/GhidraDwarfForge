@@ -39,6 +39,10 @@ The PE terminal report includes a top-level `omissions` array for individual dia
 
 When present, `omissionSummary.byReason` groups `NO_NAMED_VARIABLE_RECORD` rows for locals and function statics, and `NO_LOCATION_RECORD` rows for parameter locations. Each reason maps field names to positive counts. Those grouped rows are omitted from `omissions`.
 
+PE report schema 9 records `sourceCoverage` and `moduleLanguage`. The source inventory counts decompiled, failed, intentionally omitted and skipped functions, and the executable line records passed to the PDB writer. It labels coverage `NONE` when the module has no line records, `PARTIAL` when some source is available and some functions were unavailable or skipped, and `AVAILABLE` otherwise. Failed or intentionally omitted source makes the terminal report `PARTIAL` even when the symbol fallback succeeds. Normal selection skips are counted separately. The report includes bounded reason details and the count of additional reasons. Both `SUCCESS` and `PARTIAL` identify a completed publication and return zero from `--terminal-status`.
+
+The module language field records the language written in `S_COMPILE3` and the basis for it. The bases are the synthetic C projection, an explicit C++ model, and a recovered MSVC class layout. Earlier supported PE report schemas remain readable.
+
 ### Identity, ownership and filenames
 
 For RSDS use the recorded GUID and unsigned age. Specify the GUID as its 16 CodeView wire bytes across the adapter/writer boundary, preserving Windows GUID field endianness. For NB10 use the 32-bit signature and age. A NUL-terminated empty filename retains the identity and age of either record. For an image without a debug record, Track B derives the identity from the original PE's SHA-256. It also supplies any remaining info-stream fields deterministically. Write the same age in DBI and the PDB info stream. Record the identity source (RSDS, NB10 or input hash) in the export report. Duplicate conflicting or malformed records are errors. A timestamp never comes from export time.

@@ -290,6 +290,7 @@
             "ghidradwarfforge/output/LinuxAtomicRename.java",
             "ghidradwarfforge/output/MmioSelection.java",
             "ghidradwarfforge/output/OutputPathPolicy.java",
+            "ghidradwarfforge/output/PdbSourceCoverage.java",
             "ghidradwarfforge/output/PdbExportReport.java",
             "ghidradwarfforge/output/PosixPublicationAccess.java",
             "ghidradwarfforge/output/PublicationExchange.java",

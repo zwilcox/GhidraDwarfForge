@@ -3,6 +3,8 @@ package ghidradwarfforge.output;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -12,12 +14,21 @@ import java.util.concurrent.CancellationException;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import ghidradwarfforge.GhidraFunctionSymbols.SkipReason;
+import ghidradwarfforge.GhidraFunctionSymbols.SkippedFunction;
+import ghidradwarfforge.export.ExportControl;
 import ghidradwarfforge.export.ExportInventory;
 import ghidradwarfforge.export.ExportModel;
+import ghidradwarfforge.export.ExportRequest;
+import ghidradwarfforge.model.FunctionSymbol;
 import ghidradwarfforge.pe.PdbBackend;
 import ghidradwarfforge.pe.PdbLocationInventory;
 import ghidradwarfforge.pe.PeImage;
 import ghidradwarfforge.pe.PeWriterContext;
+import ghidradwarfforge.source.InstructionLine;
+import ghidradwarfforge.source.SyntheticSourceFile;
+import ghidradwarfforge.source.SyntheticSourceFile.FunctionText;
+import ghidradwarfforge.source.SyntheticSourceFile.RelativeLine;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -96,6 +107,124 @@ class PdbExportReportTest {
         var messages = new PrintWriter(new StringWriter());
         return CoverageReportTool.run(new String[]{"--report", file.toString(), "--terminal-status"}, messages,
             messages, () -> false);
+    }
+
+    private PdbExportReport writeSourceReport(String outputName, List<FunctionText> texts, ExportModel.Language language,
+            List<SkippedFunction> skips) throws IOException {
+        var source = SyntheticSourceFile.build("fixture", "x64", texts);
+        var functions = texts.stream().map(text -> new FunctionSymbol(text.name(), text.address(), 8)).toList();
+        var header = ByteBuffer.allocate(40).order(ByteOrder.LITTLE_ENDIAN);
+        header.putInt(8, 128).putInt(12, 0x1000).putInt(36, 0x60000020);
+        var id = new PeImage.Identity(PeImage.IdentitySource.RSDS, new byte[16], 1, 2, new byte[0]);
+        var file = new PeWriterContext.SourceFile("fixture.pdb.c", "fixture.pdb.c", FileDigests.newSha256().digest(source.utf8()));
+        var context = new PeWriterContext(0x8664, 0, id, List.of(new PeImage.Section(1, header.array())),
+            "fixture", "fixture.obj", List.of(file));
+        var target = ghidradwarfforge.pe.PeTarget.forMachine(context.machine());
+        var description = new ExportModel.Target(target.name(), target.addressBytes(), true,
+            target.ghidraProcessor(), OptionalLong.of(0), "Windows PE COFF machine 0x8664");
+        var request = new ExportRequest(functions, source, null, file.recordedName(), null, List.of(),
+            InstructionLine.fromTokens(source, functions, address -> 1, () -> false));
+        var model = new ExportModel(description, "x86:LE:64:default", "windows", language, request);
+        var output = Files.createFile(temp.resolve(outputName));
+        var result = new PdbBackend(context).write(model, output, new ExportControl(() -> false, ignored -> { }));
+        assertTrue(Files.size(output) > 0);
+        var artifacts = new ExportReport.Artifacts("fixture.exe", "0".repeat(64), output.toString(), "1".repeat(64),
+            file.recordedName(), "2".repeat(64));
+        return PdbExportReport.completed(result, context, artifacts, source, skips, () -> false);
+    }
+
+    @Test
+    void recordsTotalDecompilerFailureWhilePreservingProcedureRecords() throws IOException {
+        var report = writeSourceReport("failed.pdb", List.of(new FunctionText("missing", 0x1000, null, "timeout")),
+            ExportModel.Language.C, List.of());
+        assertEquals("PARTIAL", report.status());
+        assertEquals(1, report.functionsExported());
+        String json = report.checkedJson(() -> false);
+        var fields = JsonParser.parseString(json).getAsJsonObject();
+        assertEquals(9, fields.get("schemaVersion").getAsInt());
+        var coverage = fields.getAsJsonObject("sourceCoverage");
+        assertEquals("NONE", coverage.get("state").getAsString());
+        assertEquals(0, coverage.get("decompiled").getAsInt());
+        assertEquals(1, coverage.get("failed").getAsInt());
+        assertEquals(0, coverage.get("lineRecords").getAsInt());
+        assertEquals("timeout", coverage.getAsJsonArray("details").get(0).getAsJsonObject().get("reason").getAsString());
+        Path path = Files.writeString(temp.resolve("failed.json"), json);
+        assertEquals(0, terminalStatus(path));
+        fields.addProperty("status", "SUCCESS");
+        Files.writeString(path, fields.toString());
+        assertEquals(1, terminalStatus(path));
+    }
+
+    @Test
+    void recordsMixedSourceDispositionsAndTheLanguageUsedToWriteTheModule() throws IOException {
+        var report = writeSourceReport("mixed.pdb", List.of(
+            new FunctionText("entry", 0x1000, "int entry() {\n  return 1;\n}", null,
+                List.of(new RelativeLine(2, List.of(0x1001L)))),
+            new FunctionText("missing", 0x1010, null, "timeout"),
+            FunctionText.omitted("declaration", 0x1020, "source intentionally omitted")), ExportModel.Language.CXX,
+            List.of(new SkippedFunction("thunk", SkipReason.THUNK)));
+        var fields = JsonParser.parseString(report.checkedJson(() -> false)).getAsJsonObject();
+        var coverage = fields.getAsJsonObject("sourceCoverage");
+        for (String field : List.of("decompiled", "failed", "omitted", "skipped", "lineRecords")) {
+            assertEquals(1, coverage.get(field).getAsInt(), field);
+        }
+        assertEquals("PARTIAL", coverage.get("state").getAsString());
+        assertEquals(List.of("FAILED", "OMITTED", "SKIPPED"), coverage.getAsJsonArray("details").asList().stream()
+            .map(value -> value.getAsJsonObject().get("kind").getAsString()).toList());
+        var language = fields.getAsJsonObject("moduleLanguage");
+        assertEquals("CXX", language.get("language").getAsString());
+        assertEquals("MODEL_CXX", language.get("basis").getAsString());
+        Path path = Files.writeString(temp.resolve("mixed.json"), fields.toString());
+        assertEquals(0, terminalStatus(path));
+        language.addProperty("basis", "SYNTHETIC_C");
+        Files.writeString(path, fields.toString());
+        assertEquals(1, terminalStatus(path));
+        language.addProperty("basis", "MODEL_CXX");
+        coverage.addProperty("additionalDetails", 1);
+        Files.writeString(path, fields.toString());
+        assertEquals(1, terminalStatus(path));
+    }
+
+    @Test
+    void validatesSourceEvidenceFieldsAndPerKindCountsInTerminalReports() throws IOException {
+        var report = writeSourceReport("diagnostics.pdb", List.of(
+            new FunctionText("missing", 0x1000, null, "timed out"),
+            FunctionText.omitted("declaration", 0x1010, "source intentionally omitted")), ExportModel.Language.C,
+            List.of(new SkippedFunction("thunk", SkipReason.THUNK)));
+        var valid = JsonParser.parseString(report.checkedJson(() -> false)).getAsJsonObject();
+        Path output = Files.writeString(temp.resolve("diagnostics.json"), valid.toString());
+        assertEquals(0, terminalStatus(output));
+
+        for (String field : List.of("sourceCoverage", "moduleLanguage")) {
+            var incomplete = valid.deepCopy();
+            incomplete.remove(field);
+            Files.writeString(output, incomplete.toString());
+            assertEquals(1, terminalStatus(output), field);
+        }
+        for (String kind : List.of("FAILED", "OMITTED", "SKIPPED", "UNKNOWN")) {
+            var wrongKind = valid.deepCopy();
+            var details = wrongKind.getAsJsonObject("sourceCoverage").getAsJsonArray("details");
+            var changed = details.get(kind.equals("FAILED") ? 1 : 0).getAsJsonObject();
+            changed.addProperty("kind", kind);
+            Files.writeString(output, wrongKind.toString());
+            assertEquals(1, terminalStatus(output), kind);
+        }
+        var details = valid.getAsJsonObject("sourceCoverage").getAsJsonArray("details");
+        details.get(0).getAsJsonObject().addProperty("reason", "x".repeat(PdbSourceCoverage.MAX_TEXT_CODE_POINTS + 1));
+        Files.writeString(output, valid.toString());
+        assertEquals(1, terminalStatus(output));
+    }
+
+    @Test
+    void keepsCountsWhenSourceReasonsExceedTheReportDetailBudget() {
+        var source = SyntheticSourceFile.build("fixture", "x86",
+            List.of(new FunctionText("missing", 0x1000, null, "𐐀".repeat(400))));
+        var skipped = java.util.Collections.nCopies(130, new SkippedFunction("thunk", SkipReason.THUNK));
+        var coverage = PdbSourceCoverage.from(source, skipped, 0, () -> false);
+        assertEquals(131, coverage.failed() + coverage.skipped());
+        assertEquals(128, coverage.details().size());
+        assertEquals(3, coverage.additionalDetails());
+        assertEquals("𐐀".repeat(256), coverage.details().getFirst().reason());
     }
 
     @Test

@@ -50,13 +50,23 @@ def build(args, root):
 def snapshot(case, report, image):
     pdb = case/"steps.pdb"
     source = case/"steps.pdb.c"
-    if report["format"] != "PE_PDB" or report["status"] != "SUCCESS" or report["identitySource"] != "RSDS":
-        raise ValueError("Production PE export failed")
+    if (report["format"], report["schemaVersion"], report["status"], report["identitySource"]) != (
+            "PE_PDB", 9, "PARTIAL", "RSDS"):
+        raise ValueError("Expected a published PE export with partial source coverage")
+    coverage = report["sourceCoverage"]
+    missing_counts = (coverage["failed"], coverage["omitted"], coverage["skipped"], coverage["additionalDetails"])
+    if (coverage["state"] != "PARTIAL" or missing_counts != (1, 0, 0, 0)
+            or coverage["decompiled"] <= 0 or coverage["lineRecords"] <= 0):
+        raise ValueError(f"Unexpected source coverage for the deliberately incomplete fixture: {coverage}")
+    failure, = coverage["details"]
+    if (failure["kind"], failure["function"]) != ("FAILED", "curated_missing_body") or not failure["reason"].strip():
+        raise ValueError(f"Missing failed-decompilation evidence for curated_missing_body: {failure}")
     for role,path in (("input",image),("source",source),("output",pdb)):
         artifacts = report["artifacts"]
         if not Path(artifacts[role+"Path"]).samefile(path) or digest(path) != artifacts[role+"Sha256"]:
             raise ValueError(f"Wrong {role} digest or path in export report")
-    return {p.name:digest(p) for p in case.iterdir() if p.suffix in (".pdb",".c",".json")}
+    files = {p.name: digest(p) for p in case.iterdir() if p.suffix in (".pdb", ".c", ".json")}
+    return {"files": files, "sourceCoverage": coverage}
 
 
 def verify(args, root, project, coverage):
