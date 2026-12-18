@@ -98,6 +98,8 @@ INHERITANCE_BUDGET_TEST = "ghidradwarfforge.InheritanceBudgetSmoke"
 UNWIND_PROFILE_METADATA_TEST = "ghidradwarfforge.unwind.UnwindAbiProfileSmoke"
 FUNCTION_MODEL_TEST = "ghidradwarfforge.dwarf.FunctionEntrySmoke"
 COMPATIBILITY_FACADE_TEST = JUNIT + "ghidradwarfforge.nativeapi.CompatibilityFacadeTest"
+SUSPENDED_CALLER = "ghidradwarfforge/locations/SuspendedCallerLocations.java"
+SUSPENDED_CALLER_TEST = JUNIT + "ghidradwarfforge.locations.SuspendedCallerLocationsTest"
 INHERITANCE_PHYSICAL_TEST = "ghidradwarfforge.InheritanceBindingEvidenceSmoke"
 OMISSION_AUTHORITY_TEST = "ghidradwarfforge.AllocationOmissionAuthoritySmoke"
 INTRA_RAW_TEST = "ghidradwarfforge.IntraInstructionBoundarySmoke"
@@ -129,6 +131,7 @@ MMIO = "ghidradwarfforge/output/MmioSelection.java"
 MMIO_TEST = "ghidradwarfforge.output.MmioSelectionBoundarySmoke"
 MMIO_PROFILE_TEST = "ghidradwarfforge.GhidraMmioEvidenceSmoke"
 DIRECT_CALL_SHAPE_TEST = "ghidradwarfforge.DirectLeafCallSmoke"
+CALL_RETURNS = "ghidradwarfforge/GhidraCallReturns.java"
 REGISTER_SLICE_TEST = "ghidradwarfforge.RegisterByteSliceFlowSmoke"
 FUNCTION_EXTRACTION_TEST = "ghidradwarfforge.QualifiedFunctionNameSmoke"
 RECOVERY_CONTRACT_TEST = "ghidradwarfforge.RecoveredParameterSmoke"
@@ -2775,6 +2778,58 @@ DIRECT_CALL_SHAPE_MUTANTS = [
      '!targets[0].getAddressSpace().equals(instruction.getAddress().getAddressSpace())', 'false'),
     ('direct-call-allows-empty-transfer', "ghidradwarfforge/DirectLeafCalls.java", DIRECT_CALL_SHAPE_TEST,
      'return calls == 1;', 'return true;'),
+    ('call-returns-at-the-return-address', CALL_RETURNS, DIRECT_CALL_SHAPE_TEST,
+     'instruction.getDefaultFallThroughOffset() - 1L', 'instruction.getDefaultFallThroughOffset()'),
+    ('call-returns-ignore-delay-slots', CALL_RETURNS, DIRECT_CALL_SHAPE_TEST,
+     'instruction.getDefaultFallThroughOffset() - 1L', 'instruction.getLength() - 1L'),
+    ('call-returns-ignore-rebase', CALL_RETURNS, DIRECT_CALL_SHAPE_TEST,
+     '.getOffset(), rebaseDelta, addressBits);', '.getOffset(), 0, addressBits);'),
+    ('call-returns-change-the-stack-pointer', CALL_RETURNS, DIRECT_CALL_SHAPE_TEST,
+     'pointer == null || !register.getBaseRegister().equals(pointer.getBaseRegister())', 'true'),
+    ('call-returns-keep-unknown-registers', CALL_RETURNS, DIRECT_CALL_SHAPE_TEST,
+     'if (register == null) {', 'if (register == null) { if (true) continue;'),
+    ('call-returns-keep-every-register', CALL_RETURNS, DIRECT_CALL_SHAPE_TEST,
+     '!RegisterDefinitionFlow.preserves(instruction, register, inspected, monitor)', 'false'),
+    ('call-returns-rebuild-unchanged-variables', CALL_RETURNS, DIRECT_CALL_SHAPE_TEST,
+     'limited.equals(variable.locations()) ? variable :', 'false ? variable :'),
+    ('stack-call-ignores-the-last-byte', STACK_FLOW, DIRECT_CALL_SHAPE_TEST,
+     'sameValueAcross(row.getValue(), address, definition, assignments, updates)', 'false'),
+    ('stack-call-takes-the-state-before', STACK_FLOW, DIRECT_CALL_SHAPE_TEST,
+     'both.intersect(after);', ';'),
+]
+
+
+SUSPENDED_CALLER_MUTANTS = [
+    ('suspended-caller-call-without-registers', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'changed == null || changed.isEmpty()', 'changed == null'),
+    ('suspended-caller-skips-register-relative', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'case RegisterRelativeStorage relative -> result.add(relative.register());', 'case RegisterRelativeStorage relative -> { }'),
+    ('suspended-caller-skips-indirect-pointer', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'case IndirectMemoryStorage indirect -> collect(indirect.pointerLocation(), result);', 'case IndirectMemoryStorage indirect -> { }'),
+    ('suspended-caller-skips-pieces', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'collect(piece.storage(), result);', ';'),
+    ('suspended-caller-limits-kept-registers', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'if (!reads(before.storage(), call.changed())) return;', ''),
+    ('suspended-caller-keeps-the-last-byte', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'new LocationRange(before.start(), last, before.storage()', 'new LocationRange(before.start(), last + 1, before.storage()'),
+    ('suspended-caller-takes-a-distant-range', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'ranges.get(index + 1).start() == last + 1', 'true'),
+    ('suspended-caller-clobbers-before-unavailable', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'after.storage() instanceof UnavailableStorage ||', 'false ||'),
+    ('suspended-caller-takes-memory', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'registersOnly(after.storage()) && ', ''),
+    ('suspended-caller-takes-changed-registers', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'registersOnly(after.storage()) && !reads(after.storage(), call.changed())', 'registersOnly(after.storage())'),
+    ('suspended-caller-drops-the-rest', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'if (Long.compareUnsigned(before.end(), last + 1) > 0) {', 'if (false) {'),
+    ('suspended-caller-misses-range-starts', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'Long.compareUnsigned(range.start(), address) <= 0', 'Long.compareUnsigned(range.start(), address) < 0'),
+    ('suspended-caller-includes-range-ends', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'Long.compareUnsigned(address, range.end()) < 0', 'Long.compareUnsigned(address, range.end()) <= 0'),
+    ('suspended-caller-takes-memory-pieces', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'if (!registersOnly(piece.storage())) return false;', ';'),
+    ('suspended-caller-applies-one-call', SUSPENDED_CALLER, SUSPENDED_CALLER_TEST,
+     'for (Call call : calls) {', 'for (Call call : calls.subList(0, Math.min(1, calls.size()))) {'),
 ]
 
 MMIO_PROFILE_MUTANTS = [
@@ -3551,7 +3606,7 @@ def main():
     java, javac = args.java_home.resolve() / "bin/java", args.java_home.resolve() / "bin/javac"
     mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + NATIVEAPI_FACADE_MUTANTS + PDB_WRITER_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + DWARF_INPUT_MUTANTS + ELF_BUILD_ID_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + CORTEX_M_CODE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + REPORT_TEXT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS if args.ghidra else [])
     if args.portable_tests and args.junit:
-        mutants += PE_EXPERIMENTAL_MUTANTS + PE_CLASS_PIPELINE_MUTANTS + PE_MACHINE_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
+        mutants += SUSPENDED_CALLER_MUTANTS + PE_EXPERIMENTAL_MUTANTS + PE_CLASS_PIPELINE_MUTANTS + PE_MACHINE_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
         if args.ghidra:
             mutants += PE_REPORT_MUTANTS + WINDOWS_X64_ABI_MUTANTS
     if args.only:

@@ -102,10 +102,10 @@ def main():
     symbols = {}
     for line in (case / 'compiler-symbols.log').read_text().splitlines():
         fields = line.split()
-        if len(fields) == 8 and fields[3] == 'FUNC' and fields[7] in ('carry_across_call', 'perturb'):
+        if len(fields) == 8 and fields[3] == 'FUNC' and fields[7] in ('carry_across_call', 'perturb', 'hand_off', 'scramble'):
             assert fields[7] not in symbols
             symbols[fields[7]] = int(fields[1], 16)
-    assert set(symbols) == {'carry_across_call', 'perturb'}
+    assert set(symbols) == {'carry_across_call', 'perturb', 'hand_off', 'scramble'}
     for function in model['functions']:
         assert int(function['entry'], 16) - delta == symbols[function['name']]
     elf = reference.read_bytes()
@@ -124,6 +124,12 @@ def main():
         (args.target == 'aarch64' and i['text'].startswith('ldp x19,'))]
     labels = {'carry_across_call': {'entry': int(caller['entry'], 16) - delta, 'end': int(caller['end'], 16) - delta,
         'after': int(clobber['next'], 16) - delta, 'unavailable': int(restore['next'], 16) - delta}}
+    # hand_off passes its incoming register to scramble, which overwrites it. The
+    # register location must end one byte before the return address, as GCC's does.
+    handoff, = [f for f in model['functions'] if f['name'] == 'hand_off']
+    handoff_call, = [i for i in handoff['instructions'] if i['flow'] == 'UNCONDITIONAL_CALL']
+    labels['hand_off'] = {'entry': int(handoff['entry'], 16) - delta, 'end': int(handoff['end'], 16) - delta,
+        'callReturn': int(handoff_call['fallThrough'], 16) - delta}
     write('boundaries.json', labels)
     reports = [json.JSONDecoder().raw_decode(line.split('GhidraDwarfForge report: ', 1)[1])[0]
         for line in (case / 'fixed.log').read_text().splitlines() if 'GhidraDwarfForge report: {' in line]

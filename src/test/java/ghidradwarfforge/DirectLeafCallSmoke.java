@@ -5,8 +5,10 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import ghidra.GhidraApplicationLayout;
 import ghidra.app.cmd.disassemble.DisassembleCommand;
@@ -16,6 +18,7 @@ import ghidra.program.database.ProgramDB;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.lang.LanguageID;
+import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.FlowOverride;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Instruction;
@@ -24,6 +27,7 @@ import ghidra.program.model.listing.Listing;
 import ghidra.program.model.listing.ParameterImpl;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.data.IntegerDataType;
+import ghidra.program.model.data.LongLongDataType;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.RefType;
@@ -33,7 +37,19 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.elf.ElfRegisterProfile;
+import ghidradwarfforge.locations.SuspendedCallerLocations;
+import ghidradwarfforge.locations.VariableStorageModel.Confidence;
+import ghidradwarfforge.locations.VariableStorageModel.Evidence;
+import ghidradwarfforge.locations.VariableStorageModel.LocationRange;
+import ghidradwarfforge.locations.VariableStorageModel.OmissionReason;
+import ghidradwarfforge.locations.VariableStorageModel.RegisterIdentity;
+import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 import ghidradwarfforge.locations.VariableStorageModel.RegisterStorage;
+import ghidradwarfforge.locations.VariableStorageModel.StackStorage;
+import ghidradwarfforge.locations.VariableStorageModel.Storage;
+import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
+import ghidradwarfforge.locations.VariableStorageModel.VariableKind;
+import ghidradwarfforge.locations.VariableStorageModel.VariableLocation;
 
 /** Actual decoded calls and adversarial effects; ABI declarations alone never suffice. */
 public final class DirectLeafCallSmoke {
@@ -49,6 +65,7 @@ public final class DirectLeafCallSmoke {
             try (Fixture fixture = fixture(target)) {
                 controls(fixture);
             }
+            stackAcrossCalls(target);
             System.out.println("direct-leaf-call-target=PASS " + target);
         }
         System.out.println("direct-leaf-call-smoke=PASS checks=" + checks);
@@ -65,6 +82,7 @@ public final class DirectLeafCallSmoke {
         var saved = f.program().getRegister(f.target().equals("x86_64") ? "RBX" : "x19");
         require(evidence.get(call.getAddress()).preserves(saved, TaskMonitor.DUMMY), "leaf lost saved register");
         expect(f, f.program(), f.backupEnd());
+        callReturns(f, call, saved);
 
         // Every effect is derived from decoded instructions and physical aliases,
         // including writes contrary to the selected convention's unaffected list.
@@ -75,6 +93,10 @@ public final class DirectLeafCallSmoke {
             new Varnode[] { constant }, backup);
         Instruction overwritten = decorate(leaf.get(0), Map.of("getPcode", new PcodeOp[] { write }));
         expect(f, replace(f.program(), overwritten), call.getFallThrough().getOffset());
+        var savedIdentity = new RegisterIdentity(f.target(), saved.getName());
+        require(GhidraCallReturns.calls(replace(f.program(), overwritten), f.caller(), Set.of(savedIdentity), 0, 64,
+            TaskMonitor.DUMMY).equals(List.of(new SuspendedCallerLocations.Call(lastByte(call), Set.of(savedIdentity)))),
+            "a leaf that overwrites the saved register kept it for a suspended caller");
         Instruction resultOnly = decorate(leaf.get(0), Map.of("getResultObjects", new Object[] { saved }));
         expect(f, replace(f.program(), resultOnly), call.getFallThrough().getOffset());
         var partial = new Varnode(backup.getAddress().add(1), 1);
@@ -161,6 +183,139 @@ public final class DirectLeafCallSmoke {
         catch (CancelledException expected) {
             checks++;
         }
+    }
+
+    /** A suspended caller is looked up at the call's last byte, after the callee ran. */
+    private static void callReturns(Fixture f, Instruction call, Register saved) throws Exception {
+        boolean x86 = f.target().equals("x86_64");
+        // The leaf writes the first register; its convention does not declare the second kept.
+        var argument = new RegisterIdentity(f.target(), x86 ? "EAX" : "w0");
+        var undeclared = new RegisterIdentity(f.target(), x86 ? "ECX" : "w1");
+        var kept = new RegisterIdentity(f.target(), saved.getName());
+        var pointer = new RegisterIdentity(f.target(), f.program().getCompilerSpec().getStackPointer().getName());
+        var missing = new RegisterIdentity(f.target(), "fixture_missing_register");
+        long last = lastByte(call);
+        var calls = GhidraCallReturns.calls(f.program(), f.caller(),
+            new LinkedHashSet<>(List.of(argument, undeclared, kept, pointer, missing)), 0, 64, TaskMonitor.DUMMY);
+        require(calls.equals(List.of(new SuspendedCallerLocations.Call(last, Set.of(argument, undeclared, missing)))),
+            "wrong last byte or changed registers for a suspended caller: " + calls);
+        require(GhidraCallReturns.calls(f.program(), f.caller(), Set.of(argument), 0x1000, 64, TaskMonitor.DUMMY)
+            .equals(List.of(new SuspendedCallerLocations.Call(last - 0x1000, Set.of(argument)))),
+            "last byte not moved to the file's address");
+        require(GhidraCallReturns.calls(f.program(), f.caller(), Set.of(kept, pointer), 0, 64, TaskMonitor.DUMMY)
+            .isEmpty(), "a kept register or the stack pointer was reported as changed");
+        require(GhidraCallReturns.calls(f.program(), f.callee(), Set.of(argument), 0, 64, TaskMonitor.DUMMY)
+            .isEmpty(), "a function without calls reported one");
+        // A delay slot runs before the callee, so the return address follows it.
+        var delayed = decorate(call, Map.of("getDefaultFallThroughOffset", call.getLength() + 4));
+        require(GhidraCallReturns.calls(replace(f.program(), delayed), f.caller(), Set.of(argument), 0, 64,
+            TaskMonitor.DUMMY).equals(List.of(new SuspendedCallerLocations.Call(last + 4, Set.of(argument)))),
+            "a call's delay slot was not counted before the return address");
+
+        var keptOnly = List.of(variable("kept", new RegisterStorage(kept, 0, 32)));
+        require(GhidraCallReturns.limit(f.program(), f.caller(), keptOnly, 0, 64, TaskMonitor.DUMMY) == keptOnly,
+            "variables in kept registers were rebuilt");
+        var stackOnly = List.of(variable("slot", new StackStorage(-8)));
+        require(GhidraCallReturns.limit(f.program(), f.caller(), stackOnly, 0, 64, TaskMonitor.DUMMY) == stackOnly,
+            "variables without registers were rebuilt");
+        var mixed = List.of(variable("kept", new RegisterStorage(kept, 0, 32)),
+            variable("value", new RegisterStorage(argument, 0, 32)));
+        var limited = GhidraCallReturns.limit(f.program(), f.caller(), mixed, 0, 64, TaskMonitor.DUMMY);
+        var value = limited.get(1);
+        require(limited.size() == 2 && limited.get(0) == mixed.get(0) &&
+            value.functionName().equals("caller") && value.functionAddress() == 0x1000 &&
+            value.name().equals("value") && value.kind() == VariableKind.PARAMETER && value.byteSize() == 4 &&
+            value.locations().size() == 3 && value.locations().get(0).end() == last &&
+            value.locations().get(1).start() == last && value.locations().get(1).end() == last + 1 &&
+            value.locations().get(1).storage() instanceof UnavailableStorage gone &&
+            gone.reason() == OmissionReason.CALL_CLOBBERED &&
+            value.locations().get(2).equals(new LocationRange(last + 1, 0x1100,
+                new RegisterStorage(argument, 0, 32), mixed.get(1).locations().get(0).evidence())),
+            "a changed register was not limited at the call: " + limited);
+        TaskMonitorAdapter cancelled = new TaskMonitorAdapter(true);
+        cancelled.cancel();
+        try {
+            GhidraCallReturns.limit(f.program(), f.caller(), mixed, 0, 64, cancelled);
+            throw new AssertionError("cancelled call limits completed");
+        }
+        catch (CancelledException expected) {
+            checks++;
+        }
+    }
+
+    /**
+     * The caller spills its argument, calls a leaf, then reloads it. StackValueFlow gives the
+     * call's last byte, where a suspended caller is looked up, only a carrier that holds the
+     * value both before and after the call.
+     */
+    private static void stackAcrossCalls(String target) throws Exception {
+        boolean x86 = target.equals("x86_64");
+        var language = DefaultLanguageService.getLanguageService().getLanguage(
+            new LanguageID(x86 ? "x86:LE:64:default" : "AARCH64:LE:64:v8A"));
+        var map = ElfRegisterProfile.forTarget(target);
+        String caller = x86 ? "4883ec1848897c2408e8f2000000488b4424084883c418c3"
+            : "ff8300d1e00700f93e000094e00740f9ff830091c0035fd6";
+        long call = x86 ? 0x2009 : 0x2008;
+        long last = x86 ? 0x200d : 0x200b;
+        for (String leaf : List.of("register", "slot", "kept")) {
+            // The leaf overwrites the argument register, also writes the caller's slot, or does neither.
+            String code = switch (leaf) {
+                case "register" -> x86 ? "31ffc3" : "e0031faac0035fd6";
+                case "slot" -> x86 ? "31ff48c744241000000000c3" : "e0031faaff0700f9c0035fd6";
+                default -> x86 ? "c3" : "c0035fd6";
+            };
+            Object owner = new Object();
+            ProgramDB program = new ProgramDB("stack-across-calls", language, language.getDefaultCompilerSpec(), owner);
+            try {
+                int transaction = program.startTransaction("stack across calls");
+                try {
+                    Function function = function(program, "caller", 0x2000, caller);
+                    function(program, "leaf", 0x2100, code);
+                    Register argument = program.getRegister(x86 ? "RDI" : "x0");
+                    function.replaceParameters(Function.FunctionUpdateType.CUSTOM_STORAGE, true,
+                        SourceType.USER_DEFINED, new ParameterImpl("value", LongLongDataType.dataType, argument,
+                            program, SourceType.USER_DEFINED));
+                    var intervals = StackValueFlow.prove(program, function, function.getParameter(0), map,
+                        TaskMonitor.DUMMY);
+                    String context = target + "/" + leaf + " " + intervals;
+                    require(storageAt(intervals, call) instanceof RegisterStorage held &&
+                        held.register().ghidraName().equalsIgnoreCase(argument.getName()) &&
+                        storageAt(intervals, last - 1) instanceof RegisterStorage,
+                        "the call lost the argument register before its last byte " + context);
+                    // The Windows x64 convention Ghidra selects here keeps RDI across a leaf that leaves it alone.
+                    boolean register = x86 && leaf.equals("kept");
+                    boolean slot = !register && !leaf.equals("slot");
+                    for (long address : new long[] { last, last + 1 }) {
+                        Storage storage = storageAt(intervals, address);
+                        require(register ? storage instanceof RegisterStorage :
+                            slot ? storage instanceof RegisterRelativeStorage relative && relative.byteOffset() == 8 :
+                            storage == null || !storage.available(),
+                            "wrong location at 0x" + Long.toHexString(address) + " " + context);
+                    }
+                }
+                finally {
+                    program.endTransaction(transaction, true);
+                }
+            }
+            finally {
+                program.release(owner);
+            }
+        }
+    }
+
+    private static Storage storageAt(List<GhidraVariableStorage.StorageInterval> intervals, long address) {
+        return intervals.stream().filter(interval -> Long.compareUnsigned(interval.start(), address) <= 0 &&
+            Long.compareUnsigned(address, interval.end()) < 0).map(GhidraVariableStorage.StorageInterval::storage)
+            .findFirst().orElse(null);
+    }
+
+    private static long lastByte(Instruction call) {
+        return call.getAddress().getOffset() + call.getLength() - 1;
+    }
+
+    private static VariableLocation variable(String name, Storage storage) {
+        return new VariableLocation("caller", 0x1000, name, VariableKind.PARAMETER, 4,
+            List.of(new LocationRange(0x1000, 0x1100, storage, new Evidence(Confidence.ANALYSIS, "fixture"))));
     }
 
     private static void repeatedPreservation(Fixture f, Instruction first) throws Exception {

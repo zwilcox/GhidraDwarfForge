@@ -95,7 +95,9 @@ def main():
         assert all(row[a] < row[b] for a, b in zip(points, points[1:])), row
         if args.call_graph != 'none':
             row.update({key: symbols[name + '_' + key][0] for number in range(1, 5) for key in (f'call{number}', f'back{number}')})
-            row['callStop'] = row['back1'] if args.call_graph == 'clobber' else row['unavailable']
+            # A caller suspended in the clobbering call is looked up at the call's last byte,
+            # after the callee wrote the carrier, so the location ends there.
+            row['callStop'] = row['back1'] - 1 if args.call_graph == 'clobber' else row['unavailable']
             row['backupRegisters'] = [3, 12] if args.target == 'x86_64' else [19, 20]
         labels[name] = row
         register = ('EDI' if width == 4 else 'RDI') if args.target == 'x86_64' else ('w0' if width == 4 else 'x0')
