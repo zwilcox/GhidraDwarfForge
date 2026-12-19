@@ -39,6 +39,11 @@ _MAPPING = re.compile(
     r")\s+(" + _HEX + r")(?:\s+(.*))?$")
 _PERMISSIONS = re.compile(r"^[r-][w-][x-][ps-](?:\s+|$)")
 _MEMORY_CHUNK_BYTES = 65536
+# The forge-verify setting's values, and what each tells the user.
+_VERIFICATION = {
+    "stop": "Forge rechecks executable bytes at each stop; set forge-verify load to check them only at forge-load.",
+    "load": "Forge checks executable bytes only at forge-load; set forge-verify stop to recheck them at each stop.",
+}
 _MAX_ROWS = 4096
 _MAX_SEGMENTS = 1024
 _MAX_CANDIDATES = 256
@@ -421,7 +426,29 @@ class _Registry:
                 except (LoaderError, OSError, ValueError) as error:
                     raise gdb.GdbError("Forge loader: " + str(error)) from error
 
+        class Verification(gdb.Parameter):
+            """Choose when loaded Forge companions recheck the target's executable bytes.
+
+With stop, the default, every stop rechecks them and unloads a companion
+whose mapping or code changed. With load, forge-load checks them once and
+stops do not: this saves time on slow remote targets, but a changed
+mapping or patched code goes unnoticed until the next forge-load."""
+
+            set_doc = "Set when loaded Forge companions recheck executable bytes."
+            show_doc = "Show when loaded Forge companions recheck executable bytes."
+
+            def __init__(self):
+                super().__init__("forge-verify", gdb.COMMAND_FILES, gdb.PARAM_ENUM, list(_VERIFICATION))
+                self.value = "stop"
+
+            def get_set_string(self):
+                return _VERIFICATION[self.value]
+
+            def get_show_string(self, value):
+                return _VERIFICATION[value]
+
         self.commands = (Command("forge-load", False), Command("forge-unload", True))
+        self.verification = Verification()
         self.handlers = []
         for name, handler in (("exited", lambda event: self.invalidate(event.inferior.progspace)),
                 ("executable_changed", lambda event: self.invalidate(event.progspace)),
@@ -544,7 +571,8 @@ class _Registry:
             self.busy = False
         gdb.write("Forge companion loaded at bias " + hex(bias) + "\n")
         size, reads = verification_work(manifest)
-        gdb.write(f"Forge verifies {size} executable bytes in {reads} GDB memory reads on each stop.\n")
+        gdb.write(f"Forge verified {size} executable bytes in {reads} GDB memory reads. " +
+            _VERIFICATION[self.verification.value] + "\n")
 
     def source_rule(self, directory):
         text = self.gdb.execute("show substitute-path " + _quote(directory), to_string=True)
@@ -647,6 +675,7 @@ class _Registry:
     def stopped(self, event):
         if self.busy or not self.loaded:
             return
+        observe = self.verification.value == "stop"
         # A stopped inferior can have several companion symbol files for the same bytes.
         # Keep observations local to this callback. Continuing can change mappings and text.
         mappings = functools.lru_cache(maxsize=1)(self.read_mappings)
@@ -668,6 +697,8 @@ class _Registry:
         for identifier, state in list(self.loaded.items()):
             if state["pending"]:
                 removals.append((identifier, state, None))
+                continue
+            if not observe:
                 continue
             manifest = self.manifests[identifier]
             try:
