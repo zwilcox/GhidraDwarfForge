@@ -4,13 +4,15 @@ $wrapper = Join-Path $repositoryDirectory 'support\ghidra-dwarf-forge-headless.p
 $work = Join-Path ([IO.Path]::GetTempPath()) "ghidra-dwarf-forge-wrapper-test-$([guid]::NewGuid())"
 $fakeGhidra = Join-Path $work 'fake-ghidra'
 $fakeSupport = Join-Path $fakeGhidra 'support'
-$launcher = Join-Path $fakeSupport 'analyzeHeadless.bat'
+$launcherName = if ($IsWindows) { 'analyzeHeadless.bat' } else { 'analyzeHeadless' }
+$launcher = Join-Path $fakeSupport $launcherName
 $argumentLog = Join-Path $work 'arguments.txt'
 $locationRunner = Join-Path $work 'invoke-from-location.ps1'
 $powershell = (Get-Process -Id $PID).Path
 $oldArguments = $env:FAKE_ARGUMENT_LOG
 $oldStatus = $env:FAKE_REPORT_STATUS
 $oldExit = $env:FAKE_HEADLESS_EXIT
+$oldProjectModeLog = $env:FAKE_PROJECT_MODE_LOG
 $protectedHashes = @{}
 
 function Assert-Condition([bool] $Condition, [string] $Message) {
@@ -75,7 +77,7 @@ for ($index = 0; $index -lt $options.Count; $index += 2) {
 & $Wrapper @parameters
 exit $LASTEXITCODE
 '@)
-    if ($env:OS -eq 'Windows_NT') {
+    if ($IsWindows) {
         [IO.File]::WriteAllText($launcher, @'
 @echo off
 > "%FAKE_ARGUMENT_LOG%" echo launched %*
@@ -121,6 +123,23 @@ exit /b %FAKE_HEADLESS_EXIT%
     $importOptions = @('-Import', $inputElf)
     $projectOptions = @('-ProjectDirectory', $project, '-ProjectName', 'Existing',
         '-Program', '/folder/program', '-OriginalElf', $inputElf)
+
+    $recover = Join-Path $repositoryDirectory 'support/ghidra-dwarf-forge-recover-export.ps1'
+    $recoveryErrors = @(& $powershell -NoLogo -NoProfile -File $recover -GhidraDirectory ' ' -Inventory inventory.properties `
+        -OutputPath selected.dbg 2>&1)
+    Assert-Condition ($LASTEXITCODE -ne 0) 'missing recovery Ghidra directory was accepted'
+    Assert-Condition (($recoveryErrors -join "`n") -match 'GhidraDirectory or GHIDRA_INSTALL_DIR is required') 'missing recovery directory diagnostic'
+
+    if ($IsLinux) {
+        $env:FAKE_PROJECT_MODE_LOG = Join-Path $work 'project-mode.txt'
+        foreach ($options in @($importOptions, $projectOptions)) {
+            $null = Invoke-Wrapper 0 $options
+            $mode = (Get-Content -LiteralPath $env:FAKE_PROJECT_MODE_LOG -Raw).Trim()
+            Assert-Condition ($mode -eq '700') "temporary project was exposed with mode $mode"
+        }
+        $env:FAKE_PROJECT_MODE_LOG = $oldProjectModeLog
+        Remove-Item -LiteralPath $argumentLog
+    }
 
     $helpText = (Invoke-Wrapper 0 @('-Help')) -join ' '
     foreach ($option in @('-Import', '-Program', '-AnalysisTimeout', '-CompressDebugSections')) {
@@ -498,6 +517,7 @@ finally {
     $env:FAKE_ARGUMENT_LOG = $oldArguments
     $env:FAKE_REPORT_STATUS = $oldStatus
     $env:FAKE_HEADLESS_EXIT = $oldExit
+    $env:FAKE_PROJECT_MODE_LOG = $oldProjectModeLog
     if (Test-Path -LiteralPath $work) {
         Remove-Item -LiteralPath $work -Recurse -Force
     }

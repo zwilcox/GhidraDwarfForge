@@ -1,6 +1,7 @@
 package ghidradwarfforge.output;
 
 import java.io.IOException;
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -70,6 +71,7 @@ public final class SourceBundleStoreSmoke {
                 verifyInventory(directory, plan);
             }
 
+            keepOriginalFailure(root, plan);
             conflicts(root, plan);
             concurrentCreation(root, plan, true);
             concurrentCreation(root, plan, false);
@@ -91,6 +93,34 @@ public final class SourceBundleStoreSmoke {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
         }
+    }
+
+    private static void keepOriginalFailure(Path root, SourceBundle.Plan plan) throws IOException {
+        Path directory = Files.createDirectory(root.resolve("cleanup-failure"));
+        Path index = directory.resolve("target.dbg.c");
+        IOException installFailure = new IOException("injected source installation failure");
+        try {
+            SourceBundleStore.install(index, plan, List.of(), () -> false, new SourceBundleStore.InstallHook() {
+                @Override public void afterInstall(int number, Path target) { }
+
+                @Override public void beforeLink(Path target) throws IOException {
+                    try (var children = Files.list(directory)) {
+                        Path staging = children.filter(path -> path.getFileName().toString().startsWith(".forge-source-part-"))
+                            .findFirst().orElseThrow();
+                        Files.writeString(staging.resolve("cleanup-obstruction"), "fixture");
+                    }
+                    throw installFailure;
+                }
+            });
+            throw new AssertionError("source install unexpectedly succeeded");
+        }
+        catch (IOException actual) {
+            require(actual == installFailure, "cleanup hid the source installation error: " + actual);
+            require(actual.getSuppressed().length == 1 && actual.getSuppressed()[0] instanceof DirectoryNotEmptyException,
+                "cleanup error was not attached to the source installation error");
+        }
+        require(!Files.exists(index), "failed install published the index");
+        for (String name : plan.fileNames()) require(!Files.exists(directory.resolve(name)), "failed install published " + name);
     }
 
     private static void checkForeignOwnership(Path directory) throws IOException {
