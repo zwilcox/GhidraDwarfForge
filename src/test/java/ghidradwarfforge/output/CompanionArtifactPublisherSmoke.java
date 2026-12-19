@@ -53,22 +53,23 @@ public final class CompanionArtifactPublisherSmoke {
         String host = System.getProperty("os.name");
         try {
             System.setProperty("os.name", "Mac OS X");
-            CompanionArtifactPublisher.validate(input, targets);
-            Files.writeString(targets.getFirst(), "previous output");
-            try {
-                CompanionArtifactPublisher.validate(input, targets);
-                throw new AssertionError("existing output passed exchange preflight");
-            }
-            catch (IOException expected) {
-                if (!expected.getMessage().contains("No atomic file exchange")) throw expected;
-            }
-            try {
-                CompanionArtifactPublisher.stageAndPublish(input, targets,
-                    stages -> { throw new AssertionError("writer was called before checking host support"); }, () -> { });
-                throw new AssertionError("unsupported replacement succeeded");
-            }
-            catch (IOException expected) {
-                if (!expected.getMessage().contains("No atomic file exchange")) throw expected;
+            for (boolean existing : List.of(false, true)) {
+                if (existing) Files.writeString(targets.getFirst(), "previous output");
+                try {
+                    CompanionArtifactPublisher.validate(input, targets);
+                    throw new AssertionError("unsupported host passed export preflight");
+                }
+                catch (IOException expected) {
+                    if (!expected.getMessage().contains("requires a Linux or Windows host (found Mac OS X)")) throw expected;
+                }
+                try {
+                    CompanionArtifactPublisher.stageAndPublish(input, targets,
+                        stages -> { throw new AssertionError("writer was called before checking host support"); }, () -> { });
+                    throw new AssertionError("unsupported publication succeeded");
+                }
+                catch (IOException expected) {
+                    if (!expected.getMessage().contains("requires a Linux or Windows host (found Mac OS X)")) throw expected;
+                }
             }
             try (var files = Files.list(directory)) {
                 if (files.count() != 2 || !Files.readString(input).equals("original") ||

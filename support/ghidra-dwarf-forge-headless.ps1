@@ -40,6 +40,9 @@ if ($Help) {
     Write-Output "$($MyInvocation.MyCommand.Name) $($MyInvocation.MyCommand.ParameterSets[0])"
     exit 0
 }
+if (-not ($IsLinux -or $IsWindows)) {
+    Exit-Usage "export requires a Linux or Windows host (found $([Environment]::OSVersion.VersionString))"
+}
 if ($CompressDebugSections -cnotin @('none', 'zlib')) {
     Exit-Usage '-CompressDebugSections must be none or zlib'
 }

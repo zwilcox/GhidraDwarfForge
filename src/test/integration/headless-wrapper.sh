@@ -40,6 +40,19 @@ run_status() {
     fi
 }
 
+mkdir "$work/unsupported-host"
+cat >"$work/unsupported-host/uname" <<'EOF'
+#!/usr/bin/env bash
+echo Darwin
+EOF
+chmod +x "$work/unsupported-host/uname"
+PATH="$work/unsupported-host:$PATH" "$wrapper" --help >"$work/help.txt" 2>&1
+PATH="$work/unsupported-host:$PATH" run_status 64 SUCCESS 0 --import="$input" \
+    --output="$output" --log="$work/unsupported.log"
+grep -Fq 'export requires a Linux or Windows host (found Darwin)' "$work/error.txt"
+test ! -e "$argument_log"
+test ! -e "$work/unsupported.log"
+
 run_status 0 SUCCESS 0 --import="$input" --output="$output" \
     --analysis-timeout=45 --log="$work/success.log"
 grep -Fxq -- '-deleteProject' "$argument_log"

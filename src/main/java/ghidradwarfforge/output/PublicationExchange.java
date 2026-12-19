@@ -8,21 +8,29 @@ import java.io.IOException;
 import java.nio.file.FileSystemException;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
+import java.util.function.Supplier;
 
 /** Swap two existing leaf names without exposing an empty public name or discarding its occupant. */
 interface PublicationExchange {
     void exchange(Path privateName, Path publicName) throws IOException;
 
-    static PublicationExchange open() throws IOException {
-        String host = System.getProperty("os.name");
-        if (host.equals("Linux")) return LinuxAtomicRename.forOutputExchange()::exchange;
-        if (host.startsWith("Windows")) {
-            try { return new WindowsExchange(); }
-            catch (RuntimeException | LinkageError unavailable) {
-                throw new IOException("Windows transactional rename is unavailable", unavailable);
-            }
+    static void requireSupportedHost(String host) throws IOException {
+        if (!host.equals("Linux") && !host.startsWith("Windows")) {
+            throw new IOException("GhidraDwarfForge export requires a Linux or Windows host (found " + host + ")");
         }
-        throw new IOException("No atomic file exchange is available on " + host);
+    }
+
+    static PublicationExchange open() throws IOException {
+        return open(System.getProperty("os.name"), WindowsExchange::new);
+    }
+
+    static PublicationExchange open(String host, Supplier<PublicationExchange> windowsExchange) throws IOException {
+        requireSupportedHost(host);
+        if (host.equals("Linux")) return LinuxAtomicRename.forOutputExchange()::exchange;
+        try { return windowsExchange.get(); }
+        catch (RuntimeException | LinkageError unavailable) {
+            throw new IOException("Windows transactional rename is unavailable", unavailable);
+        }
     }
 
     final class WindowsExchange implements PublicationExchange {
