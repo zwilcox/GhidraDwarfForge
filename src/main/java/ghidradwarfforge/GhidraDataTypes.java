@@ -116,7 +116,7 @@ final class GhidraDataTypes {
         String key = "qualified:" + String.join(":", qualifiers.stream().map(q -> q.name()).toList()) + ":" + base.key();
         nodes.putIfAbsent(key, new TypeGraph.QualifiedType(key,
             String.join(" ", qualifiers.stream().map(q -> q.name().toLowerCase(java.util.Locale.ROOT)).toList()) + " " + displayName(type),
-            nonNegativeSize(type), qualifiers, base));
+            size(type), qualifiers, base));
         return new TypeRef(key);
     }
 
@@ -189,11 +189,11 @@ final class GhidraDataTypes {
                 IndirectionKind.POINTER, reserve(pointer.getDataType()));
         }
         if (type instanceof Array array) {
-            return new ArrayType(key, name, nonNegativeSize(type),
+            return new ArrayType(key, name, size(type),
                 reserve(array.getDataType()), array.getNumElements());
         }
         if (type instanceof TypeDef typedef) {
-            return new TypedefType(key, name, nonNegativeSize(type),
+            return new TypedefType(key, name, size(type),
                 reserve(typedef.getDataType()));
         }
         if (type instanceof Enum enumeration) {
@@ -246,7 +246,7 @@ final class GhidraDataTypes {
             Undefined.isUndefined(type) ? "undefined Ghidra type" :
             "unsupported Ghidra type class " + type.getClass().getName();
         diagnostic.accept("Type " + type.getPathName() + " retained as opaque: " + reason);
-        return new OpaqueType(key, name, nonNegativeSize(type), reason);
+        return new OpaqueType(key, name, size(type), reason);
     }
 
     private AggregateType aggregate(String key, String name, Composite composite,
@@ -276,7 +276,7 @@ final class GhidraDataTypes {
             members.add(new Member(fieldName, reserveMember(memberType, component), component.getOffset(),
                 bitSize, storageBitOffset, storageByteSize));
         }
-        return new AggregateType(key, name, nonNegativeSize(composite), kind, members);
+        return new AggregateType(key, name, size(composite), kind, members, composite.isNotYetDefined());
     }
 
     private static String stableKey(DataType type) {
@@ -306,7 +306,14 @@ final class GhidraDataTypes {
         return type.getLength();
     }
 
-    private static long nonNegativeSize(DataType type) {
+    /**
+     * The size in bytes of a type that may have none. Ghidra reports a zero-length type, such as
+     * an array of no elements or a structure not yet defined, as one byte.
+     */
+    private static long size(DataType type) {
+        if (type.isZeroLength() || type.isNotYetDefined()) {
+            return 0;
+        }
         DataType base = type;
         var seen = java.util.Collections.newSetFromMap(new IdentityHashMap<DataType, Boolean>());
         while (base instanceof TypeDef alias && seen.add(base) && seen.size() <= 64) {

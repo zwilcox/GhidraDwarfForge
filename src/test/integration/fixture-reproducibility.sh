@@ -165,6 +165,7 @@ expected_sources=(
     synthetic-cfi.c
     terminal-composite.c
     upper_half_stack.c
+    zero-length-types.c
 )
 mapfile -t actual_sources < <(
     cd "$fixture_source_dir"

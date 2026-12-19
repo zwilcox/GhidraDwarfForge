@@ -55,7 +55,8 @@ final class PdbClassLayouts {
         if (name == null) return aggregate;
         var layout = hierarchies.get(name);
         if (layout == null) {
-            return new PdbTypes.Aggregate(aggregate.key(), name, aggregate.size(), false, aggregate.scoped(), aggregate.members());
+            return new PdbTypes.Aggregate(aggregate.key(), name, aggregate.size(), false, aggregate.scoped(), aggregate.members(),
+                null, aggregate.declaration());
         }
         var bases = new ArrayList<PdbTypes.BaseClass>();
         var virtual = new LinkedHashMap<String, PdbTypes.VirtualBase>();
@@ -83,6 +84,7 @@ final class PdbClassLayouts {
         var root = layout.bases().getFirst().descriptor();
         var cxx = new PdbTypes.Cxx(root.uniqueName().startsWith(".?AV"), root.uniqueName(), bases,
             List.copyOf(virtual.values()), slots, introduced, List.of(), methods, List.of(), false);
-        return new PdbTypes.Aggregate(aggregate.key(), name, aggregate.size(), false, aggregate.scoped(), members, cxx);
+        return new PdbTypes.Aggregate(aggregate.key(), name, aggregate.size(), false, aggregate.scoped(), members, cxx,
+            aggregate.declaration());
     }
 }

@@ -199,6 +199,8 @@ final class TypeTable {
                 yield target;
             }
             case PdbTypes.Enum enumeration -> enumeration(enumeration);
+            // A declared structure has no definition: everything refers to its forward reference.
+            case PdbTypes.Aggregate aggregate when aggregate.declaration() -> reference(key);
             case PdbTypes.Aggregate aggregate -> aggregate(aggregate);
             case PdbTypes.Procedure procedure -> procedure(procedure);
             case PdbTypes.MemberFunction function -> memberFunction(function);
