@@ -305,7 +305,8 @@ if ($FirmwareInputs -and $Log) {
     Exit-Usage '-FirmwareInputs requires a private temporary log; omit -Log to protect every selected input'
 }
 
-$headless = Join-Path $GhidraDirectory 'support\analyzeHeadless.bat'
+$launcherName = if ($IsWindows) { 'analyzeHeadless.bat' } else { 'analyzeHeadless' }
+$headless = Join-Path (Join-Path $GhidraDirectory 'support') $launcherName
 $requiredFiles = @($headless)
 foreach ($required in $requiredFiles) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
@@ -319,14 +320,8 @@ if (-not (Test-Path -LiteralPath (Join-Path $extension 'lib/GhidraDwarfForge.jar
 }
 
 $temporaryRoot = $null
-$temporaryLog = $false
 $requestedLog = $null
-if ([string]::IsNullOrWhiteSpace($Log)) {
-    $Log = Join-Path ([IO.Path]::GetTempPath()) (
-        "ghidra-dwarf-forge-headless-report-$([guid]::NewGuid()).log")
-    $temporaryLog = $true
-}
-else {
+if (-not [string]::IsNullOrWhiteSpace($Log)) {
     try {
         $logParent = Split-Path -Parent (Get-AbsoluteFilesystemPath $Log)
         if (-not (Test-Path -LiteralPath $logParent -PathType Container)) {
@@ -427,11 +422,8 @@ try {
         if ([string]::IsNullOrWhiteSpace($OriginalElf)) {
             $exportOptions += @('--input', $Import)
         }
-        $temporaryRoot = Join-Path $projectBase (
-            "ghidra-dwarf-forge-headless-wrapper-$([guid]::NewGuid())")
-        New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
         $headlessArguments = @(
-            $temporaryRoot, 'GhidraDwarfForgeHeadless', '-deleteProject',
+            '-deleteProject',
             '-import', $Import, '-loader', $loader,
             '-analysisTimeoutPerFile', "$AnalysisTimeout",
             '-postScript', 'GhidraDwarfForge.java'
@@ -441,19 +433,28 @@ try {
         if (-not (Test-Path -LiteralPath $ProjectDirectory -PathType Container)) {
             Exit-Usage "project directory does not exist: $ProjectDirectory"
         }
-        $temporaryRoot = Join-Path $projectBase (
-            "ghidra-dwarf-forge-headless-wrapper-$([guid]::NewGuid())")
-        New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
         $savedProgram = $Program
         if (-not $savedProgram.StartsWith('/')) { $savedProgram = '/' + $savedProgram }
         $headlessArguments = @(
-            $temporaryRoot, 'GhidraDwarfForgeHeadless', '-deleteProject', '-noanalysis',
+            '-deleteProject', '-noanalysis',
             '-postScript', 'GhidraDwarfForgeReadOnly.java',
             (Get-AbsoluteFilesystemPath $ProjectDirectory), $ProjectName, $savedProgram
         ) + $exportOptions
     }
 
-    if ($null -ne $requestedLog) {
+    if ($IsLinux) {
+        $template = Join-Path $projectBase 'ghidra-dwarf-forge-headless-wrapper-XXXXXXXX'
+        $directory = & mktemp -d -- $template
+        if ($LASTEXITCODE -ne 0) { throw 'could not create a private Ghidra project directory' }
+        $temporaryRoot = $directory
+    }
+    else {
+        $directory = Join-Path $projectBase "ghidra-dwarf-forge-headless-wrapper-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $directory | Out-Null
+        $temporaryRoot = $directory
+    }
+    $headlessArguments = @($temporaryRoot, 'GhidraDwarfForgeHeadless') + $headlessArguments
+    if ($null -ne $requestedLog -or [string]::IsNullOrWhiteSpace($Log)) {
         $Log = Join-Path $temporaryRoot 'transcript.log'
     }
     & $headless @headlessArguments 2>&1 | Tee-Object -LiteralPath $Log
@@ -500,8 +501,5 @@ catch {
 finally {
     if ($null -ne $temporaryRoot -and (Test-Path -LiteralPath $temporaryRoot)) {
         Remove-Item -LiteralPath $temporaryRoot -Recurse -Force
-    }
-    if ($temporaryLog -and (Test-Path -LiteralPath $Log)) {
-        Remove-Item -LiteralPath $Log -Force
     }
 }

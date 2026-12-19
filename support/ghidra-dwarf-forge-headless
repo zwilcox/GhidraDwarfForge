@@ -54,6 +54,7 @@ ghidra-dwarf-forge-recover-export --inventory=<path> --output=<sidecar>
 restore the previous files or finish releasing a committed generation.
 The command preserves divergent files and retains private recovery materials.
 
+The Bash launcher requires GNU coreutils.
 Existing-project mode opens one saved program through a read-only project
 handle. A basename selects a root file; /folder/program selects a nested file.
 Analysis is disabled. The saved project and program are never deleted or saved.
