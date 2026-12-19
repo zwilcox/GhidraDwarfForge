@@ -196,6 +196,7 @@ class IdentityTests(unittest.TestCase):
         gdb.execute.return_value = "0x1000 0x12000 0x11000 0x0 r-xp /image"
         registry = object.__new__(loader._Registry)
         registry.gdb, registry.busy = gdb, False
+        registry.verification = SimpleNamespace(value="stop")
         state = dict(pending=False, inferior=inferior, discovered=True, module="/image", bias=0)
         registry.loaded = {key: state.copy() for key in ("one", "two", "wrong")}
         registry.manifests = {key: json.loads(json.dumps(self.manifest)) for key in registry.loaded}
@@ -216,6 +217,56 @@ class IdentityTests(unittest.TestCase):
         registry.stopped(None)
         self.assertFalse(registry.loaded)
         self.assertEqual(inferior.read_memory.call_count, 4)
+
+    def test_verification_setting_defaults_to_every_stop(self):
+        class Parameter:
+            def __init__(self, *arguments):
+                self.arguments = arguments
+
+        class Command:
+            def __init__(self, name, command_class):
+                self.name = name
+
+        gdb = Mock(Parameter=Parameter, Command=Command)
+        setting = loader._Registry(gdb).verification
+        self.assertEqual(setting.arguments,
+            ("forge-verify", gdb.COMMAND_FILES, gdb.PARAM_ENUM, ["stop", "load"]))
+        self.assertEqual(setting.value, "stop")
+        self.assertIn("slow remote targets", setting.__doc__)
+        setting.value = "load"
+        self.assertEqual(setting.get_set_string(),
+            "Forge checks executable bytes only at forge-load; set forge-verify stop to recheck them at each stop.")
+        self.assertEqual(setting.get_show_string("stop"),
+            "Forge rechecks executable bytes at each stop; set forge-verify load to check them only at forge-load.")
+
+    def test_load_only_verification_skips_stop_checks(self):
+        gdb = Mock()
+        gdb.error = RuntimeError
+        inferior = gdb.selected_inferior.return_value
+        gdb.inferiors.return_value = [inferior]
+        inferior.threads.return_value = []
+        inferior.read_memory.side_effect = lambda address, size: self.code[address - 0x1000:address - 0x1000 + size]
+        gdb.execute.return_value = "0x1000 0x12000 0x11000 0x0 r-xp /image"
+        registry = object.__new__(loader._Registry)
+        registry.gdb, registry.busy = gdb, False
+        registry.verification = SimpleNamespace(value="load")
+        state = dict(pending=False, inferior=inferior, discovered=True, module="/image", bias=0)
+        registry.loaded = {"changed": state.copy(), "pending": dict(state, pending=True)}
+        registry.manifests = {key: json.loads(json.dumps(self.manifest)) for key in registry.loaded}
+        registry.manifests["changed"]["checks"][0]["sha256"] = "0" * 64
+        retired = []
+        registry.retire = lambda identifier, state: retired.append(registry.loaded.pop(identifier) and identifier)
+        registry.stopped(None)
+        # A stop still finishes a pending unload, but reads nothing from the target.
+        self.assertEqual(retired, ["pending"])
+        self.assertEqual(set(registry.loaded), {"changed"})
+        inferior.read_memory.assert_not_called()
+        gdb.execute.assert_not_called()
+        gdb.inferiors.assert_not_called()
+        registry.verification.value = "stop"
+        registry.stopped(None)
+        self.assertEqual(retired, ["pending", "changed"])
+        self.assertEqual(inferior.read_memory.call_count, 2)
 
     def test_runtime_mismatch_short_unreadable_and_overflow(self):
         def unreadable(address, size):
