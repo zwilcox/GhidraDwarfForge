@@ -82,7 +82,9 @@ def main():
         if args.calls:
             row.update({marker: symbols[name + '_' + marker] for marker in ('call', 'returned')})
             assert row['saved'] < row['call'] < row['returned'] < row['kill']
-        row['availableEnd'] = (row['returned'] if args.calls else row['killed']) if name == 'mutable_unsaved' else row['lost']
+        # The helper changes the unsaved carrier, and a suspended caller is looked up at the
+        # call's last byte, after the helper ran.
+        row['availableEnd'] = (row['returned'] - 1 if args.calls else row['killed']) if name == 'mutable_unsaved' else row['lost']
     initial = -1985229329 if args.width == 32 else -81985529216486895
     labels = {'functions': functions, 'order': ['mutable_saved', 'mutable_unsaved', 'mutable_branch', 'mutable_branch', 'mutable_loop', 'mutable_loop', 'mutable_conflict'], 'width': args.width // 8, 'initial': initial,
         'effect_sink': symbols['effect_sink'], 'backup_sink': symbols['backup_sink'], 'path_choice': symbols['path_choice']}

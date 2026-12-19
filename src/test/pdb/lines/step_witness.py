@@ -1,5 +1,4 @@
 """Bind the four debugger stops to compiled code, Ghidra token rows, and the actual source files."""
-from pathlib import Path
 import json
 import re
 import shutil

@@ -55,6 +55,7 @@ public final class WindowsX64AllocationSmoke {
                             checkUnions(program, profile.get());
                             checkExistingHiddenReturn(program, profile.get());
                             checkUnknownConventionDecompiles(program, profile.get());
+                            checkIndirectLocations(program, profile.get());
                         }
                         finally { program.endTransaction(transaction, false); }
                     }
@@ -273,6 +274,61 @@ public final class WindowsX64AllocationSmoke {
         }
         finally {
             decompiler.dispose();
+        }
+    }
+
+    /**
+     * Microsoft x64 passes a 3, 5, 6 or 7-byte aggregate by reference. A leaf that reads the first
+     * byte keeps the pointer in RCX, so the formal object is at [RCX] for the whole body. Ghidra's own
+     * specification already passes the structure by reference; the union gets that storage only from
+     * the profile's correction. Both must reach the same location.
+     */
+    private static void checkIndirectLocations(Program program, WindowsX64CallingConvention profile) throws Exception {
+        var manager = program.getDataTypeManager();
+        var space = program.getAddressFactory().getDefaultAddressSpace();
+        var code = HexFormat.of().parseHex("0fb601c3");
+        var base = space.getAddress(0x5000);
+        program.getMemory().createInitializedBlock(".locations", base, 0x100, (byte) 0xcc, TaskMonitor.DUMMY, false)
+            .setExecute(true);
+        var registers = profile.registers(TaskMonitor.DUMMY);
+        long next = 0x5000;
+        for (int width : List.of(3, 5, 6, 7)) {
+            var shapes = new ArrayList<List<Object>>();
+            for (String shape : List.of("struct", "union", "alias")) {
+                var entry = space.getAddress(next);
+                next += 0x10;
+                program.getMemory().setBytes(entry, code);
+                var body = new AddressSet(entry, entry.add(code.length - 1));
+                require(new DisassembleCommand(entry, body, true).applyTo(program, TaskMonitor.DUMMY), "location fixture disassembly");
+                var function = program.getFunctionManager().createFunction("first_" + shape + width, entry, body,
+                    SourceType.USER_DEFINED);
+                Composite aggregate = shape.equals("struct") ? new StructureDataType(CategoryPath.ROOT, "LocationStruct" + width, 0, manager)
+                    : new UnionDataType(CategoryPath.ROOT, "Location" + shape + width, manager);
+                aggregate.setPackingEnabled(true);
+                aggregate.add(new ArrayDataType(new UnsignedCharDataType(manager), width, 1, manager), "bytes", null);
+                DataType formal = shape.equals("alias") ? new TypedefDataType(CategoryPath.ROOT, "LocationAlias" + width,
+                    aggregate, manager) : aggregate;
+                function.updateFunction("__fastcall", new ReturnParameterImpl(new IntegerDataType(manager), program),
+                    Function.FunctionUpdateType.DYNAMIC_STORAGE_ALL_PARAMS, true, SourceType.USER_DEFINED,
+                    new ParameterImpl("value", formal, program));
+                var parameter = function.getParameter(0);
+                require(parameter.isForcedIndirect() == shape.equals("struct"), "Ghidra's own " + shape + width + " storage");
+                var storage = profile.corrections(function, TaskMonitor.DUMMY, ignored -> { })
+                    .getOrDefault(parameter.getOrdinal(), parameter.getVariableStorage());
+                require(storage.isForcedIndirect() && storage.getRegister().getName().equals("RCX"),
+                    "corrected " + shape + width + " storage: " + storage);
+                var intervals = StackValueFlow.proveIndirect(program, function, parameter, storage, registers, TaskMonitor.DUMMY);
+                var offsets = new ArrayList<Object>();
+                for (var interval : intervals) {
+                    offsets.add(List.of(interval.start() - entry.getOffset(), interval.end() - entry.getOffset(), interval.storage()));
+                }
+                shapes.add(offsets);
+            }
+            require(!shapes.get(0).isEmpty() && ((List<?>) shapes.get(0).getFirst()).get(0).equals(0L) &&
+                ((List<?>) shapes.get(0).getFirst()).get(2) instanceof ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage relative &&
+                relative.byteOffset() == 0, "structure " + width + " location at entry: " + shapes.get(0));
+            require(shapes.get(1).equals(shapes.get(0)) && shapes.get(2).equals(shapes.get(0)),
+                "union " + width + " location differs from the same-width structure: " + shapes);
         }
     }
 

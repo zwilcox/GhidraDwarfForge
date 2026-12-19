@@ -37,6 +37,10 @@ public final class SourceBundle {
             }
         }
 
+        public static Part fromPartition(SourcePartitionPlan.Part part) {
+            return new Part(part.file(), part.sha256(), part.byteCount(), part.firstLogicalLine(), part.lastLogicalLine());
+        }
+
         public String fileName() {
             return "forge-src-" + String.format(java.util.Locale.ROOT, "%06d", file) + "-" + sha256 + ".c";
         }
@@ -155,9 +159,7 @@ public final class SourceBundle {
         var parts = new ArrayList<Part>();
         for (var part : partitions.parts()) {
             check(cancelled);
-            byte[] bytes = part.utf8();
-            parts.add(new Part(part.file(), sha256(bytes), bytes.length,
-                part.firstLogicalLine(), part.lastLogicalLine()));
+            parts.add(Part.fromPartition(part));
         }
         var functions = new ArrayList<Function>();
         for (var function : source.functions()) {

@@ -222,6 +222,7 @@ public final class GhidraTypeGraph {
             // Resolve instruction-level stack depths only when an exported
             // location needs them, then share that profile within this function.
             GhidraVariableStorage.StackDepthProfile stackDepths = null;
+            int firstVariable = variableLocations.size();
             // The effective ABI return may be a hidden pointer (or void).
             // Preserve the curated signature independently of that carrier.
             DataType formalReturn = function.getReturn().getFormalDataType();
@@ -422,6 +423,12 @@ public final class GhidraTypeGraph {
                         localName + ": " + unavailable.diagnostic());
                 }
             }
+            // A suspended caller is looked up inside each call, after the callee runs.
+            var functionVariables = variableLocations.subList(firstVariable, variableLocations.size());
+            var limited = GhidraCallReturns.limit(program, function, List.copyOf(functionVariables),
+                rebaseDelta, addressBits, monitor);
+            functionVariables.clear();
+            variableLocations.addAll(limited);
             boolean scopeAccepted = false;
             var scopeProperties = program.getUsrPropertyManager().getPropertyMap(GhidraLexicalScopes.PROPERTY_NAME);
             boolean scopeRecorded = scopeProperties != null && scopeProperties.hasProperty(function.getEntryPoint());

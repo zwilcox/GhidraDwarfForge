@@ -2,7 +2,6 @@ package ghidradwarfforge.pdbmodel;
 
 import ghidradwarfforge.pdb.PdbTypes;
 import ghidradwarfforge.targets.MsvcClassHierarchy;
-import ghidradwarfforge.types.ClassScopeModel;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.TypeGraph;
 import java.util.ArrayList;

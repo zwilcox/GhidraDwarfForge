@@ -301,7 +301,7 @@ public final class ParallelDecompilationSmoke {
             var parallelMessages = new ArrayList<String>();
             var caller = Thread.currentThread();
             var serial = GhidraSyntheticSource.decompileDetailed(program, symbols, 0, TaskMonitor.DUMMY,
-                DecompInterface::decompileFunction, allocation, serialMessages::add, (f, r, m) -> { }, 1, 60);
+                allocation, serialMessages::add);
             var parallel = GhidraSyntheticSource.decompileDetailed(program, symbols, 0, TaskMonitor.DUMMY,
                 DecompInterface::decompileFunction, allocation, message -> {
                     require(Thread.currentThread() == caller, "diagnostic escaped the calling thread");

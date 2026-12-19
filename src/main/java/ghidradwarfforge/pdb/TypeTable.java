@@ -32,6 +32,12 @@ import java.util.Set;
  * like pointers. A virtual base's table pointer has clang's type, {@code const int *}.
  */
 final class TypeTable {
+    /**
+     * The deepest chain of types one type may be built from, through typedefs, pointers, qualifiers,
+     * arrays, members and signatures. Each level is a Java stack frame or a few, so a deeper chain
+     * fails with a diagnostic rather than exhausting the stack.
+     */
+    static final int MAX_NESTING = 256;
     static final int FIRST_INDEX = 0x1000;
     static final int T_NOTYPE = 0x0000;
     static final int T_VOID = 0x0003;
@@ -177,9 +183,7 @@ final class TypeTable {
         if (known != null) {
             return known;
         }
-        if (!defining.add(key)) {
-            throw new IllegalArgumentException("type " + key + " contains itself by value");
-        }
+        enter(defining, key);
         int index = switch (types.get(key)) {
             case PdbTypes.Void ignored -> T_VOID;
             case PdbTypes.Base base -> {
@@ -205,6 +209,19 @@ final class TypeTable {
         defining.remove(key);
         complete.put(key, index);
         return index;
+    }
+
+    /**
+     * Marks {@code key} as being built through one of the three recursive paths. Every type being
+     * built is in exactly one of their sets, so together they measure the current nesting depth.
+     */
+    private void enter(Set<String> building, String key) {
+        if (defining.size() + referencedArrays.size() + flattening.size() >= MAX_NESTING) {
+            throw new IllegalArgumentException("type " + key + " nests more than " + MAX_NESTING + " types deep");
+        }
+        if (!building.add(key)) {
+            throw new IllegalArgumentException("type " + key + " contains itself by value");
+        }
     }
 
     /** The index a pointer, qualifier or signature uses: a forward reference for a structure or union. */
@@ -236,9 +253,7 @@ final class TypeTable {
      * itself, such as {@code struct S { S (*p)[2]; }}, keeps that type whichever comes first.
      */
     private int referencedArray(String key, PdbTypes.Array array) {
-        if (!referencedArrays.add(key)) {
-            throw new IllegalArgumentException("type " + key + " contains itself by value");
-        }
+        enter(referencedArrays, key);
         int element = reference(array.element());
         referencedArrays.remove(key);
         return add(tpi, TypeRecords.array(element, indexType, array.size()));
@@ -392,9 +407,7 @@ final class TypeTable {
      * them the enclosing record's default access.
      */
     private void addMembers(PdbTypes.Aggregate aggregate, long base, PdbTypes.Access limit, List<byte[]> members) {
-        if (!flattening.add(aggregate.key())) {
-            throw new IllegalArgumentException("type " + aggregate.key() + " contains itself by value");
-        }
+        enter(flattening, aggregate.key());
         for (PdbTypes.Member member : aggregate.members()) {
             long offset = base + member.offset();
             if (offset > 0xFFFF_FFFFL) {

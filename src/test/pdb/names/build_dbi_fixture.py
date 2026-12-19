@@ -1,7 +1,6 @@
 """Compile the freestanding x64 fixture and record the linked addresses without consulting Forge."""
 import hashlib
 import json
-from pathlib import Path
 import re
 import shutil
 import struct
