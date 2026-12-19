@@ -1,7 +1,7 @@
 package ghidradwarfforge.nativeapi;
 
 import ghidradwarfforge.dwarf.DwarfCompilationUnit;
-import ghidradwarfforge.output.ArtifactPairPublisher;
+import ghidradwarfforge.output.FixtureArtifactPairPublisher;
 import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.source.SyntheticSourceFile.FunctionText;
 import ghidradwarfforge.source.SyntheticSourceFile.RelativeLine;
@@ -79,7 +79,7 @@ public final class ProducerFailureProbe {
     private record Fixture(Path input, Path output, Path sourcePath,
             List<MinimalDwarfSidecarExporter.FunctionSymbol> functions, SyntheticSourceFile source, ProgramTypeModel model) {
         void publish(String mode) throws Exception {
-            ArtifactPairPublisher.stageAndPublish(output, sourcePath, stage -> {
+            FixtureArtifactPairPublisher.stageAndPublish(output, sourcePath, stage -> {
                 if (mode.startsWith("elf-")) {
                     byte[] bytes = Files.readAllBytes(input);
                     if (mode.equals("elf-magic")) bytes[0] = 0;

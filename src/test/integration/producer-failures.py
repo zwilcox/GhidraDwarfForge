@@ -68,7 +68,8 @@ def main():
     jna, = args.ghidra.resolve().glob('Ghidra/Framework/Pty/lib/jna-[0-9]*.jar')
     classpath = os.pathsep.join(map(str, (jar, args.test_classes.resolve(), jna)))
     coverage = Collection('producer-failures', jar, 'native-java',
-        test_classes=('ghidradwarfforge.nativeapi.ProducerFailureProbe',))
+        test_classes=('ghidradwarfforge.nativeapi.ProducerFailureProbe',
+            'ghidradwarfforge.output.FixtureArtifactPairPublisher'))
     results = []
     for mode in args.mode or MODES:
         directory = root / mode

@@ -38,7 +38,7 @@ public final class ArtifactPairFailureSmoke {
             Path artifactStage = Files.writeString(root.resolve("artifact.stage"), "new artifact");
             Path sourceStage = Files.writeString(root.resolve("source.stage"), "new source");
             try {
-                ArtifactPairPublisher.publish(artifactStage, artifact, sourceStage, source,
+                FixtureArtifactPairPublisher.publish(artifactStage, artifact, sourceStage, source,
                     () -> { throw new AssertionError("unreadable destination reached installation"); });
                 throw new AssertionError("published over an unreadable destination");
             }
@@ -60,7 +60,7 @@ public final class ArtifactPairFailureSmoke {
         Path second = Files.writeString(root.resolve("source.stage"), "new source");
         var stop = new IOException("stop after installing the artifact");
         try {
-            ArtifactPairPublisher.publish(first, artifact, second, source, () -> {
+            FixtureArtifactPairPublisher.publish(first, artifact, second, source, () -> {
                 Files.writeString(first, "another artifact stage", java.nio.file.StandardOpenOption.CREATE_NEW);
                 Files.writeString(second, "another source stage", java.nio.file.StandardOpenOption.CREATE_NEW);
                 throw stop;
@@ -82,10 +82,10 @@ public final class ArtifactPairFailureSmoke {
         var sourceTime = Files.getLastModifiedTime(source);
         for (int missing = 0; missing < 3; missing++) {
             int[] calls = {0};
-            ArtifactPairPublisher.StagedWriter writer = stage -> calls[0]++;
+            FixtureArtifactPairPublisher.StagedWriter writer = stage -> calls[0]++;
             ArtifactPairPublisher.PrePublishCheck check = () -> calls[0]++;
             try {
-                ArtifactPairPublisher.stageAndPublish(artifact, source,
+                FixtureArtifactPairPublisher.stageAndPublish(artifact, source,
                     missing == 0 ? null : writer, missing == 1 ? null : writer, missing == 2 ? null : check);
                 throw new AssertionError("null callback accepted");
             }
@@ -99,7 +99,7 @@ public final class ArtifactPairFailureSmoke {
             var calls = new ArrayList<String>();
             var failure = new IOException("controlled writer failure " + failAt);
             try {
-                ArtifactPairPublisher.stageAndPublish(artifact, source, stage -> {
+                FixtureArtifactPairPublisher.stageAndPublish(artifact, source, stage -> {
                     calls.add("artifact");
                     Files.writeString(stage, "partial new artifact");
                     if (stageIndex == 0) throw failure;
@@ -126,7 +126,7 @@ public final class ArtifactPairFailureSmoke {
         Path other = Files.createDirectory(root.resolve("other"));
         Path artifact = first.resolve("pair.dbg"), source = other.resolve("pair.dbg.c");
         try {
-            ArtifactPairPublisher.stageAndPublish(artifact, source,
+            FixtureArtifactPairPublisher.stageAndPublish(artifact, source,
                 path -> { throw new AssertionError("cross-directory artifact writer ran"); },
                 path -> { throw new AssertionError("cross-directory source writer ran"); },
                 () -> { throw new AssertionError("cross-directory publication ran"); });
@@ -175,7 +175,7 @@ public final class ArtifactPairFailureSmoke {
         Files.writeString(artifactStage, "owned artifact stage");
         Files.writeString(sourceStage, "owned source stage");
         try {
-            ArtifactPairPublisher.publishNew(artifactStage, artifact, sourceStage, source, () -> {
+            FixtureArtifactPairPublisher.publishNew(artifactStage, artifact, sourceStage, source, () -> {
                 require(Files.isSameFile(artifactStage, artifact), "exclusive install is not the selected staged inode");
                 Files.delete(artifact);
                 if (!missing) Files.writeString(artifact, "concurrent artifact");
@@ -209,7 +209,7 @@ public final class ArtifactPairFailureSmoke {
         Files.writeString(sourceStage, "new source");
         var failure = new IOException("controlled post-install failure");
         try {
-            ArtifactPairPublisher.publish(artifactStage, artifact, sourceStage, source, () -> {
+            FixtureArtifactPairPublisher.publish(artifactStage, artifact, sourceStage, source, () -> {
                 Files.delete(artifact);
                 Files.createDirectory(artifact);
                 Files.writeString(artifact.resolve("concurrent"), "must survive rollback");
@@ -237,9 +237,9 @@ public final class ArtifactPairFailureSmoke {
     }
 
     private static void publish(boolean exclusive, Path stage, Path artifact, Path sourceStage, Path source,
-            ArtifactPairPublisher.PublishHook hook) throws IOException {
-        if (exclusive) ArtifactPairPublisher.publishNew(stage, artifact, sourceStage, source, hook);
-        else ArtifactPairPublisher.publish(stage, artifact, sourceStage, source, hook);
+            FixtureArtifactPairPublisher.PublishHook hook) throws IOException {
+        if (exclusive) FixtureArtifactPairPublisher.publishNew(stage, artifact, sourceStage, source, hook);
+        else FixtureArtifactPairPublisher.publish(stage, artifact, sourceStage, source, hook);
     }
 
     private static List<String> names(Path root) throws IOException {

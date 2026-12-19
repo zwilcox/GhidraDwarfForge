@@ -1,6 +1,7 @@
 // Exercise a real native failure after saving a defensible ABI parameter.
 // @category DWARF.Tests
 import java.nio.file.Path;
+import java.util.List;
 import java.util.ArrayList;
 
 import ghidra.app.decompiler.DecompileOptions;
@@ -15,7 +16,7 @@ import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.output.ArtifactPairPublisher;
+import ghidradwarfforge.output.CompanionArtifactPublisher;
 
 public class AbiDecompilerFailureExport extends GhidraScript {
     @Override
@@ -86,11 +87,12 @@ public class AbiDecompilerFailureExport extends GhidraScript {
         var sectionModes = ghidradwarfforge.GhidraArm32SectionModes.extract(currentProgram,
             elf, functions, target, delta, monitor, this::println);
         Path sourceOutput = Path.of(output + ".c");
-        ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
-            staged -> new MinimalDwarfSidecarExporter().export(input, staged,
+        CompanionArtifactPublisher.stageAndPublish(input, List.of(output, sourceOutput), stages -> {
+            new MinimalDwarfSidecarExporter().export(input, stages.get(0),
                 MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, model, sourceOutput.getFileName().toString(), monitor::isCancelled,
-                modeCues, java.util.List.of(), java.util.List.of(), sectionModes, this::println),
-            source::writeAtomically, monitor::checkCancelled);
+                modeCues, java.util.List.of(), java.util.List.of(), sectionModes, this::println);
+            source.writeAtomically(stages.get(1));
+        }, monitor::checkCancelled);
         failures.forEach(message -> println("native-decompiler-failure=" + message));
         println("abi-decompiler-failure=PASS");
     }

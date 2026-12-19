@@ -44,6 +44,9 @@ def inspect(archive, label):
                 rb'\[\s*(?:System\.Runtime\.InteropServices\.)?(?:DllImport|LibraryImport)(?:Attribute)?\s*\(',
                 archive.read(item), re.I):
             raise ValueError(f'inline native interop in release launcher: {label}/{name}')
+        if re.search(r'(?:^|/)ghidradwarfforge/output/(?:ExportArtifactHashBinding|FixtureArtifactPairPublisher|'
+                     r'ArtifactPairPublisher\$(?:StagedWriter|PublishHook))(?:[.$]|$)', name):
+            raise ValueError(f'test publication component in release: {label}/{name}')
         if name.endswith('.class') and not java_class:
             raise ValueError(f'invalid packaged JVM class: {label}/{name}')
         if header.startswith(b'PK\x03\x04') or name.lower().endswith(('.jar', '.zip')):

@@ -14,8 +14,7 @@ import java.util.function.BooleanSupplier;
  * files. Reported paths remain opaque; only the four supplied paths are accessed,
  * using their actual host traversal without rewriting their spelling. Equal
  * hashes are agreement with an unauthenticated claim, not file identity, ELF or
- * source validation, a snapshot, or readiness to attach a debuglink. Ordinary
- * export does not call this helper.
+ * source validation, a snapshot, or readiness to attach a debuglink. The observer is compiled with recovery and report test fixtures.
  *
  * The report is completely parsed before any artifact is inspected. All three
  * artifacts must currently resolve to regular files before digesting begins.
