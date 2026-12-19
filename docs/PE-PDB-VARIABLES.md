@@ -1,6 +1,6 @@
 # Variable locations in a PE export
 
-**PLANNED for #273.** The exporter uses the current Ghidra declaration for the name and type. It determines separately where the value can be read at each instruction. The recorded address range uses preferred image addresses, includes its start, and excludes its end. A location ends at the first point where the supporting evidence ends.
+**PRESENT.** [#273](https://github.com/zwilcox/GhidraDwarfForge/issues/273) implemented these rules, and the [release notes](PE-PDB-RELEASE.md#merged-milestone-evidence) link its evidence. The exporter uses the current Ghidra declaration for the name and type. It determines separately where the value can be read at each instruction. The recorded address range uses preferred image addresses, includes its start, and excludes its end. A location ends at the first point where the supporting evidence ends.
 
 | Ghidra storage | CodeView representation | Evidence required |
 | --- | --- | --- |

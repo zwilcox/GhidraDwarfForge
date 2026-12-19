@@ -9,12 +9,18 @@ import ghidradwarfforge.types.TypeGraph;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class PdbClassLayoutsTest {
     private static ProgramTypeModel model() {
+        return model(Set.of());
+    }
+
+    /** Five classes, each bound to its own structure; the structures with the given keys are only declared. */
+    private static ProgramTypeModel model(Set<String> declared) {
         var scopes = new ArrayList<ClassScopeModel.Scope>();
         var bindings = new ArrayList<ClassScopeModel.Binding>();
         var types = new ArrayList<TypeGraph.TypeNode>();
@@ -24,7 +30,9 @@ final class PdbClassLayoutsTest {
             int id = scopes.size() + 1;
             scopes.add(new ClassScopeModel.Scope(id, id == 7 ? 2 : 1, name, ClassScopeModel.Kind.CLASS));
             String key = "key" + id;
-            types.add(new TypeGraph.AggregateType(key, name, 64, TypeGraph.AggregateKind.STRUCTURE, List.of()));
+            types.add(declared.contains(key)
+                ? new TypeGraph.AggregateType(key, name, 0, TypeGraph.AggregateKind.STRUCTURE, List.of(), true)
+                : new TypeGraph.AggregateType(key, name, 64, TypeGraph.AggregateKind.STRUCTURE, List.of()));
             bindings.add(new ClassScopeModel.Binding(id, new TypeGraph.TypeRef(key),
                 ClassScopeModel.BindingSource.EXPLICIT_SAVED, "fixture class binding"));
         }
@@ -38,8 +46,27 @@ final class PdbClassLayoutsTest {
     }
 
     private static Map<String, PdbTypes.Aggregate> mapped(List<MsvcClassHierarchy> layouts) {
-        return PdbTypeMapper.map(model(), false, "", layouts).types().types().stream().map(PdbTypes.Aggregate.class::cast)
+        return mapped(model(), layouts);
+    }
+
+    private static Map<String, PdbTypes.Aggregate> mapped(ProgramTypeModel model, List<MsvcClassHierarchy> layouts) {
+        return PdbTypeMapper.map(model, false, "", layouts).types().types().stream().map(PdbTypes.Aggregate.class::cast)
             .collect(Collectors.toMap(PdbTypes.Aggregate::key, value -> value));
+    }
+
+    @Test
+    void aDeclaredClassStaysDeclaredWithOrWithoutALayout() {
+        // Drawing has a layout and Arm has none; both are only declared.
+        var layout = MsvcClassHierarchy.decode(List.of(node("Drawing", 1, 0, -1, 0, 64), node("Arm", 0, 0, -1, 0, 64)));
+        var result = mapped(model(Set.of("key4", "key6")), List.of(new MsvcClassHierarchy(layout.bases(), List.of())));
+        assertTrue(result.get("key4").declaration());
+        assertEquals("left::Drawing", result.get("key4").name());
+        assertEquals(".?AVDrawing@left@@", result.get("key4").cxx().uniqueName());
+        assertTrue(result.get("key4").cxx().bases().isEmpty());
+        assertTrue(result.get("key6").declaration());
+        assertEquals("left::Arm", result.get("key6").name());
+        assertNull(result.get("key6").cxx());
+        assertFalse(result.get("key3").declaration());
     }
 
     @Test

@@ -164,6 +164,7 @@ public final class ExportReportSmoke {
         publicationWarnings(clean, first, fatal);
         textRoundTrips(cleanModel, cleanSource);
         malformedDiagnosticText();
+        terminalReportReader();
         terminalMessages();
         ExportReportContractSmoke.check();
         System.out.println("export-report-smoke=PASS");
@@ -267,6 +268,38 @@ public final class ExportReportSmoke {
         }
         catch (java.io.IOException expected) {
             if (!expected.getMessage().contains("surrogate")) throw expected;
+        }
+    }
+
+    private static void terminalReportReader() throws java.io.IOException {
+        String invalid = "first\ud800 then \udc00 and intact 😀";
+        int limit = ReportJsonReader.DEFAULT_LIMITS.stringUnits();
+        String overlong = "x".repeat(limit - 2) + "😀trailing text";
+        var options = List.of(invalid, overlong);
+        var expected = List.of("first\ufffd then \ufffd and intact 😀", "x".repeat(limit - 2) + "\u2026");
+        var path = java.nio.file.Files.createTempFile("forge-terminal-report-", ".json");
+        try {
+            for (var status : List.of(ExportReport.Status.FATAL, ExportReport.Status.CANCELLED)) {
+                for (int index = 0; index < options.size(); index++) {
+                    var error = new IllegalArgumentException(options.get(index));
+                    String json = ExportReport.terminal(status, error).toTerminalJson();
+                    var failure = decoded(json).getAsJsonObject("failure");
+                    if (!failure.get("type").getAsString().equals(error.getClass().getName()) ||
+                            !failure.get("message").getAsString().equals(expected.get(index))) {
+                        throw new AssertionError("terminal diagnostic lost its exception type or safe message");
+                    }
+                    java.nio.file.Files.writeString(path, json);
+                    var capture = new java.io.PrintWriter(new java.io.StringWriter());
+                    int exit = CoverageReportTool.run(new String[] {"--report", path.toString(), "--terminal-status"},
+                        capture, capture, () -> false);
+                    if (exit != (status == ExportReport.Status.FATAL ? 10 : 11)) {
+                        throw new AssertionError("terminal report lost the launcher's failure status: " + exit);
+                    }
+                }
+            }
+        }
+        finally {
+            java.nio.file.Files.deleteIfExists(path);
         }
     }
 

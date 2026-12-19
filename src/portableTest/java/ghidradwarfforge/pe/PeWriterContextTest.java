@@ -90,6 +90,21 @@ class PeWriterContextTest {
     }
 
     @Test
+    void rejectsTooManySourcesBeforeTheWriterCanStageOutputs() {
+        var identity = new PeImage.Identity(PeImage.IdentitySource.RSDS, new byte[16], 1, 2, new byte[0]);
+        int limit = 65_535;
+        var files = java.util.stream.IntStream.rangeClosed(1, limit + 1).mapToObj(number -> {
+            String name = "part-" + number + ".c";
+            return new PeWriterContext.SourceFile(name, name, new byte[32]);
+        }).toList();
+        var context = new PeWriterContext(0x8664, 0, identity, List.of(), "module", "object", files.subList(0, limit));
+        assertEquals(limit, context.sources().size());
+        var failure = assertThrows(IllegalArgumentException.class,
+            () -> new PeWriterContext(0x8664, 0, identity, List.of(), "module", "object", files));
+        assertTrue(failure.getMessage().contains("increase --source-lines"), failure.getMessage());
+    }
+
+    @Test
     void requiresCanonicalHashesForBothArtifactsInAnOwnedPublication() {
         String hash = "a3".repeat(32);
         for (String invalid : new String[]{null, "a3", "A3".repeat(32), "g3".repeat(32)}) {

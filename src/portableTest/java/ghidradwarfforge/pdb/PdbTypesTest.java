@@ -18,8 +18,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
@@ -614,6 +616,40 @@ class PdbTypesTest {
     }
 
     @Test
+    void aDeclaredStructureIsOnlyAForwardReferenceAndAnEmptyArrayHasNoSize() throws Exception {
+        // struct placeholder; typedef struct placeholder placeholder_t; struct packet { int count; char data[0]; };
+        var model = new PdbTypes(List.of(new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED),
+            new PdbTypes.Base("char", "char", 1, PdbTypes.Encoding.SIGNED_CHAR),
+            new PdbTypes.Aggregate("placeholder", "placeholder", 0, false, false, List.of(), null, true),
+            new PdbTypes.Typedef("placeholder_t", "placeholder_t", "placeholder"),
+            new PdbTypes.Pointer("placeholder*", 8, PdbTypes.PointerKind.POINTER, "placeholder"),
+            new PdbTypes.Array("char[0]", 0, "char", 0),
+            new PdbTypes.Aggregate("packet", "packet", 4, false, false,
+                List.of(new PdbTypes.Member("count", "int", 0), new PdbTypes.Member("data", "char[0]", 4)))));
+        var table = new TypeTable(model, 8);
+        int forward = table.index("placeholder");
+        ByteBuffer record = ByteBuffer.wrap(record(table, "placeholder")).order(ByteOrder.LITTLE_ENDIAN);
+        assertEquals(TypeRecords.LF_STRUCTURE, record.getShort(2) & 0xFFFF);
+        assertEquals(TypeRecords.PROPERTY_FORWARD_REFERENCE, record.getShort(6) & 0xFFFF);
+        assertEquals(forward, fields(table, "placeholder*").get(1));
+        assertEquals(forward, table.index("placeholder_t"));
+        assertEquals(List.of("placeholder_t", "packet"), table.udts().stream().map(TypeTable.Udt::name).toList());
+        Path pdb = file(write(model, 0x8664), "declared.pdb");
+        String dump = PdbWriterTest.pdbutil("dump", "-types", pdb.toString());
+        Matcher named = RECORD.matcher(dump);
+        List<String> placeholders = new ArrayList<>();
+        while (named.find()) {
+            if ("placeholder".equals(named.group(3))) placeholders.add(named.group(2));
+        }
+        // pdbutil names a forward reference's definition, or itself when there is none.
+        assertEquals(List.of("LF_STRUCTURE"), placeholders, dump);
+        assertTrue(dump.contains(String.format("options: forward ref (= 0x%04X), sizeof 0", forward)), dump);
+        String layouts = TypeLayouts.layoutsOf(pdb.toString());
+        TypeLayouts.assertListed(layouts, "struct packet = 4 {count@0 t74; data@4 [0]t70}");
+        TypeLayouts.assertListed(layouts, "udt placeholder_t = struct placeholder");
+    }
+
+    @Test
     void typedefCyclesAndFlattenedOffsetsPastFourGigabytesAreRejected() {
         var cycle = new PdbTypes(List.of(new PdbTypes.Pointer("a*", 8, PdbTypes.PointerKind.POINTER, "a"),
             new PdbTypes.Typedef("a", "a", "b"), new PdbTypes.Typedef("b", "b", "a")));
@@ -625,6 +661,89 @@ class PdbTypesTest {
                 List.of(new PdbTypes.Member("", "inner", 0xFFFF_FFF0L)))));
         error = assertThrows(IllegalArgumentException.class, () -> new TypeTable(far, 8));
         assertTrue(error.getMessage().contains("past 4 GB"), error.getMessage());
+    }
+
+    @Test
+    void aVeryLongTypedefChainFailsWithADiagnosticInsteadOfOverflowingTheStack() {
+        // The reported case: 12,000 typedefs, each naming the next, end in a four-byte signed integer.
+        var error = assertThrows(IllegalArgumentException.class, () -> write(chain(12_000, PdbTypesTest::typedef), 0x8664));
+        assertTrue(error.getMessage().contains("nests more than " + TypeTable.MAX_NESTING + " types deep"),
+            error.getMessage());
+    }
+
+    @Test
+    void everyRecursiveTypeShapeStopsAtTheNestingBoundWithinHalfTheDefaultStack() throws Exception {
+        // Each shape recurses through a different path: typedefs, pointers, qualifiers, named members,
+        // unnamed members and arrays behind a pointer. Lengthen each chain until the bound rejects it,
+        // on half of HotSpot's default stack, so a shape that outgrows the stack first fails here. At
+        // the bound the deepest shapes need under 300 KB, interpreted or compiled.
+        Map<String, BiFunction<Integer, String, PdbTypes.Type>> shapes = new LinkedHashMap<>();
+        shapes.put("typedef", PdbTypesTest::typedef);
+        shapes.put("pointer", (level, next) -> new PdbTypes.Pointer("t" + level, 8, PdbTypes.PointerKind.POINTER, next));
+        shapes.put("qualifier", (level, next) -> new PdbTypes.Qualified("t" + level, true, false, false, next));
+        shapes.put("member", (level, next) -> new PdbTypes.Aggregate("t" + level, "t" + level, 4, false, false,
+            List.of(new PdbTypes.Member("m", next, 0))));
+        shapes.put("unnamed member", (level, next) -> new PdbTypes.Aggregate("t" + level, "t" + level, 4, false, false,
+            List.of(new PdbTypes.Member(next.equals("int") ? "m" : "", next, 0))));
+        shapes.put("array", (level, next) -> level == 0
+            ? new PdbTypes.Pointer("t0", 8, PdbTypes.PointerKind.POINTER, next)
+            : new PdbTypes.Array("t" + level, 4, next, 1));
+        // The bound counts the types being built at once, the final integer included. A named member
+        // level counts its structure and its member list; an unnamed member level only its list.
+        int most = TypeTable.MAX_NESTING;
+        var deepestByShape = Map.of("typedef", most - 1, "pointer", most - 1, "qualifier", most - 1, "member", (most - 1) / 2,
+            "unnamed member", most - 2, "array", most - 1);
+        for (var shape : shapes.entrySet()) {
+            int deepest = onSmallStack(() -> {
+                for (int count = 1; ; count++) {
+                    try {
+                        new TypeTable(chain(count, shape.getValue()), 8);
+                    }
+                    catch (IllegalArgumentException expected) {
+                        assertTrue(expected.getMessage().contains("nests more than " + TypeTable.MAX_NESTING + " types deep"),
+                            shape.getKey() + ": " + expected.getMessage());
+                        return count - 1;
+                    }
+                }
+            });
+            assertEquals(deepestByShape.get(shape.getKey()), deepest, shape.getKey());
+        }
+        // A short cycle is still a cycle, and a structure may still point to itself.
+        var error = assertThrows(IllegalArgumentException.class, () -> new TypeTable(new PdbTypes(List.of(
+            new PdbTypes.Aggregate("a", "a", 4, false, false, List.of(new PdbTypes.Member("b", "b", 0))),
+            new PdbTypes.Aggregate("b", "b", 4, false, false, List.of(new PdbTypes.Member("a", "a", 0))))), 8));
+        assertTrue(error.getMessage().contains("contains itself by value"), error.getMessage());
+        assertDoesNotThrow(() -> new TypeTable(new PdbTypes(List.of(
+            new PdbTypes.Aggregate("node", "node", 8, false, false, List.of(new PdbTypes.Member("next", "node*", 0))),
+            new PdbTypes.Pointer("node*", 8, PdbTypes.PointerKind.POINTER, "node"))), 8));
+    }
+
+    private static PdbTypes.Type typedef(int level, String next) {
+        return new PdbTypes.Typedef("t" + level, "t" + level, next);
+    }
+
+    /** {@code count} types t0, t1, ... each built on the next, ending in a four-byte signed integer. */
+    private static PdbTypes chain(int count, BiFunction<Integer, String, PdbTypes.Type> level) {
+        var types = new ArrayList<PdbTypes.Type>();
+        for (int index = 0; index < count; index++) {
+            types.add(level.apply(index, index + 1 < count ? "t" + (index + 1) : "int"));
+        }
+        types.add(new PdbTypes.Base("int", "int", 4, PdbTypes.Encoding.SIGNED));
+        return new PdbTypes(types);
+    }
+
+    /** Runs {@code action} on a thread with half of HotSpot's default one-megabyte stack. */
+    private static <T> T onSmallStack(java.util.concurrent.Callable<T> action) throws Exception {
+        var result = new java.util.concurrent.atomic.AtomicReference<T>();
+        var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        var thread = new Thread(null, () -> {
+            try { result.set(action.call()); }
+            catch (Throwable thrown) { failure.set(thrown); }
+        }, "small-stack", 512 * 1024);
+        thread.start();
+        thread.join();
+        if (failure.get() != null) throw new AssertionError(failure.get());
+        return result.get();
     }
 
     @Test
@@ -661,7 +780,9 @@ class PdbTypesTest {
             () -> new PdbTypes.Member("m", "int", 0, 1, 0x100),
             () -> new PdbTypes.Member("m", "int", 0, 0, 1),
             () -> new PdbTypes.Aggregate("s", "s", -1, false, false, List.of()),
-            () -> new PdbTypes.Opaque("o", "o", -1));
+            () -> new PdbTypes.Opaque("o", "o", -1),
+            () -> new PdbTypes.Aggregate("s", "s", 1, false, false, List.of(), null, true),
+            () -> new PdbTypes.Aggregate("s", "s", 0, false, false, List.of(new PdbTypes.Member("m", "int", 0)), null, true));
         for (int i = 0; i < malformed.size(); i++) {
             assertThrows(IllegalArgumentException.class, malformed.get(i), "case " + i);
         }

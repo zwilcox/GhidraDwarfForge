@@ -53,6 +53,11 @@ public final class TypeGraphBoundarySmoke {
         require(new Member("ordinary", INT, Long.MAX_VALUE).bitSize() == 0,
             "ordinary member byte offset narrowed");
         rejected("member type", () -> new Member("field", null, 0));
+        rejected("declared size", () -> new AggregateType("s", "s", 1, AggregateKind.STRUCTURE, List.of(), true));
+        rejected("declared members", () -> new AggregateType("s", "s", 0, AggregateKind.STRUCTURE,
+            List.of(new Member("field", INT, 0)), true));
+        require(new AggregateType("s", "s", 0, AggregateKind.STRUCTURE, List.of(), true).declaration(),
+            "an aggregate declaration was refused");
         rejected("negative byte offset", () -> new Member("field", INT, -1));
         rejected("negative bit width", () -> new Member("field", INT, 0, -1, 0, 1));
         rejected("negative bit offset", () -> new Member("field", INT, 0, 1, -1, 1));

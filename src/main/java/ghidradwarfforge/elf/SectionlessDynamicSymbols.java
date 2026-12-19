@@ -383,9 +383,10 @@ final class SectionlessDynamicSymbols {
                 auxiliary <= ElfImage.MAX_TABLE_BYTES - cursor - auxiliaryWidth &&
                 (index + 1 == count) == (next == 0), "invalid PT_DYNAMIC version-table chain");
             long aux = cursor + auxiliary;
-            long boundary = next == 0 ? ElfImage.MAX_TABLE_BYTES : add(cursor, next);
-            require(boundary <= ElfImage.MAX_TABLE_BYTES && boundary >= aux + auxiliaryWidth,
-                "PT_DYNAMIC version-table chain overlaps");
+            long nextHeader = next == 0 ? ElfImage.MAX_TABLE_BYTES : add(cursor, next);
+            require(next == 0 || (next >= headerWidth && nextHeader <= ElfImage.MAX_TABLE_BYTES - headerWidth),
+                "PT_DYNAMIC version-table header chain exceeds bounds");
+            long boundary = requirements ? ElfImage.MAX_TABLE_BYTES : nextHeader;
             for (int member = 0; member < members; member++) {
                 checkCancelled(reader.cancelled);
                 require(aux <= boundary - auxiliaryWidth, "PT_DYNAMIC version auxiliary exceeds table");

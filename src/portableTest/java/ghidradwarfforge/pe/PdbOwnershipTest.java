@@ -77,6 +77,99 @@ final class PdbOwnershipTest {
     }
 
     @Test
+    void pathBoundMarkerAcceptsRebuildsAndRejectsAnotherInputWithTheSameName() throws IOException {
+        Path input = tmp.resolve("original/module.exe");
+        Path anotherInput = tmp.resolve("elsewhere/module.exe");
+        for (Path file : List.of(input, anotherInput)) {
+            Files.createDirectories(file.getParent());
+            Files.write(file, new byte[] {1});
+        }
+        byte[] marker = PdbOwnership.marker(IMAGE, SOURCE, input);
+        Path file = Files.write(tmp.resolve("path-bound.pdb"), pdb(1, marker));
+        PdbOwnership.sealStage(file, marker, () -> false);
+        byte[] original = Files.readAllBytes(file);
+        String snapshot = digest(original);
+        PdbOwnership.verify(file, SOURCE, snapshot, input, IMAGE, () -> false);
+        PdbOwnership.verify(file, SOURCE, snapshot, input, OTHER, () -> false);
+        assertThrows(IOException.class,
+            () -> PdbOwnership.verify(file, SOURCE, snapshot, anotherInput, IMAGE, () -> false));
+        assertArrayEquals(original, Files.readAllBytes(file));
+    }
+
+    @Test
+    void pathBoundMarkerUsesTheActualSpellingWithoutFoldingDistinctEntries() throws IOException {
+        Path actual = Files.write(tmp.resolve("Fixture.exe"), new byte[] {1});
+        Path otherSpelling = tmp.resolve("fixture.exe");
+        byte[] marker = PdbOwnership.marker(IMAGE, SOURCE, actual);
+        Path directoryAlias = Files.createDirectory(tmp.resolve("alias-parent")).resolve("..").resolve(actual.getFileName());
+        assertArrayEquals(marker, PdbOwnership.marker(IMAGE, SOURCE, directoryAlias));
+        Path file = Files.write(tmp.resolve("Fixture.pdb"), pdb(1, marker));
+        PdbOwnership.sealStage(file, marker, () -> false);
+        String snapshot = digest(Files.readAllBytes(file));
+        if (Files.exists(otherSpelling)) {
+            assertTrue(Files.isSameFile(actual, otherSpelling));
+            assertArrayEquals(marker, PdbOwnership.marker(IMAGE, SOURCE, otherSpelling));
+            PdbOwnership.verify(file, SOURCE, snapshot, otherSpelling, IMAGE, () -> false);
+        }
+        else {
+            Files.write(otherSpelling, new byte[] {1});
+            assertFalse(Files.isSameFile(actual, otherSpelling));
+            assertThrows(IOException.class,
+                () -> PdbOwnership.verify(file, SOURCE, snapshot, otherSpelling, IMAGE, () -> false));
+        }
+    }
+
+    @Test
+    void legacyMarkerRequiresTheOriginalImageHashAndModuleName() throws IOException {
+        Path file = sealed(1);
+        byte[] original = Files.readAllBytes(file);
+        String snapshot = digest(original);
+        Path input = tmp.resolve("fn0");
+        PdbOwnership.verify(file, SOURCE, snapshot, input, IMAGE, () -> false);
+        assertThrows(IOException.class,
+            () -> PdbOwnership.verify(file, SOURCE, snapshot, input, OTHER, () -> false));
+        assertThrows(IOException.class,
+            () -> PdbOwnership.verify(file, SOURCE, snapshot, tmp.resolve("fn1"), IMAGE, () -> false));
+        Path longName = tmp.resolve("a".repeat(128) + ".exe");
+        assertThrows(IOException.class,
+            () -> PdbOwnership.verify(file, SOURCE, snapshot, longName, IMAGE, () -> false));
+        assertArrayEquals(original, Files.readAllBytes(file));
+    }
+
+    @Test
+    void legacyOwnershipRefusesAnInvalidDbiModuleEvenWhenTheSealMatches() throws IOException {
+        byte[] marker = PdbOwnership.marker(IMAGE, SOURCE);
+        byte[] pristine = pdb(1, marker);
+        var fields = ByteBuffer.wrap(pristine).order(ByteOrder.LITTLE_ENDIAN);
+        int block = fields.getInt(32);
+        int directory = fields.getInt(fields.getInt(52) * block) * block;
+        int dbiSize = fields.getInt(directory + 4 + 3 * 4);
+        int pageList = directory + 4 + fields.getInt(directory) * 4;
+        for (int stream = 0; stream < 3; stream++) {
+            int size = fields.getInt(directory + 4 + stream * 4);
+            assertTrue(size >= 0 && size <= block, "small fixture stream");
+            if (size > 0) {
+                pageList += 4;
+            }
+        }
+        int dbi = fields.getInt(pageList) * block;
+        assertEquals(-1, fields.getInt(dbi), "DBI signature");
+        assertEquals(19990903, fields.getInt(dbi + 4), "DBI version");
+        for (int[] invalid : new int[][] {{0, 0}, {4, 0}, {24, 64}, {24, dbiSize}}) {
+            byte[] changed = pristine.clone();
+            ByteBuffer.wrap(changed).order(ByteOrder.LITTLE_ENDIAN).putInt(dbi + invalid[0], invalid[1]);
+            Path file = Files.write(tmp.resolve("invalid-dbi.pdb"), changed);
+            PdbOwnership.sealStage(file, marker, () -> false);
+            byte[] sealed = Files.readAllBytes(file);
+            String snapshot = digest(sealed);
+            PdbOwnership.verify(file, SOURCE, snapshot, () -> false);
+            assertThrows(IOException.class,
+                () -> PdbOwnership.verify(file, SOURCE, snapshot, tmp.resolve("fn0"), IMAGE, () -> false));
+            assertArrayEquals(sealed, Files.readAllBytes(file));
+        }
+    }
+
+    @Test
     void rejectsMissingMarkersAndPreservesExternalFiles() throws IOException {
         byte[] foreignMarker = PdbOwnership.marker(OTHER, SOURCE);
         foreignMarker[0] ^= 1;
@@ -85,6 +178,17 @@ final class PdbOwnershipTest {
             Path file = Files.write(tmp.resolve("foreign.pdb"), data);
             assertThrows(IOException.class, () -> PdbOwnership.verify(file, SOURCE, digest(data), () -> false));
             assertArrayEquals(data, Files.readAllBytes(file));
+        }
+    }
+
+    @Test
+    void rejectsUnexpectedMarkerSizes() throws IOException {
+        int size = PdbOwnership.marker(IMAGE, SOURCE).length;
+        for (int bytes : new int[] {size - 1, 4097}) {
+            byte[] original = pdb(1, new byte[bytes]);
+            Path file = Files.write(tmp.resolve("invalid-marker-size.pdb"), original);
+            assertThrows(IOException.class, () -> PdbOwnership.verify(file, SOURCE, digest(original), () -> false));
+            assertArrayEquals(original, Files.readAllBytes(file));
         }
     }
 
@@ -113,9 +217,11 @@ final class PdbOwnershipTest {
         byte[] a = Files.readAllBytes(first);
         byte[] b = Files.readAllBytes(second);
         try (var input = FileChannel.open(first); var output = FileChannel.open(second)) {
-            int from = Math.toIntExact(new PdbOwnershipStream(input, () -> false).locate(PdbWriter.OWNERSHIP_STREAM, size));
-            int to = Math.toIntExact(new PdbOwnershipStream(output, () -> false).locate(PdbWriter.OWNERSHIP_STREAM, size));
-            System.arraycopy(a, from, b, to, size);
+            var from = new PdbOwnershipStream(input, () -> false).locate(PdbWriter.OWNERSHIP_STREAM);
+            var to = new PdbOwnershipStream(output, () -> false).locate(PdbWriter.OWNERSHIP_STREAM);
+            assertEquals(size, from.size());
+            assertEquals(size, to.size());
+            System.arraycopy(a, Math.toIntExact(from.offset()), b, Math.toIntExact(to.offset()), size);
         }
         Files.write(second, b);
         assertThrows(IOException.class, () -> PdbOwnership.verify(second, SOURCE, digest(b), () -> false));
@@ -140,6 +246,21 @@ final class PdbOwnershipTest {
         Path file = Files.write(tmp.resolve("stage.pdb"), pristine);
         assertThrows(CancellationException.class, () -> PdbOwnership.sealStage(file, IMAGE, SOURCE, () -> true));
         assertArrayEquals(pristine, Files.readAllBytes(file));
+    }
+
+    @Test
+    void refusesToSealAStageForADifferentGeneration() throws IOException {
+        byte[] expected = PdbOwnership.marker(IMAGE, SOURCE);
+        Path input = Files.write(tmp.resolve("input.exe"), new byte[] {1});
+        for (byte[] different : List.of(PdbOwnership.marker(OTHER, SOURCE),
+                PdbOwnership.marker(IMAGE, SOURCE, input))) {
+            byte[] pristine = pdb(1, different);
+            Path file = Files.write(tmp.resolve("different-stage.pdb"), pristine);
+            IOException failure = assertThrows(IOException.class,
+                () -> PdbOwnership.sealStage(file, expected, () -> false));
+            assertEquals("Unexpected staged PDB marker", failure.getMessage());
+            assertArrayEquals(pristine, Files.readAllBytes(file));
+        }
     }
 
     @Test

@@ -19,7 +19,7 @@ public class ObserveDirectLeafCall extends GhidraScript {
     protected void run() throws Exception {
         var rows = new ArrayList<Object>();
         for (Function function : currentProgram.getFunctionManager().getFunctions(true)) {
-            if (!List.of("carry_across_call", "perturb").contains(function.getName())) {
+            if (!List.of("carry_across_call", "perturb", "hand_off", "scramble").contains(function.getName())) {
                 continue;
             }
             var row = new LinkedHashMap<String, Object>();
@@ -55,7 +55,7 @@ public class ObserveDirectLeafCall extends GhidraScript {
             row.put("instructions", instructions);
             rows.add(row);
         }
-        if (rows.size() != 2) { throw new AssertionError("missing fixture functions"); }
+        if (rows.size() != 4) { throw new AssertionError("missing fixture functions"); }
         var result = new LinkedHashMap<String, Object>();
         result.put("java", System.getProperty("java.version"));
         result.put("imageBase", currentProgram.getImageBase().getOffset());

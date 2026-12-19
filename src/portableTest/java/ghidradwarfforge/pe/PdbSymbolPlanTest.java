@@ -113,6 +113,29 @@ final class PdbSymbolPlanTest {
         String leaf = files.getLast().recordedName();
         assertEquals(List.of(new PdbContent.Line(leaf, 4, CODE + 0x10, CODE + 0x12),
             new PdbContent.Line(leaf, 4, ENTRY, ENTRY + 2), new PdbContent.Line(leaf, 4, CODE + 0x42, CODE + 0x44)), module.lines());
+
+        var reversed = new PeWriterContext(base.machine(), base.preferredImageBase(), base.identity(), base.sections(),
+            base.moduleName(), base.objectName(), files.reversed(), null, output.partitions());
+        var stale = new PeWriterContext.SourceFile(files.getLast().logicalName(), leaf, new byte[32]);
+        var wrongHash = new PeWriterContext(base.machine(), base.preferredImageBase(), base.identity(), base.sections(),
+            base.moduleName(), base.objectName(), List.of(files.getFirst(), stale), null, output.partitions());
+        var control = new ExportControl(() -> false, ignored -> { });
+        var correct = files.getLast();
+        var misnamed = new PeWriterContext.SourceFile("other.c", leaf, correct.sha256());
+        var wrongName = new PeWriterContext(base.machine(), base.preferredImageBase(), base.identity(), base.sections(),
+            base.moduleName(), base.objectName(), List.of(files.getFirst(), misnamed), null, output.partitions());
+        for (var mismatched : List.of(reversed, wrongHash, wrongName)) {
+            assertThrows(IllegalArgumentException.class, () -> PdbSymbolPlan.build(mismatched, model, control));
+        }
+
+        var different = SyntheticSourceFile.build("other", "x64", List.of());
+        var wrongSource = new ExportModel(original.target(), original.languageId(), original.compilerSpecId(), original.moduleLanguage(),
+            new ExportRequest(request.functions(), different, request.typeModel(), request.sourceFileName(), null, request.publicNames(), rows));
+        assertThrows(IllegalArgumentException.class, () -> PdbSymbolPlan.build(context, wrongSource, control));
+
+        var sourceFree = new ExportModel(original.target(), original.languageId(), original.compilerSpecId(), original.moduleLanguage(),
+            new ExportRequest(request.functions(), null, request.typeModel(), request.sourceFileName(), null, request.publicNames(), rows));
+        assertEquals(module.lines(), PdbSymbolPlan.build(context, sourceFree, control).content().modules().getFirst().lines());
     }
 
     @Test

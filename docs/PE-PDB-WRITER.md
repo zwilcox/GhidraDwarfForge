@@ -121,6 +121,7 @@ Eleven more sources are classified, and `mutation-check.py` has 62 PDB mutants, 
 - A field list that would exceed the record limit continues through `LF_INDEX`.
 - Unnamed structure and union members are flattened into the enclosing type, as compilers write them.
 - A type that contains itself by value, or an unnamed member that isn't a structure or union, is rejected.
+- A type is rejected if building it needs more than 256 types at once, through typedefs, pointers, qualifiers, arrays, members or signatures. A deep but acyclic model then fails with a diagnostic instead of exhausting the Java stack. The tests check every recursive path at that depth on half of HotSpot's default thread stack.
 
 The TPI stream holds `LF_POINTER`, `LF_MODIFIER`, `LF_ARRAY`, `LF_STRUCTURE`, `LF_UNION`, `LF_ENUM`, `LF_FIELDLIST`, `LF_BITFIELD`, `LF_PROCEDURE` and `LF_ARGLIST`. The IPI stream holds `LF_FUNC_ID` for each function with a signature, and `LF_STRING_ID` and `LF_BUILDINFO` for each module. Both streams have hash streams with the reference hash values, index offsets at the first record and at each 8 KiB crossing, and an empty adjuster table. As LLVM's `hashTypeRecord` does, a structure, union or enum definition is hashed by its name, or by its unique name when it is scoped. A forward reference, an anonymous type with a unique name and every other record are hashed by their bytes. The globals stream gains `S_UDT` for each named type and typedef, and each procedure, variable and `S_UDT` record carries its type index.
 
