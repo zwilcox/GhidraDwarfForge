@@ -165,7 +165,14 @@ def main():
         assert len(calls) == (2 if args.storage == 'register' and name.endswith(('twice', 'branch')) else 1)
         if name == 'local_call_incompatible':
             assert calls[0]['next'] == row['restore'], 'SP must be restored immediately on return'
-        high = calls[0]['next'] if name.endswith(('clobber', 'alias', 'overlap', 'released', 'unknown', 'incompatible')) or args.expect_memory_gap else row['lost']
+        if args.expect_memory_gap:
+            high = calls[0]['next']
+        elif name.endswith(('clobber', 'alias', 'overlap', 'released', 'unknown', 'incompatible')):
+            # The callee changes the carrier. A suspended caller is looked up at the call's last
+            # byte, after the callee ran, so the location ends there.
+            high = calls[0]['next'] - 1
+        else:
+            high = row['lost']
         row['available'] = [(row['ready'], high)]
         if name.endswith('split'):
             row['available'] = [(row['ready'], row['gap']), (row['resume'], high)]

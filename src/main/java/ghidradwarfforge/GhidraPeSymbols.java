@@ -27,16 +27,19 @@ import ghidradwarfforge.source.InstructionLine;
 final class GhidraPeSymbols {
     private GhidraPeSymbols() { }
 
-    static ExportModel extract(Program program, PeImage image, FileDigests.Observation original,
+    record Extraction(ExportModel model, List<GhidraFunctionSymbols.SkippedFunction> skippedFunctions) { }
+
+    static Extraction extract(Program program, PeImage image, FileDigests.Observation original,
             ExportModel.Target target, String sourceName,
-            TaskMonitor monitor, Consumer<String> diagnostic) throws CancelledException, IOException {
+            TaskMonitor monitor, Consumer<String> diagnostic, int decompileTimeout) throws CancelledException, IOException {
         String languageId = program.getLanguageID().getIdAsString();
         long delta = AddressNormalizer.rebaseDelta(program.getImageBase().getOffset(), image.preferredImageBase());
         var extraction = GhidraFunctionSymbols.extractDetailed(program, monitor, diagnostic, delta);
         var functions = extraction.functions();
         var abi = ghidradwarfforge.targets.WindowsX64CallingConvention.forProgram(program, image);
         var allocation = abi.<GhidraParameterAllocation>map(profile -> profile).orElse(GhidraParameterAllocation.UNCHANGED);
-        var decompiled = GhidraSyntheticSource.decompileDetailed(program, functions, delta, monitor, allocation, diagnostic);
+        var decompiled = GhidraSyntheticSource.decompileDetailed(program, functions, delta, monitor, allocation,
+            diagnostic, decompileTimeout);
         var registers = abi.isPresent() ? abi.get().registers(monitor) : languageRegisters(program, target, monitor);
         ProgramTypeModel types;
         var path = original.path();
@@ -66,8 +69,9 @@ final class GhidraPeSymbols {
         var compiler = program.getCompilerSpec();
         var defaultConvention = compiler.getDefaultCallingConvention();
         var frames = WindowsI386Frames.extract(program, image, original, functions, delta, monitor, diagnostic);
-        return new ExportModel(target, languageId, compiler.getCompilerSpecID().getIdAsString(),
+        var model = new ExportModel(target, languageId, compiler.getCompilerSpecID().getIdAsString(),
             ExportModel.Language.C, request, defaultConvention == null ? "" : defaultConvention.getName(), frames);
+        return new Extraction(model, extraction.skippedFunctions());
     }
 
     private static TargetRegisterMap languageRegisters(Program program, ExportModel.Target target, TaskMonitor monitor)

@@ -78,6 +78,11 @@ def leb(index, signed=False):
 locations = {}
 for name, cursor in offsets.items():
     row = labels['functions'][name]
+    instructions = prepared[name + '_instructions']
+    # A debugger looks up a suspended caller at its call's last byte, so a location
+    # that the call changes ends there (#191 A9). P-code names calls on every target.
+    call_last_bytes = {i['next'] - 1 for i in instructions
+        if any(re.search(r'\bCALL(?:IND)?\b', operation) for operation in i['pcode'])}
     intervals = []
     entries, _ = read_locations(data, cursor, 8, '<')
     for entry in entries:
@@ -104,7 +109,11 @@ for name, cursor in offsets.items():
         if intervals:
             assert intervals[-1]['end'] <= start
         intervals.append({'start': start, 'end': end, 'pieces': pieces})
-    boundary = row['returned'] if name in ('pieces_volatile_call', 'pieces_memory_unknown') else row['alias_done'] if 'alias' in name else row['lost']
+    if name in ('pieces_volatile_call', 'pieces_memory_unknown'):
+        boundary = row['returned'] - 1
+        assert boundary in call_last_bytes, (name, hex(boundary))
+    else:
+        boundary = row['alias_done'] if 'alias' in name else row['lost']
     if name in ('pieces_memory_registers', 'pieces_memory_mixed'):
         if labels['redZone']:
             boundary = row['restored']
@@ -116,9 +125,9 @@ for name, cursor in offsets.items():
     if name == 'pieces_split':
         assert all(i['end'] <= row['hole'] or i['start'] >= row['afterhole'] for i in intervals)
         assert len(prepared[name + '_body']) == 2
-    instructions = prepared[name + '_instructions']
-    assert all(any(i['address'] == interval['start'] for i in instructions) and
-        any(i['next'] == interval['end'] for i in instructions) for interval in intervals)
+    starts = {i['address'] for i in instructions} | call_last_bytes
+    ends = {i['next'] for i in instructions} | call_last_bytes
+    assert all(interval['start'] in starts and interval['end'] in ends for interval in intervals), (name, intervals)
     expected = {'second_ready': ['register', 'register'], 'first_memory': ['stack', 'register']}
     if 'alias' not in name and name != 'pieces_memory_unknown':
         expected.update(second_memory=['stack', 'stack'], first_loaded=['register', 'stack'],
