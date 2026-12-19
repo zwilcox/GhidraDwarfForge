@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
-import ghidradwarfforge.output.ArtifactPairPublisher;
+import ghidradwarfforge.output.FixtureArtifactPairPublisher;
 
 /** Cancellation during bounded ELF copying and immediately before publication. */
 public final class ElfCopyCancellationSmoke {
@@ -109,7 +109,7 @@ public final class ElfCopyCancellationSmoke {
         AtomicBoolean sourceWritten = new AtomicBoolean();
         AtomicLong observed = new AtomicLong();
         try {
-            ArtifactPairPublisher.stageAndPublish(artifact, source,
+            FixtureArtifactPairPublisher.stageAndPublish(artifact, source,
                 staged -> new MatchedElfSidecarWriter().write(input, staged, DEBUG,
                     cancelAtStaging(directory, false, observed)),
                 staged -> {

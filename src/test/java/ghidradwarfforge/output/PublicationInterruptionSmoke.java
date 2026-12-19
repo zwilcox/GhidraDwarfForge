@@ -86,7 +86,7 @@ public final class PublicationInterruptionSmoke {
                 var selected = NAMES.stream().map(fixtures::resolve).toList();
                 recoveryRefuses(inventory, selected, "active");
                 refuseCompetingPair(fixtures);
-                ArtifactPairPublisher.stageAndPublish(fixtures.resolve("unrelated.dbg"), fixtures.resolve("unrelated.c"),
+                FixtureArtifactPairPublisher.stageAndPublish(fixtures.resolve("unrelated.dbg"), fixtures.resolve("unrelated.c"),
                     p -> Files.writeString(p, "independent sidecar"), p -> Files.writeString(p, "independent source"),
                     () -> { });
                 require(Files.readString(fixtures.resolve("unrelated.c")).equals("independent source"),
@@ -112,7 +112,7 @@ public final class PublicationInterruptionSmoke {
                         require(Files.readString(target).equals("old " + target.getFileName()), "mixed recovery result");
                         require(!Files.exists(PublicationJournal.claimPath(target)), "claim survived repair");
                     }
-                    ArtifactPairPublisher.stageAndPublish(selected.get(0), selected.get(1),
+                    FixtureArtifactPairPublisher.stageAndPublish(selected.get(0), selected.get(1),
                         p -> Files.writeString(p, "later symbols"), p -> Files.writeString(p, "later source"), () -> { });
                     for (boolean apply : List.of(false, true)) {
                         String repeated = PublicationRecovery.recover(inventory, selected, apply, false);
@@ -319,7 +319,7 @@ public final class PublicationInterruptionSmoke {
         AssertionError stop = new AssertionError("stop publication");
         try {
             if (mode.equals("split")) {
-                ArtifactPairPublisher.publish(Files.writeString(folder.resolve("supplied-debug"), "new sidecar"),
+                FixtureArtifactPairPublisher.publish(Files.writeString(folder.resolve("supplied-debug"), "new sidecar"),
                     targets.get(0), Files.writeString(sourceFolder.resolve("supplied-source"), "new source"),
                     targets.get(1), () -> { throw stop; });
                 throw new AssertionError("pair publication ignored interruption");
@@ -504,7 +504,7 @@ public final class PublicationInterruptionSmoke {
 
     private static String refusedLegacyClaim(Path target) throws Exception {
         try {
-            ArtifactPairPublisher.stageAndPublish(target, target.resolveSibling(NAMES.get(1)),
+            FixtureArtifactPairPublisher.stageAndPublish(target, target.resolveSibling(NAMES.get(1)),
                 p -> Files.writeString(p, "sidecar"), p -> Files.writeString(p, "source"), () -> { });
             throw new AssertionError("export ignored an interrupted legacy claim");
         }
@@ -523,7 +523,7 @@ public final class PublicationInterruptionSmoke {
             Path sourceStage = Files.writeString(sources.resolve("source.stage"), "new source");
             IOException stop = new IOException("interrupted before source install");
             try {
-                ArtifactPairPublisher.publish(artifactStage, artifact, sourceStage, source, () -> {
+                FixtureArtifactPairPublisher.publish(artifactStage, artifact, sourceStage, source, () -> {
                     if (interrupt) throw stop;
                 });
                 require(!interrupt, "split-directory publication ignored interruption");
@@ -574,7 +574,7 @@ public final class PublicationInterruptionSmoke {
     private static void refuseCompetingPair(Path root) throws Exception {
         root = root.toRealPath();
         try {
-            ArtifactPairPublisher.stageAndPublish(root.resolve(NAMES.get(0)), root.resolve(NAMES.get(1)),
+            FixtureArtifactPairPublisher.stageAndPublish(root.resolve(NAMES.get(0)), root.resolve(NAMES.get(1)),
                 path -> Files.writeString(path, "competitor sidecar"), path -> Files.writeString(path, "competitor source"),
                 () -> { });
             throw new AssertionError("competing writer replaced a claimed generation");

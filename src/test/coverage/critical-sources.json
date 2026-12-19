@@ -281,7 +281,6 @@
             "ghidradwarfforge/output/CompanionArtifactPublisher.java",
             "ghidradwarfforge/output/CxxSelection.java",
             "ghidradwarfforge/output/EncodedPathArgument.java",
-            "ghidradwarfforge/output/ExportArtifactHashBinding.java",
             "ghidradwarfforge/output/ExportReport.java",
             "ghidradwarfforge/output/ExportReportClaims.java",
             "ghidradwarfforge/output/FileDigests.java",

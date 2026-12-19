@@ -10,7 +10,7 @@ import ghidradwarfforge.GhidraTypeGraph;
 import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.elf.DwarfTarget;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.output.ArtifactPairPublisher;
+import ghidradwarfforge.output.CompanionArtifactPublisher;
 import ghidradwarfforge.output.ExportReport;
 
 import java.nio.file.Files;
@@ -76,11 +76,12 @@ public class ControlledDecompilerFailureExport extends GhidraScript {
         }
         Path sourceOutput = Path.of(output + ".c");
         var resultHolder = new MinimalDwarfSidecarExporter.ExportResult[1];
-        ArtifactPairPublisher.stageAndPublish(output, sourceOutput,
-            stagedOutput -> resultHolder[0] = new MinimalDwarfSidecarExporter().export(
-                input, stagedOutput, MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, typeModel,
-                sourceOutput.getFileName().toString()),
-            source::writeAtomically, monitor::checkCancelled);
+        CompanionArtifactPublisher.stageAndPublish(input, List.of(output, sourceOutput), stages -> {
+            resultHolder[0] = new MinimalDwarfSidecarExporter().export(
+                input, stages.get(0), MinimalDwarfSidecarExporter.FunctionSymbol.of(functions), source, typeModel,
+                sourceOutput.getFileName().toString());
+            source.writeAtomically(stages.get(1));
+        }, monitor::checkCancelled);
         var result = resultHolder[0];
         var report = ExportReport.completed(internal(result.target()), result.producer(), input,
             sha256(input), output, sha256(output), sourceOutput, sha256(sourceOutput),

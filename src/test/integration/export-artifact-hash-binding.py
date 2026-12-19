@@ -80,11 +80,11 @@ def probe(groups, jar, gson, classes, destination, reject=False):
     require({path: snapshot(Path(path)) for path in before} == before, "binding observer changed selected inputs")
     lines = output.splitlines()
     require(len(lines) == len(groups) + 6, "unexpected binding protocol output")
-    for index, (name, archive) in enumerate((("binding", jar), ("digests", jar), ("claims", jar), ("gson", gson))):
+    for index, (name, archive) in enumerate((("binding", classes), ("digests", jar), ("claims", jar), ("gson", gson))):
         require(lines[index].startswith(name + "-class-source="), "missing installed class origin")
         origin = urlparse(lines[index].split("=", 1)[1])
         require(origin.scheme == "file" and Path(unquote(origin.path)).resolve() == archive,
-                "binding/dependency did not load from selected installed JAR")
+                "binding or dependency did not load from its expected classpath entry")
     require(re.fullmatch(r"java-version=25(?:[.+-].*)?", lines[4]) is not None, "actual Java25 required")
     require(lines[5].startswith("max-heap=") and 0 < int(lines[5].split("=")[1]) <= 64 * 1024 * 1024,
             "binding heap is not bounded")
@@ -355,7 +355,7 @@ def main():
     require(parent["protected"][parent_gson]["sha256"] == READER.GSON_SHA256, "parent reader Gson differs")
     if not args.claims_result:
         require(same_reader and same_export and parent["same_reader_export_installation"],
-                "fresh oracle must retain the same producer/reader/binder JAR and script snapshot")
+                "fresh oracle must retain the same producer/reader JAR and script snapshot")
     root = REPOSITORY / "build/test-results/export-artifact-hash-binding"
     root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=args.target + ".", dir=root))
@@ -363,8 +363,10 @@ def main():
     groups, reports, retained = retain_parent(parent_path, parent, work, protected)
     classes = work / "classes"
     classes.mkdir()
+    fixture_sources = REPOSITORY / "src/test/java/ghidradwarfforge/output"
     run([os.environ.get("JAVAC", "javac"), "--release", "25", "-cp", os.pathsep.join(map(str, (jar, gson))),
-         "-d", classes, REPOSITORY / "src/test/java/ghidradwarfforge/output/ExportArtifactHashBindingProbe.java"], work / "compile")
+         "-d", classes, fixture_sources / "ExportArtifactHashBinding.java",
+         fixture_sources / "ExportArtifactHashBindingProbe.java"], work / "compile")
     observations = probe(groups, jar, gson, classes, work / "first")
     require(probe(groups, jar, gson, classes, work / "repeat") == observations, "binding observation differs on repeat")
     require(all(item[name]["agreement"] == "MATCHING_REPORTED_SHA256" for item in observations for name in ARTIFACTS),
