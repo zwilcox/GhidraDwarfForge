@@ -66,7 +66,8 @@ record PdbLocalPlan(PdbContent.Local local, List<Interval> intervals) {
                 }
                 long end = UnsignedAddress.min(scope.end(), evidence.end());
                 PdbStorageLowering.StackAnchor anchor = null;
-                if (evidence.storage() instanceof StackStorage) {
+                if (evidence.storage() instanceof StackStorage ||
+                        (frameBase != PdbContent.FrameBase.NONE && evidence.storage() instanceof RegisterRelativeStorage)) {
                     while (anchorIndex < anchors.size() && Long.compareUnsigned(anchors.get(anchorIndex).range().end(), cursor) <= 0) {
                         anchorIndex++;
                     }

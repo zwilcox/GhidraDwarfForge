@@ -3,7 +3,7 @@ import re
 import struct
 
 from class_cdb import direct_observation_call
-from local_records import REGISTER, REGISTER_RELATIVE, defrange_spans, module_symbols
+from local_records import FRAME, REGISTER, REGISTER_RELATIVE, defrange_spans, module_symbols
 from machine_symbols import S_REGREL32, address, cv_records, root_symbols
 
 
@@ -22,9 +22,16 @@ def receiver(pdb, pe, member, stops):
             if not all(member <= pc < member + size for pc in stops):
                 raise ValueError("The observation is outside the member")
             active = False
+            parameter_frame = None
             observations = [[] for _ in stops]
             for kind, data in root_symbols(symbols, position, scope_end):
-                if kind == S_REGREL32:
+                if kind == 0x1012:  # S_FRAMEPROC
+                    active = False
+                    if parameter_frame is not None or len(data) < 26:
+                        raise ValueError("Invalid receiver frame metadata")
+                    flags, = struct.unpack_from("<I", data, 22)
+                    parameter_frame = (flags >> 16) & 3
+                elif kind == S_REGREL32:
                     active = False
                     if data[10:].split(b"\0", 1)[0] == b"this":
                         displacement, type_index, reg = struct.unpack_from("<iIH", data)
@@ -44,6 +51,14 @@ def receiver(pdb, pe, member, stops):
                     for pc, values in zip(stops, observations):
                         if any(start <= pc < end for start, end in spans):
                             values.append(location)
+                elif kind == FRAME and active:
+                    displacement, = struct.unpack_from("<i", data)
+                    spans = list(defrange_spans(data, 4, pe, member, member + size))
+                    for pc, values in zip(stops, observations):
+                        if any(start <= pc < end for start, end in spans):
+                            if pe.machine != 0x8664 or parameter_frame != 1:
+                                raise ValueError("Frame-relative receiver lacks an AMD64 RSP parameter frame")
+                            values.append(("memory", 335, displacement))  # CV_AMD64_RSP
                 else:
                     active = False
             matches.append(observations)

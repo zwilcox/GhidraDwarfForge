@@ -15,6 +15,8 @@ import ghidradwarfforge.pe.PdbBackend;
 import ghidradwarfforge.pe.PeOutputName;
 import ghidradwarfforge.pe.PeWriterContext;
 import ghidradwarfforge.targets.GhidraMsvcRtti;
+import ghidradwarfforge.targets.WindowsAmd64Frames;
+import ghidradwarfforge.targets.WindowsI386StackFrames;
 import ghidradwarfforge.output.PdbExportReport;
 import ghidradwarfforge.elf.ElfExportOptions;
 import ghidradwarfforge.dwarf.ExportResult;
@@ -37,6 +39,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -529,6 +532,10 @@ public final class GhidraExportCommand {
             sourceName, monitor, script::println, decompileTimeout);
         var model = extraction.model();
         var classLayouts = GhidraMsvcRtti.read(currentProgram, image, consistency.observedInput(), monitor, script::println);
+        var control = new ExportControl(monitor::isCancelled, script::println);
+        var frames = new HashMap<>(WindowsI386StackFrames.fromUnwind(model.frames(), control));
+        frames.putAll(WindowsAmd64Frames.extract(currentProgram, image, consistency.observedInput(),
+            model.program().functions(), monitor, script::println));
         var source = model.program().syntheticSource();
         int lineTarget = parseSourceLineTarget(options.get("source-lines"));
         var bundle = lineTarget == 0 ? null : ghidradwarfforge.output.SourceBundle.prepare(
@@ -541,7 +548,6 @@ public final class GhidraExportCommand {
             GhidraProjectOutputProtection.requireSafeOutputs(currentProgram, partPaths, monitor);
         }
         String module = paths.input().toRealPath(LinkOption.NOFOLLOW_LINKS).getFileName().toString();
-        var control = new ExportControl(monitor::isCancelled, script::println);
         class Generation implements CompanionArtifactPublisher.GenerationWriter {
             PdbExportReport.Prepared report;
             SourceBundleStore.Installed installedSources;
@@ -572,7 +578,7 @@ public final class GhidraExportCommand {
                     files.add(new PeWriterContext.SourceFile(part.fileName(), part.fileName(), java.util.HexFormat.of().parseHex(part.sha256())));
                 }
                 var context = new PeWriterContext(image.machine(), image.preferredImageBase(), image.identity(), image.sections(),
-                    module, module + ".obj", files, ownership, bundle == null ? null : bundle.partitions(), classLayouts);
+                    module, module + ".obj", files, ownership, bundle == null ? null : bundle.partitions(), classLayouts, frames);
                 var result = new PdbBackend(context, paths.input()).write(model, stages.get(0), control);
                 var artifacts = new ExportReport.Artifacts(paths.input().toString(), consistency.inputSha256(),
                     paths.artifact().toString(), FileDigests.read(stages.get(0), control.cancelled()).sha256(),

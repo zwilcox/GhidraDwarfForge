@@ -163,6 +163,7 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
             }
             var signature = signatures.get(new FunctionKey(symbol.address(), symbol.name()));
             var scope = PdbContent.Scope.EMPTY;
+            PdbContent.Frame frame = null;
             String type = null;
             if (signature != null) {
                 type = mapping.functionType(signature);
@@ -170,12 +171,24 @@ record PdbSymbolPlan(PdbContent content, ExportInventory inventory, PdbLocationI
                 visible.add(new PdbContent.Range(symbol.address(), symbol.address() + size));
                 visible.addAll(separated);
                 var lexical = canonicalOwners.get(signature.address()).equals(signature) ? lexicalScopes.get(signature.address()) : null;
+                List<PdbLocalPlan.AnchorRange> anchors = List.of();
+                var evidence = context.procedureFrames().get(symbol.address());
+                if (evidence != null && evidence.size() == size && separated.isEmpty()) {
+                    frame = evidence.frame();
+                    var verified = new ArrayList<PdbLocalPlan.AnchorRange>();
+                    for (var interval : evidence.intervals()) {
+                        control.checkCancelled();
+                        verified.add(new PdbLocalPlan.AnchorRange(interval.range(),
+                            new PdbStorageLowering.StackAnchor(interval.register(), interval.depth(), interval.role())));
+                    }
+                    anchors = verified;
+                }
                 scope = new PdbProcedureScopes(signature, lexical, statics.getOrDefault(signature, List.of()),
-                    declarations, types.types(), context, control).scope("", visible);
+                    declarations, types.types(), context, control, anchors, frame).scope("", visible);
                 emittedSignatures.add(signature);
             }
             var procedure = new PdbContent.Procedure(name, publicCode.contains(symbol.address()),
-                symbol.address(), size, type, separated, null, scope);
+                symbol.address(), size, type, separated, frame, scope);
             procedures.add(procedure);
             owners.put(symbol, procedure);
         }

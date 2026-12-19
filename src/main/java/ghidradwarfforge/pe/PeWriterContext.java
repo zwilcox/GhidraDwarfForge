@@ -2,6 +2,7 @@ package ghidradwarfforge.pe;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.source.SourcePartitionPlan;
@@ -10,7 +11,7 @@ import ghidradwarfforge.targets.MsvcClassHierarchy;
 /** Original PE fields and published source identities supplied to the PDB backend. */
 public record PeWriterContext(int machine, long preferredImageBase, PeImage.Identity identity,
         List<PeImage.Section> sections, String moduleName, String objectName, List<SourceFile> sources, Ownership ownership,
-        SourcePartitionPlan partitions, List<MsvcClassHierarchy> classLayouts) {
+        SourcePartitionPlan partitions, List<MsvcClassHierarchy> classLayouts, Map<Long, PeProcedureFrame> procedureFrames) {
     /** A production export binds the marker to the original image and the exact staged source. */
     public record Ownership(String imageSha256, String sourceSha256) {
         public Ownership {
@@ -38,6 +39,13 @@ public record PeWriterContext(int machine, long preferredImageBase, PeImage.Iden
             List<PeImage.Section> sections, String moduleName, String objectName, List<SourceFile> sources,
             Ownership ownership, SourcePartitionPlan partitions) {
         this(machine, preferredImageBase, identity, sections, moduleName, objectName, sources, ownership, partitions, List.of());
+    }
+
+    public PeWriterContext(int machine, long preferredImageBase, PeImage.Identity identity,
+            List<PeImage.Section> sections, String moduleName, String objectName, List<SourceFile> sources,
+            Ownership ownership, SourcePartitionPlan partitions, List<MsvcClassHierarchy> classLayouts) {
+        this(machine, preferredImageBase, identity, sections, moduleName, objectName, sources, ownership, partitions,
+            classLayouts, Map.of());
     }
 
     public record SourceFile(String logicalName, String recordedName, byte[] sha256) {
@@ -69,6 +77,7 @@ public record PeWriterContext(int machine, long preferredImageBase, PeImage.Iden
         requireSourceFileCount(sources.size());
         sources = List.copyOf(sources);
         classLayouts = List.copyOf(classLayouts);
+        procedureFrames = Map.copyOf(procedureFrames);
         if (partitions != null && partitions.parts().size() != sources.size()) {
             throw new IllegalArgumentException("Every published source part needs a file checksum");
         }

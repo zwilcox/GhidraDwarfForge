@@ -64,6 +64,10 @@ final class PdbStorageLowering {
         if (storage instanceof RegisterRelativeStorage memory) {
             var register = register(memory.register(), 0, addressBits);
             if (register == null) return unmapped(memory.register(), 0, addressBits);
+            if (anchor != null && anchor.register().equals(register) && anchor.role() != PdbContent.FrameBase.NONE &&
+                    anchor.role() == variableFrameBase) {
+                return frameRelative(memory.byteOffset(), ranges);
+            }
             return relative(register, memory.byteOffset(), ranges, false);
         }
         if (storage instanceof StackStorage stack) {
@@ -80,8 +84,7 @@ final class PdbStorageLowering {
                 return badDisplacement(stack.byteOffset());
             }
             if (anchor.role() != PdbContent.FrameBase.NONE && anchor.role() == variableFrameBase) {
-                if (displacement != (int) displacement) return badDisplacement(displacement);
-                return new Decision(List.of(new PdbContent.FrameRelative((int) displacement, ranges)), true, null, null);
+                return frameRelative(displacement, ranges);
             }
             return relative(anchor.register(), displacement, ranges, true);
         }
@@ -134,6 +137,11 @@ final class PdbStorageLowering {
 
     private static Decision unmapped(RegisterIdentity identity, int offset, int bits) {
         return Decision.omit("UNMAPPED_REGISTER", "No matching CodeView register for " + identity + " bits " + offset + "+" + bits);
+    }
+
+    private static Decision frameRelative(long offset, List<PdbContent.Range> ranges) {
+        if (offset < Integer.MIN_VALUE || offset > Integer.MAX_VALUE) return badDisplacement(offset);
+        return new Decision(List.of(new PdbContent.FrameRelative((int) offset, ranges)), true, null, null);
     }
 
     private static Decision relative(PdbContent.Register register, long offset, List<PdbContent.Range> ranges, boolean lowered) {
