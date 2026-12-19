@@ -51,6 +51,7 @@
             "ghidradwarfforge/GhidraVtableBindings.java",
             "ghidradwarfforge/InstructionEffects.java",
             "ghidradwarfforge/IntraInstructionFlow.java",
+            "ghidradwarfforge/LocalLifetimeProofs.java",
             "ghidradwarfforge/LocalPrefixes.java",
             "ghidradwarfforge/MergedLocalLifetime.java",
             "ghidradwarfforge/ParameterPrefixes.java",
