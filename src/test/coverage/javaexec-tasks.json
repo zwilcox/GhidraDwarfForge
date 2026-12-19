@@ -51,6 +51,7 @@
     "directLeafCallSmoke",
     "dwarfAddressRangesSmoke",
     "dwarfCompilationUnitSmoke",
+    "dwarfFrameMemorySmoke",
     "dwarfRangeListsSmoke",
     "dwarfTargetSmoke",
     "dynamicCompositeOrderSmoke",

@@ -137,6 +137,16 @@ def address_table(order, width, cu=0, begin=0x1000, length=4, terminated=True):
     return struct.pack(order + "I", len(body)) + body
 
 
+def export_frames(order, starts):
+    """A DWARF 4 CIE and a two-byte FDE at each start. The ELF64 fixture's four text bytes are at 0x1000."""
+    cie = b'\xff' * 4 + bytes([4, 0, 8, 0, 1, 0x78, 16, 0x0c, 7, 8])
+    cie += bytes(-(4 + len(cie)) % 8)
+    data = struct.pack(order + 'I', len(cie)) + cie
+    for start in starts:
+        data += struct.pack(order + 'IIQQ', 20, 0, start, 2)
+    return data
+
+
 def relocatable_frames(work, checker):
     for name, obj, linked in compiler_reader_corpus.frame_objects(work):
         for image in (obj, linked):
@@ -428,6 +438,20 @@ def main():
                 absent = frames["with_sections"](True, "<", missing, rename=renamed)
                 for label, elf in (("empty", empty), ("absent", absent)):
                     check(f"cli/export-{label}-{section}", elf, re.escape("missing " + section), mode="--verify-export")
+            # Forge writes an export's call-frame information, so each FDE there must describe code, once.
+            # Original files keep what their producers wrote.
+            def with_frames(*starts):
+                return frames["with_sections"](True, "<", {**source_sections, ".debug_frame": export_frames("<", starts)})
+            check("cli/export-frames", with_frames(0x1000, 0x1002), mode="--verify-export", units=1, frames=3)
+            overlapping = with_frames(0x1000, 0x1001)
+            check("cli/export-overlapping-frames", overlapping, re.escape("overlapping FDE ranges in .debug_frame at 0x1001"),
+                mode="--verify-export")
+            check("cli/original-overlapping-frames", overlapping, mode="--verify-original", units=1, frames=3)
+            relocatable = bytearray(overlapping)
+            struct.pack_into("<H", relocatable, 16, 1)
+            check("cli/export-relocatable-frames", bytes(relocatable), mode="--verify-export", units=1, frames=3)
+            check("cli/export-frame-outside-text", with_frames(0x1000, 0x1004),
+                re.escape("FDE range 0x1004..0x1006 outside a valid .text range"), mode="--verify-export")
         compression = runpy.run_path(str(HERE / "dwarfdump-compression.py"))
         compression["checks"](frames["with_sections"], check, strict_headers=args.emit_corpus)
         line_tables = runpy.run_path(str(HERE / "dwarfdump-line-tables.py"))

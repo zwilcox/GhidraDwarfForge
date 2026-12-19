@@ -442,7 +442,7 @@ tasks.register("portableSmoke") {
     description = "Checks address, DWARF, type, and location behavior using in-memory fixtures"
     dependsOn "addressNormalizerSmoke", "dwarfCompilationUnitSmoke", "dwarfAddressRangesSmoke",
         "dwarfRangeListsSmoke", "portableJUnitTests", "locationEmissionPlanSmoke", "typeGraphSmoke",
-        "strictDwarfReaderSmoke"
+        "strictDwarfReaderSmoke", "dwarfFrameMemorySmoke"
 }
 
 tasks.register("prepareCallSiteSerializationHarness") {
@@ -628,6 +628,13 @@ tasks.register("strictDwarfReaderSmoke", JavaExec) {
     group = "verification"
     description = "Checks the independent Java reader against DWARF byte and boundary fixtures"
     mainClass = "ghidradwarfforge.validation.StrictDwarfReaderSmoke"
+}
+
+tasks.register("dwarfFrameMemorySmoke", JavaExec) {
+    group = "verification"
+    description = "Checks that the export FDE overlap check stays within a 128 MiB heap"
+    mainClass = "ghidradwarfforge.validation.DwarfFrameMemorySmoke"
+    maxHeapSize = "128m"
 }
 
 // The standalone smoke programs also run in offline target jobs. Only the

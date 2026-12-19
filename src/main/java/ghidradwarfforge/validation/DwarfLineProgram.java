@@ -23,12 +23,18 @@ final class DwarfLineProgram {
     private long rows;
     private final DwarfAddressSpace code;
     private final DwarfIndexedTables tables;
+    private final DwarfBudget budget;
     private final boolean allowClearedZero;
     private final boolean exported;
 
     DwarfLineProgram(DwarfAddressSpace code, DwarfIndexedTables tables, DwarfUnits.Mode mode) {
+        this(code, tables, mode, DwarfBudget.unlimited());
+    }
+
+    DwarfLineProgram(DwarfAddressSpace code, DwarfIndexedTables tables, DwarfUnits.Mode mode, DwarfBudget budget) {
         this.code = code;
         this.tables = tables;
+        this.budget = budget;
         this.allowClearedZero = mode.allowsClearedZero(code);
         this.exported = mode == DwarfUnits.Mode.EXPORT;
     }
@@ -42,6 +48,8 @@ final class DwarfLineProgram {
         if (cached != null) return cached;
         var contribution = tables.section(".debug_line").at(offset).contribution();
         var body = contribution.body();
+        // Units that differ only in their context run the whole program again. Each opcode takes a byte.
+        budget.spend(body.remaining());
         int version = (int)body.integer(2);
         body.require(version >= 2 && version <= 5, "unsupported line program version");
         body.require(!exported || version == 5, "exported line program is not DWARF 5");
@@ -138,6 +146,8 @@ final class DwarfLineProgram {
         }
         long count = header.leb(false);
         header.require(count >= 0 && count <= header.remaining(), "line directory or file count exceeds header");
+        // Entries whose forms take no bytes still cost a visit each.
+        budget.spend(count * formats.length);
         header.require(paths == 1 || (count == 0 && paths == 0), "line table requires exactly one path format");
         for (long i = 0; i < count; i++) {
             for (var format : formats) {
