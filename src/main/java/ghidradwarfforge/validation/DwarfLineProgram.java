@@ -19,6 +19,7 @@ final class DwarfLineProgram {
     private record Format(int content, DwarfAbbreviations.Attribute attribute) {}
     private final Map<Context, Table> verified = new HashMap<>();
     private final Set<Key> counted = new HashSet<>();
+    private final Set<Long> referenced = new HashSet<>();
     private long rows;
     private final DwarfAddressSpace code;
     private final DwarfIndexedTables tables;
@@ -43,6 +44,7 @@ final class DwarfLineProgram {
         var body = contribution.body();
         int version = (int)body.integer(2);
         body.require(version >= 2 && version <= 5, "unsupported line program version");
+        body.require(!exported || version == 5, "exported line program is not DWARF 5");
         int width = unit.addressWidth();
         if (version == 5) {
             body.require(body.u8() == width, "line table address size differs from unit");
@@ -111,8 +113,19 @@ final class DwarfLineProgram {
         body.require(state.previous == null, "final row is missing DW_LNE_end_sequence");
         var table = new Table(version, state.files, state.clearedEnd);
         verified.put(context, table);
+        referenced.add(offset);
         if (counted.add(key)) rows += state.rows;
         return table;
+    }
+
+    /** An exported sidecar holds only line tables its units reference, so every one has been decoded. */
+    void requireReferenced() throws IOException {
+        for (var part : tables.section(".debug_line").fragments()) {
+            while (part.remaining() > 0) {
+                part.require(referenced.contains((long)part.position()), "line table is not referenced by a compilation unit");
+                part.contribution();
+            }
+        }
     }
 
     private long names(DwarfInput header, DwarfUnitHeader unit, int offsetWidth, long stringBase, long directories) throws IOException {

@@ -56,7 +56,7 @@ def observe_export(root, image, location, log, original):
     if len(reports) != 1:
         raise ValueError("Expected one structured production export report")
     report = reports[0]
-    if (report["format"], report["status"], report["schemaVersion"]) != ("PE_PDB", "SUCCESS", 7):
+    if (report["format"], report["status"], report["schemaVersion"]) != ("PE_PDB", "SUCCESS", 9):
         raise ValueError(f"Unexpected PE report: {report}")
     inventory = report["locations"]
     if inventory["emitted"] == 0 or inventory["lowered"] > inventory["emitted"] or inventory["unavailable"] != len(inventory["omissions"]):

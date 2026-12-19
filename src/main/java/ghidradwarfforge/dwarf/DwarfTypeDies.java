@@ -2,6 +2,7 @@ package ghidradwarfforge.dwarf;
 
 import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_BIT_SIZE;
 import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_BYTE_SIZE;
+import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_DECLARATION;
 import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_CALLING_CONVENTION;
 import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_CONST_VALUE;
 import static ghidradwarfforge.encoding.DwarfConstants.DW_AT_COUNT;
@@ -174,6 +175,10 @@ final class DwarfTypeDies {
             }
             else if (node instanceof AggregateType aggregate) {
                 die.string(DW_AT_NAME, aggregate.name());
+                if (aggregate.declaration()) {
+                    // As GCC writes struct S; GDB then calls the type incomplete.
+                    die.flag(DW_AT_DECLARATION, true);
+                }
                 if (aggregate.byteSize() > 0) {
                     die.constant(DW_AT_BYTE_SIZE, aggregate.byteSize());
                 }

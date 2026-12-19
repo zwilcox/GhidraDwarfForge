@@ -133,9 +133,15 @@ public final class GhidraSyntheticSource {
             List<FunctionSymbol> exportedFunctions, long rebaseDelta, TaskMonitor monitor,
             GhidraParameterAllocation allocation, java.util.function.Consumer<String> diagnostic)
             throws CancelledException {
+        return decompileDetailed(program, exportedFunctions, rebaseDelta, monitor, allocation, diagnostic,
+            DEFAULT_TIMEOUT_SECONDS);
+    }
+
+    static Decompilation decompileDetailed(Program program, List<FunctionSymbol> exportedFunctions,
+            long rebaseDelta, TaskMonitor monitor, GhidraParameterAllocation allocation,
+            Consumer<String> diagnostic, int timeoutSeconds) throws CancelledException {
         return decompileDetailed(program, exportedFunctions, rebaseDelta, monitor,
-            (decompiler, function, timeoutSeconds, taskMonitor) ->
-                decompiler.decompileFunction(function, timeoutSeconds, taskMonitor), allocation, diagnostic);
+            DecompInterface::decompileFunction, allocation, diagnostic, (function, result, task) -> { }, 1, timeoutSeconds);
     }
 
     public static Decompilation decompileDetailed(Program program,

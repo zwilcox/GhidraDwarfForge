@@ -180,20 +180,69 @@ fde: .long end-fields
 fields: .long 0
 .quad 0
 length: .quad 2
-advance: .byte 0x40,0x0e,8
+advance: .byte 0x40,0x0e
+cfa: .byte CFA
+.byte 0x0f
+expression: .byte LENGTH
+.byte 0x30
 .balign 8
 end:
 .reloc length,R_RISCV_ADD64,last
 .reloc length,R_RISCV_SUB64,first
 .reloc advance,R_RISCV_SET6,last+2
 """
+    # ULEB128 cases pad the CFA offset and the CFA expression length to three bytes. A linker keeps
+    # each field's encoded length. The expression length of 127 overruns the FDE unless rewritten to 1.
+    complete = ".reloc advance,R_RISCV_SUB6,first\n"
+    expression = ".reloc expression,R_RISCV_SET_ULEB128,last\n.reloc expression,R_RISCV_SUB_ULEB128,first+1\n"
+    cfa = ".reloc cfa,R_RISCV_SET_ULEB128,last+{}\n.reloc cfa,R_RISCV_SUB_ULEB128,first+{}"
+    tail = ".reloc tail,R_RISCV_SET_ULEB128,last\n.reloc tail,R_RISCV_SUB_ULEB128,first"
     for case, instruction, diagnostic in (
-            ("boundary", ".reloc advance,R_RISCV_SUB6,first", None),
+            ("boundary", complete, None),
             ("missing", "", "missing matching RISC-V difference"),
             ("offset", ".reloc advance+1,R_RISCV_SUB6,first", "missing matching RISC-V difference"),
             ("width", ".reloc advance,R_RISCV_SUB8,first", "missing matching RISC-V difference"),
-            ("sections", ".reloc advance,R_RISCV_SUB6,fde", "difference spans unlinked sections")):
-        source.write_text(prefix + instruction + "\n")
+            ("sections", ".reloc advance,R_RISCV_SUB6,fde", "difference spans unlinked sections"),
+            ("uleb", complete + expression, None),
+            ("uleb-largest", complete + expression + cfa.format(0x1ffffd, 0), None),
+            ("uleb-overflow", complete + expression + cfa.format(0x1ffffe, 0), "ULEB128 difference exceeds its field"),
+            ("uleb-widest", complete + expression + cfa.format(0, 3), None),
+            ("uleb-missing", complete + ".reloc expression,R_RISCV_SET_ULEB128,last", "missing matching RISC-V difference"),
+            ("uleb-unterminated", complete + expression + "tail: .byte 0x80\n" + tail,
+                "ULEB128 relocation field is unterminated"),
+            ("uleb-overlong", complete + expression + "tail: .fill 10,1,0x80\n.byte 0\n" + tail,
+                "ULEB128 relocation field is unterminated")):
+        fields = {"CFA": "8", "LENGTH": "1"}
+        if case.startswith("uleb"):
+            # The widest field holds any 64-bit difference, including one that wraps.
+            fields = {"CFA": "0x88" + ",0x80" * 8 + ",0" if case == "uleb-widest" else "0x88,0x80,0", "LENGTH": "0xff,0x80,0"}
+        source.write_text(prefix.replace("CFA", fields["CFA"]).replace("LENGTH", fields["LENGTH"]) + instruction + "\n")
         obj = work / f"riscv-difference-{case}.o"
         subprocess.run([clang, "--target=riscv64-linux-gnu", "-c", source, "-o", obj], check=True)
         yield obj, diagnostic
+
+
+def riscv_uleb_objects(work, dwarfdump):
+    # With linker relaxation, Clang encodes location-list offsets as ULEB128 label differences.
+    clang = shutil.which("clang") or shutil.which("clang-18")
+    if not clang:
+        raise RuntimeError("Clang 18 or later is required for RISC-V ULEB128 relocations")
+    source = work / "locations.c"
+    source.write_text("""int sink(int);
+int compute(int a, int b) {
+    int t = a * 3;
+    if (b > 4) t = sink(t + b);
+    for (int i = 0; i < b; i++) t += sink(i ^ a);
+    return t;
+}
+""")
+    for target in ("riscv32-linux-gnu", "riscv64-linux-gnu"):
+        obj = work / (target + "-uleb.o")
+        subprocess.run([clang, "--target=" + target, "-O2", "-gdwarf-5", "-c", source, "-o", obj], check=True)
+        table = subprocess.check_output(["readelf", "-Wr", obj], text=True)
+        entries = re.search(r"Relocation section '\.rela\.debug_loclists'[^\n]*\n(.*?)(?:\n\n|\Z)", table, re.S)
+        assert entries and "R_RISCV_SET_ULEB128" in entries[1] and "R_RISCV_SUB_ULEB128" in entries[1], table
+        # LLVM 18 verifies the DWARF but warns that its relocation resolver lacks these types.
+        result = subprocess.run([dwarfdump, "--verify", obj], capture_output=True, text=True)
+        assert result.returncode == 0 and "No errors." in result.stdout, result
+        yield obj

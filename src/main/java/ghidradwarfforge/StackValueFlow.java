@@ -12,7 +12,10 @@ import java.util.Map;
 
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.data.Composite;
+import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.Pointer;
+import ghidra.program.model.data.TypeDef;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Instruction;
@@ -93,7 +96,7 @@ final class StackValueFlow {
             Storage location = interval.storage();
             if (location instanceof RegisterStorage register) {
                 location = register.valueBitOffset() == 0 &&
-                    register.bitSize() == parameter.getLength() * Byte.SIZE
+                    register.bitSize() == storage.size() * Byte.SIZE
                     ? new RegisterRelativeStorage(register.register(), 0) : UNKNOWN;
             }
             else if (location instanceof RegisterRelativeStorage) {
@@ -117,7 +120,9 @@ final class StackValueFlow {
         monitor.checkCancelled();
         Register pointer = program.getCompilerSpec().getStackPointer();
         AddressSpace memory = program.getLanguage().getDefaultDataSpace();
-        int bytes = parameter.getLength();
+        // A calling-convention correction can pass by reference a formal that Ghidra's own
+        // specification passes by value. Its carrier is then the corrected ABI pointer.
+        int bytes = indirect && !parameter.isForcedIndirect() && storage != null ? storage.size() : parameter.getLength();
         if (function.getProgram() != program || parameter.getFunction() != function ||
                 parameter.getOrdinal() < 0 || function.getParameter(parameter.getOrdinal()) != parameter ||
                 parameter.getFirstUseOffset() != 0 || parameter.getFormalDataType() == null ||
@@ -133,12 +138,7 @@ final class StackValueFlow {
                 memory.getAddressableUnitSize() != 1 || memory.getPointerSize() <= 0 ||
                 memory.getPointerSize() > Long.BYTES || pointer.getBitLength() != memory.getPointerSize() * 8 ||
                 program.getAddressFactory().getAddressSpace(memory.getSpaceID()) != memory) return List.of();
-        if (indirect && (!(parameter.getDataType() instanceof Pointer effective) ||
-                effective.getLength() != bytes || effective.getDataType() == null ||
-                !effective.getDataType().isEquivalent(parameter.getFormalDataType()) ||
-                parameter.getFormalDataType().getLength() <= 0 || bytes != memory.getPointerSize())) {
-            return List.of();
-        }
+        if (indirect && !referenceCarrier(parameter, bytes, memory)) return List.of();
         Varnode incoming = storage.getFirstVarnode();
         var containers = new RegisterByteSlice.Containers(program);
         Register original = containers.get(incoming);
@@ -162,6 +162,20 @@ final class StackValueFlow {
         analysis.facts.put(new Varnode(pointer.getAddress(), pointer.getMinimumByteSize()),
             new Fact(Kind.STACK_ADDRESS, 0));
         return analysis.acrossControlFlow(function, decoded, null, Set.of(), registers, monitor);
+    }
+
+    /** The carrier is an ABI pointer to the formal object, from Ghidra's own storage or a correction. */
+    private static boolean referenceCarrier(Parameter parameter, int bytes, AddressSpace memory) {
+        var formal = parameter.getFormalDataType();
+        if (formal.getLength() <= 0 || bytes != memory.getPointerSize()) return false;
+        if (!parameter.isForcedIndirect()) {
+            // Only an aggregate can be passed by reference in place of its value.
+            DataType object = formal;
+            while (object instanceof TypeDef alias) object = alias.getBaseDataType();
+            return object instanceof Composite;
+        }
+        return parameter.getDataType() instanceof Pointer effective && effective.getLength() == bytes &&
+            effective.getDataType() != null && effective.getDataType().isEquivalent(formal);
     }
 
     /**
@@ -269,11 +283,34 @@ final class StackValueFlow {
         var result = new ArrayList<StorageInterval>();
         for (var row : decoded.entrySet()) {
             monitor.checkCancelled();
-            StackValueFlow state = input.get(row.getKey());
-            append(result, row.getKey().getOffset(), UnsignedAddress.endExclusive(row.getValue().getMaxAddress().getOffset(), 1),
-                state == null ? UNKNOWN : state.location(registers));
+            Address address = row.getKey();
+            StackValueFlow state = input.get(address);
+            long start = address.getOffset();
+            long end = UnsignedAddress.endExclusive(row.getValue().getMaxAddress().getOffset(), 1);
+            Storage before = state == null ? UNKNOWN : state.location(registers);
+            StackValueFlow after = output.get(address);
+            if (state != null && after != null && sameValueAcross(row.getValue(), address, definition, assignments, updates)) {
+                // A suspended caller is looked up at the call's last byte, after the callee ran.
+                // That byte keeps only a carrier that holds the value both before and after the call.
+                StackValueFlow both = state.boundaryCopy();
+                both.intersect(after);
+                append(result, start, end - 1, before);
+                append(result, end - 1, end, both.location(registers));
+            }
+            else append(result, start, end, before);
         }
         return result.stream().anyMatch(interval -> interval.storage().available()) ? List.copyOf(result) : List.of();
+    }
+
+    /**
+     * A call without delay slots whose result does not become the tracked value, so a carrier
+     * holding the value both before and after it holds the same value while its callee runs.
+     */
+    private static boolean sameValueAcross(Instruction instruction, Address address, Address definition,
+            Map<Address, Register> assignments, Set<Address> updates) {
+        return instruction.getFlowType().isCall() && instruction.getLength() > 1 &&
+            instruction.getDefaultFallThroughOffset() == instruction.getLength() &&
+            !address.equals(definition) && !assignments.containsKey(address) && !updates.contains(address);
     }
 
     private StackValueFlow boundaryCopy() {

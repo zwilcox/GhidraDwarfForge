@@ -23,19 +23,24 @@ import com.google.gson.JsonSerializer;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
+import ghidradwarfforge.GhidraFunctionSymbols.SkippedFunction;
 import ghidradwarfforge.export.ExportInventory.Omission;
+import ghidradwarfforge.pdb.PdbContent;
 import ghidradwarfforge.pe.PdbBackend;
 import ghidradwarfforge.pe.PdbLocationInventory;
 import ghidradwarfforge.pe.PeTarget;
 import ghidradwarfforge.pe.PeWriterContext;
+import ghidradwarfforge.source.SyntheticSourceFile;
 
 /** A completed PE/PDB generation. ELF installation and coverage readers do not accept this schema. */
 public record PdbExportReport(int schemaVersion, String format, String status, String producer,
         String architecture, int addressBits, int machine, String identitySource, String guidWire,
         long age, long signature, int functionsExported, int globalsExported, int publicNamesExported,
-        List<Omission> omissions, String validation, ExportReport.Artifacts artifacts, PdbLocationInventory locations, String targetScope) {
+        List<Omission> omissions, String validation, ExportReport.Artifacts artifacts, PdbLocationInventory locations,
+        String targetScope, PdbSourceCoverage sourceCoverage, ModuleLanguage moduleLanguage) {
     private static final int LOCATION_SCHEMA = 7;
     private static final int EXPERIMENTAL_SCHEMA = 8;
+    private static final int SOURCE_SCHEMA = 9;
     private static final String STATIC_ONLY = "Experimental target. Static validation only. This target has not been live-tested.";
     private static final int MAX_OMISSION_DETAILS = 4096;
     private static final long MAX_OMISSION_DETAIL_BYTES = 8L * 1024 * 1024;
@@ -75,13 +80,31 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
 
     public static PdbExportReport completed(PdbBackend.Result result, PeWriterContext context,
             ExportReport.Artifacts artifacts) {
+        return completed(result, context, artifacts, null, null);
+    }
+
+    public static PdbExportReport completed(PdbBackend.Result result, PeWriterContext context,
+            ExportReport.Artifacts artifacts, SyntheticSourceFile source, List<SkippedFunction> skipped,
+            BooleanSupplier cancelled) {
+        var coverage = PdbSourceCoverage.from(source, skipped, result.lineRecords(), cancelled);
+        var basis = result.languageBasis();
+        return completed(result, context, artifacts, coverage, new ModuleLanguage(basis.language(), basis));
+    }
+
+    private static PdbExportReport completed(PdbBackend.Result result, PeWriterContext context,
+            ExportReport.Artifacts artifacts, PdbSourceCoverage coverage, ModuleLanguage language) {
         var identity = context.identity();
         boolean experimental = PeTarget.isExperimentalStatic(context.machine());
-        return new PdbExportReport(experimental ? EXPERIMENTAL_SCHEMA : LOCATION_SCHEMA, result.format().name(), "SUCCESS", result.producer(), result.target().name(),
+        int schema = coverage != null ? SOURCE_SCHEMA : experimental ? EXPERIMENTAL_SCHEMA : LOCATION_SCHEMA;
+        String status = coverage != null && (coverage.failed() != 0 || coverage.omitted() != 0) ? "PARTIAL" : "SUCCESS";
+        return new PdbExportReport(schema, result.format().name(), status, result.producer(), result.target().name(),
             result.target().addressBytes() * Byte.SIZE, context.machine(), result.identitySource(),
             HexFormat.of().formatHex(identity.guidWireBytes()), identity.age(), identity.signature(),
-            result.functionCount(), result.inventory().globals(), result.publicNamesExported(), result.inventory().omissions(), "NOT_RUN", artifacts, result.locations(), experimental ? STATIC_ONLY : null);
+            result.functionCount(), result.inventory().globals(), result.publicNamesExported(), result.inventory().omissions(),
+            "NOT_RUN", artifacts, result.locations(), experimental ? STATIC_ONLY : null, coverage, language);
     }
+
+    public record ModuleLanguage(PdbContent.Language language, PdbBackend.ModuleLanguageBasis basis) { }
 
     /** A terminal JSON report and the detailed omissions that continue in its transcript. */
     public record Prepared(String json, List<PdbLocationInventory.Omission> additionalLocationOmissions) {
@@ -146,7 +169,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
         var report = new PdbExportReport(schemaVersion, format, status, producer, architecture, addressBits,
             machine, identitySource, guidWire, age, signature, functionsExported,
             globalsExported, publicNamesExported, details, validation, artifacts, PdbLocationInventory.EMPTY,
-            targetScope);
+            targetScope, sourceCoverage, moduleLanguage);
         var encoded = JSON.toJsonTree(report).getAsJsonObject();
         if (!namesOnly.isEmpty() || !byReason.isEmpty() || additionalDetails != 0) {
             var summary = new JsonObject();
@@ -210,6 +233,10 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
     private static final class Parser extends ReportValueReader {
         private int schemaVersion;
         private int machine;
+        private int addressBits;
+        private String architecture;
+        private String status;
+        private boolean partialSource;
 
         Parser(JsonReader json, BooleanSupplier cancelled, ReportJsonReader.Limits limits) {
             super(json, cancelled, limits);
@@ -219,17 +246,19 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             var counts = Set.of("globalsExported", "publicNamesExported");
             var fields = object("PE/PDB report", Set.of("schemaVersion", "format", "status", "producer", "architecture",
                 "addressBits", "machine", "identitySource", "guidWire", "age", "signature", "functionsExported",
-                "validation", "artifacts"), Set.of("omissions", "globalsExported", "publicNamesExported", "locations", "targetScope", "omissionSummary"), field -> {
+                "validation", "artifacts"), Set.of("omissions", "globalsExported", "publicNamesExported", "locations",
+                "targetScope", "omissionSummary", "sourceCoverage", "moduleLanguage"), field -> {
                 switch (field) {
                     case "schemaVersion" -> {
                         schemaVersion = integer();
-                        require(schemaVersion >= 5 && schemaVersion <= EXPERIMENTAL_SCHEMA, field);
+                        require(schemaVersion >= 5 && schemaVersion <= SOURCE_SCHEMA, field);
                     }
                     case "targetScope" -> require(text(true).equals(STATIC_ONLY), field);
                     case "format" -> require(text(true).equals("PE_PDB"), field);
-                    case "status" -> require(text(true).equals("SUCCESS"), field);
-                    case "producer", "architecture" -> text(true);
-                    case "addressBits" -> require(Set.of(32, 64).contains(integer()), field);
+                    case "status" -> status = text(true);
+                    case "producer" -> text(true);
+                    case "architecture" -> architecture = text(true);
+                    case "addressBits" -> addressBits = integer();
                     case "machine" -> {
                         machine = integer();
                         require(machine > 0 && machine <= 0xffff, field);
@@ -242,6 +271,8 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                         require(number.matches("0|[1-9][0-9]{0,9}") && Long.parseLong(number) <= 0xffff_ffffL, field);
                     }
                     case "functionsExported", "globalsExported", "publicNamesExported" -> require(integer() >= 0, field);
+                    case "sourceCoverage" -> partialSource = sourceCoverage();
+                    case "moduleLanguage" -> moduleLanguage();
                     case "locations" -> locations();
                     case "omissions" -> array(this::symbolOmission);
                     case "omissionSummary" -> object("PE omission summary", Set.of("namesOnly", "additionalDetailRows"),
@@ -264,13 +295,73 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                     default -> throw invalid("unknown PE/PDB field");
                 }
             });
+            PeTarget target;
+            try {
+                target = PeTarget.forMachine(machine);
+            }
+            catch (IllegalArgumentException unsupported) {
+                throw invalid(unsupported.getMessage());
+            }
+            require(architecture.equals(target.name()), "architecture disagrees with machine");
+            require(addressBits == target.addressBytes() * Byte.SIZE, "addressBits disagrees with machine");
             require((schemaVersion >= LOCATION_SCHEMA) == fields.contains("locations"), "location inventory");
-            require((schemaVersion == EXPERIMENTAL_SCHEMA) == fields.contains("targetScope"), "experimental scope");
-            if (schemaVersion == EXPERIMENTAL_SCHEMA) require(PeTarget.isExperimentalStatic(machine), "experimental machine");
+            boolean hasScope = fields.contains("targetScope");
+            require((schemaVersion == EXPERIMENTAL_SCHEMA ||
+                schemaVersion >= SOURCE_SCHEMA && PeTarget.isExperimentalStatic(machine)) == hasScope, "experimental scope");
+            if (hasScope) require(PeTarget.isExperimentalStatic(machine), "experimental machine");
+            boolean sourceSchema = schemaVersion >= SOURCE_SCHEMA;
+            require(sourceSchema == fields.contains("sourceCoverage") && sourceSchema == fields.contains("moduleLanguage"),
+                "source and module language evidence");
+            require(status.equals(sourceSchema && partialSource ? "PARTIAL" : "SUCCESS"), "status disagrees with source coverage");
             require(schemaVersion >= 6 ? fields.containsAll(counts) :
                 java.util.Collections.disjoint(fields, counts), "symbol inventory");
             require(schemaVersion >= 6 || !(fields.contains("omissions") || fields.contains("omissionSummary")), "symbol omissions");
             if (json.peek() != JsonToken.END_DOCUMENT) throw invalid("trailing PE/PDB report data");
+        }
+
+        private boolean sourceCoverage() throws IOException {
+            class Counts { int failed, omitted, skipped, lines, totalDetails, additional; String state; }
+            var counts = new Counts();
+            var kinds = new TreeMap<String, Integer>();
+            object("PE source coverage", Set.of("decompiled", "failed", "omitted", "skipped", "lineRecords",
+                    "state", "details", "additionalDetails"), field -> {
+                switch (field) {
+                    case "failed" -> counts.failed = integer();
+                    case "omitted" -> counts.omitted = integer();
+                    case "skipped" -> counts.skipped = integer();
+                    case "lineRecords" -> counts.lines = integer();
+                    case "additionalDetails" -> counts.additional = integer();
+                    case "state" -> counts.state = text(true);
+                    case "details" -> counts.totalDetails = array(() -> object("PE source diagnostic",
+                        Set.of("kind", "function", "reason"), item -> {
+                            String value = text(true);
+                            if (item.equals("kind")) {
+                                require(Set.of("FAILED", "OMITTED", "SKIPPED").contains(value), "source diagnostic kind");
+                                kinds.merge(value, 1, Integer::sum);
+                            }
+                            else require(value.codePointCount(0, value.length()) <= PdbSourceCoverage.MAX_TEXT_CODE_POINTS,
+                                "source diagnostic text exceeds its limit");
+                        }));
+                    default -> integer();
+                }
+            });
+            boolean hasFailures = counts.failed != 0 || counts.omitted != 0;
+            require(counts.state.equals(PdbSourceCoverage.state(counts.lines, hasFailures || counts.skipped != 0).name()),
+                "source coverage state disagrees with counts");
+            require(counts.totalDetails <= PdbSourceCoverage.MAX_DETAILS &&
+                    kinds.getOrDefault("FAILED", 0) <= counts.failed && kinds.getOrDefault("OMITTED", 0) <= counts.omitted &&
+                    kinds.getOrDefault("SKIPPED", 0) <= counts.skipped &&
+                    (long) counts.totalDetails + counts.additional == (long) counts.failed + counts.omitted + counts.skipped,
+                "source diagnostic counts disagree with coverage");
+            return hasFailures;
+        }
+
+        private void moduleLanguage() throws IOException {
+            var values = new TreeMap<String, String>();
+            object("PE module language", Set.of("language", "basis"), field -> values.put(field, text(true)));
+            require(java.util.Arrays.stream(PdbBackend.ModuleLanguageBasis.values()).anyMatch(basis ->
+                basis.name().equals(values.get("basis")) && basis.language().name().equals(values.get("language"))),
+                "module language disagrees with its basis");
         }
 
         private void locations() throws IOException {

@@ -56,7 +56,7 @@ def run_profile(args, name, coverage=None):
             raise ValueError(f"Missing a single original export report for {name}")
         report = json.loads(matches[0])
         if (report["schemaVersion"], report["format"], report["status"], report["machine"], report["addressBits"]) != (
-                8, "PE_PDB", "SUCCESS", facts["machine"], 32) or report["targetScope"] != (
+                9, "PE_PDB", "SUCCESS", facts["machine"], 32) or report["targetScope"] != (
                 "Experimental target. Static validation only. This target has not been live-tested."):
             raise ValueError(f"Unlabeled experimental export for {name}")
         hashes = {role: sha(path) for role, path in (("input", original), ("output", pdb), ("source", source))}

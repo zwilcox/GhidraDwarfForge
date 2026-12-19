@@ -21,6 +21,11 @@ public final class DynamicSymbolMirrorSmoke {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 1) {
+            checkLldRequirements(Path.of(args[0]));
+            return;
+        }
+        if (args.length != 0) throw new IllegalArgumentException("Select one LLD fixture directory");
         Path root = Files.createTempDirectory("forge-dynamic-mirror-");
         for (boolean wide : List.of(false, true)) {
             for (ByteOrder order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
@@ -81,6 +86,18 @@ public final class DynamicSymbolMirrorSmoke {
             }
         }
         System.out.println("dynamic-symbol-mirror-smoke=PASS checks=" + checks);
+    }
+
+    private static void checkLldRequirements(Path directory) throws Exception {
+        for (String variant : List.of("lld-example", "lld-sectionless")) {
+            var mirror = DynamicSymbolMirror.read(ElfImage.read(directory.resolve(variant)), () -> false);
+            require(mirror != null && mirror.versionedDefinitions(), "missing versioned definitions in " + variant);
+            for (String name : List.of("left_value@FORGE_LEFT_1", "right_value@FORGE_RIGHT_1")) {
+                require(mirror.existingNames().contains(ByteBuffer.wrap(name.getBytes(StandardCharsets.US_ASCII))),
+                    "missing LLD version requirement " + name + " in " + variant);
+            }
+        }
+        System.out.println("lld-version-requirements=PASS checks=" + checks);
     }
 
     static byte[] fixture(boolean wide, ByteOrder order, boolean versioned, boolean extended) {
@@ -347,6 +364,15 @@ public final class DynamicSymbolMirrorSmoke {
             LocalSymbolMergeSmoke.field(bad, 6, "type", 1);
             reject(root, bad);
         }
+        byte[] lld = requirementFixture(wide, order, true);
+        int firstVersion = (int) field(lld, 2, "size") - 6;
+        bytes(lld).put(0x280, lldRequirementBytes(order, firstVersion, firstVersion + 3));
+        try {
+            positive(root, lld, true, true);
+        }
+        catch (IllegalArgumentException rejected) {
+            throw new AssertionError("valid LLD version requirements were rejected", rejected);
+        }
         // Separate VERDEF and VERNEED may coexist, but cannot claim the same ID.
         byte[] conflict = requirementFixture(wide, order, false);
         bytes(conflict).putShort(0x3c0, (short) 1).putShort(0x3c4, (short) 4)
@@ -382,6 +408,15 @@ public final class DynamicSymbolMirrorSmoke {
         }
         b.putInt(0).putShort((short) 0).putShort((short) 3).putInt(second).putInt(0);
         return b.array();
+    }
+
+    static byte[] lldRequirementBytes(ByteOrder order, int first, int second) {
+        byte[] interleaved = requirementBytes(order, first, second, true);
+        var grouped = ByteBuffer.allocate(interleaved.length).order(order);
+        grouped.put(interleaved, 0, 16).put(interleaved, 32, 16)
+            .put(interleaved, 16, 16).put(interleaved, 48, 16);
+        grouped.putInt(8, 32).putInt(12, 16).putInt(24, 32);
+        return grouped.array();
     }
 
     private static long field(byte[] input, int index, String name) {

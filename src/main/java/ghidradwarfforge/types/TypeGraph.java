@@ -209,14 +209,28 @@ public record TypeGraph(List<TypeNode> nodes) {
         }
     }
 
+    /**
+     * A structure or union.
+     *
+     * @param declaration whether the program names the type without defining it, as C's
+     *     {@code struct S;} does; such a type has no size and no members
+     */
     public record AggregateType(String key, String name, long byteSize,
-            AggregateKind kind, List<Member> members) implements TypeNode {
+            AggregateKind kind, List<Member> members, boolean declaration) implements TypeNode {
         public AggregateType {
             common(key, name, byteSize, true);
             if (kind == null) {
                 throw new IllegalArgumentException("aggregate kind is required");
             }
             members = List.copyOf(members);
+            if (declaration && (byteSize != 0 || !members.isEmpty())) {
+                throw new IllegalArgumentException("a declared aggregate has no size or members: " + key);
+            }
+        }
+
+        /** A defined structure or union. */
+        public AggregateType(String key, String name, long byteSize, AggregateKind kind, List<Member> members) {
+            this(key, name, byteSize, kind, members, false);
         }
 
         @Override

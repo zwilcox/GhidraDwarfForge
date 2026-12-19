@@ -231,16 +231,41 @@ public final class ExportReport {
     }
 
     public static ExportReport terminal(Status status, Throwable throwable) {
-        if (status != Status.CANCELLED && status != Status.FATAL) {
-            throw new IllegalArgumentException("terminal report status must be CANCELLED or FATAL");
-        }
         String message = throwable.getMessage();
         if (message == null || message.isBlank()) {
             message = throwable.getClass().getName();
         }
+        return terminal(status, new Failure(throwable.getClass().getName(), message));
+    }
+
+    private static ExportReport terminal(Status status, Failure failure) {
+        if (status != Status.CANCELLED && status != Status.FATAL) {
+            throw new IllegalArgumentException("terminal report status must be CANCELLED or FATAL");
+        }
         return new ExportReport(status, null, null, null, List.of(), List.of(), List.of(),
-            List.of(), List.of(), List.of(), ValidationStatus.NOT_RUN, null,
-            new Failure(throwable.getClass().getName(), message));
+            List.of(), List.of(), List.of(), ValidationStatus.NOT_RUN, null, failure);
+    }
+
+    /** Keep the launcher's terminal report readable even when the exception message is unsuitable for JSON. */
+    public String toTerminalJson() throws IOException {
+        if (failure == null) throw new IllegalStateException("terminal report needs an export failure");
+        String message = failure.message();
+        int limit = ReportJsonReader.DEFAULT_LIMITS.stringUnits();
+        boolean truncated = message.length() > limit;
+        int end = truncated ? limit - 1 : message.length();
+        if (truncated && Character.isHighSurrogate(message.charAt(end - 1)) && Character.isLowSurrogate(message.charAt(end))) {
+            end--;
+        }
+        var safe = new StringBuilder(end + (truncated ? 1 : 0));
+        for (int index = 0; index < end; index++) {
+            char unit = message.charAt(index);
+            if (Character.isHighSurrogate(unit) && index + 1 < end && Character.isLowSurrogate(message.charAt(index + 1))) {
+                safe.append(unit).append(message.charAt(++index));
+            }
+            else safe.append(Character.isSurrogate(unit) ? '\ufffd' : unit);
+        }
+        if (truncated) safe.append('\u2026');
+        return terminal(status, new Failure(failure.type(), safe.toString())).toJsonWithCoverage(null, () -> false);
     }
 
     /** Preserve completed artifact claims when cleanup or presentation reports a warning. */

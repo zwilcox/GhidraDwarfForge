@@ -6,9 +6,8 @@ dist/
 # Python integration-test bytecode
 __pycache__/
 
-# Maven and historical unpacked/generated artifacts
+# Historical Maven output that older checkouts still hold
 jna-wrapper/target/
-src/temp/
 
 # IDEs
 .idea/

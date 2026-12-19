@@ -178,6 +178,33 @@ final class PdbMemberFunctionsTest {
     }
 
     @Test
+    void acceptsOnlyAReceiverThatPointsToTheOwningClass() {
+        // The member type records the receiver pointer as Ghidra spells it. The model guarantees that
+        // it points to the owning class, so a receiver typed as another class, even the base, is refused.
+        for (var receiver : List.of("pPlain", "pBase")) {
+            var function = function("foreign", 0x3700, receiver);
+            var refused = assertThrows(IllegalArgumentException.class,
+                () -> model(List.of(new Owned(DERIVED, function))), receiver);
+            assertEquals("class layout conflicts with current object parameter type", refused.getMessage());
+        }
+        // A typedef or qualifier between the pointer and the class still names the owning class.
+        var aliased = function("aliased", 0x3900, "pAliasDerived");
+        var constant = function("constant", 0x3a00, "pConstDerived");
+        var model = assertDoesNotThrow(() -> model(List.of(new Owned(DERIVED, aliased), new Owned(DERIVED, constant)),
+            new TypeGraph.TypedefType("aliasDerived", "DerivedAlias", 32, new TypeGraph.TypeRef("derived")),
+            receiver("pAliasDerived", 8, TypeGraph.IndirectionKind.POINTER, "aliasDerived"),
+            new TypeGraph.QualifiedType("constDerived", "const Derived", 32, List.of(TypeGraph.Qualifier.CONST),
+                new TypeGraph.TypeRef("derived")),
+            receiver("pConstDerived", 8, TypeGraph.IndirectionKind.POINTER, "constDerived")));
+        var mapping = map(model, derived(List.of(0x9000L), decorated("aliased", 0x3900, false, false, false, false),
+            decorated("constant", 0x3a00, false, false, false, false)));
+        assertEquals("pAliasDerived", member(mapping, aliased).thisType());
+        assertEquals("pConstDerived", member(mapping, constant).thisType());
+        assertEquals("derived", member(mapping, constant).classType());
+        assertEquals(List.of("aliased", "constant"), methods(mapping, "derived").stream().map(PdbTypes.Method::name).toList());
+    }
+
+    @Test
     void introducesAVirtualMethodOnlyAtOneSlotOfThePrimaryTable() {
         var introduced = function("introduced", 0x4000, "pBase");
         var repeated = function("repeated", 0x4100, "pBase");

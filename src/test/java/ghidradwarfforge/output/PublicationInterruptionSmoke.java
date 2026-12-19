@@ -99,6 +99,9 @@ public final class PublicationInterruptionSmoke {
                     require(!Files.exists(inventory.resolveSibling("committed")), "partial installation marked committed");
                     checkInvalidArguments(inventory);
                     incompleteInventory(inventory, selected);
+                    if (System.getProperty("os.name").equals("Linux")) {
+                        renumberRecordedDevice(inventory, selected);
+                    }
                     String[] preview = recoveryArguments(inventory, selected, false);
                     require(PublicationRecovery.run(preview).contains("Ready"), "wrong preview");
                     PublicationRecovery.main(preview);
@@ -216,6 +219,36 @@ public final class PublicationInterruptionSmoke {
         catch (IOException expected) {
             if (!expected.getMessage().contains(message)) throw expected;
         }
+    }
+
+    private static void renumberRecordedDevice(Path inventory, List<Path> targets) throws Exception {
+        var record = properties(inventory);
+        for (String name : record.stringPropertyNames()) {
+            if (!name.endsWith(".fileKey")) continue;
+            String key = record.getProperty(name);
+            require(key.matches("\\(dev=[0-9a-f]+,ino=-?[0-9]+\\)"), "missing Linux device and inode identity");
+            String replacement = key.startsWith("(dev=1,") ? "(dev=2," : "(dev=1,";
+            record.setProperty(name, key.replaceFirst("^\\(dev=[0-9a-f]+,", replacement));
+        }
+        // A remount permits only the device component to change. Both negative cases preserve the journal and its claims.
+        String identity = "file.0.new.fileKey";
+        String key = record.getProperty(identity);
+        require(key != null, "interruption fixture needs the installed file key");
+        record.setProperty(identity, key.replaceFirst("ino=-?[0-9]+", key.endsWith("ino=1)") ? "ino=2" : "ino=1"));
+        try (var stream = Files.newOutputStream(inventory)) { record.store(stream, null); }
+        recoveryRefuses(inventory, targets, "divergent");
+        record.setProperty(identity, key + " extra");
+        try (var stream = Files.newOutputStream(inventory)) { record.store(stream, null); }
+        recoveryRefuses(inventory, targets, "divergent");
+        record.setProperty(identity, key);
+
+        String digest = "file.0.new.sha256";
+        String savedHash = record.getProperty(digest);
+        record.setProperty(digest, "0".repeat(64));
+        try (var stream = Files.newOutputStream(inventory)) { record.store(stream, null); }
+        recoveryRefuses(inventory, targets, "divergent");
+        record.setProperty(digest, savedHash);
+        try (var stream = Files.newOutputStream(inventory)) { record.store(stream, null); }
     }
 
     private static void recoveryBoundaries(Path root, List<String> modes) throws Exception {

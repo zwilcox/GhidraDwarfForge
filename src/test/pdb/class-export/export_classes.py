@@ -93,6 +93,8 @@ def execute(args, arch, coverage=None):
                    for line in exported.splitlines() if "GhidraDwarfForge report: {" in line]
         if len(reports) != 1 or reports[0]["status"] != "SUCCESS" or reports[0]["format"] != "PE_PDB":
             raise ValueError("The installed exporter did not produce a successful PE report")
+        if reports[0]["moduleLanguage"] != {"language": "CXX", "basis": "MSVC_CLASS_LAYOUT"}:
+            raise ValueError("The PE report does not identify the MSVC class-layout evidence for C++")
         artifacts = reports[0]["artifacts"]
         for role, path in (("input", image), ("output", pdb), ("source", source)):
             if not Path(artifacts[role + "Path"]).samefile(path) or digest(path) != artifacts[role + "Sha256"]:

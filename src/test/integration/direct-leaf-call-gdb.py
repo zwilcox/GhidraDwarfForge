@@ -91,8 +91,47 @@ for iteration, argument in enumerate((17, -17, 0x1234567)):
     finish = gdb.FinishBreakpoint(gdb.newest_frame(), internal=True)
     gdb.execute('continue')
     assert int(finish.return_value) == argument * 3 + 6
+# hand_off keeps its argument in the incoming register up to the call, and scramble
+# overwrites that register. Stopped inside scramble, the caller's frame must never
+# show scramble's value: GDB looks the caller up one byte before the return address.
+handoff = next(f for f in model['functions'] if f['name'] == 'hand_off')
+handoff_call, = [i for i in handoff['instructions'] if i['flow'] == 'UNCONDITIONAL_CALL']
+scramble = next(f for f in model['functions'] if f['name'] == 'scramble')
+overwrite, = [i for i in scramble['instructions'] if
+    (target == 'x86_64' and i['text'] == 'MOV EDI,0x5a5a5a5a') or
+    (target == 'aarch64' and i['text'] == 'mov w0,#0x5a5a')]
+overwritten = 0x5a5a5a5a if target == 'x86_64' else 0x5a5a
+bias = biases[-1]
+suspended = []
+for argument in (17, -17, 0x1234567):
+    for name, address, frame_name in (('call', handoff_call['address'], 'hand_off'),
+            ('suspended', overwrite['next'], 'scramble')):
+        runtime_address = int(address, 16) - delta + bias
+        breakpoint = gdb.Breakpoint('*' + hex(runtime_address), internal=True)
+        gdb.execute('continue')
+        assert int(gdb.parse_and_eval('$pc')) == runtime_address
+        assert gdb.newest_frame().name() == frame_name
+        frame = gdb.newest_frame() if name == 'call' else gdb.newest_frame().older()
+        assert frame.name() == 'hand_off'
+        if name == 'suspended':
+            assert frame.pc() == int(handoff_call['fallThrough'], 16) - delta + bias
+            register = int(gdb.parse_and_eval('$edi' if target == 'x86_64' else '$w0')) & 0xffffffff
+            assert register == overwritten, register
+        symbol, _ = gdb.lookup_symbol('value', frame.block())
+        assert symbol is not None and symbol.is_argument
+        value = symbol.value(frame)
+        if name == 'call' and variant != 'previous':
+            assert not value.is_optimized_out and int(value) == argument
+        elif variant == 'forge':
+            assert value.is_optimized_out, str(value)
+        elif variant == 'compiler' and not value.is_optimized_out:
+            assert int(value) == argument, str(value)
+        suspended.append({'input': argument, 'point': name, 'pc': hex(runtime_address),
+            'argument': str(value), 'unavailable': bool(value.is_optimized_out)})
+        breakpoint.delete()
 gdb.execute('continue')
 assert exits == [0]
 (case / (variant + '-gdb.json')).write_text(json.dumps({'status': 'PASS', 'points': rows,
-    'runtimeBiases': biases, 'returned': [57, -45, 0x1234567 * 3 + 6], 'navigation': navigation, 'exitCodes': exits}, indent=4) + '\n')
+    'runtimeBiases': biases, 'returned': [57, -45, 0x1234567 * 3 + 6], 'navigation': navigation,
+    'suspendedCaller': suspended, 'exitCodes': exits}, indent=4) + '\n')
 print('direct-leaf-call-gdb=' + variant + ' PASS')

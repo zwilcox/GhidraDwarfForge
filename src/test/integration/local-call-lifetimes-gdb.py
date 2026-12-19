@@ -21,7 +21,7 @@ if remote:
     gdb.execute('set sysroot /usr/aarch64-linux-gnu')
     gdb.execute('target remote ' + remote)
 register = 'r12' if target == 'x86_64' else 'x19'
-rows, calls, returns, exits, stack_returns = [], [], [], [], []
+rows, calls, returns, exits, stack_returns, suspended = [], [], [], [], [], []
 gdb.events.exited.connect(lambda event: exits.append(getattr(event, 'exit_code', None)))
 started = False
 for argument in (19, -19, -81985529216486895):
@@ -68,6 +68,16 @@ for argument in (19, -19, -81985529216486895):
                 assert raw in ({argument + 7, changed} if shape in ('clobber', 'alias', 'overlap') else {argument + 7})
                 clobbers += int(raw == changed and raw != argument + 7)
                 calls.append({'function': name, 'input': argument, 'pc': pc, 'held': raw})
+                if raw != argument + 7 and shape != 'alias':
+                    # The callee has changed the carrier. A debugger looks the suspended caller
+                    # up inside the call, so it must not show the caller's value from that carrier.
+                    caller = gdb.newest_frame().older()
+                    assert caller is not None and caller.name() == name, (name, hex(pc))
+                    symbol, _ = gdb.lookup_symbol('held' if variant == 'compiler' else 'curated_held', caller.block())
+                    seen = symbol.value(caller)
+                    assert seen.is_optimized_out or int(seen) == argument + 7, (variant, name, argument, hex(pc), str(seen))
+                    suspended.append({'function': name, 'input': argument, 'pc': pc, 'carrier': raw,
+                        'returnAddress': caller.pc() - bias, 'value': str(seen)})
                 gdb.execute('stepi')
                 continue
             assert pc in instructions, (name, hex(pc))
@@ -126,6 +136,9 @@ for argument in (19, -19, -81985529216486895):
 gdb.execute('continue')
 assert exits == [0] and len(returns) == (15 if outgoing else 9 if stack else 18) and len(calls) > 0
 assert len(stack_returns) == (6 if outgoing else 0)
+# A changed register carrier, or an outgoing copy the callee writes, is seen from a suspended caller.
+assert bool(suspended) == (outgoing or not stack), suspended
 (case / (variant + '-gdb.json')).write_text(json.dumps({'status': 'PASS', 'points': rows,
-    'calleePoints': calls, 'returned': returns, 'exitCodes': exits, 'stackReturns': stack_returns}, indent=4) + '\n')
+    'calleePoints': calls, 'returned': returns, 'exitCodes': exits, 'stackReturns': stack_returns,
+    'suspendedCallers': suspended}, indent=4) + '\n')
 print('local-call-lifetimes-gdb=' + variant + ' PASS')

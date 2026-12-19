@@ -255,7 +255,8 @@ class PdbTypeMapperTest {
             new EnumType("e8", "e8", 8, true, List.of(new Enumerator("C", 3))),
             new TypeGraph.OpaqueType("blob", "blob", 24, "no layout"),
             new AggregateType("wide", "wide", 16, AggregateKind.STRUCTURE,
-                List.of(new Member("bits", ref("__int128"), 0, 3, 70, 16)))));
+                List.of(new Member("bits", ref("__int128"), 0, 3, 70, 16))),
+            new AggregateType("declared", "declared", 0, AggregateKind.UNION, List.of(), true)));
         var types = PdbTypeMapper.map(model(nodes, List.of())).types();
         assertEquals(new PdbTypes.Base("uintptr", "uintptr", 8, PdbTypes.Encoding.ADDRESS), find(types, "uintptr"));
         assertEquals(new PdbTypes.Base("char16_t", "char16_t", 2, PdbTypes.Encoding.CHARACTER), find(types, "char16_t"));
@@ -266,6 +267,8 @@ class PdbTypeMapperTest {
         }
         assertEquals(1, ((PdbTypes.Enum) find(types, "e1")).size());
         assertEquals(new PdbTypes.Opaque("blob", "blob", 24), find(types, "blob"));
+        assertEquals(new PdbTypes.Aggregate("declared", "declared", 0, true, false, List.of(), null, true),
+            find(types, "declared"));
         // A storage unit wider than 8 bytes has no CodeView bit field position, so Ghidra's storage stays.
         assertEquals(new PdbTypes.Member("bits", "__int128", 0, 3, 70),
             ((PdbTypes.Aggregate) find(types, "wide")).members().get(0));
