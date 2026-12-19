@@ -191,7 +191,9 @@ CI runs to finish and skips failed or cancelled merges. Once a later merge has r
 number, retry an older skipped change as a new merge to preserve release order.
 
 The release uses the extension artifact from the successful push run for that SHA.
-Numbering updates `VERSION`, `RELEASE-MANIFEST.txt`, and the per-file checksums.
+Numbering adds `VERSION` to the validated archive and updates `RELEASE-MANIFEST.txt` and the per-file checksums.
+Both export reports include `releaseVersion` when the installed extension carries that number.
+Local builds and unnumbered CI archives omit the field. DWARF retains its fixed producer string.
 The release workflow installs the resulting ZIP and tarball separately and runs a headless
 export with each. The publishing job downloads the uploaded assets to check their bytes
 before and after publishing.
