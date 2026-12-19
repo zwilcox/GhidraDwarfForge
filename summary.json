@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "e6a53cd7b7fed8c56891a9a9bd97952b2f193f92",
-    "runId": 50281468391,
+    "commit": "21200be1da410e0ac34dd044a1c490cc92de38e3",
+    "runId": 50518358772,
     "metric": "LINE",
-    "covered": 29423,
-    "missed": 3321,
-    "percent": "89.9",
+    "covered": 29478,
+    "missed": 3290,
+    "percent": "90.0",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "1248a4c5e058f9cb62ca00781f74b31f0932333bf49c99f9811a5860d00d3906",
+    "xmlSha256": "288701f2b112a86316b0bd9a225ca0184f30afaae66c6e87062519f1c0d15ce7",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -329,7 +329,7 @@
         },
         {
             "source": "ghidradwarfforge/GhidraDataTypes.java",
-            "covered": 160,
+            "covered": 162,
             "missed": 3,
             "percent": "98.2"
         },
@@ -845,9 +845,9 @@
         },
         {
             "source": "ghidradwarfforge/dwarf/DwarfTypeDies.java",
-            "covered": 49,
-            "missed": 122,
-            "percent": "28.7"
+            "covered": 82,
+            "missed": 91,
+            "percent": "47.4"
         },
         {
             "source": "ghidradwarfforge/dwarf/DwarfUnitProducer.java",
@@ -947,7 +947,7 @@
         },
         {
             "source": "ghidradwarfforge/elf/DynamicSymbolMirror.java",
-            "covered": 216,
+            "covered": 222,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1169,7 +1169,7 @@
         },
         {
             "source": "ghidradwarfforge/elf/SectionlessDynamicSymbols.java",
-            "covered": 348,
+            "covered": 349,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1187,7 +1187,7 @@
         },
         {
             "source": "ghidradwarfforge/elf/VtableSymbols.java",
-            "covered": 89,
+            "covered": 90,
             "missed": 4,
             "percent": "95.7"
         },
@@ -1649,9 +1649,9 @@
         },
         {
             "source": "ghidradwarfforge/pdb/PdbTypes.java",
-            "covered": 218,
+            "covered": 222,
             "missed": 1,
-            "percent": "99.5"
+            "percent": "99.6"
         },
         {
             "source": "ghidradwarfforge/pdb/PdbWriter.java",
@@ -1691,13 +1691,13 @@
         },
         {
             "source": "ghidradwarfforge/pdb/TypeTable.java",
-            "covered": 291,
+            "covered": 292,
             "missed": 0,
             "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/pdbmodel/PdbClassLayouts.java",
-            "covered": 62,
+            "covered": 64,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1709,7 +1709,7 @@
         },
         {
             "source": "ghidradwarfforge/pdbmodel/PdbTypeMapper.java",
-            "covered": 113,
+            "covered": 114,
             "missed": 0,
             "percent": "100.0"
         },
@@ -2039,7 +2039,7 @@
         },
         {
             "source": "ghidradwarfforge/types/TypeGraph.java",
-            "covered": 156,
+            "covered": 160,
             "missed": 0,
             "percent": "100.0"
         },
