@@ -512,6 +512,11 @@ public final class SectionlessDynamicSymbolsSmoke {
             bad = valid.clone();
             bytes(bad).putShort(0xd00 + (chained ? 54 : 38), (short) 2);
             reject(root, bad, "duplicate required identifier");
+            if (chained) {
+                bytes(valid).put(0xd00, DynamicSymbolMirrorSmoke.lldRequirementBytes(order,
+                    NAMES.indexOf("V1"), NAMES.indexOf("V2")));
+                positive(root, valid, true, true);
+            }
         }
     }
 

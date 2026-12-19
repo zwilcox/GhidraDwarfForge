@@ -79,6 +79,8 @@ public final class VtableSymbols {
                     for (var allocation : allocations) {
                         check(cancelled);
                         var section = allocation.section();
+                        // Zero-fill TLS has no ordinary virtual-address allocation at its nominal address.
+                        if (section.type == ElfImage.SHT_NOBITS && (section.flags & 0x400) != 0) continue;
                         if ((section.flags & 2) == 0 || !UnsignedAddress.overlaps(table.address(), table.byteSize(), section.address, section.size)) continue;
                         require(selected == null, "overlapping original allocations");
                         selected = allocation;

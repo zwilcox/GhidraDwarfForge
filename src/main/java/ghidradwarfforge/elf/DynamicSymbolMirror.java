@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -190,11 +191,13 @@ final class DynamicSymbolMirror {
             requirementCount > 0 && requirementCount <= MAX_SYMBOLS, "unsupported version-requirement extent");
         ByteBuffer bytes = ByteBuffer.wrap(data).order(image.byteOrder());
         var names = new HashMap<Integer, byte[]>();
+        var occupied = new BitSet();
         int cursor = 0;
         long totalAux = 0;
         for (int index = 0; index < requirementCount; index++) {
             checkCancelled(cancelled);
             require(cursor <= bytes.limit() - 16, "truncated version requirement");
+            claimVersionRequirementRecord(occupied, cursor);
             int revision = Short.toUnsignedInt(bytes.getShort(cursor));
             int count = Short.toUnsignedInt(bytes.getShort(cursor + 2));
             byte[] file = strings.get(Integer.toUnsignedLong(bytes.getInt(cursor + 4)));
@@ -202,13 +205,12 @@ final class DynamicSymbolMirror {
             long next = Integer.toUnsignedLong(bytes.getInt(cursor + 12));
             require(revision == 1 && file.length > 0 && count > 0 && (totalAux += count) <= MAX_SYMBOLS &&
                 auxiliary >= 16 && auxiliary <= bytes.limit() - cursor - 16L, "unsupported version requirement");
-            long boundary = next == 0 ? bytes.limit() : (long) cursor + next;
-            require(boundary <= bytes.limit() && boundary >= cursor + auxiliary + 16 &&
+            require((next == 0 || next >= 16 && next <= bytes.limit() - cursor - 16L) &&
                 (index + 1 == requirementCount) == (next == 0), "invalid version-requirement chain");
             int aux = (int) (cursor + auxiliary);
             for (int member = 0; member < count; member++) {
                 checkCancelled(cancelled);
-                require(aux <= boundary - 16, "truncated version requirement auxiliary");
+                claimVersionRequirementRecord(occupied, aux);
                 int flags = Short.toUnsignedInt(bytes.getShort(aux + 4));
                 int identifier = Short.toUnsignedInt(bytes.getShort(aux + 6)) & 0x7fff;
                 byte[] name = strings.get(Integer.toUnsignedLong(bytes.getInt(aux + 8)));
@@ -218,13 +220,22 @@ final class DynamicSymbolMirror {
                 long following = Integer.toUnsignedLong(bytes.getInt(aux + 12));
                 require((member + 1 == count) == (following == 0), "invalid version requirement auxiliary count");
                 if (following != 0) {
-                    require(following >= 16 && following <= boundary - aux - 16, "invalid version requirement auxiliary chain");
+                    require(following >= 16 && following <= bytes.limit() - aux - 16L,
+                        "invalid version requirement auxiliary chain");
                     aux += (int) following;
                 }
             }
             if (next != 0) cursor += (int) next;
         }
         return names;
+    }
+
+    /** LLD places the auxiliaries after the header chain. Each record still owns disjoint bytes. */
+    private static void claimVersionRequirementRecord(BitSet occupied, int start) {
+        int end = start + 16;
+        int first = occupied.nextSetBit(start);
+        require(first < 0 || first >= end, "overlapping version requirement records");
+        occupied.set(start, end);
     }
 
     private static Map<Integer, byte[]> definitions(ElfImage image, byte[] data, long definitionCount,

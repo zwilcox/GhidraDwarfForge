@@ -3107,6 +3107,8 @@ CODE_MAPPING_MUTANTS = [
 ]
 
 VTABLE_ADMISSION_BOUNDARY_MUTANTS = [
+    ('vtable-counts-tls-zero-fill-as-an-allocation', "ghidradwarfforge/elf/VtableSymbols.java", "ghidradwarfforge.elf.VtableSymbolsSmoke",
+     'if (section.type == ElfImage.SHT_NOBITS && (section.flags & 0x400) != 0) continue;', ''),
     ('vtable-ignores-canonical-budget', "ghidradwarfforge/elf/VtableSymbols.java", "ghidradwarfforge.elf.VtableSymbolsSmoke",
      'classes.scopes().size() + tables.size() + model.globals().size()) > 16L * 1024 * 1024',
      'classes.scopes().size() + tables.size() + model.globals().size()) > 32L * 1024 * 1024'),
@@ -3393,6 +3395,10 @@ UNWIND_CAPTURE_MUTANTS = [
 ]
 
 SECTIONLESS_MUTANTS = [
+    ("dynamic-requires-gnu-interleaved-verneed", DYNAMIC, DYNAMIC_TEST,
+     "next >= 16 && next <= bytes.limit() - cursor - 16L", "next >= auxiliary + 16 && next <= bytes.limit() - cursor - 16L"),
+    ("sectionless-requires-gnu-interleaved-verneed", SECTIONLESS, SECTIONLESS_TEST,
+     "long boundary = requirements ? ElfImage.MAX_TABLE_BYTES : nextHeader;", "long boundary = nextHeader;"),
     ("sectionless-trusts-mismatched-named-width", SECTIONLESS, SECTIONLESS_TEST,
      "section.entrySize == width &&", "true &&"),
     ("sectionless-trusts-compressed-named-records", SECTIONLESS, SECTIONLESS_TEST,
