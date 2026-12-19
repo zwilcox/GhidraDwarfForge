@@ -6,6 +6,7 @@ import ghidradwarfforge.targets.GhidraMsvcRtti;
 import ghidradwarfforge.targets.MsvcClassHierarchy;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -59,6 +60,22 @@ public class ProbeMsvcRtti extends GhidraScript {
             method.isConst() && method.isVirtual() && drawing.tables().stream().anyMatch(table ->
                 table.objectOffset() == 0 && table.functionAddresses().contains(method.address())));
         if (overloads != 2 || !primary) throw new AssertionError("Original method overloads or primary virtual call are missing");
-        println("ORIGINAL_MSVC_HIERARCHY " + currentProgram.getLanguageID() + " " + direct + " " + sharedParents);
+        // Root, a base inside Crown's virtual base Trunk, carries Trunk's vbptr and vbtable displacements.
+        var crown = byName.get("shapes::Crown");
+        if (crown == null) throw new AssertionError("Could not identify the Crown hierarchy from original RTTI");
+        var shape = new ArrayList<String>();
+        for (var base : crown.bases()) {
+            if (base.parent() < 0) continue;
+            var descriptor = base.descriptor();
+            var parent = crown.bases().get(base.parent()).descriptor();
+            shape.add(descriptor.typeName() + (descriptor.virtual() ? (parent.virtual() &&
+                parent.vbptrDisplacement() == descriptor.vbptrDisplacement() &&
+                parent.vbtableDisplacement() == descriptor.vbtableDisplacement() ? " inside " + parent.typeName()
+                : " virtual") : " direct"));
+        }
+        if (!shape.equals(List.of("shapes::Trunk virtual", "shapes::Root inside shapes::Trunk"))) {
+            throw new AssertionError("Crown's RTTI does not place Root inside its virtual base Trunk: " + crown.bases());
+        }
+        println("ORIGINAL_MSVC_HIERARCHY " + currentProgram.getLanguageID() + " " + direct + " " + sharedParents + " " + shape);
     }
 }

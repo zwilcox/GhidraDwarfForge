@@ -65,7 +65,7 @@ public class PrepareMsvcClasses extends GhidraScript {
                 "Named fields and class size from the independent native source-layout probe", monitor);
             println("Saved class " + type.getPathName() + " bytes=" + type.getLength());
         }
-        if (saved.size() != 9 || fieldCount != 11) throw new IllegalArgumentException("Incomplete source layout probe");
+        if (saved.size() != 12 || fieldCount != 14) throw new IllegalArgumentException("Incomplete source layout probe");
         println("CURATED_MSVC_FIELDS classes=" + saved.size() + " fields=" + fieldCount);
     }
 }

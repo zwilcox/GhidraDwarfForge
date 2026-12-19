@@ -93,6 +93,53 @@ final class PdbClassLayoutsTest {
     }
 
     @Test
+    void aBaseInsideAVirtualBaseIsNotItselfAVirtualBase() {
+        // struct Shared {...}; struct Arm : Shared {...}; struct Drawing : virtual Arm {...};
+        // In Clang's Microsoft ABI RTTI, Shared inside Arm carries Arm's vbptr and vbtable displacements.
+        var inside = MsvcClassHierarchy.decode(List.of(node("Drawing", 2, 0, -1, 0, 64), node("Arm", 1, 0, 0, 4, 80),
+            node("Shared", 0, 0, 0, 4, 64)));
+        var drawing = mapped(List.of(new MsvcClassHierarchy(inside.bases(), List.of()))).get("key4").cxx();
+        assertEquals(List.of(new PdbTypes.VirtualBase("key6", false, 0, 1, PdbTypes.Access.PUBLIC)), drawing.virtualBases());
+        assertTrue(drawing.bases().isEmpty());
+        // With struct Arm : virtual Shared instead, Shared has its own vbtable entry and stays an indirect virtual base.
+        var virtualInside = MsvcClassHierarchy.decode(List.of(node("Drawing", 2, 0, -1, 0, 64), node("Arm", 1, 0, 0, 4, 80),
+            node("Shared", 0, 0, 0, 8, 80)));
+        assertEquals(List.of(new PdbTypes.VirtualBase("key6", false, 0, 1, PdbTypes.Access.PUBLIC),
+                new PdbTypes.VirtualBase("key5", true, 0, 2, PdbTypes.Access.PUBLIC)),
+            mapped(List.of(new MsvcClassHierarchy(virtualInside.bases(), List.of()))).get("key4").cxx().virtualBases());
+        // The same slot read through a different vbptr is a different vbtable, so Shared is still its own virtual base.
+        var otherPointer = MsvcClassHierarchy.decode(List.of(node("Drawing", 2, 0, -1, 0, 64), node("Arm", 1, 0, 0, 4, 80),
+            node("Shared", 0, 0, 8, 4, 80)));
+        assertEquals(List.of(new PdbTypes.VirtualBase("key6", false, 0, 1, PdbTypes.Access.PUBLIC),
+                new PdbTypes.VirtualBase("key5", true, 8, 1, PdbTypes.Access.PUBLIC)),
+            mapped(List.of(new MsvcClassHierarchy(otherPointer.bases(), List.of()))).get("key4").cxx().virtualBases());
+    }
+
+    @Test
+    void aMemberThatHoldsABaseIsLeftToTheBaseRecord() {
+        // Drawing's saved structure holds its Arm base as a named member, as class recovery can.
+        var original = model();
+        var nodes = new ArrayList<TypeGraph.TypeNode>();
+        nodes.add(new TypeGraph.BaseType("int", "int", 4, TypeGraph.BaseEncoding.SIGNED));
+        for (var node : original.types().nodes()) {
+            nodes.add(!node.key().equals("key4") ? node : new TypeGraph.AggregateType("key4", "Drawing", 72,
+                TypeGraph.AggregateKind.STRUCTURE, List.of(new TypeGraph.Member("base_Arm", new TypeGraph.TypeRef("key6"), 0),
+                    new TypeGraph.Member("Arm_at_8", new TypeGraph.TypeRef("key6"), 8),
+                    new TypeGraph.Member("width", new TypeGraph.TypeRef("int"), 64))));
+        }
+        var scope = original.classScopes();
+        var program = new ProgramTypeModel(new TypeGraph(nodes), List.of(), List.of(), new VariableStorageModel(List.of()),
+            List.of(), List.of(), List.of(), new ClassScopeModel(scope.scopes(), scope.bindings(), List.of()));
+        var layout = MsvcClassHierarchy.decode(List.of(node("Drawing", 1, 0, -1, 0, 64), node("Arm", 0, 0, -1, 0, 64)));
+        var drawing = PdbTypeMapper.map(program, false, "", List.of(new MsvcClassHierarchy(layout.bases(), List.of())))
+            .types().types().stream().filter(type -> type.key().equals("key4")).map(PdbTypes.Aggregate.class::cast)
+            .findFirst().orElseThrow();
+        assertEquals(List.of(new PdbTypes.BaseClass("key6", 0, PdbTypes.Access.PUBLIC)), drawing.cxx().bases());
+        // Only the member at the base's own offset is the base; another of its type is a member.
+        assertEquals(List.of("Arm_at_8", "width"), drawing.members().stream().map(PdbTypes.Member::name).toList());
+    }
+
+    @Test
     void omitsAConflictingHierarchyAndOutOfBoundsBaseDisplacements() {
         var a = MsvcClassHierarchy.decode(List.of(node("Drawing", 2, 0, -1, 0, 64), node("Arm", 0, 64, -1, 0, 64),
             node("Shared", 0, 0, 64, 4, 80)));
