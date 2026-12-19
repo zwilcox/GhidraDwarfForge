@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-import ghidra.app.util.opinion.PeLoader;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.data.AbstractFloatDataType;
 import ghidra.program.model.data.AbstractIntegerDataType;
@@ -180,7 +179,7 @@ public final class GhidraTypeGraph {
             CallMemoryEffects.ImageStores imageStores) throws CancelledException {
         monitor.checkCancelled();
         int addressBits = program.getAddressFactory().getDefaultAddressSpace().getSize();
-        String stackLifetimeTransition = PeLoader.PE_NAME.equals(program.getExecutableFormat())
+        String stackLifetimeTransition = LocalLifetimeProofs.of(program).analystStackStores()
             ? "subsequent transfers or analyst-attributed full-width stores to its live slot establish the current value; other overlapping assignments, unknown aliases "
             : "subsequent transfers preserve the current value; overlapping assignments, unknown aliases ";
         var dataTypes = new GhidraDataTypes(program, diagnostic);
