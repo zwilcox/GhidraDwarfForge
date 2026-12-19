@@ -47,6 +47,7 @@ final class WindowsRecoveryAccess {
     }
 
     static Path createDirectory(Path result) throws IOException {
+        WString nativePath = PublicationExchange.WindowsExchange.wide(result);
         String sid = currentSid();
         String sddl = "O:" + sid + "D:P(A;OICI;FA;;;" + sid + ")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
         var descriptor = new PointerByReference();
@@ -58,7 +59,7 @@ final class WindowsRecoveryAccess {
             attributes.clear();
             attributes.setInt(0, (int) attributes.size());
             attributes.setPointer(Native.POINTER_SIZE, descriptor.getValue());
-            if (Kernel.API.CreateDirectoryW(PublicationExchange.WindowsExchange.wide(result), attributes) == 0) {
+            if (Kernel.API.CreateDirectoryW(nativePath, attributes) == 0) {
                 throw error("Create private recovery directory", result);
             }
             return result;

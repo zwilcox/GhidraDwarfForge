@@ -22,22 +22,23 @@ class PeOutputPolicyTest {
     @Test
     void choosesTheRecordedCodeViewLeafOrTheOriginalModuleStem() throws Exception {
         var input = Files.write(directory.resolve("engine.core.dll"), new byte[] {1, 2});
+        Path outputDirectory = directory.toRealPath();
         var recorded = identity(PeImage.IdentitySource.RSDS, "Z:\\build\\old/tmp/Δ.pdb");
         var paths = OutputPathPolicy.resolvePe(input, null, recorded);
-        assertEquals(directory.resolve("Δ.pdb"), paths.artifact());
-        assertEquals(directory.resolve("Δ.pdb.c"), paths.source());
+        assertEquals(outputDirectory.resolve("Δ.pdb"), paths.artifact());
+        assertEquals(outputDirectory.resolve("Δ.pdb.c"), paths.source());
         assertTrue(paths.defaultOutput());
         var legacy = identity(PeImage.IdentitySource.NB10, "D:\\build\\other.pdb");
-        assertEquals(directory.resolve("other.pdb"), OutputPathPolicy.resolvePe(input, null, legacy).artifact());
-        assertEquals(directory.resolve("other.pdb.c"), OutputPathPolicy.resolvePe(input, null, legacy).source());
+        assertEquals(outputDirectory.resolve("other.pdb"), OutputPathPolicy.resolvePe(input, null, legacy).artifact());
+        assertEquals(outputDirectory.resolve("other.pdb.c"), OutputPathPolicy.resolvePe(input, null, legacy).source());
         for (var kind : PeImage.IdentitySource.values()) {
             var id = identity(kind, kind == PeImage.IdentitySource.IMAGE_SHA256 ? "ignored.pdb" : "");
-            assertEquals(directory.resolve("engine.core.pdb"), OutputPathPolicy.resolvePe(input, null, id).artifact());
+            assertEquals(outputDirectory.resolve("engine.core.pdb"), OutputPathPolicy.resolvePe(input, null, id).artifact());
             assertEquals(".image.pdb", PeOutputName.forModule(".image", id));
             assertEquals("module.pdb", PeOutputName.forModule("module", id));
         }
         var explicit = OutputPathPolicy.resolvePe(input, directory.resolve("selected.pdb"), recorded);
-        assertEquals(directory.resolve("selected.pdb.c"), explicit.source());
+        assertEquals(outputDirectory.resolve("selected.pdb.c"), explicit.source());
         assertFalse(explicit.defaultOutput());
         assertThrows(IOException.class, () -> OutputPathPolicy.resolvePe(input, input, recorded));
         assertThrows(IOException.class, () -> OutputPathPolicy.resolvePe(input, directory.resolve("AUX.pdb"), recorded));
