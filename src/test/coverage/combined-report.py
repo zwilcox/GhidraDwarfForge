@@ -132,4 +132,3 @@ def write_combined(args, jar, rows, origins, *, cohort):
     javaexec.save(args.output / 'summary.json', summary)
     print(json.dumps({key: summary[key] for key in ('status', 'hostedAcceptance', 'sessions', 'overall', 'groups')}))
     return summary
-
