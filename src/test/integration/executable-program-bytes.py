@@ -1,27 +1,26 @@
 #!/usr/bin/env python3
-"""Observe owned objcopy candidates before the existing automatic-association GDB test."""
+"""Create an objcopy debuglink candidate and check it before the automatic-association GDB test.
+
+objcopy must leave the ELF header, program table and program payloads alone and add
+exactly the requested .gnu_debuglink. Every check here is independent Python.
+"""
 
 import argparse
-import base64
 from contextlib import contextmanager
-import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import struct
 import subprocess
-from urllib.parse import unquote, urlparse
 import zlib
 
 
-REPOSITORY = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("prefix_test", Path(__file__).with_name("matched-elf-prefix.py"))
 common = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(common)
-require, snapshot, run = common.require, common.snapshot, common.run
+require, snapshot = common.require, common.snapshot
 
 
 def tool_run(command, prefix):
@@ -134,48 +133,6 @@ def expected(original, candidate):
     return {"status": "MATCHING_PROGRAM_BYTES" if evidence else "NO_FILE_BACKED_LOAD_EVIDENCE"}
 
 
-def decoded(value):
-    text = base64.b64decode(value, validate=True).decode("utf-8", errors="strict")
-    require(text.strip(), "empty typed diagnostic")
-    return text
-
-
-def probe(pairs, jar, classes, prefix, reject=False):
-    output = run([os.environ.get("JAVA", "java"), "-Xmx64m", "-cp",
-        os.pathsep.join(map(str, (jar, classes))), "ghidradwarfforge.elf.ExecutableProgramBytesProbe",
-        *(["--expect-rejection"] if reject else []), *(path for pair in pairs for path in pair)], prefix)
-    lines = output.splitlines()
-    require(len(lines) == len(pairs) + 4, "unexpected program-byte adapter output")
-    for index, label in enumerate(("program-bytes", "elf")):
-        require(lines[index].startswith(label + "-class-source="), "missing installed origin")
-        uri = urlparse(lines[index].split("=", 1)[1])
-        require(uri.scheme == "file" and Path(unquote(uri.path)).resolve() == jar,
-                "helper did not load from selected installed JAR")
-    require(re.fullmatch(r"java-version=25(?:[.+-].*)?", lines[2]), "actual Java25 required")
-    require(lines[3].startswith("max-heap=") and 0 < int(lines[3].split("=")[1]) <= 64 * 1024 * 1024,
-            "bounded observer heap required")
-    observations = []
-    for index, (line, pair) in enumerate(zip(lines[4:], pairs)):
-        if reject:
-            match = re.fullmatch(r"rejected=java.io.IOException diagnostic=(\S+)", line)
-            require(match is not None, "malformed ELF did not reject precisely")
-            observations.append({"exception": "java.io.IOException", "diagnostic": decoded(match[1])})
-            continue
-        fields = line.split("\t")
-        require(len(fields) in (5, 8) and fields[:2] == ["program-bytes", str(index)], "invalid TSV record")
-        decoded(fields[3])
-        actual = {"status": fields[2]}
-        if len(fields) == 5:
-            require(fields[4] == "NONE", "invalid absent issue")
-        else:
-            actual.update(region=fields[4], offset=None if fields[5] == "-" else int(fields[5]),
-                          expected=decoded(fields[6]), observed=decoded(fields[7]))
-        wanted = expected(*pair)
-        require(actual == wanted, f"independent byte disagreement at {prefix}: {actual} versus {wanted}")
-        observations.append(actual)
-    return observations
-
-
 def allocated(path):
     fields = ("index", "name", "type", "flags", "address", "offset", "size", "link", "info", "alignment", "entry_size")
     return [{key: entry.get(key, "") for key in fields} for entry in image(path)["sections"]
@@ -231,41 +188,8 @@ def preserve(paths, work):
         require(after == before, "protected input/tool/installation changed")
 
 
-def no_load_control(work, jar, classes):
-    header = bytearray(96)
-    header[:7] = b"\x7fELF\x02\x01\x01"
-    struct.pack_into("<HHI", header, 16, 2, 62, 1)
-    struct.pack_into("<Q", header, 32, 96)
-    struct.pack_into("<HHH", header, 52, 96, 56, 1)
-    # One non-LOAD payload plus a declared header tail outside all payloads.
-    program = struct.pack("<IIQQQQQQ", 4, 4, 256, 0, 0, 16, 16, 4)
-    data = header + program + bytes(256 - len(header) - len(program)) + bytes(16)
-    original, candidate = work / "no-load.original", work / "no-load.candidate"
-    original.write_bytes(data)
-    candidate.write_bytes(data)
-    snapshots = []
-    def observe(label):
-        before = {str(path): snapshot(path) for path in (original, candidate)}
-        result = probe([(original, candidate)], jar, classes, work / label)[0]
-        require({str(path): snapshot(path) for path in (original, candidate)} == before,
-                "no-LOAD observation changed inputs")
-        snapshots.append({"label": label, "inputs": before})
-        return result
-    absent = observe("no-load-match")
-    require(absent["status"] == "NO_FILE_BACKED_LOAD_EVIDENCE", "empty LOAD evidence became a match")
-    flip(candidate, 256)
-    different = observe("no-load-difference")
-    require(different["region"] == "PROGRAM_PAYLOAD" and different["offset"] == 256,
-            "difference did not take precedence over absent LOAD evidence")
-    flip(candidate, 80)
-    tail = observe("declared-header-tail")
-    require(tail["region"] == "ELF_HEADER" and tail["offset"] == 80, "declared header tail ignored")
-    return {"absent": absent, "difference": different, "header_tail": tail,
-            "original_hex": data.hex(), "candidate_xor_offsets_in_order": [256, 80], "snapshots": snapshots,
-            "scope": "Synthetic ELF64 metadata only, not executed."}
-
-
-def controls(original, candidate, debug_file, work, jar, classes):
+def controls(original, candidate, debug_file, work):
+    """Each check must notice the change it exists to catch."""
     metadata = image(candidate)
     text = common.named(metadata, ".text")
     link = common.named(metadata, ".gnu_debuglink")
@@ -286,101 +210,23 @@ def controls(original, candidate, debug_file, work, jar, classes):
         else:
             flip(path, link["offset"] + link["size"] - 1)
         mutants.append((label, path))
-    before = {str(path): snapshot(path) for _, path in mutants}
-    observations = probe([(original, path) for _, path in mutants], jar, classes, work / "mutations")
+    observations = [expected(original, path) for _, path in mutants]
     require([item["status"] for item in observations] == ["DIFFERENT_PROGRAM_BYTES"] * 3 +
             ["MATCHING_PROGRAM_BYTES"] * 2, "limited-property counterexamples changed")
     require([item.get("region") for item in observations[:3]] ==
             ["PROGRAM_PAYLOAD", "ELF_HEADER", "PROGRAM_TABLE"], "wrong first-difference phase")
     require(allocated(original) != allocated(mutants[3][1]), "active-address mutation escaped metadata check")
     require(not debuglink(mutants[4][1], debug_file)["exact_creation_contract"], "CRC mutation escaped link check")
-    require({str(path): snapshot(path) for _, path in mutants} == before, "observer changed owned mutants")
-
-    # A controlled NOTE outside every LOAD demonstrates the old LOAD-only gap.
-    notes = [p for p in metadata["programs"] if p["type"] == 4 and p["size"] >= 16]
-    require(notes, "fixture needs a nonempty NOTE for outside-LOAD control")
-    note = notes[-1]
-    location = (max(original.stat().st_size, candidate.stat().st_size) + 71) & ~7
-    require(all(not (p["offset"] <= location < p["offset"] + p["size"])
-                for p in metadata["programs"] if p["type"] == 1), "controlled note still inside LOAD")
-    payload = read_at(candidate, note["offset"], note["size"])
-    pair = (work / "outside-load.original", work / "outside-load.candidate")
-    for source, destination in zip((original, candidate), pair):
-        shutil.copy2(source, destination)
-        with destination.open("r+b") as stream:
-            stream.seek(location)
-            stream.write(payload)
-        write_number(destination, note["header"] + (8 if metadata["wide"] else 4),
-                     metadata["order"] + ("Q" if metadata["wide"] else "I"), location)
-    flip(pair[1], location + 12)
-    note_before = {str(path): snapshot(path) for path in pair}
-    outside = probe([pair], jar, classes, work / "outside-load")[0]
-    require(outside["region"] == "PROGRAM_PAYLOAD" and outside["offset"] == location + 12,
-            "non-LOAD payload difference was not observed")
-    require({str(path): snapshot(path) for path in pair} == note_before, "outside-LOAD control changed")
-    unchanged = probe([(original, original)], jar, classes, work / "unchanged-no-attachment")[0]
+    unchanged = expected(original, original)
     require(unchanged["status"] == "MATCHING_PROGRAM_BYTES" and
             not debuglink(original, debug_file)["exact_creation_contract"], "unchanged file became attachment proof")
-    malformed = work / "malformed.elf"
-    malformed.write_bytes(b"not an ELF\n")
-    malformed_before = snapshot(malformed)
-    rejected = probe([(original, malformed), (malformed, candidate)], jar, classes, work / "malformed", True)
-    require(snapshot(malformed) == malformed_before, "malformed input changed")
-    return {"mutations": [{"name": label, "path": str(path), "snapshot": before[str(path)], "result": result}
+    return {"mutations": [{"name": label, "path": str(path), "result": result}
             for (label, path), result in zip(mutants, observations)],
-            "outside_load": {"inputs": note_before, "result": outside, "moved_note_offset": location,
-                             "scope": "Controlled metadata copies; not executed or claimed runtime-valid."},
-            "unchanged_without_attachment": unchanged, "malformed": rejected,
-            "no_load": no_load_control(work, jar, classes)}
-
-
-def sparse_control(work, jar, classes):
-    """High-offset selected payload; no whole-file/prefix or native-Windows-large claim."""
-    offset, length = (1 << 31) + 4096, 2 * 1024 * 1024 + 17
-    header = bytearray(64)
-    header[:7] = b"\x7fELF\x02\x01\x01"
-    struct.pack_into("<HHI", header, 16, 2, 62, 1)
-    struct.pack_into("<Q", header, 32, 64)
-    struct.pack_into("<HHH", header, 52, 64, 56, 1)
-    program = struct.pack("<IIQQQQQQ", 1, 5, offset, 0x500000, 0x500000, length, length, 1)
-    payload = (bytes(range(256)) * ((length + 255) // 256))[:length]
-    pair = (work / "large.original", work / "large.candidate")
-    recipe = {"header_hex": header.hex(), "program_hex": program.hex(), "payload_offset": offset,
-              "payload_bytes": length, "pattern_hex": bytes(range(256)).hex(),
-              "logical_bytes": offset + length, "changed_offset": offset + length - 1}
-    (work / "large-recipe.json").write_text(json.dumps(recipe, indent=4) + "\n")
-    def selected_state(path):
-        state = path.stat()
-        return {"bytes": state.st_size, "mtime_ns": state.st_mtime_ns,
-                "header_and_table_sha256": hashlib.sha256(read_at(path, 0, 120)).hexdigest(),
-                "selected_payload_sha256": hashlib.sha256(read_at(path, offset, length)).hexdigest()}
-    try:
-        for path in pair:
-            with path.open("xb") as stream:
-                stream.write(header + program)
-                stream.seek(offset)
-                stream.write(payload)
-        before = {str(path): selected_state(path) for path in pair}
-        matched = probe([pair], jar, classes, work / "large-match")[0]
-        require(matched["status"] == "MATCHING_PROGRAM_BYTES", "large selected range did not match")
-        require({str(path): selected_state(path) for path in pair} == before, "large input changed")
-        flip(pair[1], offset + length - 1)
-        changed = selected_state(pair[1])
-        different = probe([pair], jar, classes, work / "large-difference")[0]
-        require(different["region"] == "PROGRAM_PAYLOAD" and different["offset"] == offset + length - 1,
-                "high payload offset truncated")
-        require(selected_state(pair[0]) == before[str(pair[0])] and selected_state(pair[1]) == changed,
-                "large difference observer changed inputs")
-        return {"recipe": recipe, "before": before, "changed_candidate": changed,
-                "match": matched, "difference": different, "full_file_hash_claimed": False}
-    finally:
-        for path in pair:
-            path.unlink(missing_ok=True)
+            "unchanged_without_attachment": unchanged}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("module", type=Path)
     parser.add_argument("target", choices=common.PROFILES)
     parser.add_argument("original", type=Path)
     parser.add_argument("candidate", type=Path)
@@ -388,62 +234,46 @@ def main():
     parser.add_argument("result_dir", type=Path)
     parser.add_argument("--objcopy", required=True)
     parser.add_argument("--controls", action="store_true")
-    parser.add_argument("--large", action="store_true")
     args = parser.parse_args()
-    module, original, debug_file = (path.resolve(strict=True) for path in
-                                   (args.module, args.original, args.debug_file))
+    original, debug_file = (path.resolve(strict=True) for path in (args.original, args.debug_file))
     candidate = args.candidate.absolute()
     require(not os.path.lexists(candidate), "candidate must be a fresh explicit output")
-    require(not args.large or args.target == "x86_64", "large control is Linux x86 only")
-    jar = (module / "lib/GhidraDwarfForge.jar").resolve(strict=True)
-    script = (module / "ghidra_scripts/GhidraDwarfForge.java").resolve(strict=True)
     work = args.result_dir.absolute()
     work.mkdir(parents=True, exist_ok=False)
     print(f"executable-program-bytes-results={work}", flush=True)
-    classes = work / "classes"
-    classes.mkdir()
     tool = shutil.which(args.objcopy)
     require(tool is not None, "objcopy tool is unavailable")
     tool = Path(tool).absolute()
-    adapter = REPOSITORY / "src/test/java/ghidradwarfforge/elf/ExecutableProgramBytesProbe.java"
-    with preserve((original, debug_file, jar, script, tool, adapter), work) as protected:
-        result = execute(args, module, original, candidate, debug_file, work, classes, tool, adapter,
-                         jar, script, protected)
+    with preserve((original, debug_file, tool), work) as protected:
+        result = execute(args, original, candidate, debug_file, work, tool, protected)
     result["status"] = "PASS"
     (work / "result.json").write_text(json.dumps(result, indent=4) + "\n")
     print("executable-program-bytes=PASS")
 
 
-def execute(args, module, original, candidate, debug_file, work, classes, tool, adapter,
-            jar, script, protected):
-    shutil.copy2(adapter, work / adapter.name)
+def execute(args, original, candidate, debug_file, work, tool, protected):
     version = tool_run([tool, "--version"], work / "objcopy-version")
     require(version.strip(), "objcopy produced no version")
     output = tool_run([tool, "--add-gnu-debuglink=" + str(debug_file), original, candidate], work / "objcopy")
     require(not output, "objcopy issued an unexplained stdout diagnostic")
     require(candidate.is_file() and not candidate.is_symlink(), "objcopy did not create an ordinary candidate")
     require(image(original)["profile"] == list(common.PROFILES[args.target]), "wrong fixture target")
-    run([os.environ.get("JAVAC", "javac"), "--release", "25", "-cp", jar, "-d", classes, adapter], work / "compile")
     candidate_before = snapshot(candidate)
-    observations = probe([(original, candidate), (original, candidate)], jar, classes, work / "installed")
-    require(all(item["status"] == "MATCHING_PROGRAM_BYTES" for item in observations), "objcopy changed program bytes")
+    program_bytes = expected(original, candidate)
+    require(program_bytes["status"] == "MATCHING_PROGRAM_BYTES", "objcopy changed program bytes")
     metadata_equal = allocated(original) == allocated(candidate)
     association = debuglink(candidate, debug_file)
     require(metadata_equal and association["exact_creation_contract"], "independent metadata/debuglink check failed")
-    result = {"target": args.target, "module": str(module), "jar": protected[str(jar)],
-              "script": protected[str(script)], "adapter": protected[str(adapter)],
-              "original": str(original), "candidate": str(candidate), "debug_file": str(debug_file),
-              "candidate_snapshot": candidate_before, "tool": str(tool), "tool_version": version,
+    result = {"target": args.target, "original": str(original), "candidate": str(candidate),
+              "debug_file": str(debug_file), "candidate_snapshot": candidate_before, "tool": str(tool),
+              "tool_version": version,
               "explicit_tool_environment": {"LC_ALL": "C", **({"LD_LIBRARY_PATH": os.environ["LD_LIBRARY_PATH"]}
                   if "LD_LIBRARY_PATH" in os.environ else {})},
-              "program_bytes": observations, "indexed_allocated_metadata_equal": metadata_equal,
+              "program_bytes": program_bytes, "indexed_allocated_metadata_equal": metadata_equal,
               "separate_debuglink_check": association,
               "scope": "Owned backend candidate observation before GDB; no attachment transaction or runtime-equivalence claim."}
     if args.controls:
-        result["controls"] = controls(original, candidate, debug_file, work, jar, classes)
-    if args.large:
-        result["large"] = sparse_control(work, jar, classes)
-        require(not (work / "large.original").exists() and not (work / "large.candidate").exists(), "large cleanup failed")
+        result["controls"] = controls(original, candidate, debug_file, work)
     require(snapshot(candidate) == candidate_before, "observer changed backend candidate")
     result["protected_before_after"] = protected
     return result

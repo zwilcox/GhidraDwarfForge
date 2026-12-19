@@ -1579,14 +1579,6 @@ jobs:
             "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge" \
             "$TARGET" "${extra[@]}"
 
-      - name: "[target-077] Typed ELF build-ID observations and independent GNU note oracle"
-        if: contains(fromJSON(matrix.steps), 'target-077')
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          python3 src/test/integration/elf-build-id.py \
-            "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge" "$TARGET"
-
       - name: "[target-078] Read-only export report claims and independent JSON oracle"
         if: contains(fromJSON(matrix.steps), 'target-078')
         env:

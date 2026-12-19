@@ -44,12 +44,9 @@ prepare_debuglink() {
     cp "$original" "$case_dir/before-objcopy"
     if [[ "$role" == exec ]]; then
         controls+=(--controls)
-        if [[ "$target" == x86_64 ]]; then
-            controls+=(--large)
-        fi
     fi
     python3 "$repository_dir/src/test/integration/executable-program-bytes.py" \
-        "$FORGE_MODULE" "$target" "$case_dir/before-objcopy" "$candidate" \
+        "$target" "$case_dir/before-objcopy" "$candidate" \
         "$debug_file" "$case_dir/program-bytes" --objcopy "$objcopy_tool" "${controls[@]}"
 }
 

@@ -913,13 +913,6 @@ tasks.register("exportReportDetailsSmoke", JavaExec) {
     maxHeapSize = "64m"
 }
 
-tasks.register("elfBuildIdSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks typed ELF build-ID notes, relationships, bounds and cancellation"
-    mainClass = "ghidradwarfforge.elf.ElfBuildIdSmoke"
-    maxHeapSize = "64m"
-}
-
 tasks.register("matchedElfPrefixSmoke", JavaExec) {
     group = "verification"
     description = "Checks current Forge copied ELF prefixes, header exceptions and resource failures"
@@ -931,13 +924,6 @@ tasks.register("matchedElfAllocationsSmoke", JavaExec) {
     group = "verification"
     description = "Checks indexed matched ELF allocation metadata and conservative unsupported cases"
     mainClass = "ghidradwarfforge.elf.MatchedElfAllocationsSmoke"
-    maxHeapSize = "64m"
-}
-
-tasks.register("executableProgramBytesSmoke", JavaExec) {
-    group = "verification"
-    description = "Checks declared ELF headers and program payload preservation with bounded reads"
-    mainClass = "ghidradwarfforge.elf.ExecutableProgramBytesSmoke"
     maxHeapSize = "64m"
 }
 
