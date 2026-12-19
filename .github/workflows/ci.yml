@@ -313,7 +313,7 @@ jobs:
       - name: Install pinned Ghidra
         run: python3 -B support/ci/install-ghidra.py
 
-      - name: Fetch pinned Java coverage tools, JUnit and checker codec
+      - name: Fetch pinned Java coverage tools, JUnit, checker codec and Error Prone annotations
         run: |
           set -euo pipefail
           directory="$RUNNER_TEMP/coverage-tools"
@@ -326,11 +326,13 @@ jobs:
               fi
             done
             echo "$digest  $destination" | sha256sum -c -
-          done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256 support/ci/junit.sha256)
+          done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256 support/ci/junit.sha256 \
+              support/ci/error-prone-annotations.sha256)
           {
             echo "FORGE_PINNED_COVERAGE_TOOLS=$directory"
             echo "FORGE_CHECKER_CODEC_JAR=$directory/$(awk '{print $2}' support/ci/checker-codec.sha256)"
             echo "FORGE_JUNIT_JAR=$directory/$(awk '{print $2}' support/ci/junit.sha256)"
+            echo "FORGE_ERROR_PRONE_ANNOTATIONS_JAR=$directory/$(awk '{print $2}' support/ci/error-prone-annotations.sha256)"
           } >> "$GITHUB_ENV"
 
       - name: Build extension
@@ -373,6 +375,7 @@ jobs:
             python3 -B src/test/coverage/mutation-check.py \
                 --classes build/classes/java/main --tests build/classes/java/test \
                 --portable-tests build/classes/java/portableTest --junit "$FORGE_JUNIT_JAR" \
+                --compiler-annotations "$FORGE_ERROR_PRONE_ANNOTATIONS_JAR" \
                 --java-home "$JAVA_HOME" --ghidra "$GHIDRA_INSTALL_DIR" \
                 --output build/test-results/extension-build/high-risk-mutations
             python3 -B src/test/integration/check-call-values.py build/test-results/call-values/vectors.json
