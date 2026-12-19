@@ -44,6 +44,16 @@ public final class CompanionPublicationFailureSmoke {
     private static void filesystemWithoutHardLinks(Path root) throws Exception {
         try (var zip = java.nio.file.FileSystems.newFileSystem(root.resolve("outputs.zip"), java.util.Map.of("create", "true"))) {
             Path directory = Files.createDirectory(zip.getPath("/outputs"));
+            try {
+                WindowsRecoveryAccess.createDirectory(directory.resolve(".forge-nonnative"));
+                throw new AssertionError("passed a ZIP filesystem path to Win32");
+            }
+            catch (IOException failure) {
+                require(failure.getMessage().contains("native paths") && failure.getMessage().contains(directory.toString()),
+                    "missing Windows filesystem diagnostic: " + failure);
+            }
+            noStages(directory);
+            cases++;
             Path input = Files.writeString(directory.resolve("image"), "original");
             var targets = outputs(directory);
             for (boolean existing : List.of(false, true)) {
@@ -225,8 +235,10 @@ public final class CompanionPublicationFailureSmoke {
             });
             require(installed, "failed writer reported a committed generation");
             var cleanup = warning.orElseThrow(() -> new AssertionError("cleanup failure was hidden"));
-            require(cleanup.getMessage().contains(obstruction[0].getParent().toString()),
-                "committed cleanup warning lost the recovery path");
+            // The publisher resolves the output directory before creating the recovery generation.
+            Path recovery = obstruction[0].getParent().toRealPath();
+            require(cleanup.getMessage().contains(recovery.toString()),
+                "committed cleanup warning lost the recovery path " + recovery + ": " + cleanup.getMessage());
             require(cleanup.getCause() instanceof java.nio.file.DirectoryNotEmptyException, "missing cleanup cause");
         }
         catch (IOException observed) {

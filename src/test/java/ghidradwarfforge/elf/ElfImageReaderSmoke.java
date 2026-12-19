@@ -490,10 +490,15 @@ public final class ElfImageReaderSmoke {
             return;
         }
         Path requested = link.resolve("..").resolve("input");
+        byte[] expected = Files.readAllBytes(requested);
+        boolean local = Arrays.equals(expected, Files.readAllBytes(directory.resolve("input")));
+        boolean nestedTarget = Arrays.equals(expected, Files.readAllBytes(nested.resolve("input")));
+        require(local != nestedTarget, "filesystem traversal did not select either fixture");
         ElfImage actual = ElfImage.read(requested);
-        require(!actual.is64Bit() && actual.byteOrder() == ByteOrder.BIG_ENDIAN,
-            "lexical normalization changed the requested input file");
-        require(Arrays.equals(actual.bytes(), Files.readAllBytes(nested.resolve("input"))),
+        require(actual.is64Bit() == local &&
+            actual.byteOrder() == (local ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN),
+            "ELF reader changed the file selected by filesystem traversal");
+        require(Arrays.equals(actual.bytes(), expected),
             "source reopening changed symlink traversal");
         System.out.println("elf-reader-symlink-traversal=PASS");
     }
