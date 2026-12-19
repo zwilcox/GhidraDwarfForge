@@ -2753,6 +2753,14 @@ RECOVERY_CONTRACT_MUTANTS = [
      'name.isBlank() || type == null', 'name.isBlank()'),
     ('recovery-retains-mutable-parameter-list', "ghidradwarfforge/GhidraSyntheticSource.java", RECOVERY_CONTRACT_TEST,
      'parameters = List.copyOf(parameters);', 'parameters = parameters;'),
+    ('recovery-ignores-scope-display-names', "ghidradwarfforge/GhidraTypeGraph.java", RECOVERY_CONTRACT_TEST,
+     '.forEach(local -> names.add(local.displayName())));', '.forEach(local -> { }));'),
+    ('recovery-yields-to-nested-display-names', "ghidradwarfforge/GhidraTypeGraph.java", RECOVERY_CONTRACT_TEST,
+     'saved.locals().stream().filter(local -> local.block().isEmpty())', 'saved.locals().stream()'),
+    ('recovery-drops-saved-scope-diagnostics', "ghidradwarfforge/GhidraTypeGraph.java", RECOVERY_CONTRACT_TEST,
+     '            scopeDiagnostics.forEach(diagnostic);\n', ''),
+    ('recovery-reports-saved-scope-diagnostics-early', "ghidradwarfforge/GhidraTypeGraph.java", RECOVERY_CONTRACT_TEST,
+     'GhidraLexicalScopes.read(function, monitor, scopeDiagnostics::add)', 'GhidraLexicalScopes.read(function, monitor, diagnostic)'),
 ]
 
 FUNCTION_EXTRACTION_MUTANTS = [
