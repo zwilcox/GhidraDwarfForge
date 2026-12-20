@@ -1,6 +1,6 @@
 # Export contract for ELF/DWARF and PE/PDB
 
-**PRESENT.** This contract, first written for M0 of [#261](https://github.com/zwilcox/GhidraDwarfForge/issues/261), describes the merged ELF/DWARF and PE/PDB exports. The common model, image readers, extraction and publication form one side. The portable Java PDB writer and its tests form the other. Either writer must accept a model built entirely in a portable test. Ghidra APIs belong on the extraction side. Format-specific encodings belong on the writer side. The [dependency inventory](PE-PDB-DEPENDENCIES.md) records the migration from main at `94c06606`. The [release notes](PE-PDB-RELEASE.md#merged-milestone-evidence) link the evidence for each merged milestone.
+**PRESENT.** This contract, first written for M0 of [#261](https://github.com/zwilcox/GhidraDwarfForge/issues/261), describes the merged ELF/DWARF and PE/PDB exports. The common model, image readers, extraction and publication form one side. The portable Java PDB writer and its tests form the other. Either writer must accept a model built entirely in a portable test. Ghidra APIs belong on the extraction side. Format-specific encodings belong on the writer side. The [release notes](PE-PDB-RELEASE.md#merged-milestone-evidence) link the evidence for each merged milestone.
 
 ## Inputs and addressing
 
