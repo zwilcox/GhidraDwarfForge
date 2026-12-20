@@ -20,7 +20,7 @@ try {
     & cl.exe /nologo /GR /Od /Ob0 /GS- /MD /W4 /WX /Femeasure_layout.exe $layoutSource
     if ($LASTEXITCODE -ne 0) { throw 'MSVC failed to build the class layout probe' }
     $layout = @(& .\measure_layout.exe)
-    if ($LASTEXITCODE -ne 0 -or @($layout -like 'type *').Count -ne 9 -or @($layout -like 'field *').Count -ne 11) {
+    if ($LASTEXITCODE -ne 0 -or @($layout -like 'type *').Count -ne 12 -or @($layout -like 'field *').Count -ne 14) {
         throw 'The class layout probe omitted a class or field'
     }
     $layout | Set-Content -Encoding ascii 'curated-fields.txt'

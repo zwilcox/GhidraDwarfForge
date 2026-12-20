@@ -25,6 +25,9 @@ int main() {
     shapes::LeftArm leftArm{};
     shapes::RightArm rightArm{};
     shapes::Drawing drawing{};
+    shapes::Root root{};
+    shapes::Trunk trunk{};
+    shapes::Crown crown{};
     type("left::Tag", left);
     field("left::Tag", left, "value", "int", left.value);
     type("right::Tag", right);
@@ -45,4 +48,10 @@ int main() {
     type("shapes::Drawing", drawing);
     field("shapes::Drawing", drawing, "left_tag", "left::Tag", drawing.left_tag);
     field("shapes::Drawing", drawing, "right_tag", "right::Tag", drawing.right_tag);
+    type("shapes::Root", root);
+    field("shapes::Root", root, "origin", "int", root.origin);
+    type("shapes::Trunk", trunk);
+    field("shapes::Trunk", trunk, "ring", "int", trunk.ring);
+    type("shapes::Crown", crown);
+    field("shapes::Crown", crown, "leaf", "int", crown.leaf);
 }

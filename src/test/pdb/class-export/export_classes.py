@@ -20,6 +20,30 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+DERIVED = ("shapes::Single", "shapes::LeftArm", "shapes::RightArm", "shapes::Drawing", "shapes::Trunk", "shapes::Crown")
+RECORD = re.compile(r"^\s+0x([0-9A-F]+) \| (LF_\w+) \[size = \d+(?:, hash = 0x[0-9A-F]+)?\](?: `(.*)`)?$", re.M)
+BASE = re.compile(r"- (LF_BCLASS|LF_VBCLASS|LF_IVBCLASS)\n\s+(?:type|base) = 0x([0-9A-F]+)(?:, vbptr = 0x[0-9A-F]+)?, "
+                  r"(?:offset = (\d+)|vbptr offset = (\d+), vtable index = (\d+))")
+
+
+def base_records(dump, name):
+    """A class definition's base records from llvm-pdbutil's type dump: kind, base name, offset, vbtable index."""
+    # Item records in the IPI stream number from 0x1000 too, so read only the TPI stream.
+    types = dump.split("Types (TPI Stream)", 1)[1].split("Types (IPI Stream)", 1)[0]
+    matches = list(RECORD.finditer(types))
+    records = {}
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(types)
+        records[int(match.group(1), 16)] = (match.group(2), match.group(3), types[match.end():end])
+    definitions = [body for kind, title, body in records.values()
+                   if kind in ("LF_STRUCTURE", "LF_CLASS") and title == name and "forward ref" not in body]
+    if len(definitions) != 1:
+        raise ValueError(f"Expected one definition of {name}, found {len(definitions)}")
+    fields = int(re.search(r"field list: 0x([0-9A-F]+)", definitions[0]).group(1), 16)
+    return [(kind, records[int(target, 16)][1], int(offset or pointer), int(index) if index else None)
+            for kind, target, offset, pointer, index in BASE.findall(records[fields][2])]
+
+
 def verify_decorated_methods(image, link_map, pdb):
     pe = PeImage(image.read_bytes())
     public = indexed_publics(MsfFile(pdb.read_bytes()))
@@ -55,7 +79,7 @@ def execute(args, arch, coverage=None):
     headless = args.ghidra / "support" / ("analyzeHeadless.bat" if os.name == "nt" else "analyzeHeadless")
     log = run([headless, args.projects, project, "-import", image, "-scriptPath", HERE, "-postScript",
                "ProbeMsvcRtti.java", image, "-postScript", "PrepareMsvcClasses.java", fields], root / "ghidra.log")
-    if "ProbeMsvcRtti.java> ORIGINAL_MSVC_HIERARCHY " not in log or "PrepareMsvcClasses.java> CURATED_MSVC_FIELDS classes=9 fields=11" not in log:
+    if "ProbeMsvcRtti.java> ORIGINAL_MSVC_HIERARCHY " not in log or "PrepareMsvcClasses.java> CURATED_MSVC_FIELDS classes=12 fields=14" not in log:
         raise ValueError("Missing original class hierarchy or analyst field measurements")
     outputs = root / "generated"
     outputs.mkdir()
@@ -81,8 +105,9 @@ def execute(args, arch, coverage=None):
     if hashes[0] != hashes[1] or digest(pdb) == metadata["pdbSha256"]:
         raise ValueError("The two independent Forge generations must agree")
     publics = {}
+    dumps = {}
     for name, path in (("production", pdb), ("reference", reference / "compiler.pdb")):
-        dump = run([args.pdbutil, "dump", "-types", "-ids", "-symbols", "-publics", path], root / (name + ".txt"))
+        dump = dumps[name] = run([args.pdbutil, "dump", "-types", "-ids", "-symbols", "-publics", path], root / (name + ".txt"))
         publics[name] = verify_decorated_methods(image, reference / "classes.map", path)
         if not re.search(r"language = c\+\+(?:\s|,|$)", dump):
             raise ValueError(f"Missing C++ compilation language in the {name} PDB")
@@ -90,6 +115,11 @@ def execute(args, arch, coverage=None):
                        "shapes::Drawing", "right::Tag", "left::Tag", "?measure@Drawing@shapes@@", "?adjust@Drawing@shapes@@"):
             if marker not in dump:
                 raise ValueError(f"Missing {marker} in the {name} PDB")
+    bases = {name: {owner: base_records(dump, owner) for owner in DERIVED} for name, dump in dumps.items()}
+    if [record[:2] for record in bases["reference"]["shapes::Crown"]] != [("LF_VBCLASS", "shapes::Trunk")]:
+        raise ValueError("MSVC no longer gives Crown only its virtual base Trunk: " + str(bases["reference"]["shapes::Crown"]))
+    if bases["production"] != bases["reference"]:
+        raise ValueError(f"The base records differ from MSVC's: {bases}")
     if publics["production"] != publics["reference"]:
         raise ValueError("The two public indexes disagree on the four original decorated methods")
     member, = [rva for name, rva in publics["production"].items() if name.startswith("?measure@Drawing@shapes@@")]
