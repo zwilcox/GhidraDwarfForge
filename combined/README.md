@@ -1,6 +1,6 @@
 # Combined Java coverage
 
-Single-run measurement for [f71724e1204987c01a3ae4c364c87af193d99366](https://github.com/zwilcox/GhidraDwarfForge/commit/f71724e1204987c01a3ae4c364c87af193d99366); [CI run 50583933698](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/50583933698).
+Single-run measurement for [d8405a7cdf0519b93ac6bcc24b5892bf0daa0cfb](https://github.com/zwilcox/GhidraDwarfForge/commit/d8405a7cdf0519b93ac6bcc24b5892bf0daa0cfb); [CI run 50664116984](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/50664116984).
 
 This unions matching JaCoCo execution probes. It does not add or average percentages. Every production Java class remains in each denominator, including GUI/framework code and classes that were never loaded. Native C, Python, shell and external libraries are outside this Java metric.
 
@@ -38,8 +38,8 @@ Production JAR SHA-256: `fc1d0503d5dd76d9d0c7af6ed04b61bf04c2c42bd0119527beac5e8
 
 ## Changed executable Java
 
-Compared with `6fafe1617eb3f32b86b4ac11db543d0c48b2615d`: MEASURED.
+Compared with `f71724e1204987c01a3ae4c364c87af193d99366`: NOT_APPLICABLE.
 
-Lines: 99.1% (424/428); branches: 94.2% (325/345).
+Lines: not applicable; branches: not applicable.
 
 Targets: 90% lines, 85% branches minimum, 90% branches preferred. No executable changes are reported as not applicable, never as 100%.
