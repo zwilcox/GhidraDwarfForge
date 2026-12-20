@@ -313,7 +313,7 @@ jobs:
       - name: Install pinned Ghidra
         run: python3 -B support/ci/install-ghidra.py
 
-      - name: Fetch pinned Java coverage tools, JUnit and checker codec
+      - name: Fetch pinned Java coverage tools, JUnit, checker codec and Error Prone annotations
         run: |
           set -euo pipefail
           directory="$RUNNER_TEMP/coverage-tools"
@@ -326,11 +326,13 @@ jobs:
               fi
             done
             echo "$digest  $destination" | sha256sum -c -
-          done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256 support/ci/junit.sha256)
+          done < <(cat support/ci/jacoco-tools.sha256 support/ci/checker-codec.sha256 support/ci/junit.sha256 \
+              support/ci/error-prone-annotations.sha256)
           {
             echo "FORGE_PINNED_COVERAGE_TOOLS=$directory"
             echo "FORGE_CHECKER_CODEC_JAR=$directory/$(awk '{print $2}' support/ci/checker-codec.sha256)"
             echo "FORGE_JUNIT_JAR=$directory/$(awk '{print $2}' support/ci/junit.sha256)"
+            echo "FORGE_ERROR_PRONE_ANNOTATIONS_JAR=$directory/$(awk '{print $2}' support/ci/error-prone-annotations.sha256)"
           } >> "$GITHUB_ENV"
 
       - name: Build extension
@@ -364,6 +366,7 @@ jobs:
             python3 -B -m unittest discover -s src/test/python -p test_call_origin_inventory.py -v
             python3 -B -m unittest discover -s src/test/python -p test_test_code_coverage.py -v
             python3 -B -m unittest discover -s src/test/coverage -p 'test_*.py' -v
+            python3 -B -m unittest discover -s src/test/pdb/prototype -p 'test_*.py' -v
             python3 -B src/test/integration/mips-fpr-system-diagnostics-test.py
             python3 -B src/test/integration/curated-thunk-entry-test.py
             python3 -B src/test/integration/build-mips-gdb-test.py
@@ -373,6 +376,7 @@ jobs:
             python3 -B src/test/coverage/mutation-check.py \
                 --classes build/classes/java/main --tests build/classes/java/test \
                 --portable-tests build/classes/java/portableTest --junit "$FORGE_JUNIT_JAR" \
+                --compiler-annotations "$FORGE_ERROR_PRONE_ANNOTATIONS_JAR" \
                 --java-home "$JAVA_HOME" --ghidra "$GHIDRA_INSTALL_DIR" \
                 --output build/test-results/extension-build/high-risk-mutations
             python3 -B src/test/integration/check-call-values.py build/test-results/call-values/vectors.json
@@ -479,8 +483,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release build/test-results/release-package
-          version=$(tr -d '\r\n' < VERSION)
-          output="release/GhidraDwarfForge-$version-ghidra-12.2.zip"
+          output="release/GhidraDwarfForge-unreleased-ghidra-12.2.zip"
           support/assemble-release.sh base-extension/*.zip "$output"
           support/assemble-release.sh base-extension/*.zip \
             release/rebuilt.zip
@@ -1576,14 +1579,6 @@ jobs:
           python3 src/test/integration/file-digests.py \
             "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge" \
             "$TARGET" "${extra[@]}"
-
-      - name: "[target-077] Typed ELF build-ID observations and independent GNU note oracle"
-        if: contains(fromJSON(matrix.steps), 'target-077')
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          python3 src/test/integration/elf-build-id.py \
-            "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge" "$TARGET"
 
       - name: "[target-078] Read-only export report claims and independent JSON oracle"
         if: contains(fromJSON(matrix.steps), 'target-078')
@@ -3283,6 +3278,27 @@ jobs:
     permissions:
       contents: read
 
+  # Each runs cdb on its own compiler-built reference, as pdb-class-reference does.
+  pdb-line-reference:
+    uses: ./.github/workflows/pdb-line-reference.yml
+    permissions:
+      contents: read
+
+  pdb-local-reference:
+    uses: ./.github/workflows/pdb-local-reference.yml
+    permissions:
+      contents: read
+
+  pdb-machine-reference:
+    uses: ./.github/workflows/pdb-machine-reference.yml
+    permissions:
+      contents: read
+
+  pdb-type-reference:
+    uses: ./.github/workflows/pdb-type-reference.yml
+    permissions:
+      contents: read
+
   linux-x86-export-reference:
     needs: [ release-package, native-linux, pdb-class-reference ]
     runs-on: ubuntu-24.04
@@ -3977,18 +3993,11 @@ jobs:
           & pwsh -NoLogo -NoProfile -File .\src\test\integration\headless-wrapper.ps1 2>&1 |
             Tee-Object -FilePath "$resultDirectory\headless-wrapper.log"
           if ($LASTEXITCODE -ne 0) { throw "PowerShell wrapper checks failed with exit code $LASTEXITCODE" }
-          & .\gradlew.bat formatterPlanSmoke exportPhaseSmoke dwarfTargetSmoke variableStorageSmoke addressNormalizerSmoke outputPathPolicySmoke strictDwarfReaderSmoke exportReportSmoke `
-            dwarfCompilationUnitSmoke sourceRelocationBoundarySmoke `
-            syntheticSourceSmoke sourcePartitionSmoke sourceBundleSmoke sourceBundleStoreSmoke sourceBundleFilesSmoke annotationTextSmoke annotatedSourceSmoke artifactPairPublisherSmoke ghidraTargetAgreementSmoke `
-            opaqueRegisterEffectsSmoke registerBodyCoverageSmoke outsideBodyFlowSmoke mixedParameterPrefixSmoke mipsAbiFlagsSmoke arm32CallPolicySmoke cortexM3ProfileSmoke ghidraCortexM3ProfileSmoke ghidraCortexMCodeSmoke firmwareMemoryMapSmoke ghidraFirmwareMemoryMapSmoke ghidraMmioEvidenceSmoke firmwareInputsSmoke mipsFp32PairSmoke qualifiedFunctionNameSmoke externalFunctionInventorySmoke dwarfAddressRangesSmoke `
-            callOriginSymbolsSmoke functionAliasSymbolsSmoke dynamicSymbolMirrorSmoke sectionlessDynamicSymbolsSmoke sectionlessUnwindSmoke mipsFunctionAliasSymbolsSmoke arm32FunctionAliasSymbolsSmoke ghidraFunctionAliasesSmoke localSymbolMergeSmoke arm32ModeSymbolsSmoke ghidraArm32FunctionModesSmoke arm32SectionModesSmoke ghidraArm32SectionModesSmoke ghidraArmBe8ProfileSmoke dynamicParameterStorageSmoke indirectParameterStorageSmoke curatedThunkSmoke parallelDecompilationSmoke functionRelationsSmoke functionRelationExtractionSmoke callingConventionPolicySmoke functionPointerCallPolicySmoke customCallStorageSmoke compilerCallPolicySmoke i386AbiSelectionSmoke aarch64AbiSelectionSmoke aarch64ParameterAllocationSmoke i386ParameterAllocationSmoke allocationDecompilerSmoke floatingTypeLayoutSmoke mipsN32ParameterAllocationSmoke delayedReturnPrefixSmoke truncatedStackDepthSmoke mipsFloatingCallPolicySmoke mipsAggregateCallPolicySmoke mipsWideCallPolicySmoke formalFunctionReturnSmoke recoveredReturnSmoke recoveredParameterSmoke dynamicCompositeOrderSmoke truncatedSpaceStoreSmoke `
-            registerCopySmoke secondRegisterCopySmoke registerCopyChainSmoke laterRegisterLocalSmoke definedRegisterLocalSmoke localDefinitionFlowSmoke localCallLifetimeSmoke callMemoryEffectsSmoke localMappingsSmoke mutableStackMappingsSmoke compositeValueFlowSmoke lexicalScopeEvidenceSmoke lexicalScopeModelSmoke objectParameterSmoke classScopeSmoke classScopeNamesSmoke globalScopeNamesSmoke classScopeModelSmoke inheritanceModelSmoke inheritanceBindingEvidenceSmoke declarationBindingEvidenceSmoke cxxProfileSmoke vtableBindingEvidenceSmoke vtableSymbolsSmoke classBindingEvidenceSmoke staticBindingEvidenceSmoke staticScopeExtractionSmoke staticRecoverySmoke classScopeExtractionSmoke mergedLocalLifetimeSmoke stackValueFlowSmoke intraInstructionFlowSmoke registerByteSliceFlowSmoke armCompositeParameterAllocationSmoke armHfaParameterAllocationSmoke upperAliasValueFlowSmoke terminalStackValueSmoke stackLocalIdentitySmoke stackLocalLifetimeSmoke stackControlFlowSmoke stackSpillSmoke directLeafCallSmoke inspectedCallsSmoke compositeRegisterPrefixSmoke stackFirstUseSmoke pathTraversalSmoke fileDigestsSmoke `
-            elfBuildIdSmoke exportReportClaimsSmoke debugCompressionSmoke matchedElfPrefixSmoke `
-            matchedElfAllocationsSmoke exportArtifactHashBindingSmoke exportReportDetailsSmoke executableProgramBytesSmoke `
+          & .\gradlew.bat --continue ciSmokeTests `
             2>&1 |
             Tee-Object -FilePath "$resultDirectory\native-independent.log"
           if ($LASTEXITCODE -ne 0) {
-            throw "focused Windows checks failed with exit code $LASTEXITCODE"
+            throw "Windows ciSmokeTests failed with exit code $LASTEXITCODE"
           }
 
       - name: Windows file-lock publication rollback
@@ -4570,6 +4579,10 @@ jobs:
       - target-group-validation
       - linux-x86-export-reference
       - pdb-class-reference
+      - pdb-line-reference
+      - pdb-local-reference
+      - pdb-machine-reference
+      - pdb-type-reference
       - pdb-cdb
       - pdb-ghidra-import
       - cortex-m-profile
@@ -4596,6 +4609,10 @@ jobs:
           RISCV_RESULT: ${{ needs.riscv-profile.result }}
           LINUX_REFERENCE_RESULT: ${{ needs.linux-x86-export-reference.result }}
           PDB_CLASS_REFERENCE_RESULT: ${{ needs.pdb-class-reference.result }}
+          PDB_LINE_REFERENCE_RESULT: ${{ needs.pdb-line-reference.result }}
+          PDB_LOCAL_REFERENCE_RESULT: ${{ needs.pdb-local-reference.result }}
+          PDB_MACHINE_REFERENCE_RESULT: ${{ needs.pdb-machine-reference.result }}
+          PDB_TYPE_REFERENCE_RESULT: ${{ needs.pdb-type-reference.result }}
           PDB_GHIDRA_IMPORT_RESULT: ${{ needs.pdb-ghidra-import.result }}
           PDB_CDB_RESULT: ${{ needs.pdb-cdb.result }}
           WINDOWS_HOST_RESULT: ${{ needs.windows-host.result }}
@@ -4607,7 +4624,9 @@ jobs:
           for result in "$WORKFLOW_LINT_RESULT" "$NATIVE_LINUX_RESULT" \
               "$NATIVE_WINDOWS_RESULT" "$EXTENSION_BUILD_RESULT" \
               "$RELEASE_PACKAGE_RESULT" "$TARGET_INTEGRATION_RESULT" "$TARGET_COVERAGE_RESULT" "$TARGET_GROUP_VALIDATION_RESULT" \
-              "$LINUX_REFERENCE_RESULT" "$PDB_CLASS_REFERENCE_RESULT" "$PDB_CDB_RESULT" "$PDB_GHIDRA_IMPORT_RESULT" "$WINDOWS_HOST_RESULT" \
+              "$LINUX_REFERENCE_RESULT" "$PDB_CLASS_REFERENCE_RESULT" "$PDB_LINE_REFERENCE_RESULT" \
+              "$PDB_LOCAL_REFERENCE_RESULT" "$PDB_MACHINE_REFERENCE_RESULT" "$PDB_TYPE_REFERENCE_RESULT" \
+              "$PDB_CDB_RESULT" "$PDB_GHIDRA_IMPORT_RESULT" "$WINDOWS_HOST_RESULT" \
               "$WINDOWS_EXPORT_GDB_RESULT" "$CORTEX_M_RESULT" "$CORTEX_M_PROFILES_RESULT" "$RISCV_RESULT" \
               "$COMBINED_COVERAGE_RESULT"; do
             if [[ "$result" != success ]]; then

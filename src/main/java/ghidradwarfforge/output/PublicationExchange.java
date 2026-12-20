@@ -6,22 +6,31 @@ import com.sun.jna.WString;
 import com.sun.jna.win32.StdCallLibrary;
 import java.io.IOException;
 import java.nio.file.FileSystemException;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
+import java.util.function.Supplier;
 
 /** Swap two existing leaf names without exposing an empty public name or discarding its occupant. */
 interface PublicationExchange {
     void exchange(Path privateName, Path publicName) throws IOException;
 
-    static PublicationExchange open() throws IOException {
-        String host = System.getProperty("os.name");
-        if (host.equals("Linux")) return LinuxAtomicRename.forOutputExchange()::exchange;
-        if (host.startsWith("Windows")) {
-            try { return new WindowsExchange(); }
-            catch (RuntimeException | LinkageError unavailable) {
-                throw new IOException("Windows transactional rename is unavailable", unavailable);
-            }
+    static void requireSupportedHost(String host) throws IOException {
+        if (!host.equals("Linux") && !host.startsWith("Windows")) {
+            throw new IOException("GhidraDwarfForge export requires a Linux or Windows host (found " + host + ")");
         }
-        throw new IOException("No atomic file exchange is available on " + host);
+    }
+
+    static PublicationExchange open() throws IOException {
+        return open(System.getProperty("os.name"), WindowsExchange::new);
+    }
+
+    static PublicationExchange open(String host, Supplier<PublicationExchange> windowsExchange) throws IOException {
+        requireSupportedHost(host);
+        if (host.equals("Linux")) return LinuxAtomicRename.forOutputExchange()::exchange;
+        try { return windowsExchange.get(); }
+        catch (RuntimeException | LinkageError unavailable) {
+            throw new IOException("Windows transactional rename is unavailable", unavailable);
+        }
     }
 
     final class WindowsExchange implements PublicationExchange {
@@ -72,7 +81,11 @@ interface PublicationExchange {
             }
         }
 
-        static WString wide(Path file) {
+        static WString wide(Path file) throws IOException {
+            if (file.getFileSystem() != FileSystems.getDefault()) {
+                throw new IOException("Windows export publication requires native paths and hard links " +
+                    "on the output filesystem: " + file);
+            }
             String path = file.toAbsolutePath().toString();
             if (path.startsWith("\\\\?\\")) return new WString(path);
             return new WString(path.startsWith("\\\\") ? "\\\\?\\UNC\\" + path.substring(2) : "\\\\?\\" + path);

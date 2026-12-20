@@ -2,6 +2,9 @@
 set -u
 
 printf '%s\n' "$@" >"$FAKE_ARGUMENT_LOG"
+if [[ -n "${FAKE_PROJECT_MODE_LOG:-}" ]]; then
+    stat -c '%a' -- "$1" >"$FAKE_PROJECT_MODE_LOG" || exit 1
+fi
 if [[ -n "${FAKE_NEW_LOG:-}" ]]; then
     printf '%s\n' 'concurrent save' > "$FAKE_NEW_LOG"
 fi

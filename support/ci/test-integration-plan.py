@@ -38,8 +38,8 @@ def admit(jobs):
 
 class InventoryTests(unittest.TestCase):
     def test_preserves_each_architecture_once(self):
-        expected = {'x86_64': (146, 8), 'aarch64': (97, 6), 'arm32': (50, 4),
-            'mips32be': (54, 3), 'mips32le': (54, 3)}
+        expected = {'x86_64': (145, 8), 'aarch64': (96, 6), 'arm32': (49, 4),
+            'mips32be': (53, 3), 'mips32le': (53, 3)}
         matrix = plan.matrix(INVENTORY)['include']
         self.assertEqual(24, len(matrix))
         for target, (count, groups) in expected.items():
@@ -143,7 +143,7 @@ class InventoryTests(unittest.TestCase):
 
     def test_retired_steps_remain_in_the_historical_inventory_only(self):
         retired = {row['id'] for row in INVENTORY['steps'] if 'retiredBecause' in row}
-        self.assertEqual({'target-014', 'target-074', 'target-085', 'target-086'}, retired)
+        self.assertEqual({'target-014', 'target-074', 'target-077', 'target-085', 'target-086'}, retired)
         for group in plan.matrix(INVENTORY)['include']:
             self.assertTrue(retired.isdisjoint(json.loads(group['steps'])))
 

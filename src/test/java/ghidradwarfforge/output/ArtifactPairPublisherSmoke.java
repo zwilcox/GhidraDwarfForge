@@ -37,7 +37,7 @@ public final class ArtifactPairPublisherSmoke {
             Files.setLastModifiedTime(artifactStage, FileTime.fromMillis(1_700_000_001_000L));
             Files.setLastModifiedTime(sourceStage, FileTime.fromMillis(1_700_000_002_000L));
             try {
-                ArtifactPairPublisher.publish(artifactStage, artifact, sourceStage, source,
+                FixtureArtifactPairPublisher.publish(artifactStage, artifact, sourceStage, source,
                     () -> {
                         throw new IOException("controlled publication failure");
                     });
@@ -60,7 +60,7 @@ public final class ArtifactPairPublisherSmoke {
 
             write(artifactStage, "new artifact");
             write(sourceStage, "new source");
-            ArtifactPairPublisher.publish(artifactStage, artifact, sourceStage, source);
+            FixtureArtifactPairPublisher.publish(artifactStage, artifact, sourceStage, source);
             assertText(artifact, "new artifact");
             assertText(source, "new source");
             try (var files = Files.list(directory)) {
@@ -74,7 +74,7 @@ public final class ArtifactPairPublisherSmoke {
             write(artifactStage, "fresh artifact");
             write(sourceStage, "fresh source");
             try {
-                ArtifactPairPublisher.publish(artifactStage, artifact, sourceStage, source,
+                FixtureArtifactPairPublisher.publish(artifactStage, artifact, sourceStage, source,
                     () -> {
                         throw new IOException("controlled fresh failure");
                     });
@@ -92,7 +92,7 @@ public final class ArtifactPairPublisherSmoke {
             write(artifact, "preserved artifact");
             write(source, "preserved source");
             try {
-                ArtifactPairPublisher.stageAndPublish(artifact, source,
+                FixtureArtifactPairPublisher.stageAndPublish(artifact, source,
                     stage -> write(stage, "cancelled artifact"),
                     stage -> write(stage, "cancelled source"), () -> {
                         throw new ControlledCancellation();
@@ -137,20 +137,20 @@ public final class ArtifactPairPublisherSmoke {
             Path artifact = directory.resolve("time-" + artifactMillis + ".dbg");
             Path source = Path.of(artifact + ".c");
             FileTime artifactTime = FileTime.fromMillis(artifactMillis);
-            ArtifactPairPublisher.StagedWriter artifactWriter = stage -> {
+            FixtureArtifactPairPublisher.StagedWriter artifactWriter = stage -> {
                 write(stage, "timestamp artifact");
                 Files.setLastModifiedTime(stage, artifactTime);
             };
-            ArtifactPairPublisher.StagedWriter sourceWriter = stage -> {
+            FixtureArtifactPairPublisher.StagedWriter sourceWriter = stage -> {
                 write(stage, "timestamp source");
                 Files.setLastModifiedTime(stage, sourceTime);
             };
             if (fresh) {
-                ArtifactPairPublisher.stageAndPublishNew(artifact, source, artifactWriter,
+                FixtureArtifactPairPublisher.stageAndPublishNew(artifact, source, artifactWriter,
                     sourceWriter, () -> { });
             }
             else {
-                ArtifactPairPublisher.stageAndPublish(artifact, source, artifactWriter,
+                FixtureArtifactPairPublisher.stageAndPublish(artifact, source, artifactWriter,
                     sourceWriter, () -> { });
             }
             FileTime expected = artifactTime.compareTo(sourceTime) < 0 ? sourceTime : artifactTime;
@@ -166,12 +166,12 @@ public final class ArtifactPairPublisherSmoke {
     private static void testFreshPublication(Path directory) throws Exception {
         Path artifact = directory.resolve("pair.dbg");
         Path source = directory.resolve("pair.dbg.c");
-        ArtifactPairPublisher.stageAndPublishNew(artifact, source, stage -> write(stage, "new artifact"),
+        FixtureArtifactPairPublisher.stageAndPublishNew(artifact, source, stage -> write(stage, "new artifact"),
             stage -> write(stage, "new source"), () -> { });
         assertText(artifact, "new artifact");
         assertText(source, "new source");
         try {
-            ArtifactPairPublisher.stageAndPublishNew(artifact, source,
+            FixtureArtifactPairPublisher.stageAndPublishNew(artifact, source,
                 stage -> { throw new AssertionError("existing pair reached exporter"); },
                 stage -> { throw new AssertionError("existing pair reached source writer"); }, () -> { });
             throw new AssertionError("fresh publication overwrote a prior generation");
@@ -183,7 +183,7 @@ public final class ArtifactPairPublisherSmoke {
         Files.delete(source);
         // A destination appearing after the read-only preflight is still protected.
         try {
-            ArtifactPairPublisher.stageAndPublishNew(artifact, source, stage -> write(stage, "unused artifact"),
+            FixtureArtifactPairPublisher.stageAndPublishNew(artifact, source, stage -> write(stage, "unused artifact"),
                 stage -> write(stage, "unused source"), () -> write(source, "concurrent source"));
             throw new AssertionError("fresh publication replaced a late source");
         }
@@ -196,7 +196,7 @@ public final class ArtifactPairPublisherSmoke {
         write(artifactStage, "staged artifact");
         write(sourceStage, "staged source");
         try {
-            ArtifactPairPublisher.publishNew(directory.resolve(".").resolve(artifactStage.getFileName()), artifact, sourceStage, source,
+            FixtureArtifactPairPublisher.publishNew(directory.resolve(".").resolve(artifactStage.getFileName()), artifact, sourceStage, source,
                 () -> write(source, "source created between installations"));
             throw new AssertionError("second installation overwrote a concurrent source");
         }
@@ -205,7 +205,7 @@ public final class ArtifactPairPublisherSmoke {
         if (Files.exists(artifact)) throw new AssertionError("exclusive pair rollback left first installation");
         Files.delete(source);
         try {
-            ArtifactPairPublisher.publishNew(artifactStage, artifact, sourceStage, source,
+            FixtureArtifactPairPublisher.publishNew(artifactStage, artifact, sourceStage, source,
                 () -> { throw new java.util.concurrent.CancellationException("controlled cancellation after first installation"); });
             throw new AssertionError("exclusive pair ignored unchecked cancellation");
         }
@@ -214,7 +214,7 @@ public final class ArtifactPairPublisherSmoke {
         Files.delete(artifactStage);
         Files.delete(sourceStage);
         try {
-            ArtifactPairPublisher.stageAndPublishNew(artifact, source, stage -> write(stage, "cancel artifact"),
+            FixtureArtifactPairPublisher.stageAndPublishNew(artifact, source, stage -> write(stage, "cancel artifact"),
                 stage -> write(stage, "cancel source"), () -> { throw new ghidra.util.exception.CancelledException(); });
             throw new AssertionError("fresh publication ignored cancellation");
         }
@@ -254,7 +254,7 @@ public final class ArtifactPairPublisherSmoke {
         write(sourceStage, "replacement source");
         boolean[] artifactInstalled = { false };
         try {
-            ArtifactPairPublisher.publish(artifactStage, artifactTarget, sourceStage,
+            FixtureArtifactPairPublisher.publish(artifactStage, artifactTarget, sourceStage,
                 sourceTarget, () -> {
                     assertText(artifactTarget, "replacement artifact");
                     artifactInstalled[0] = true;

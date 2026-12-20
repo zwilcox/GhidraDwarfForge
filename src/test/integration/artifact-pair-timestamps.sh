@@ -70,8 +70,9 @@ grep -Fxq "SOURCE_OBJFILE=$artifact" "$work/before.txt"
 grep -Fq "$original'" "$work/before.txt"
 test "$(cat "$work/before.stderr")" = 'warning: Source file is more recent than executable.'
 
+fixture_sources="$repository/src/test/java/ghidradwarfforge/output"
 javac --release 25 -cp "$classpath" -sourcepath "$sourcepath" -d "$work/classes" \
-    "$repository/src/test/java/ghidradwarfforge/output/ArtifactPairTimestampFixture.java"
+    "$fixture_sources/ArtifactPairTimestampFixture.java" "$fixture_sources/FixtureArtifactPairPublisher.java"
 LC_ALL=C java -cp "$work/classes:$classpath" ghidradwarfforge.output.ArtifactPairTimestampFixture \
     "$work/template.dbg" "$source" "$artifact" "$published_source" > "$work/publication.txt"
 readelf -h -S -n --debug-dump=info --debug-dump=abbrev --debug-dump=aranges \

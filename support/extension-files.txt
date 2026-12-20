@@ -1,7 +1,6 @@
 LICENSE
 Module.manifest
 THIRD_PARTY_NOTICES.md
-VERSION
 extension.properties
 ghidra_scripts/ExportCompressedGhidraDwarfForge.java
 ghidra_scripts/ExportGhidraDwarfForge.java

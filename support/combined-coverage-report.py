@@ -68,30 +68,28 @@ def read_xml(path):
         'xmlSha256': hashlib.sha256(payload).hexdigest()}, decisions
 
 
-def verify(directory, inventory, sources, repository, commit, run_id, local_preview=False):
+def verify(directory, inventory, sources, repository, commit, run_id):
     if (not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository)
             or not re.fullmatch(r'[0-9a-f]{40}', commit) or not isinstance(run_id, int) or run_id <= 0):
         raise ValueError('invalid combined report provenance')
     record = json.loads(policy.javaexec.regular(directory / 'summary.json', 4 * 1024 * 1024).read_text())
     names = {path.relative_to(sources).as_posix() for path in sources.rglob('*.java')}
     classification = policy.inventory(inventory, names)
-    expected_status = 'LOCAL_BASELINE' if local_preview else 'VERIFIED_HOSTED_MEASUREMENT'
-    if (record.get('schema') != 1 or record.get('status') != expected_status or record.get('fixtureOnly')
+    if (record.get('schema') != 1 or record.get('status') != 'VERIFIED_HOSTED_MEASUREMENT' or record.get('fixtureOnly')
             or record.get('inventorySha256') != policy.javaexec.digest(inventory)
             or not re.fullmatch(r'[0-9a-f]{64}', record.get('productionJarSha256', ''))
             or record.get('nativeCMeasured') is not False or set(record.get('layers', {})) != set(LAYERS)):
         raise ValueError('invalid or differently scoped combined measurement')
-    if not local_preview:
-        cohort = {'commit': commit, 'run': str(run_id)}
-        if record.get('cohort') != cohort:
-            raise ValueError('combined measurement does not belong to this CI run')
-        origins = record.get('origins', [])
-        expected = {'javaexec', 'linux', 'linux_aarch64', 'linux_arm32', 'linux_mips32be', 'linux_mips32le',
-            'linux_host', 'windows', 'firmware'}
-        if (len(origins) != len(expected) or {origin.get('kind') for origin in origins} != expected
-                or any(origin.get('commit') != commit or origin.get('run') != str(run_id) for origin in origins)
-                or sum(origin.get('sessions', 0) for origin in origins) != record.get('sessions')):
-            raise ValueError('combined measurement has mixed or incomplete origins')
+    cohort = {'commit': commit, 'run': str(run_id)}
+    if record.get('cohort') != cohort:
+        raise ValueError('combined measurement does not belong to this CI run')
+    origins = record.get('origins', [])
+    expected = {'javaexec', 'linux', 'linux_aarch64', 'linux_arm32', 'linux_mips32be', 'linux_mips32le',
+        'linux_host', 'windows', 'firmware'}
+    if (len(origins) != len(expected) or {origin.get('kind') for origin in origins} != expected
+            or any(origin.get('commit') != commit or origin.get('run') != str(run_id) for origin in origins)
+            or sum(origin.get('sessions', 0) for origin in origins) != record.get('sessions')):
+        raise ValueError('combined measurement has mixed or incomplete origins')
     layers, populations, decisions = {}, [], None
     for layer in LAYERS:
         measured, gaps = read_xml(directory / 'xml' / (layer + '.xml'))
@@ -112,23 +110,21 @@ def verify(directory, inventory, sources, repository, commit, run_id, local_prev
             policy.add(layers['combined']['sources'][name] for name in members), target)}
     if record.get('overall') != overall or record.get('groups') != groups:
         raise ValueError('combined target assessment changed')
-    code = None
-    if not local_preview:
-        declared = record.get('changedCode', {})
-        code = changed.report(sources.resolve().parents[2], declared.get('baseCommit', ''), commit,
-            directory / 'xml/combined.xml', classification['targets']['substantialChangedLogic'])
-        if code != declared:
-            raise ValueError('changed-code measurement does not match source history and XML')
+    declared = record.get('changedCode', {})
+    code = changed.report(sources.resolve().parents[2], declared.get('baseCommit', ''), commit,
+        directory / 'xml/combined.xml', classification['targets']['substantialChangedLogic'])
+    if code != declared:
+        raise ValueError('changed-code measurement does not match source history and XML')
     applicable = list(overall.values())
     for group in ('binaryAndLocationCorrectness', 'fileTransactionsAndValidation'):
         applicable.extend(groups[group]['metrics'].values())
-    targets_met = all(value['targetMet'] is True for value in applicable) and code is not None and code['targetsMet']
-    if not local_preview and record.get('targetsMet') != targets_met:
+    targets_met = all(value['targetMet'] is True for value in applicable) and code['targetsMet']
+    if record.get('targetsMet') != targets_met:
         raise ValueError('combined target gate result changed')
     result = {'schema': 1, 'scope': 'Combined Java probe union with the complete production denominator',
-        'measurement': 'LOCAL_PREVIEW' if local_preview else 'SINGLE_CI_RUN',
-        'publicationEligible': not local_preview and targets_met, 'repository': repository, 'commit': commit,
-        'runId': None if local_preview else run_id, 'sessions': record['sessions'],
+        'measurement': 'SINGLE_CI_RUN',
+        'publicationEligible': targets_met, 'repository': repository, 'commit': commit,
+        'runId': run_id, 'sessions': record['sessions'],
         'productionJarSha256': record['productionJarSha256'], 'inventorySha256': record['inventorySha256'],
         'origins': record['origins'], 'layers': layers, 'overall': overall, 'groups': groups,
         'changedCode': code, 'targetsMet': targets_met, 'nativeCMeasured': False}
@@ -157,17 +153,16 @@ def badge(label, value, threshold_met):
 '''
 
 
-def generate(directory, output, inventory, sources, repository, commit, run_id, local_preview=False):
-    result, gaps = verify(directory, inventory, sources, repository, commit, run_id, local_preview)
+def generate(directory, output, inventory, sources, repository, commit, run_id):
+    result, gaps = verify(directory, inventory, sources, repository, commit, run_id)
     output.mkdir(parents=True, exist_ok=False)
     policy.javaexec.save(output / 'summary.json', result)
     policy.javaexec.save(output / 'uncovered-decisions.json', gaps)
     for name, metric in (('lines', 'LINE'), ('branches', 'BRANCH')):
         value = result['overall'][metric]
-        label = ('Local Java ' if local_preview else 'Combined Java ') + name
+        label = 'Combined Java ' + name
         (output / (name + '.svg')).write_text(badge(label, value['percent'], value['targetMet']), encoding='utf-8')
     lines = ['# Combined Java coverage', '',
-        '**Local preview; mixed measurement origins; not eligible for publication.**' if local_preview else
         f'Single-run measurement for [{commit}](https://github.com/{repository}/commit/{commit}); [CI run {run_id}](https://github.com/{repository}/actions/runs/{run_id}).', '',
         'This unions matching JaCoCo execution probes. It does not add or average percentages. Every production Java class remains in each denominator, including GUI/framework code and classes that were never loaded. Native C, Python, shell and external libraries are outside this Java metric.', '',
         'The native-java layer includes standalone integration JVMs and measured interactive Linux GUI suites. Per-suite receipts identify the workflows and any uninstrumented child processes.', '',
@@ -195,12 +190,11 @@ def generate(directory, output, inventory, sources, repository, commit, run_id, 
         'Intentional forced-halt tests and uninstrumented nested JVMs may have behavioral evidence without measured probes. The retained origins in summary.json disclose forced-halt controls; these are not counted as covered executions.', '',
         'The existing JavaExec badge retains its original scope. Reports on the publication branch are written only after the protected main validation gate; PR artifacts remain provisional.', '',
         'Production JAR SHA-256: `' + result['productionJarSha256'] + '`.', '']
-    if result['changedCode'] is not None:
-        code = result['changedCode']
-        lines += ['## Changed executable Java', '',
-            f'Compared with `{code["baseCommit"]}`: {code["status"]}.', '',
-            'Lines: ' + display(code['LINE']) + '; branches: ' + display(code['BRANCH']) + '.', '',
-            'Targets: 90% lines, 85% branches minimum, 90% branches preferred. No executable changes are reported as not applicable, never as 100%.', '']
+    code = result['changedCode']
+    lines += ['## Changed executable Java', '',
+        f'Compared with `{code["baseCommit"]}`: {code["status"]}.', '',
+        'Lines: ' + display(code['LINE']) + '; branches: ' + display(code['BRANCH']) + '.', '',
+        'Targets: 90% lines, 85% branches minimum, 90% branches preferred. No executable changes are reported as not applicable, never as 100%.', '']
     (output / 'README.md').write_text('\n'.join(lines), encoding='utf-8')
     return result
 
@@ -212,7 +206,6 @@ def main():
     parser.add_argument('--repository', required=True)
     parser.add_argument('--commit', required=True)
     parser.add_argument('--run-id', type=int, required=True)
-    parser.add_argument('--local-preview', action='store_true')
     args = vars(parser.parse_args())
     result = generate(**args)
     print(json.dumps({key: result[key] for key in ('measurement', 'publicationEligible', 'overall')}))

@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import ghidradwarfforge.output.SourceBundle;
 import ghidradwarfforge.output.SourceBundleStore;
-import ghidradwarfforge.output.ArtifactPairPublisher;
 import ghidradwarfforge.output.CompanionArtifactPublisher;
 import ghidradwarfforge.output.FileDigests;
 import ghidradwarfforge.elf.DebugSectionCompression;
@@ -131,10 +130,12 @@ public class ExportFailedSourceContext extends GhidraScript {
                     byte[] sourceBefore = Files.exists(rejectedSource) ? Files.readAllBytes(rejectedSource) : null;
                     boolean refused = false;
                     try {
-                        ArtifactPairPublisher.stageAndPublish(rejected, rejectedSource,
-                            staged -> new MinimalDwarfSidecarExporter(DebugSectionCompression.NONE, Map.of(),
-                                bundle == null ? null : bundle.fileLayout()).export(Path.of(args[1]), staged, List.of(), annotated.source(), types),
-                            staged -> Files.writeString(staged, "unexpected source publication"), monitor::checkCancelled);
+                        CompanionArtifactPublisher.stageAndPublish(original, List.of(rejected, rejectedSource), stages -> {
+                            new MinimalDwarfSidecarExporter(DebugSectionCompression.NONE, Map.of(),
+                                bundle == null ? null : bundle.fileLayout())
+                                .export(original, stages.get(0), List.of(), annotated.source(), types);
+                            Files.writeString(stages.get(1), "unexpected source publication");
+                        }, monitor::checkCancelled);
                     }
                     catch (IllegalArgumentException expected) {
                         if (!expected.getMessage().equals("at least one function is required")) throw expected;

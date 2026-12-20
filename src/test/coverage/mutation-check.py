@@ -74,6 +74,20 @@ PROTECT_TEST = "ghidradwarfforge.GhidraProjectOutputProtectionSmoke"
 FIRMWARE = "ghidradwarfforge/firmware/FirmwareExportImage.java"
 # An oracle named "junit:<class>" runs that JUnit class through the console launcher.
 JUNIT = "junit:"
+PUBLICATION_HOST_TEST = JUNIT + "ghidradwarfforge.output.PublicationHostDiagnosticsTest"
+EXPORT_HOST_TEST = JUNIT + "ghidradwarfforge.GhidraExportHostTest"
+PUBLICATION_HOST_MUTANTS = [
+    ("export-skips-publication-host-preflight", "ghidradwarfforge/GhidraExportCommand.java", EXPORT_HOST_TEST,
+     "        CompanionArtifactPublisher.requireSupportedHost();\n        String executablePath",
+     "        String executablePath"),
+    ("linux-rename-error-drops-original-errno", "ghidradwarfforge/output/LinuxAtomicRename.java", PUBLICATION_HOST_TEST,
+     'rename failed (errno=" + error +', 'rename failed (errno=" + 0 +'),
+    ("linux-rename-error-propagates-strerror-failure", "ghidradwarfforge/output/LinuxAtomicRename.java", PUBLICATION_HOST_TEST,
+     "            detail = null;", "            throw unavailable;"),
+    ("windows-exchange-drops-native-cause", "ghidradwarfforge/output/PublicationExchange.java", PUBLICATION_HOST_TEST,
+     'throw new IOException("Windows transactional rename is unavailable", unavailable);',
+     'throw new IOException("Windows transactional rename is unavailable");'),
+]
 FIRMWARE_TEST = JUNIT + "ghidradwarfforge.firmware.FirmwareImageLifecycleTest"
 INHERITANCE = "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java"
 INHERITANCE_TEST = "ghidradwarfforge.dwarf.DwarfInheritanceExpressionSmoke"
@@ -368,6 +382,10 @@ PDB_WRITER_MUTANTS = [
      "for (int block = 1; block < blockCount; block += BLOCK_SIZE) {", "for (int block = 1; block < 2; block += BLOCK_SIZE) {"),
     ("msf-omits-stream-count-from-directory", PDB_MSF, PDB_TEST,
      "long directoryBytes = 4L + 4L * streams.size();", "long directoryBytes = 4L * streams.size();"),
+    ("msf-overflows-past-two-gibibytes", PDB_MSF, PDB_TEST,
+     "if (blocks > Integer.MAX_VALUE / BLOCK_SIZE) {", "if (false) {"),
+    ("msf-rejects-largest-file", PDB_MSF, PDB_TEST,
+     "if (blocks > Integer.MAX_VALUE / BLOCK_SIZE) {", "if (blocks >= Integer.MAX_VALUE / BLOCK_SIZE) {"),
     ("identity-accepts-wide-age", PDB_IDENTITY, PDB_TEST, "age < 0 || age > U32_MAX", "age < 0"),
     ("identity-shares-guid", PDB_IDENTITY, PDB_TEST, "this.guid = guid.clone();", "this.guid = guid;"),
     ("writer-maps-names-to-link-info", PDB_WRITER, PDB_TEST,
@@ -1037,6 +1055,8 @@ I386_ALLOCATION_TEST = "ghidradwarfforge.I386ParameterAllocationSmoke"
 AARCH64_ALLOCATION = "ghidradwarfforge/targets/Aarch64ParameterAllocation.java"
 AARCH64_ALLOCATION_TEST = "ghidradwarfforge.Aarch64ParameterAllocationSmoke"
 AARCH64_ALLOCATION_MUTANTS = [
+    ("aarch64-allocation-disowns-audited-prototype", AARCH64_ALLOCATION, AARCH64_ALLOCATION_TEST,
+     '"6ad78c7504e89518ca8205c4b78b99177bd49726c966d46074888b31e50afa25"', '"' + "0" * 64 + '"'),
     ("aarch64-allocation-loses-typedef", AARCH64_ALLOCATION, AARCH64_ALLOCATION_TEST,
      'type = alias.getBaseDataType();', 'break;'),
     ("aarch64-allocation-rejects-nine-bytes", AARCH64_ALLOCATION, AARCH64_ALLOCATION_TEST,
@@ -1193,8 +1213,6 @@ RUNTIME_RELOCATIONS_TEST = "ghidradwarfforge.elf.ElfRuntimeRelocationsSmoke"
 RELOCATION_EFFECTS = "ghidradwarfforge/elf/ElfRelocationEffects.java"
 RELOCATION_EFFECTS_TEST = "ghidradwarfforge.elf.ElfRelocationEffectsSmoke"
 ELF_READER = "ghidradwarfforge/elf/ElfImage.java"
-ELF_BUILD_ID = "ghidradwarfforge/elf/ElfBuildId.java"
-ELF_BUILD_ID_TEST = "ghidradwarfforge.elf.ElfBuildIdSmoke"
 ELF_READER_TEST = "ghidradwarfforge.elf.ElfImageReaderSmoke"
 ALLOCATIONS = "ghidradwarfforge/elf/MatchedElfAllocations.java"
 ALLOCATIONS_TEST = "ghidradwarfforge.elf.MatchedElfAllocationsSmoke"
@@ -1243,19 +1261,6 @@ GDB_COMPANION_MUTANTS = [
      "{{32, 36}, {46, 52}}", "{{32, 37}, {46, 52}}"),
     ("companion-omits-mapped-header-identity", GDB_COMPANION, GDB_COMPANION_TEST,
      "segment.fileSize >= image.headerBytes().length", "false"),
-]
-
-ELF_BUILD_ID_MUTANTS = [
-    ("build-id-ignores-following-padding-overlap", ELF_BUILD_ID, ELF_BUILD_ID_TEST,
-     "following != null && following.getKey() < end", "false"),
-    ("build-id-ignores-later-record-overlap", ELF_BUILD_ID, ELF_BUILD_ID_TEST,
-     "after != null && after.getKey() < layout.end", "false"),
-    ("build-id-accepts-container-overflow", ELF_BUILD_ID, ELF_BUILD_ID_TEST,
-     "size > Long.MAX_VALUE - offset", "false"),
-    ("build-id-accepts-oversized-occurrence", ELF_BUILD_ID, ELF_BUILD_ID_TEST,
-     "descriptorSize > MAX_BUILD_ID_BYTES", "false"),
-    ("build-id-accepts-invalid-observation-hex", ELF_BUILD_ID, ELF_BUILD_ID_TEST,
-     '!hex.get().matches("[0-9a-f]+")', "false"),
 ]
 
 DWARF_INPUT_TEST = "ghidradwarfforge.validation.DwarfOperandSmoke"
@@ -1481,6 +1486,96 @@ PUBLICATION_TIME_MUTANTS = [
      'Files.setLastModifiedTime(stages[0], sourceTime);', ''),
 ]
 FRAME_RANGES_TEST = "ghidradwarfforge.unwind.OriginalFrameRangesSmoke"
+DWARF_CHECKER = "ghidradwarfforge/validation/"
+DWARF_CHECKER_BOUNDS_TEST = "ghidradwarfforge.validation.DwarfCheckerBoundsSmoke"
+DWARF_CHECKER_BOUNDS_MUTANTS = [
+    ("dwarf-check-ignores-work-budget", DWARF_CHECKER + "DwarfBudget.java", DWARF_CHECKER_BOUNDS_TEST,
+     "units < 0 || units > remaining", "units < 0"),
+    ("dwarf-check-visits-attributes-free", DWARF_CHECKER + "DwarfUnits.java", DWARF_CHECKER_BOUNDS_TEST,
+     "budget.spend(1 + values.size());", "budget.spend(1);"),
+    ("dwarf-check-parses-declarations-free", DWARF_CHECKER + "DwarfAbbreviations.java", DWARF_CHECKER_BOUNDS_TEST,
+     "budget.spend(DwarfBudget.ABBREVIATION);\n            int tag", "int tag"),
+    ("dwarf-check-weighs-declarations-as-visits", DWARF_CHECKER + "DwarfAbbreviations.java", DWARF_CHECKER_BOUNDS_TEST,
+     "budget.spend(DwarfBudget.ABBREVIATION);\n            int tag", "budget.spend(1);\n            int tag"),
+    ("dwarf-check-parses-attribute-specs-free", DWARF_CHECKER + "DwarfAbbreviations.java", DWARF_CHECKER_BOUNDS_TEST,
+     "if (name == 0 && form == 0) break;\n                budget.spend(DwarfBudget.ABBREVIATION);",
+     "if (name == 0 && form == 0) break;"),
+    ("dwarf-check-reruns-line-contexts-free", DWARF_CHECKER + "DwarfLineProgram.java", DWARF_CHECKER_BOUNDS_TEST,
+     "budget.spend(body.remaining());", "/* context reruns uncharged */"),
+    ("dwarf-check-visits-line-entries-free", DWARF_CHECKER + "DwarfLineProgram.java", DWARF_CHECKER_BOUNDS_TEST,
+     "budget.spend(count * formats.length);", "/* entry visits uncharged */"),
+    ("dwarf-check-rereads-lists-free", DWARF_CHECKER + "DwarfLists.java", DWARF_CHECKER_BOUNDS_TEST,
+     "budget.spend(1);", "/* list rereads uncharged */"),
+    ("dwarf-check-reverifies-shared-list-expressions-free", DWARF_CHECKER + "DwarfUnits.java", DWARF_CHECKER_BOUNDS_TEST,
+     "budget.spend(bytes.remaining());", "/* list expressions uncharged */"),
+    ("dwarf-check-accepts-wrong-sibling", DWARF_CHECKER + "DwarfUnits.java", DWARF_CHECKER_BOUNDS_TEST,
+     "if (sibling.target() != offset) {", "if (false) {"),
+    ("dwarf-check-closes-sibling-at-children-end", DWARF_CHECKER + "DwarfUnits.java", DWARF_CHECKER_BOUNDS_TEST,
+     "(depth == nextSiblings.peek().depth() && tag != 0)", "depth == nextSiblings.peek().depth()"),
+    ("dwarf-check-accepts-constant-sibling", DWARF_CHECKER + "DwarfUnits.java", DWARF_CHECKER_BOUNDS_TEST,
+     'throw new IOException("DW_AT_sibling is not a reference within its unit");', "return sibling.value();"),
+    ("dwarf-check-rejects-section-sibling", DWARF_CHECKER + "DwarfUnits.java", DWARF_CHECKER_BOUNDS_TEST,
+     "if (sibling.form() == DwarfValue.REF_ADDR && sibling.value() >= unit.offset() &&",
+     "if (false && sibling.value() >= unit.offset() &&"),
+    ("dwarf-check-offsets-section-sibling", DWARF_CHECKER + "DwarfUnits.java", DWARF_CHECKER_BOUNDS_TEST,
+     "            return sibling.value();\n        }\n        throw", "            return unit.offset() + sibling.value();\n        }\n        throw"),
+    ("dwarf-check-section-sibling-before-unit", DWARF_CHECKER + "DwarfUnits.java", DWARF_CHECKER_BOUNDS_TEST,
+     "sibling.value() >= unit.offset() &&", "true &&"),
+    ("dwarf-check-section-sibling-past-unit", DWARF_CHECKER + "DwarfUnits.java", DWARF_CHECKER_BOUNDS_TEST,
+     "sibling.value() < unit.entries().end()) {", "true) {"),
+    ("dwarf-check-forgets-root-sibling", DWARF_CHECKER + "DwarfUnits.java", DWARF_CHECKER_BOUNDS_TEST,
+     "if (!visitor.nextSiblings.isEmpty()) throw", "if (false) throw"),
+    ("dwarf-check-skips-expression-targets", DWARF_CHECKER + "DwarfUnits.java", DWARF_CHECKER_BOUNDS_TEST,
+     "DwarfExpressions.verify(value.block(), unit, this::operationTarget)", "DwarfExpressions.verify(value.block(), unit)"),
+    ("dwarf-check-skips-list-expression-targets", DWARF_CHECKER + "DwarfUnits.java", DWARF_CHECKER_BOUNDS_TEST,
+     "DwarfExpressions.verify(bytes, unit, this::operationTarget)", "DwarfExpressions.verify(bytes, unit)"),
+    ("dwarf-check-skips-call-target", DWARF_CHECKER + "DwarfExpressions.java", DWARF_CHECKER_BOUNDS_TEST,
+     "case 0x99, 0xfa -> references.target(op, offset(input, 4, false), true);", "case 0x99, 0xfa -> input.skip(4);"),
+    ("dwarf-check-skips-call-ref-target", DWARF_CHECKER + "DwarfExpressions.java", DWARF_CHECKER_BOUNDS_TEST,
+     "case 0x9a, 0xfd -> references.target(op, offset(input, unit.offsetWidth(), true), false);",
+     "case 0x9a, 0xfd -> input.skip(unit.offsetWidth());"),
+    ("dwarf-check-reads-call-ref-in-unit", DWARF_CHECKER + "DwarfExpressions.java", DWARF_CHECKER_BOUNDS_TEST,
+     "case 0x9a, 0xfd -> references.target(op, offset(input, unit.offsetWidth(), true), false);",
+     "case 0x9a, 0xfd -> references.target(op, offset(input, unit.offsetWidth(), true), true);"),
+    ("dwarf-check-skips-convert-type", DWARF_CHECKER + "DwarfExpressions.java", DWARF_CHECKER_BOUNDS_TEST,
+     "if (type != 0) references.target(op, type, true);", "if (false) references.target(op, type, true);"),
+    ("dwarf-check-resolves-generic-type", DWARF_CHECKER + "DwarfExpressions.java", DWARF_CHECKER_BOUNDS_TEST,
+     "if (type != 0) references", "if (type >= 0) references"),
+    ("dwarf-check-leaves-unit-for-operation", DWARF_CHECKER + "DwarfReferences.java", DWARF_CHECKER_BOUNDS_TEST,
+     "offset >= 0 && offset < unit.entries().end() - unit.offset()", "offset >= 0"),
+    ("dwarf-check-converts-to-any-type", DWARF_CHECKER + "DwarfReferences.java", DWARF_CHECKER_BOUNDS_TEST,
+     "0xf4, 0xf5, 0xf6, 0xf7, 0xf9 -> tag == DW_TAG_BASE_TYPE;", "0xf4, 0xf5, 0xf6, 0xf7, 0xf9 -> tag != 0;"),
+    ("dwarf-check-parameter-ref-to-any-entry", DWARF_CHECKER + "DwarfReferences.java", DWARF_CHECKER_BOUNDS_TEST,
+     "case 0xfa -> tag == DW_TAG_FORMAL_PARAMETER;", "case 0xfa -> tag != 0;"),
+    ("dwarf-check-calls-children-end", DWARF_CHECKER + "DwarfReferences.java", DWARF_CHECKER_BOUNDS_TEST,
+     "tag == DW_TAG_BASE_TYPE;\n                default -> tag != 0;", "tag == DW_TAG_BASE_TYPE;\n                default -> true;"),
+    ("frame-export-checks-every-mode", DWARF_CHECKER + "DwarfFrames.java", DWARF_CHECKER_BOUNDS_TEST,
+     "mode == DwarfUnits.Mode.EXPORT && elfType != 1 ? code : null", "elfType != 1 ? code : null"),
+    ("frame-export-checks-relocatable-objects", DWARF_CHECKER + "DwarfFrames.java", DWARF_CHECKER_BOUNDS_TEST,
+     "mode == DwarfUnits.Mode.EXPORT && elfType != 1 ? code : null", "mode == DwarfUnits.Mode.EXPORT ? code : null"),
+    ("frame-export-accepts-data-range", DWARF_CHECKER + "DwarfFrames.java", DWARF_CHECKER_BOUNDS_TEST,
+     "code.containsCode(begin, end, false)", "true"),
+    ("frame-export-checks-empty-range", DWARF_CHECKER + "DwarfFrames.java", DWARF_CHECKER_BOUNDS_TEST,
+     "code != null && !begin.equals(end)", "code != null"),
+    ("frame-export-accepts-overlap", DWARF_CHECKER + "DwarfFrames.java", DWARF_CHECKER_BOUNDS_TEST,
+     "first[index] <= last[index - 1]", "false"),
+    ("frame-export-misses-one-shared-address", DWARF_CHECKER + "DwarfFrames.java", DWARF_CHECKER_BOUNDS_TEST,
+     "first[index] <= last[index - 1]", "first[index] < last[index - 1]"),
+    ("frame-export-rejects-adjacent-ranges", DWARF_CHECKER + "DwarfFrames.java", DWARF_CHECKER_BOUNDS_TEST,
+     "ordered(end.subtract(BigInteger.ONE).longValue())", "ordered(end.longValue())"),
+    ("frame-export-keeps-record-order", DWARF_CHECKER + "DwarfFrames.java", DWARF_CHECKER_BOUNDS_TEST,
+     "Arrays.sort(first, 0, size);\n            Arrays.sort(last, 0, size);", "/* record order kept */"),
+    ("frame-export-sorts-first-addresses-only", DWARF_CHECKER + "DwarfFrames.java", DWARF_CHECKER_BOUNDS_TEST,
+     "Arrays.sort(last, 0, size);", "/* last addresses kept in record order */"),
+    ("frame-export-signed-address-order", DWARF_CHECKER + "DwarfFrames.java", DWARF_CHECKER_BOUNDS_TEST,
+     "return value ^ Long.MIN_VALUE;", "return value;"),
+    ("frame-export-joins-sections", DWARF_CHECKER + "DwarfFrames.java", DWARF_CHECKER_BOUNDS_TEST,
+     "described.clear();", "/* ranges carried into the next section */"),
+    ("frame-export-drops-extended-ranges", DWARF_CHECKER + "DwarfFrames.java", DWARF_CHECKER_BOUNDS_TEST,
+     "described.addAll(accepted.described);", "/* accepted reading's ranges dropped */"),
+]
+
+
 FRAME_RANGE_MUTANTS = [
     ("frame-rejects-exact-byte-budget", FRAME_RANGES, FRAME_RANGES_TEST,
      'data.length <= MAX_BYTES', 'data.length < MAX_BYTES'),
@@ -2458,6 +2553,22 @@ PE_MACHINE_PIPELINE_MUTANTS = [
 ]
 
 PE_LOCATION_MUTANTS = [
+    ("pe-amd64-counts-pushes-as-allocation", "ghidradwarfforge/targets/WindowsAmd64UnwindInfo.java",
+     JUNIT + "ghidradwarfforge.targets.WindowsAmd64UnwindInfoTest",
+     "return new WindowsAmd64UnwindInfo(prologueBytes, allocated, pushed);",
+     "return new WindowsAmd64UnwindInfo(prologueBytes, allocated + pushed, pushed);"),
+    ("pe-amd64-counts-xmm-saves-as-pushes", "ghidradwarfforge/targets/WindowsAmd64UnwindInfo.java",
+     JUNIT + "ghidradwarfforge.targets.WindowsAmd64UnwindInfoTest",
+     "return new WindowsAmd64UnwindInfo(prologueBytes, allocated, pushed);",
+     "return new WindowsAmd64UnwindInfo(prologueBytes, allocated, pushed + 16 * xmmSlots.size());"),
+    ("pe-i386-anchors-at-cleanup", "ghidradwarfforge/targets/WindowsI386StackFrames.java",
+     JUNIT + "ghidradwarfforge.pe.WindowsI386StackFramesTest",
+     "row.cleanupBoundary() || row.callerOffset()", "row.callerOffset()"),
+    ("pe-i386-anchors-relative-to-caller", "ghidradwarfforge/targets/WindowsI386StackFrames.java",
+     JUNIT + "ghidradwarfforge.pe.WindowsI386StackFramesTest",
+     "RETURN_ADDRESS_BYTES - row.callerOffset()", "-row.callerOffset()"),
+    ("pe-frame-drops-proven-register-frame", PE_LOCATIONS, PE_INTERVAL_TEST,
+     "return frameRelative(memory.byteOffset(), ranges);", "return relative(register, memory.byteOffset(), ranges, false);"),
     ("pe-type-drops-formal-name", PE_SCOPES, PE_PLAN_TEST,
      "function, block, parameter.name(), parameter.name(),", 'function, block, parameter.name(), "",'),
     ("pe-type-relabels-formal-as-local", PE_SCOPES, PE_PLAN_TEST,
@@ -2465,11 +2576,15 @@ PE_LOCATION_MUTANTS = [
     ("pe-type-lists-hidden-result-as-formal", PE_SCOPES, PE_PLAN_TEST,
      "if (!parameter.returnStorage())", "if (true)"),
     ("pe-joined-local-changes-elf-lifetime", LOCAL_PREFIXES, LOCAL_PREFIX_TEST,
-     "if (!PeLoader.PE_NAME.equals(program.getExecutableFormat())) return List.of();", ""),
+     "if (!LocalLifetimeProofs.of(program).compositeRegisterLocals()) return List.of();", ""),
     ("pe-stack-assignment-changes-elf-lifetime", STACK_LOCAL, STACK_LOCAL_TEST,
-     "PeLoader.PE_NAME.equals(program.getExecutableFormat()) && owners.isEmpty()", "owners.isEmpty()"),
+     "LocalLifetimeProofs.of(program).analystStackStores() && owners.isEmpty()", "owners.isEmpty()"),
+    ("lifetime-proofs-extend-elf", "ghidradwarfforge/LocalLifetimeProofs.java", STACK_LOCAL_TEST,
+     "return PeLoader.PE_NAME.equals(program.getExecutableFormat()) ? PE : BASELINE;", "return PE;"),
+    ("lifetime-proofs-drop-pe", "ghidradwarfforge/LocalLifetimeProofs.java", STACK_LOCAL_TEST,
+     "return PeLoader.PE_NAME.equals(program.getExecutableFormat()) ? PE : BASELINE;", "return BASELINE;"),
     ("pe-merged-local-changes-elf-ownership", MERGED_LIFETIME, MERGED_LIFETIME_TEST,
-     "if (pe && other instanceof ghidra.program.model.listing.Parameter", "if (other instanceof ghidra.program.model.listing.Parameter"),
+     "if (parameterReuse && other instanceof ghidra.program.model.listing.Parameter", "if (other instanceof ghidra.program.model.listing.Parameter"),
     ("stack-assignment-uses-automatic-reference", STACK_LOCAL, STACK_LOCAL_TEST,
      "reference.getSource() == SourceType.USER_DEFINED && reference.isPrimary()", "reference.isPrimary()"),
     ("stack-assignment-revives-retired-slot", "ghidradwarfforge/StackValueFlow.java", STACK_LOCAL_TEST,
@@ -2631,6 +2746,14 @@ PE_CONTEXT_MUTANTS = [
     ("pe-context-aliases-source-names", PE_CONTEXT, PE_CONTEXT_TEST,
      "!recordedNames.add(source.recordedName())", "false"),
 ]
+
+RELEASE_VERSION_TEST = JUNIT + "ghidradwarfforge.output.ReleaseVersionTest"
+RELEASE_VERSION_MUTANTS = [
+    ("release-version-reads-absent-location", "ghidradwarfforge/output/ReleaseVersion.java", RELEASE_VERSION_TEST,
+     "        if (jarLocation == null) return null;\n", ""),
+    ("release-version-accepts-remote-scheme", "ghidradwarfforge/output/ReleaseVersion.java", RELEASE_VERSION_TEST,
+     'if (!"file".equals(location.getScheme())) return null;', "if (false) return null;"),
+]
 REGISTER_RESOLUTION_TEST = JUNIT + "ghidradwarfforge.dwarf.DwarfRegisterResolutionTest"
 REGISTER_RESOLUTION_MUTANTS = [
     ("neutral-register-drops-language", REGISTER_MAP, REGISTER_RESOLUTION_TEST,
@@ -2753,6 +2876,14 @@ RECOVERY_CONTRACT_MUTANTS = [
      'name.isBlank() || type == null', 'name.isBlank()'),
     ('recovery-retains-mutable-parameter-list', "ghidradwarfforge/GhidraSyntheticSource.java", RECOVERY_CONTRACT_TEST,
      'parameters = List.copyOf(parameters);', 'parameters = parameters;'),
+    ('recovery-ignores-scope-display-names', "ghidradwarfforge/GhidraTypeGraph.java", RECOVERY_CONTRACT_TEST,
+     '.forEach(local -> names.add(local.displayName())));', '.forEach(local -> { }));'),
+    ('recovery-yields-to-nested-display-names', "ghidradwarfforge/GhidraTypeGraph.java", RECOVERY_CONTRACT_TEST,
+     'saved.locals().stream().filter(local -> local.block().isEmpty())', 'saved.locals().stream()'),
+    ('recovery-drops-saved-scope-diagnostics', "ghidradwarfforge/GhidraTypeGraph.java", RECOVERY_CONTRACT_TEST,
+     '            scopeDiagnostics.forEach(diagnostic);\n', ''),
+    ('recovery-reports-saved-scope-diagnostics-early', "ghidradwarfforge/GhidraTypeGraph.java", RECOVERY_CONTRACT_TEST,
+     'GhidraLexicalScopes.read(function, monitor, scopeDiagnostics::add)', 'GhidraLexicalScopes.read(function, monitor, diagnostic)'),
 ]
 
 FUNCTION_EXTRACTION_MUTANTS = [
@@ -3125,10 +3256,6 @@ COMPRESSION_ALIGNMENT_MUTANTS = [
 ]
 
 PREFIX_OBSERVATION_MUTANTS = [
-    ('program-observation-accepts-negative-offset', "ghidradwarfforge/elf/ExecutableProgramBytes.java", "ghidradwarfforge.elf.ExecutableProgramBytesSmoke",
-     'offset.isPresent() && offset.getAsLong() < 0', 'false'),
-    ('program-observation-accepts-unsupported-difference', "ghidradwarfforge/elf/ExecutableProgramBytes.java", "ghidradwarfforge.elf.ExecutableProgramBytesSmoke",
-     '(status == Status.DIFFERENT_PROGRAM_BYTES) != issue.isPresent()', 'false'),
     ('prefix-observation-accepts-incomplete-match', "ghidradwarfforge/elf/MatchedElfPrefix.java", "ghidradwarfforge.elf.MatchedElfPrefixSmoke",
      'comparedExtent != originalByteCount', 'false'),
     ('prefix-observation-accepts-wrong-difference', "ghidradwarfforge/elf/MatchedElfPrefix.java", "ghidradwarfforge.elf.MatchedElfPrefixSmoke",
@@ -3616,6 +3743,16 @@ PE_CLASS_PIPELINE_MUTANTS = [
 ]
 
 
+ELF_TARGET = "ghidradwarfforge/elf/DwarfTarget.java"
+ELF_TARGET_BINDING_TEST = JUNIT + "ghidradwarfforge.elf.DwarfTargetBindingTest"
+ELF_TARGET_BINDING_MUTANTS = [
+    ("elf-target-forgets-abi-flags", ELF_TARGET, ELF_TARGET_BINDING_TEST,
+     "image.machine(), image.flags(), image.osAbi()));", "image.machine(), 0, image.osAbi()));"),
+    ("elf-target-forgets-os-abi", ELF_TARGET, ELF_TARGET_BINDING_TEST,
+     "image.machine(), image.flags(), image.osAbi()));", "image.machine(), image.flags(), 0));"),
+]
+
+
 PE_TARGET_SCOPE_SOURCE = "ghidradwarfforge/output/PdbExportReport.java"
 PE_EXPERIMENTAL_MUTANTS = [
     ("pe-scope-accepts-live-test-claim", PE_TARGET_SCOPE_SOURCE, PE_REPORT_TEST,
@@ -3642,8 +3779,7 @@ def main():
     parser.add_argument("--ghidra", type=Path, help="also check project protection, records, unwind and analyst selections using Ghidra's API/Gson")
     parser.add_argument("--jna", type=Path, help="JNA JAR for publisher tests when running without --ghidra")
     parser.add_argument("--compiler-annotations", type=Path,
-        default=REPO / "build/resources/test/mutation-compiler/error_prone_annotations.jar",
-        help="compile-only Error Prone annotations for Ghidra's Gson (prepared by Gradle testClasses)")
+        help="compile-only Error Prone annotations for Ghidra's Gson: the jar support/ci/error-prone-annotations.sha256 pins")
     parser.add_argument("--portable-tests", type=Path, help="compiled portable JUnit tests, for junit: oracles")
     parser.add_argument("--junit", type=Path, help="JUnit Platform console launcher JAR, for junit: oracles")
     parser.add_argument("--only", action="append", help="run an exact mutation label and its baseline; repeatable")
@@ -3653,11 +3789,11 @@ def main():
         raise ValueError("compiled production and test directories are required")
     output.mkdir(parents=True, exist_ok=False)
     java, javac = args.java_home.resolve() / "bin/java", args.java_home.resolve() / "bin/javac"
-    mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + NATIVEAPI_FACADE_MUTANTS + PDB_WRITER_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + DWARF_INPUT_MUTANTS + ELF_BUILD_ID_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + CORTEX_M_CODE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + REPORT_TEXT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS if args.ghidra else [])
+    mutants = COMPRESSION_ALIGNMENT_MUTANTS + VTABLE_ADMISSION_BOUNDARY_MUTANTS + PREFIX_OBSERVATION_MUTANTS + SOURCE_CONTAINER_MUTANTS + UNWIND_CONDITION_BOUNDARY_MUTANTS + CODE_MAPPING_MUTANTS + SYMBOL_LOCATION_MODEL_MUTANTS + SOURCE_FRAME_BOUNDARY_MUTANTS + RELOCATION_PROFILE_MUTANTS + POLICY_ALIAS_MUTANTS + UNWIND_CALL_MEMORY_MUTANTS + UNWIND_MEMORY_MUTANTS + UNWIND_ARITHMETIC_MUTANTS + FRAME_APPEND_MUTANTS + FIRMWARE_TARGET_MUTANTS + FIRMWARE_MAP_MUTANTS + MIPS_AGGREGATE_MUTANTS + MIPS_SIGNATURE_MUTANTS + ARM_SIGNATURE_MUTANTS + SOURCE_DISPOSITION_MUTANTS + FRAME_DISCOVERY_MUTANTS + RELOCATED_POINTER_MUTANTS + NATIVEAPI_FACADE_MUTANTS + PDB_WRITER_MUTANTS + MUTANTS + ALLOCATION_CHANGE_MUTANTS + ALLOCATION_BOUNDARY_MUTANTS + ELF_READER_MUTANTS + DWARF_INPUT_MUTANTS + GDB_COMPANION_MUTANTS + RUNTIME_RELOCATION_MUTANTS + RELOCATION_EFFECTS_MUTANTS + REGISTER_MAP_MUTANTS + PROGRAM_TYPE_MUTANTS + LEXICAL_SCOPE_MUTANTS + CLASS_EVIDENCE_MUTANTS + SECTIONLESS_MUTANTS + DYNAMIC_MUTANTS + FRAME_REREAD_MUTANTS + ORIGINAL_OBJECT_MUTANTS + FRAME_RANGE_MUTANTS + DWARF_CHECKER_BOUNDS_MUTANTS + PUBLICATION_TIME_MUTANTS + ARM_MAPPING_MUTANTS + (RECOVERY_CONTRACT_MUTANTS + FUNCTION_EXTRACTION_MUTANTS + REGISTER_SLICE_MUTANTS + DIRECT_CALL_SHAPE_MUTANTS + MMIO_PROFILE_MUTANTS + CONDITIONAL_EFFECT_MUTANTS + ANNOTATION_COMPOSITION_MUTANTS + DELAY_CONTRACT_MUTANTS + COPY_CHAIN_IDENTITY_MUTANTS + TRUNCATED_AFFINE_MUTANTS + REGISTER_CONTROL_MUTANTS + FORMATTER_SELECTION_MUTANTS + REPORT_INVENTORY_MUTANTS + FIRMWARE_INPUT_MUTANTS + LEXICAL_RECORD_MUTANTS + STATIC_RECORD_MUTANTS + STACK_TRANSFER_MUTANTS + ARM_ABI_METADATA_MUTANTS + UNWIND_PROFILE_METADATA_MUTANTS + FUNCTION_MODEL_MUTANTS + INHERITANCE_BUDGET_MUTANTS + OMISSION_AUTHORITY_MUTANTS + INTRA_RAW_MUTANTS + CUSTOM_SCALAR_MUTANTS + FIRMWARE_CAPTURE_MUTANTS + CORTEX_M_CODE_MUTANTS + ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS + STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS + UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS + REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS + STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS + BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS + CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS + I386_ALLOCATION_MUTANTS + AARCH64_ALLOCATION_MUTANTS + MERGED_LIFETIME_MUTANTS + STACK_CARRIER_MUTANTS + STACK_LOCAL_MUTANTS + REGISTER_PROFILE_MUTANTS + DYNAMIC_STORAGE_MUTANTS + CALL_EVIDENCE_MUTANTS + ALLOCATION_OVERRIDE_MUTANTS + CLOSED_FLOW_MUTANTS + COMPOSITE_FLOW_MUTANTS + MIXED_PREFIX_MUTANTS + REPORT_TEXT_MUTANTS + STACK_SPILL_MUTANTS + TRUNCATED_DEPTH_MUTANTS + LOCAL_OWNERSHIP_MUTANTS if args.ghidra else [])
     if args.portable_tests and args.junit:
-        mutants += SUSPENDED_CALLER_MUTANTS + PE_EXPERIMENTAL_MUTANTS + PE_CLASS_PIPELINE_MUTANTS + PE_MACHINE_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
+        mutants += SUSPENDED_CALLER_MUTANTS + ELF_TARGET_BINDING_MUTANTS + PE_EXPERIMENTAL_MUTANTS + PE_CLASS_PIPELINE_MUTANTS + PE_MACHINE_PIPELINE_MUTANTS + PE_LOCATION_MUTANTS + PE_LINE_MUTANTS + PE_TYPE_LINK_MUTANTS + PE_NAMES_MUTANTS + PE_BACKEND_MUTANTS + PE_IMAGE_MUTANTS + PE_CONTEXT_MUTANTS + REGISTER_RESOLUTION_MUTANTS
         if args.ghidra:
-            mutants += PE_REPORT_MUTANTS + WINDOWS_X64_ABI_MUTANTS
+            mutants += PE_REPORT_MUTANTS + RELEASE_VERSION_MUTANTS + WINDOWS_X64_ABI_MUTANTS + PUBLICATION_HOST_MUTANTS
     if args.ghidra and args.portable_tests and args.junit:
         mutants += ZERO_LENGTH_MUTANTS
     if args.only:
@@ -3699,7 +3835,8 @@ def main():
                 FORMATTER_SELECTION_TEST,
 
 
-                REPORT_INVENTORY_TEST, PE_REPORT_TEST, PE_PLAN_TEST, PE_VARIABLE_TEST, PE_FRAME_TEST, PE_CONVENTION_TEST,
+                REPORT_INVENTORY_TEST, PE_REPORT_TEST, RELEASE_VERSION_TEST, PE_PLAN_TEST, PE_VARIABLE_TEST, PE_FRAME_TEST, PE_CONVENTION_TEST,
+                PUBLICATION_HOST_TEST, EXPORT_HOST_TEST,
                 FIRMWARE_INPUT_TEST,
                 STACK_TRANSFER_TEST, ARM_ABI_METADATA_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, CORTEX_M_CODE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, TARGET_DESCRIPTOR_TEST, TYPE_IDENTITY_TEST, STORAGE_REFINEMENT_TEST, REPORT_LEXICAL_TEST, PROTECT_TEST, UNWIND_REPORT_TEST, MMIO_TEST, CXX_SELECTION_TEST,
                 SOURCE_FILES_TEST, SOURCE_BUNDLE_TEST,
@@ -3711,8 +3848,8 @@ def main():
                 selected_dependencies = [*selected_dependencies, codec]
             compile_jars = [classes, *selected_dependencies]
             if any(jar.name.startswith("gson-") for jar in selected_dependencies):
-                if not args.compiler_annotations.is_file():
-                    raise FileNotFoundError("run Gradle testClasses or supply --compiler-annotations for Gson")
+                if args.compiler_annotations is None or not args.compiler_annotations.is_file():
+                    raise FileNotFoundError("Gson mutants need --compiler-annotations: the jar support/ci/error-prone-annotations.sha256 pins")
                 compile_jars.append(args.compiler_annotations.resolve())
             compile_path = os.pathsep.join(map(str, compile_jars))
             # Distributed Ghidra dependency manifests reference optional jars not

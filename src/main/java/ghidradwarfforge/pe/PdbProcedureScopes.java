@@ -22,18 +22,23 @@ final class PdbProcedureScopes {
     private final TypeGraph types;
     private final PeWriterContext context;
     private final ExportControl control;
+    private final List<PdbLocalPlan.AnchorRange> anchors;
+    private final PdbContent.Frame frame;
     private final Map<String, List<LocalVariable>> locals = new HashMap<>();
     private final Map<String, List<FunctionStaticVariable>> statics = new HashMap<>();
     private final Map<String, List<LexicalScopeModel.Block>> children = new HashMap<>();
     private final Map<String, LexicalScopeModel.Local> bindings = new HashMap<>();
 
     PdbProcedureScopes(FunctionSignature function, LexicalScopeModel lexical, List<FunctionStaticVariable> objects,
-            PdbVariableDeclarations declarations, TypeGraph types, PeWriterContext context, ExportControl control) {
+            PdbVariableDeclarations declarations, TypeGraph types, PeWriterContext context, ExportControl control,
+            List<PdbLocalPlan.AnchorRange> anchors, PdbContent.Frame frame) {
         this.function = function;
         this.declarations = declarations;
         this.types = types;
         this.context = context;
         this.control = control;
+        this.anchors = anchors;
+        this.frame = frame;
         if (lexical != null) {
             for (var local : lexical.locals()) {
                 control.checkCancelled();
@@ -64,7 +69,8 @@ final class PdbProcedureScopes {
                 if (!parameter.returnStorage()) {
                     declarations.declare(function, block, parameter.name(), parameter.name(),
                         ExportInventory.parameterIdentity(index, parameter.name()), parameter.type(),
-                        types.valueByteSize(parameter.type()), VariableKind.PARAMETER, visible, List.of(), PdbContent.FrameBase.NONE)
+                        types.valueByteSize(parameter.type()), VariableKind.PARAMETER, visible, anchors,
+                        frame == null ? PdbContent.FrameBase.NONE : frame.parameters())
                         .ifPresent(variables::add);
                 }
             }
@@ -74,7 +80,8 @@ final class PdbProcedureScopes {
             var binding = bindings.get(local.name());
             String name = binding == null ? local.name() : binding.displayName();
             declarations.declare(function, block, local.name(), name, name, local.type(),
-                local.byteSize(), VariableKind.LOCAL, visible, List.of(), PdbContent.FrameBase.NONE)
+                local.byteSize(), VariableKind.LOCAL, visible, anchors,
+                frame == null ? PdbContent.FrameBase.NONE : frame.locals())
                 .ifPresent(variables::add);
         }
         var objects = new ArrayList<PdbContent.Data>();

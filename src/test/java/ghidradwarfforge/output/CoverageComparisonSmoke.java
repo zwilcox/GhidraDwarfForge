@@ -94,7 +94,19 @@ public final class CoverageComparisonSmoke {
             require(run("--report", before.toString(), "--report", before.toString()).status() == 64, "duplicate option admitted");
             require(run("--report", directory.resolve("missing.json").toString()).status() == 1, "missing report not reported");
             Path basic = Files.writeString(directory.resolve("basic.json"), ExportReportClaimsFixtures.completed(false).toJson());
-            require(run("--report", basic.toString(), "--summary").out().contains("UNAVAILABLE (schema 3)"), "basic report schema");
+            var originalLocale = java.util.Locale.getDefault();
+            var displayLocale = java.util.Locale.getDefault(java.util.Locale.Category.DISPLAY);
+            var formatLocale = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT);
+            try {
+                java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG-u-nu-arab"));
+                require(run("--report", basic.toString(), "--summary").out().contains("UNAVAILABLE (schema 3)"),
+                    "basic report schema number must use ASCII digits");
+            }
+            finally {
+                java.util.Locale.setDefault(originalLocale);
+                java.util.Locale.setDefault(java.util.Locale.Category.DISPLAY, displayLocale);
+                java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, formatLocale);
+            }
             var basicComparison = run("--report", before.toString(), "--before", basic.toString());
             require(basicComparison.status() == 2 && basicComparison.out().contains("Coverage unavailable in the earlier report (schema 3)"),
                 "basic comparison fabricated");

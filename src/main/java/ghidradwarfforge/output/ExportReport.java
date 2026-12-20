@@ -335,6 +335,8 @@ public final class ExportReport {
         json.setSerializeNulls(true);
         json.beginObject();
         json.name("schemaVersion").value(version);
+        String release = ReleaseVersion.installedNumber();
+        if (release != null) json.name("releaseVersion").value(release);
         json.name("status").value(status.name());
         json.name("target");
         if (target == null) json.nullValue();

@@ -1,6 +1,7 @@
 package ghidradwarfforge.pdb;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -154,6 +155,14 @@ class PdbWriterTest {
             }
             assertEquals(100 + index, buckets[bucket][1]);
         }
+    }
+
+    @Test
+    void msfRejectsAFileOverTwoGibibytesByName() {
+        int largest = Integer.MAX_VALUE / MsfWriter.BLOCK_SIZE;
+        assertEquals(2_147_479_552, assertDoesNotThrow(() -> MsfWriter.fileBytes(largest)));
+        var tooLarge = assertThrows(IllegalArgumentException.class, () -> MsfWriter.fileBytes(largest + 1));
+        assertEquals("PDB needs 524288 blocks of 4096 bytes, more than the 2 GiB this writer can build", tooLarge.getMessage());
     }
 
     @Test

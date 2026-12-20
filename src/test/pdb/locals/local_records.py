@@ -26,7 +26,7 @@ def module_symbols(pdb):
         raise ValueError("Invalid DBI module boundary")
 
 
-def procedure(pdb, pe, machine):
+def procedure(pdb, pe, machine, name="track_values"):
     selected = []
     for symbols in module_symbols(pdb):
         pos = 4
@@ -39,7 +39,7 @@ def procedure(pdb, pe, machine):
             records[pos] = (kind, symbols[pos + 4:end])
             pos = end
         for pos, (kind, payload) in records.items():
-            if kind not in (0x110f, 0x1110) or payload[35:].split(b"\x00", 1)[0] != b"track_values":
+            if kind not in (0x110f, 0x1110) or payload[35:].split(b"\x00", 1)[0] != name.encode("utf-8"):
                 continue
             end = struct.unpack_from("<I", payload, 4)[0]
             size = struct.unpack_from("<I", payload, 12)[0]
@@ -47,12 +47,19 @@ def procedure(pdb, pe, machine):
             if not 1 <= segment <= len(pe.sections) or end not in records or records[end][0] != 6:
                 raise ValueError("Invalid procedure section or scope end")
             rva = pe.sections[segment - 1]["address"] + offset
-            if rva != machine["rva"]["track_values"] or rva + size != machine["end"]:
+            if machine is not None and (rva != machine["rva"]["track_values"] or rva + size != machine["end"]):
                 raise ValueError("PDB procedure extent differs from the original image")
             selected.append([record for index, record in records.items() if pos < index < end])
     if len(selected) != 1:
-        raise ValueError("Expected one track_values procedure")
+        raise ValueError(f"Expected one {name} procedure")
     return selected[0]
+
+
+def frame_fields(pdb, pe, name):
+    frame, = (record for kind, record in procedure(pdb, pe, None, name) if kind == 0x1012)
+    flags = struct.unpack_from("<I", frame, 22)[0]
+    return (struct.unpack_from("<I", frame)[0], struct.unpack_from("<I", frame, 12)[0],
+            (flags >> 14) & 3, (flags >> 16) & 3)
 
 
 def active_spans(record, start, pe, machine):
@@ -77,18 +84,20 @@ def defrange_spans(record, start, pe, procedure_start, procedure_end):
         yield rva + cursor, rva + length
 
 
-def locations_at_stops(pdb, pe, machine, *, omissions=None):
+def locations_at_stops(pdb, pe, machine, *, omissions=None, require_frame=False):
     local = None
     declared = {}
     frame = None
     stops = [machine["rva"][name] for name in ("forge_locals_stop_one", "forge_locals_stop_two")]
     result = [{} for _ in stops]
     ranges = []
+    frame_stops = set()
     for kind, data in procedure(pdb, pe, machine):
         if kind == 0x1012:  # S_FRAMEPROC
             if frame is not None:
                 raise ValueError("Duplicate fixture frame metadata")
-            frame = (struct.unpack_from("<I", data)[0], (struct.unpack_from("<I", data, 22)[0] >> 14) & 3)
+            flags = struct.unpack_from("<I", data, 22)[0]
+            frame = (struct.unpack_from("<I", data)[0], (flags >> 14) & 3, (flags >> 16) & 3)
         elif kind == 0x113e:  # S_LOCAL
             type_index, flags = struct.unpack_from("<IH", data)
             local = data[6:].split(b"\x00", 1)[0].decode("utf-8")
@@ -99,8 +108,8 @@ def locations_at_stops(pdb, pe, machine, *, omissions=None):
             if local is None:
                 raise ValueError("A defrange has no owning variable")
             if kind == FRAME:
-                if frame != (machine["frameSize"], 1):
-                    raise ValueError("A frame-relative local needs the measured RSP-based frame")
+                if frame is None or frame[0] != machine["frameSize"] or frame[2 if declared[local] else 1] != 1:
+                    raise ValueError("A frame-relative variable needs the measured RSP-based frame")
                 location = ("stack", struct.unpack_from("<i", data)[0])
             else:
                 register, flags = struct.unpack_from("<HH", data)
@@ -119,11 +128,15 @@ def locations_at_stops(pdb, pe, machine, *, omissions=None):
                 for at, seen in zip(stops, result):
                     if start <= at < end:
                         seen.setdefault(local, []).append(location)
+                        if kind == FRAME and local == "stack_value":
+                            frame_stops.add(at)
         else:
             local = None
     expected = {name: name in PARAMETERS for name in (*PARAMETERS, *LOCALS)}
     if declared != expected:
         raise ValueError(f"Missing or incorrectly scoped fixture declarations: {declared}")
+    if require_frame and (frame != (machine["frameSize"], 1, 1) or frame_stops != set(stops)):
+        raise ValueError("Forge did not emit the original fixed frame and frame-relative local at both stops")
     if omissions is not None:
         verify_location_report(ranges, omissions, pe.image_base, machine)
     return result

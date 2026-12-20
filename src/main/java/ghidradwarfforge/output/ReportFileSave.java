@@ -17,6 +17,8 @@ public final class ReportFileSave {
         check(cancelled);
         Path path = FileSystemPaths.resolveLeaf(selected, "coverage report");
         if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Choose a new report filename; selected path already exists: " + path);
+        // Saved reports may contain private analysis. Retain the temporary file's owner-only
+        // permissions on POSIX when linking it to the selected new name.
         Path stage = Files.createTempFile(path.getParent(), ".forge-report-", ".staged");
         try {
             try (var writer = new OutputStreamWriter(Files.newOutputStream(stage), StandardCharsets.UTF_8)) {

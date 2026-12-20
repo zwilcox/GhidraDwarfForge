@@ -5,6 +5,7 @@ import ghidradwarfforge.targets.DwarfValidationProfile;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,20 +22,93 @@ final class DwarfFrames {
     private final int elfWidth, machine;
     private final boolean bigEndian;
     private final List<String> alignment = new ArrayList<>();
+    /** With code, each FDE must describe executable code, and no two in one section may overlap. */
+    private final DwarfAddressSpace code;
+    private final Ranges described = new Ranges();
     private long count;
 
+    /**
+     * The described ranges of one section, as unsigned first and last addresses. Two longs per FDE cost less than
+     * the smallest FDE that encodes them, so a crafted section cannot make the overlap check outgrow its input.
+     */
+    private static final class Ranges {
+        private long[] first = new long[0];
+        private long[] last = new long[0];
+        private int size;
+
+        void add(BigInteger begin, BigInteger end) {
+            reserve(1);
+            // A nonempty range ends at most at 2^64, so its last address fits.
+            first[size] = ordered(begin.longValue());
+            last[size] = ordered(end.subtract(BigInteger.ONE).longValue());
+            size++;
+        }
+
+        void addAll(Ranges other) {
+            reserve(other.size);
+            System.arraycopy(other.first, 0, first, size, other.size);
+            System.arraycopy(other.last, 0, last, size, other.size);
+            size += other.size;
+        }
+
+        private void reserve(int more) {
+            int needed = Math.addExact(size, more);
+            if (needed <= first.length) return;
+            int capacity = Math.max(needed, Math.max(16, first.length + (first.length >> 1)));
+            first = Arrays.copyOf(first, capacity);
+            last = Arrays.copyOf(last, capacity);
+        }
+
+        /**
+         * Closed ranges are disjoint exactly when, with first and last addresses sorted separately, every first
+         * address follows the previous last one. The first that does not is the start of the earliest range that
+         * overlaps another.
+         */
+        void requireDisjoint(String name) throws IOException {
+            Arrays.sort(first, 0, size);
+            Arrays.sort(last, 0, size);
+            for (int index = 1; index < size; index++) {
+                if (first[index] <= last[index - 1]) {
+                    throw new IOException("overlapping FDE ranges in " + name + " at 0x" +
+                        Long.toHexString(ordered(first[index])));
+                }
+            }
+        }
+
+        void clear() {
+            first = new long[0];
+            last = new long[0];
+            size = 0;
+        }
+
+        /** Flipping the sign bit maps unsigned order onto signed order, and back. */
+        private static long ordered(long value) {
+            return value ^ Long.MIN_VALUE;
+        }
+    }
+
     private DwarfFrames(Map<String, DwarfInput> sections, Map<String, Long> addresses, int elfWidth,
-            int machine, boolean bigEndian) {
+            int machine, boolean bigEndian, DwarfAddressSpace code) {
         this.sections = sections;
         this.addresses = addresses;
         this.elfWidth = elfWidth;
         this.machine = machine;
         this.bigEndian = bigEndian;
+        this.code = code;
+    }
+
+    /**
+     * The code an exported image's FDEs must describe. Forge writes an export's call-frame information, so each FDE
+     * there must describe code, once. Original files keep what their producers wrote. Every section of a relocatable
+     * object starts at zero, so its FDE addresses become distinct only once it is linked.
+     */
+    static DwarfAddressSpace exportedCode(DwarfUnits.Mode mode, int elfType, DwarfAddressSpace code) {
+        return mode == DwarfUnits.Mode.EXPORT && elfType != 1 ? code : null;
     }
 
     static Result verify(Map<String, DwarfInput> sections, Map<String, Long> addresses, int width,
-            int machine, boolean bigEndian) throws IOException {
-        var frames = new DwarfFrames(sections, addresses, width, machine, bigEndian);
+            int machine, boolean bigEndian, DwarfAddressSpace code) throws IOException {
+        var frames = new DwarfFrames(sections, addresses, width, machine, bigEndian, code);
         frames.read(".eh_frame", true);
         frames.read(".debug_frame", false);
         return new Result(frames.count, List.copyOf(frames.alignment));
@@ -46,6 +120,8 @@ final class DwarfFrames {
         for (var input : section.fragments()) {
             if (input.remaining() != 0) readFragment(name, eh, input);
         }
+        described.requireDisjoint(name);
+        described.clear();
     }
 
     private void readFragment(String name, boolean eh, DwarfInput input) throws IOException {
@@ -55,8 +131,8 @@ final class DwarfFrames {
         }
         // An extended FDE can refer back to a DWARF32 CIE. Discard the
         // diagnostics of a failed trial and reject two plausible layouts.
-        var standard = new DwarfFrames(sections, addresses, elfWidth, machine, bigEndian);
-        var gnu = new DwarfFrames(sections, addresses, elfWidth, machine, bigEndian);
+        var standard = new DwarfFrames(sections, addresses, elfWidth, machine, bigEndian, code);
+        var gnu = new DwarfFrames(sections, addresses, elfWidth, machine, bigEndian, code);
         IOException standardFailure = null;
         try {
             standard.readEntries(name, eh, input.at(input.position()), 4);
@@ -77,6 +153,7 @@ final class DwarfFrames {
         input.require(alignment.size() + accepted.alignment.size() <= 65_536, "frame diagnostic count exceeds 65536");
         count += accepted.count;
         alignment.addAll(accepted.alignment);
+        described.addAll(accepted.described);
     }
 
     private void readEntries(String name, boolean eh, DwarfInput input, int maxIdBytes) throws IOException {
@@ -192,6 +269,13 @@ final class DwarfFrames {
         var begin = DwarfAddressSpace.unsigned(start);
         var end = begin.add(DwarfAddressSpace.unsigned(length));
         body.require(end.compareTo(BigInteger.ONE.shiftLeft(8 * cie.width())) <= 0, "FDE range exceeds target address space");
+        if (code != null && !begin.equals(end)) {
+            if (!code.containsCode(begin, end, false)) {
+                body.require(false, "FDE range 0x" + begin.toString(16) + "..0x" + end.toString(16) +
+                    " outside a valid .text range");
+            }
+            described.add(begin, end);
+        }
         if (cie.augmented()) {
             var extra = body.take(body.leb(false));
             if (cie.lsdaEncoding() != 0xff) pointer(extra, cie.lsdaEncoding(), cie.width(), bases, start);

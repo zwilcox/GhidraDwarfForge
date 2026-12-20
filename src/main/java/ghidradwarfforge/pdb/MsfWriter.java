@@ -46,7 +46,7 @@ final class MsfWriter {
         int[] directoryBlocks = allocate((int) directoryBytes);
         int blockCount = next;
 
-        ByteBuffer file = ByteBuffer.allocate(Math.multiplyExact(blockCount, BLOCK_SIZE)).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer file = ByteBuffer.allocate(fileBytes(blockCount)).order(ByteOrder.LITTLE_ENDIAN);
         file.put(MAGIC).putInt(BLOCK_SIZE).putInt(FREE_PAGE_MAP_BLOCK).putInt(blockCount)
             .putInt((int) directoryBytes).putInt(0).putInt(blockMap);
         file.position(blockMap * BLOCK_SIZE);
@@ -61,6 +61,15 @@ final class MsfWriter {
         }
         writeFreePageMaps(file, blockCount);
         return file.array();
+    }
+
+    /** The file is built in one array, so it must fit in 2 GiB. */
+    static int fileBytes(int blocks) {
+        if (blocks > Integer.MAX_VALUE / BLOCK_SIZE) {
+            throw new IllegalArgumentException("PDB needs " + blocks + " blocks of " + BLOCK_SIZE +
+                " bytes, more than the 2 GiB this writer can build");
+        }
+        return blocks * BLOCK_SIZE;
     }
 
     private int allocate() {

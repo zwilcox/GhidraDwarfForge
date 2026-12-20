@@ -67,7 +67,7 @@ def main():
     command([java.with_name('javac'), '-Xlint:all', '-Werror', '-cp', jar, '-d', classes,
         repo / 'src/test/java/ghidradwarfforge/dwarf/SyntheticSourceRelocationSmoke.java',
         repo / 'src/test/java/ghidradwarfforge/elf/SyntheticSourceSidecarSmoke.java'], root / 'compile.log')
-    spec = importlib.util.spec_from_file_location('fixture_elf', script_root / 'elf-build-id.py')
+    spec = importlib.util.spec_from_file_location('fixture_elf', script_root / 'elf_sections.py')
     elf = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(elf)
     before = sidecar.read_bytes()

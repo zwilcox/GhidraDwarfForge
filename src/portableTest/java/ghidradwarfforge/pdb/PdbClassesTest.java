@@ -37,8 +37,8 @@ class PdbClassesTest {
     private static final PdbIdentity IDENTITY =
         new PdbIdentity(HEX.parseHex("5a1e3c7d0b9f4e2a8c6d1f3b5e7a9c0d"), 1, 0x7d3c1e5aL);
     private static final PdbTypes.CallingConvention CDECL = PdbTypes.CallingConvention.CDECL;
-    private static final Pattern PROCEDURE = Pattern.compile("#0 S_GPROC32 \\[size = \\d+\\] `(.*)`\\n"
-        + " +parent = 0, end = #\\d+, addr = 0001:(\\d+), code size = (\\d+)\\n +type = `(.*)`, debug start");
+    private static final Pattern PROCEDURE = Pattern.compile("#0 S_GPROC32 \\[size = \\d+\\] `(.*)`\\R"
+        + " +parent = 0, end = #\\d+, addr = 0001:(\\d+), code size = (\\d+)\\R +type = `(.*)`, debug start");
 
     /**
      * What differs between the reference builds: the machine, image base and sections, the
@@ -269,8 +269,11 @@ class PdbClassesTest {
     @Test
     void procedureRecordsMatchClang(@TempDir Path directory) throws IOException, InterruptedException {
         for (Target target : TARGETS) {
-            List<String> expected = procedureRecords(reference(target, "symbols"));
-            assertEquals(39, procedures(target, reference(target, "symbols")).size(), target.name());
+            String symbols = reference(target, "symbols");
+            List<String> expected = procedureRecords(symbols);
+            List<PdbContent.Procedure> records = procedures(target, symbols);
+            assertEquals(39, records.size(), target.name());
+            assertEquals(records, procedures(target, String.join("\r\n", symbols.lines().toList())), target.name());
             assertEquals(39 * 3, expected.size(), target.name());
             String pdb = write(directory, target, content(target, types(target))).toString();
             TypeLayouts.assertSameLayouts(expected, procedureRecords(ProcedureSymbols.of(pdb)));

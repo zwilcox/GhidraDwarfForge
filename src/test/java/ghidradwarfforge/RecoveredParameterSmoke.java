@@ -111,6 +111,25 @@ public final class RecoveredParameterSmoke {
                     VariableStorage.UNASSIGNED_STORAGE, program), SourceType.USER_DEFINED);
                 var varargs = create(program, target, 0x1800, "varargs");
                 varargs.setVarArgs(true);
+                // A saved scope shows the function-level local kept as seed, the name the decompiler gives a parameter.
+                var scoped = create(program, target, 0x1900, "scoped");
+                var kept = scoped.addLocalVariable(new LocalVariableImpl("kept", 0, IntegerDataType.dataType,
+                    VariableStorage.UNASSIGNED_STORAGE, program), SourceType.USER_DEFINED);
+                GhidraLexicalScopes.save(scoped, "analyst-recorded display name", List.of(),
+                    List.of(new GhidraLexicalScopes.Local(kept, "", "seed")), TaskMonitor.DUMMY);
+                // In a nested block the same display name only shadows the parameter, so recovery still applies.
+                var shadowed = create(program, target, 0x1a00, "shadowed");
+                var inner = shadowed.addLocalVariable(new LocalVariableImpl("inner", 0, IntegerDataType.dataType,
+                    VariableStorage.UNASSIGNED_STORAGE, program), SourceType.USER_DEFINED);
+                GhidraLexicalScopes.save(shadowed, "analyst-recorded display name",
+                    List.of(new GhidraLexicalScopes.Block("block", "", shadowed.getBody())),
+                    List.of(new GhidraLexicalScopes.Local(inner, "block", "seed")), TaskMonitor.DUMMY);
+                // A record that no longer decodes is reported after the function's parameter recovery, as before.
+                var stale = create(program, target, 0x1b00, "stale");
+                stale.addLocalVariable(new LocalVariableImpl("seed", 0, IntegerDataType.dataType,
+                    VariableStorage.UNASSIGNED_STORAGE, program), SourceType.USER_DEFINED);
+                program.getUsrPropertyManager().getStringPropertyMap(GhidraLexicalScopes.PROPERTY_NAME)
+                    .add(stale.getEntryPoint(), "not a lexical record");
                 var manager = program.getDataTypeManager();
                 for (String name : List.of("AnalystAliasA", "AnalystAliasB")) {
                     var alias = manager.resolve(new TypedefDataType(name, IntegerDataType.dataType),
@@ -187,11 +206,17 @@ public final class RecoveredParameterSmoke {
         var all = new java.util.HashMap<Long, ParameterRecovery>();
         for (var function : baseline.functions()) { all.put(function.address(), recovery); }
         var diagnostics = new ArrayList<String>();
-        var model = extract(program, target, all, TaskMonitor.DUMMY, diagnostics);
-        require(model.functions().size() == 9, "fixture function count changed");
+        ProgramTypeModel model;
+        try {
+            model = extract(program, target, all, TaskMonitor.DUMMY, diagnostics);
+        }
+        catch (IllegalArgumentException aborted) {
+            throw new AssertionError("a name collision aborted extraction instead of omitting one function's recovery", aborted);
+        }
+        require(model.functions().size() == 12, "fixture function count changed");
         for (var signature : model.functions()) {
             var prior = baseline.functions().stream().filter(f -> f.name().equals(signature.name())).findFirst().orElseThrow();
-            if (!signature.name().equals("unknown")) {
+            if (!signature.name().equals("unknown") && !signature.name().equals("shadowed")) {
                 require(signature.equals(prior), "overrode stronger/existing/unsupported signature " + signature.name());
                 continue;
             }
@@ -222,12 +247,23 @@ public final class RecoveredParameterSmoke {
                     "missing honest lifetime omission");
             }
         }
-        require(model.variableStorage().variables().stream().filter(v -> !v.functionName().equals("unknown")).toList()
-            .equals(baseline.variableStorage().variables()), "changed existing variable storage");
-        require(diagnostics.stream().filter(d -> d.startsWith("Using decompiler-recovered parameter names/types")).count() == 1,
+        require(model.variableStorage().variables().stream().filter(v -> v.kind() != VariableStorageModel.VariableKind.PARAMETER ||
+            !List.of("unknown", "shadowed").contains(v.functionName())).toList().equals(baseline.variableStorage().variables()),
+            "changed existing variable storage");
+        require(diagnostics.stream().filter(d -> d.startsWith("Using decompiler-recovered parameter names/types")).count() == 2,
             "missing inference diagnostic");
         require(diagnostics.stream().anyMatch(d -> d.startsWith("Omitted decompiler parameter recovery for conflict:")),
             "missing local-name conflict diagnostic");
+        require(diagnostics.contains("Omitted decompiler parameter recovery for scoped: " +
+            "unresolved type or conflicting listing-local name"), "missing display-name conflict diagnostic");
+        require(model.lexicalScopes().stream().anyMatch(scope -> scope.functionAddress() == 0x1100 &&
+            scope.local("kept").displayName().equals("seed")), "the saved display name was not kept");
+        int staleRecovery = diagnostics.indexOf("Omitted decompiler parameter recovery for stale: " +
+            "unresolved type or conflicting listing-local name");
+        int staleScope = java.util.stream.IntStream.range(0, diagnostics.size()).filter(index ->
+            diagnostics.get(index).startsWith("Omitted saved lexical scopes for stale: ")).findFirst().orElse(-1);
+        require(staleRecovery >= 0 && staleScope > staleRecovery,
+            "a saved scope's diagnostic was lost or moved ahead of the function's parameter recovery");
         require(model.equals(extract(program, target, all, TaskMonitor.DUMMY, new ArrayList<>())), "nondeterministic extraction");
         for (ParameterRecovery rejected : List.of(
                 new ParameterRecovery(List.of(), "unresolved high parameter"),

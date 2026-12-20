@@ -126,6 +126,8 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
     /** Read back the terminal report while both files are staged. */
     public Prepared prepare(BooleanSupplier cancelled) throws IOException {
         var report = boundedOmissions(cancelled);
+        String release = ReleaseVersion.installedNumber();
+        if (release != null) report.addProperty("releaseVersion", release);
         var additional = new ArrayList<PdbLocationInventory.Omission>();
         report.add("locations", boundedLocations(cancelled, additional));
         var output = new CoverageReportJson.BoundedWriter(ReportJsonReader.DEFAULT_LIMITS.bytes(), cancelled);
@@ -247,7 +249,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             var fields = object("PE/PDB report", Set.of("schemaVersion", "format", "status", "producer", "architecture",
                 "addressBits", "machine", "identitySource", "guidWire", "age", "signature", "functionsExported",
                 "validation", "artifacts"), Set.of("omissions", "globalsExported", "publicNamesExported", "locations",
-                "targetScope", "omissionSummary", "sourceCoverage", "moduleLanguage"), field -> {
+                "targetScope", "omissionSummary", "sourceCoverage", "moduleLanguage", "releaseVersion"), field -> {
                 switch (field) {
                     case "schemaVersion" -> {
                         schemaVersion = integer();
@@ -259,6 +261,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                     case "producer" -> text(true);
                     case "architecture" -> architecture = text(true);
                     case "addressBits" -> addressBits = integer();
+                    case "releaseVersion" -> require(ReleaseVersion.valid(text(true)), field);
                     case "machine" -> {
                         machine = integer();
                         require(machine > 0 && machine <= 0xffff, field);

@@ -6,6 +6,7 @@ usage() {
 Usage: ghidra-dwarf-forge-recover-export --inventory=<generation.properties>
        --output=<sidecar> --output=<source> [--output=<companion> ...] [--apply]
        [--ghidra-dir=<installation>] [--extension-dir=<installed-extension>] [--java=<executable>]
+The Bash launcher requires GNU coreutils.
 Select every recorded public output in order. The default previews recovery.
 --apply restores an interrupted export or retains a committed generation and releases its claims.
 For a version 1 inventory, confirm the original writer has exited on its host with --legacy-writer-stopped.

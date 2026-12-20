@@ -4,6 +4,7 @@ usage() {
     cat <<'HELP'
 Usage: ghidra-dwarf-forge-report --report=<json> [--summary | --function=0xENTRY | --before=<json> | --terminal-status]
        [--ghidra-dir=<installation>] [--extension-dir=<installed-extension>] [--java=<executable>]
+The Bash launcher requires GNU coreutils.
 Read-only reported evidence; no referenced ELF/source files are opened.
 Default output is a summary and per-function TSV rows. Comparisons disclose identity limitations.
 --terminal-status returns 0 for SUCCESS/PARTIAL, 10 for FATAL, and 11 for CANCELLED.

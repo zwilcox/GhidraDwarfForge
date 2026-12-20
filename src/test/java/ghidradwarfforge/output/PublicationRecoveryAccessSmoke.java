@@ -25,6 +25,7 @@ final class PublicationRecoveryAccessSmoke {
             Path held = scope.pin(journal, journal);
             if (System.getProperty("os.name").startsWith("Windows")) {
                 WindowsRecoveryAccess.requireOwner(held, true);
+                refusesOccupiedWindowsDirectory(journal, held.resolve("record"));
                 checkWindowsRecord(root, journal, held.resolve("record"));
                 try {
                     Files.move(journal, renamed);
@@ -52,6 +53,21 @@ final class PublicationRecoveryAccessSmoke {
             }
         }
         if (!Files.exists(renamed)) Files.move(journal, renamed);
+    }
+
+    static void refusesOccupiedWindowsDirectory(Path directory, Path record) throws IOException {
+        String previous = Files.readString(record);
+        try {
+            WindowsRecoveryAccess.createDirectory(directory);
+            throw new AssertionError("Windows accepted an occupied recovery directory");
+        }
+        catch (IOException expected) {
+            if (!expected.getMessage().contains("Create private recovery directory failed")) throw expected;
+        }
+        if (!Files.readString(record).equals(previous)) {
+            throw new AssertionError("Windows changed the existing recovery record after refusing the directory");
+        }
+        WindowsRecoveryAccess.requireOwner(directory, true);
     }
 
     private static void checkWindowsRecord(Path root, Path directory, Path record) throws Exception {

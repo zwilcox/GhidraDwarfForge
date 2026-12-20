@@ -63,6 +63,9 @@ public final class Aarch64ParameterAllocationSmoke {
                                         var diagnostics = new ArrayList<String>();
                                         var policy = Aarch64ParameterAllocation.forProgram(program, ElfImage.read(path),
                                             TaskMonitor.DUMMY, diagnostics::add);
+                                        // A Ghidra release that changes this prototype must fail here, and say why.
+                                        require(!baseline || diagnostics.stream().noneMatch(text -> text.contains("audited baseline")),
+                                            "Ghidra's AAPCS64 prototype no longer matches the hash Aarch64ParameterAllocation audited");
                                         var changes = policy.corrections(function, TaskMonitor.DUMMY, diagnostics::add);
                                         boolean corrected = baseline && count == 7 && osAbi != 9 && flags == 0;
                                         require(changes.size() == (corrected ? 2 : 0), "incorrect profile or register boundary");

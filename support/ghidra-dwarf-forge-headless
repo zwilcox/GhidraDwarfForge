@@ -54,6 +54,7 @@ ghidra-dwarf-forge-recover-export --inventory=<path> --output=<sidecar>
 restore the previous files or finish releasing a committed generation.
 The command preserves divergent files and retains private recovery materials.
 
+The Bash launcher requires GNU coreutils.
 Existing-project mode opens one saved program through a read-only project
 handle. A basename selects a root file; /folder/program selects a nested file.
 Analysis is disabled. The saved project and program are never deleted or saved.
@@ -303,6 +304,12 @@ for argument in "$@"; do
         *) die_usage "unknown argument: $argument" ;;
     esac
 done
+
+host=$(uname -s) || die_usage "cannot identify the export host"
+case "$host" in
+    Linux|MSYS*|MINGW*|CYGWIN*) ;;
+    *) die_usage "export requires a Linux or Windows host (found $host)" ;;
+esac
 
 [[ "$debug_compression" == none || "$debug_compression" == zlib ]] ||
     die_usage "--compress-debug-sections must be none or zlib"

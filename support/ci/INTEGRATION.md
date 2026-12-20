@@ -191,7 +191,9 @@ CI runs to finish and skips failed or cancelled merges. Once a later merge has r
 number, retry an older skipped change as a new merge to preserve release order.
 
 The release uses the extension artifact from the successful push run for that SHA.
-Numbering updates `VERSION`, `RELEASE-MANIFEST.txt`, and the per-file checksums.
+Numbering adds `VERSION` to the validated archive and updates `RELEASE-MANIFEST.txt` and the per-file checksums.
+Both export reports include `releaseVersion` when the installed extension carries that number.
+Local builds and unnumbered CI archives omit the field. DWARF retains its fixed producer string.
 The release workflow installs the resulting ZIP and tarball separately and runs a headless
 export with each. The publishing job downloads the uploaded assets to check their bytes
 before and after publishing.
@@ -267,7 +269,7 @@ pull request's own copy of a workflow. Formal reviews and their dismissals arriv
 way: they start
 [`cross-track-review-event.yml`](../../.github/workflows/cross-track-review-event.yml),
 which has no token and only finishes, and its completion starts the gate through
-`workflow_run`, again with main's workflow and script. A run every ten minutes catches any
+`workflow_run`, again with main's workflow and script. A run every half hour catches any
 event that never arrives.
 
 Each run first lists the heads its event concerns, and writes nothing: the head of the pull

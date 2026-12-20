@@ -81,7 +81,7 @@ def build(case, directory):
 
 def check_location_list_rejections(sidecar, checker):
     original = sidecar.read_bytes()
-    sections = runpy.run_path(str(TEST / "integration/elf-build-id.py"))["sections"]
+    sections = runpy.run_path(str(TEST / "integration/elf_sections.py"))["sections"]
     order, wide, inventory = sections(original)
     info = inventory[".debug_loclists"]
     offset, size = info["offset"], info["size"]

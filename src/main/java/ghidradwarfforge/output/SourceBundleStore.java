@@ -1,5 +1,6 @@
 package ghidradwarfforge.output;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -102,8 +103,9 @@ public final class SourceBundleStore {
             catch (NoSuchFileException absent) { /* A new index uses the directory's creation defaults. */ }
             if (access == null) {
                 Path directory = Files.createTempDirectory(resolved.getParent(), ".forge-source-part-");
-                try { access = PosixPublicationAccess.creationDefaults(directory); }
-                finally { Files.delete(directory); }
+                try (Closeable cleanup = () -> Files.delete(directory)) {
+                    access = PosixPublicationAccess.creationDefaults(directory);
+                }
             }
         }
         return install(resolved, plan, protectedPaths, cancelled, hook, access);
@@ -145,7 +147,9 @@ public final class SourceBundleStore {
             if (state == null) {
                 Path privateDirectory = Files.createTempDirectory(directory, ".forge-source-part-");
                 Path stage = privateDirectory.resolve("part");
-                try {
+                // Close the stage first. A cleanup error must not hide an installation failure.
+                try (Closeable removeDirectory = () -> Files.delete(privateDirectory);
+                        Closeable removeStage = () -> Files.deleteIfExists(stage)) {
                     Files.createFile(stage);
                     write(stage, plan.bytes(name), cancelled);
                     observe(stage, plan.expectedBytes(name), plan.expectedSha256(name), cancelled);
@@ -166,10 +170,6 @@ public final class SourceBundleStore {
                     }
                     state = observe(target, plan.expectedBytes(name), plan.expectedSha256(name), cancelled);
                     if (state == null) throw new IOException("installed source disappeared: " + target);
-                }
-                finally {
-                    Files.deleteIfExists(stage);
-                    Files.delete(privateDirectory);
                 }
             }
             requireAccess(target, access);

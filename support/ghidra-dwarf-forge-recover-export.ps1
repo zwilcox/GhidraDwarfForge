@@ -11,6 +11,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+if ([string]::IsNullOrWhiteSpace($GhidraDirectory)) { throw 'GhidraDirectory or GHIDRA_INSTALL_DIR is required' }
 . (Join-Path $PSScriptRoot 'forge-java-runtime.ps1')
 $ghidra = (Resolve-Path -LiteralPath $GhidraDirectory).Path
 $extension = (Resolve-Path -LiteralPath $ExtensionDirectory).Path

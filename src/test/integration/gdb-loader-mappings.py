@@ -174,7 +174,9 @@ other['sidecar']['path'] = alternate
 if 'name' in other['sidecar']:
     other['sidecar']['name'] = os.path.basename(alternate)
 alternate_id = registry.register(other)
-gdb.execute('forge-load ' + alternate_id)
+assert gdb.parameter('forge-verify') == 'stop'
+loaded = gdb.execute('forge-load ' + alternate_id, to_string=True)
+assert 'Forge rechecks executable bytes at each stop' in loaded, loaded
 engine = registry.stopped.__globals__
 compute = engine['_runtime_digest']
 snapshot = registry.read_mappings
@@ -195,7 +197,15 @@ try:
         gdb.execute('stepi', to_string=True)
         assert set(digests) == expected and len(digests) == len(expected), digests
         assert len(maps) == 1 and len(registry.loaded) == 2, (maps, registry.loaded)
+    # The load-only setting reads neither code nor mappings at a stop.
+    gdb.execute('set forge-verify load', to_string=True)
+    assert 'only at forge-load' in gdb.execute('show forge-verify', to_string=True)
+    digests.clear()
+    maps.clear()
+    gdb.execute('stepi', to_string=True)
+    assert not digests and not maps and len(registry.loaded) == 2, (digests, maps, registry.loaded)
 finally:
+    gdb.execute('set forge-verify stop', to_string=True)
     engine['_runtime_digest'] = compute
     del registry.read_mappings
     gdb.execute('forge-unload ' + alternate_id)

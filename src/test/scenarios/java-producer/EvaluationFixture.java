@@ -18,6 +18,7 @@ import ghidradwarfforge.elf.MatchedElfSidecarWriter;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.output.ArtifactPairPublisher;
+import ghidradwarfforge.output.CompanionArtifactPublisher;
 import ghidradwarfforge.output.OutputPathPolicy;
 import ghidradwarfforge.source.SyntheticSourceFile;
 import ghidradwarfforge.types.ProgramTypeModel;
@@ -162,7 +163,8 @@ record EvaluationFixture(String function, long start, long size, long split, lon
         var elf = ElfImage.readForExport(paths.input());
         var frame = frameFor(elf);
         var source = source();
-        ArtifactPairPublisher.stageAndPublish(paths.artifact(), paths.source(), stage -> {
+        CompanionArtifactPublisher.stageAndPublish(paths.input(), List.of(paths.artifact(), paths.source()), stages -> {
+            Path stage = stages.get(0);
             switch (backend) {
                 case "standalone" -> {
                     var writer = new MatchedElfSidecarWriter();
@@ -186,10 +188,10 @@ record EvaluationFixture(String function, long start, long size, long split, lon
                 }
                 default -> throw new IllegalArgumentException("unsupported backend " + backend);
             }
-        }, stage -> Files.write(stage, source.utf8()), () -> {
+            Files.write(stages.get(1), source.utf8());
             if (cancelled.getAsBoolean()) throw new CancellationException("cancelled before pair publication");
             beforePublish.check();
-        });
+        }, () -> { });
     }
 
     static long hex(String value) { return Long.parseUnsignedLong(value, 16); }

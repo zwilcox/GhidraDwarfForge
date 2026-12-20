@@ -19,7 +19,7 @@ public final class ArtifactPairTimestampFixture {
         Path templateSource = Path.of(args[1]);
         Path output = Path.of(args[2]);
         Path outputSource = Path.of(args[3]);
-        ArtifactPairPublisher.stageAndPublish(output, outputSource,
+        FixtureArtifactPairPublisher.stageAndPublish(output, outputSource,
             stage -> {
                 Files.copy(template, stage, StandardCopyOption.REPLACE_EXISTING);
                 Files.setLastModifiedTime(stage, FileTime.fromMillis(1_700_000_001_000L));
