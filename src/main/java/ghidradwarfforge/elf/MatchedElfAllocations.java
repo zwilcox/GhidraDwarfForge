@@ -112,8 +112,8 @@ public final class MatchedElfAllocations {
         checkCancelled(cancelled);
         BasicFileAttributes originalState = attributes(original);
         BasicFileAttributes candidateState = attributes(candidate);
-        ElfImage before = read(original, "original", cancelled);
-        ElfImage after = read(candidate, "candidate", cancelled);
+        ElfImage before = read(original, true, "original", cancelled);
+        ElfImage after = read(candidate, false, "candidate", cancelled);
         if (before.fileSize() != originalState.size() || after.fileSize() != candidateState.size()) {
             throw new IOException("ELF size changed during allocation observation");
         }
@@ -124,11 +124,12 @@ public final class MatchedElfAllocations {
         return result;
     }
 
-    private static ElfImage read(Path path, String label, BooleanSupplier cancelled) throws IOException {
+    private static ElfImage read(Path path, boolean original, String label, BooleanSupplier cancelled)
+            throws IOException {
         checkCancelled(cancelled);
         ElfImage result;
         try {
-            result = ElfImage.read(path);
+            result = original ? ElfImage.readOriginal(path) : ElfImage.read(path);
         }
         catch (IllegalArgumentException malformed) {
             throw new IOException("invalid " + label + " ELF metadata for allocation observation", malformed);

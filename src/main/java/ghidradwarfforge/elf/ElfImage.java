@@ -55,8 +55,10 @@ public final class ElfImage {
     private final List<Section> sections;
     private final List<Segment> segments;
     private final int sectionNameIndex;
+    private final String sectionTableFault;
 
-    private ElfImage(Path path, boolean exportAddresses, FileDigests.Observation observed) throws IOException {
+    private ElfImage(Path path, boolean exportAddresses, boolean original,
+            FileDigests.Observation observed) throws IOException {
         this.exportAddresses = exportAddresses;
         // Resolve actual filesystem traversal before removing any dot segments:
         // symlink/../input may name a different file from lexical normalization.
@@ -95,77 +97,111 @@ public final class ElfImage {
             }
             requireRange(0, encodedHeaderSize, "ELF header");
 
-            long sectionOffset = elf64 ? unsignedLong(buffer, 40) : unsignedInt(buffer, 32);
-            int entrySize = unsignedShort(elf64 ? 58 : 46);
-            int encodedCount = unsignedShort(elf64 ? 60 : 48);
-            int encodedNameIndex = unsignedShort(elf64 ? 62 : 50);
-            Section sectionZero = null;
-            if (sectionOffset == 0) {
-                if (encodedCount != 0 || encodedNameIndex != 0) {
-                    throw new IllegalArgumentException("missing ELF section table with nonzero count/name index");
-                }
-                sections = List.of();
-                sectionNameIndex = 0;
+            SectionTable table;
+            String fault = null;
+            try {
+                table = readSectionTable(input, encodedHeaderSize);
             }
-            else {
-                int requiredEntrySize = elf64 ? 64 : 40;
-                if (sectionOffset < encodedHeaderSize || entrySize < requiredEntrySize ||
-                        encodedCount >= SHN_LORESERVE) {
-                    throw new IllegalArgumentException("invalid ELF section table metadata");
-                }
-                ByteBuffer first = wrap(readRange(input, sectionOffset, entrySize,
-                    MAX_TABLE_BYTES, "section header zero"));
-                sectionZero = readSection(first, 0, 0);
-                if (sectionZero.type != SHT_NULL || sectionZero.nameOffset != 0) {
-                    throw new IllegalArgumentException("section zero must have SHT_NULL type and name offset zero");
-                }
-                long countLong = encodedCount == 0 ? sectionZero.size : encodedCount;
-                if (encodedCount == 0 && countLong < SHN_LORESERVE) {
-                    throw new IllegalArgumentException("invalid extended ELF section count " + countLong);
-                }
-                int count = headerCount(countLong, "section");
-                ByteBuffer table = wrap(readRange(input, sectionOffset,
-                    (long) entrySize * count, MAX_TABLE_BYTES, "section table"));
-                List<Section> parsed = new ArrayList<>(count);
-                for (int index = 0; index < count; index++) {
-                    Section section = readSection(table, index * entrySize, index);
-                    if (section.type != SHT_NULL && section.type != SHT_NOBITS) {
-                        requireRange(section.offset, section.size, "section " + index);
-                    }
-                    parsed.add(section);
-                }
-                long nameIndex = encodedNameIndex == SHN_XINDEX
-                        ? sectionZero.link : encodedNameIndex;
-                if ((encodedNameIndex == SHN_XINDEX && nameIndex < SHN_LORESERVE) ||
-                        (encodedNameIndex != SHN_XINDEX && encodedNameIndex >= SHN_LORESERVE) ||
-                        nameIndex >= count) {
-                    throw new IllegalArgumentException("invalid section-name table index " + nameIndex);
-                }
-                sectionNameIndex = (int) nameIndex;
-                // SHN_UNDEF means there are no names, not that section zero is
-                // a string table. Preserve unknown names as empty strings.
-                if (sectionNameIndex != 0) {
-                    readNames(input, parsed, parsed.get(sectionNameIndex));
-                }
-                sections = List.copyOf(parsed);
+            catch (IllegalArgumentException rejected) {
+                // GDB and Ghidra load an executable from its program headers.
+                // When only an original's section table is invalid, describe
+                // the original as a sectionless input instead of refusing it.
+                // Forge's own outputs must still have a valid section table.
+                if (!original) throw rejected;
+                fault = rejected.getMessage();
+                table = new SectionTable(List.of(), 0, null);
             }
-            segments = List.copyOf(readSegments(input, sectionZero, encodedHeaderSize));
+            sections = table.sections();
+            sectionNameIndex = table.nameIndex();
+            sectionTableFault = fault;
+            // An extended program count lives in section zero, so it is
+            // unreadable once the section table has been set aside.
+            segments = List.copyOf(readSegments(input, table.sectionZero(), encodedHeaderSize));
             requireUnchanged(input);
         }
     }
 
-    public static ElfImage read(Path path) throws IOException {
-        return new ElfImage(path, false, null);
+    private record SectionTable(List<Section> sections, int nameIndex, Section sectionZero) {
     }
 
-    /** Additionally validate virtual memory extents used by the exporter. */
+    private SectionTable readSectionTable(FileChannel input, int encodedHeaderSize) throws IOException {
+        long sectionOffset = elf64 ? unsignedLong(buffer, 40) : unsignedInt(buffer, 32);
+        int entrySize = unsignedShort(elf64 ? 58 : 46);
+        int encodedCount = unsignedShort(elf64 ? 60 : 48);
+        int encodedNameIndex = unsignedShort(elf64 ? 62 : 50);
+        if (sectionOffset == 0) {
+            if (encodedCount != 0 || encodedNameIndex != 0) {
+                throw new IllegalArgumentException("missing ELF section table with nonzero count/name index");
+            }
+            return new SectionTable(List.of(), 0, null);
+        }
+        int requiredEntrySize = elf64 ? 64 : 40;
+        if (sectionOffset < encodedHeaderSize || entrySize < requiredEntrySize ||
+                encodedCount >= SHN_LORESERVE) {
+            throw new IllegalArgumentException("invalid ELF section table metadata");
+        }
+        ByteBuffer first = wrap(readRange(input, sectionOffset, entrySize,
+            MAX_TABLE_BYTES, "section header zero"));
+        Section sectionZero = readSection(first, 0, 0);
+        if (sectionZero.type != SHT_NULL || sectionZero.nameOffset != 0) {
+            throw new IllegalArgumentException("section zero must have SHT_NULL type and name offset zero");
+        }
+        long countLong = encodedCount == 0 ? sectionZero.size : encodedCount;
+        if (encodedCount == 0 && countLong < SHN_LORESERVE) {
+            throw new IllegalArgumentException("invalid extended ELF section count " + countLong);
+        }
+        int count = headerCount(countLong, "section");
+        ByteBuffer table = wrap(readRange(input, sectionOffset,
+            (long) entrySize * count, MAX_TABLE_BYTES, "section table"));
+        List<Section> parsed = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            Section section = readSection(table, index * entrySize, index);
+            if (section.type != SHT_NULL && section.type != SHT_NOBITS) {
+                requireRange(section.offset, section.size, "section " + index);
+            }
+            parsed.add(section);
+        }
+        long nameIndex = encodedNameIndex == SHN_XINDEX
+                ? sectionZero.link : encodedNameIndex;
+        if ((encodedNameIndex == SHN_XINDEX && nameIndex < SHN_LORESERVE) ||
+                (encodedNameIndex != SHN_XINDEX && encodedNameIndex >= SHN_LORESERVE) ||
+                nameIndex >= count) {
+            throw new IllegalArgumentException("invalid section-name table index " + nameIndex);
+        }
+        // SHN_UNDEF means there are no names, not that section zero is
+        // a string table. Preserve unknown names as empty strings.
+        if (nameIndex != 0) {
+            readNames(input, parsed, parsed.get((int) nameIndex));
+        }
+        return new SectionTable(List.copyOf(parsed), (int) nameIndex, sectionZero);
+    }
+
+    /** Reads an ELF strictly. Use for Forge's outputs and for anything that must be well formed. */
+    public static ElfImage read(Path path) throws IOException {
+        return new ElfImage(path, false, false, null);
+    }
+
+    /**
+     * Reads a user's original image. If its section table alone is invalid, the
+     * image is read as sectionless and {@link #sectionTableFault()} gives the reason.
+     */
+    static ElfImage readOriginal(Path path) throws IOException {
+        return new ElfImage(path, false, true, null);
+    }
+
+    /** Reads an original as {@link #readOriginal} does, also validating the exporter's virtual memory extents. */
     public static ElfImage readForExport(Path path) throws IOException {
-        return new ElfImage(path, true, null);
+        return new ElfImage(path, true, true, null);
     }
 
     /** Open the same input whose contents will be rechecked before publishing a staged export. */
     public static ElfImage readObservedForExport(FileDigests.Observation observed) throws IOException {
-        return new ElfImage(observed.path(), true, observed);
+        return new ElfImage(observed.path(), true, true, observed);
+    }
+
+    /** Why an original's section table was set aside, or empty when it was valid or absent. */
+    public java.util.Optional<String> sectionTableFault() {
+        return java.util.Optional.ofNullable(sectionTableFault);
     }
 
     String observedSha256() { return observedSha256; }

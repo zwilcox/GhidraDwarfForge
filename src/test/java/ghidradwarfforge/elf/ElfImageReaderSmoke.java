@@ -43,6 +43,9 @@ public final class ElfImageReaderSmoke {
             for (ByteOrder order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
                 checkUpperHalfAddresses(directory.resolve("high-address.elf"), order);
             }
+            for (boolean elf64 : new boolean[] { false, true }) {
+                checkDamagedOriginalSidecar(directory, elf64);
+            }
             checkLimits(directory.resolve("limits.elf"));
             checkSourceBuffer(directory.resolve("buffer.elf"));
             checkChangedSource(directory.resolve("changed.elf"));
@@ -106,15 +109,20 @@ public final class ElfImageReaderSmoke {
         image = ElfImage.read(input);
         require(image.sectionData(image.sections().get(1)).length == 0, "NOBITS read data");
 
+        require(ElfImage.readOriginal(input).sectionTableFault().isEmpty(),
+            "valid section table reported as damaged");
         fixture.address(elf64 ? 40 : 32, 0);
         fixture.half(elf64 ? 60 : 48, 0);
         require(ElfImage.read(input).sections().isEmpty(), "sectionless input rejected");
+        require(ElfImage.readOriginal(input).sectionTableFault().isEmpty(),
+            "absent section table reported as damaged");
     }
 
     private static void checkMalformed(Path input, boolean elf64, ByteOrder order)
             throws Exception {
         Fixture fixture = create(input, elf64, order, 2, 3, true, 0, 0, 0, NAMES.length);
         byte[] valid = Files.readAllBytes(input);
+        List<ElfImage.Segment> segments = ElfImage.read(input).segments();
         for (int index = 0; index < 4; index++) {
             expectBadHeader(input, fixture, valid, index, 1, 0, "not an ELF file");
         }
@@ -125,20 +133,20 @@ public final class ElfImageReaderSmoke {
         expectBadHeader(input, fixture, valid, 6, 1, 0, "version");
         expectBadHeader(input, fixture, valid, 20, 4, 0, "version");
         expectBadHeader(input, fixture, valid, elf64 ? 52 : 40, 2, 1, "header size");
-        expectBadHeader(input, fixture, valid, elf64 ? 58 : 46, 2, 1, "section table");
+        expectSectionFallback(input, fixture, valid, segments, elf64 ? 58 : 46, 2, 1, "section table");
         expectBadHeader(input, fixture, valid, elf64 ? 54 : 42, 2, 1, "program table");
-        expectBadHeader(input, fixture, valid, elf64 ? 62 : 50, 2, 3, "name table index");
-        expectBadHeader(input, fixture, valid, elf64 ? 62 : 50, 2, 0xff00, "name table index");
-        expectBadHeader(input, fixture, valid, elf64 ? 60 : 48, 2, 0xff00, "section table");
-        expectBadHeader(input, fixture, valid, fixture.sectionOffset(0), 4, 1, "section zero");
-        expectBadHeader(input, fixture, valid, fixture.sectionOffset(0) + 4, 4, 1, "section zero");
-        expectBadHeader(input, fixture, valid, fixture.sectionOffset(2) + 4, 4, 1, "SHT_STRTAB");
-        expectBadHeader(input, fixture, valid, fixture.sectionOffset(1), 4, NAMES.length,
+        expectSectionFallback(input, fixture, valid, segments, elf64 ? 62 : 50, 2, 3, "name table index");
+        expectSectionFallback(input, fixture, valid, segments, elf64 ? 62 : 50, 2, 0xff00, "name table index");
+        expectSectionFallback(input, fixture, valid, segments, elf64 ? 60 : 48, 2, 0xff00, "section table");
+        expectSectionFallback(input, fixture, valid, segments, fixture.sectionOffset(0), 4, 1, "section zero");
+        expectSectionFallback(input, fixture, valid, segments, fixture.sectionOffset(0) + 4, 4, 1, "section zero");
+        expectSectionFallback(input, fixture, valid, segments, fixture.sectionOffset(2) + 4, 4, 1, "SHT_STRTAB");
+        expectSectionFallback(input, fixture, valid, segments, fixture.sectionOffset(1), 4, NAMES.length,
             "section-name offset");
-        expectBadHeader(input, fixture, valid, fixture.names, 1, 'x', "begin and end");
-        expectBadHeader(input, fixture, valid, fixture.names + NAMES.length - 1, 1, 'x',
+        expectSectionFallback(input, fixture, valid, segments, fixture.names, 1, 'x', "begin and end");
+        expectSectionFallback(input, fixture, valid, segments, fixture.names + NAMES.length - 1, 1, 'x',
             "begin and end");
-        expectBadHeader(input, fixture, valid, fixture.sectionOffset(1) + (elf64 ? 24 : 16),
+        expectSectionFallback(input, fixture, valid, segments, fixture.sectionOffset(1) + (elf64 ? 24 : 16),
             elf64 ? 8 : 4, valid.length + 1L, "section 1 range");
         expectBadHeader(input, fixture, valid, fixture.programs + (elf64 ? 8 : 4),
             elf64 ? 8 : 4, valid.length + 1L, "program segment 0 range");
@@ -146,26 +154,27 @@ public final class ElfImageReaderSmoke {
             elf64 ? 8 : 4, 0, "file size exceeds memory size");
         expectBadHeader(input, fixture, valid, elf64 ? 32 : 28, elf64 ? 8 : 4,
             valid.length - 1L, "program table range");
-        expectBadHeader(input, fixture, valid, elf64 ? 40 : 32, elf64 ? 8 : 4,
+        expectSectionFallback(input, fixture, valid, segments, elf64 ? 40 : 32, elf64 ? 8 : 4,
             valid.length - 1L, "section header zero range");
-        expectBadHeader(input, fixture, valid, elf64 ? 40 : 32, elf64 ? 8 : 4,
+        expectSectionFallback(input, fixture, valid, segments, elf64 ? 40 : 32, elf64 ? 8 : 4,
             0, "missing ELF section table");
-        expectBadHeader(input, fixture, valid, elf64 ? 40 : 32, elf64 ? 8 : 4,
+        expectSectionFallback(input, fixture, valid, segments, elf64 ? 40 : 32, elf64 ? 8 : 4,
             (elf64 ? 64 : 52) - 1, "section table metadata");
         expectBadHeader(input, fixture, valid, elf64 ? 32 : 28, elf64 ? 8 : 4,
             (elf64 ? 64 : 52) - 1, "program table metadata");
-        expectBadHeader(input, fixture, valid, elf64 ? 62 : 50, 2, 0xffff,
+        expectSectionFallback(input, fixture, valid, segments, elf64 ? 62 : 50, 2, 0xffff,
             "section-name table index");
         // A zero count does not make a dangling section-name index legitimate.
         Files.write(input, valid);
         fixture.address(elf64 ? 40 : 32, 0);
         fixture.half(elf64 ? 60 : 48, 0);
         expectFailure(() -> ElfImage.read(input), "missing ELF section table");
+        requireFallback(input, segments, "missing ELF section table");
         expectBadHeader(input, fixture, valid, elf64 ? 56 : 44, 2, 0,
             "program table offset has zero");
         if (elf64) {
-            expectBadHeader(input, fixture, valid, 40, 8, -1, "signed 64-bit range");
-            expectBadHeader(input, fixture, valid, 40, 8, Long.MAX_VALUE - 8,
+            expectSectionFallback(input, fixture, valid, segments, 40, 8, -1, "signed 64-bit range");
+            expectSectionFallback(input, fixture, valid, segments, 40, 8, Long.MAX_VALUE - 8,
                 "section header zero range");
         }
         Files.write(input, Arrays.copyOf(valid, 15));
@@ -195,7 +204,13 @@ public final class ElfImageReaderSmoke {
         expectFailure(() -> ElfImage.readForExport(input), "virtual address range wraps at p_vaddr[0]");
         fixture.address(fixture.programs + 16, kernel);
         fixture.address(fixture.sectionOffset(1) + 16, -1);
-        expectFailure(() -> ElfImage.readForExport(input), "virtual address range wraps at sh_addr[1]");
+        require(ElfImage.read(input).sections().get(1).address == -1,
+            "non-export reader validated a section address");
+        ElfImage exported = original(() -> ElfImage.readForExport(input));
+        require(exported.sections().isEmpty() && exported.sectionTableFault().orElse("")
+            .contains("virtual address range wraps at sh_addr[1]"),
+            "wrapping section address was used or not reported");
+        require(exported.preferredImageBase() == kernel, "fallback lost the program headers");
     }
 
     private static void checkProgramCounts(Path input, boolean elf64, ByteOrder order)
@@ -229,6 +244,12 @@ public final class ElfImageReaderSmoke {
                 Files.delete(output);
                 fixture.word(fixture.sections + (elf64 ? 44 : 28), 2);
                 expectFailure(() -> ElfImage.read(input), "PN_XNUM");
+                fixture.word(fixture.sections + (elf64 ? 44 : 28), count);
+                require(ElfImage.readOriginal(input).segments().size() == count,
+                    "restored extended program count was not read");
+                fixture.word(fixture.sectionOffset(0) + 4, 1);
+                expectFailure(() -> ElfImage.read(input), "section zero");
+                expectFailure(() -> ElfImage.readForExport(input), "PN_XNUM");
             }
         }
         Fixture fixture = create(input, elf64, order, 2, 1, false, 0, 0, 0, 0);
@@ -236,6 +257,70 @@ public final class ElfImageReaderSmoke {
         fixture.address(elf64 ? 40 : 32, 0);
         fixture.half(elf64 ? 60 : 48, 0);
         expectFailure(() -> ElfImage.read(input), "PN_XNUM");
+    }
+
+    /** A damaged original exports like its sectionless twin; a damaged sidecar is still refused. */
+    private static void checkDamagedOriginalSidecar(Path directory, boolean elf64) throws Exception {
+        String name = elf64 ? "damaged64" : "damaged32";
+        Path input = directory.resolve(name + ".elf");
+        Path twin = directory.resolve(name + ".sectionless.elf");
+        Fixture fixture = create(input, elf64, elf64 ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN,
+            2, 3, true, 0, 0, 0, NAMES.length);
+        Files.copy(input, twin);
+        Fixture stripped = new Fixture(twin, elf64, fixture.order(), fixture.programs(), fixture.sections(),
+            fixture.names(), fixture.payload(), fixture.sectionSize());
+        stripped.address(elf64 ? 40 : 32, 0);
+        stripped.half(elf64 ? 60 : 48, 0);
+        stripped.half(elf64 ? 62 : 50, 0);
+        if (elf64) {
+            fixture.half(58, 32);
+        }
+        else {
+            fixture.word(fixture.sectionOffset(0) + 4, 1);
+        }
+        byte[] damaged = Files.readAllBytes(input);
+        Map<String, byte[]> debug = Map.of(".debug_info", PAYLOAD);
+        Path sidecar = directory.resolve(name + ".dbg");
+        Path twinSidecar = directory.resolve(name + ".sectionless.dbg");
+        accepted(() -> new MatchedElfSidecarWriter().write(input, sidecar, debug));
+        new MatchedElfSidecarWriter().write(twin, twinSidecar, debug);
+        // The sidecar copies its original after the rewritten header, then
+        // appends what Forge adds. Only the copied damage may differ.
+        byte[] written = Files.readAllBytes(sidecar);
+        byte[] expected = Files.readAllBytes(twinSidecar);
+        int headerSize = elf64 ? 64 : 52;
+        require(written.length == expected.length &&
+            Arrays.equals(written, 0, headerSize, expected, 0, headerSize) &&
+            Arrays.equals(written, headerSize, damaged.length, damaged, headerSize, damaged.length) &&
+            Arrays.equals(written, damaged.length, written.length, expected, damaged.length, expected.length),
+            "damaged original and its sectionless twin produced different sidecars");
+        require(Arrays.equals(damaged, Files.readAllBytes(input)), "sidecar writer changed the damaged original");
+        accepted(() -> require(MatchedElfPrefix.compare(input, sidecar).status() ==
+            MatchedElfPrefix.Status.MATCHING_COPIED_PREFIX, "damaged original prefix did not match"));
+        accepted(() -> require(MatchedElfAllocations.compare(input, sidecar).status() ==
+            MatchedElfAllocations.Status.MATCHING_ALLOCATED_METADATA, "damaged original allocations did not match"));
+
+        Path damagedSidecar = directory.resolve(name + ".damaged.dbg");
+        Files.copy(sidecar, damagedSidecar);
+        ByteBuffer header = ByteBuffer.wrap(Files.readAllBytes(sidecar)).order(fixture.order());
+        long sectionTable = elf64 ? header.getLong(40) : Integer.toUnsignedLong(header.getInt(32));
+        new Fixture(damagedSidecar, elf64, fixture.order(), 0, sectionTable, 0, 0, elf64 ? 64 : 40)
+            .word(sectionTable + 4, 1);
+        expectFailure(() -> MatchedElfPrefix.compare(input, damagedSidecar), "invalid candidate ELF metadata");
+        expectFailure(() -> MatchedElfAllocations.compare(input, damagedSidecar), "invalid candidate ELF metadata");
+        for (Path path : List.of(input, twin, sidecar, twinSidecar, damagedSidecar)) {
+            Files.delete(path);
+        }
+    }
+
+    /** Work on an original whose program headers are valid must not be refused. */
+    private static void accepted(CheckedAction action) throws Exception {
+        try {
+            action.run();
+        }
+        catch (IllegalArgumentException | IOException refused) {
+            throw new AssertionError("damaged section table refused in an original", refused);
+        }
     }
 
     private static void checkHighOffsets(Path input, boolean elf64, ByteOrder order)
@@ -625,6 +710,69 @@ public final class ElfImageReaderSmoke {
     private static void expectBadHeader(Path input, Fixture fixture, byte[] valid,
             long offset, int width, long value, String message) throws Exception {
         Files.write(input, valid);
+        damage(fixture, offset, width, value);
+        byte[] corrupted = Files.readAllBytes(input);
+        expectFailure(() -> ElfImage.read(input), message);
+        expectFailure(() -> ElfImage.readOriginal(input), message);
+        expectFailure(() -> ElfImage.readForExport(input), message);
+        require(Arrays.equals(corrupted, Files.readAllBytes(input)), "header rejection changed original bytes");
+    }
+
+    /** Damage confined to the section table is refused in Forge outputs and set aside in an original. */
+    private static void expectSectionFallback(Path input, Fixture fixture, byte[] valid,
+            List<ElfImage.Segment> segments, long offset, int width, long value, String message)
+            throws Exception {
+        Files.write(input, valid);
+        damage(fixture, offset, width, value);
+        byte[] corrupted = Files.readAllBytes(input);
+        expectFailure(() -> ElfImage.read(input), message);
+        requireFallback(input, segments, message);
+        require(Arrays.equals(corrupted, Files.readAllBytes(input)), "section fallback changed original bytes");
+    }
+
+    private static void requireFallback(Path input, List<ElfImage.Segment> segments, String message)
+            throws Exception {
+        for (ElfImage image : List.of(original(() -> ElfImage.readOriginal(input)),
+                original(() -> ElfImage.readForExport(input)))) {
+            require(image.sections().isEmpty() && image.sectionNameIndex() == 0,
+                "damaged section table was used: " + message);
+            String fault = image.sectionTableFault()
+                .orElseThrow(() -> new AssertionError("section table fault was not recorded: " + message));
+            require(fault.contains(message), "wrong section table fault: " + fault);
+            require(sameSegments(segments, image.segments()), "fallback changed the program headers");
+        }
+    }
+
+    @FunctionalInterface
+    private interface OriginalRead {
+        ElfImage read() throws IOException;
+    }
+
+    /** An original whose program headers are valid must be readable. */
+    private static ElfImage original(OriginalRead read) throws IOException {
+        try {
+            return read.read();
+        }
+        catch (IllegalArgumentException refused) {
+            throw new AssertionError("original reader refused section-table damage", refused);
+        }
+    }
+
+    private static boolean sameSegments(List<ElfImage.Segment> expected, List<ElfImage.Segment> actual) {
+        if (expected.size() != actual.size()) return false;
+        for (int index = 0; index < expected.size(); index++) {
+            var left = expected.get(index);
+            var right = actual.get(index);
+            if (left.type != right.type || left.flags != right.flags || left.offset != right.offset ||
+                    left.virtualAddress != right.virtualAddress || left.fileSize != right.fileSize ||
+                    left.memorySize != right.memorySize || left.alignment != right.alignment) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void damage(Fixture fixture, long offset, int width, long value) throws IOException {
         if (width == 1) {
             fixture.write(offset, new byte[] { (byte) value });
         }
@@ -637,9 +785,6 @@ public final class ElfImageReaderSmoke {
         else {
             fixture.address(offset, value);
         }
-        byte[] corrupted = Files.readAllBytes(input);
-        expectFailure(() -> ElfImage.read(input), message);
-        require(Arrays.equals(corrupted, Files.readAllBytes(input)), "header rejection changed original bytes");
     }
 
     @FunctionalInterface
