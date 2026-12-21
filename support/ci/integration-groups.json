@@ -1111,7 +1111,7 @@
                 "mips32le": "primary"
             },
             "stepSha256": "bfcc499f712ba3738afb59bbaebf5bf1bc5d7cbc5da3cb4b195d4f1e5fe65aae",
-            "groupedStepSha256": "e98f8cc867ae11dd572023720024c63fce0467bd8fa69a06c9fbeaa5d52f2b43"
+            "groupedStepSha256": "7b6d29b3fdd6ffe19a5c7ba9862ca6ba5b3642e54efdf67ede9fc197807698dc"
         },
         {
             "id": "target-070",

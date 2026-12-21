@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Builds matched debug sidecars from program-header-only ELF fixtures. */
@@ -26,6 +27,19 @@ public final class SectionlessSidecarSmoke {
             "semantic.exec.no-sections.forge-container.dbg", true),
         new Variant("semantic.pie.reference", "semantic.pie.stripped",
             "semantic.pie.forge-container.dbg", false)
+    };
+
+    /** Section-table damage that GDB or Ghidra tolerates, and the reason ElfImage gives for each. */
+    private record Damage(String name, String reason) {
+    }
+    private static final Damage[] DAMAGE = {
+        new Damage("section-zero-type", "section zero must have SHT_NULL type"),
+        new Damage("name-index-past-table", "invalid section-name table index"),
+        new Damage("entry-size", "invalid ELF section table metadata"),
+        new Damage("count-reserved", "invalid ELF section table metadata"),
+        new Damage("table-past-eof", "invalid section header zero range"),
+        new Damage("section-size-past-eof", "range"),
+        new Damage("section-offset-past-eof", "range")
     };
 
     private SectionlessSidecarSmoke() {
@@ -98,8 +112,106 @@ public final class SectionlessSidecarSmoke {
                     target, variant.inputName(), result.is64Bit() ? "ELF64" : "ELF32",
                     result.byteOrder(), result.machine(), result.sections().size());
             }
+            checkDamagedSectionTables(writer, directory, target);
         }
         System.out.println("sectionless-sidecar-smoke=PASS");
+    }
+
+    /**
+     * An original whose section table alone is damaged is packaged exactly as
+     * the same executable with its section headers stripped.
+     */
+    private static void checkDamagedSectionTables(MatchedElfSidecarWriter writer, Path directory,
+            String target) throws Exception {
+        ElfImage reference = ElfImage.read(directory.resolve("semantic.exec.reference"));
+        Map<String, byte[]> debugSections = new LinkedHashMap<>();
+        for (ElfImage.Section section : reference.sections()) {
+            if (section.name().startsWith(".debug_")) {
+                debugSections.put(section.name(), reference.sectionData(section));
+            }
+        }
+        Path work = Files.createTempDirectory(directory, "damaged-section-table-");
+        Path twinOutput = work.resolve("no-sections.dbg");
+        writer.write(directory.resolve("semantic.exec.no-sections.stripped"), twinOutput, debugSections);
+        ElfImage twin = ElfImage.read(twinOutput);
+        Path undamaged = directory.resolve("semantic.exec.stripped");
+        ElfImage layout = ElfImage.read(undamaged);
+        for (Damage damage : DAMAGE) {
+            byte[] bytes = Files.readAllBytes(undamaged);
+            damage(bytes, layout, damage.name());
+            Path input = work.resolve(damage.name());
+            Path output = work.resolve(damage.name() + ".dbg");
+            Files.write(input, bytes);
+            try {
+                ElfImage.read(input);
+                throw new IllegalStateException(damage.name() + " was not refused by the strict reader");
+            }
+            catch (IllegalArgumentException expected) {
+                require(expected.getMessage().contains(damage.reason()),
+                    damage.name() + " was refused for an unrelated reason: " + expected.getMessage());
+            }
+            ElfImage original = ElfImage.readOriginal(input);
+            require(original.sections().isEmpty() && original.sectionTableFault().orElse("")
+                .contains(damage.reason()), damage.name() + " did not fall back to the program headers");
+            writer.write(input, output, debugSections);
+            require(Arrays.equals(bytes, Files.readAllBytes(input)), damage.name() + " original changed");
+            ElfImage result = ElfImage.read(output);
+            checkLoadMetadata(original, result);
+            require(sameSections(twin, result), damage.name() + " sidecar differs from the sectionless sidecar");
+            Files.delete(input);
+            Files.delete(output);
+            System.out.printf("target=%s damaged-section-table=%s fallback=PASS%n", target, damage.name());
+        }
+        Files.delete(twinOutput);
+        Files.delete(work);
+    }
+
+    /** Damage only the section table: its header fields, entry zero, or one section's file extent. */
+    private static void damage(byte[] bytes, ElfImage image, String kind) {
+        ByteBuffer fields = ByteBuffer.wrap(bytes).order(image.byteOrder());
+        boolean wide = image.is64Bit();
+        long table = wide ? fields.getLong(40) : Integer.toUnsignedLong(fields.getInt(32));
+        int entrySize = Short.toUnsignedInt(fields.getShort(wide ? 58 : 46));
+        int count = Short.toUnsignedInt(fields.getShort(wide ? 60 : 48));
+        ElfImage.Section payload = image.sections().stream()
+            .filter(section -> section.type != 0 && section.type != 8 && section.size > 0)
+            .reduce((first, second) -> second)
+            .orElseThrow(() -> new IllegalStateException("fixture has no file-backed section"));
+        int row = Math.toIntExact(table + (long) payload.originalIndex * entrySize);
+        long beyond = bytes.length + 0x1000L;
+        switch (kind) {
+            case "section-zero-type" -> fields.putInt(Math.toIntExact(table) + 4, 1);
+            case "name-index-past-table" -> fields.putShort(wide ? 62 : 50, (short) (count + 5));
+            case "entry-size" -> fields.putShort(wide ? 58 : 46, (short) (wide ? 32 : 20));
+            case "count-reserved" -> fields.putShort(wide ? 60 : 48, (short) 0xff00);
+            case "table-past-eof" -> putAddress(fields, wide, wide ? 40 : 32, beyond);
+            case "section-size-past-eof" -> putAddress(fields, wide, row + (wide ? 32 : 20), beyond);
+            case "section-offset-past-eof" -> putAddress(fields, wide, row + (wide ? 24 : 16), beyond);
+            default -> throw new IllegalArgumentException(kind);
+        }
+    }
+
+    private static void putAddress(ByteBuffer fields, boolean wide, int offset, long value) {
+        if (wide) fields.putLong(offset, value);
+        else fields.putInt(offset, (int) value);
+    }
+
+    /** Equal sections apart from file offsets, which depend on the length of the copied original. */
+    private static boolean sameSections(ElfImage expected, ElfImage actual) throws Exception {
+        List<ElfImage.Section> left = expected.sections();
+        List<ElfImage.Section> right = actual.sections();
+        if (left.size() != right.size()) return false;
+        for (int index = 0; index < left.size(); index++) {
+            var a = left.get(index);
+            var b = right.get(index);
+            if (!a.name().equals(b.name()) || a.type != b.type || a.flags != b.flags ||
+                    a.address != b.address || a.size != b.size || a.link != b.link || a.info != b.info ||
+                    a.alignment != b.alignment || a.entrySize != b.entrySize ||
+                    !Arrays.equals(expected.sectionData(a), actual.sectionData(b))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void checkLoadMetadata(ElfImage input, ElfImage output) {
