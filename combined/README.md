@@ -1,28 +1,28 @@
 # Combined Java coverage
 
-Single-run measurement for [64722adebd6ada68d7b9fcbd985cbb30b4cfbf84](https://github.com/zwilcox/GhidraDwarfForge/commit/64722adebd6ada68d7b9fcbd985cbb30b4cfbf84); [CI run 50834114472](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/50834114472).
+Single-run measurement for [ab6a6146b96efe09e368790e7a2c9e512e7883be](https://github.com/zwilcox/GhidraDwarfForge/commit/ab6a6146b96efe09e368790e7a2c9e512e7883be); [CI run 50873474257](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/50873474257).
 
 This unions matching JaCoCo execution probes. It does not add or average percentages. Every production Java class remains in each denominator, including GUI/framework code and classes that were never loaded. Native C, Python, shell and external libraries are outside this Java metric.
 
 The native-java layer includes standalone integration JVMs and measured interactive Linux GUI suites. Per-suite receipts identify the workflows and any uninstrumented child processes.
 
-899 measured JVM sessions; 1043 production classes; 340 source files.
+899 measured JVM sessions; 1047 production classes; 340 source files.
 
 | Measurement | Lines | Branches |
 | --- | ---: | ---: |
-| [Combined Java](combined.md) | 97.6% (31,817/32,585) | 89.9% (26,657/29,659) |
-| [JavaExec](javaexec.md) | 90.1% (29,348/32,585) | 84.3% (24,991/29,659) |
-| [Headless Ghidra](headless.md) | 72.6% (23,673/32,585) | 51.4% (15,234/29,659) |
-| [Native-Java integration](native-java.md) | 43.0% (14,005/32,585) | 26.9% (7,979/29,659) |
-| [Windows Java](windows.md) | 30.4% (9,891/32,585) | 18.5% (5,477/29,659) |
+| [Combined Java](combined.md) | 97.6% (31,898/32,667) | 89.9% (26,732/29,743) |
+| [JavaExec](javaexec.md) | 90.1% (29,425/32,667) | 84.3% (25,065/29,743) |
+| [Headless Ghidra](headless.md) | 72.5% (23,677/32,667) | 51.3% (15,265/29,743) |
+| [Native-Java integration](native-java.md) | 43.0% (14,049/32,667) | 26.9% (8,009/29,743) |
+| [Windows Java](windows.md) | 30.4% (9,921/32,667) | 18.5% (5,511/29,743) |
 
 ## Accepted targets
 
 | Scope | Lines | Branches |
 | --- | ---: | ---: |
-| Overall | 97.6% (31,817/32,585) / target 85% | 89.9% (26,657/29,659) / target 80% |
-| binaryAndLocationCorrectness | 97.9% (24,803/25,327) / target 95% | 90.5% (22,098/24,427) / target 90% |
-| fileTransactionsAndValidation | 96.7% (3,474/3,592) / target 95% | 90.5% (2,282/2,522) / target 90% |
+| Overall | 97.6% (31,898/32,667) / target 85% | 89.9% (26,732/29,743) / target 80% |
+| binaryAndLocationCorrectness | 97.9% (24,883/25,407) / target 95% | 90.5% (22,171/24,509) / target 90% |
+| fileTransactionsAndValidation | 96.7% (3,471/3,590) / target 95% | 90.5% (2,282/2,522) / target 90% |
 
 **All accepted coverage targets met: yes.**
 
@@ -34,12 +34,12 @@ Intentional forced-halt tests and uninstrumented nested JVMs may have behavioral
 
 The existing JavaExec badge retains its original scope. Reports on the publication branch are written only after the protected main validation gate; PR artifacts remain provisional.
 
-Production JAR SHA-256: `5cc1075f8ae3b547276bc21c47a55e4460d3b3b36305efc7dd6d8ddb58de715c`.
+Production JAR SHA-256: `ac6898073b0ee12dda37bb3514ed2c44126a6dbe8b49432492d85aae578c173d`.
 
 ## Changed executable Java
 
-Compared with `c2783e6614c62121bf1f1d45424b764a6acfe131`: MEASURED.
+Compared with `64722adebd6ada68d7b9fcbd985cbb30b4cfbf84`: MEASURED.
 
-Lines: 100.0% (60/60); branches: 100.0% (62/62).
+Lines: 100.0% (183/183); branches: 91.0% (131/144).
 
 Targets: 90% lines, 85% branches minimum, 90% branches preferred. No executable changes are reported as not applicable, never as 100%.
