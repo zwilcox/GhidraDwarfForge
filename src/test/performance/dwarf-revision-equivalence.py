@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Compare ELF64 little-endian workload sidecars across production revisions.
 
-For the switch to compact DWARF 5 encoding, compare decoded line rows, address
+For split declarators, reconstruct the only permitted row and DIE edits from
+the baseline and unchanged C source. For compact DWARF 5, compare decoded rows, address
 intervals and expression bytes, then account for each moved list reference.
 The older compilation-directory comparison covers the original benchmark pair.
 """
+from bisect import bisect_left
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -229,7 +232,7 @@ def compact_layout(data, names):
     return prefix, original_offsets, order, [h[0] for h in headers.values()]
 
 
-def compare_compact(baseline, candidate, old, new):
+def paired_sections(old, new):
     old_header, old_sections, old_bytes = elf(old)
     new_header, new_sections, new_bytes = elf(new)
     require(old_header == new_header and list(old_sections) == list(new_sections),
@@ -237,12 +240,31 @@ def compare_compact(baseline, candidate, old, new):
     require({'.debug_line', '.debug_info'} <= old_sections.keys(), 'missing workload DWARF')
     require(compact_layout(old, old_sections) == compact_layout(new, new_sections),
         'original ELF bytes, section order or name offsets changed')
-    offsets = {}
     for name in old_sections:
         require(old_sections[name]['metadata'] == new_sections[name]['metadata'],
             'section metadata changed: ' + name)
+        if old_bytes[name] is None:
+            require(old_sections[name]['size'] == new_sections[name]['size'], 'NOBITS size changed: ' + name)
+    return old_bytes, new_bytes
+
+
+@contextmanager
+def read_attributes(baseline):
+    # The forms and offsets are ASCII. Other readelf output can include arbitrary input names.
+    with tempfile.TemporaryFile(mode='w+', encoding='latin-1') as attributes:
+        result = subprocess.run(['readelf', '-W', '--debug-dump=info', str(baseline)],
+            stdout=attributes, stderr=subprocess.PIPE, timeout=300, check=True)
+        require(not result.stderr, 'GNU readelf diagnostic')
+        attributes.seek(0)
+        yield attributes
+
+
+def compare_compact(baseline, candidate, old, new):
+    old_bytes, new_bytes = paired_sections(old, new)
+    offsets = {}
+    for name in old_bytes:
         if name in ('.debug_line', '.debug_rnglists', '.debug_loclists'):
-            require(new_sections[name]['size'] <= old_sections[name]['size'],
+            require(len(new_bytes[name]) <= len(old_bytes[name]),
                 'compact encoding enlarged section: ' + name)
         if name in ('.debug_rnglists', '.debug_loclists'):
             offsets[name] = compact_list_offsets(name, old_bytes[name], new_bytes[name])
@@ -250,21 +272,113 @@ def compare_compact(baseline, candidate, old, new):
             require(decoded_lines(baseline, old_bytes[name]) == decoded_lines(candidate, new_bytes[name]),
                 'line prologue or decoded rows changed')
         elif name != '.debug_info':
-            require(old_sections[name] == new_sections[name], 'section content changed: ' + name)
-    # The forms and offsets are ASCII. Other readelf output can include arbitrary input names.
-    with tempfile.TemporaryFile(mode='w+', encoding='latin-1') as attributes:
-        result = subprocess.run(['readelf', '-W', '--debug-dump=info', str(baseline)],
-            stdout=attributes, stderr=subprocess.PIPE, timeout=300, check=True)
-        require(not result.stderr, 'GNU readelf diagnostic')
-        attributes.seek(0)
+            require(old_bytes[name] == new_bytes[name], 'section content changed: ' + name)
+    with read_attributes(baseline) as attributes:
         expected, sites = remap_die_offsets(old_bytes['.debug_info'], attributes, offsets)
     require(expected == new_bytes['.debug_info'], 'DIE bytes changed beyond relocated list offsets')
     return {'listCounts': {name: len(entries) for name, entries in offsets.items()},
         'checkedListReferences': sites}
 
 
-def compare(baseline, candidate, source, evidence, *, policy='compilation-directory'):
-    require(policy in ('identical', 'compact', 'compilation-directory'), 'unknown DWARF comparison policy')
+def split_declarations(lines, entries):
+    """Only the pinned C workloads' unindented names followed by an indented parameter list."""
+    changes = {}
+    for index, line in enumerate(lines):
+        if not line or line[0].isspace() or index + 1 == len(lines) or not lines[index + 1].lstrip().startswith('('):
+            continue
+        name = re.search(r'(?<![\w$])([A-Za-z_$][\w$]*)$', line)
+        if name and name[1] in entries:
+            require(name[1] not in changes, 'ambiguous split declaration')
+            changes[name[1]] = (entries[name[1]], index + 1)
+    return changes
+
+
+def leb(value, signed=False):
+    require(signed or value >= 0, 'negative address delta')
+    result = bytearray()
+    while True:
+        byte, value = value & 127, value >> 7
+        if value == (-1 if signed and byte & 64 else 0):
+            return bytes(result) + bytes([byte])
+        result.append(byte | 128)
+
+
+def row_bytes(pc_delta, line_delta):
+    # These two ELF64 workloads use line_base -5, line_range 14 and opcode_base 13.
+    result = b''
+    if not -5 <= line_delta <= 8:
+        result = b'\x03' + leb(line_delta, signed=True)
+        line_delta = 0
+    special = 13 + line_delta + 5
+    if special + 14 * pc_delta > 255:
+        result += b'\x02' + leb(pc_delta)
+        pc_delta = 0
+    return result + bytes([special + 14 * pc_delta])
+
+
+def corrected_rows(data, table, lines, changes):
+    """Rebuild just the sequence prefixes from LLVM's baseline rows. Keep all other bytes."""
+    rows = sorted((int(pc, 16), int(line)) for pc, line in re.findall(
+        r'(?m)^0x([0-9a-fA-F]+)[ \t]+(\d+)[ \t]+.*\bis_stmt[ \t]*$', table))
+    moved = {}
+    for name, (entry, declaration) in changes.items():
+        first = bisect_left(rows, (entry,))
+        prefix = b'\x00\x09\x02' + struct.pack('<Q', entry) + b'\x04\x00'
+        previous = prefix
+        old_line = 1
+        require(first < len(rows), 'missing baseline line sequence')
+        if rows[first][0] == entry:
+            old_line = rows[first][1]
+            require(declaration < old_line <= len(lines) and
+                re.search(r'(?<![\w$])' + re.escape(name) + r'\s*\(', lines[old_line - 1]),
+                'old entry is not a body call')
+            previous += row_bytes(0, old_line - 1)
+            moved[name] = old_line
+            first += 1
+        require(first < len(rows), 'missing following token row')
+        pc, line = rows[first]
+        previous += row_bytes(pc - entry, line - old_line)
+        replacement = prefix + row_bytes(0, declaration - 1) + row_bytes(pc - entry, line - declaration)
+        require(data.count(previous) == 1, 'baseline entry bytes disagree with LLVM: ' + name)
+        data = data.replace(previous, replacement, 1)
+    return struct.pack('<I', len(data) - 4) + data[4:], moved
+
+
+def corrected_info(attributes, data, changes, moved):
+    expected = bytearray(data)
+    pending = changes.copy()
+    subprogram, name = False, None
+    for line in attributes:
+        if 'Abbrev Number:' in line:
+            subprogram, name = '(DW_TAG_subprogram)' in line, None
+        elif subprogram and 'DW_AT_name ' in line:
+            name = line.rsplit(': ', 1)[-1].strip()
+        elif name in pending and 'DW_AT_decl_line' in line:
+            match = re.match(r'^\s*<([0-9a-fA-F]+)>\s+DW_AT_decl_line\s*:\s*\(data([124])\)\s+(\w+)', line)
+            require(match, 'unsupported declaration operand')
+            at, width, old = int(match[1], 16), int(match[2]), int(match[3], 0)
+            _, new = pending.pop(name)
+            require(old == moved[name] if name in moved else 0 < old < new, 'unexpected prior declaration')
+            require(data[at:at + width] == old.to_bytes(width, 'little'), 'invalid declaration offset')
+            expected[at:at + width] = new.to_bytes(width, 'little')
+    require(not pending, 'missing split declarations in baseline DIEs')
+    return bytes(expected)
+
+
+def compare_split(baseline, old, new, lines, changes):
+    before, after = paired_sections(old, new)
+    _, table = decoded_lines(baseline, before['.debug_line'])
+    before['.debug_line'], moved = corrected_rows(before['.debug_line'], table, lines, changes)
+    with read_attributes(baseline) as attributes:
+        before['.debug_info'] = corrected_info(attributes, before['.debug_info'], changes, moved)
+    for name in before:
+        require(before[name] == after[name], 'unexpected section changes beyond split declarations: ' + name)
+    return {'splitDeclarations': len(changes), 'bodyCalls': len(moved)}
+
+
+def compare(baseline, candidate, source, evidence, *, policy='compilation-directory', entries=None):
+    require(policy in ('identical', 'compact', 'split-declarations', 'compilation-directory'),
+        'unknown DWARF comparison policy')
     evidence.mkdir(parents=True, exist_ok=False)
     decoded = []
     for label, path in (('baseline', baseline), ('candidate', candidate)):
@@ -284,9 +398,17 @@ def compare(baseline, candidate, source, evidence, *, policy='compilation-direct
                 decoded.append(run.stdout)
     old, new = baseline.read_bytes(), candidate.read_bytes()
     result = {'status': 'PASS', 'baselineSha256': digest(old), 'candidateSha256': digest(new)}
+    if policy == 'split-declarations':
+        lines = source.read_text(encoding='utf-8').splitlines()
+        changes = split_declarations(lines, entries)
+        if not changes:
+            policy = 'identical'
     if policy == 'compact' and old != new:
         result.update(acceptedDifference='compact DWARF 5 line, range and location encodings',
             **compare_compact(baseline, candidate, old, new))
+    elif policy == 'split-declarations':
+        result.update(acceptedDifference='entry rows for split declarations',
+            **compare_split(baseline, old, new, lines, changes))
     elif policy != 'compilation-directory':
         require(old == new, 'paired production sidecar bytes differ')
         result['acceptedDifference'] = None

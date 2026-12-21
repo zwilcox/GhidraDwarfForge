@@ -118,6 +118,11 @@ public final class SyntheticSourceDispositionSmoke {
         declaration("helper", "int my_helper(void)", 0);
         declaration("helper", "int helper { }", 0);
         declaration("helper", "int other() \"helper()\" { }", 0);
+        var anchored = SyntheticSourceFile.build("fixture", "language", List.of(
+            new FunctionText("helper", 0x1000, "int helper\n(int n) {\n    n = 0;\n    return n;\n}", null,
+                List.of(new RelativeLine(3, List.of(0x1000L)), new RelativeLine(4, List.of(0x100aL))))));
+        require(anchored.mappedLines().equals(List.of(new SourceLine(10, List.of(0x1000L)),
+            new SourceLine(11, List.of(0x100aL)))), "a split declaration displaced an entry token");
         for (String body : List.of("return n ? helper(n - 1) : 0;", "puts(\"helper()\");")) {
             var split = SyntheticSourceFile.build("fixture", "language", List.of(
                 new FunctionText("helper", 0x1000, "int helper\n(int n) {\n    " + body + "\n}", null,

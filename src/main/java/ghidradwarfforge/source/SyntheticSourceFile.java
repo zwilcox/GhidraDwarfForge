@@ -158,11 +158,6 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
             boundaries.add(new FunctionLines(function.name(), function.address(), startLine,
                 line - 1, decompiled, function.failureDiagnostic(), function.omissionDiagnostic()));
             if (decompiled) {
-                int declarationLine = declarationLine(text, function.name());
-                if (declarationLine != 0) {
-                    sourceLines.add(new SourceLine(startLine + declarationLine - 1,
-                        List.of(function.address())));
-                }
                 for (RelativeLine mapping : function.mappedLines()) {
                     if (mapping.line() <= textLines) {
                         SourceLine token = new SourceLine(startLine + mapping.line() - 1,
@@ -170,6 +165,14 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
                         sourceLines.add(token);
                         tokenLines.add(token);
                     }
+                }
+                var declaration = declaration(text, function.name());
+                // The line machine selects the earliest row for each address.
+                // A newly recognized split name must not hide an existing token at entry.
+                if (declaration != null && (!declaration.split() || tokenLines.stream()
+                        .noneMatch(token -> token.addresses().contains(function.address())))) {
+                    sourceLines.add(new SourceLine(startLine + declaration.line() - 1,
+                        List.of(function.address())));
                 }
             }
             tokens.add(new FunctionTokens(function.name(), function.address(), tokenLines));
@@ -180,12 +183,14 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
             boundaries, mergeSourceLines(sourceLines), tokens);
     }
 
+    private record Declaration(int line, boolean split) { }
+
     /**
      * Only a unique top-level declarator in the signature can supply an entry row.
      * Keep physical newlines across comments and parameter lists so a split
      * declarator maps to the name, even when the opening parenthesis comes later.
      */
-    private static int declarationLine(String text, String functionName) {
+    private static Declaration declaration(String text, String functionName) {
         var code = new StringBuilder();
         int depth = 0;
         int start = 0;
@@ -199,7 +204,7 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
             }
             else if (text.startsWith("/*", i)) {
                 int end = text.indexOf("*/", i + 2);
-                if (end < 0) return 0;
+                if (end < 0) return null;
                 code.append(' ');
                 for (; i < end; i++) {
                     if (text.charAt(i) == '\n') code.append('\n');
@@ -213,24 +218,25 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
                     if (text.charAt(i) == '\\') i++;
                     if (i < text.length() && text.charAt(i) == '\n') code.append('\n');
                 }
-                if (i >= text.length()) return 0;
+                if (i >= text.length()) return null;
                 continue;
             }
             if (c == '{') break;
             if (c == ')') {
-                if (depth == 0) return 0;
+                if (depth == 0) return null;
                 depth--;
             }
             if (depth == 0 || c == '\n') code.append(c);
             if (c == '(') depth++;
             if (c == ';' && depth == 0) start = code.length();
         }
-        if (depth != 0) return 0;
+        if (depth != 0) return null;
         var declarator = Pattern.compile("(?<![A-Za-z0-9_$])" + Pattern.quote(functionName) + "\\s*\\(");
         var match = declarator.matcher(code).region(start, code.length());
-        if (!match.find()) return 0;
+        if (!match.find()) return null;
         int line = 1 + countNewlines(code.substring(0, match.start()));
-        return match.find() ? 0 : line;
+        var declaration = new Declaration(line, match.group().indexOf('\n') >= 0);
+        return match.find() ? null : declaration;
     }
 
     private static List<SourceLine> mergeSourceLines(List<SourceLine> input) {

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Measure real packaged Windows exports; preserve artifacts for Linux GDB replay."""
 import argparse
+from collections import Counter
 import gzip
 import hashlib
 import importlib.util
@@ -33,6 +34,21 @@ def compare_sources(baseline, candidate):
         raise ValueError('paired production source changed')
     return {'relation': 'IDENTICAL', 'baselineSourceSha256': hashlib.sha256(baseline).hexdigest(),
         'catalogBytes': 0, 'catalogRecords': 0}
+
+
+def unanchored_entries(report):
+    functions = report['coverage']['functions']
+    names = Counter(f['name'] for f in functions)
+    return {f['name']: int(f['entry'], 16) for f in functions if names[f['name']] == 1
+        and f['source']['disposition'] == 'DECOMPILED' and f['source']['anchoredStarts'] is not None
+        and f['entry'] not in f['source']['anchoredStarts']}
+
+
+def check_semantics(baseline, actual, split_declarations):
+    counts = dict(baseline['counts'])
+    counts['mappedSourceLines'] += split_declarations
+    if actual != {**baseline, 'counts': counts}:
+        raise ValueError('paired/profile semantics changed')
 
 
 def main():
@@ -94,8 +110,13 @@ def main():
     codecs = {role: package.codec_classes(receipt.parent, pin) for role, pin in codec_pins.items()}
     class_comparison = package.audit(baseline_module, candidate_module, class_major=69,
         baseline_codec=codecs['baseline'], candidate_codec=codecs['candidate'])
-    # A baseline already shipping compact lists must still match byte-for-byte.
-    dwarf_policy = 'compact' if 'ghidradwarfforge/dwarf/DwarfListBounds.class' in class_comparison['added'] else 'identical'
+    # Only the first revision introducing each encoding may differ. Subsequent
+    # revisions must match byte-for-byte, including all of the corrected rows.
+    dwarf_policy = 'identical'
+    if 'ghidradwarfforge/dwarf/DwarfListBounds.class' in class_comparison['added']:
+        dwarf_policy = 'compact'
+    elif 'ghidradwarfforge/source/SyntheticSourceFile$Declaration.class' in class_comparison['added']:
+        dwarf_policy = 'split-declarations'
     class_comparison['checkerCodec'] = {role: {'sha256': pin, 'classes': len(codecs[role])}
         for role, pin in codec_pins.items()}
     write(root / 'baseline-control.json', control)
@@ -144,9 +165,10 @@ def main():
         write(case / 'project-before.json', project_before)
         output = case / (binary.name + '.dbg')
         selected_report = case / 'candidate-first.report.json'
-        samples, first_hashes, first_semantics, first_reports = [], {}, None, {}
+        samples, first_hashes, first_semantics, first_reports = [], {}, {}, {}
         source_comparison = None
         dwarf_result = None
+        entries = None
         exports = [(pair, variant, False) for pair in range(args.pairs)
             for variant in (('baseline', 'candidate') if pair % 2 == 0 else ('candidate', 'baseline'))]
         exports.append((args.pairs, 'candidate', True))
@@ -191,15 +213,15 @@ def main():
             with gzip.open(report_path, 'rb') as stream:
                 assert hashlib.file_digest(stream, 'sha256').hexdigest() == report_sha
             hashes = [support.digest(Path(str(output) + suffix)) for suffix in ('', '.c')]
-            semantics = {key: report[key] for key in ('status', 'counts', 'failedFunctions', 'skippedFunctions')}
-            if first_semantics is None:
-                first_semantics = semantics
-            assert semantics == first_semantics, 'paired/profile semantics changed'
             if variant in first_hashes:
                 if hashes != first_hashes[variant]:
                     raise ValueError('variant/profile output changed')
             else:
                 first_hashes[variant] = hashes
+                first_semantics[variant] = {key: report[key] for key in (
+                    'status', 'counts', 'failedFunctions', 'skippedFunctions')}
+                if variant == 'baseline' and dwarf_policy == 'split-declarations':
+                    entries = unanchored_entries(report)
                 shutil.copyfile(Path(str(output) + '.c'), case / (variant + '-first.dbg.c'))
                 shutil.copyfile(output, case / (variant + '-first.dbg'))
                 if len(first_hashes) == 2:
@@ -208,7 +230,9 @@ def main():
                     write(case / 'source-comparison.json', source_comparison)
                     dwarf_result = dwarf_comparison.compare(case / 'baseline-first.dbg',
                         case / 'candidate-first.dbg', Path(str(output) + '.c'),
-                        case / 'dwarf-comparison', policy=dwarf_policy)
+                        case / 'dwarf-comparison', policy=dwarf_policy, entries=entries)
+                    check_semantics(first_semantics['baseline'], first_semantics['candidate'],
+                        dwarf_result.get('splitDeclarations', 0))
             sample.update(pair=pair, variant=variant, artifactSha256=hashes,
                 reportSha256=report_sha, reportUtf8Bytes=len(raw_report))
             if profiled:
@@ -258,7 +282,7 @@ def main():
             'sourceDirectory': str(case), 'sidecar': output.name, 'import': imported,
             'samples': samples, 'artifactSha256': first_hashes['candidate'],
             'artifactSha256ByVariant': first_hashes, 'sourceComparison': source_comparison,
-            'dwarfComparison': dwarf_result, 'semantics': first_semantics,
+            'dwarfComparison': dwarf_result, 'semantics': first_semantics['candidate'],
             'mediansSeconds': {variant: statistics.median(s['elapsedSeconds'] for s in samples
                 if s['variant'] == variant) for variant in installations},
             'validation': validation, 'strict': json.loads((case / 'strict-checks.log.check.json').read_text()),

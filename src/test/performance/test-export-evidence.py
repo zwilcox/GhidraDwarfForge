@@ -26,6 +26,22 @@ WINDOWS = load('windows-workloads')
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_split_corrections_preserve_anchors_and_other_counts(self):
+        def function(name, address, anchors):
+            return {'name': name, 'entry': address,
+                'source': {'disposition': 'DECOMPILED', 'anchoredStarts': anchors}}
+        report = {'coverage': {'functions': [function('split', '0x10', ['0x12']),
+            function('anchored', '0x20', ['0x20']), function('unknown', '0x30', None),
+            function('dup', '0x40', []), function('dup', '0x50', [])]}}
+        self.assertEqual(WINDOWS.unanchored_entries(report), {'split': 16})
+        baseline = {'status': 'PARTIAL', 'counts': {'mappedSourceLines': 42, 'functionsExported': 5}}
+        fixed = {'status': 'PARTIAL', 'counts': {'mappedSourceLines': 43, 'functionsExported': 5}}
+        WINDOWS.check_semantics(baseline, fixed, 1)
+        for actual, delta in [(fixed, 0), (fixed, 2), ({**fixed, 'status': 'SUCCESS'}, 1),
+                ({**fixed, 'counts': {**fixed['counts'], 'functionsExported': 4}}, 1)]:
+            with self.assertRaisesRegex(ValueError, 'semantics changed'):
+                WINDOWS.check_semantics(baseline, actual, delta)
+
     def test_source_identity(self):
         source = b'int recovered(void) { return 7; }\n'
         self.assertEqual(WINDOWS.compare_sources(source, source), {
