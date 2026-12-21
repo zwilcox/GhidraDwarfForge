@@ -28,7 +28,16 @@ def literal(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def compare_sources(baseline, candidate):
+    if baseline != candidate:
+        raise ValueError('paired production source changed')
+    return {'relation': 'IDENTICAL', 'baselineSourceSha256': hashlib.sha256(baseline).hexdigest(),
+        'catalogBytes': 0, 'catalogRecords': 0}
+
+
 def main():
+    if not __debug__:
+        raise SystemExit('Windows workload validation requires Python assertions. Run without -O.')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('corpus', type=Path)
     parser.add_argument('baseline', type=Path)
@@ -41,7 +50,6 @@ def main():
     if os.name != 'nt' or not 2 <= args.pairs <= 10:
         parser.error('native Windows and 2..10 pairs required')
     support = load('export-benchmark')
-    catalog = load('catalog-source-equivalence')
     dwarf_comparison = load('dwarf-revision-equivalence')
     corpus = args.corpus.resolve(strict=True)
     metadata = json.loads((corpus / 'corpus.json').read_text())
@@ -60,7 +68,7 @@ def main():
         path.write_text(json.dumps(value, indent=4) + '\n', encoding='utf-8')
     protected = [Path(__file__).resolve(), helper, SOURCE / 'export-benchmark.py',
         SOURCE / 'headless-observations.py', SOURCE / 'jfr-phases.py',
-        SOURCE / 'coverage-measurement-package.py', SOURCE / 'catalog-source-equivalence.py',
+        SOURCE / 'coverage-measurement-package.py',
         SOURCE / 'dwarf-revision-equivalence.py',
         corpus / 'corpus.json']
     protected += [corpus / name for name in metadata['files']]
@@ -137,7 +145,6 @@ def main():
         output = case / (binary.name + '.dbg')
         selected_report = case / 'candidate-first.report.json'
         samples, first_hashes, first_semantics, first_reports = [], {}, None, {}
-        first_sources = {}
         source_comparison = None
         dwarf_result = None
         exports = [(pair, variant, False) for pair in range(args.pairs)
@@ -188,19 +195,20 @@ def main():
             if first_semantics is None:
                 first_semantics = semantics
             assert semantics == first_semantics, 'paired/profile semantics changed'
-            assert hashes == first_hashes.setdefault(variant, hashes), 'variant/profile output changed'
-            if variant not in first_sources:
-                first_sources[variant] = Path(str(output) + '.c').read_bytes()
-                (case / (variant + '-first.dbg.c')).write_bytes(first_sources[variant])
+            if variant in first_hashes:
+                if hashes != first_hashes[variant]:
+                    raise ValueError('variant/profile output changed')
+            else:
+                first_hashes[variant] = hashes
+                shutil.copyfile(Path(str(output) + '.c'), case / (variant + '-first.dbg.c'))
                 shutil.copyfile(output, case / (variant + '-first.dbg'))
-            if len(first_hashes) == 2:
-                if dwarf_result is None:
+                if len(first_hashes) == 2:
+                    source_comparison = compare_sources((case / 'baseline-first.dbg.c').read_bytes(),
+                        (case / 'candidate-first.dbg.c').read_bytes())
+                    write(case / 'source-comparison.json', source_comparison)
                     dwarf_result = dwarf_comparison.compare(case / 'baseline-first.dbg',
                         case / 'candidate-first.dbg', Path(str(output) + '.c'),
                         case / 'dwarf-comparison', policy=dwarf_policy)
-                source_comparison = catalog.compare(first_sources['baseline'], first_sources['candidate'])
-                assert first_sources['baseline'] == first_sources['candidate'], 'paired production source changed'
-                write(case / 'source-comparison.json', source_comparison)
             sample.update(pair=pair, variant=variant, artifactSha256=hashes,
                 reportSha256=report_sha, reportUtf8Bytes=len(raw_report))
             if profiled:

@@ -33,7 +33,7 @@ public final class MipsFloatingCallPolicy {
             () -> checkCancelled(cancelled), diagnostic);
     }
 
-    private static String restriction(Map<String, TypeNode> types, TypeRef result, List<Parameter> parameters,
+    static String restriction(Map<String, TypeNode> types, TypeRef result, List<Parameter> parameters,
             boolean variadic, MipsAbiFlags.Observation abi, BooleanSupplier cancelled) {
         var selected = new ArrayList<TypeRef>();
         selected.add(result);

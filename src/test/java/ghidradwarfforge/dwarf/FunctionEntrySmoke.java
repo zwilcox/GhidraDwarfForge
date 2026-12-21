@@ -12,7 +12,11 @@ import ghidradwarfforge.elf.FixtureTextRange;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
 import ghidradwarfforge.model.FunctionRange;
 import ghidradwarfforge.model.FunctionSymbol;
+import ghidradwarfforge.source.SyntheticSourceFile;
+import ghidradwarfforge.source.SyntheticSourceFile.FunctionLines;
 import ghidradwarfforge.source.SyntheticSourceFile.SourceLine;
+import ghidradwarfforge.types.ProgramTypeModel;
+import ghidradwarfforge.types.TypeGraph;
 
 /** Native-free model checks, optionally followed by an isolated real producer. */
 public final class FunctionEntrySmoke {
@@ -22,6 +26,7 @@ public final class FunctionEntrySmoke {
     public static void main(String[] arguments) throws Exception {
         modelBoundaries();
         declarationIndex();
+        signatureIndex();
         upperHalfEntryRanges();
         List<FunctionSymbol> functions = functions(0x1000);
         for (int width : new int[] { 4, 8 }) {
@@ -98,6 +103,31 @@ public final class FunctionEntrySmoke {
             }
             require(polls.get() == rows.size() + 2 * count, "declaration planning exceeded one row pass");
         }
+    }
+
+    private static void signatureIndex() {
+        var graph = new TypeGraph(List.of(new TypeGraph.VoidType("void")));
+        var signature = new ProgramTypeModel.FunctionSignature("f", 0x1000, new TypeGraph.TypeRef("void"),
+            List.of(), List.of(), false, false, "", "test");
+        var model = new ProgramTypeModel(graph, List.of(signature), List.of());
+        var functions = List.of(new FunctionSymbol("f", 0x1000, 4));
+        var key = DwarfDeclarationIndex.FunctionKey.of(functions.getFirst());
+        var failed = new FunctionLines("f", 0x1000, 1, 1, false, "failure");
+        var omitted = new FunctionLines("f", 0x1000, 1, 1, false, null, "omitted");
+        for (var row : List.of(failed, omitted)) {
+            var source = new SyntheticSourceFile(new byte[0], List.of(row), List.of());
+            var index = DwarfDeclarationIndex.build(functions, model, source, () -> false);
+            require(index.sources().get(key).equals(row) && index.lines().isEmpty(),
+                "failed and omitted functions retain disposition without a declaration row");
+            require(index.signatures().containsKey(key) == (row == omitted),
+                "only a decompilation failure suppresses the recovered signature");
+        }
+        invalid(() -> DwarfDeclarationIndex.build(functions, model,
+            new SyntheticSourceFile(new byte[0], List.of(failed, omitted), List.of()), () -> false),
+            "duplicate source function");
+        invalid(() -> DwarfDeclarationIndex.build(functions,
+            new ProgramTypeModel(graph, List.of(signature, signature), List.of()), null, () -> false),
+            "duplicate function signature");
     }
 
     private static void modelBoundaries() {

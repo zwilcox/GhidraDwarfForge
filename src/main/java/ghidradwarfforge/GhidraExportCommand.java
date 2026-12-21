@@ -474,7 +474,6 @@ public final class GhidraExportCommand {
                 }
             }
             var writer = new Generation();
-            consistency.requireUnchanged(monitor::isCancelled);
             var cleanup = CompanionArtifactPublisher.stageAndPublish(input, generation, writer,
                 writer::verify, monitor::checkCancelled);
             committed = writer.prepared.report();
@@ -588,7 +587,6 @@ public final class GhidraExportCommand {
             }
         }
         var generation = new Generation();
-        consistency.requireUnchanged(control.cancelled());
         var cleanup = CompanionArtifactPublisher.stageAndPublishOwnedPair(consistency.inputPath(), paths.artifact(),
             paths.source(), generation, (existing, previousPdb, previousSource) ->
                 PdbBackend.verifyOwnership(existing, previousPdb, previousSource, paths.input(),

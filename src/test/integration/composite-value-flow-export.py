@@ -52,7 +52,7 @@ def main():
 
     fixture = source.parent / 'fixtures/composite-value-flow.c'
     files = [fixture, Path(__file__), source / 'composite-value-flow-gdb.py',
-        source / 'composite-value-flow-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-composite-value-flow.py',
+        source / 'stack-variants-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-composite-value-flow.py',
         source / 'ghidra_scripts/PrepareCompositeValueFlow.java', source / 'ghidra_scripts/RebaseFixtureProgram.java', source / 'qemu-socket.sh',
         source / 'elf-layout-gdb-oracle.sh', source / 'check-dwarfdump.py', source / 'check-stack-first-use.py']
     files += [p for p in module.rglob('*') if p.is_file()]
@@ -100,7 +100,7 @@ def main():
         'effect_sink': symbols['effect_sink'], 'target': args.target, 'redZone': args.red_zone, 'framePointerLeaf': args.frame_pointer_leaf}
     write('labels.json', labels)
     os.environ['LOCAL_VARIANTS'] = 'compiler'
-    run('compiler-driver', ['bash', source / 'composite-value-flow-gdb.sh', repository, case, args.target], timeout=240)
+    run('compiler-driver', ['bash', source / 'stack-variants-gdb.sh', repository, case, args.target, 'composite-value-flow'], timeout=240)
     project = case / 'project'
     project.mkdir()
     rebase = ['-postScript', 'RebaseFixtureProgram.java', '0x2000000'] if args.role == 'pie-rebased' else []
@@ -158,7 +158,7 @@ def main():
                 case / (variant + '-strict-checks.log'), '--original', binary])
     run('locations', ['python3', source / 'check-composite-value-flow.py', case, args.target])
     os.environ['LOCAL_VARIANTS'] = 'forge previous' if args.previous_ghidra else 'forge'
-    run('gdb-driver', ['bash', source / 'composite-value-flow-gdb.sh', repository, case, args.target], timeout=240)
+    run('gdb-driver', ['bash', source / 'stack-variants-gdb.sh', repository, case, args.target, 'composite-value-flow'], timeout=240)
     compiler = json.loads((case / 'compiler-gdb.json').read_text())
     for variant in ('forge', 'previous') if args.previous_ghidra else ('forge',):
         observed = json.loads((case / (variant + '-gdb.json')).read_text())

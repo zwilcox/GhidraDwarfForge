@@ -90,6 +90,8 @@ final class GlobalSymbolHash {
         }
         ascii.sort(sorted);
         other.sort(sorted);
+        if (other.isEmpty()) return ascii;
+        if (ascii.isEmpty()) return other;
         // An ASCII name and another name compare by length and then by bytes. Taking the ASCII
         // names in that order, those below each other name, in turn, form a growing prefix.
         List<Integer> byBytes = new ArrayList<>();

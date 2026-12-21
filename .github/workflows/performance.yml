@@ -63,8 +63,8 @@ jobs:
                   if ($LASTEXITCODE -ne 0) { throw 'headless observation controls failed' }
                   python src/test/python/test_jfr_phases.py
                   if ($LASTEXITCODE -ne 0) { throw 'JFR phase controls failed' }
-                  python src/test/performance/test-catalog-source-equivalence.py
-                  if ($LASTEXITCODE -ne 0) { throw 'source catalog comparison controls failed' }
+                  python src/test/performance/test-export-evidence.py
+                  if ($LASTEXITCODE -ne 0) { throw 'export evidence controls failed' }
                   python src/test/performance/test-dwarf-revision-equivalence.py
                   if ($LASTEXITCODE -ne 0) { throw 'DWARF revision comparison controls failed' }
                   python src/test/performance/test-coverage-measurement-package.py

@@ -82,18 +82,7 @@ if ($PSBoundParameters.ContainsKey('SourceLines')) {
     }
 }
 
-function Get-AbsoluteFilesystemPath([string] $Path) {
-    $provider = $null
-    $drive = $null
-    # Set-Location does not update Environment.CurrentDirectory. Resolve with
-    # PowerShell's filesystem provider, just as Tee-Object resolves its path.
-    $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
-        $Path, [ref] $provider, [ref] $drive)
-    if ($provider.Name -ne 'FileSystem') {
-        throw "path must use the filesystem provider: $Path"
-    }
-    return $full
-}
+. (Join-Path $PSScriptRoot 'forge-java-runtime.ps1')
 
 function Get-CanonicalPath([string] $Path, [int] $LinkDepth = 0) {
     if ($LinkDepth -gt 40) {
@@ -191,7 +180,6 @@ function Assert-SafeLogPath {
         Get-ProtectedLogFiles
         return
     }
-    . (Join-Path $PSScriptRoot 'forge-java-runtime.ps1')
     $java = Get-ForgeJava $GhidraDirectory $null
     $classpath = Get-ForgeClasspath $GhidraDirectory $extension
     # Existing paths travel over stdin, so they can use the full Windows path length.
@@ -217,7 +205,6 @@ function Get-InputMagic([string] $File) {
 }
 
 function Get-PeDefaultLeaf([string] $File) {
-    . (Join-Path $PSScriptRoot 'forge-java-runtime.ps1')
     $java = Get-ForgeJava $GhidraDirectory $null
     $classpath = Get-ForgeClasspath $GhidraDirectory $extension
     $encoded = & $java -cp $classpath ghidradwarfforge.pe.PeOutputName (Get-AbsoluteFilesystemPath $File)

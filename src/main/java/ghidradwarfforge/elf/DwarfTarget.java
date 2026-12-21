@@ -157,12 +157,13 @@ public record DwarfTarget(String name, int addressBytes,
         if (MipsWideCallPolicy.isWideCandidate(image)) {
             return MipsWideCallPolicy.apply(image, model, cancelled, diagnostic);
         }
-        if (image.machine() == 40) {
+        if (image.machine() == EM_MIPS) {
+            return MipsAggregateCallPolicy.applyWithFloating(image, model, cancelled, diagnostic);
+        }
+        if (image.machine() == EM_ARM) {
             return Arm32CallPolicy.apply(image, model, cancelled, diagnostic);
         }
-        return DebuggerCallRestrictions.applyAll(MipsAggregateCallPolicy.apply(image,
-            MipsFloatingCallPolicy.apply(image, model, cancelled, diagnostic), cancelled, diagnostic),
-            elfAbiCallRestriction(image), cancelled, diagnostic);
+        return DebuggerCallRestrictions.applyAll(model, elfAbiCallRestriction(image), cancelled, diagnostic);
     }
 
     /** Exact call-origin symbols currently share the audited integer call-site targets. */

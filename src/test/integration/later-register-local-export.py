@@ -43,7 +43,7 @@ def main():
 
     fixture = source.parent / 'fixtures' / ('defined-register-local.c' if defined else 'later-register-local.c')
     protected = [fixture, Path(__file__).resolve(), source / 'later-register-local-gdb.py',
-        source / 'later-register-local-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-later-register-local-locations.py',
+        source / 'local-variables-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-later-register-local-locations.py',
         source / 'ghidra_scripts/PrepareLaterRegisterLocal.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [p for p in module.rglob('*') if p.is_file()]
     before = {str(p): support.digest(p) for p in protected}
@@ -156,7 +156,7 @@ def main():
     run('locations', ['python3', source / 'check-later-register-local-locations.py', case / 'local.dbg', case / 'boundaries.json', args.target])
     run('strict', ['python3', source / 'check-dwarfdump.py', case / 'local.dbg', case / 'strict-checks.log', '--original', binary])
     os.environ['LOCAL_PREVIOUS'] = 'previous' if args.previous_ghidra else ''
-    run('gdb-driver', ['bash', source / 'later-register-local-gdb.sh', repository, case, args.target], timeout=240)
+    run('gdb-driver', ['bash', source / 'local-variables-gdb.sh', repository, case, args.target, 'later-register-local'], timeout=240)
     after = {name: support.digest(Path(name)) for name in before}
     write('protected-after.json', after)
     assert before == after

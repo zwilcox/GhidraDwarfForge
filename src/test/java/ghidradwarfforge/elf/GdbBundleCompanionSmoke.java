@@ -35,6 +35,13 @@ public final class GdbBundleCompanionSmoke {
             var manifest = JsonParser.parseString(new String(Base64.getDecoder().decode(encoded.group(1)),
                 StandardCharsets.UTF_8)).getAsJsonObject();
             if (manifest.get("schema").getAsInt() != 2) throw new AssertionError("missing bundle manifest schema");
+            var plan = SyntheticSourceSidecar.prepare(sidecar, "/relocated", () -> false);
+            var paths = SyntheticSourceSidecar.sourcePaths(sidecar, () -> false);
+            if (!manifest.get("source_directory").getAsString().equals(plan.previousDirectory()) ||
+                    !paths.previousDirectory().equals(plan.previousDirectory()) ||
+                    !paths.sourceFiles().equals(plan.sourceFiles())) {
+                throw new AssertionError("read-only source paths disagree with the relocation plan");
+            }
             var files = manifest.getAsJsonArray("source_files");
             if (files.size() != bundle.dependencies().size()) throw new AssertionError("omitted source dependencies");
             for (int index = 0; index < files.size(); index++) {

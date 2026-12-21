@@ -362,6 +362,7 @@ jobs:
             python3 -B -m unittest discover -s src/test/python -p test_formatter_runtime.py -v
             python3 -B -m unittest discover -s src/test/python -p test_jfr_phases.py -v
             python3 -B -m unittest discover -s src/test/python -p test_headless_observations.py -v
+            python3 -B src/test/performance/test-export-evidence.py
             python3 -B -m unittest discover -s src/test/python -p test_call_origin_inventory.py -v
             python3 -B -m unittest discover -s src/test/python -p test_test_code_coverage.py -v
             python3 -B -m unittest discover -s src/test/coverage -p 'test_*.py' -v

@@ -1,6 +1,7 @@
 package ghidradwarfforge.source;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -30,8 +31,7 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
             if (name == null || name.isBlank() || lines == null) {
                 throw new IllegalArgumentException("invalid function token evidence");
             }
-            lines = lines.stream().map(line -> new SourceLine(line.line(),
-                List.copyOf(line.addresses()))).toList();
+            lines = List.copyOf(lines);
         }
     }
 
@@ -79,6 +79,9 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
     }
 
     public record SourceLine(int line, List<Long> addresses) {
+        public SourceLine {
+            addresses = List.copyOf(addresses);
+        }
     }
 
     public record FunctionLines(String name, long address, int startLine, int endLine,
@@ -109,6 +112,10 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
     @Override
     public byte[] utf8() {
         return utf8.clone();
+    }
+
+    ByteBuffer utf8View() {
+        return ByteBuffer.wrap(utf8).asReadOnlyBuffer();
     }
 
     public static SyntheticSourceFile build(String programName, String language,
@@ -174,47 +181,56 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
     }
 
     /**
-     * Finds the first line whose code, outside comments, names the function as a declarator.
-     * Block comments are tracked across lines, because a wrapped comment's continuation need
-     * not begin with an asterisk. Without such a line the function gets no declaration row.
+     * Only a unique top-level declarator in the signature can supply an entry row.
+     * Keep physical newlines across comments and parameter lists so a split
+     * declarator maps to the name, even when the opening parenthesis comes later.
      */
     private static int declarationLine(String text, String functionName) {
-        var declarator = Pattern.compile("(?<![A-Za-z0-9_$])" + Pattern.quote(functionName) + "\\s*\\(");
-        String[] lines = text.split("\\n", -1);
-        boolean inComment = false;
-        for (int index = 0; index < lines.length; index++) {
-            String line = lines[index];
-            var code = new StringBuilder();
-            int position = 0;
-            while (position < line.length()) {
-                if (inComment) {
-                    int close = line.indexOf("*/", position);
-                    if (close < 0) {
-                        break;
-                    }
-                    inComment = false;
-                    position = close + 2;
-                    continue;
-                }
-                int open = line.indexOf("/*", position);
-                int lineComment = line.indexOf("//", position);
-                if (lineComment >= 0 && (open < 0 || lineComment < open)) {
-                    code.append(line, position, lineComment);
-                    break;
-                }
-                if (open < 0) {
-                    code.append(line, position, line.length());
-                    break;
-                }
-                code.append(line, position, open).append(' ');
-                inComment = true;
-                position = open + 2;
+        var code = new StringBuilder();
+        int depth = 0;
+        int start = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (text.startsWith("//", i)) {
+                int end = text.indexOf('\n', i + 2);
+                if (end < 0) break;
+                i = end;
+                c = '\n';
             }
-            if (declarator.matcher(code).find()) {
-                return index + 1;
+            else if (text.startsWith("/*", i)) {
+                int end = text.indexOf("*/", i + 2);
+                if (end < 0) return 0;
+                code.append(' ');
+                for (; i < end; i++) {
+                    if (text.charAt(i) == '\n') code.append('\n');
+                }
+                i = end + 1;
+                continue;
             }
+            else if (c == '"' || c == '\'') {
+                code.append(' ');
+                while (++i < text.length() && text.charAt(i) != c) {
+                    if (text.charAt(i) == '\\') i++;
+                    if (i < text.length() && text.charAt(i) == '\n') code.append('\n');
+                }
+                if (i >= text.length()) return 0;
+                continue;
+            }
+            if (c == '{') break;
+            if (c == ')') {
+                if (depth == 0) return 0;
+                depth--;
+            }
+            if (depth == 0 || c == '\n') code.append(c);
+            if (c == '(') depth++;
+            if (c == ';' && depth == 0) start = code.length();
         }
-        return 0;
+        if (depth != 0) return 0;
+        var declarator = Pattern.compile("(?<![A-Za-z0-9_$])" + Pattern.quote(functionName) + "\\s*\\(");
+        var match = declarator.matcher(code).region(start, code.length());
+        if (!match.find()) return 0;
+        int line = 1 + countNewlines(code.substring(0, match.start()));
+        return match.find() ? 0 : line;
     }
 
     private static List<SourceLine> mergeSourceLines(List<SourceLine> input) {

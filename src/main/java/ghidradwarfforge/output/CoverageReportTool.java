@@ -68,8 +68,9 @@ public final class CoverageReportTool {
                         return 0;
                     }
                     catch (java.io.IOException pdbFailure) {
-                        dwarfFailure.addSuppressed(pdbFailure);
-                        throw dwarfFailure;
+                        err.println("Coverage report error: ELF: " + safe(dwarfFailure.getMessage()));
+                        err.println("Coverage report error: PE: " + safe(pdbFailure.getMessage()));
+                        return 1;
                     }
                 }
             }

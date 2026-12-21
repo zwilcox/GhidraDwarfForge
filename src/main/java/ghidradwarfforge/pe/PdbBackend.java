@@ -21,6 +21,7 @@ public final class PdbBackend implements ExportBackend<PdbBackend.Result> {
     private final PeWriterContext context;
     private final Path inputPath;
 
+    /** Legacy constructor. Ownership markers written without an input path cannot survive an image rebuild. */
     public PdbBackend(PeWriterContext context) {
         this(context, null);
     }

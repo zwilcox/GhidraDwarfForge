@@ -501,8 +501,10 @@ def input_observation(value):
 
 def llvm_output(raw, sidecar):
     lines = raw.decode("utf-8", errors="strict").splitlines()
-    require(lines and lines[0].startswith("Verifying " + sidecar + ":") and
-            "file format " in lines[0], "LLVM output is not associated with the selected sidecar")
+    prefix = "Verifying " + sidecar + ":"
+    require(lines and lines[0].startswith(prefix), "LLVM output is not associated with the selected sidecar")
+    lines[0] = lines[0][len(prefix):]
+    require("file format " in lines[0], "LLVM output lacks the selected sidecar format")
     require(lines[-1] == "No errors." and lines.count("No errors.") == 1 and
             "Verifying .debug_info Unit Header Chain..." in lines and
             "Verifying .debug_abbrev..." in lines and "Verifying non-dwo Units..." in lines and

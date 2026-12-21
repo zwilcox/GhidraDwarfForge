@@ -168,7 +168,15 @@ public final class AnnotatedSourceSmoke {
                 !result.annotationLines().equals(reordered.annotationLines())) throw new AssertionError("input order changed composition");
         var unchanged = AnnotatedSourceFile.compose(input, List.of(), before.length, () -> false);
         verify(input, unchanged);
-        if (!Arrays.equals(before, unchanged.source().utf8()) || !unchanged.annotationLines().isEmpty()) {
+        var polls = new AtomicInteger();
+        try {
+            AnnotatedSourceFile.compose(input, List.of(), before.length, () -> polls.incrementAndGet() == 3);
+            throw new AssertionError("empty composition ignored cancellation during validation");
+        }
+        catch (CancellationException expected) {
+            if (polls.get() != 3) throw new AssertionError("cancellation delayed");
+        }
+        if (unchanged.source() != input || !unchanged.annotationLines().isEmpty()) {
             throw new AssertionError("empty insertion set changes source");
         }
         verify(input, AnnotatedSourceFile.compose(input, insertions, result.source().utf8().length, () -> false));
@@ -238,6 +246,11 @@ public final class AnnotatedSourceSmoke {
         reject(() -> AnnotatedSourceFile.compose(new SyntheticSourceFile(new byte[] {'x'}, List.of(), List.of()),
             List.of(), 100, () -> false));
         for (int line : new int[] {0, 2}) {
+            for (var function : List.of(new SyntheticSourceFile.FunctionLines("f", 1, line, 1, true, null),
+                    new SyntheticSourceFile.FunctionLines("f", 1, 1, line, true, null))) {
+                var invalid = new SyntheticSourceFile(raw.utf8(), List.of(function), List.of());
+                reject(() -> AnnotatedSourceFile.compose(invalid, List.of(), 100, () -> false));
+            }
             var badMapped = new SyntheticSourceFile(raw.utf8(), List.of(),
                 List.of(new SyntheticSourceFile.SourceLine(line, List.of(1L))), List.of());
             reject(() -> AnnotatedSourceFile.compose(badMapped, List.of(), 100, () -> false));

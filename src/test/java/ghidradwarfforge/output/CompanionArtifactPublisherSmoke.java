@@ -214,12 +214,27 @@ public final class CompanionArtifactPublisherSmoke {
         Path input = Files.writeString(directory.resolve("original"), "binary");
         Path sidecar = directory.resolve("original.dbg");
         Path source = directory.resolve("original.dbg.c");
-        var warning = CompanionArtifactPublisher.stageAndPublishNewPair(input, sidecar, source, stages -> {
+        CompanionArtifactPublisher.GenerationWriter writer = stages -> {
             Files.writeString(stages.get(0), "first sidecar");
             Files.writeString(stages.get(1), "first source");
-        }, () -> { }, () -> { });
+        };
+        CompanionArtifactPublisher.PairOwnership ownership = (path, artifactHash, sourceHash) -> {
+            throw new AssertionError("ownership requires a complete previous pair");
+        };
+        var warning = CompanionArtifactPublisher.stageAndPublishOwnedPair(input, sidecar, source, writer,
+            ownership, () -> { }, () -> { });
         if (warning.isPresent()) throw warning.get();
+        if (!Files.readString(source).equals("first source")) throw new AssertionError("fresh source not installed");
         Files.delete(source);
+        try {
+            CompanionArtifactPublisher.stageAndPublishOwnedPair(input, sidecar, source, writer,
+                ownership, () -> { }, () -> { });
+            throw new AssertionError("owned publication replaced an incomplete pair");
+        }
+        catch (IOException expected) {
+            if (!expected.getMessage().contains("requires both previous regular files")) throw expected;
+        }
+        // The compatibility API additionally promises to refuse before the writer runs.
         try {
             CompanionArtifactPublisher.stageAndPublishNewPair(input, sidecar, source,
                 stages -> { throw new AssertionError("existing attachment destination reached the writer"); },

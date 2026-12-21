@@ -33,19 +33,26 @@ public final class SyntheticSourceRelocation {
         public Result { sourceFiles = List.copyOf(sourceFiles); }
     }
 
+    public record SourcePaths(String previousDirectory, List<String> sourceFiles) {
+        public SourcePaths { sourceFiles = List.copyOf(sourceFiles); }
+    }
+
+    private record Layout(SourcePaths paths, int directoryReference, Text lineDirectory, long headerLength) { }
     private record Attribute(int name, int form) { }
     private record Text(String value, int start, int end) { }
 
     private SyntheticSourceRelocation() { }
 
-    public static Result relocate(byte[] info, byte[] abbreviations, byte[] strings,
-            byte[] line, ByteOrder order, String directory, BooleanSupplier cancelled) {
+    /** Validate the CU and line table without building replacement sections. */
+    public static SourcePaths inspect(byte[] info, byte[] abbreviations, byte[] strings,
+            byte[] line, ByteOrder order, BooleanSupplier cancelled) {
+        return parse(info, abbreviations, strings, line, order, cancelled).paths();
+    }
+
+    private static Layout parse(byte[] info, byte[] abbreviations, byte[] strings,
+            byte[] line, ByteOrder order, BooleanSupplier cancelled) {
         Objects.requireNonNull(order, "byte order");
         Objects.requireNonNull(cancelled, "cancellation");
-        byte[] replacement = encode(directory);
-        if (!(directory.startsWith("/") || directory.matches("[A-Za-z]:/.*"))) {
-            throw new IllegalArgumentException("installed source directory must be absolute");
-        }
         Cursor cu = new Cursor(info, order, cancelled);
         require(cu.uint(4) == info.length - 4L, "expected one DWARF32 unit");
         require(cu.uint(2) == 5 && cu.uint(1) == 1, "expected DWARF5 compile unit");
@@ -124,15 +131,28 @@ public final class SyntheticSourceRelocation {
         require(lineDirectory.value().equals(oldDirectory.value()) && sourceFiles.getFirst().equals(name.value()),
             "compilation-unit and line-table source paths disagree");
         cu.check();
-        if (directory.equals(oldDirectory.value())) {
-            return new Result(info.clone(), strings.clone(), line.clone(), directory, name.value(), sourceFiles);
+        return new Layout(new SourcePaths(oldDirectory.value(), sourceFiles), directoryReference, lineDirectory, headerLength);
+    }
+
+    public static Result relocate(byte[] info, byte[] abbreviations, byte[] strings,
+            byte[] line, ByteOrder order, String directory, BooleanSupplier cancelled) {
+        byte[] replacement = encode(directory);
+        if (!(directory.startsWith("/") || directory.matches("[A-Za-z]:/.*"))) {
+            throw new IllegalArgumentException("installed source directory must be absolute");
+        }
+        var layout = parse(info, abbreviations, strings, line, order, cancelled);
+        var paths = layout.paths();
+        var sourceFiles = paths.sourceFiles();
+        if (directory.equals(paths.previousDirectory())) {
+            return new Result(info.clone(), strings.clone(), line.clone(), directory, sourceFiles.getFirst(), sourceFiles);
         }
         int newStringSize = Math.addExact(strings.length, Math.addExact(replacement.length, 1));
         require(newStringSize <= MAX_SECTION, "relocated string section exceeds 64 MiB");
         byte[] newStrings = Arrays.copyOf(strings, newStringSize);
         System.arraycopy(replacement, 0, newStrings, strings.length, replacement.length);
         byte[] newInfo = info.clone();
-        ByteBuffer.wrap(newInfo).order(order).putInt(directoryReference, strings.length);
+        ByteBuffer.wrap(newInfo).order(order).putInt(layout.directoryReference(), strings.length);
+        Text lineDirectory = layout.lineDirectory();
         int delta = replacement.length + 1 - (lineDirectory.end() - lineDirectory.start());
         int newLineSize = Math.addExact(line.length, delta);
         require(newLineSize <= MAX_SECTION, "relocated line section exceeds 64 MiB");
@@ -142,9 +162,13 @@ public final class SyntheticSourceRelocation {
         System.arraycopy(line, lineDirectory.end(), newLine,
             lineDirectory.start() + replacement.length + 1, line.length - lineDirectory.end());
         ByteBuffer.wrap(newLine).order(order).putInt(0, newLine.length - 4)
-            .putInt(8, Math.toIntExact(headerLength + delta));
-        cu.check();
-        return new Result(newInfo, newStrings, newLine, oldDirectory.value(), name.value(), sourceFiles);
+            .putInt(8, Math.toIntExact(layout.headerLength() + delta));
+        checkCancelled(cancelled);
+        return new Result(newInfo, newStrings, newLine, paths.previousDirectory(), sourceFiles.getFirst(), sourceFiles);
+    }
+
+    private static void checkCancelled(BooleanSupplier cancelled) {
+        if (cancelled.getAsBoolean()) throw new CancellationException("source relocation cancelled");
     }
 
     private static List<Attribute> rootAttributes(byte[] bytes, ByteOrder order, long rootCode,
@@ -234,7 +258,7 @@ public final class SyntheticSourceRelocation {
         }
 
         void check() {
-            if (cancelled.getAsBoolean()) throw new CancellationException("source relocation cancelled");
+            checkCancelled(cancelled);
         }
 
         void advance(int count) {
