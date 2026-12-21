@@ -1,4 +1,17 @@
 # Shared by the installed PowerShell launchers.
+function Get-AbsoluteFilesystemPath([string] $Path) {
+    $provider = $null
+    $drive = $null
+    # Set-Location does not update Environment.CurrentDirectory. Resolve with
+    # PowerShell's filesystem provider, just as Tee-Object resolves its path.
+    $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
+        $Path, [ref] $provider, [ref] $drive)
+    if ($provider.Name -ne 'FileSystem') {
+        throw "path must use the filesystem provider: $Path"
+    }
+    return $full
+}
+
 function Get-ForgeJava([string]$Ghidra, [string]$Executable) {
     if ([string]::IsNullOrWhiteSpace($Executable)) {
         $name = if ($IsWindows) { 'java.exe' } else { 'java' }

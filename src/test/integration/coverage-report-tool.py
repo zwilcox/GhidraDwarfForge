@@ -103,6 +103,24 @@ def main():
     comparison = run('changed', changed_path, option(before_option, selected))
     require(f"ANCHOR_LOST\t{function['entry']}\t{lost}" in comparison, 'equal-count anchor loss hidden')
     require(f"ANCHOR_GAINED\t{function['entry']}\t{gained}" in comparison and 'FUNCTION_RENAMED' in comparison, 'anchor gain/rename missing')
+    if shell := shutil.which('pwsh'):
+        # Reverse the same pair in the process directory. Reading either path
+        # there would report no changes or invert the expected comparison.
+        destination = work / 'selected [reports]'
+        destination.mkdir()
+        for directory, before, after in [(work, changed_path, selected), (destination, selected, changed_path)]:
+            shutil.copyfile(before, directory / 'previous.json')
+            shutil.copyfile(after, directory / 'current.json')
+        command = [shell, '-NoProfile', '-NonInteractive', '-Command',
+            "Set-Location -LiteralPath 'selected [reports]'\n"
+            "& $env:FORGE_TEST_READER -GhidraDirectory $env:FORGE_TEST_GHIDRA -JavaExecutable $env:FORGE_TEST_JAVA "
+            "-ReportFile current.json -BeforeFile previous.json\nexit $LASTEXITCODE"]
+        environment = dict(os.environ, FORGE_TEST_READER=str(module / 'support/ghidra-dwarf-forge-report.ps1'),
+            FORGE_TEST_GHIDRA=str(ghidra), FORGE_TEST_JAVA=java)
+        result = subprocess.run(command, cwd=work, env=environment, capture_output=True, encoding='utf-8', timeout=90)
+        require(result.returncode == 0 and not result.stderr and result.stdout == comparison,
+            'Set-Location did not select both relative reports: ' + result.stderr[:1000])
+        cases.append({'name': 'relative-reports', 'status': result.returncode, 'command': command})
     changed['artifacts']['inputSha256'] = '0' * 64
     changed_path.write_text(json.dumps(changed), encoding='utf-8')
     require('INCOMPARABLE' in run('different-input', changed_path, option(before_option, selected), 2), 'input mismatch accepted')

@@ -42,12 +42,36 @@ class InventoryTests(unittest.TestCase):
             'mips32be': (53, 3), 'mips32le': (53, 3)}
         matrix = plan.matrix(INVENTORY)['include']
         self.assertEqual(24, len(matrix))
+        self.assertEqual(396, len({(row['target'], test) for row in matrix for test in row['tests']}))
         for target, (count, groups) in expected.items():
             rows = [row for row in matrix if row['target'] == target]
             tests = [test for row in rows for test in row['tests']]
             self.assertEqual(groups, len(rows))
             self.assertEqual(count, len(tests))
             self.assertEqual(count, len(set(tests)))
+
+    def test_tools_run_only_with_their_consumers(self):
+        import yaml
+        workflow = yaml.safe_load((HERE.parent.parent / '.github/workflows/ci.yml').read_text())
+        commands = {step['name'][1:11]: step.get('run', '')
+            for step in workflow['jobs']['target-integration']['steps']
+            if step.get('name', '').startswith('[target-')}
+        scheduled = {}
+        for row in plan.matrix(INVENTORY)['include']:
+            steps = json.loads(row['steps'])
+            commands_used = '\n'.join(commands[test] for test in row['tests'])
+            for tool, path in [('target-007', 'mips-gdb'), ('target-008', 'arm-gdb'),
+                    ('target-009', 'arm-qemu-'), ('target-010', 'arm-qemu-')]:
+                self.assertEqual('$RUNNER_TEMP/' + path in commands_used, tool in steps, (row['group'], tool))
+                if tool in steps:
+                    scheduled.setdefault(tool, set()).add((row['target'], row['group']))
+        arm = {('arm32', 'calls'), ('arm32', 'aggregate')}
+        self.assertEqual({'target-007': {('mips32be', 'abi64'), ('mips32le', 'abi64')},
+            'target-008': arm, 'target-009': arm, 'target-010': arm}, scheduled)
+        broken = copy.deepcopy(INVENTORY)
+        broken['steps'][6]['retiredBecause'] = 'negative control'
+        with self.assertRaisesRegex(ValueError, 'missing required tool setup'):
+            plan.matrix(broken)
 
     def test_keeps_nested_and_performance_commands_whole(self):
         rows = {row['baselineStep']: row for row in INVENTORY['steps']}
@@ -116,6 +140,18 @@ class InventoryTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,
                         'baseline command, condition or action changed|group assignment predicate'):
                     plan.validate_workflow(INVENTORY, broken)
+
+    def test_rejects_serial_jar_path_in_grouped_coverage(self):
+        import yaml
+        workflow = yaml.safe_load((HERE.parent.parent / '.github/workflows/ci.yml').read_text())
+        for number in (196, 197, 199, 200):
+            broken = copy.deepcopy(workflow)
+            row = next(step for step in broken['jobs']['target-coverage']['steps']
+                if step.get('name', '').startswith(f'[target-{number}]'))
+            row['run'] = row['run'].replace('$PWD/build/coverage-tools-input/production.jar',
+                '$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar')
+            with self.subTest(number=number), self.assertRaisesRegex(ValueError, f'changed: target-{number}'):
+                plan.validate_workflow(INVENTORY, broken)
 
     def test_condition_parser_rejects_unreviewed_or_executable_expressions(self):
         for expression in ["__import__('os').system('false')", 'matrix.unreviewed == 1',

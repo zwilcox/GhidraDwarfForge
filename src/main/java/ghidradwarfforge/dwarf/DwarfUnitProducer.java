@@ -83,7 +83,7 @@ final class DwarfUnitProducer {
 
     static ProductionResult produce(DwarfTarget target, List<FunctionSymbol> functions,
             String unitName, String directoryName, SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,
-            byte[] lineTable, Dwarf5RangeLists.Result rangeLists,
+            DwarfDeclarationIndex index, Dwarf5RangeLists.Result rangeLists,
             Dwarf5LocationLists.Result locationLists,
             ByteOrder byteOrder, List<ElfFunctionAlias> aliases, GlobalScopeNames.Plan globalNames,
             Dwarf5LineTable.Result linePlan, List<SyntheticConstant> constants,
@@ -105,8 +105,6 @@ final class DwarfUnitProducer {
         var types = new DwarfTypeDies(unit, graph, classes.types());
         var typeReferences = types.populate(byteOrder, () -> checkCancelled(cancelled));
         types.emitFormatterAliases(unit, formatterAliases, () -> checkCancelled(cancelled));
-        Map<FunctionKey, FunctionLines> sourceFunctions = DwarfDeclarationIndex.sourceFunctions(syntheticSource);
-        var declarationLines = DwarfDeclarationIndex.declarationLines(syntheticSource, cancelled);
         var scopesByAddress = new HashMap<Long, LexicalScopeModel>();
         if (typeModel != null) {
             for (var scope : typeModel.lexicalScopes()) {
@@ -114,8 +112,7 @@ final class DwarfUnitProducer {
                 scopesByAddress.put(scope.functionAddress(), scope);
             }
         }
-        Map<FunctionKey, ProgramTypeModel.FunctionSignature> signatures =
-            DwarfDeclarationIndex.emittedFunctionSignatures(functions, typeModel, syntheticSource);
+        var signatures = index.signatures();
         Map<ClassScopeModel.FunctionReference, Die> methodDeclarations = DwarfScopeDies.allocateMethodDeclarations(
             typeModel, classes.scopes(), types, signatures);
         DwarfScopeDies.emitInheritance(typeModel, classes.scopes(), methodDeclarations, cancelled);
@@ -131,6 +128,7 @@ final class DwarfUnitProducer {
         Map<LexicalScopeModel.Key, Die> lexicalOwners = new HashMap<>();
         var functionStatics = FunctionStaticPolicy.select(typeModel, syntheticSource)
             .exported();
+        byte[] lineTable = linePlan.section();
         if (lineTable.length != 0) {
             unit.sectionOffset(DW_AT_STMT_LIST, ".debug_line", 0);
         }
@@ -150,10 +148,10 @@ final class DwarfUnitProducer {
             die.string(DW_AT_NAME, function.qualifiedDisplayName());
             callOrigins.putIfAbsent(function.address(), die);
             DwarfFunctionDies.emitFunctionRange(die, function, rangeLists);
-            FunctionLines sourceFunction = sourceFunctions.get(FunctionKey.of(function));
+            FunctionLines sourceFunction = index.sources().get(FunctionKey.of(function));
             boolean sourceFailed = sourceFunction != null && sourceFunction.failureDiagnostic() != null;
             if (sourceFunction != null && sourceFunction.decompiled()) {
-                var declarationPosition = linePlan.files().locate(declarationLines.get(sourceFunction));
+                var declarationPosition = linePlan.files().locate(index.lines().get(sourceFunction));
                 die.constant(DW_AT_DECL_FILE, declarationPosition.file());
                 die.constant(DW_AT_DECL_LINE, declarationPosition.line());
             }
@@ -256,7 +254,7 @@ final class DwarfUnitProducer {
             formalDies, sourceFailedFunctions, target.addressBytes(), byteOrder, cancelled);
         Map<String, byte[]> supplemental = new LinkedHashMap<>();
         if (lineTable.length != 0) {
-            supplemental.put(".debug_line", lineTable.clone());
+            supplemental.put(".debug_line", lineTable);
         }
         if (!rangeLists.empty()) {
             supplemental.put(".debug_rnglists", rangeLists.section());

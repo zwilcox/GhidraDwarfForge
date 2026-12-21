@@ -81,33 +81,33 @@ public final class GhidraExportConsistencySmoke {
 
     private static void importedIdentity(ProgramDB program, Path input, byte[] original) throws Exception {
         var initial = GhidraExportConsistency.capture(program, input, () -> false);
-        rejected(() -> initial.requireImportedElf(() -> false), "cannot establish original ELF identity");
+        rejected(() -> initial.requireImportedExecutable(() -> false), "cannot establish original ELF identity");
         program.setExecutableSHA256(initial.inputSha256());
-        GhidraExportConsistency.capture(program, input, () -> false).requireImportedElf(() -> false);
+        GhidraExportConsistency.capture(program, input, () -> false).requireImportedExecutable(() -> false);
         program.setExecutableSHA256("0".repeat(64));
-        rejected(() -> GhidraExportConsistency.capture(program, input, () -> false).requireImportedElf(() -> false),
+        rejected(() -> GhidraExportConsistency.capture(program, input, () -> false).requireImportedExecutable(() -> false),
             "imported executable SHA-256");
         program.setExecutableSHA256("");
         String md5 = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("MD5").digest(original));
         program.setExecutableMD5(md5);
         program.getMemory().createFileBytes("primary.elf", 0, original.length, new ByteArrayInputStream(original), TaskMonitor.DUMMY);
         var retained = GhidraExportConsistency.capture(program, input, () -> false);
-        cancellation(retained::requireImportedElf);
+        cancellation(retained::requireImportedExecutable);
         program.setExecutableMD5("");
-        GhidraExportConsistency.capture(program, input, () -> false).requireImportedElf(() -> false);
+        GhidraExportConsistency.capture(program, input, () -> false).requireImportedExecutable(() -> false);
         byte[] other = original.clone();
         other[other.length - 1] ^= 1;
         program.getMemory().createFileBytes("primary.elf", 0, other.length, new ByteArrayInputStream(other), TaskMonitor.DUMMY);
-        rejected(() -> GhidraExportConsistency.capture(program, input, () -> false).requireImportedElf(() -> false),
+        rejected(() -> GhidraExportConsistency.capture(program, input, () -> false).requireImportedExecutable(() -> false),
             "unambiguous retained import bytes");
         program.setExecutableMD5(md5);
-        GhidraExportConsistency.capture(program, input, () -> false).requireImportedElf(() -> false);
+        GhidraExportConsistency.capture(program, input, () -> false).requireImportedExecutable(() -> false);
         Path alternate = input.resolveSibling("secondary-object");
         Files.write(alternate, other);
-        rejected(() -> GhidraExportConsistency.capture(program, alternate, () -> false).requireImportedElf(() -> false),
+        rejected(() -> GhidraExportConsistency.capture(program, alternate, () -> false).requireImportedExecutable(() -> false),
             "does not match Ghidra's retained import bytes");
         program.setExecutableMD5("0".repeat(32));
-        rejected(() -> GhidraExportConsistency.capture(program, input, () -> false).requireImportedElf(() -> false),
+        rejected(() -> GhidraExportConsistency.capture(program, input, () -> false).requireImportedExecutable(() -> false),
             "no complete retained import bytes");
     }
 

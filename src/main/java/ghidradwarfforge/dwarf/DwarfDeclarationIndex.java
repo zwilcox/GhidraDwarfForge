@@ -1,5 +1,6 @@
 package ghidradwarfforge.dwarf;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,17 +12,17 @@ import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.model.FunctionSymbol;
 
 /** Source declaration lines and emitted signatures, keyed by function name and address. */
-final class DwarfDeclarationIndex {
-    private DwarfDeclarationIndex() {
-    }
-
+record DwarfDeclarationIndex(Map<FunctionKey, FunctionLines> sources,
+        Map<FunctionKey, ProgramTypeModel.FunctionSignature> signatures,
+        Map<FunctionLines, Integer> lines) {
     private static Map<FunctionKey, ProgramTypeModel.FunctionSignature>
-            functionSignatures(ProgramTypeModel model) {
+            functionSignatures(ProgramTypeModel model, BooleanSupplier cancelled) {
         if (model == null) {
             return Map.of();
         }
         Map<FunctionKey, ProgramTypeModel.FunctionSignature> result = new HashMap<>();
         for (ProgramTypeModel.FunctionSignature function : model.functions()) {
+            DwarfUnitProducer.checkCancelled(cancelled);
             FunctionKey key = new FunctionKey(function.name(), function.address());
             if (result.put(key, function) != null) {
                 throw new IllegalArgumentException("duplicate function signature " + key);
@@ -30,12 +31,13 @@ final class DwarfDeclarationIndex {
         return result;
     }
 
-    static Map<FunctionKey, ProgramTypeModel.FunctionSignature> emittedFunctionSignatures(
-            List<FunctionSymbol> functions, ProgramTypeModel model, SyntheticSourceFile source) {
-        var signatures = functionSignatures(model);
-        var sources = sourceFunctions(source);
+    static DwarfDeclarationIndex build(List<FunctionSymbol> functions, ProgramTypeModel model,
+            SyntheticSourceFile source, BooleanSupplier cancelled) {
+        var signatures = functionSignatures(model, cancelled);
+        var sources = sourceFunctions(source, cancelled);
         var emitted = new HashMap<FunctionKey, ProgramTypeModel.FunctionSignature>();
         for (var function : functions) {
+            DwarfUnitProducer.checkCancelled(cancelled);
             var key = FunctionKey.of(function);
             var signature = signatures.get(key);
             var text = sources.get(key);
@@ -43,7 +45,8 @@ final class DwarfDeclarationIndex {
                 emitted.put(key, signature);
             }
         }
-        return emitted;
+        return new DwarfDeclarationIndex(Collections.unmodifiableMap(sources), Collections.unmodifiableMap(emitted),
+            Collections.unmodifiableMap(declarationLines(source, cancelled)));
     }
 
     record FunctionKey(String name, long address) {
@@ -52,13 +55,14 @@ final class DwarfDeclarationIndex {
         }
     }
 
-    static Map<FunctionKey, FunctionLines> sourceFunctions(
-            SyntheticSourceFile source) {
+    private static Map<FunctionKey, FunctionLines> sourceFunctions(
+            SyntheticSourceFile source, BooleanSupplier cancelled) {
         if (source == null) {
             return Map.of();
         }
         Map<FunctionKey, FunctionLines> result = new HashMap<>();
         for (FunctionLines function : source.functions()) {
+            DwarfUnitProducer.checkCancelled(cancelled);
             FunctionKey key = new FunctionKey(function.name(), function.address());
             if (result.put(key, function) != null) {
                 throw new IllegalArgumentException("duplicate source function " + key);

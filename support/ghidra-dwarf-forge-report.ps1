@@ -26,10 +26,14 @@ $info.RedirectStandardError = $true
 $info.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
 $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
 foreach ($argument in @('-cp',$classpath,
-        'ghidradwarfforge.output.CoverageReportTool','--report-utf8-base64',(Encode-PathArgument $ReportFile))) {
+        'ghidradwarfforge.output.CoverageReportTool','--report-utf8-base64',
+        (Encode-PathArgument (Get-AbsoluteFilesystemPath $ReportFile)))) {
     $info.ArgumentList.Add($argument)
 }
-if ($PSBoundParameters.ContainsKey('BeforeFile')) { $info.ArgumentList.Add('--before-utf8-base64'); $info.ArgumentList.Add((Encode-PathArgument $BeforeFile)) }
+if ($PSBoundParameters.ContainsKey('BeforeFile')) {
+    $info.ArgumentList.Add('--before-utf8-base64')
+    $info.ArgumentList.Add((Encode-PathArgument (Get-AbsoluteFilesystemPath $BeforeFile)))
+}
 if ($PSBoundParameters.ContainsKey('Function')) { $info.ArgumentList.Add('--function'); $info.ArgumentList.Add($Function) }
 if ($Summary) { $info.ArgumentList.Add('--summary') }
 if ($TerminalStatus) { $info.ArgumentList.Add('--terminal-status') }

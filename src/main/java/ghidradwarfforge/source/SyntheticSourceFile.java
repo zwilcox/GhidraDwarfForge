@@ -1,11 +1,13 @@
 package ghidradwarfforge.source;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -30,8 +32,7 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
             if (name == null || name.isBlank() || lines == null) {
                 throw new IllegalArgumentException("invalid function token evidence");
             }
-            lines = lines.stream().map(line -> new SourceLine(line.line(),
-                List.copyOf(line.addresses()))).toList();
+            lines = List.copyOf(lines);
         }
     }
 
@@ -79,6 +80,9 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
     }
 
     public record SourceLine(int line, List<Long> addresses) {
+        public SourceLine {
+            addresses = List.copyOf(addresses);
+        }
     }
 
     public record FunctionLines(String name, long address, int startLine, int endLine,
@@ -109,6 +113,10 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
     @Override
     public byte[] utf8() {
         return utf8.clone();
+    }
+
+    ByteBuffer utf8View() {
+        return ByteBuffer.wrap(utf8).asReadOnlyBuffer();
     }
 
     public static SyntheticSourceFile build(String programName, String language,
@@ -151,11 +159,6 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
             boundaries.add(new FunctionLines(function.name(), function.address(), startLine,
                 line - 1, decompiled, function.failureDiagnostic(), function.omissionDiagnostic()));
             if (decompiled) {
-                int declarationLine = declarationLine(text, function.name());
-                if (declarationLine != 0) {
-                    sourceLines.add(new SourceLine(startLine + declarationLine - 1,
-                        List.of(function.address())));
-                }
                 for (RelativeLine mapping : function.mappedLines()) {
                     if (mapping.line() <= textLines) {
                         SourceLine token = new SourceLine(startLine + mapping.line() - 1,
@@ -163,6 +166,14 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
                         sourceLines.add(token);
                         tokenLines.add(token);
                     }
+                }
+                var declaration = declaration(text, function.name());
+                // The line machine selects the earliest row for each address.
+                // A newly recognized split name must not hide an existing token at entry.
+                if (declaration != null && (!declaration.split() || tokenLines.stream()
+                        .noneMatch(token -> token.addresses().contains(function.address())))) {
+                    sourceLines.add(new SourceLine(startLine + declaration.line() - 1,
+                        List.of(function.address())));
                 }
             }
             tokens.add(new FunctionTokens(function.name(), function.address(), tokenLines));
@@ -173,48 +184,88 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
             boundaries, mergeSourceLines(sourceLines), tokens);
     }
 
+    private record Declaration(int line, boolean split) { }
+
     /**
-     * Finds the first line whose code, outside comments, names the function as a declarator.
-     * Block comments are tracked across lines, because a wrapped comment's continuation need
-     * not begin with an asterisk. Without such a line the function gets no declaration row.
+     * Only a unique declarator in the signature can supply an entry row.
+     * Keep physical newlines across comments and parameter lists so a split
+     * declarator maps to the name, even when the opening parenthesis comes later.
      */
-    private static int declarationLine(String text, String functionName) {
-        var declarator = Pattern.compile("(?<![A-Za-z0-9_$])" + Pattern.quote(functionName) + "\\s*\\(");
-        String[] lines = text.split("\\n", -1);
-        boolean inComment = false;
-        for (int index = 0; index < lines.length; index++) {
-            String line = lines[index];
-            var code = new StringBuilder();
-            int position = 0;
-            while (position < line.length()) {
-                if (inComment) {
-                    int close = line.indexOf("*/", position);
-                    if (close < 0) {
-                        break;
-                    }
-                    inComment = false;
-                    position = close + 2;
-                    continue;
-                }
-                int open = line.indexOf("/*", position);
-                int lineComment = line.indexOf("//", position);
-                if (lineComment >= 0 && (open < 0 || lineComment < open)) {
-                    code.append(line, position, lineComment);
-                    break;
-                }
-                if (open < 0) {
-                    code.append(line, position, line.length());
-                    break;
-                }
-                code.append(line, position, open).append(' ');
-                inComment = true;
-                position = open + 2;
+    private static Declaration declaration(String text, String functionName) {
+        var code = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (text.startsWith("//", i)) {
+                int end = text.indexOf('\n', i + 2);
+                if (end < 0) break;
+                i = end;
+                c = '\n';
             }
-            if (declarator.matcher(code).find()) {
-                return index + 1;
+            else if (text.startsWith("/*", i)) {
+                int end = text.indexOf("*/", i + 2);
+                if (end < 0) return null;
+                code.append(' ');
+                for (; i < end; i++) {
+                    if (text.charAt(i) == '\n') code.append('\n');
+                }
+                i = end + 1;
+                continue;
+            }
+            else if (c == '"' || c == '\'') {
+                code.append(' ');
+                while (++i < text.length() && text.charAt(i) != c) {
+                    if (text.charAt(i) == '\\') i++;
+                    if (i < text.length() && text.charAt(i) == '\n') code.append('\n');
+                }
+                if (i >= text.length()) return null;
+                continue;
+            }
+            if (c == '{') break;
+            code.append(c);
+        }
+        int start = maskParameterLists(code);
+        if (start < 0) return null;
+        var declarator = Pattern.compile("(?<![A-Za-z0-9_$])" + Pattern.quote(functionName) + "\\s*\\(");
+        var match = declarator.matcher(code).region(start, code.length());
+        if (!match.find()) return null;
+        int line = 1 + countNewlines(code.substring(0, match.start()));
+        var declaration = new Declaration(line, match.group().indexOf('\n') >= 0);
+        return match.find() ? null : declaration;
+    }
+
+    // In int (*factory(int n))(int), the outer pair groups the declarator.
+    // Walk from the outside in so a callback or expression inside a parameter
+    // list stays hidden even if it contains a pointer declarator of its own.
+    private static int maskParameterLists(StringBuilder code) {
+        var openings = new ArrayDeque<Integer>();
+        int[] closing = new int[code.length()];
+        int start = 0;
+        for (int i = 0; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == '(') openings.push(i);
+            if (c == ')') {
+                if (openings.isEmpty()) return -1;
+                closing[openings.pop()] = i;
+            }
+            if (c == ';' && openings.isEmpty()) start = i + 1;
+        }
+        if (!openings.isEmpty()) return -1;
+        for (int i = start; i < code.length(); i++) {
+            if (code.charAt(i) != '(') continue;
+            int end = closing[i];
+            char first = nextNonSpace(code, i + 1);
+            char suffix = nextNonSpace(code, end + 1);
+            if ((first == '*' || first == '&') && (suffix == '(' || suffix == '[')) continue;
+            while (++i < end) {
+                if (code.charAt(i) != '\n') code.setCharAt(i, ' ');
             }
         }
-        return 0;
+        return start;
+    }
+
+    private static char nextNonSpace(StringBuilder code, int index) {
+        while (index < code.length() && Character.isWhitespace(code.charAt(index))) index++;
+        return index == code.length() ? '\0' : code.charAt(index);
     }
 
     private static List<SourceLine> mergeSourceLines(List<SourceLine> input) {

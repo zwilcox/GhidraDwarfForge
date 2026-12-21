@@ -44,7 +44,7 @@ def main():
 
     fixture = source.parent / 'fixtures/stack-local-effects.c'
     files = [fixture, Path(__file__), source / 'stack-local-effects-gdb.py',
-        source / 'stack-local-effects-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-stack-local-effects.py',
+        source / 'stack-variants-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-stack-local-effects.py',
         source / 'ghidra_scripts/PrepareStackLocalEffects.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     files += [p for p in module.rglob('*') if p.is_file()]
     protected = {str(p): support.digest(p) for p in files}
@@ -81,7 +81,7 @@ def main():
         'effect_sink': symbols['effect_sink'], 'backup_sink': symbols['backup_sink']}
     write('labels.json', labels)
     os.environ['LOCAL_VARIANTS'] = 'compiler'
-    run('compiler-driver', ['bash', source / 'stack-local-effects-gdb.sh', repository, case, args.target], timeout=240)
+    run('compiler-driver', ['bash', source / 'stack-variants-gdb.sh', repository, case, args.target, 'stack-local-effects'], timeout=240)
     project = case / 'project'
     project.mkdir()
     rebase = ['-postScript', 'RebaseFixtureProgram.java', '0x2000000'] if args.role == 'pie-rebased' else []
@@ -139,7 +139,7 @@ def main():
                 case / (variant + '-strict-checks.log'), '--original', binary])
     run('locations', ['python3', source / 'check-stack-local-effects.py', case, args.target])
     os.environ['LOCAL_VARIANTS'] = 'forge previous' if args.previous_ghidra else 'forge'
-    run('gdb-driver', ['bash', source / 'stack-local-effects-gdb.sh', repository, case, args.target], timeout=240)
+    run('gdb-driver', ['bash', source / 'stack-variants-gdb.sh', repository, case, args.target, 'stack-local-effects'], timeout=240)
     after = {name: support.digest(Path(name)) for name in protected}
     write('protected-after.json', after)
     assert protected == after

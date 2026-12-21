@@ -2848,7 +2848,7 @@ MUTANTS = [
     ('relocation-allows-extra-directory-byte', RELOCATE, RELOCATE_TEST,
      'encoded.remaining() < MAX_STRING', 'encoded.remaining() <= MAX_STRING'),
     ("relocation-wrong-directory-reference", RELOCATE, RELOCATE_TEST,
-     "putInt(directoryReference, strings.length)", "putInt(directoryReference, 0)"),
+     "putInt(layout.directoryReference(), strings.length)", "putInt(layout.directoryReference(), 0)"),
     ("relocation-ignores-cancellation", RELOCATE, RELOCATE_TEST,
      "if (cancelled.getAsBoolean()) throw", "if (cancelled.getAsBoolean() && false) throw"),
     ("relocation-accepts-duplicate-file", RELOCATE, RELOCATE_TEST,
@@ -3092,6 +3092,8 @@ FIRMWARE_MAP_MUTANTS = [
 ]
 
 MIPS_AGGREGATE_MUTANTS = [
+    ('mips-o32-reverses-call-reasons', MIPS_AGGREGATE, MIPS_AGGREGATE_TEST,
+     'return floating + "; " + aggregate;', 'return aggregate + "; " + floating;'),
     ('mips-o32-admits-elf64-container', MIPS_AGGREGATE, MIPS_AGGREGATE_TEST,
      'image.is64Bit() ||', 'false ||'),
     ('mips-o32-admits-core-image', MIPS_AGGREGATE, MIPS_AGGREGATE_TEST,
@@ -3175,17 +3177,29 @@ SOURCE_DISPOSITION_MUTANTS = [
     ('source-maps-failed-decompilation', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
      'if (c == null && !mappedLines.isEmpty())', 'if (false)'),
     ('source-maps-comment-opening', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
-     'inComment = true;', 'inComment = false;'),
+     'text.startsWith("/*", i)', 'false'),
     ('source-maps-comment-continuation', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
-     'if (inComment) {', 'if (false) {'),
+     'text.indexOf("*/", i + 2)', 'text.indexOf("\\n", i + 2)'),
     ('source-maps-line-comment', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
-     'if (lineComment >= 0 && (open < 0 || lineComment < open)) {', 'if (false) {'),
+     'text.startsWith("//", i)', 'false'),
     ('source-prefers-later-comment', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
-     'lineComment < open)', 'lineComment > open)'),
+     "text.indexOf('\\n', i + 2)", 'text.indexOf("/*", i + 2)'),
     ('source-drops-code-after-comment', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
-     'position = close + 2;', 'position = line.length();'),
+     'i = end + 1;', 'i = text.length();'),
     ('source-joins-code-across-comment', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
-     "code.append(line, position, open).append(' ');", 'code.append(line, position, open);'),
+     "code.append(' ');\n                for (; i < end; i++)", 'for (; i < end; i++)'),
+    ('source-maps-body-call', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
+     "if (c == '{') break;", "if (c == '}') break;"),
+    ('source-maps-ambiguous-signature', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
+     'return match.find() ? null : declaration;', 'return declaration;'),
+    ('source-drops-pointer-return-declarator', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
+     "first == '*' || first == '&'", "first == '&'"),
+    ('source-maps-nested-parameter-declarator', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
+     "if (code.charAt(i) != '\\n') code.setCharAt(i, ' ');", ''),
+    ('source-displaces-token-with-split-declaration', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
+     '!declaration.split() ||', 'true ||'),
+    ('source-maps-split-name-to-parenthesis', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
+     'code.substring(0, match.start())', 'code.substring(0, match.end())'),
     ('source-declarator-inside-identifier', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
      '"(?<![A-Za-z0-9_$])" + Pattern.quote(functionName)', 'Pattern.quote(functionName)'),
     ('source-declarator-without-parenthesis', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
@@ -3195,7 +3209,7 @@ SOURCE_DISPOSITION_MUTANTS = [
     ('source-maps-row-past-body', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
      'mapping.line() <= textLines', 'mapping.line() <= textLines + 1'),
     ('source-borrows-mutable-token-addresses', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
-     'List.copyOf(line.addresses())', 'line.addresses()'),
+     'List.copyOf(addresses)', 'addresses'),
     ('source-retains-trailing-tab', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
      "normalized.charAt(end - 1) == '\\t'", 'false'),
 ]
@@ -3228,7 +3242,7 @@ ANNOTATION_COMPOSITION_MUTANTS = [
     ('annotation-allows-catalog-address', "ghidradwarfforge/source/AnnotatedSourceFile.java", ANNOTATION_COMPOSITION_TEST,
      '(beforeLine == 0) != (tokenAddress == null)', 'false'),
     ('annotation-allows-nonterminated-source', "ghidradwarfforge/source/AnnotatedSourceFile.java", ANNOTATION_COMPOSITION_TEST,
-     '(!text.isEmpty() && !text.endsWith("\\n"))', 'false'),
+     "(!decoded.isEmpty() && decoded.charAt(decoded.length() - 1) != '\\n')", '(false)'),
 ]
 
 SOURCE_CONTAINER_MUTANTS = [
@@ -3496,6 +3510,8 @@ FIRMWARE_CAPTURE_MUTANTS = [
 ]
 
 ARM_HFA_MUTANTS = [
+    ("arm-hfa-premature-correction", ARM_HFA, ARM_HFA_TEST,
+     'messages.add("Expanded computed HFA', 'report.accept("Expanded computed HFA'),
     ("arm-hfa-rejects-exact-type-budget", ARM_HFA, ARM_HFA_TEST,
      '--budget[0] < 0', '--budget[0] <= 0'),
     ("arm-hfa-ignores-type-budget", ARM_HFA, ARM_HFA_TEST,
@@ -3511,6 +3527,8 @@ ARM_HFA_MUTANTS = [
 ]
 
 ARM_COMPOSITE_MUTANTS = [
+    ("arm-composite-premature-correction", ARM_COMPOSITE, ARM_COMPOSITE_TEST,
+     'messages.add("Normalized computed aggregate', 'report.accept("Normalized computed aggregate'),
     ("arm-composite-trusts-unaudited-compiler", ARM_COMPOSITE, ARM_COMPOSITE_TEST,
      '!program.getCompilerSpec().getCompilerSpecID().toString().equals("default") ||', 'false ||'),
     ("arm-composite-trusts-invalid-eabi", ARM_COMPOSITE, ARM_COMPOSITE_TEST,

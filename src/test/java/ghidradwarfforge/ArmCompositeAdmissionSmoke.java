@@ -56,6 +56,9 @@ public final class ArmCompositeAdmissionSmoke {
             fixture.signature(0, 1, false);
             var policy = fixture.policy(40, false, ByteOrder.BIG_ENDIAN, 0x05800400);
             corrected(fixture, policy, 4, 0);
+            fixture.signature(0, 6, false);
+            corrected(fixture, policy, 4, 0);
+            ArmParameterStorageMismatch.verify(fixture.function, policy);
             for (var candidate : List.of(
                     fixture.policy(3, false, ByteOrder.BIG_ENDIAN, 0x05800400),
                     fixture.policy(40, true, ByteOrder.BIG_ENDIAN, 0x05800400),

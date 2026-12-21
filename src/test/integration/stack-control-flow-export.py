@@ -61,7 +61,7 @@ def main():
 
     fixture = source.parent / 'fixtures/stack-control-flow.c'
     files = [fixture, Path(__file__), source / 'stack-control-flow-gdb.py',
-        source / 'stack-control-flow-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-stack-control-flow.py',
+        source / 'stack-variants-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-stack-control-flow.py',
         source / 'ghidra_scripts/PrepareStackControlFlow.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     files += [source / 'integration_coverage.py', source / 'qemu-socket.sh',
         source / 'elf-layout-gdb-oracle.sh', source / 'check-stack-first-use.py',
@@ -101,7 +101,7 @@ def main():
         'effect_sink': symbols['effect_sink'], 'target': args.target}
     write('labels.json', labels)
     os.environ['LOCAL_VARIANTS'] = 'compiler'
-    run('compiler-driver', ['bash', source / 'stack-control-flow-gdb.sh', repository, case, args.target], timeout=240)
+    run('compiler-driver', ['bash', source / 'stack-variants-gdb.sh', repository, case, args.target, 'stack-control-flow'], timeout=240)
     project = case / 'project'
     project.mkdir()
     rebase = ['-postScript', 'RebaseFixtureProgram.java', '0x2000000'] if args.role == 'pie-rebased' else []
@@ -159,7 +159,7 @@ def main():
                 case / (variant + '-strict-checks.log'), '--original', binary])
     run('locations', ['python3', source / 'check-stack-control-flow.py', case, args.target])
     os.environ['LOCAL_VARIANTS'] = 'forge previous' if args.previous_ghidra else 'forge'
-    run('gdb-driver', ['bash', source / 'stack-control-flow-gdb.sh', repository, case, args.target], timeout=240)
+    run('gdb-driver', ['bash', source / 'stack-variants-gdb.sh', repository, case, args.target, 'stack-control-flow'], timeout=240)
     after = {name: support.digest(Path(name)) for name in protected}
     write('protected-after.json', after)
     assert protected == after

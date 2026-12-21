@@ -160,6 +160,18 @@ class Controls:
             self.reject(label, lambda: self.read(root))
 
     def output_controls(self):
+        sidecar = str(self.inputs["exec"][1])
+        selected = "corrupt-case/malformed.dbg"
+        transcript = (self.baseline / "cases/exec/llvm.stdout").read_text().replace(
+            "Verifying " + sidecar + ":", "Verifying " + selected + ":", 1)
+        self.check("LLVM filename is not a diagnostic",
+            EVIDENCE.llvm_output(transcript.encode(), selected)["diagnostics"] == 0)
+        for where, diagnostic in (("file format ", "warning: corrupt "),
+                ("Verifying .debug_abbrev...", "warning: corrupt\n")):
+            changed = transcript.replace(where, diagnostic + where, 1)
+            self.reject("LLVM diagnostic at " + where,
+                lambda: EVIDENCE.llvm_output(changed.encode(), selected), message="LLVM reported a diagnostic")
+
         # trusted_parser loads a fresh class each time; its precise module/name is
         # checked below rather than treating every arbitrary exception as rejection.
         def rejected(label, root):

@@ -17,8 +17,8 @@ class PortableExportTest {
     @ParameterizedTest
     @MethodSource("profiles")
     void compilationUnit(String profile) throws Exception {
-        String output = System.getProperty("forge.callSiteOutput");
-        DwarfCompilationUnitSmoke.main(output == null ? new String[]{profile} : new String[]{profile, output});
+        // Only the standalone dwarfCompilationUnitSmoke task owns callSiteOutput.
+        DwarfCompilationUnitSmoke.main(new String[]{profile});
     }
 
     static List<String> profiles() {

@@ -20,6 +20,8 @@ spec.loader.exec_module(support)
 
 
 def main():
+    if not __debug__:
+        raise SystemExit('Paired export validation requires Python assertions. Run without -O.')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reference_case', type=Path, help='Recorded SQLite, U-Boot or synthetic benchmark case directory')
     parser.add_argument('baseline_ghidra', type=Path)
@@ -234,12 +236,13 @@ def archive_log(path):
     """Retain exact evidence without accumulating large repeated JSON lines on disk."""
     original_sha = support.digest(path)
     archive = path.with_suffix(path.suffix + '.gz')
-    assert not archive.exists()
-    with path.open('rb') as source_stream, gzip.open(archive, 'wb') as target:
+    with path.open('rb') as source_stream, gzip.open(archive, 'xb') as target:
         shutil.copyfileobj(source_stream, target)
     with gzip.open(archive, 'rb') as stream:
-        assert hashlib.file_digest(stream, 'sha256').hexdigest() == original_sha
-    assert support.digest(path) == original_sha
+        if hashlib.file_digest(stream, 'sha256').hexdigest() != original_sha:
+            raise ValueError(f'Archived log failed verification: {archive}')
+    if support.digest(path) != original_sha:
+        raise ValueError(f'Original log changed during archival: {path}')
     result = {'original': str(path), 'archive': str(archive), 'sha256': original_sha,
         'originalBytes': path.stat().st_size, 'archiveBytes': archive.stat().st_size, 'verified': True}
     path.unlink()

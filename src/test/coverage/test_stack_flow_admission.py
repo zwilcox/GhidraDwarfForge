@@ -75,7 +75,7 @@ def fixture(width=32, role='exec'):
                 for mode in debugger.values():
                     mode['returns'].append({'function': name, 'seed': seed, 'choice': choice, 'value': value})
     sources = {'src/test/integration/' + name: 'a' * 64 for name in (
-        'stack-control-flow-export.py', 'stack-control-flow-gdb.py', 'stack-control-flow-gdb.sh',
+        'stack-control-flow-export.py', 'stack-control-flow-gdb.py', 'stack-variants-gdb.sh',
         'check-stack-control-flow.py', 'check-stack-first-use.py', 'dwarf_list_entries.py', 'check-dwarfdump.py',
         'integration_coverage.py', 'ghidra_scripts/PrepareStackControlFlow.java')}
     evidence = {'status': 'PASS_STACK_CONTROL_FLOW_MEASUREMENT', 'target': 'x86_64',

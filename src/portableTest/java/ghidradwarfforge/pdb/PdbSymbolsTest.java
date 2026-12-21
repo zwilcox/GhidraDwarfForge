@@ -686,6 +686,14 @@ class PdbSymbolsTest {
         return false;
     }
 
+    @Test
+    void ordersHomogeneousHashBucketsWithoutChangingTies() {
+        assertEquals(List.of(entry("B", 5), entry("aa", 7), entry("ZZ", 3), entry("zz", 1)),
+            GlobalSymbolHash.order(List.of(entry("zz", 1), entry("ZZ", 3), entry("aa", 7), entry("B", 5))));
+        assertEquals(List.of(entry("à", 1), entry("à", 5), entry("é", 3), entry("λ", 7)),
+            GlobalSymbolHash.order(List.of(entry("λ", 7), entry("à", 5), entry("é", 3), entry("à", 1))));
+    }
+
     private static GlobalSymbolHash.Entry entry(String name, long offset) {
         return new GlobalSymbolHash.Entry(name, offset);
     }

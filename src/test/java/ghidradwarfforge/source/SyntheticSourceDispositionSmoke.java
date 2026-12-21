@@ -107,7 +107,46 @@ public final class SyntheticSourceDispositionSmoke {
         declaration("helper", "int helper_impl(void);\nint my_helper(void);\nint helper (void)\n{\n}", 3);
         declaration("helper", "helper(void)", 1);
         declaration("operator+", "int C::operator+(int)", 1);
+        declaration("operator()", "int C::operator()\n(int n) { return n; }", 1);
         declaration("a.b", "int axb(void);\nint a.b(void)", 2);
+        declaration("helper", "int helper /* a {\n } */\n (int n) { return n; }", 1);
+        declaration("helper", "int helper // (\n (int n) { return n; }", 1);
+        declaration("helper", "int helper(int);\nint helper\n(int n) { return n; }", 2);
+        declaration("helper", "int other(void) {\n return helper();\n}", 0);
+        declaration("helper", "int other(int n = helper()) { return n; }", 0);
+        declaration("factory", "int other(int (*factory(int n))(int)) { return 0; }", 0);
+        declaration("factory", "int other(int n = (*factory(1))(2)) { return n; }", 0);
+        declaration("factory", "decltype(*factory(1)) other() { return 0; }", 0);
+        declaration("factory", "int ( /* pointer */ *\nfactory\n(int n)) (int) { return 0; }", 2);
+        declaration("factory", "int (*(*factory(int n))(int))(int) { return 0; }", 1);
+        declaration("factory", "int (&factory(int n))[4] { return table; }", 1);
+        var factory = SyntheticSourceFile.build("fixture", "language", List.of(
+            new FunctionText("factory", 0x1000, "int (*factory(int n))(int) {\n    return n ? left : right;\n}", null,
+                List.of(new RelativeLine(2, List.of(0x1004L))))));
+        var factoryPlan = Dwarf5LineTable.buildWithPlan("fixture.c", "/fixture", 8, ByteOrder.LITTLE_ENDIAN,
+            List.of(new FunctionSymbol("factory", 0x1000, 16)), factory.mappedLines());
+        require(factoryPlan.sequences().getFirst().rows().equals(List.of(
+            new Dwarf5LineTable.LineRow(0x1000, 8), new Dwarf5LineTable.LineRow(0x1004, 9))),
+            "a function returning a function pointer lost its declaration or body row");
+        declaration("helper", "int helper() helper() { }", 0);
+        declaration("helper", "int my_helper(void)", 0);
+        declaration("helper", "int helper { }", 0);
+        declaration("helper", "int other() \"helper()\" { }", 0);
+        var anchored = SyntheticSourceFile.build("fixture", "language", List.of(
+            new FunctionText("helper", 0x1000, "int helper\n(int n) {\n    n = 0;\n    return n;\n}", null,
+                List.of(new RelativeLine(3, List.of(0x1000L)), new RelativeLine(4, List.of(0x100aL))))));
+        require(anchored.mappedLines().equals(List.of(new SourceLine(10, List.of(0x1000L)),
+            new SourceLine(11, List.of(0x100aL)))), "a split declaration displaced an entry token");
+        for (String body : List.of("return n ? helper(n - 1) : 0;", "puts(\"helper()\");")) {
+            var split = SyntheticSourceFile.build("fixture", "language", List.of(
+                new FunctionText("helper", 0x1000, "int helper\n(int n) {\n    " + body + "\n}", null,
+                    List.of(new RelativeLine(3, List.of(0x100aL))))));
+            var plan = Dwarf5LineTable.buildWithPlan("fixture.c", "/fixture", 8, ByteOrder.LITTLE_ENDIAN,
+                List.of(new FunctionSymbol("helper", 0x1000, 16)), split.mappedLines());
+            require(plan.sequences().getFirst().rows().equals(List.of(
+                new Dwarf5LineTable.LineRow(0x1000, 8), new Dwarf5LineTable.LineRow(0x100a, 10))),
+                "split declaration and body token must have distinct DWARF rows for " + body);
+        }
     }
 
     private static void declaration(String name, String c, int expected) {
@@ -144,7 +183,10 @@ public final class SyntheticSourceDispositionSmoke {
         var addresses = new ArrayList<>(List.of(0x1000L));
         var rows = new ArrayList<>(List.of(new SourceLine(8, addresses)));
         var snapshot = new FunctionTokens("fixture", 0x1000, rows);
+        var mapped = new SyntheticSourceFile(new byte[0], List.of(), rows, List.of(snapshot));
         addresses.add(0x2000L); rows.clear();
+        require(mapped.mappedLines().equals(List.of(new SourceLine(8, List.of(0x1000L)))),
+            "mapped rows detach caller-owned addresses");
         require(snapshot.lines().equals(List.of(new SourceLine(8, List.of(0x1000L)))), "token snapshot detaches both mutable input levels");
         try { snapshot.lines().getFirst().addresses().add(0x3000L); throw new AssertionError("token addresses are mutable"); }
         catch (UnsupportedOperationException expected) { checks++; }

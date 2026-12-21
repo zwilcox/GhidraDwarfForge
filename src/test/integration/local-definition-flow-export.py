@@ -41,7 +41,7 @@ def main():
 
     fixture = source.parent / 'fixtures' / 'local-definition-flow.c'
     protected = [fixture, Path(__file__).resolve(), source / 'local-definition-flow-gdb.py',
-        source / 'local-definition-flow-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-local-definition-flow-locations.py',
+        source / 'local-variables-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-local-definition-flow-locations.py',
         source / 'ghidra_scripts/PrepareLocalDefinitionFlow.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [p for p in module.rglob('*') if p.is_file()]
     before = {str(p): support.digest(p) for p in protected}
@@ -174,7 +174,7 @@ def main():
     run('locations', ['python3', source / 'check-local-definition-flow-locations.py', case / 'local.dbg', case / 'boundaries.json', args.target])
     run('strict', ['python3', source / 'check-dwarfdump.py', case / 'local.dbg', case / 'strict-checks.log', '--original', binary])
     os.environ['LOCAL_PREVIOUS'] = 'previous' if args.previous_ghidra else ''
-    run('gdb-driver', ['bash', source / 'local-definition-flow-gdb.sh', repository, case, args.target], timeout=240)
+    run('gdb-driver', ['bash', source / 'local-variables-gdb.sh', repository, case, args.target, 'local-definition-flow'], timeout=240)
     after = {name: support.digest(Path(name)) for name in before}
     write('protected-after.json', after)
     assert before == after

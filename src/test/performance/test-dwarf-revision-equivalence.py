@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the permitted DWARF encoding differences and reject changes in meaning."""
 import importlib.util
+from contextlib import nullcontext
 from pathlib import Path
 import struct
 import subprocess
@@ -49,6 +50,56 @@ def elf(payload=b'line bytes', address=0x401000, identity=62, strings=b'strings'
 
 
 class RevisionComparisonTest(unittest.TestCase):
+    def test_split_entry_requires_matching_source_and_exact_bytes(self):
+        source = ['', 'int helper', '    (int n) {', '    return helper(n - 1);', '}']
+        entries = {'helper': 0x401000}
+        changes = COMPARE.split_declarations(source, entries)
+        self.assertEqual(changes, {'helper': (0x401000, 2)})
+        self.assertEqual(COMPARE.split_declarations(['    helper', '    (n);'], entries), {})
+        with self.assertRaisesRegex(ValueError, 'ambiguous'):
+            COMPARE.split_declarations(source * 2, entries)
+
+        def program(rows):
+            prefix = b'\x00\x09\x02' + struct.pack('<Q', 0x401000) + b'\x04\x00'
+            body = prefix + rows + b'\x00\x01\x01'
+            return struct.pack('<I', len(body)) + body
+
+        # One instruction on line 4 at entry+4. The corrected first row is
+        # line 2 at entry, followed by the unchanged line 4 at entry+4.
+        table = '0x401004 4 0 0 0 0 0 is_stmt\n'
+        expected = {'.debug_line': program(b'\x13\x4c'), '.debug_info': b'X\x02\0Y', '.debug_str': b'helper'}
+        for moved in (False, True):
+            prior = 4 if moved else 1
+            attributes = [' <1><0>: Abbrev Number: 1 (DW_TAG_subprogram)',
+                '    <0> DW_AT_name : (strp) (offset: 0x10): helper',
+                f'    <1> DW_AT_decl_line : (data2) {prior}']
+            original = {**expected, '.debug_line': program(b'\x15\x4a' if moved else b'\x4d'),
+                '.debug_info': bytes([88, prior, 0, 89])}
+            rows = ('0x401000 4 0 0 0 0 0 is_stmt\n' if moved else '') + table
+
+            def compare(candidate):
+                with patch.object(COMPARE, 'paired_sections', return_value=(original.copy(), candidate)), \
+                        patch.object(COMPARE, 'decoded_lines', return_value=(b'', rows)), \
+                        patch.object(COMPARE, 'read_attributes', return_value=nullcontext(attributes)):
+                    return COMPARE.compare_split(None, None, None, source, changes)
+
+            self.assertEqual(compare(expected), {'splitDeclarations': 1, 'bodyCalls': int(moved)})
+            for key in expected:
+                changed = {**expected, key: expected[key][:-1] + b'!'}
+                with self.subTest(section=key), self.assertRaisesRegex(ValueError, 'unexpected section'):
+                    compare(changed)
+            with self.assertRaisesRegex(ValueError, 'unexpected section'):
+                compare({**expected, '.debug_line': program(b'\x13\x4d')})
+            if moved:
+                source[3] = '    return 0;'
+                with self.assertRaisesRegex(ValueError, 'not a body call'):
+                    compare(expected)
+
+    def test_split_line_operands(self):
+        self.assertEqual(COMPARE.row_bytes(0, -65), b'\x03\xbf\x7f\x12')
+        self.assertEqual(COMPARE.row_bytes(128, 64), b'\x03\xc0\x00\x02\x80\x01\x12')
+        self.assertEqual(COMPARE.row_bytes(17, -5), b'\xfb')
+
     def test_compact_lists_preserve_order_and_expressions(self):
         def section(entries):
             return struct.pack('<IHBBI', 8 + len(entries), 5, 8, 0, 0) + entries

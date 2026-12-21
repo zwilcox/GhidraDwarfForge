@@ -50,8 +50,7 @@ public final class GdbCompanion {
             if (!source.getParent().equals(sidecar.getParent())) {
                 throw new IOException("multi-file GDB companion requires co-located sidecar and source bundle");
             }
-            String directory = source.getParent().toString().replace(java.io.File.separatorChar, '/');
-            var layout = SyntheticSourceSidecar.prepare(stagedSidecar, directory, cancelled);
+            var layout = SyntheticSourceSidecar.sourcePaths(stagedSidecar, cancelled);
             sourceBundle.requireSourceNames(layout.sourceFiles());
             sourceDirectory = layout.previousDirectory();
             if (!sourceBundle.manifest().inputSha256().equals(originalHash.sha256())) {

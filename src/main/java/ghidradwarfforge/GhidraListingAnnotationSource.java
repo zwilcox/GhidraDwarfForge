@@ -39,17 +39,8 @@ public final class GhidraListingAnnotationSource {
             SyntheticSourceFile source, long rebaseDelta, int maxUtf8Bytes, TaskMonitor monitor)
             throws CancelledException {
         monitor.checkCancelled();
-        Map<Long, Map<Long, TreeSet<Integer>>> tokens = new HashMap<>();
-        for (var function : source.functionTokens()) {
-            var byAddress = tokens.computeIfAbsent(function.address(), ignored -> new HashMap<>());
-            for (var line : function.lines()) {
-                monitor.checkCancelled();
-                for (long address : line.addresses()) {
-                    monitor.checkCancelled();
-                    byAddress.computeIfAbsent(address, ignored -> new TreeSet<>()).add(line.line());
-                }
-            }
-        }
+        Map<Long, Map<Long, TreeSet<Integer>>> tokens = inventory.comments().isEmpty()
+            ? Map.of() : indexTokens(source, monitor);
         var insertions = new ArrayList<AnnotatedSourceFile.Insertion>();
         var placements = new ArrayList<Placement>();
         for (var comment : inventory.comments()) {
@@ -80,6 +71,22 @@ public final class GhidraListingAnnotationSource {
         catch (CancellationException cancelled) {
             throw new CancelledException();
         }
+    }
+
+    private static Map<Long, Map<Long, TreeSet<Integer>>> indexTokens(SyntheticSourceFile source,
+            TaskMonitor monitor) throws CancelledException {
+        Map<Long, Map<Long, TreeSet<Integer>>> tokens = new HashMap<>();
+        for (var function : source.functionTokens()) {
+            var byAddress = tokens.computeIfAbsent(function.address(), ignored -> new HashMap<>());
+            for (var line : function.lines()) {
+                monitor.checkCancelled();
+                for (long address : line.addresses()) {
+                    monitor.checkCancelled();
+                    byAddress.computeIfAbsent(address, ignored -> new TreeSet<>()).add(line.line());
+                }
+            }
+        }
+        return tokens;
     }
 
     private static Placement locate(Program program, GhidraAnnotationInventory.ListingComment comment,

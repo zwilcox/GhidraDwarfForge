@@ -25,6 +25,10 @@ public final class SyntheticSourceSidecarSmoke {
         AtomicInteger visits = new AtomicInteger();
         var plan = SyntheticSourceSidecar.prepare(input, directory,
             () -> { visits.incrementAndGet(); return false; });
+        var paths = SyntheticSourceSidecar.sourcePaths(input, () -> false);
+        if (!paths.previousDirectory().equals(plan.previousDirectory()) || !paths.sourceFiles().equals(plan.sourceFiles())) {
+            throw new AssertionError("source path inspection and relocation disagree");
+        }
         int prepareChecks = visits.get();
         try (var stage = FileChannel.open(output, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
             plan.writeStage(stage, () -> { visits.incrementAndGet(); return false; });

@@ -236,10 +236,10 @@ public final class DwarfSidecarExporter {
         Dwarf5LineTable.Result linePlan = Dwarf5LineTable.buildWithPlan(
             fileLayout, directoryName, target.addressBytes(), elf.byteOrder(), ordered,
             syntheticSource == null ? List.of() : syntheticSource.mappedLines(), syntheticSource != null);
-        byte[] lineTable = linePlan.section();
         // Failed source functions remain symbol-only. Do not serialize orphan
         // scope/location lists for declarations that produce() will not emit.
-        var emittedSignatures = DwarfDeclarationIndex.emittedFunctionSignatures(ordered, typeModel, syntheticSource);
+        var declarations = DwarfDeclarationIndex.build(ordered, typeModel, syntheticSource, cancelled);
+        var emittedSignatures = declarations.signatures();
         var scopedOwners = emittedSignatures.keySet().stream().map(FunctionKey::address)
             .collect(java.util.stream.Collectors.toSet());
         Dwarf5RangeLists.Result rangeLists = Dwarf5RangeLists.build(ordered,
@@ -271,7 +271,7 @@ public final class DwarfSidecarExporter {
         ProductionResult production;
         try (var phase = ExportPhase.start("dwarf-production")) {
             production = DwarfUnitProducer.produce(target, ordered,
-                unitName, directoryName, syntheticSource, typeModel, lineTable, rangeLists, locationLists,
+                unitName, directoryName, syntheticSource, typeModel, declarations, rangeLists, locationLists,
                 elf.byteOrder(), relatedAliases, globalNames, linePlan, constants, constantTypeNames, formatterAliases,
                 callSites, originSymbols, cancelled);
             phase.completed = true;

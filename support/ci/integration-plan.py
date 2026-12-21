@@ -17,6 +17,16 @@ TARGETS = ('x86_64', 'aarch64', 'arm32', 'mips32be', 'mips32le')
 KINDS = {'setup', 'test', 'coverage', 'finalize'}
 IDENTIFIER = re.compile(r'[a-z][a-z0-9-]{0,63}')
 
+# These tools live in the runner's temporary directory. Schedule each build
+# with its consumers even if a test is moved to another group.
+ARM_QEMU_TESTS = {'target-172', 'target-173', 'target-174'}
+TOOL_CONSUMERS = {
+    'target-007': {'target-170'},  # MIPS GDB
+    'target-008': {'target-171', *ARM_QEMU_TESTS},  # ARM GDB
+    'target-009': ARM_QEMU_TESTS,
+    'target-010': ARM_QEMU_TESTS,  # emulator build receipts
+}
+
 
 def successful_condition(expression, target):
     """Evaluate only the baseline's explicit target predicates, without eval."""
@@ -172,10 +182,6 @@ def original_step(row, step):
             if result['run'].count(prerequisites) != 1:
                 raise ValueError('group setup must prepare coverage tools, harness classes and production JAR')
             result['run'] = result['run'].replace(prerequisites, 'prepareIntegrationCoverage')
-    else:
-        if 'run' in result:
-            result['run'] = result['run'].replace('$PWD/build/coverage-tools-input/production.jar',
-                '$GHIDRA_INSTALL_DIR/Ghidra/Extensions/GhidraDwarfForge/lib/GhidraDwarfForge.jar')
     return result
 
 
@@ -204,8 +210,8 @@ def validate_workflow(inventory, workflow):
             seen.add(identifier)
             restored = original_step(row, step)
             targets = [target for target in TARGETS if successful_condition(restored.get('if'), target)]
-            # SDK migrations may change a grouped setup step while its historical
-            # serial workflow remains independently bound to the original digest.
+            # Grouped steps may differ from the serial workflow. Compare each
+            # version directly against its reviewed digest.
             expected_digest = row.get('groupedStepSha256', row['stepSha256'])
             if step_digest(restored) != expected_digest or targets != row['targets']:
                 raise ValueError('baseline command, condition or action changed: ' + identifier)
@@ -240,8 +246,12 @@ def matrix(inventory):
         for group in groups:
             tests = [row['id'] for row in rows
                 if row['groups'].get(target) == group]
+            tools = {tool for tool, consumers in TOOL_CONSUMERS.items() if not consumers.isdisjoint(tests)}
             steps = [row['id'] for row in rows if target in row['targets']
-                and (row['kind'] in ('setup', 'finalize') or row['id'] in tests)]
+                and (row['kind'] in ('setup', 'finalize') or row['id'] in tests)
+                and (row['id'] not in TOOL_CONSUMERS or row['id'] in tools)]
+            if not tools.issubset(steps):
+                raise ValueError('missing required tool setup: ' + target + ' ' + group)
             include.append({'target': target, 'group': group,
                 'steps': json.dumps(steps, separators=(',', ':')), 'tests': tests})
     return {'include': include}

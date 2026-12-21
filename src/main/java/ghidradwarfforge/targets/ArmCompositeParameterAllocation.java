@@ -72,6 +72,7 @@ public final class ArmCompositeParameterAllocation {
             var expected = function.getCallingConvention().getStorageLocations(program, signature.toArray(DataType[]::new), true, function.hasVarArgs());
             if (expected.length != parameters.length + 1) return Map.of();
             var changes = new LinkedHashMap<Integer, VariableStorage>();
+            var messages = new ArrayList<String>();
             for (int index = 0; index < parameters.length; index++) {
                 task.checkCancelled();
                 var parameter = parameters[index];
@@ -88,9 +89,11 @@ public final class ArmCompositeParameterAllocation {
                 var replacement = memoryOrdered(program, actual, task);
                 if (replacement == null || replacement.equals(actual)) continue;
                 changes.put(parameter.getOrdinal(), replacement);
-                report.accept("Normalized computed aggregate padding for " + function.getName() + "::" + parameter.getName() +
+                messages.add("Normalized computed aggregate padding for " + function.getName() + "::" + parameter.getName() +
                     " from " + actual + " to " + replacement + "; saved program and formal type remain unchanged");
             }
+            // A later mismatch invalidates every correction in the signature.
+            messages.forEach(report);
             return Map.copyOf(changes);
         };
     }

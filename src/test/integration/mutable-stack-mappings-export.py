@@ -45,7 +45,7 @@ def main():
 
     fixture = source.parent / 'fixtures/mutable-stack-mappings.c'
     files = [fixture, Path(__file__), source / 'mutable-stack-mappings-gdb.py',
-        source / 'mutable-stack-mappings-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-mutable-stack-mappings.py',
+        source / 'stack-variants-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-mutable-stack-mappings.py',
         source / 'ghidra_scripts/PrepareMutableStackMappings.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     files += [p for p in module.rglob('*') if p.is_file()]
     protected = {str(p): support.digest(p) for p in files}
@@ -92,7 +92,7 @@ def main():
         labels['helper'] = helper
     write('labels.json', labels)
     os.environ['LOCAL_VARIANTS'] = 'compiler'
-    run('compiler-driver', ['bash', source / 'mutable-stack-mappings-gdb.sh', repository, case, args.target], timeout=240)
+    run('compiler-driver', ['bash', source / 'stack-variants-gdb.sh', repository, case, args.target, 'mutable-stack-mappings'], timeout=240)
     project = case / 'project'
     project.mkdir()
     rebase = ['-postScript', 'RebaseFixtureProgram.java', '0x2000000'] if args.role == 'pie-rebased' else []
@@ -150,7 +150,7 @@ def main():
                 case / (variant + '-strict-checks.log'), '--original', binary])
     run('locations', ['python3', source / 'check-mutable-stack-mappings.py', case, args.target])
     os.environ['LOCAL_VARIANTS'] = 'forge previous' if args.previous_ghidra else 'forge'
-    run('gdb-driver', ['bash', source / 'mutable-stack-mappings-gdb.sh', repository, case, args.target], timeout=240)
+    run('gdb-driver', ['bash', source / 'stack-variants-gdb.sh', repository, case, args.target, 'mutable-stack-mappings'], timeout=240)
     after = {name: support.digest(Path(name)) for name in protected}
     write('protected-after.json', after)
     assert protected == after

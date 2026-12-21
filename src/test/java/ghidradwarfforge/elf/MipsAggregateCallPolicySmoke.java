@@ -50,6 +50,7 @@ public final class MipsAggregateCallPolicySmoke {
                     if (abi == 1 && carrier == 3) metadataBoundaries(fixture, model);
                     byte[] original = Files.readAllBytes(path);
                     var image = ElfImage.read(path);
+                    if (abi == 5 && carrier == 3) combinedRestrictions(image, model);
                     var diagnostics = new ArrayList<String>();
                     var output = MipsAggregateCallPolicy.apply(image, model, () -> false, diagnostics::add);
                     boolean profile = (abi == 1 || abi == 5) && carrier != 0;
@@ -124,6 +125,22 @@ public final class MipsAggregateCallPolicySmoke {
         f.patch(18, 2, 8);
         f.patch(36, 4, 0x70001007);
         return f;
+    }
+
+    private static void combinedRestrictions(ElfImage image, ProgramTypeModel model) throws Exception {
+        var target = DwarfTarget.fromElf(image);
+        var ordered = MipsAggregateCallPolicy.apply(image,
+            MipsFloatingCallPolicy.apply(image, model, () -> false, ignored -> { }), () -> false, ignored -> { });
+        var first = target.applyCallRestrictions(image, model, () -> false, ignored -> { });
+        require(first.equals(ordered), "O32 floating and aggregate reasons changed order or eligibility");
+        require(first.functions().stream().map(ProgramTypeModel.FunctionSignature::debuggerCallRestriction)
+            .anyMatch(reason -> reason.contains("FPXX") && reason.contains("aggregate-return")),
+            "O32 FPXX fixture needs a function blocked by both classifiers");
+        var second = target.applyCallRestrictions(image, first, () -> false, ignored -> { });
+        require(first.functions().equals(second.functions()), "repeated O32 function restrictions");
+        require(first.functionDeclarations().equals(second.functionDeclarations()), "repeated O32 declaration restrictions");
+        require(first.types().nodes().equals(second.types().nodes()), "repeated O32 callback restrictions");
+        require(first.equals(second), "reapplying O32 restrictions changed the model");
     }
 
     private static void metadataBoundaries(ElfMetadataFixtures.Fixture fixture, ProgramTypeModel model) throws Exception {

@@ -48,7 +48,7 @@ def main():
 
     fixture = source.parent / 'fixtures' / 'stack-value-transitions.c'
     protected = [fixture, Path(__file__).resolve(), source / 'stack-value-transitions-gdb.py',
-        source / 'stack-value-transitions-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-stack-value-transitions-locations.py',
+        source / 'local-variables-gdb.sh', source / 'dwarf_list_entries.py', source / 'check-stack-value-transitions-locations.py',
         source / 'ghidra_scripts/PrepareStackValueTransitions.java', source / 'ghidra_scripts/RebaseFixtureProgram.java']
     protected += [source / name for name in ('integration_coverage.py', 'stack_transition_evidence.py',
         'qemu-socket.sh', 'elf-layout-gdb-oracle.sh', 'check-dwarfdump.py')]
@@ -198,7 +198,7 @@ def main():
         assert 'No errors.' in (case / (variant + '-llvm.log')).read_text()
     run('strict', ['python3', source / 'check-dwarfdump.py', case / 'local.dbg', case / 'strict-checks.log', '--original', binary])
     os.environ['LOCAL_PREVIOUS'] = 'previous' if args.previous_ghidra else ''
-    run('gdb-driver', ['bash', source / 'stack-value-transitions-gdb.sh', repository, case, args.target], timeout=240)
+    run('gdb-driver', ['bash', source / 'local-variables-gdb.sh', repository, case, args.target, 'stack-value-transitions'], timeout=240)
     run('locations', ['python3', source / 'check-stack-value-transitions-locations.py', case / 'local.dbg', case / 'boundaries.json', args.target])
     after = {name: support.digest(Path(name)) for name in before}
     write('protected-after.json', after)

@@ -21,6 +21,17 @@ public final class MipsAggregateCallPolicy {
 
     public static ProgramTypeModel apply(ElfImage image, ProgramTypeModel model,
             BooleanSupplier cancelled, Consumer<String> diagnostic) throws IOException {
+        return apply(image, model, cancelled, diagnostic, false);
+    }
+
+    /** Classify both O32 transfers against one ABI observation and append one stable restriction. */
+    static ProgramTypeModel applyWithFloating(ElfImage image, ProgramTypeModel model,
+            BooleanSupplier cancelled, Consumer<String> diagnostic) throws IOException {
+        return apply(image, model, cancelled, diagnostic, true);
+    }
+
+    private static ProgramTypeModel apply(ElfImage image, ProgramTypeModel model,
+            BooleanSupplier cancelled, Consumer<String> diagnostic, boolean includeFloating) throws IOException {
         checkCancelled(cancelled);
         if (image.machine() != 8 || model == null) {
             return model;
@@ -28,9 +39,14 @@ public final class MipsAggregateCallPolicy {
         var abi = MipsAbiFlags.observe(image, cancelled);
         boolean integerProfile = integerProfile(image, abi);
         var types = model.types().byKey();
-        return DebuggerCallRestrictions.apply(model,
-            (result, parameters, variadic) -> restriction(types, result, parameters, variadic, integerProfile, cancelled),
-            () -> checkCancelled(cancelled), diagnostic);
+        return DebuggerCallRestrictions.apply(model, (result, parameters, variadic) -> {
+            String floating = includeFloating ? MipsFloatingCallPolicy.restriction(
+                types, result, parameters, variadic, abi, cancelled) : "";
+            String aggregate = restriction(types, result, parameters, variadic, integerProfile, cancelled);
+            if (floating.isEmpty()) return aggregate;
+            if (aggregate.isEmpty()) return floating;
+            return floating + "; " + aggregate;
+        }, () -> checkCancelled(cancelled), diagnostic);
     }
 
     private static boolean integerProfile(ElfImage image, MipsAbiFlags.Observation observation) {

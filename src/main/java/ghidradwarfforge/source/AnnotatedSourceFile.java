@@ -47,26 +47,43 @@ public final class AnnotatedSourceFile {
         Objects.requireNonNull(insertions, "insertions");
         Objects.requireNonNull(cancelled, "cancelled");
         checkCancelled(cancelled);
-        byte[] original = input.utf8();
-        if (maxUtf8Bytes < 0 || original.length > maxUtf8Bytes) {
+        ByteBuffer original = input.utf8View();
+        int originalBytes = original.remaining();
+        if (originalBytes > maxUtf8Bytes) {
             throw new IllegalArgumentException("synthetic source exceeds annotation composition byte budget");
         }
-        String text;
+        CharBuffer decoded;
         try {
-            text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(original)).toString();
+            decoded = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(original);
         }
         catch (java.nio.charset.CharacterCodingException invalid) {
             throw new IllegalArgumentException("synthetic source is not valid UTF-8", invalid);
         }
-        if ((!text.isEmpty() && !text.endsWith("\n")) || text.indexOf('\r') >= 0) {
+        if (!decoded.isEmpty() && decoded.charAt(decoded.length() - 1) != '\n') {
             throw new IllegalArgumentException("annotation composition requires LF-terminated source");
         }
         int originalLines = 0;
-        for (int offset = 0; offset < text.length(); offset++) {
+        for (int offset = 0; offset < decoded.length(); offset++) {
             checkCancelled(cancelled);
-            if (text.charAt(offset) == '\n') originalLines = Math.incrementExact(originalLines);
+            char c = decoded.charAt(offset);
+            if (c == '\r') throw new IllegalArgumentException("annotation composition requires LF-terminated source");
+            if (c == '\n') originalLines = Math.incrementExact(originalLines);
         }
+        if (insertions.isEmpty()) {
+            for (var function : input.functions()) {
+                checkLine(function.startLine(), originalLines, cancelled);
+                checkLine(function.endLine(), originalLines, cancelled);
+            }
+            for (var line : input.mappedLines()) checkLine(line.line(), originalLines, cancelled);
+            for (var function : input.functionTokens()) {
+                checkCancelled(cancelled);
+                for (var line : function.lines()) checkLine(line.line(), originalLines, cancelled);
+            }
+            checkCancelled(cancelled);
+            return new Result(input, List.of());
+        }
+        String text = decoded.toString();
         int catalogLine = Math.incrementExact(originalLines);
         var placements = new TreeMap<Integer, List<Insertion>>();
         var keys = new HashSet<String>();
@@ -102,7 +119,7 @@ public final class AnnotatedSourceFile {
         var shifts = new TreeMap<Integer, Integer>();
         int added = 0;
         int offset = 0;
-        int remaining = maxUtf8Bytes - original.length;
+        int remaining = maxUtf8Bytes - originalBytes;
         for (int line = 1;; line++) {
             checkCancelled(cancelled);
             var at = placements.get(line);
@@ -139,8 +156,7 @@ public final class AnnotatedSourceFile {
         }
         int count = originalLines;
         java.util.function.IntUnaryOperator remap = line -> {
-            checkCancelled(cancelled);
-            if (line < 1 || line > count) throw new IllegalArgumentException("source metadata line outside original text");
+            checkLine(line, count, cancelled);
             var shift = shifts.floorEntry(line);
             return Math.addExact(line, shift == null ? 0 : shift.getValue());
         };
@@ -166,7 +182,7 @@ public final class AnnotatedSourceFile {
     private static List<SyntheticSourceFile.SourceLine> remap(List<SyntheticSourceFile.SourceLine> lines,
             java.util.function.IntUnaryOperator remap) {
         var result = new ArrayList<SyntheticSourceFile.SourceLine>();
-        for (var line : lines) result.add(new SyntheticSourceFile.SourceLine(remap.applyAsInt(line.line()), List.copyOf(line.addresses())));
+        for (var line : lines) result.add(new SyntheticSourceFile.SourceLine(remap.applyAsInt(line.line()), line.addresses()));
         return result;
     }
 
@@ -179,6 +195,11 @@ public final class AnnotatedSourceFile {
         if (lineBreak) output.append("\\n");
         output.append(" */\n");
         return remaining - framing - bytes;
+    }
+
+    private static void checkLine(int line, int count, BooleanSupplier cancelled) {
+        checkCancelled(cancelled);
+        if (line < 1 || line > count) throw new IllegalArgumentException("source metadata line outside original text");
     }
 
     private static void checkCancelled(BooleanSupplier cancelled) {

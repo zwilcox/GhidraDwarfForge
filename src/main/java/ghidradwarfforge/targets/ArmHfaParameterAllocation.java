@@ -55,6 +55,7 @@ public final class ArmHfaParameterAllocation {
             var expected = prototype.getStorageLocations(program, signature.toArray(DataType[]::new), true, function.hasVarArgs());
             if (expected.length != parameters.length + 1) return Map.of();
             var changes = new LinkedHashMap<Integer, VariableStorage>();
+            var messages = new ArrayList<String>();
             for (int index = 0; index < parameters.length; index++) {
                 task.checkCancelled();
                 var parameter = parameters[index];
@@ -103,7 +104,7 @@ public final class ArmHfaParameterAllocation {
                     var replacement = new VariableStorage(program, ordered.toArray(Register[]::new));
                     if (replacement.equals(actual)) continue;
                     changes.put(parameter.getOrdinal(), replacement);
-                    report.accept("Expanded computed HFA register storage for " + function.getName() + "::" +
+                    messages.add("Expanded computed HFA register storage for " + function.getName() + "::" +
                         parameter.getName() + " from " + actual + " to " + replacement +
                         "; saved program and formal type remain unchanged");
                 }
@@ -111,6 +112,8 @@ public final class ArmHfaParameterAllocation {
                     throw new IllegalStateException("Validated HFA members cannot form a register join", invalid);
                 }
             }
+            // A later mismatch invalidates every correction in the signature.
+            messages.forEach(report);
             return Map.copyOf(changes);
         };
     }

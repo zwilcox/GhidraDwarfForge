@@ -567,7 +567,18 @@ class PdbExportReportTest {
         Files.writeString(output, json.toString());
         var rejected = assertThrows(IOException.class, () -> PdbExportReport.validate(output, () -> false));
         assertTrue(rejected.getMessage().contains("Unsupported PE COFF machine 0x0200"), rejected::getMessage);
-        assertEquals(1, terminalStatus(output));
+        for (boolean schemaLast : List.of(false, true)) {
+            if (schemaLast) json.add("schemaVersion", json.remove("schemaVersion"));
+            Files.writeString(output, json.toString());
+            var stdout = new StringWriter();
+            var stderr = new StringWriter();
+            assertEquals(1, CoverageReportTool.run(new String[]{"--report", output.toString(), "--terminal-status"},
+                new PrintWriter(stdout), new PrintWriter(stderr), () -> false));
+            assertEquals("", stdout.toString());
+            assertTrue(stderr.toString().contains("Coverage report error: ELF: "), stderr::toString);
+            assertTrue(stderr.toString().contains("Coverage report error: PE: "), stderr::toString);
+            assertTrue(stderr.toString().contains("Unsupported PE COFF machine 0x0200"), stderr::toString);
+        }
     }
 
     @Test

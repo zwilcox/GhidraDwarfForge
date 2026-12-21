@@ -55,6 +55,9 @@ public final class ArmHfaAdmissionSmoke {
                 fixture.signature(0, 1, false);
                 var policy = fixture.policy(40, false, order, flags);
                 corrected(fixture, policy, 0, big);
+                fixture.signature(0, 2, false);
+                corrected(fixture, policy, 0, big);
+                ArmParameterStorageMismatch.verify(fixture.function, policy);
                 for (var candidate : List.of(
                         fixture.policy(3, false, order, flags),
                         fixture.policy(40, true, order, flags),

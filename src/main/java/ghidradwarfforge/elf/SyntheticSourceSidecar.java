@@ -125,7 +125,11 @@ public final class SyntheticSourceSidecar {
         }
     }
 
-    public static Plan prepare(Path sidecar, String directory, BooleanSupplier cancelled) throws IOException {
+    private record Contents(ElfImage image, Map<String, Decoded> decoded, long table, int stride, int headerSize) {
+        byte[] section(String name) { return decoded.get(name).plain(); }
+    }
+
+    private static Contents read(Path sidecar, BooleanSupplier cancelled) throws IOException {
         Objects.requireNonNull(cancelled, "cancellation");
         check(cancelled);
         ElfImage image = ElfImage.read(sidecar);
@@ -156,9 +160,21 @@ public final class SyntheticSourceSidecar {
                     "active relocations target a source section");
             }
         }
-        var relocated = SyntheticSourceRelocation.relocate(decoded.get(".debug_info").plain(),
-            decoded.get(".debug_abbrev").plain(), decoded.get(".debug_str").plain(),
-            decoded.get(".debug_line").plain(), image.byteOrder(), directory, cancelled);
+        return new Contents(image, decoded, table, stride,
+            Short.toUnsignedInt(header.getShort(image.is64Bit() ? 52 : 40)));
+    }
+
+    static SyntheticSourceRelocation.SourcePaths sourcePaths(Path sidecar, BooleanSupplier cancelled) throws IOException {
+        var input = read(sidecar, cancelled);
+        return SyntheticSourceRelocation.inspect(input.section(".debug_info"), input.section(".debug_abbrev"),
+            input.section(".debug_str"), input.section(".debug_line"), input.image().byteOrder(), cancelled);
+    }
+
+    public static Plan prepare(Path sidecar, String directory, BooleanSupplier cancelled) throws IOException {
+        var input = read(sidecar, cancelled);
+        var image = input.image();
+        var relocated = SyntheticSourceRelocation.relocate(input.section(".debug_info"), input.section(".debug_abbrev"),
+            input.section(".debug_str"), input.section(".debug_line"), image.byteOrder(), directory, cancelled);
         Map<String, byte[]> replacements = new LinkedHashMap<>();
         replacements.put(".debug_info", relocated.info());
         replacements.put(".debug_str", relocated.strings());
@@ -167,16 +183,16 @@ public final class SyntheticSourceSidecar {
         long cursor = image.fileSize();
         for (var replacement : replacements.entrySet()) {
             check(cancelled);
-            Decoded before = decoded.get(replacement.getKey());
+            Decoded before = input.decoded().get(replacement.getKey());
             if (Arrays.equals(before.plain(), replacement.getValue())) continue;
             var section = before.section();
             byte[] payload = (section.flags & COMPRESSED) == 0 ? replacement.getValue() :
                 compress(replacement.getValue(), image.is64Bit(), image.byteOrder(), before.alignment(), cancelled);
             cursor = Math.addExact(cursor, (section.alignment - cursor % section.alignment) % section.alignment);
-            long field = Math.addExact(table, Math.addExact((long) stride * section.originalIndex,
+            long field = Math.addExact(input.table(), Math.addExact((long) input.stride() * section.originalIndex,
                 image.is64Bit() ? 24 : 16));
             long end = Math.addExact(field, image.is64Bit() ? 16 : 8);
-            require(field >= Short.toUnsignedInt(header.getShort(image.is64Bit() ? 52 : 40)),
+            require(field >= input.headerSize(),
                 "source section header overlaps the ELF header");
             // A malformed section table must not turn a header patch into an edit
             // of active code, notes, symbols, or unrelated DWARF payloads.
