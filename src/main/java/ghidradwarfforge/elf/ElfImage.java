@@ -52,6 +52,7 @@ public final class ElfImage {
     private final ByteBuffer buffer;
     private final boolean elf64;
     private final boolean exportAddresses;
+    private final boolean original;
     private final List<Section> sections;
     private final List<Segment> segments;
     private final int sectionNameIndex;
@@ -60,6 +61,7 @@ public final class ElfImage {
     private ElfImage(Path path, boolean exportAddresses, boolean original,
             FileDigests.Observation observed) throws IOException {
         this.exportAddresses = exportAddresses;
+        this.original = original;
         // Resolve actual filesystem traversal before removing any dot segments:
         // symlink/../input may name a different file from lexical normalization.
         source = path.toRealPath();
@@ -189,7 +191,7 @@ public final class ElfImage {
         return new ElfImage(path, false, true, null);
     }
 
-    /** Reads an original as {@link #readOriginal} does, also validating the exporter's virtual memory extents. */
+    /** Reads an original as {@link #readOriginal} does, also refusing a PT_LOAD whose virtual extent wraps. */
     public static ElfImage readForExport(Path path) throws IOException {
         return new ElfImage(path, true, true, null);
     }
@@ -348,7 +350,9 @@ public final class ElfImage {
             section.address = table.getLong(offset + 16);
             section.offset = unsignedLong(table, offset + 24);
             section.size = unsignedLong(table, offset + 32);
-            if (exportAddresses && (section.flags & 2) != 0) {
+            // Every reader of an original must set aside the same tables: the
+            // export, its sidecar writer and the GDB companion's comparisons.
+            if (original && (section.flags & 2) != 0) {
                 requireAddressExtent(section.address, section.size, "sh_addr", index);
             }
             section.link = unsignedInt(table, offset + 40);

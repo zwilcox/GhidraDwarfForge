@@ -1282,6 +1282,8 @@ ELF_READER_MUTANTS = [
      'if (!original) throw rejected;', 'if (true) throw rejected;'),
     ("elf-reader-hides-section-table-fault", ELF_READER, ELF_READER_TEST,
      'fault = rejected.getMessage();', ''),
+    ("elf-reader-original-keeps-wrapping-section-table", ELF_READER, ELF_READER_TEST,
+     'if (original && (section.flags & 2) != 0) {', 'if (exportAddresses && (section.flags & 2) != 0) {'),
     ("prefix-reads-candidate-as-original", "ghidradwarfforge/elf/MatchedElfPrefix.java", ELF_READER_TEST,
      'image = original ? ElfImage.readOriginal(path) : ElfImage.read(path);',
      'image = ElfImage.readOriginal(path);'),

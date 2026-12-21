@@ -211,6 +211,25 @@ public final class ElfImageReaderSmoke {
             .contains("virtual address range wraps at sh_addr[1]"),
             "wrapping section address was used or not reported");
         require(exported.preferredImageBase() == kernel, "fallback lost the program headers");
+        ElfImage opened = original(() -> ElfImage.readOriginal(input));
+        require(opened.sections().isEmpty() && opened.sectionTableFault().equals(exported.sectionTableFault()),
+            "original readers made different section-table decisions");
+        // The export packages the image from readForExport. Its GDB companion
+        // then compares the original with that sidecar, and both checks must match.
+        Map<String, byte[]> debug = Map.of(".debug_info", PAYLOAD);
+        Path sidecar = input.resolveSibling(input.getFileName() + ".dbg");
+        accepted(() -> new MatchedElfSidecarWriter().write(exported, sidecar, debug, List.of(), () -> false));
+        accepted(() -> require(MatchedElfPrefix.compare(input, sidecar).status() ==
+            MatchedElfPrefix.Status.MATCHING_COPIED_PREFIX, "wrapping-address original prefix did not match"));
+        accepted(() -> require(MatchedElfAllocations.compare(input, sidecar).status() ==
+            MatchedElfAllocations.Status.MATCHING_ALLOCATED_METADATA,
+            "wrapping-address original allocations did not match"));
+        Path pathSidecar = input.resolveSibling(input.getFileName() + ".path.dbg");
+        accepted(() -> new MatchedElfSidecarWriter().write(input, pathSidecar, debug));
+        require(Arrays.equals(Files.readAllBytes(sidecar), Files.readAllBytes(pathSidecar)),
+            "path writer and export packaged the original differently");
+        Files.delete(sidecar);
+        Files.delete(pathSidecar);
     }
 
     private static void checkProgramCounts(Path input, boolean elf64, ByteOrder order)

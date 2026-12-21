@@ -6,6 +6,7 @@ headers, as it does for an executable without section headers. Each damaged copy
 must export with a diagnostic naming the rejected field. GDB loads four of the seven
 kinds, and those must debug normally through the exported GDB companion.
 Usage: damaged-section-table-export.py GHIDRA_INSTALL_DIR [RESULTS_DIR]
+Each run writes to a new run.* directory beneath RESULTS_DIR and leaves its other contents alone.
 """
 import json
 import os
@@ -99,10 +100,10 @@ def debug(binary, sidecar, function, transcript):
 
 def main():
     ghidra = Path(sys.argv[1]).resolve(strict=True)
-    results = Path(sys.argv[2] if len(sys.argv) > 2 else "build/test-results/damaged-section-table").resolve()
+    root = Path(sys.argv[2] if len(sys.argv) > 2 else "build/test-results/damaged-section-table").resolve()
     wrapper = ghidra / "Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless"
-    shutil.rmtree(results, ignore_errors=True)
-    results.mkdir(parents=True)
+    root.mkdir(parents=True, exist_ok=True)
+    results = Path(tempfile.mkdtemp(prefix="run.", dir=root))
     with tempfile.TemporaryDirectory(prefix="forge-damaged-sections-") as directory:
         work = Path(directory)
         source = work / "program.c"
