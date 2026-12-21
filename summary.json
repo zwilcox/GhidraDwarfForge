@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "c2783e6614c62121bf1f1d45424b764a6acfe131",
-    "runId": 50707971141,
+    "commit": "64722adebd6ada68d7b9fcbd985cbb30b4cfbf84",
+    "runId": 50834114472,
     "metric": "LINE",
-    "covered": 29337,
-    "missed": 3236,
+    "covered": 29348,
+    "missed": 3237,
     "percent": "90.1",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "725eb821a974d13fe58773c614b9a92aa35d3d04e9dbb0596b9f1cc925e9779f",
+    "xmlSha256": "e2507ddcd2b57af41e0e499586c476d4f14ebef50bf6cdb449e1b8a900f97dc2",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -371,7 +371,7 @@
         {
             "source": "ghidradwarfforge/GhidraExportCommand.java",
             "covered": 50,
-            "missed": 451,
+            "missed": 452,
             "percent": "10.0"
         },
         {
@@ -994,9 +994,9 @@
         },
         {
             "source": "ghidradwarfforge/elf/ElfImage.java",
-            "covered": 290,
+            "covered": 301,
             "missed": 14,
-            "percent": "95.4"
+            "percent": "95.6"
         },
         {
             "source": "ghidradwarfforge/elf/ElfLoadAllocations.java",
