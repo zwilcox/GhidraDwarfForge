@@ -276,6 +276,9 @@ public final class GhidraExportCommand {
             if (targetProfile != null) {
                 diagnostic.accept(GhidraCortexM3Profile.DESCRIPTION);
             }
+            originalElf.sectionTableFault().ifPresent(reason -> diagnostic.accept(
+                "Original ELF section table was not used (" + reason +
+                "); exported from the program headers as a sectionless image"));
             var recovered = !synthesizeUnwind ? null : ExportPhase.measure("unwind-recovery", () -> {
                 var condition = unwindOptions.condition(originalElf, rebaseDelta, monitor::isCancelled, diagnostic);
                 var result = condition.conditional() ?

@@ -99,8 +99,8 @@ public final class MatchedElfPrefix {
         checkCancelled(cancelled);
         BasicFileAttributes originalState = attributes(original);
         BasicFileAttributes candidateState = attributes(candidate);
-        ElfImage before = readMetadata(original, "original", cancelled);
-        ElfImage after = readMetadata(candidate, "candidate", cancelled);
+        ElfImage before = readMetadata(original, true, "original", cancelled);
+        ElfImage after = readMetadata(candidate, false, "candidate", cancelled);
         requireUnchanged(original, originalState);
         requireUnchanged(candidate, candidateState);
         if (before.fileSize() != originalState.size() || after.fileSize() != candidateState.size()) {
@@ -129,12 +129,12 @@ public final class MatchedElfPrefix {
         return result;
     }
 
-    private static ElfImage readMetadata(Path path, String description, BooleanSupplier cancelled)
-            throws IOException {
+    private static ElfImage readMetadata(Path path, boolean original, String description,
+            BooleanSupplier cancelled) throws IOException {
         checkCancelled(cancelled);
         ElfImage image;
         try {
-            image = ElfImage.read(path);
+            image = original ? ElfImage.readOriginal(path) : ElfImage.read(path);
         }
         catch (IllegalArgumentException malformed) {
             throw new IOException("invalid " + description + " ELF metadata", malformed);

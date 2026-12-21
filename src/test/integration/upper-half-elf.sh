@@ -135,7 +135,8 @@ for mode in "${modes[@]}"; do
 done
 
 if [[ $layout != kernel ]]; then exit 0; fi
-# Corrupt only the data section's virtual extent in a disposable input.
+# Corrupt only the data section's virtual extent in a disposable input. Only the section
+# table is invalid, so the original exports from its program headers as a sectionless image.
 cd "$work"
 python3 - <<'PYELF'
 from pathlib import Path
@@ -158,27 +159,64 @@ else:
 Path("wrapping.elf").write_bytes(image)
 PYELF
 cp wrapping.elf wrapping.original
+status=0
+"$repo/support/ghidra-dwarf-forge-headless" --ghidra-dir="$ghidra_dir" \
+    --import="$work/wrapping.elf" --log="$work/wrapping.log" > wrapper.log 2>&1 || status=$?
+if [[ $status != 0 ]] ||
+    ! grep -Fq 'Original ELF section table was not used (ELF64 virtual address range wraps at sh_addr[' wrapping.log ||
+    ! grep -Fq 'GhidraDwarfForge symbol export PASS' wrapping.log; then
+    tail -40 wrapper.log >&2
+    exit 1
+fi
+cmp wrapping.original wrapping.elf
+test -s wrapping.elf.dbg
+test -s wrapping.elf.dbg.c
+[[ $(readelf -n wrapping.elf.dbg | awk '/Build ID:/ {print $3}') == "$build_id" ]]
+llvm-dwarfdump --verify wrapping.elf.dbg
+echo 'wrapping-section=PASS exported from the program headers, input preserved'
+
+# Corrupt the data segment's virtual extent instead. Program-header damage is still refused.
+python3 - <<'PYELF'
+from pathlib import Path
+import struct
+
+image = bytearray(Path("original.elf").read_bytes())
+phoff, = struct.unpack_from("<Q", image, 32)
+width, count = struct.unpack_from("<HH", image, 54)
+loads = [index for index in range(count) if struct.unpack_from("<I", image, phoff + index * width) == (1,)]
+assert len(loads) == 2, loads
+segment = phoff + loads[1] * width
+address, = struct.unpack_from("<Q", image, segment + 16)
+assert address >= 1 << 63
+# The last byte lies one past UINT64_MAX.
+struct.pack_into("<Q", image, segment + 40, (1 << 64) - address + 1)
+Path("load-wraps.elf").write_bytes(image)
+Path("load-wraps.index").write_text(str(loads[1]))
+PYELF
+load_index=$(< load-wraps.index)
+cp load-wraps.elf load-wraps.original
 for existing in yes no; do
     if [[ "$existing" == yes ]]; then
-        cp kernel.elf.dbg wrapping.elf.dbg
-        cp kernel.elf.dbg.c wrapping.elf.dbg.c
+        cp kernel.elf.dbg load-wraps.elf.dbg
+        cp kernel.elf.dbg.c load-wraps.elf.dbg.c
     else
-        rm -- wrapping.elf.dbg wrapping.elf.dbg.c
+        rm -- load-wraps.elf.dbg load-wraps.elf.dbg.c
     fi
     status=0
     "$repo/support/ghidra-dwarf-forge-headless" --ghidra-dir="$ghidra_dir" \
-        --import="$work/wrapping.elf" \
-        --log="$work/wrapping-$existing.log" > wrapper.log 2>&1 || status=$?
-    if [[ $status != 10 ]] || ! grep -Fq 'ELF64 virtual address range wraps at sh_addr' "wrapping-$existing.log"; then
+        --import="$work/load-wraps.elf" \
+        --log="$work/load-wraps-$existing.log" > wrapper.log 2>&1 || status=$?
+    if [[ $status != 10 ]] ||
+        ! grep -Fq "ELF64 virtual address range wraps at p_vaddr[$load_index]" "load-wraps-$existing.log"; then
         tail -40 wrapper.log >&2
         exit 1
     fi
-    cmp wrapping.original wrapping.elf
+    cmp load-wraps.original load-wraps.elf
     if [[ "$existing" == yes ]]; then
-        cmp kernel.elf.dbg wrapping.elf.dbg
-        cmp kernel.elf.dbg.c wrapping.elf.dbg.c
+        cmp kernel.elf.dbg load-wraps.elf.dbg
+        cmp kernel.elf.dbg.c load-wraps.elf.dbg.c
     else
-        for path in wrapping.elf.dbg wrapping.elf.dbg.c; do [[ ! -e "$path" && ! -L "$path" ]]; done
+        for path in load-wraps.elf.dbg load-wraps.elf.dbg.c; do [[ ! -e "$path" && ! -L "$path" ]]; done
     fi
 done
-echo 'wrapping-elf=PASS input and prior outputs preserved, absent outputs stay absent'
+echo 'wrapping-load=PASS input and prior outputs preserved, absent outputs stay absent'

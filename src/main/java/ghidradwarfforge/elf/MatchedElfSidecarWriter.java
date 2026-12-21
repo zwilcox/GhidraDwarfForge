@@ -82,7 +82,7 @@ public final class MatchedElfSidecarWriter {
             BooleanSupplier cancelled) throws IOException {
         Objects.requireNonNull(cancelled, "cancelled");
         checkCancelled(cancelled);
-        write(ElfImage.read(input), output, debugSections, List.of(), cancelled);
+        write(ElfImage.readOriginal(input), output, debugSections, List.of(), cancelled);
     }
 
     /** Serialize target-planned local symbols against the same image used for planning. */

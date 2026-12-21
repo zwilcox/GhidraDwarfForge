@@ -1409,6 +1409,9 @@ jobs:
           set -euo pipefail
           java src/test/integration/ElfLayoutFixtures.java build/fixtures "$TARGET"
           src/test/integration/elf-layout-export.sh "$GHIDRA_INSTALL_DIR" "$TARGET"
+          if [[ "$TARGET" == x86_64 ]]; then
+              python3 src/test/integration/damaged-section-table-export.py "$GHIDRA_INSTALL_DIR"
+          fi
 
       - name: "[target-070] Large ELF bounded-memory container and real exporter"
         if: contains(fromJSON(matrix.steps), 'target-070') && (matrix.target == 'x86_64')
