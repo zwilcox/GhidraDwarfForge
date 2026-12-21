@@ -114,6 +114,20 @@ public final class SyntheticSourceDispositionSmoke {
         declaration("helper", "int helper(int);\nint helper\n(int n) { return n; }", 2);
         declaration("helper", "int other(void) {\n return helper();\n}", 0);
         declaration("helper", "int other(int n = helper()) { return n; }", 0);
+        declaration("factory", "int other(int (*factory(int n))(int)) { return 0; }", 0);
+        declaration("factory", "int other(int n = (*factory(1))(2)) { return n; }", 0);
+        declaration("factory", "decltype(*factory(1)) other() { return 0; }", 0);
+        declaration("factory", "int ( /* pointer */ *\nfactory\n(int n)) (int) { return 0; }", 2);
+        declaration("factory", "int (*(*factory(int n))(int))(int) { return 0; }", 1);
+        declaration("factory", "int (&factory(int n))[4] { return table; }", 1);
+        var factory = SyntheticSourceFile.build("fixture", "language", List.of(
+            new FunctionText("factory", 0x1000, "int (*factory(int n))(int) {\n    return n ? left : right;\n}", null,
+                List.of(new RelativeLine(2, List.of(0x1004L))))));
+        var factoryPlan = Dwarf5LineTable.buildWithPlan("fixture.c", "/fixture", 8, ByteOrder.LITTLE_ENDIAN,
+            List.of(new FunctionSymbol("factory", 0x1000, 16)), factory.mappedLines());
+        require(factoryPlan.sequences().getFirst().rows().equals(List.of(
+            new Dwarf5LineTable.LineRow(0x1000, 8), new Dwarf5LineTable.LineRow(0x1004, 9))),
+            "a function returning a function pointer lost its declaration or body row");
         declaration("helper", "int helper() helper() { }", 0);
         declaration("helper", "int my_helper(void)", 0);
         declaration("helper", "int helper { }", 0);

@@ -7,6 +7,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -186,14 +187,12 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
     private record Declaration(int line, boolean split) { }
 
     /**
-     * Only a unique top-level declarator in the signature can supply an entry row.
+     * Only a unique declarator in the signature can supply an entry row.
      * Keep physical newlines across comments and parameter lists so a split
      * declarator maps to the name, even when the opening parenthesis comes later.
      */
     private static Declaration declaration(String text, String functionName) {
         var code = new StringBuilder();
-        int depth = 0;
-        int start = 0;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (text.startsWith("//", i)) {
@@ -222,21 +221,51 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
                 continue;
             }
             if (c == '{') break;
-            if (c == ')') {
-                if (depth == 0) return null;
-                depth--;
-            }
-            if (depth == 0 || c == '\n') code.append(c);
-            if (c == '(') depth++;
-            if (c == ';' && depth == 0) start = code.length();
+            code.append(c);
         }
-        if (depth != 0) return null;
+        int start = maskParameterLists(code);
+        if (start < 0) return null;
         var declarator = Pattern.compile("(?<![A-Za-z0-9_$])" + Pattern.quote(functionName) + "\\s*\\(");
         var match = declarator.matcher(code).region(start, code.length());
         if (!match.find()) return null;
         int line = 1 + countNewlines(code.substring(0, match.start()));
         var declaration = new Declaration(line, match.group().indexOf('\n') >= 0);
         return match.find() ? null : declaration;
+    }
+
+    // In int (*factory(int n))(int), the outer pair groups the declarator.
+    // Walk from the outside in so a callback or expression inside a parameter
+    // list stays hidden even if it contains a pointer declarator of its own.
+    private static int maskParameterLists(StringBuilder code) {
+        var openings = new ArrayDeque<Integer>();
+        int[] closing = new int[code.length()];
+        int start = 0;
+        for (int i = 0; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == '(') openings.push(i);
+            if (c == ')') {
+                if (openings.isEmpty()) return -1;
+                closing[openings.pop()] = i;
+            }
+            if (c == ';' && openings.isEmpty()) start = i + 1;
+        }
+        if (!openings.isEmpty()) return -1;
+        for (int i = start; i < code.length(); i++) {
+            if (code.charAt(i) != '(') continue;
+            int end = closing[i];
+            char first = nextNonSpace(code, i + 1);
+            char suffix = nextNonSpace(code, end + 1);
+            if ((first == '*' || first == '&') && (suffix == '(' || suffix == '[')) continue;
+            while (++i < end) {
+                if (code.charAt(i) != '\n') code.setCharAt(i, ' ');
+            }
+        }
+        return start;
+    }
+
+    private static char nextNonSpace(StringBuilder code, int index) {
+        while (index < code.length() && Character.isWhitespace(code.charAt(index))) index++;
+        return index == code.length() ? '\0' : code.charAt(index);
     }
 
     private static List<SourceLine> mergeSourceLines(List<SourceLine> input) {
