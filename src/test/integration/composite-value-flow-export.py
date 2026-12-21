@@ -58,7 +58,7 @@ def main():
     files += [p for p in module.rglob('*') if p.is_file()]
     if args.lldb:
         files += [source / name for name in ('composite-value-flow-lldb.py',
-            'composite-value-flow-lldb-observe.py', 'lldb_consumer.py')]
+            'composite-value-flow-lldb-observe.py', 'lldb_consumer.py', 'qemu_socket.py')]
     protected = {str(p): support.digest(p) for p in files}
     write('protected-before.json', protected)
     cc, objcopy = ('gcc', 'objcopy') if args.target == 'x86_64' else ('aarch64-linux-gnu-gcc', 'aarch64-linux-gnu-objcopy')

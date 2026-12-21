@@ -56,7 +56,7 @@ def oracle(record, evidence):
         and len(set(paths.values())) == 4, 'missing distinct MMIO artifact bindings')
     base = evidence.get('baseExport')
     require(isinstance(base, dict) and base.get('status') == 'PASS_LAYOUT_AND_SAVED_SETTINGS'
-        and base.get('gaps') == [] and base.get('inputPreservation') == base.get('projectPreservation') == base.get('determinism') == 'PASS'
+        and 'gaps' not in base and base.get('inputPreservation') == base.get('projectPreservation') == base.get('determinism') == 'PASS'
         and base.get('inputSha256') == before[paths['input']]
         and base.get('outputsSha256') == [before[paths[k]] for k in ('sidecar', 'source', 'profile')],
         'MMIO controls detached from validated deterministic generation')

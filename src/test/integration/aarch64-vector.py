@@ -58,6 +58,7 @@ def main():
         source / "aarch64-vector-lldb.py",
         source / "aarch64-vector-lldb-observe.py",
         source / "lldb_consumer.py",
+        source / "qemu_socket.py",
         source / "check-stack-first-use.py",
         source / "aarch64-vector-controls.py",
         source / "aarch64-abi-locations.py",

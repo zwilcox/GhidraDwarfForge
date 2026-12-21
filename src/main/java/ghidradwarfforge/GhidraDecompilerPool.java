@@ -15,6 +15,7 @@ import java.util.function.Consumer;
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileOptions;
 import ghidra.app.decompiler.DecompileResults;
+import ghidra.program.model.data.MutabilitySettingsDefinition;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Program;
 import ghidra.util.exception.CancelledException;
@@ -90,6 +91,7 @@ final class GhidraDecompilerPool implements AutoCloseable {
             GhidraParameterAllocation allocation, Consumer<String> diagnostic,
             GhidraSyntheticSource.DecompileOperation operation) throws CancelledException {
         if (width < 1) throw new IllegalArgumentException("positive decompiler count required");
+        if (width > 1) prepareSharedReads(program);
         this.monitor = monitor;
         this.operation = operation;
         this.diagnostic = diagnostic;
@@ -117,6 +119,19 @@ final class GhidraDecompilerPool implements AutoCloseable {
         catch (CancelledException | RuntimeException | Error failure) {
             suppressCleanupFailure(failure, this::close);
             throw failure;
+        }
+    }
+
+    /**
+     * Ghidra 12.2 builds a program's two setting-name maps on the first settings read, one after
+     * the other, under a shared lock. A decompiler worker reading a data setting, such as
+     * mutability, while another builds them can find the second map missing and fail that
+     * function; one SQLite export did. Reading a setting here builds both before any worker runs.
+     */
+    static void prepareSharedReads(Program program) {
+        var data = program.getListing().getDefinedData(true);
+        if (data.hasNext()) {
+            program.getDataTypeManager().getLongSettingsValue(data.next(), MutabilitySettingsDefinition.MUTABILITY);
         }
     }
 

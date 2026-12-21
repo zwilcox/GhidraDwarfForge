@@ -40,6 +40,8 @@ public final class ExportReportClaimsSmoke {
         JsonObject numbered = success.deepCopy();
         numbered.addProperty("releaseVersion", "1.12");
         require(parse(numbered.toString()).equals(parse(success.toString())), "release number changed ordinary claims");
+        numbered.addProperty("releaseVersion", "2.0");
+        require(parse(numbered.toString()).equals(parse(success.toString())), "a later major was rejected");
         numbered.addProperty("releaseVersion", "0.1.0-alpha.2");
         reject(numbered.toString());
         lexicalControls(success);

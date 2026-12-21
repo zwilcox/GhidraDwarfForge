@@ -3,12 +3,6 @@ name: MSVC class reference
 on:
     workflow_call:
     workflow_dispatch:
-    push:
-        branches: [work/pdb-m7-pipeline]
-        paths:
-            - '.github/workflows/pdb-class-reference.yml'
-            - 'src/test/pdb/class-export/**'
-            - 'support/ci/install-cdb.ps1'
 
 permissions:
     contents: read

@@ -3,12 +3,6 @@ name: x86 and ARM64 compiler debugger reference
 on:
     workflow_dispatch:
     workflow_call:
-    push:
-        branches: [work/pdb-m6-pipeline]
-        paths:
-            - '.github/workflows/pdb-machine-reference.yml'
-            - 'src/test/pdb/machines/**'
-            - 'support/ci/install-cdb.ps1'
 
 permissions:
     contents: read

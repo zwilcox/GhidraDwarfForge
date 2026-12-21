@@ -13,7 +13,10 @@ ROOT = "GhidraDwarfForge/"
 VERSION = ROOT + "VERSION"
 MANIFEST = ROOT + "RELEASE-MANIFEST.txt"
 SUMS = ROOT + "RELEASE-SHA256SUMS"
-RELEASE_NUMBER = re.compile(r"1\.(?:0|[1-9][0-9]*)")
+# Merges to main are released as vMAJOR.N. Raising MAJOR starts a new series after the
+# newest earlier release; ReleaseVersion.java and these checks accept any major.
+MAJOR = 1
+RELEASE_NUMBER = re.compile(r"[1-9][0-9]*\.(?:0|[1-9][0-9]*)")
 
 
 def digest(data):

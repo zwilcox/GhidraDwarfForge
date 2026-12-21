@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Probe the installed exporter against MMIO references; reports remaining gaps."""
+"""Check the installed exporter's MMIO layouts and saved settings against compiler references."""
 import argparse
 import hashlib
 import json
@@ -88,7 +88,6 @@ def main():
         assert 'volatile word32 counter' in types, 'saved scalar-member volatility omitted'
         alias = observe_alias(original, sidecar)
         (case / 'alias.log').write_text(alias.stdout + alias.stderr)
-        gaps = []
         assert alias.returncode == 0 and '0x40000000' in alias.stdout and 'MMIO_ALIAS_VALUES=PASS' in alias.stdout, \
             'secondary global address/value mismatch: ' + alias.stdout + alias.stderr
         profile_path = Path(str(sidecar) + '.mmio.json')
@@ -109,14 +108,15 @@ def main():
         extra_changes = sorted(k for k in after.keys() | repeated.keys() if after.get(k) != repeated.get(k))
         assert not extra_changes, 'repeated export changed project: ' + repr(extra_changes)
         assert digest(original) == original_hash and digest(reference) == reference_hash
-        results[name] = {'status': 'INCOMPLETE_MMIO_EXPORT' if gaps else 'PASS_LAYOUT_AND_SAVED_SETTINGS',
-            'values': values, 'gaps': gaps, 'inputSha256': original_hash, 'outputsSha256': outputs,
-            'inputPreservation': 'PASS', 'projectPreservation': 'FAIL' if project_changes or extra_changes else 'PASS',
+        # Every check above asserts, so a recorded result has passed all of them.
+        results[name] = {'status': 'PASS_LAYOUT_AND_SAVED_SETTINGS',
+            'values': values, 'inputSha256': original_hash, 'outputsSha256': outputs,
+            'inputPreservation': 'PASS', 'projectPreservation': 'PASS',
             'determinism': 'PASS'}
     (root / 'result.json').write_text(json.dumps({'scope': 'saved Ghidra export/static memory only; no access helper',
         'profiles': results}, indent=4) + '\n')
     for name, result in results.items():
-        print(name, result['status'], result['gaps'])
+        print(name, result['status'])
 
 
 if __name__ == '__main__':

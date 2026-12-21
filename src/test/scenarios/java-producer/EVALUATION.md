@@ -1,6 +1,6 @@
 # Java DWARF producer evaluation
 
-**HISTORICAL.** The measurements below compare the original evaluation writer with the libdwarf-backed release tested at the time. The current comparison harness exercises the standalone writer and the packaged Java exporter.
+**HISTORICAL.** The measurements below compare the original evaluation writer with the libdwarf-backed release tested at the time. The current comparison harness exercises the standalone writer and the packaged Java exporter. The closing recommendation to defer production adoption was superseded when #227 made the Java writer the shipped DWARF producer.
 
 ## Comparison baselines
 
@@ -79,7 +79,7 @@ Intel Core i9-14900KF, x86-64 Linux 7.0.0-38-generic, glibc 2.39, OpenJDK 25.0.5
 
 ## Decision
 
-**Defer production adoption.** The prototype demonstrates endian-correct DIE layout and live debugger parity for the small tested subset. The symbol-only speedup warrants further experiments. The benchmark does not measure end-to-end Ghidra exports, and the prototype cannot represent most production type, storage and call-site evidence.
+**Recommendation at the time: defer production adoption.** The prototype demonstrates endian-correct DIE layout and live debugger parity for the small tested subset. The symbol-only speedup warrants further experiments. The benchmark does not measure end-to-end Ghidra exports, and the prototype cannot represent most production type, storage and call-site evidence.
 
 Before changing the default, require independent debugger and validator parity for the remaining DIE graph, register and piecewise storage, calls, CFI, relocation models and failure cases across Forge's supported target and host matrix. Measure large typed and optimized Ghidra projects, including peak heap during reference resolution. Writing and maintaining the encoder transfers responsibility for form selection, reference overflow, consumer interoperability and DWARF errata to Forge.
 

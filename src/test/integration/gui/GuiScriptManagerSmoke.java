@@ -1,6 +1,4 @@
-import java.awt.Component;
 import java.awt.GraphicsEnvironment;
-import java.awt.Rectangle;
 import java.awt.Robot;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -649,7 +647,7 @@ public final class GuiScriptManagerSmoke {
         });
         var retained = ghidradwarfforge.output.ExportReportClaims.readWithCoverage(report, () -> false);
         GuiTestSupport.require(retained.claims().schemaVersion() == 4 && retained.coverage() != null,
-            "saved report lost schema-two coverage");
+            "saved report lost schema-four coverage");
         GuiTestSupport.onSwing(() -> {
             var table = (javax.swing.JTable) GuiTestSupport.find(dialog,
                 component -> "coverage-functions".equals(component.getName()));

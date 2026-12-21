@@ -281,8 +281,8 @@
         "fileTransactionsAndValidation": [
             "ghidradwarfforge/GhidraExportCommand.java",
             "ghidradwarfforge/GhidraProjectOutputProtection.java",
-            "ghidradwarfforge/output/ArtifactPairPublisher.java",
             "ghidradwarfforge/output/CompanionArtifactPublisher.java",
+            "ghidradwarfforge/output/PrePublishCheck.java",
             "ghidradwarfforge/output/CxxSelection.java",
             "ghidradwarfforge/output/EncodedPathArgument.java",
             "ghidradwarfforge/output/ExportReport.java",

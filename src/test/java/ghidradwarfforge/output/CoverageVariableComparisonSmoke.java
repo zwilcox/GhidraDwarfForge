@@ -4,7 +4,6 @@ import ghidradwarfforge.coverage.ExportCoverage;
 import ghidradwarfforge.coverage.ExportEmission.Kind;
 import ghidradwarfforge.coverage.LocationCoverage;
 import ghidradwarfforge.coverage.SourceCoverageInventory;
-import ghidradwarfforge.coverage.VariableCoverageInventory;
 import ghidradwarfforge.coverage.VariableCoverageInventory.*;
 import ghidradwarfforge.coverage.VariableCoverageTotals;
 import ghidradwarfforge.model.FunctionRange;

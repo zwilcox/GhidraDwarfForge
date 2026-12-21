@@ -7,7 +7,6 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 
 import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.program.database.ProgramDB;

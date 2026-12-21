@@ -121,7 +121,8 @@ def main():
     run('gdb-version', [executable, '--data-directory=' + str(data), '--version'])
     run('gdb-python', [executable, '--data-directory=' + str(data), '-nx', '-q', '-batch',
         '-ex', 'python import gdb; print("FORGE_GDB_PYTHON_PASS")'])
-    assert 'FORGE_GDB_PYTHON_PASS' in (root / 'gdb-python.log').read_text()
+    if 'FORGE_GDB_PYTHON_PASS' not in (root / 'gdb-python.log').read_text():
+        raise RuntimeError('built GDB did not run Python; see ' + str(root / 'gdb-python.log'))
     with executable.open('rb') as stream:
         executable_sha256 = hashlib.file_digest(stream, 'sha256').hexdigest()
     (root / 'receipt.json').write_text(json.dumps(dict(version=VERSION, sourceUrl=URL, downloadUrl=download_url,

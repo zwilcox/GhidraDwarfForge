@@ -41,11 +41,6 @@ final class PdbOwnership {
     }
 
     /** Only the publisher's private stage is opened for writing. */
-    static void sealStage(Path stage, String imageSha256, String sourceSha256, BooleanSupplier cancelled)
-            throws IOException {
-        sealStage(stage, marker(imageSha256, sourceSha256), cancelled);
-    }
-
     static void sealStage(Path stage, byte[] expected, BooleanSupplier cancelled) throws IOException {
         try (var file = FileChannel.open(stage, LinkOption.NOFOLLOW_LINKS, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
             var marker = new PdbOwnershipStream(file, cancelled).locate(PdbWriter.OWNERSHIP_STREAM);

@@ -28,10 +28,14 @@ import ghidradwarfforge.model.FunctionSymbol;
 
 /** Read-only extraction of explicit secondary labels; never infers original linkage. */
 public final class GhidraFunctionAliases {
-    private static final int MAX_SYMBOLS = 262144;
-    private static final int MAX_ALIASES = 65536;
-    private static final long MAX_NAME_BYTES = 16L * 1024 * 1024;
+    private static final int MAX_NAME_UNITS = 65536;
     private static final long MAX_CODE_BYTES = 256L * 1024 * 1024;
+    private static final long MAX_COMPARED_RANGES = 16L * 1024 * 1024;
+
+    /** Budgets count alias candidates only, so the rest of a large symbol table cannot exhaust them. */
+    record Limits(int aliases, long nameBytes) {
+        static final Limits DEFAULT = new Limits(65536, 16L * 1024 * 1024);
+    }
 
     private GhidraFunctionAliases() {
     }
@@ -39,41 +43,53 @@ public final class GhidraFunctionAliases {
     public static List<ElfFunctionAlias> extract(Program program, List<FunctionSymbol> functions,
             long rebaseDelta, TaskMonitor monitor, Consumer<String> diagnostic)
             throws CancelledException {
+        return extract(program, functions, rebaseDelta, monitor, diagnostic, Limits.DEFAULT);
+    }
+
+    static List<ElfFunctionAlias> extract(Program program, List<FunctionSymbol> functions,
+            long rebaseDelta, TaskMonitor monitor, Consumer<String> diagnostic, Limits limits)
+            throws CancelledException {
         monitor.checkCancelled();
         List<Symbol> candidates = new ArrayList<>();
-        Set<String> names = new HashSet<>();
-        Set<String> collisions = new HashSet<>();
-        int count = 0;
+        Set<String> candidateNames = new HashSet<>();
         long nameBytes = 0;
         var symbols = program.getSymbolTable().getAllSymbols(true);
         while (symbols.hasNext()) {
             monitor.checkCancelled();
             Symbol symbol = symbols.next();
-            String name = symbol.getName(true);
-            if (++count > MAX_SYMBOLS || name.length() > 65536 ||
-                    (nameBytes += name.getBytes(StandardCharsets.UTF_8).length) > MAX_NAME_BYTES) {
-                diagnostic.accept("Omitted function aliases: symbol inventory exceeds bounded name budget");
-                return List.of();
-            }
-            if (!names.add(name)) {
-                collisions.add(name);
-            }
             if (symbol.getSymbolType() == SymbolType.LABEL && !symbol.isPrimary() &&
                     symbol.getSource() == SourceType.USER_DEFINED &&
                     program.getListing().getDefinedDataAt(symbol.getAddress()) == null) {
-                candidates.add(symbol);
-                if (candidates.size() > MAX_ALIASES) {
-                    diagnostic.accept("Omitted function aliases: candidate count exceeds " + MAX_ALIASES);
+                String name = symbol.getName(true);
+                if (name.length() > MAX_NAME_UNITS ||
+                        (nameBytes += name.getBytes(StandardCharsets.UTF_8).length) > limits.nameBytes()) {
+                    diagnostic.accept("Omitted function aliases: candidate names exceed bounded name budget");
                     return List.of();
+                }
+                candidates.add(symbol);
+                candidateNames.add(name);
+                if (candidates.size() > limits.aliases()) {
+                    diagnostic.accept("Omitted function aliases: candidate count exceeds " + limits.aliases());
+                    return List.of();
+                }
+            }
+        }
+        // A second pass finds any other symbol with a candidate's display name. Only candidate
+        // names are kept, so memory stays within the candidate budget.
+        Set<String> seen = new HashSet<>();
+        Set<String> collisions = new HashSet<>();
+        if (!candidateNames.isEmpty()) {
+            symbols = program.getSymbolTable().getAllSymbols(true);
+            while (symbols.hasNext()) {
+                monitor.checkCancelled();
+                String name = symbols.next().getName(true);
+                if (candidateNames.contains(name) && !seen.add(name)) {
+                    collisions.add(name);
                 }
             }
         }
         Map<Long, FunctionSymbol> owners = new HashMap<>();
         Set<Long> ambiguousEntries = new HashSet<>();
-        Set<String> candidateNames = new HashSet<>();
-        for (Symbol candidate : candidates) {
-            candidateNames.add(candidate.getName(true));
-        }
         for (FunctionSymbol function : functions) {
             monitor.checkCancelled();
             if (owners.putIfAbsent(function.address(), function) != null) {
@@ -114,7 +130,7 @@ public final class GhidraFunctionAliases {
                     "primary body disagrees with exported ranges");
                 for (var range : owner.ranges()) {
                     monitor.checkCancelled();
-                    require(++comparedRanges <= MAX_NAME_BYTES, "body comparison budget exceeded");
+                    require(++comparedRanges <= MAX_COMPARED_RANGES, "body comparison budget exceeded");
                     var start = GhidraImageBase.toGhidraAddress(entry.getAddressSpace(), range.address(), rebaseDelta);
                     var actual = body.getRangeContaining(start);
                     require(actual != null && actual.getMinAddress().equals(start) &&

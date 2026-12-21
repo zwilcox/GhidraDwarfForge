@@ -38,8 +38,9 @@ final class GhidraPeSymbols {
         var functions = extraction.functions();
         var abi = ghidradwarfforge.targets.WindowsX64CallingConvention.forProgram(program, image);
         var allocation = abi.<GhidraParameterAllocation>map(profile -> profile).orElse(GhidraParameterAllocation.UNCHANGED);
-        var decompiled = GhidraSyntheticSource.decompileDetailed(program, functions, delta, monitor, allocation,
-            diagnostic, decompileTimeout);
+        // As for ELF, an export of 1,000 or more functions uses up to four decompiler processes.
+        var decompiled = GhidraSyntheticSource.decompileObserved(program, functions, delta, monitor, allocation,
+            diagnostic, (function, result, task) -> { }, decompileTimeout);
         var registers = abi.isPresent() ? abi.get().registers(monitor) : languageRegisters(program, target, monitor);
         ProgramTypeModel types;
         var path = original.path();

@@ -1,6 +1,6 @@
 package ghidradwarfforge.output;
 
-import ghidradwarfforge.output.ArtifactPairPublisher.PrePublishCheck;
+import ghidradwarfforge.output.PrePublishCheck;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;

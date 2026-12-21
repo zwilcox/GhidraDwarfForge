@@ -68,7 +68,7 @@ def main():
     assert protected == {p: digest(Path(p)) for p in protected}
     (root / 'result.json').write_text(json.dumps({'status': 'PASS_PACKAGED_INSTRUCTION_CONTEXT',
         'observations': observed, 'protectedSha256': protected, 'firstReopenBackups': changed,
-        'scope': 'Read-only packaged instruction component; no production source/DWARF context emission yet.'}, indent=4) + '\n')
+        'scope': 'Read-only packaged instruction component. source-context.py covers its use in exported source context.'}, indent=4) + '\n')
     coverage.finish(root / 'result.json')
     print('instruction-context-harness=PASS ' + observed['language'])
 

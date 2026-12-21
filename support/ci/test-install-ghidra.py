@@ -62,6 +62,30 @@ class InstallGhidra(unittest.TestCase):
             self.assertIn('SHA-256 mismatch', result.stderr)
             self.assertEqual(envfile.read_bytes(), before)
 
+    def test_install_folder_comes_from_the_archive(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            for case, members in (('next', ['ghidra_12.3_PUBLIC/support/analyzeHeadless']),
+                                  ('two', ['ghidra_12.3_PUBLIC/support/analyzeHeadless', 'other/file'])):
+                archive = root / (case + '.zip')
+                with zipfile.ZipFile(archive, 'w') as sdk:
+                    for member in members:
+                        sdk.writestr(member, '#!/bin/sh\nexit 0\n')
+                runner = root / case
+                envfile = runner / 'environment'
+                env = dict(os.environ, RUNNER_TEMP=str(runner), GITHUB_ENV=str(envfile), GHIDRA_ARCHIVE='sdk.zip',
+                    GHIDRA_DOWNLOAD_URL=archive.as_uri(),
+                    GHIDRA_ARCHIVE_SHA256=hashlib.sha256(archive.read_bytes()).hexdigest())
+                result = subprocess.run([sys.executable, '-B', str(INSTALLER)], env=env, capture_output=True, text=True)
+                if case == 'next':
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(envfile.read_text().strip(),
+                        f"GHIDRA_INSTALL_DIR={runner / 'ghidra/ghidra_12.3_PUBLIC'}")
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('one top-level folder', result.stderr)
+                    self.assertFalse(envfile.exists())
+
 
 if __name__ == '__main__':
     unittest.main()

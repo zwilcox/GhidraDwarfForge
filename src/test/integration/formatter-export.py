@@ -8,11 +8,10 @@ import os
 from pathlib import Path
 import shlex
 import shutil
-import socket
 import subprocess
-import time
 
 import lldb_consumer
+from qemu_socket import QemuSocket
 from integration_coverage import Collection
 
 TARGETS = {
@@ -63,17 +62,10 @@ def gdb(original, sidecar, companion, root, emulator, sysroot, reference=None, m
         commands.append('source ' + str(sidecar) + '.gdb.py')
     commands.append('break forge_formatter_marker')
     qemu = None
-    qlog = None
     try:
         if emulator:
-            with socket.socket() as reservation:
-                reservation.bind(('127.0.0.1', 0))
-                port = reservation.getsockname()[1]
-            qlog = root.with_suffix('.qemu.log').open('w')
-            qemu = subprocess.Popen([emulator, '-L', sysroot, '-g', str(port), str(original)], stdout=qlog, stderr=subprocess.STDOUT)
-            time.sleep(0.2)
-            assert qemu.poll() is None
-            commands.extend(['set sysroot ' + sysroot, 'target remote 127.0.0.1:' + str(port), 'continue'])
+            qemu = QemuSocket([emulator, '-L', sysroot], [original], root.with_suffix('.qemu.log'))
+            commands.extend(['set sysroot ' + sysroot, 'target remote ' + str(qemu.path), 'continue'])
         else:
             commands.append('run')
         if source_directory is not None:
@@ -129,11 +121,8 @@ def gdb(original, sidecar, companion, root, emulator, sysroot, reference=None, m
                 assert expected in text, (expected, text[-5000:])
         return text
     finally:
-        if qemu is not None and qemu.poll() is None:
-            qemu.terminate()
-            qemu.wait(timeout=5)
-        if qlog is not None:
-            qlog.close()
+        if qemu is not None:
+            qemu.close()
 
 
 def gdb_reload_controls(original, sidecar, companion, root):
@@ -220,6 +209,7 @@ def main():
     proof_paths = [Path(__file__).resolve(), Path(__file__).resolve().with_name('formatter_checks.py'),
         Path(__file__).resolve().with_name('integration_coverage.py'),
         Path(__file__).resolve().with_name('lldb_consumer.py'),
+        Path(__file__).resolve().with_name('qemu_socket.py'),
         Path(__file__).resolve().with_name('check-dwarfdump.py'),
         repo / 'src/test/coverage/launcher-headless.py',
         repo / 'src/test/fixtures/formatter-values.c',

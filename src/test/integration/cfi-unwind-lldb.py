@@ -7,9 +7,8 @@ import os
 from pathlib import Path
 import signal
 import shlex
-import socket
 import subprocess
-import time
+from qemu_socket import QemuSocket
 
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -26,19 +25,11 @@ def trace(original, symbols, target, output, debugger):
         'log enable -f ' + shlex.quote(str(output / 'unwind.log')) + ' lldb unwind',
         'breakpoint set --name cfi_main --skip-prologue false']
     qemu = None
-    qlog = None
     try:
         if target == 'aarch64':
-            with socket.socket() as reservation:
-                reservation.bind(('127.0.0.1', 0))
-                port = reservation.getsockname()[1]
-            qcommand = ['qemu-aarch64-static', '-g', str(port), str(original)]
-            (output / 'qemu-command.json').write_text(json.dumps(qcommand, indent=4) + '\n')
-            qlog = (output / 'qemu.log').open('w')
-            qemu = subprocess.Popen(qcommand, stdout=qlog, stderr=subprocess.STDOUT)
-            time.sleep(0.2)
-            assert qemu.poll() is None, 'QEMU exited before LLDB connected'
-            commands.extend(['gdb-remote 127.0.0.1:' + str(port), 'continue'])
+            qemu = QemuSocket(['qemu-aarch64-static'], [original], output / 'qemu.log')
+            (output / 'qemu-command.json').write_text(json.dumps(qemu.command, indent=4) + '\n')
+            commands.extend(['process connect --plugin gdb-remote ' + qemu.lldb_url(), 'continue'])
         else:
             commands.extend(['settings set target.disable-aslr false', 'run'])
         commands.extend(['image show-unwind -n cfi_main',
@@ -70,15 +61,8 @@ def trace(original, symbols, target, output, debugger):
         assert 'using DWARF CFI UnwindPlan' in (output / 'unwind.log').read_text()
         return json.loads(result_path.read_text())
     finally:
-        if qemu is not None and qemu.poll() is None:
-            qemu.terminate()
-            try:
-                qemu.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                qemu.kill()
-                qemu.wait()
-        if qlog is not None:
-            qlog.close()
+        if qemu is not None:
+            qemu.close()
 
 
 def main():

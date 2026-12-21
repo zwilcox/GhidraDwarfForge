@@ -37,11 +37,6 @@ public final class PdbWriter {
     private PdbWriter() {
     }
 
-    /** Returns a PDB with the given identity and COFF machine and no sections, modules or symbols. */
-    public static byte[] writeEmpty(PdbIdentity identity, int machine) {
-        return write(new PdbContent(identity, machine, 0, List.of(), List.of(), List.of()));
-    }
-
     public static byte[] write(PdbContent content) {
         return write(content, () -> false);
     }

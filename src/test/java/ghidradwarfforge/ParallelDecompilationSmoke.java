@@ -26,13 +26,17 @@ import ghidra.app.decompiler.DecompileResults;
 import ghidra.framework.Application;
 import ghidra.framework.HeadlessGhidraApplicationConfiguration;
 import ghidra.program.database.ProgramDB;
+import ghidra.program.database.data.ProgramBasedDataTypeManagerDB;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.address.GenericAddressSpace;
+import ghidra.program.model.data.DWordDataType;
 import ghidra.program.model.data.LongDoubleDataType;
+import ghidra.program.model.data.MutabilitySettingsDefinition;
 import ghidra.program.model.lang.CompilerSpecID;
 import ghidra.program.model.lang.LanguageID;
+import ghidra.program.model.listing.Data;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.ReturnParameterImpl;
 import ghidra.program.model.symbol.SourceType;
@@ -124,10 +128,56 @@ public final class ParallelDecompilationSmoke {
             }
             cancel(program, symbols, true);
             cancel(program, symbols, false);
+            if (languageId.equals("x86:LE:64:default")) checkSharedReads(program);
         }
         finally {
             program.release(owner);
         }
+    }
+
+    /** Concurrent setting reads, as decompiler workers make them, after a parallel pool opens. */
+    private static void checkSharedReads(ProgramDB program) throws Exception {
+        Data data;
+        int transaction = program.startTransaction("volatile data setting");
+        try {
+            var address = program.getAddressFactory().getDefaultAddressSpace().getAddress(0x10c0);
+            data = program.getListing().createData(address, DWordDataType.dataType);
+            MutabilitySettingsDefinition.DEF.setChoice(data, MutabilitySettingsDefinition.VOLATILE);
+        }
+        finally {
+            program.endTransaction(transaction, true);
+        }
+        var manager = (ProgramBasedDataTypeManagerDB) program.getDataTypeManager();
+        manager.invalidateCache();
+        require(Long.valueOf(MutabilitySettingsDefinition.VOLATILE).equals(
+            manager.getLongSettingsValue(data, MutabilitySettingsDefinition.MUTABILITY)), "single setting read failed");
+        var failures = ConcurrentHashMap.<Throwable>newKeySet();
+        for (int round = 0; round < 30; round++) {
+            // As after an undo: the setting-name maps are rebuilt on the next read.
+            manager.invalidateCache();
+            // Opening a parallel pool prepares the shared reads before its workers start.
+            new GhidraDecompilerPool(2, program, TaskMonitor.DUMMY, GhidraParameterAllocation.UNCHANGED,
+                ignored -> { }, (owner, current, timeout, task) -> null).close();
+            var start = new CountDownLatch(1);
+            var readers = new ArrayList<Thread>();
+            for (int i = 0; i < 8; i++) {
+                readers.add(Thread.ofPlatform().start(() -> {
+                    try {
+                        await(start);
+                        Long value = manager.getLongSettingsValue(data, MutabilitySettingsDefinition.MUTABILITY);
+                        if (value == null || value != MutabilitySettingsDefinition.VOLATILE) {
+                            failures.add(new AssertionError("read mutability " + value));
+                        }
+                    }
+                    catch (Throwable failure) {
+                        failures.add(failure);
+                    }
+                }));
+            }
+            start.countDown();
+            for (var reader : readers) reader.join();
+        }
+        require(failures.isEmpty(), "concurrent setting reads failed after preparation: " + failures);
     }
 
     private static void checkSourceTokenIdentity(ProgramDB program) throws Exception {

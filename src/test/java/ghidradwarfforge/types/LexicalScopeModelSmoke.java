@@ -6,7 +6,6 @@ import java.util.List;
 
 import ghidradwarfforge.dwarf.Dwarf5RangeLists;
 import ghidradwarfforge.dwarf.RangeListScopeBoundarySmoke;
-import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.locations.VariableStorageModel.*;
 import ghidradwarfforge.model.FunctionRange;
 import ghidradwarfforge.model.FunctionSymbol;

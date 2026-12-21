@@ -3,7 +3,6 @@ package ghidradwarfforge;
 import java.util.Set;
 import java.util.Arrays;
 import java.util.HexFormat;
-import java.util.Map;
 
 import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.program.database.ProgramDB;

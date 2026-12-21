@@ -25,7 +25,9 @@ import java.util.Set;
  * the signature and every variable correctly (hosted run 47728880861). So the writer writes
  * single records only in a scope whose parameters lead its variables and are all single
  * records, and whose procedure type counts them; see {@link #singleRecords}. Those records
- * come first, then the scope's {@code S_LOCAL} records.
+ * come first, then the scope's {@code S_LOCAL} records. The cited runs' logs expire after
+ * 90 days, so the observations are recorded here; the CI pdb-cdb and windows-host jobs
+ * keep checking exported variables with cdb through src/test/pdb/locals/locals_cdb.py.
  */
 final class LocalRecords {
     static final int S_FRAMEPROC = 0x1012;

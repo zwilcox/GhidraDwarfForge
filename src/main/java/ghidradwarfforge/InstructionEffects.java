@@ -1,7 +1,6 @@
 package ghidradwarfforge;
 
 import ghidra.app.plugin.processors.sleigh.SleighLanguage;
-import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.FlowOverride;

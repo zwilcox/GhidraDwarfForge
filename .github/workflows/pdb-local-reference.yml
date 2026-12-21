@@ -3,12 +3,6 @@ name: x64 local variable compiler debugger reference
 on:
     workflow_dispatch:
     workflow_call:
-    push:
-        branches: [work/pdb-m5-pipeline]
-        paths:
-            - '.github/workflows/pdb-local-reference.yml'
-            - 'src/test/pdb/locals/**'
-            - 'support/ci/install-cdb.ps1'
 
 permissions:
     contents: read

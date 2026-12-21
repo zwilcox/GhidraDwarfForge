@@ -9,10 +9,9 @@ import re
 from pathlib import Path
 import shlex
 import signal
-import socket
 import subprocess
-import time
 from dwarf_list_entries import readelf_location_rows
+from qemu_socket import QemuSocket
 
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -137,19 +136,12 @@ def run_case(fixtures, target, mode, suffix, output, debugger):
         'breakpoint set --name recovered_add --skip-prologue ' + ('false' if mode == 'forge' else 'true'),
         'breakpoint set --name recovered_composite --skip-prologue ' + ('false' if mode == 'forge' else 'true')])
     qemu = None
-    qlog = None
     try:
         if target == 'aarch64':
-            with socket.socket() as reservation:
-                reservation.bind(('127.0.0.1', 0))
-                port = reservation.getsockname()[1]
-            qcommand = ['qemu-aarch64-static', '-L', '/usr/aarch64-linux-gnu', '-g', str(port), str(original)]
-            (output / 'qemu-command.json').write_text(json.dumps(qcommand, indent=4) + '\n')
-            qlog = (output / 'qemu.log').open('w')
-            qemu = subprocess.Popen(qcommand, stdout=qlog, stderr=subprocess.STDOUT)
-            time.sleep(0.2)
-            assert qemu.poll() is None, 'QEMU exited before LLDB connected'
-            commands.extend(['gdb-remote 127.0.0.1:' + str(port), 'continue'])
+            qemu = QemuSocket(['qemu-aarch64-static', '-L', '/usr/aarch64-linux-gnu'], [original],
+                output / 'qemu.log')
+            (output / 'qemu-command.json').write_text(json.dumps(qemu.command, indent=4) + '\n')
+            commands.extend(['process connect --plugin gdb-remote ' + qemu.lldb_url(), 'continue'])
         else:
             commands.extend(['settings set target.disable-aslr false', 'run'])
         # Separate command invocations refresh LLDB's selected execution context
@@ -194,15 +186,8 @@ def run_case(fixtures, target, mode, suffix, output, debugger):
         return {'target': target, 'mode': mode, 'observations': observations, 'protectedSha256': protected,
             'corroboratedCompilerDiagnostic': expected_diagnostic}
     finally:
-        if qemu is not None and qemu.poll() is None:
-            qemu.terminate()
-            try:
-                qemu.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                qemu.kill()
-                qemu.wait()
-        if qlog is not None:
-            qlog.close()
+        if qemu is not None:
+            qemu.close()
 
 
 def main():

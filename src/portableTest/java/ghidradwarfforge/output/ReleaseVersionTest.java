@@ -36,6 +36,7 @@ class ReleaseVersionTest {
     @Test
     void loadsNumberedReportsFromTheInstalledModule() throws Exception {
         checkReports("numbered", "lib", MODULE_JAR, "1.12\n", "1.12");
+        checkReports("next-major", "lib", MODULE_JAR, "2.0\n", "2.0");
     }
 
     @Test
@@ -44,6 +45,9 @@ class ReleaseVersionTest {
         checkReports("invalid", "lib", MODULE_JAR, "1.012\n", null);
         checkReports("oversize", "lib", MODULE_JAR, "1." + "9".repeat(62), null);
         assertFalse(ReleaseVersion.valid("1." + "9".repeat(62)));
+        for (String invalid : new String[] {"0.1", "01.2", "2", "2.0.1"}) {
+            assertFalse(ReleaseVersion.valid(invalid), invalid);
+        }
     }
 
     @Test

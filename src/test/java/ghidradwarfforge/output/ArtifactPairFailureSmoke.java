@@ -83,7 +83,7 @@ public final class ArtifactPairFailureSmoke {
         for (int missing = 0; missing < 3; missing++) {
             int[] calls = {0};
             FixtureArtifactPairPublisher.StagedWriter writer = stage -> calls[0]++;
-            ArtifactPairPublisher.PrePublishCheck check = () -> calls[0]++;
+            PrePublishCheck check = () -> calls[0]++;
             try {
                 FixtureArtifactPairPublisher.stageAndPublish(artifact, source,
                     missing == 0 ? null : writer, missing == 1 ? null : writer, missing == 2 ? null : check);

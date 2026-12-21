@@ -43,6 +43,8 @@ final class WindowsPublicationExchangeSmoke {
             require(failure.getFile().equals(source.toString()) && failure.getOtherFile().equals(destination.toString()) &&
                 failure.getReason().contains(operation) && failure.getReason().contains("Win32 error 32"),
                 "wrong failed operation or pathname: " + failure);
+            require(failure.getReason().endsWith(PublicationExchange.WindowsExchange.VOLUME_HINT),
+                "exchange failure omitted the NTFS guidance: " + failure);
         }
         String prefix = "\\\\?\\";
         var expected = List.of(new Move(prefix + target, prefix + holding), new Move(prefix + stage, prefix + target),

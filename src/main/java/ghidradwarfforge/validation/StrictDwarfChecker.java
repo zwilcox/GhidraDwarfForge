@@ -12,6 +12,8 @@ import java.util.HashMap;
 
 /** Standalone command-line validator for original ELF files and exported sidecars. */
 public final class StrictDwarfChecker {
+    static final String VERSION = "GhidraDwarfForge StrictDwarfChecker, output compatible with forge-dwarf-check 1.0.0";
+
     private StrictDwarfChecker() {}
 
     public static void main(String[] args) {
@@ -20,7 +22,8 @@ public final class StrictDwarfChecker {
 
     static int run(String[] args, PrintStream output, PrintStream errors) {
         if (args.length == 1 && args[0].equals("--version")) {
-            output.println("forge-dwarf-check 1.0.0");
+            // Reports keep the Rust checker's format; the version names this implementation.
+            output.println(VERSION);
             return 0;
         }
         var mode = args.length == 2 ? switch (args[0]) {

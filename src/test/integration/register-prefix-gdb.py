@@ -16,7 +16,7 @@ assert "int (int)" in gdb.execute("ptype prefix_value", to_string=True)
 gdb.execute("list prefix_value")
 remote = os.environ.get("FORGE_PREFIX_REMOTE", "")
 if remote:
-    gdb.execute("target remote :" + remote)
+    gdb.execute("target remote " + remote)
 gdb.Breakpoint("*prefix_value")
 gdb.execute("continue" if remote else "run")
 entry = int(gdb.parse_and_eval("&prefix_value"))

@@ -26,7 +26,8 @@ if (( $# == 1 )); then
     unzip -q "$1" -d "$work/development"
     python3 -B "$repository_dir/src/test/validation/check-release-contents.py" "$1"
     installed="$work/development/GhidraDwarfForge/support"
-    test "$(java -cp "$installed/../lib/GhidraDwarfForge.jar" ghidradwarfforge.validation.StrictDwarfChecker --version)" = 'forge-dwarf-check 1.0.0'
+    test "$(java -cp "$installed/../lib/GhidraDwarfForge.jar" ghidradwarfforge.validation.StrictDwarfChecker --version)" = \
+        'GhidraDwarfForge StrictDwarfChecker, output compatible with forge-dwarf-check 1.0.0'
     for command in headless recover-export report; do
         test "$(stat -c %a "$installed/ghidra-dwarf-forge-$command")" = 755
     done

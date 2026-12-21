@@ -9,14 +9,12 @@ import ghidradwarfforge.GhidraSourceContext;
 import ghidradwarfforge.GhidraSyntheticSource;
 import ghidradwarfforge.GhidraFunctionSymbols;
 import ghidradwarfforge.source.SourceContextMode;
-import ghidradwarfforge.source.SyntheticSourceFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import com.google.gson.GsonBuilder;
 
@@ -135,7 +133,7 @@ public class VerifySourceContext extends GhidraScript {
             receipt.put("origin", GhidraSourceContext.class.getProtectionDomain().getCodeSource().getLocation().toString());
             receipt.put("observations", observations);
             receipt.put("addedBytes", sizes);
-            receipt.put("scope", "Actual native diagnostics and source remapping; production exporter/DWARF wiring still required.");
+            receipt.put("scope", "Packaged source-context component: native diagnostics and source remapping. source-context.py covers the exporter's --source-context path.");
             Files.writeString(output.resolve("result.json"), new GsonBuilder().setPrettyPrinting().create().toJson(receipt) + "\n");
         }
         finally { limited.dispose(); }

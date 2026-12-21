@@ -3,12 +3,6 @@ name: x64 source stepping compiler debugger reference
 on:
     workflow_dispatch:
     workflow_call:
-    push:
-        branches: [work/pdb-m4-pipeline]
-        paths:
-            - '.github/workflows/pdb-line-reference.yml'
-            - 'src/test/pdb/lines/**'
-            - 'support/ci/install-cdb.ps1'
 
 permissions:
     contents: read

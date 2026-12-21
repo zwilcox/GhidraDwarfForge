@@ -91,7 +91,7 @@ def main():
                          "byte-order=little", "language=" + language, "compiler=default",
                          "before extraction and DWARF production"]:
             require(fragment in diagnostic, "missing identity: " + fragment)
-        require(report["producer"] is None and report["schemaVersion"] in (3, 4), "unexpected producer in fatal report")
+        require(report["producer"] is None and report["schemaVersion"] == 4, "unexpected producer or schema in fatal report")
         require("GhidraDwarfForge symbol export PASS" not in text, "unexpected successful export")
         require(originals == {name: identity(Path(name)) for name in originals},
                 "original or previous pair was changed")

@@ -10,7 +10,8 @@ import java.util.regex.Pattern;
 
 /** Release provenance from the installed module that supplied the report writer. */
 final class ReleaseVersion {
-    private static final Pattern NUMBER = Pattern.compile("1\\.(?:0|[1-9][0-9]*)");
+    /** MAJOR.N, as numbered_assets.py assigns; any major, so a new series stays readable. */
+    private static final Pattern NUMBER = Pattern.compile("[1-9][0-9]*\\.(?:0|[1-9][0-9]*)");
     private static final int MAX_FILE_BYTES = 64;
     private static final String INSTALLED_NUMBER = readInstalledNumber();
 

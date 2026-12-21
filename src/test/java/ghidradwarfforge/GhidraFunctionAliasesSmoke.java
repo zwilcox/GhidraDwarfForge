@@ -155,6 +155,7 @@ public final class GhidraFunctionAliasesSmoke {
 
     private static void negativeControls(ProgramDB program) throws Exception {
         var functions = GhidraFunctionSymbols.extract(program, TaskMonitor.DUMMY, ignored -> { }, 0);
+        budgets(program, functions);
         var diagnostics = new ArrayList<String>();
         require(GhidraFunctionAliases.extract(program, List.of(), 0, TaskMonitor.DUMMY,
             diagnostics::add).isEmpty(), "aliases invented without exported owner");
@@ -191,6 +192,30 @@ public final class GhidraFunctionAliasesSmoke {
             program.endTransaction(transaction, false);
         }
         observe(program);
+    }
+
+    /** The fixture has ten alias candidates among many more symbols; only candidates use the budgets. */
+    private static void budgets(ProgramDB program, List<ghidradwarfforge.model.FunctionSymbol> functions)
+            throws Exception {
+        int candidates = 10;
+        long nameBytes = 1L << 24;
+        require(program.getSymbolTable().getNumSymbols() > candidates, "fixture needs more symbols than candidates");
+        var expectedDiagnostics = new ArrayList<String>();
+        var expected = GhidraFunctionAliases.extract(program, functions, 0, TaskMonitor.DUMMY, expectedDiagnostics::add);
+        var diagnostics = new ArrayList<String>();
+        require(GhidraFunctionAliases.extract(program, functions, 0, TaskMonitor.DUMMY, diagnostics::add,
+            new GhidraFunctionAliases.Limits(candidates, nameBytes)).equals(expected) &&
+            diagnostics.equals(expectedDiagnostics), "non-candidate symbols counted against the alias budget");
+        diagnostics.clear();
+        require(GhidraFunctionAliases.extract(program, functions, 0, TaskMonitor.DUMMY, diagnostics::add,
+            new GhidraFunctionAliases.Limits(candidates - 1, nameBytes)).isEmpty() &&
+            diagnostics.equals(List.of("Omitted function aliases: candidate count exceeds " + (candidates - 1))),
+            "candidate count budget not enforced");
+        diagnostics.clear();
+        require(GhidraFunctionAliases.extract(program, functions, 0, TaskMonitor.DUMMY, diagnostics::add,
+            new GhidraFunctionAliases.Limits(candidates, 8)).isEmpty() &&
+            diagnostics.equals(List.of("Omitted function aliases: candidate names exceed bounded name budget")),
+            "candidate name budget not enforced");
     }
 
     private static void require(boolean condition, String message) {

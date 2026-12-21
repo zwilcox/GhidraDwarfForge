@@ -1,7 +1,7 @@
 package evaluation;
 
 import ghidradwarfforge.elf.ElfImage;
-import ghidradwarfforge.output.ArtifactPairPublisher.PrePublishCheck;
+import ghidradwarfforge.output.PrePublishCheck;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

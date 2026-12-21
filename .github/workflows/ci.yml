@@ -369,7 +369,7 @@ jobs:
             python3 -B -m unittest discover -s src/test/pdb/prototype -p 'test_*.py' -v
             python3 -B src/test/integration/mips-fpr-system-diagnostics-test.py
             python3 -B src/test/integration/curated-thunk-entry-test.py
-            python3 -B src/test/integration/build-mips-gdb-test.py
+            python3 -B src/test/integration/build-target-gdb-test.py
             cc -std=c11 -Wall -Wextra -Werror src/test/native/linux-rename-contract.c -o build/linux-rename-contract
             build/linux-rename-contract
             ./gradlew --no-daemon --offline ciSmokeTests buildExtension
@@ -636,11 +636,11 @@ jobs:
 
       - name: "[target-007] Build pinned MIPS register-piece debugger"
         if: contains(fromJSON(matrix.steps), 'target-007') && (matrix.target == 'mips32be' || matrix.target == 'mips32le')
-        run: python3 support/validation/build-mips-gdb.py "$RUNNER_TEMP/mips-gdb"
+        run: python3 support/validation/build-target-gdb.py "$RUNNER_TEMP/mips-gdb"
 
       - name: "[target-008] Build pinned ARM big-endian register-piece debugger"
         if: contains(fromJSON(matrix.steps), 'target-008') && (matrix.target == 'arm32')
-        run: python3 support/validation/build-mips-gdb.py "$RUNNER_TEMP/arm-gdb" --target-profile arm32
+        run: python3 support/validation/build-target-gdb.py "$RUNNER_TEMP/arm-gdb" --target-profile arm32
 
       - name: "[target-009] Build pinned ARM register alias reference emulators"
         if: contains(fromJSON(matrix.steps), 'target-009') && (matrix.target == 'arm32')
@@ -3859,10 +3859,10 @@ jobs:
 
   windows-host:
     needs: [ release-package, native-windows, linux-x86-export-reference, cortex-m-profile ]
-    # The reference files are uploaded before the Linux GUI journey. Still
-    # exercise Windows when that later journey fails; missing reference files
-    # fail artifact download, and required-validation independently requires
-    # the complete Linux reference/GUI job to succeed.
+    # linux-x86-export-reference uploads its reference files before its later
+    # checks. Still exercise Windows when one of those checks fails; missing
+    # reference files fail artifact download, and required-validation
+    # separately requires the whole reference job to succeed.
     if: ${{ always() && !cancelled() && needs.release-package.result == 'success' && needs.native-windows.result == 'success' && needs.cortex-m-profile.result == 'success' }}
     runs-on: windows-2025
     timeout-minutes: 120
