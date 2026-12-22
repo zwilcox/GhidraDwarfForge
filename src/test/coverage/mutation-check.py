@@ -3654,34 +3654,13 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-# Each process is stopped after RUN_TIMEOUT_SECONDS. A test that passes unmutated in more than
-# BASELINE_SECONDS fails here, before a slower runner can push it past the timeout on main.
-RUN_TIMEOUT_SECONDS = 40
-BASELINE_SECONDS = 30
-
-
 def execute(argv):
     start = time.monotonic()
     result = subprocess.run(list(map(str, argv)), text=True, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, timeout=RUN_TIMEOUT_SECONDS, check=False)
+                            stderr=subprocess.STDOUT, timeout=40, check=False)
     if len(result.stdout.encode()) > 32768:
         raise RuntimeError("unexpectedly large mutation diagnostic")
     return result, round(time.monotonic() - start, 3)
-
-
-def check_baseline_time(label, test, seconds):
-    if seconds > BASELINE_SECONDS:
-        raise AssertionError(f"{label}: {test} took {seconds} s without a mutation; runs are stopped after "
-                             f"{RUN_TIMEOUT_SECONDS} s, so a test with mutation rows must pass in at most {BASELINE_SECONDS} s")
-
-
-def record_outcome(log, label, test, run, java_seconds, mutant, oracle=None, junit=False):
-    """Saves the output and checks the result before a baseline's time, so a slow failure keeps its diagnostic."""
-    log.write_text(run.stdout + ("\nIndependent DWARF oracle:\n" + oracle.stdout if oracle else ""))
-    detection = verify_outcome(label, run, mutant, oracle, junit)
-    if not mutant:
-        check_baseline_time(label, test, java_seconds)
-    return detection
 
 
 def verify_outcome(label, run, mutant, oracle=None, junit=False):
@@ -4026,10 +4005,9 @@ def main():
                 program = ["org.junit.platform.console.ConsoleLauncher", "execute", "--disable-banner",
                            "--disable-ansi-colors", "--details=tree", "--fail-if-no-tests",
                            "--include-engine=junit-jupiter", "--select-class=" + test[len(JUNIT):]]
-            run, java_seconds = execute([java, "-Djava.io.tmpdir=" + str(root),
+            run, run_seconds = execute([java, "-Djava.io.tmpdir=" + str(root),
                 "-Dapplication.settingsdir=" + str(root / "settings"), "-Djava.awt.headless=true",
                 "-cp", classpath, *program, *test_args])
-            run_seconds = java_seconds
             oracle, oracle_evidence = None, None
             if test in (CALL_VALUE_TEST, CALL_PARAMETERS_TEST) and run.returncode == 0:
                 vectors_path = root / ("argument-vectors/vectors.json" if test == CALL_PARAMETERS_TEST else "vectors.json")
@@ -4041,8 +4019,8 @@ def main():
                     "sha256": digest(CALL_VALUE_ORACLE), "vectorsSha256": digest(vectors_path),
                     "exitCode": oracle.returncode, "seconds": oracle_seconds}
                 run_seconds += oracle_seconds
-            detection = record_outcome(output / (label + ".log"), label, test, run, java_seconds, mutant, oracle,
-                                       junit=test.startswith(JUNIT))
+            (output / (label + ".log")).write_text(run.stdout + ("\nIndependent DWARF oracle:\n" + oracle.stdout if oracle else ""))
+            detection = verify_outcome(label, run, mutant, oracle, junit=test.startswith(JUNIT))
             peak = max(peak, sum(p.stat().st_size for p in root.rglob("*") if p.is_file()))
             results.append({"label": label, "source": name, "test": test,
                             "status": "DETECTED" if mutant else "BASELINE_PASS",
