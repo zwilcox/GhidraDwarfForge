@@ -68,6 +68,7 @@ public final class DirectLeafCallSmoke {
             stackAcrossCalls(target);
             System.out.println("direct-leaf-call-target=PASS " + target);
         }
+        checks += DirectLeafCallGraphSmoke.run();
         System.out.println("direct-leaf-call-smoke=PASS checks=" + checks);
     }
 
