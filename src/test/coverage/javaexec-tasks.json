@@ -45,6 +45,7 @@
     "cxxProfileSmoke",
     "debugCompressionSmoke",
     "declarationBindingEvidenceSmoke",
+    "decompilerSharedReadsSmoke",
     "defaultTypeIdentitySmoke",
     "definedRegisterLocalSmoke",
     "delayedReturnPrefixSmoke",

@@ -25,6 +25,12 @@ def junit(successful=1, failed=0, aborted=0, skipped=0, failures=()):
 
 
 class MutationOutcomes(unittest.TestCase):
+    def test_baseline_must_leave_timeout_margin(self):
+        mutation.check_baseline_time('baseline-0', 'fixture.Test', mutation.BASELINE_SECONDS)
+        with self.assertRaisesRegex(AssertionError, 'baseline-0: fixture.Test took 30.001 s'):
+            mutation.check_baseline_time('baseline-0', 'fixture.Test', mutation.BASELINE_SECONDS + 0.001)
+        self.assertLess(mutation.BASELINE_SECONDS, mutation.RUN_TIMEOUT_SECONDS)
+
     def test_java_assertion_is_detection(self):
         self.assertEqual(mutation.verify_outcome('fixture', result(1, 'java.lang.AssertionError: wrong bytes'), True), 'java-assertion')
 

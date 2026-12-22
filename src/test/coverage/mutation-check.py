@@ -150,7 +150,8 @@ REGISTER_SLICE_TEST = "ghidradwarfforge.RegisterByteSliceFlowSmoke"
 FUNCTION_EXTRACTION_TEST = "ghidradwarfforge.QualifiedFunctionNameSmoke"
 RECOVERY_CONTRACT_TEST = "ghidradwarfforge.RecoveredParameterSmoke"
 FUNCTION_ALIASES_TEST = "ghidradwarfforge.GhidraFunctionAliasesSmoke"
-PARALLEL_DECOMPILATION_TEST = "ghidradwarfforge.ParallelDecompilationSmoke"
+# Only the shared-read check: the full ParallelDecompilationSmoke takes about 38 s on CI.
+DECOMPILER_SHARED_READS_TEST = "ghidradwarfforge.DecompilerSharedReadsSmoke"
 CXX_SELECTION = "ghidradwarfforge/output/CxxSelection.java"
 CXX_SELECTION_TEST = "ghidradwarfforge.output.CxxSelectionBoundarySmoke"
 PROGRAM_TYPES = "ghidradwarfforge/types/ProgramTypeModel.java"
@@ -2908,9 +2909,9 @@ FUNCTION_ALIAS_BUDGET_MUTANTS = [
 
 DECOMPILER_SHARED_READ_MUTANTS = [
     ("parallel-pool-skips-shared-read-preparation", "ghidradwarfforge/GhidraDecompilerPool.java",
-     PARALLEL_DECOMPILATION_TEST, "        if (width > 1) prepareSharedReads(program);\n", ""),
+     DECOMPILER_SHARED_READS_TEST, "        if (width > 1) prepareSharedReads(program);\n", ""),
     ("shared-read-preparation-reads-no-setting", "ghidradwarfforge/GhidraDecompilerPool.java",
-     PARALLEL_DECOMPILATION_TEST,
+     DECOMPILER_SHARED_READS_TEST,
      "program.getDataTypeManager().getLongSettingsValue(data.next(), MutabilitySettingsDefinition.MUTABILITY);",
      "data.next();"),
 ]
@@ -3653,13 +3654,25 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+# Each process is stopped after RUN_TIMEOUT_SECONDS. A test that passes unmutated in more than
+# BASELINE_SECONDS fails here, before a slower runner can push it past the timeout on main.
+RUN_TIMEOUT_SECONDS = 40
+BASELINE_SECONDS = 30
+
+
 def execute(argv):
     start = time.monotonic()
     result = subprocess.run(list(map(str, argv)), text=True, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, timeout=40, check=False)
+                            stderr=subprocess.STDOUT, timeout=RUN_TIMEOUT_SECONDS, check=False)
     if len(result.stdout.encode()) > 32768:
         raise RuntimeError("unexpectedly large mutation diagnostic")
     return result, round(time.monotonic() - start, 3)
+
+
+def check_baseline_time(label, test, seconds):
+    if seconds > BASELINE_SECONDS:
+        raise AssertionError(f"{label}: {test} took {seconds} s without a mutation; runs are stopped after "
+                             f"{RUN_TIMEOUT_SECONDS} s, so a test with mutation rows must pass in at most {BASELINE_SECONDS} s")
 
 
 def verify_outcome(label, run, mutant, oracle=None, junit=False):
@@ -3944,7 +3957,7 @@ def main():
             path.write_text(source)
             # The production publisher's private exception is never serialized;
             # its existing missing serialVersionUID is unrelated to these mutants.
-            selected_dependencies = dependencies if test in (RECOVERY_CONTRACT_TEST, FUNCTION_ALIASES_TEST, PARALLEL_DECOMPILATION_TEST, FUNCTION_EXTRACTION_TEST, REGISTER_SLICE_TEST, DIRECT_CALL_SHAPE_TEST, MMIO_PROFILE_TEST, ANNOTATION_COMPOSITION_TEST, UNWIND_PROFILE_METADATA_TEST, FUNCTION_MODEL_TEST, DELAY_CONTRACT_TEST,COPY_CHAIN_IDENTITY_TEST,
+            selected_dependencies = dependencies if test in (RECOVERY_CONTRACT_TEST, FUNCTION_ALIASES_TEST, DECOMPILER_SHARED_READS_TEST, FUNCTION_EXTRACTION_TEST, REGISTER_SLICE_TEST, DIRECT_CALL_SHAPE_TEST, MMIO_PROFILE_TEST, ANNOTATION_COMPOSITION_TEST, UNWIND_PROFILE_METADATA_TEST, FUNCTION_MODEL_TEST, DELAY_CONTRACT_TEST,COPY_CHAIN_IDENTITY_TEST,
                 TRUNCATED_AFFINE_TEST,
                 REGISTER_CONTROL_TEST,
                 FORMATTER_SELECTION_TEST,
@@ -3987,7 +4000,7 @@ def main():
             if test in (GDB_COMPANION_TEST, FORMATTER_SELECTION_TEST):
                 # Rendering requires the same checked-in runtime resources packaged by CI.
                 classpath += os.pathsep + str(REPO / "src/main/resources")
-            test_args = [args.ghidra.resolve()] if test in (RECOVERY_CONTRACT_TEST, FUNCTION_ALIASES_TEST, PARALLEL_DECOMPILATION_TEST, FUNCTION_EXTRACTION_TEST, REGISTER_SLICE_TEST, DIRECT_CALL_SHAPE_TEST, MMIO_PROFILE_TEST, UNWIND_PROFILE_METADATA_TEST, DELAY_CONTRACT_TEST,COPY_CHAIN_IDENTITY_TEST,TRUNCATED_AFFINE_TEST, REGISTER_CONTROL_TEST, STACK_TRANSFER_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, CORTEX_M_CODE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, PROTECT_TEST, MIPS_ALLOCATION_TEST, STACK_FLOW_TEST, VTABLE_BINDINGS_TEST, STATIC_RECOVERY_TEST, STATIC_BINDING_TEST, LEXICAL_RECORD_TEST, BOUNDED_SWITCH_TEST, CURATED_TYPES_TEST, CALL_MEMORY_TEST, CALL_PARAMETERS_TEST, CXX_PROFILE_TEST, WINDOWS_X64_TEST, I386_ALLOCATION_TEST, AARCH64_ALLOCATION_TEST, MERGED_LIFETIME_TEST, STACK_CARRIER_TEST, STACK_LOCAL_TEST, INDIRECT_METADATA_TEST, REGISTER_PROFILE_TEST, DYNAMIC_STORAGE_TEST, CALL_EVIDENCE_TEST, ALLOCATION_OVERRIDE_TEST, CLOSED_FLOW_TEST, COMPOSITE_FLOW_TEST, MIXED_PREFIX_TEST, STACK_SPILL_TEST, TRUNCATED_DEPTH_TEST, LOCAL_OWNERSHIP_TEST, LOCAL_PREFIX_TEST) else []
+            test_args = [args.ghidra.resolve()] if test in (RECOVERY_CONTRACT_TEST, FUNCTION_ALIASES_TEST, DECOMPILER_SHARED_READS_TEST, FUNCTION_EXTRACTION_TEST, REGISTER_SLICE_TEST, DIRECT_CALL_SHAPE_TEST, MMIO_PROFILE_TEST, UNWIND_PROFILE_METADATA_TEST, DELAY_CONTRACT_TEST,COPY_CHAIN_IDENTITY_TEST,TRUNCATED_AFFINE_TEST, REGISTER_CONTROL_TEST, STACK_TRANSFER_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, CORTEX_M_CODE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, PROTECT_TEST, MIPS_ALLOCATION_TEST, STACK_FLOW_TEST, VTABLE_BINDINGS_TEST, STATIC_RECOVERY_TEST, STATIC_BINDING_TEST, LEXICAL_RECORD_TEST, BOUNDED_SWITCH_TEST, CURATED_TYPES_TEST, CALL_MEMORY_TEST, CALL_PARAMETERS_TEST, CXX_PROFILE_TEST, WINDOWS_X64_TEST, I386_ALLOCATION_TEST, AARCH64_ALLOCATION_TEST, MERGED_LIFETIME_TEST, STACK_CARRIER_TEST, STACK_LOCAL_TEST, INDIRECT_METADATA_TEST, REGISTER_PROFILE_TEST, DYNAMIC_STORAGE_TEST, CALL_EVIDENCE_TEST, ALLOCATION_OVERRIDE_TEST, CLOSED_FLOW_TEST, COMPOSITE_FLOW_TEST, MIXED_PREFIX_TEST, STACK_SPILL_TEST, TRUNCATED_DEPTH_TEST, LOCAL_OWNERSHIP_TEST, LOCAL_PREFIX_TEST) else []
             if test == UNWIND_PROFILE_METADATA_TEST:
                 test_args.append(root / "profiles")
             if test == CALL_EVIDENCE_TEST:
@@ -4007,6 +4020,8 @@ def main():
             run, run_seconds = execute([java, "-Djava.io.tmpdir=" + str(root),
                 "-Dapplication.settingsdir=" + str(root / "settings"), "-Djava.awt.headless=true",
                 "-cp", classpath, *program, *test_args])
+            if not mutant:
+                check_baseline_time(label, test, run_seconds)
             oracle, oracle_evidence = None, None
             if test in (CALL_VALUE_TEST, CALL_PARAMETERS_TEST) and run.returncode == 0:
                 vectors_path = root / ("argument-vectors/vectors.json" if test == CALL_PARAMETERS_TEST else "vectors.json")
