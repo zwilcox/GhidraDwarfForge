@@ -10,6 +10,7 @@ import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.program.database.ProgramDB;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.lang.CompilerSpecID;
 import ghidra.program.model.lang.LanguageID;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.symbol.SourceType;
@@ -29,7 +30,9 @@ final class DirectLeafCallGraphSmoke {
     static int run() throws Exception {
         var language = DefaultLanguageService.getLanguageService().getLanguage(new LanguageID("x86:LE:64:default"));
         Object owner = new Object();
-        var program = new ProgramDB("direct-leaf-call-graph", language, language.getDefaultCompilerSpec(), owner);
+        // The gcc specification: its default convention leaves RDI to the callee, MSABI keeps it.
+        var gcc = language.getCompilerSpecByID(new CompilerSpecID("gcc"));
+        var program = new ProgramDB("direct-leaf-call-graph", language, gcc, owner);
         try {
             int tx = program.startTransaction("call graph");
             try {
@@ -89,10 +92,6 @@ final class DirectLeafCallGraphSmoke {
             program.getListing().getInstructions(range, true).forEachRemaining(listed::add);
             decoded.put(body.getKey(), List.copyOf(listed));
         }
-        var rbx = program.getRegister("RBX");
-        var rdi = program.getRegister("RDI");
-        var r12 = program.getRegister("R12");
-
         // The same verdicts whichever function the walk starts from.
         List<List<String>> orders = List.of(
             List.of("A", "E", "G", "H", "M", "N", "K0", "B", "D"),
@@ -112,33 +111,48 @@ final class DirectLeafCallGraphSmoke {
                 caller.add(program.getListing().getInstructionAt(site));
                 sites.put(site, root);
             }
-            var calls = DirectLeafCalls.inspect(program, caller, TaskMonitor.DUMMY);
-            require(calls != null && calls.size() == roots.size(), roots + " inspected");
-            for (var site : sites.entrySet()) {
-                String root = site.getValue();
-                var leaf = calls.get(site.getKey());
-                String label = roots + " " + root;
-                boolean writesRbx = List.of("A", "B", "C", "D").contains(root);
-                boolean writesR12 = root.startsWith("K");
-                require(leaf.preserves(rbx, TaskMonitor.DUMMY) == !writesRbx, label + " RBX through every path");
-                require(leaf.preserves(r12, TaskMonitor.DUMMY) == !writesR12, label + " R12 through the chain");
-                require(leaf.preserves(rdi, TaskMonitor.DUMMY) == root.equals("N"),
-                    label + " RDI needs every reachable convention to keep it");
-                boolean recursive = List.of("E", "F", "J", "G").contains(root);
-                require((leaf.memory() == null) == recursive, label + " memory proof stops at recursion");
-                // The breadth-first order of the earlier per-function walk.
-                var expected = new ArrayList<Instruction>();
-                var seen = new java.util.HashSet<String>();
-                var work = new java.util.ArrayDeque<String>(List.of(root));
-                while (!work.isEmpty()) {
-                    String name = work.removeFirst();
-                    if (!seen.add(name)) continue;
-                    expected.addAll(decoded.get(name));
-                    for (String step : bodies.get(name)) if (entries.containsKey(step)) work.add(step);
-                }
-                require(leaf.instructions().equals(expected), label + " reachable instructions");
-                require(leaf.instructions() == leaf.instructions(), label + " instructions listed once");
+            try {
+                verify(roots, sites, caller, program, bodies, entries, decoded);
             }
+            catch (RuntimeException failure) {
+                // A malformed graph walk fails here, not with a wrong answer.
+                throw new AssertionError(roots + " inspection failed", failure);
+            }
+        }
+    }
+
+    private static void verify(List<String> roots, Map<Address, String> sites, List<Instruction> caller,
+            ProgramDB program, Map<String, List<String>> bodies, Map<String, Address> entries,
+            Map<String, List<Instruction>> decoded) throws Exception {
+        var rbx = program.getRegister("RBX");
+        var rdi = program.getRegister("RDI");
+        var r12 = program.getRegister("R12");
+        var calls = DirectLeafCalls.inspect(program, caller, TaskMonitor.DUMMY);
+        require(calls != null && calls.size() == roots.size(), roots + " inspected");
+        for (var site : sites.entrySet()) {
+            String root = site.getValue();
+            var leaf = calls.get(site.getKey());
+            String label = roots + " " + root;
+            boolean writesRbx = List.of("A", "B", "C", "D").contains(root);
+            boolean writesR12 = root.startsWith("K");
+            require(leaf.preserves(rbx, TaskMonitor.DUMMY) == !writesRbx, label + " RBX through every path");
+            require(leaf.preserves(r12, TaskMonitor.DUMMY) == !writesR12, label + " R12 through the chain");
+            require(leaf.preserves(rdi, TaskMonitor.DUMMY) == root.equals("N"),
+                label + " RDI needs every reachable convention to keep it");
+            boolean recursive = List.of("E", "F", "J", "G").contains(root);
+            require((leaf.memory() == null) == recursive, label + " memory proof stops at recursion");
+            // The breadth-first order of the earlier per-function walk.
+            var expected = new ArrayList<Instruction>();
+            var seen = new java.util.HashSet<String>();
+            var work = new java.util.ArrayDeque<String>(List.of(root));
+            while (!work.isEmpty()) {
+                String name = work.removeFirst();
+                if (!seen.add(name)) continue;
+                expected.addAll(decoded.get(name));
+                for (String step : bodies.get(name)) if (entries.containsKey(step)) work.add(step);
+            }
+            require(leaf.instructions().equals(expected), label + " reachable instructions");
+            require(leaf.instructions() == leaf.instructions(), label + " instructions listed once");
         }
     }
 
