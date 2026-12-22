@@ -54,7 +54,11 @@ public final class LinuxAtomicRename {
      * Consume an owned verified stage in one replacement rename. The caller
      * must bind/recheck the prior target, preserve metadata and flush both
      * affected directories. No copy fallback or durability claim is made here.
+     *
+     * @deprecated Nothing in GhidraDwarfForge calls this; export replaces outputs through
+     *     an exchange. It stays for one release in case a caller outside the repository uses it.
      */
+    @Deprecated(forRemoval = true)
     public void replaceAtomic(Path stage, Path target) throws IOException {
         rename(stage, target, 0, "replacement");
     }

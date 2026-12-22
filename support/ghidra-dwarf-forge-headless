@@ -21,7 +21,9 @@ Common options:
                           Default: one synthetic source file
   --formatters=<json>    Explicit canonical-type selections for GDB/LLDB formatters
   --mmio                Export the explicitly saved MMIO snapshot profile
-  --gdb-loader            Also generate <sidecar>.gdb.py for explicit GDB loading
+  --gdb-loader            Also generate <sidecar>.gdb.py for explicit GDB loading.
+                          It rechecks executable bytes at each stop; in GDB,
+                          'set forge-verify load' checks them only at forge-load
   --compress-debug-sections=none|zlib
                           Optional ELF debug-section compression (default: none)
   --annotation-record-limit=<n>  Stored comment/equate/reference limit (default: 1000000)

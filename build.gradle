@@ -24,7 +24,8 @@ task distributeExtension {
     dependsOn ":buildExtension"
 }
 
-// The extension JAR bundles the codec for the standalone checker's Zstandard input.
+// The extension JAR bundles the Zstandard codec. Export uses it to read a compressed frame
+// section of the original ELF, and the standalone checker uses it for compressed input.
 repositories { mavenCentral() }
 
 // Task actions run after configuration, when reading Task.project is deprecated (an error from

@@ -7,6 +7,10 @@ does not establish an optimized hosted run. The first successful grouped PR
 measurement is recorded below; subsequent revisions and main publication still
 require their own validation.
 
+Linked GitHub Actions runs record the evidence when it was written. GitHub
+keeps their logs and artifacts for 90 days; after that, the commits and the
+tests named here are the lasting record.
+
 The baseline is main `9326d3acfcc07d880accdefea6d118aa0c4bb2dc`, successful
 run [44376883886](https://github.com/zwilcox/GhidraDwarfForge/actions/runs/44376883886).
 The inventory retains the baseline workflow steps, their command and action hashes,

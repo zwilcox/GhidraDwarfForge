@@ -18,7 +18,7 @@ also checks sidecars with GNU readelf, LLVM and target-specific debugger oracles
 
 ## Pinned target debugger profiles
 
-`build-mips-gdb.py` builds a private GDB 17.1 from a checksum-pinned GNU archive.
+`build-target-gdb.py` builds a private GDB 17.1 from a checksum-pinned GNU archive.
 The default profile selects MIPS. Each build records its source and executable
 hashes, command logs, Python smoke check and data-directory path.
 

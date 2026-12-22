@@ -155,7 +155,7 @@ exit /b %FAKE_HEADLESS_EXIT%
     }
 
     $helpText = (Invoke-Wrapper 0 @('-Help')) -join ' '
-    foreach ($option in @('-Import', '-Program', '-AnalysisTimeout', '-CompressDebugSections')) {
+    foreach ($option in @('-Import', '-Program', '-AnalysisTimeout', '-CompressDebugSections', 'NTFS')) {
         Assert-Condition ($helpText.Contains($option)) "help omitted $option"
     }
     foreach ($invalid in @(

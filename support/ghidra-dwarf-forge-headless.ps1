@@ -38,6 +38,7 @@ function Exit-Usage([string] $Message) {
 if ($Help) {
     Write-Output 'Import an ELF or PE with -Import <file>, or reopen a saved program with -ProjectDirectory <dir> -ProjectName <name> -Program <path>.'
     Write-Output "$($MyInvocation.MyCommand.Name) $($MyInvocation.MyCommand.ParameterSets[0])"
+    Write-Output 'Replacing an existing output on Windows uses a transactional rename, which needs a local NTFS volume. On ReFS, a Dev Drive or a network share, choose unused output names or an NTFS folder.'
     exit 0
 }
 if (-not ($IsLinux -or $IsWindows)) {

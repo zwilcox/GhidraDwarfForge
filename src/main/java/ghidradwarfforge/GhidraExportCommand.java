@@ -529,17 +529,19 @@ public final class GhidraExportCommand {
         var protectedInputs = collectProtectedInputs(paths.input(), null, null);
         CompanionArtifactPublisher.validate(consistency.inputPath(), outputs, protectedInputs.toArray(Path[]::new));
         String sourceName = paths.source().getFileName().toString();
+        // Reject option errors before extraction and decompilation, as the ELF path does.
         int decompileTimeout = GhidraSyntheticSource.timeoutSeconds(options.get("decompile-timeout"));
+        int lineTarget = parseSourceLineTarget(options.get("source-lines"));
+        Consumer<String> diagnostic = message -> script.printerr("GhidraDwarfForge: " + message);
         var extraction = GhidraPeSymbols.extract(currentProgram, image, consistency.observedInput(), target,
-            sourceName, monitor, script::println, decompileTimeout);
+            sourceName, monitor, diagnostic, decompileTimeout);
         var model = extraction.model();
-        var classLayouts = GhidraMsvcRtti.read(currentProgram, image, consistency.observedInput(), monitor, script::println);
-        var control = new ExportControl(monitor::isCancelled, script::println);
+        var classLayouts = GhidraMsvcRtti.read(currentProgram, image, consistency.observedInput(), monitor, diagnostic);
+        var control = new ExportControl(monitor::isCancelled, diagnostic);
         var frames = new HashMap<>(WindowsI386StackFrames.fromUnwind(model.frames(), control));
         frames.putAll(WindowsAmd64Frames.extract(currentProgram, image, consistency.observedInput(),
-            model.program().functions(), monitor, script::println));
+            model.program().functions(), monitor, diagnostic));
         var source = model.program().syntheticSource();
-        int lineTarget = parseSourceLineTarget(options.get("source-lines"));
         var bundle = lineTarget == 0 ? null : ghidradwarfforge.output.SourceBundle.prepare(
             consistency.inputSha256(), sourceName, source, lineTarget, monitor::isCancelled);
         var protectedSourcePaths = new ArrayList<>(protectedInputs);

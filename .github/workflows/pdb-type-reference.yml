@@ -3,12 +3,6 @@ name: x64 type layout compiler debugger reference
 on:
     workflow_dispatch:
     workflow_call:
-    push:
-        branches: [work/pdb-m3-pipeline]
-        paths:
-            - '.github/workflows/pdb-type-reference.yml'
-            - 'src/test/pdb/abi/**'
-            - 'support/ci/install-cdb.ps1'
 
 permissions:
     contents: read

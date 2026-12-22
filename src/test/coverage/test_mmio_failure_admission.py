@@ -24,7 +24,7 @@ def fixture(target='x86_64'):
         'projectBefore': {'Mmio.rep/idata/a.gbf': digest}, 'projectAfter': {'Mmio.rep/idata/a.gbf': digest},
         'artifactPaths': paths, 'strict': {'status': 'PASS', 'uncorroborated_errors': 0},
         'logSha256': digest, 'controls': {'existing.dbg' + s: digest for s in ('', '.c', '.mmio.json')},
-        'baseExport': {'status': 'PASS_LAYOUT_AND_SAVED_SETTINGS', 'gaps': [], 'inputPreservation': 'PASS',
+        'baseExport': {'status': 'PASS_LAYOUT_AND_SAVED_SETTINGS', 'inputPreservation': 'PASS',
             'projectPreservation': 'PASS', 'determinism': 'PASS', 'inputSha256': digest, 'outputsSha256': [digest] * 3,
             'values': {'address': 0x40000000, 'fields': fields, 'raw': 0xa5a5e28d, 'counter': 17,
                 'packed': fields[:2], 'widths': [4, 1, 4, 8], 'unionOffsets': [0] * 5,

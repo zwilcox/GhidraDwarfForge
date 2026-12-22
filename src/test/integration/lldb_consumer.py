@@ -3,9 +3,8 @@ import json
 import os
 import shlex
 import signal
-import socket
 import subprocess
-import time
+from qemu_socket import QemuSocket
 
 
 def versions(debugger, target):
@@ -30,20 +29,13 @@ def run(original, symbols, output, debugger, target, before, after, environment,
         assert not separate_symbol_module
     commands.extend(before)
     qemu = None
-    qlog = None
     try:
         if target == 'aarch64':
-            with socket.socket() as reservation:
-                reservation.bind(('127.0.0.1', 0))
-                port = reservation.getsockname()[1]
             cpu = ['-cpu', qemu_cpu] if qemu_cpu is not None else []
-            qcommand = ['qemu-aarch64-static', *cpu, '-L', '/usr/aarch64-linux-gnu', '-g', str(port), str(original)]
-            (output / 'qemu-command.json').write_text(json.dumps(qcommand, indent=4) + '\n')
-            qlog = (output / 'qemu.log').open('w')
-            qemu = subprocess.Popen(qcommand, stdout=qlog, stderr=subprocess.STDOUT)
-            time.sleep(0.2)
-            assert qemu.poll() is None, 'QEMU exited before LLDB connected'
-            commands.append('gdb-remote 127.0.0.1:' + str(port))
+            qemu = QemuSocket(['qemu-aarch64-static', *cpu, '-L', '/usr/aarch64-linux-gnu'], [original],
+                output / 'qemu.log')
+            (output / 'qemu-command.json').write_text(json.dumps(qemu.command, indent=4) + '\n')
+            commands.append('process connect --plugin gdb-remote ' + qemu.lldb_url())
             if not stop_at_entry:
                 commands.append('continue')
         else:
@@ -76,12 +68,5 @@ def run(original, symbols, output, debugger, target, before, after, environment,
             assert qemu.wait(timeout=5) == 0
         return transcript
     finally:
-        if qemu is not None and qemu.poll() is None:
-            qemu.terminate()
-            try:
-                qemu.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                qemu.kill()
-                qemu.wait()
-        if qlog is not None:
-            qlog.close()
+        if qemu is not None:
+            qemu.close()

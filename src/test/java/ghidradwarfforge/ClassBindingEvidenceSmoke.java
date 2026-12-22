@@ -21,7 +21,6 @@ import ghidra.program.model.data.IntegerDataType;
 import ghidra.program.model.data.Structure;
 import ghidra.program.model.data.StructureDataType;
 import ghidra.program.model.lang.LanguageID;
-import ghidra.program.model.listing.GhidraClass;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.exception.CancelledException;

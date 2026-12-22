@@ -300,7 +300,7 @@ public final class MinimalDwarfSidecarExporter {
     /**
      * Explicit internal integration path for already proved frame rules. The caller
      * must bind the plan to its Ghidra/input evidence and guard staged publication.
-     * The export script uses this path when opted-in unwind recovery produces a frame plan.
+     * Only tests call it. The export script passes its frame plan to DwarfSidecarExporter directly.
      */
     public ExportResult exportWithFrames(Path input, Path output, List<FunctionSymbol> functions,
             SyntheticSourceFile syntheticSource, ProgramTypeModel typeModel,

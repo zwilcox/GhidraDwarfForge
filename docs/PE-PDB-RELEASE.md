@@ -2,6 +2,8 @@
 
 The PE export produces a PDB and synthetic C source for debugging the original C or C++ program in WinDbg. The merged implementation covers x64, x86 under WOW64 and ARM64. ARM32, MIPS, PowerPC and SH4 have static validation and carry an experimental label. [Milestone evidence](#merged-milestone-evidence) · [Release verification](https://github.com/zwilcox/GhidraDwarfForge/issues/280)
 
+Linked GitHub Actions runs record the evidence when it was written. GitHub keeps their logs and artifacts for 90 days; after that, the commits and the tests named here are the lasting record.
+
 The PE backend exports the current names, types, variables and synthetic source from an analyzed Ghidra program. It writes a separate PDB. Ghidra needs access to the original PE to verify target identity and section addresses. On RSDS and NB10 images, the writer preserves the identity recorded by the linker. An image without a CodeView record receives an identity derived from its SHA-256. Export reports identify the policy used and record hashes for the input and both outputs. [Export contract](PE-PDB-CONTRACT.md)
 
 The Windows debugger checks use the original executable, independent source-built compiler PDBs and PDBs produced by the installed extension. They compare addresses, types, synthetic source positions and live variable values. Mismatched PDBs, missing source and unavailable variables each have a different observable result. The x86 fixture also checks the saved return addresses for a call chain with omitted frame pointers. The C++ fixture checks a shared virtual base and the object pointer in the active method and the suspended caller. [WinDbg instructions](../README.md#load-a-pe-export-in-windbg)

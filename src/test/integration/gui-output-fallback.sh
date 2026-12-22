@@ -4,7 +4,7 @@ set -euo pipefail
 if [[ $# -ne 4 ]]; then
     echo "usage: $0 <ghidra-dir> <extension-module-dir> <fixture.stripped> <fixture.reference>" >&2
     echo "requires: Xvfb (or XVFB_BIN), GUI-enabled Java 25+ (or JAVA_BIN), javac," >&2
-    echo "          readelf, llvm-dwarfdump, dwarfdump, gdb" >&2
+    echo "          readelf, llvm-dwarfdump, forge-dwarf-check (or DWARFDUMP), gdb, timeout" >&2
     exit 2
 fi
 

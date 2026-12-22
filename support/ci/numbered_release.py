@@ -9,11 +9,12 @@ import subprocess
 from urllib.parse import urlencode
 import zipfile
 
-from numbered_assets import RELEASE_NUMBER, assemble, digest
+from numbered_assets import MAJOR, RELEASE_NUMBER, assemble, digest
 
 WORKFLOW = ".github/workflows/numbered-release.yml"
 CI_PATH = ".github/workflows/ci.yml"
 SOURCE = "ghidra-dwarf-forge-extension"
+SERIES = f"v{MAJOR}."
 
 
 def output(*args):
@@ -111,14 +112,22 @@ def release_source(release):
 
 
 def queue(github, history, releases):
-    published = sorted((int(tag[3:]), tag) for tag, release in releases.items() if not release["draft"])
+    def number(tag):
+        major, minor = tag[1:].split(".")
+        return int(major), int(minor)
+
+    finished = sorted((number(tag), tag) for tag, release in releases.items() if not release["draft"])
+    published = [(minor, tag) for (major, minor), tag in finished if major == MAJOR]
     start = 0
     commits = [sha for sha, _ in history]
     numbers = [n for n, _ in published]
     if numbers != list(range(len(numbers))):
         raise ValueError("numbered release history is not contiguous")
-    if published:
-        tag = published[-1][1]
+    if finished and finished[-1][0][0] > MAJOR:
+        raise ValueError(f"{finished[-1][1]} is newer than the v{MAJOR} series")
+    # A new series continues after the newest release of an earlier one.
+    if finished:
+        tag = finished[-1][1]
         last = output("git", "rev-parse", f"refs/tags/{tag}^{{commit}}")
         record = release_source(releases[tag])
         if record["tag"] != tag or record["sha"] != last:
@@ -126,7 +135,7 @@ def queue(github, history, releases):
         start = commits.index(last) + 1
     # A partial draft has already reserved this position. A re-run of an older,
     # previously failed merge cannot take its number.
-    reserved = releases.get(f"v1.{len(published)}")
+    reserved = releases.get(f"{SERIES}{len(published)}")
     if reserved:
         reserved_sha = release_source(reserved)["sha"]
         start = commits.index(reserved_sha, start)
@@ -137,7 +146,7 @@ def queue(github, history, releases):
         run = github.ci(sha)
         if not run or run["status"] != "completed":
             break
-        tag = f"v1.{len(published) + len(result)}"
+        tag = f"{SERIES}{len(published) + len(result)}"
         draft = releases.get(tag)
         if run["conclusion"] != "success":
             if draft and draft["target_commitish"] == sha:

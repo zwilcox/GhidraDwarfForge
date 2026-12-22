@@ -16,7 +16,6 @@ import ghidradwarfforge.source.SourceContextMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.math.BigInteger;
-import java.util.List;
 import java.util.TreeMap;
 import java.util.ArrayList;
 import com.google.gson.GsonBuilder;

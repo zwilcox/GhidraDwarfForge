@@ -40,13 +40,17 @@ def main():
         print(archive)
         return
     destination.mkdir(parents=True, exist_ok=True)
-    if os.name == 'nt':
-        with zipfile.ZipFile(archive) as sdk:
+    with zipfile.ZipFile(archive) as sdk:
+        # The archive's single top-level folder names the release, as the workflow's pin does.
+        roots = {name.split('/', 1)[0] for name in sdk.namelist()}
+        if len(roots) != 1:
+            raise ValueError('Ghidra archive must hold one top-level folder')
+        if os.name == 'nt':
             sdk.extractall(destination)
-    else:
+    if os.name != 'nt':
         # Ghidra's launchers and native helper programs need the ZIP's Unix modes.
         subprocess.run(['unzip', '-oq', str(archive), '-d', str(destination)], check=True)
-    install = destination / 'ghidra_12.2_PUBLIC'
+    install = destination / roots.pop()
     if not (install / 'support' / 'analyzeHeadless').is_file():
         raise ValueError('Ghidra archive is missing the headless launcher')
     with Path(os.environ['GITHUB_ENV']).open('a', encoding='utf-8') as output:

@@ -9,12 +9,11 @@ import os
 from pathlib import Path
 import re
 import shutil
-import socket
 import struct
 import subprocess
-import time
 import zlib
 import lldb_consumer
+from qemu_socket import QemuSocket
 from integration_coverage import Collection
 
 
@@ -132,7 +131,6 @@ def main():
     assert not hidden.exists()
     source.rename(hidden)
     emulator = None
-    emulator_log = None
     try:
         environment = {'FORGE_FP_LABELS': str(labels), 'FORGE_FP_MODE': 'forge',
             'FORGE_FP_TARGET': args.target, 'FORGE_FP_BASELINE': '0', 'DEBUGINFOD_URLS': ''}
@@ -143,18 +141,10 @@ def main():
             profile = {'aarch64': ('aarch64', 'aarch64-linux-gnu'),
                 'arm32': ('arm', 'arm-linux-gnueabihf'), 'mips32be': ('mips', 'mips-linux-gnu'),
                 'mips32le': ('mipsel', 'mipsel-linux-gnu')}[args.target]
-            with socket.socket() as reserved:
-                reserved.bind(('127.0.0.1', 0))
-                port = reserved.getsockname()[1]
             sysroot = os.environ.get('FORGE_ARM32_SYSROOT', '/usr/' + profile[1]) if args.target == 'arm32' else '/usr/' + profile[1]
-            emulator_log = (root / 'qemu.log').open('w')
-            emulation = ['qemu-' + profile[0] + '-static', '-L', sysroot,
-                '-g', str(port), str(binary)]
-            (root / 'qemu-command.json').write_text(json.dumps(emulation, indent=4) + '\n')
-            emulator = subprocess.Popen(emulation, stdout=emulator_log, stderr=subprocess.STDOUT)
-            time.sleep(0.2)
-            assert emulator.poll() is None
-            environment['FORGE_FP_REMOTE'] = '127.0.0.1:' + str(port)
+            emulator = QemuSocket(['qemu-' + profile[0] + '-static', '-L', sysroot], [binary], root / 'qemu.log')
+            (root / 'qemu-command.json').write_text(json.dumps(emulator.command, indent=4) + '\n')
+            environment['FORGE_FP_REMOTE'] = str(emulator.path)
             options.append('set sysroot ' + sysroot)
         else:
             environment['FORGE_FP_REMOTE'] = ''
@@ -197,15 +187,8 @@ def main():
             assert str(retained_source) in transcript and 'fp_float_first = first;' in transcript
         assert not source.exists()
     finally:
-        if emulator is not None and emulator.poll() is None:
-            emulator.terminate()
-            try:
-                emulator.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                emulator.kill()
-                emulator.wait()
-        if emulator_log is not None:
-            emulator_log.close()
+        if emulator is not None:
+            emulator.close()
         assert not source.exists()
         hidden.rename(source)
     assert protected == {p: digest(Path(p)) for p in protected}

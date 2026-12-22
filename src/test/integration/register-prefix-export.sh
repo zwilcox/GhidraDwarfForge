@@ -14,16 +14,12 @@ root="$repository/build/test-results/register-prefix-export"
 mkdir -p "$root"
 results=$(mktemp -d "$root/run.XXXXXXXX")
 projects=$(mktemp -d /tmp/forge-register-prefix.XXXXXXXX)
-emulator_pid=
+source "$repository/src/test/integration/qemu-socket.sh"
 cleanup() {
-    if [[ -n "$emulator_pid" ]]; then
-        kill "$emulator_pid" 2>/dev/null || true
-        wait "$emulator_pid" 2>/dev/null || true
-    fi
+    qemu_socket_cleanup
     rm -rf -- "$projects"
 }
 trap cleanup EXIT
-port=$((28000 + $$ % 10000))
 echo "register-prefix-results=$results"
 
 run_gdb() {
@@ -31,12 +27,9 @@ run_gdb() {
     local options=() remote=
     if [[ -n "$sidecar" ]]; then options=(-ex "symbol-file \"$sidecar\""); fi
     if [[ "$target" == aarch64 ]]; then
-        qemu-aarch64-static -L /usr/aarch64-linux-gnu -g "$port" "$executable" \
-            >"$log.qemu" 2>&1 &
-        emulator_pid=$!
-        remote=$port
+        qemu_socket_start "$log.qemu" qemu-aarch64-static /usr/aarch64-linux-gnu "$executable"
+        remote=$qemu_socket_path
         options+=(-ex 'set sysroot /usr/aarch64-linux-gnu')
-        sleep 0.2
     fi
     FORGE_PREFIX_LABELS="$case_root/labels.txt" FORGE_PREFIX_MODE="$mode" \
         FORGE_PREFIX_REMOTE="$remote" timeout 45s gdb-multiarch -q -nx -batch \
@@ -45,7 +38,7 @@ run_gdb() {
         -ex 'set disable-randomization off' -ex "file \"$executable\"" "${options[@]}" \
         -x "$repository/src/test/integration/register-prefix-gdb.py" \
         >"$log" 2>"$log.stderr"
-    if [[ -n "$emulator_pid" ]]; then wait "$emulator_pid"; emulator_pid=; fi
+    if [[ -n "$remote" ]]; then qemu_socket_wait > "$log.qemu.output"; fi
     if [[ -s "$log.stderr" ]]; then
         local vdso='^warning: BFD: warning: system-supplied DSO at 0x[0-9a-f]+ has a corrupt string table index$'
         if [[ "$target" != aarch64 ]] || grep -Ev "$vdso" "$log.stderr" ||

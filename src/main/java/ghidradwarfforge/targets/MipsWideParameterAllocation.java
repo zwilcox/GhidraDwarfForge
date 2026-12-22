@@ -86,7 +86,7 @@ public final class MipsWideParameterAllocation {
             }
             String revised = xml.substring(0, xml.indexOf("<input")) + input(big) +
                 xml.substring(xml.indexOf("</input>") + "</input>".length());
-            var parser = XmlPullParserFactory.create(revised, "audited-N32-allocation", new DefaultHandler(), false);
+            var parser = XmlPullParserFactory.create(revised, "audited-" + profile + "-allocation", new DefaultHandler(), false);
             try {
                 corrected.restoreXml(parser, spec);
             }
@@ -96,7 +96,7 @@ public final class MipsWideParameterAllocation {
         }
         catch (java.security.NoSuchAlgorithmException | org.xml.sax.SAXException |
                 ghidra.xml.XmlParseException error) {
-            throw new IOException("Cannot construct audited N32 parameter allocation", error);
+            throw new IOException("Cannot construct audited " + profile + " parameter allocation", error);
         }
         return (function, task, report) -> {
             task.checkCancelled();

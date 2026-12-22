@@ -27,8 +27,8 @@ entry=$(readelf -h "$input" | awk '/Entry point address:/ { print $NF }')
     -postScript CurateDebuglinkEntry.java "$entry" \
     > "$work/import-and-curate.log" 2>&1
 grep -Fq 'debuglink-research-analyst-name=APPLIED' "$work/import-and-curate.log"
-# Export the saved curated project. The independent save-reopen.sh records the
-# separate initial-import versus reopened type-ordering finding.
+# Export the saved curated project. save-reopen.sh separately checks that the
+# import-session export matches the exports after reopening.
 wrapper="$ghidra/Ghidra/Extensions/GhidraDwarfForge/support/ghidra-dwarf-forge-headless"
 "$wrapper" "--ghidra-dir=$ghidra" "--project-dir=$work/project" \
     --project-name=DebuglinkResearch --program=original.elf \

@@ -3,7 +3,6 @@ package ghidradwarfforge;
 import java.util.ArrayList;
 import java.util.List;
 
-import ghidra.program.model.address.Address;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Instruction;

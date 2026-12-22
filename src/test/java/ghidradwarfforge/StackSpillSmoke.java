@@ -35,7 +35,6 @@ import ghidra.util.task.TaskMonitorAdapter;
 import ghidradwarfforge.dwarf.DwarfRegisterTable;
 import ghidradwarfforge.elf.ElfRegisterProfile;
 import ghidradwarfforge.locations.TargetRegisterMap;
-import ghidradwarfforge.locations.VariableStorageModel.RegisterRelativeStorage;
 
 /** Real decoder positives and independent ordered-pcode lifetime controls. */
 public final class StackSpillSmoke {

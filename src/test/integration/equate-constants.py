@@ -120,7 +120,7 @@ print('equate-gdb=PASS checks=' + str(len(checked)))
     (root / 'result.json').write_text(json.dumps({'status': 'PASS_ISOLATED_PRODUCTION_CONSTANTS',
         'protected': protected, 'artifactSha256': digest(sidecar), 'constants': len(constants),
         'gdbChecks': len(gdb_result), 'gdbSha256': digest(root / 'gdb-result.json'), 'deterministic': True,
-        'scope': 'Production producer; offline target GDB lookup. Default Ghidra wiring and live-frame lookup pending.'}, indent=4) + '\n')
+        'scope': 'Production producer with offline target GDB lookup. annotation-default-export.py covers default Ghidra wiring and live-frame lookup.'}, indent=4) + '\n')
     coverage.finish(root / 'result.json')
     print('equate-constants=PASS ' + str(root))
 

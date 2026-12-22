@@ -1,4 +1,7 @@
-"""Test the packaged symbol-table backend; ordinary export has no alias option."""
+"""Compare GDB's view of exported function aliases with the compiler's symbols.
+
+Ordinary export emits analyst aliases automatically; the callers prepare both variants.
+"""
 import json
 import os
 from pathlib import Path

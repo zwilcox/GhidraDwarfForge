@@ -12,7 +12,7 @@ from unittest.mock import patch
 import urllib.error
 
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = importlib.util.spec_from_file_location('build_mips_gdb', ROOT / 'support/validation/build-mips-gdb.py')
+SPEC = importlib.util.spec_from_file_location('build_target_gdb', ROOT / 'support/validation/build-target-gdb.py')
 builder = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(builder)
 ABC_SHA256 = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'

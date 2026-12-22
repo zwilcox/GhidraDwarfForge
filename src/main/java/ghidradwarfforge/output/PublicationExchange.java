@@ -97,10 +97,13 @@ interface PublicationExchange {
             }
         }
 
+        static final String VOLUME_HINT = "Replacing an existing output on Windows needs a local NTFS volume. " +
+            "On ReFS, a Dev Drive or a network share, choose unused output names or an NTFS folder.";
+
         private static FileSystemException failure(String operation, Path source, Path target) {
             int code = Native.getLastError();
             return new FileSystemException(source.toString(), target.toString(),
-                operation + " failed during atomic output exchange (Win32 error " + code + ")");
+                operation + " failed during atomic output exchange (Win32 error " + code + "). " + VOLUME_HINT);
         }
     }
 }

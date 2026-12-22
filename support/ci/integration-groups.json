@@ -1,6 +1,5 @@
 {
     "schema": 1,
-    "status": "PRESENT_UNVERIFIED_GROUPED_WORKFLOW",
     "baselineCommit": "9326d3acfcc07d880accdefea6d118aa0c4bb2dc",
     "baselineRun": 44376883886,
     "baselineJob": "target-preflight",
@@ -116,7 +115,8 @@
                 "mips32le"
             ],
             "groups": {},
-            "stepSha256": "687c3d69137eb37c59ddc984e61e731132e49735855fdac2c2736ac20798bf7b"
+            "stepSha256": "687c3d69137eb37c59ddc984e61e731132e49735855fdac2c2736ac20798bf7b",
+            "groupedStepSha256": "214a8a3588f89b828f3edafdc7aa76acdbc526229400ce2eec94b773b222149e"
         },
         {
             "id": "target-008",
@@ -127,7 +127,8 @@
                 "arm32"
             ],
             "groups": {},
-            "stepSha256": "fa8af991dfcec8ca7b23a3b56d6ab9dd6d3bca4b2732f61d2aee68a5c8da8d3a"
+            "stepSha256": "fa8af991dfcec8ca7b23a3b56d6ab9dd6d3bca4b2732f61d2aee68a5c8da8d3a",
+            "groupedStepSha256": "958c82f869bd592e889e0b2314d17a1c2c760d3f6d7374e5b716cb961215ddc8"
         },
         {
             "id": "target-009",

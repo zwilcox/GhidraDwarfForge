@@ -47,15 +47,17 @@ cmp "$work/reopened.dbg" "$work/repeat.dbg"
 sha256sum -c "$work/originals.sha256" > "$work/original-preservation.txt"
 sha256sum "$work/initial.dbg" "$work/reopened.dbg" "$work/repeat.dbg" \
     "$work/initial.dbg.c" "$work/reopened.dbg.c" > "$work/artifacts.sha256"
-if cmp -s "$work/initial.dbg" "$work/reopened.dbg"; then
-    echo 'initial-versus-reopened=BYTE_IDENTICAL' > "$work/result.txt"
-else
-    echo 'initial-versus-reopened=DIFFERS_WITH_EQUAL_NORMALIZED_MODEL' > "$work/result.txt"
+# The export made in the import session must match the exports after reopening,
+# as saved-program-determinism.sh requires in CI.
+if ! cmp -s "$work/initial.dbg" "$work/reopened.dbg"; then
     diff -u "$work/initial.before.raw.txt" "$work/reopened.before.raw.txt" \
         > "$work/model.diff" || test "$?" == 1
     diff -u "$work/initial.info.txt" "$work/reopened.info.txt" \
         > "$work/dwarf-info.diff" || test "$?" == 1
+    echo "initial and reopened exports differ; see $work/model.diff and $work/dwarf-info.diff" >&2
+    exit 1
 fi
+echo 'initial-versus-reopened=BYTE_IDENTICAL' > "$work/result.txt"
 printf '%s\n' 'before-after-export-model=UNCHANGED' 'normalized-model=IDENTICAL' \
     'synthetic-source=IDENTICAL' 'repeat-reopened=BYTE_IDENTICAL' >> "$work/result.txt"
 cat "$work/result.txt"

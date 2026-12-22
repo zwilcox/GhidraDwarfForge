@@ -238,6 +238,22 @@ class NumberedRelease(unittest.TestCase):
         self.assertFalse(gh.records["v1.0"]["draft"])
         self.assertEqual(len(gh.uploads), 3)
 
+    def test_new_major_continues_after_the_previous_series(self):
+        gh = Service()
+        first = gh.add(1, "completed", "success")
+        second = gh.add(2, "completed", "success")
+        third = gh.add(3, "completed", "success")
+        for index, sha in enumerate((first, second)):
+            tag = f"v1.{index}"
+            gh.tags[tag] = {"sha": sha, "type": "commit"}
+            gh.records[tag] = dict(id=101 + index, tag_name=tag, draft=False, target_commitish=sha, assets=[],
+                                   body=releases.source_marker({"tag": tag, "sha": sha}))
+        with patch.object(releases, "MAJOR", 2), patch.object(releases, "SERIES", "v2."):
+            self.assertEqual([(c["tag"], c["sha"]) for c in gh.pending()], [("v2.0", third)])
+        gh.records["v3.0"] = dict(gh.records["v1.1"], tag_name="v3.0")
+        with self.assertRaisesRegex(ValueError, "v3.0 is newer than the v1 series"):
+            gh.pending()
+
     def test_plan_starts_at_activation_merge_and_ignores_topic_commits(self):
         gh = Service()
         with tempfile.TemporaryDirectory() as tmp, chdir(tmp):

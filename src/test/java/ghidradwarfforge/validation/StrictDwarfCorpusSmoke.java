@@ -15,7 +15,7 @@ final class StrictDwarfCorpusSmoke {
     private static final Pattern COMPLETE = Pattern.compile("^forge-dwarf-check 1 units=([0-9]+) .* frame_alignment=[0-9]+$", Pattern.MULTILINE);
 
     static void verify(Path corpus) throws Exception {
-        checkInvocation(new String[]{"--version"}, 0, "forge-dwarf-check 1.0.0");
+        checkInvocation(new String[]{"--version"}, 0, StrictDwarfChecker.VERSION);
         for (String[] invalid : new String[][]{{}, {"--verify"}, {"--version", "extra"}, {"--other", "file"},
                 {"--verify", "first", "second"}}) {
             checkInvocation(invalid, 2, "usage: forge-dwarf-check");

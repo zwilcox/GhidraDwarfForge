@@ -60,7 +60,7 @@ final class PdbOwnershipTest {
     private Path sealed(int modules) throws IOException {
         Path file = Files.createTempFile(tmp, "roundtrip-", ".pdb");
         Files.write(file, pdb(modules, PdbOwnership.marker(IMAGE, SOURCE)));
-        PdbOwnership.sealStage(file, IMAGE, SOURCE, () -> false);
+        PdbOwnership.sealStage(file, PdbOwnership.marker(IMAGE, SOURCE), () -> false);
         return file;
     }
 
@@ -240,11 +240,11 @@ final class PdbOwnershipTest {
         ByteBuffer.wrap(invalidDirectory).order(ByteOrder.LITTLE_ENDIAN).putInt(52, -1);
         for (byte[] data : List.of(renamed, invalidDirectory, java.util.Arrays.copyOf(pristine, 55))) {
             Path file = Files.write(tmp.resolve("stage.pdb"), data);
-            assertThrows(IOException.class, () -> PdbOwnership.sealStage(file, IMAGE, SOURCE, () -> false));
+            assertThrows(IOException.class, () -> PdbOwnership.sealStage(file, PdbOwnership.marker(IMAGE, SOURCE), () -> false));
             assertArrayEquals(data, Files.readAllBytes(file));
         }
         Path file = Files.write(tmp.resolve("stage.pdb"), pristine);
-        assertThrows(CancellationException.class, () -> PdbOwnership.sealStage(file, IMAGE, SOURCE, () -> true));
+        assertThrows(CancellationException.class, () -> PdbOwnership.sealStage(file, PdbOwnership.marker(IMAGE, SOURCE), () -> true));
         assertArrayEquals(pristine, Files.readAllBytes(file));
     }
 
@@ -330,7 +330,7 @@ final class PdbOwnershipTest {
         var warning = CompanionArtifactPublisher.stageAndPublishOwnedPair(input, sidecar, source, stages -> {
             Files.write(stages.get(1), sourceBytes);
             Files.write(stages.get(0), pdb(modules, PdbOwnership.marker(imageHash, sourceHash)));
-            PdbOwnership.sealStage(stages.get(0), imageHash, sourceHash, () -> false);
+            PdbOwnership.sealStage(stages.get(0), PdbOwnership.marker(imageHash, sourceHash), () -> false);
             staged.set(true);
         }, (path, previousPdbHash, previousSourceHash) ->
             PdbOwnership.verify(path, previousSourceHash, previousPdbHash, () -> false),
@@ -414,7 +414,7 @@ final class PdbOwnershipTest {
                 Files.writeString(stages.get(1), "source v2");
                 String sourceHash = digest(Files.readAllBytes(stages.get(1)));
                 Files.write(stages.get(0), pdb(2, PdbOwnership.marker(imageHash, sourceHash)));
-                PdbOwnership.sealStage(stages.get(0), imageHash, sourceHash, () -> false);
+                PdbOwnership.sealStage(stages.get(0), PdbOwnership.marker(imageHash, sourceHash), () -> false);
             }, (path, previousPdbHash, previousSourceHash) -> {
                 try (var children = Files.list(tmp)) {
                     assertEquals(2, children.filter(child -> child.getFileName().toString()

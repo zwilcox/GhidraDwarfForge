@@ -30,7 +30,6 @@ import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_TYPEDEF;
 import static ghidradwarfforge.encoding.DwarfConstants.DW_TAG_UNSPECIFIED_PARAMETERS;
 import static ghidradwarfforge.encoding.DwarfConstants.DW_CC_NORMAL;
 import static ghidradwarfforge.encoding.DwarfConstants.DW_CC_NOCALL;
-import ghidradwarfforge.coverage.ExportEmission.Kind;
 import ghidradwarfforge.dwarf.DwarfCompilationUnit.Die;
 import ghidradwarfforge.types.ProgramTypeModel;
 import ghidradwarfforge.types.ClassScopeModel;

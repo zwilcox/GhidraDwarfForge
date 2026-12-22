@@ -119,7 +119,7 @@ def main():
         (root / ('project-' + str(i) + '.json')).write_text(json.dumps(state, indent=4) + '\n')
     (root / 'result.json').write_text(json.dumps({'status': 'PASS_PACKAGED_EQUATE_EVIDENCE',
         'observations': result, 'protected': protected, 'readbackSha256': digest(root / 'read1.json'),
-        'projectUnchanged': True, 'scope': 'Evidence interpretation and constant name planning; no emitted debugger constants yet.'}, indent=4) + '\n')
+        'projectUnchanged': True, 'scope': 'Evidence interpretation and constant name planning. equate-constants.py and annotation-default-export.py cover the emitted debugger constants.'}, indent=4) + '\n')
     coverage.finish(root / 'result.json')
     print('equate-evidence=PASS')
 
