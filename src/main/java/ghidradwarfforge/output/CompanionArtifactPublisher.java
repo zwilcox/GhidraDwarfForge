@@ -93,12 +93,12 @@ public final class CompanionArtifactPublisher {
     }
 
     public static void stageAndPublish(Path input, Path sidecar, Path source, Path companion,
-            StagedWriter writer, PrePublishCheck check) throws Exception {
+            StagedWriter writer, ArtifactPairPublisher.PrePublishCheck check) throws Exception {
         stageAndPublish(input, sidecar, source, companion, writer, check, index -> { });
     }
 
     static void stageAndPublish(Path input, Path sidecar, Path source, Path companion,
-            StagedWriter writer, PrePublishCheck check, InstallHook hook)
+            StagedWriter writer, ArtifactPairPublisher.PrePublishCheck check, InstallHook hook)
             throws Exception {
         logWarning(stageAndPublish(input, List.of(sidecar, source, companion),
             stages -> writer.write(stages.get(0), stages.get(1), stages.get(2)), check, hook));
@@ -106,7 +106,7 @@ public final class CompanionArtifactPublisher {
 
     /** First two paths are sidecar/source; remaining paths are generation-bound companions. */
     public static void stageAndPublish(Path input, List<Path> outputs,
-            GenerationWriter writer, PrePublishCheck check) throws Exception {
+            GenerationWriter writer, ArtifactPairPublisher.PrePublishCheck check) throws Exception {
         logWarning(stageAndPublish(input, outputs, writer, check, index -> { }));
     }
 
@@ -117,35 +117,35 @@ public final class CompanionArtifactPublisher {
 
     /** A returned warning means all outputs were committed and private cleanup needs attention. */
     public static Optional<IOException> stageAndPublish(Path input, List<Path> outputs, GenerationWriter writer,
-            PrePublishCheck check, PrePublishCheck pollCancellation)
+            ArtifactPairPublisher.PrePublishCheck check, ArtifactPairPublisher.PrePublishCheck pollCancellation)
             throws Exception {
         return stageAndPublish(input, outputs, writer, check, pollCancellation, index -> { });
     }
 
     /** Publish an attachment preparation only when both selected names are still available. */
     public static Optional<IOException> stageAndPublishNewPair(Path input, Path sidecar, Path source,
-            GenerationWriter writer, PrePublishCheck check,
-            PrePublishCheck pollCancellation) throws Exception {
+            GenerationWriter writer, ArtifactPairPublisher.PrePublishCheck check,
+            ArtifactPairPublisher.PrePublishCheck pollCancellation) throws Exception {
         return publishResolved(resolve(input, List.of(sidecar, source)), true, StagePermissions.EXPORT, writer, check, pollCancellation, index -> { });
     }
 
     /** Create a new pair or verify ownership of both existing regular files before exchanging them. */
     public static Optional<IOException> stageAndPublishOwnedPair(Path input, Path sidecar, Path source,
-            GenerationWriter writer, PairOwnership ownership, PrePublishCheck check,
-            PrePublishCheck pollCancellation) throws Exception {
+            GenerationWriter writer, PairOwnership ownership, ArtifactPairPublisher.PrePublishCheck check,
+            ArtifactPairPublisher.PrePublishCheck pollCancellation) throws Exception {
         return publishResolved(resolve(input, List.of(sidecar, source)), false, StagePermissions.EXPORT,
             writer, check, pollCancellation, index -> { }, Objects.requireNonNull(ownership));
     }
 
     static Optional<IOException> stageAndPublish(Path input, List<Path> outputs, GenerationWriter writer,
-            PrePublishCheck check, InstallHook hook) throws Exception {
+            ArtifactPairPublisher.PrePublishCheck check, InstallHook hook) throws Exception {
         // The original overload accepts one combined monitor/consistency callback.
         // Its callers can cancel during a long digest even before the writer starts.
         return stageAndPublish(input, outputs, writer, check, check, hook);
     }
 
     static Optional<IOException> stageAndPublish(Path input, List<Path> outputs, GenerationWriter writer,
-            PrePublishCheck check, PrePublishCheck pollCancellation,
+            ArtifactPairPublisher.PrePublishCheck check, ArtifactPairPublisher.PrePublishCheck pollCancellation,
             InstallHook hook) throws Exception {
         return publishResolved(resolve(input, outputs), false, StagePermissions.EXPORT, writer, check, pollCancellation, hook);
     }
@@ -157,14 +157,14 @@ public final class CompanionArtifactPublisher {
 
     static Optional<IOException> publishResolved(List<Path> targets, boolean exclusive, StagePermissions permissions,
             GenerationWriter writer,
-            PrePublishCheck check, PrePublishCheck pollCancellation,
+            ArtifactPairPublisher.PrePublishCheck check, ArtifactPairPublisher.PrePublishCheck pollCancellation,
             InstallHook hook) throws Exception {
         return publishResolved(targets, exclusive, permissions, writer, check, pollCancellation, hook, null);
     }
 
     private static Optional<IOException> publishResolved(List<Path> targets, boolean exclusive, StagePermissions permissions,
-            GenerationWriter writer, PrePublishCheck check,
-            PrePublishCheck pollCancellation, InstallHook hook, PairOwnership ownership)
+            GenerationWriter writer, ArtifactPairPublisher.PrePublishCheck check,
+            ArtifactPairPublisher.PrePublishCheck pollCancellation, InstallHook hook, PairOwnership ownership)
             throws Exception {
         Objects.requireNonNull(writer, "writer");
         Objects.requireNonNull(pollCancellation, "pollCancellation");
@@ -432,7 +432,7 @@ public final class CompanionArtifactPublisher {
         }
     }
 
-    private static State observe(Path path, PrePublishCheck check) throws Exception {
+    private static State observe(Path path, ArtifactPairPublisher.PrePublishCheck check) throws Exception {
         check.check();
         BasicFileAttributes attributes;
         try {
@@ -485,7 +485,7 @@ public final class CompanionArtifactPublisher {
     }
 
     private static void requireUnchanged(Path path, State expected,
-            PrePublishCheck check) throws Exception {
+            ArtifactPairPublisher.PrePublishCheck check) throws Exception {
         if (!Objects.equals(expected, observe(path, check))) {
             throw new IOException("generation destination changed concurrently: " + path);
         }

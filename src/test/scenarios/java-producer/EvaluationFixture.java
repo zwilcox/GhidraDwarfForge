@@ -17,7 +17,7 @@ import ghidradwarfforge.elf.ElfImage;
 import ghidradwarfforge.elf.MatchedElfSidecarWriter;
 import ghidradwarfforge.locations.VariableStorageModel;
 import ghidradwarfforge.nativeapi.MinimalDwarfSidecarExporter;
-import ghidradwarfforge.output.PrePublishCheck;
+import ghidradwarfforge.output.ArtifactPairPublisher;
 import ghidradwarfforge.output.CompanionArtifactPublisher;
 import ghidradwarfforge.output.OutputPathPolicy;
 import ghidradwarfforge.source.SyntheticSourceFile;
@@ -158,7 +158,7 @@ record EvaluationFixture(String function, long start, long size, long split, lon
     }
 
     void export(String backend, Path input, Path output, BooleanSupplier cancelled,
-            PrePublishCheck beforePublish) throws Exception {
+            ArtifactPairPublisher.PrePublishCheck beforePublish) throws Exception {
         var paths = OutputPathPolicy.resolve(input, output);
         var elf = ElfImage.readForExport(paths.input());
         var frame = frameFor(elf);

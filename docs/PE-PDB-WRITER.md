@@ -58,7 +58,7 @@ Each milestone adds to the streams of the previous one. lld's PDB for the fixtur
 
 ## What the writer writes now
 
-**PRESENT, M1 ([#264](https://github.com/zwilcox/GhidraDwarfForge/issues/264)).** `PdbWriter.write` given a `PdbContent` with only an identity and machine, and no sections, modules or symbols, writes the M1 row above:
+**PRESENT, M1 ([#264](https://github.com/zwilcox/GhidraDwarfForge/issues/264)).** `PdbWriter.writeEmpty(identity, machine)` writes the M1 row above:
 - the MSF container, with 4096-byte blocks, both free page maps at every 4096-block interval, and the stream directory with its block map;
 - stream 0 empty, then the PDB info stream, empty TPI and IPI streams, the DBI header with the same age, an empty `/LinkInfo` and an empty `/names` table.
 

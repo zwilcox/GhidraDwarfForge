@@ -38,6 +38,9 @@ def observe_alias(original, sidecar):
 
 
 def main():
+    # Every recorded result relies on the assertions below; python3 -O would remove them.
+    if not __debug__:
+        raise SystemExit('MMIO export validation requires Python assertions. Run without -O.')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ghidra', type=Path, required=True)
     parser.add_argument('--references', type=Path, required=True)

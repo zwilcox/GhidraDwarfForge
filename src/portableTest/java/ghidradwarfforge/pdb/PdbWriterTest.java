@@ -31,11 +31,6 @@ class PdbWriterTest {
     private static final byte[] GUID = HEX.parseHex("13487ed8c01b44e64c4c44205044422e");
     private static final PdbIdentity IDENTITY = new PdbIdentity(GUID, 1, 0xd87e4813L);
 
-    /** A PDB with the given identity and COFF machine and no sections, modules or symbols. */
-    private static byte[] writeEmpty(PdbIdentity identity, int machine) {
-        return PdbWriter.write(new PdbContent(identity, machine, 0, List.of(), List.of(), List.of()));
-    }
-
     /** The PDB info stream lld 18.1.3 wrote for the #262 prototype fixture, with /names as stream 13. */
     private static final String LLD_INFO_STREAM = "942e310113487ed80100000013487ed8c01b44e64c4c44205044422e11000000"
         + "2f4c696e6b496e666f002f6e616d65730002000000040000000100000006000000000000000a0000000d00000000000000"
@@ -179,7 +174,7 @@ class PdbWriterTest {
 
     @Test
     void emptyPdbHasTheFixedStreams() {
-        var msf = new MsfReader(writeEmpty(IDENTITY, 0x8664));
+        var msf = new MsfReader(PdbWriter.writeEmpty(IDENTITY, 0x8664));
         assertEquals(MsfWriter.BLOCK_SIZE, msf.blockSize);
         assertEquals(1, msf.freePageMapBlock);
         assertEquals(3, msf.blockMap);
@@ -222,21 +217,21 @@ class PdbWriterTest {
     @Test
     void writesTheSuppliedAgeAndMachine() {
         var identity = new PdbIdentity(GUID, 0xfffffffeL, 0x80000001L);
-        var msf = new MsfReader(writeEmpty(identity, 0xaa64));
+        var msf = new MsfReader(PdbWriter.writeEmpty(identity, 0xaa64));
         assertEquals(0xfffffffe, msf.stream(PdbWriter.PDB_STREAM).getInt(8));
         assertEquals(0x80000001, msf.stream(PdbWriter.PDB_STREAM).getInt(4));
         assertEquals(0xfffffffe, msf.stream(PdbWriter.DBI_STREAM).getInt(8));
         assertEquals(0xaa64, Short.toUnsignedInt(msf.stream(PdbWriter.DBI_STREAM).getShort(58)));
-        assertThrows(IllegalArgumentException.class, () -> writeEmpty(identity, 0x10000));
-        assertThrows(IllegalArgumentException.class, () -> writeEmpty(identity, -1));
+        assertThrows(IllegalArgumentException.class, () -> PdbWriter.writeEmpty(identity, 0x10000));
+        assertThrows(IllegalArgumentException.class, () -> PdbWriter.writeEmpty(identity, -1));
     }
 
     @Test
     void sameInputGivesTheSameBytes() {
-        byte[] first = writeEmpty(IDENTITY, 0x8664);
-        byte[] second = writeEmpty(new PdbIdentity(GUID.clone(), 1, 0xd87e4813L), 0x8664);
+        byte[] first = PdbWriter.writeEmpty(IDENTITY, 0x8664);
+        byte[] second = PdbWriter.writeEmpty(new PdbIdentity(GUID.clone(), 1, 0xd87e4813L), 0x8664);
         assertArrayEquals(first, second);
-        assertFalse(Arrays.equals(first, writeEmpty(new PdbIdentity(GUID, 2, 0xd87e4813L), 0x8664)));
+        assertFalse(Arrays.equals(first, PdbWriter.writeEmpty(new PdbIdentity(GUID, 2, 0xd87e4813L), 0x8664)));
     }
 
     @Test
@@ -291,7 +286,7 @@ class PdbWriterTest {
     @Test
     void llvmPdbutilReadsTheEmptyPdb(@TempDir Path directory) throws IOException, InterruptedException {
         Path pdb = directory.resolve("empty.pdb");
-        Files.write(pdb, writeEmpty(IDENTITY, 0x8664));
+        Files.write(pdb, PdbWriter.writeEmpty(IDENTITY, 0x8664));
         String output = pdbutil("dump", "-summary", "-streams", "-string-table", "-modules", "-files", "-types", "-ids",
             "-globals", "-publics", pdb.toString());
         assertTrue(output.contains("GUID: {D87E4813-1BC0-E644-4C4C-44205044422E}"), brief(output));
