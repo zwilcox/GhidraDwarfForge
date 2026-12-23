@@ -95,16 +95,19 @@ public final class CoverageReportTool {
                 return 0;
             }
             out.println("Reported coverage only; no referenced artifact was opened or independently validated.");
-            var profile = report.coverage().profile();
-            var display = new CoverageReportClaims(new CoverageReportJson.Profile(safe(profile.languageId()),
-                safe(profile.compilerSpecId())), report.coverage().coverage());
+            var claims = report.coverage();
+            var functions = claims.coverage() == null ? null : claims.coverage().functions();
+            var display = new CoverageReportClaims(new CoverageReportJson.Profile(safe(claims.profile().languageId()),
+                safe(claims.profile().compilerSpecId())), claims.summary(), claims.coverage(), claims.typeEvidence(),
+                functions == null ? safe(claims.omittedDetail()) : null);
             out.println(CoveragePresentation.summary(display, report.claims().status().name())
                 .replace("Select a function for provenance and omission reasons. Save report retains all evidence.",
                     "Use --function 0xENTRY for provenance and omission reasons. The selected JSON retains complete evidence."));
-            if (options.containsKey("--summary")) { check(cancelled, out); return 0; }
+            if (functions == null && selected != null) throw new IOException("this report has no coverage for each function");
+            if (options.containsKey("--summary") || functions == null) { check(cancelled, out); return 0; }
             boolean found = selected == null;
             if (selected == null) out.println(String.join("\t", CoveragePresentation.COLUMNS));
-            for (var function : report.coverage().coverage().functions()) {
+            for (var function : functions) {
                 check(cancelled, out);
                 if (selected != null) {
                     if (function.function().address() == selected) {

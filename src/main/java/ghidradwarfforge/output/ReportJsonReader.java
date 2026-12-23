@@ -35,6 +35,15 @@ final class ReportJsonReader extends Reader {
         }
     }
 
+    /** The report is larger than its reader accepts. Nothing else is known to be wrong with it. */
+    static final class LimitException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        LimitException(String message) {
+            super(message);
+        }
+    }
+
     private enum BareToken { NONE, INTEGER, NULL }
 
     private final Reader input;
@@ -186,7 +195,7 @@ final class ReportJsonReader extends Reader {
 
     private void decodedUnit(char character) throws IOException {
         if (++stringUnits > limits.stringUnits()) {
-            throw invalid("string exceeds safety limit " + limits.stringUnits() + " UTF-16 units");
+            throw oversized("string exceeds safety limit " + limits.stringUnits() + " UTF-16 units");
         }
         if (highSurrogate) {
             if (!Character.isLowSurrogate(character)) {
@@ -220,6 +229,10 @@ final class ReportJsonReader extends Reader {
         return new IOException("invalid or unsupported report JSON: " + detail);
     }
 
+    private static LimitException oversized(String detail) {
+        return new LimitException("invalid or unsupported report JSON: " + detail);
+    }
+
     @Override
     public void close() throws IOException {
         input.close();
@@ -245,7 +258,7 @@ final class ReportJsonReader extends Reader {
                 // One extra byte distinguishes exact-limit EOF from over-limit
                 // input; it is never delivered to the decoder or accumulated.
                 if (input.read() != -1) {
-                    throw invalid("input exceeds safety limit " + limit + " bytes");
+                    throw oversized("input exceeds safety limit " + limit + " bytes");
                 }
                 return -1;
             }

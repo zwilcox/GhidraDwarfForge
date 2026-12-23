@@ -169,7 +169,110 @@ public final class ExportReportCoverageSmoke {
             rejectAll(terminal.toString(), LIMITS);
         }
         bindingControls(payload);
+        totalsOnly(coverageClaims);
         System.out.println("export-report-coverage=PASS rejected=" + rejected + " sampled-cancellations=256");
+    }
+
+    /** A report over a reader limit gets shorter. It must not stop the export that it describes. */
+    private static void totalsOnly(CoverageReportClaims claims) throws Exception {
+        for (boolean partial : List.of(false, true)) {
+            var report = ExportReportClaimsFixtures.completed(partial, 1);
+            String complete = report.toJsonWithCoverage(claims, () -> false);
+            require(report.prepare(claims, () -> false).equals(new ExportReport.Prepared(complete, null)), "small report was shortened");
+            var document = JsonParser.parseString(complete).getAsJsonObject();
+            int bytes = complete.getBytes(StandardCharsets.UTF_8).length;
+            int all = values(document);
+            int coverage = values(document.get("coverage"));
+            // Every limit that a large program can reach shortens the report.
+            for (var limits : List.of(limits(bytes - 1, all, 8), limits(bytes, all - 1, 8),
+                    new ReportJsonReader.Limits(bytes, 65536, 8, all, 250000, coverage - 1, all))) {
+                var prepared = prepare(report, claims, limits);
+                var written = JsonParser.parseString(prepared.json()).getAsJsonObject();
+                var totals = written.getAsJsonObject("coverage");
+                require(totals.keySet().equals(java.util.Set.of("definitionVersion", "addressModel", "profile", "summary", "omittedDetail")) &&
+                    totals.get("definitionVersion").getAsInt() == 3 &&
+                    totals.get("summary").equals(document.getAsJsonObject("coverage").get("summary")), "short report changed the totals");
+                require(totals.get("omittedDetail").getAsString().equals(prepared.omittedDetail()) &&
+                    prepared.omittedDetail().matches(".*(budget|limit) [0-9]+\\)\\."), "short report hides its reason");
+                for (String field : document.keySet()) {
+                    if (!field.equals("coverage")) require(written.get(field).equals(document.get(field)), "short report changed " + field);
+                }
+                for (int mode = 0; mode < 3; mode++) {
+                    var read = read(prepared.json(), mode, limits, () -> false);
+                    require(read.claims().counts().equals(report.counts()) && read.claims().status() == report.status(), "short report lost its counts");
+                    if (mode == 2) {
+                        require(read.coverage().equals(claims.totalsOnly(prepared.omittedDetail())), "short report lost its totals");
+                    }
+                }
+            }
+        }
+        // With many functions, the lists can be too large even without their coverage.
+        var lists = manyMessages(5000);
+        int totals = values(JsonParser.parseString(CoverageReportJson.write(claims.totalsOnly("reason"), () -> false)));
+        for (var expected : java.util.Map.of(5000, 5000, 4999, 4096, 4095, 0).entrySet()) {
+            int entries = expected.getValue();
+            var limits = new ReportJsonReader.Limits(LIMITS.bytes(), 65536, 8, 1_000_000, expected.getKey(), totals, 6_000_000);
+            var prepared = prepare(lists, claims, limits);
+            var written = JsonParser.parseString(prepared.json()).getAsJsonObject();
+            require(written.getAsJsonArray("diagnostics").size() == entries &&
+                written.getAsJsonObject("counts").get("diagnostics").getAsInt() == 5000, "expected " + entries + " messages");
+            require(prepared.omittedDetail().contains("lists stop at " + entries + " entries") == (entries != 5000), "report hides its shorter lists");
+            require(read(prepared.json(), 0, limits, () -> false).claims().counts().diagnostics() == 5000, "reader lost the complete count");
+        }
+        // Only its size may shorten a report. A wrong or cancelled one still fails.
+        try { ExportReportClaimsFixtures.completed(true).prepare(claims, () -> false); throw new AssertionError("shortened a report about other functions"); }
+        catch (IOException expected) { require(expected.getMessage().contains("function population"), "wrong failure: " + expected); }
+        try { lists.prepare(claims, () -> true); throw new AssertionError("ignored cancellation"); }
+        catch (CancellationException expected) { }
+        rejectWrongTotals(claims);
+    }
+
+    private static ExportReport.Prepared prepare(ExportReport report, CoverageReportClaims claims, ReportJsonReader.Limits limits) {
+        try { return report.prepare(claims, () -> false, limits); }
+        catch (IOException stopped) { throw new AssertionError("report size stopped the export", stopped); }
+    }
+
+    private static ExportReport manyMessages(int count) {
+        var report = ExportReportClaimsFixtures.completed(false, 1);
+        for (int index = 0; index < count; index++) report = report.withPublicationWarning("message " + index);
+        return report;
+    }
+
+    private static void rejectWrongTotals(CoverageReportClaims claims) throws Exception {
+        var report = ExportReportClaimsFixtures.completed(true, 1);
+        int bytes = report.toJsonWithCoverage(claims, () -> false).getBytes(StandardCharsets.UTF_8).length;
+        String text = prepare(report, claims, new ReportJsonReader.Limits(bytes - 1, 65536, 8, 1_000_000, 250000)).json();
+        read(text, 0, LIMITS, () -> false);
+        var changes = new java.util.LinkedHashMap<String, java.util.function.Consumer<JsonObject>>();
+        changes.put("no reason", value -> value.getAsJsonObject("coverage").remove("omittedDetail"));
+        changes.put("blank reason", value -> value.getAsJsonObject("coverage").addProperty("omittedDetail", " "));
+        changes.put("rows", value -> value.getAsJsonObject("coverage").add("functions", new JsonArray()));
+        changes.put("complete version", value -> value.getAsJsonObject("coverage").addProperty("definitionVersion", 2));
+        changes.put("function total", value -> value.getAsJsonObject("coverage").getAsJsonObject("summary").addProperty("functions", "2"));
+        changes.put("source total", value -> value.getAsJsonObject("coverage").getAsJsonObject("summary").getAsJsonObject("source").addProperty("functions", "2"));
+        changes.put("signature total", value -> value.getAsJsonObject("coverage").getAsJsonObject("summary").addProperty("unknownSignatureFunctions", "2"));
+        changes.put("unknown globals", value -> {
+            value.getAsJsonObject("coverage").getAsJsonObject("summary").addProperty("recoveredGlobalsKnown", "NO");
+            value.getAsJsonObject("coverage").getAsJsonObject("summary").addProperty("recoveredGlobals", "1");
+        });
+        changes.put("longer list", value -> value.getAsJsonArray("diagnostics").add("uncounted"));
+        changes.put("status", value -> value.addProperty("status", "SUCCESS"));
+        for (var change : changes.entrySet()) {
+            var changed = JsonParser.parseString(text).getAsJsonObject();
+            change.getValue().accept(changed);
+            try { read(changed.toString(), 0, LIMITS, () -> false); throw new AssertionError("accepted totals with a wrong " + change.getKey()); }
+            catch (IOException expected) { rejected++; }
+        }
+        // A list may be shorter than its count here. The detailed reader needs every entry.
+        var shorter = JsonParser.parseString(text).getAsJsonObject();
+        shorter.getAsJsonArray("diagnostics").remove(0);
+        read(shorter.toString(), 0, LIMITS, () -> false);
+        read(text, 1, LIMITS, () -> false);
+        try { read(shorter.toString(), 1, LIMITS, () -> false); throw new AssertionError("detailed reader returned part of a list"); }
+        catch (IOException expected) { require(expected.getMessage().contains("stop before their counts"), "wrong failure: " + expected); }
+        var complete = JsonParser.parseString(report.toJsonWithCoverage(claims, () -> false)).getAsJsonObject();
+        complete.getAsJsonArray("diagnostics").remove(0);
+        rejectAll(complete.toString(), LIMITS);
     }
 
     private static void bindingControls(String payload) throws Exception {

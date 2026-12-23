@@ -87,9 +87,13 @@ def claims(report):
     require(report["failure"] is None and report["validation"] == {"status": "NOT_RUN"},
             "unexpected failure or validator attestation")
     require("functionStaticVariables" in report["counts"], "unsupported historical shape")
+    # A report too large to keep in full has coverage totals only and may stop its lists early.
+    shortened = report.get("coverage", {}).get("definitionVersion") == 3
     for count, inventory in CARDINALITIES.items():
-        require(report["counts"][count] == len(report[inventory]), "report cardinality mismatch")
-    partial = any(report[inventory] for inventory in CARDINALITIES.values())
+        listed = len(report[inventory])
+        require(listed <= report["counts"][count] if shortened else listed == report["counts"][count],
+                "report cardinality mismatch")
+    partial = any(report["counts"][count] for count in CARDINALITIES)
     require(report["status"] == ("PARTIAL" if partial else "SUCCESS"), "report status mismatch")
     if report["schemaVersion"] in (1, 3):
         require("coverage" not in report, "legacy report unexpectedly carries coverage")
@@ -104,8 +108,14 @@ def claims(report):
 def coverage_claims(report):
     """Independent source population arithmetic; artifact truth needs raw DWARF/GDB oracles."""
     coverage = report["coverage"]
-    require(coverage["definitionVersion"] in (1, 2) and coverage["addressModel"] == "ELF_LINK_TIME",
+    require(coverage["definitionVersion"] in (1, 2, 3) and coverage["addressModel"] == "ELF_LINK_TIME",
             "unsupported coverage definition or address model")
+    if coverage["definitionVersion"] == 3:
+        require(coverage.keys() == {"definitionVersion", "addressModel", "profile", "summary", "omittedDetail"} and
+                coverage["omittedDetail"].strip(), "totals-only coverage has rows or no reason")
+        require(coverage["summary"]["functions"] == coverage["summary"]["source"]["functions"] ==
+                str(report["counts"]["functionsExported"]), "coverage function population differs")
+        return
     functions = coverage["functions"]
     require(coverage["summary"]["functions"] == str(len(functions)) ==
             str(report["counts"]["functionsExported"]), "coverage function population differs")

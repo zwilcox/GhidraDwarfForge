@@ -110,6 +110,7 @@ public final class CoverageComparisonSmoke {
             var basicComparison = run("--report", before.toString(), "--before", basic.toString());
             require(basicComparison.status() == 2 && basicComparison.out().contains("Coverage unavailable in the earlier report (schema 3)"),
                 "basic comparison fabricated");
+            totalsOnly(directory, before);
             var out = new StringWriter();
             var err = new StringWriter();
             require(CoverageReportTool.run(new String[] {"--report", before.toString()}, new PrintWriter(out), new PrintWriter(err), () -> true) == 11,
@@ -134,6 +135,27 @@ public final class CoverageComparisonSmoke {
 
     static String report(String name, List<Long> decoded, List<Long> anchors, List<Long> visible) throws Exception {
         return report(100, name, decoded, anchors, visible);
+    }
+
+    /** Totals can be shown. Function rows and comparisons need the complete report. */
+    private static void totalsOnly(Path directory, Path complete) throws Exception {
+        var claims = ExportReportClaims.readWithCoverage(complete, () -> false).coverage();
+        Path totals = Files.writeString(directory.resolve("totals.json"), ExportReportClaimsFixtures.completed(false, 1)
+            .toJsonWithCoverage(claims.totalsOnly("too large\u001b[31m"), () -> false));
+        String shown = run("--report", complete.toString(), "--summary").out().replace(
+            "Use --function 0xENTRY for provenance and omission reasons. The selected JSON retains complete evidence.",
+            "too large\\u001b[31m");
+        for (String[] mode : new String[][] {{"--report", totals.toString()}, {"--report", totals.toString(), "--summary"}}) {
+            require(run(mode).equals(new Run(0, shown, "")), "totals differ from the complete report: " + run(mode));
+        }
+        require(run("--report", totals.toString(), "--terminal-status").equals(new Run(0, "", "")), "totals-only report is not a completed export");
+        Run function = run("--report", totals.toString(), "--function", "0x64");
+        require(function.status() == 1 && function.err().contains("no coverage for each function"), "missing function rows were not reported: " + function);
+        for (var pair : List.of(List.of(totals, complete, "earlier"), List.of(complete, totals, "current"))) {
+            Run compared = run("--report", pair.get(1).toString(), "--before", pair.get(0).toString());
+            require(compared.status() == 2 && compared.out().contains("The " + pair.get(2) + " report has coverage totals only"),
+                "compared functions that a report leaves out: " + compared);
+        }
     }
 
     private static void crossingAddresses(Path directory) throws Exception {

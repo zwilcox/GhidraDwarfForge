@@ -37,15 +37,38 @@ import ghidradwarfforge.types.TypeGraph.TypeRef;
  * Structurally consistent reported metrics, not verified original/source/DWARF
  * facts or attachment authority. No referenced artifact is opened. Type-union
  * counts cannot establish canonical graph identity without the producer graph.
+ * A report too large for its reader keeps only the summary. Its coverage is then
+ * null, and omittedDetail says what is missing and why.
  */
-public record CoverageReportClaims(CoverageReportJson.Profile profile, ExportCoverage coverage,
-        CoverageTypeEvidence typeEvidence) {
+public record CoverageReportClaims(CoverageReportJson.Profile profile, Summary summary, ExportCoverage coverage,
+        CoverageTypeEvidence typeEvidence, String omittedDetail) {
+    /** Totals over the whole program. */
+    public record Summary(long functions, long unknownSignatures, boolean globalsKnown, long globals,
+            SourceCoverageInventory.Union source, VariableCoverageTotals variables,
+            Map<Kind, VariableCoverageTotals> byKind, TypeCoverage types) {
+        static Summary of(ExportCoverage coverage) {
+            return new Summary(coverage.functions().size(), coverage.unknownSignatureFunctions(),
+                coverage.recoveredGlobalsKnown(), coverage.recoveredGlobals().size(), coverage.sourceUnion(),
+                coverage.variables(), coverage.variablesByKind(), coverage.functionTypeUnion());
+        }
+    }
+
+    public CoverageReportClaims(CoverageReportJson.Profile profile, ExportCoverage coverage, CoverageTypeEvidence typeEvidence) {
+        this(profile, Summary.of(coverage), coverage, typeEvidence, null);
+    }
     /** Legacy definition one remains byte-compatible and has no individual graph evidence. */
     public CoverageReportClaims(CoverageReportJson.Profile profile, ExportCoverage coverage) { this(profile, coverage, null); }
-    public int definitionVersion() { return typeEvidence == null ? 1 : 2; }
+    public int definitionVersion() { return coverage == null ? 3 : typeEvidence == null ? 1 : 2; }
     public CoverageReportClaims {
         java.util.Objects.requireNonNull(profile);
-        java.util.Objects.requireNonNull(coverage);
+        java.util.Objects.requireNonNull(summary);
+        if ((coverage == null) != (omittedDetail != null) || coverage == null && typeEvidence != null) {
+            throw new IllegalArgumentException("coverage needs either its rows or the reason they are missing");
+        }
+    }
+
+    CoverageReportClaims totalsOnly(String omittedDetail) {
+        return new CoverageReportClaims(profile, summary, null, null, omittedDetail);
     }
 
     public static CoverageReportClaims read(Path input, BooleanSupplier cancelled) throws IOException {
@@ -85,13 +108,12 @@ public record CoverageReportClaims(CoverageReportJson.Profile profile, ExportCov
     private record FunctionFields(FunctionSymbol symbol, SourceCoverageInventory.FunctionInventory source,
             ExportCoverage.SignatureEvidence signature, TypeCoverage types, VariableCoverageTotals variables,
             Map<Kind, VariableCoverageTotals> byKind, String typeProvenance) { }
-    private record Summary(long functions, long unknownSignatures, boolean globalsKnown, long globals,
-            SourceCoverageInventory.Union source, VariableCoverageTotals variables,
-            Map<Kind, VariableCoverageTotals> byKind, TypeCoverage types) { }
 
     private static final class Parser extends ReportValueReader {
-        private static final Set<String> ROOT = Set.of("definitionVersion", "addressModel", "profile", "summary",
-            "functions", "variables", "recoveredGlobals", "storageEvidenceDetails");
+        private static final Set<String> ROOT = Set.of("definitionVersion", "addressModel", "profile", "summary");
+        private static final Set<String> ROWS = Set.of("functions", "variables", "recoveredGlobals", "storageEvidenceDetails");
+        private static final Set<String> OPTIONAL = Set.of("functions", "variables", "recoveredGlobals",
+            "storageEvidenceDetails", "typeNodes", "functionTypeRoots", "omittedDetail");
         private static final List<String> TYPE_FIELDS = List.of("recoveredRoots", "emittedRoots", "opaqueFreeEmittedRoots",
             "recoveredNodes", "resolvedEmittedNodes", "opaqueEmittedNodes", "notEmittedNodes", "implicitVoidNodes", "emittedImplicitVoidNodes");
         private static final Set<String> VARIABLE_TOTALS = Set.of("recoveredVariables", "emittedVariables", "variablesWithLocation",
@@ -103,7 +125,7 @@ public record CoverageReportClaims(CoverageReportJson.Profile profile, ExportCov
 
         CoverageReportClaims document() throws IOException {
             Map<String, Object> root = new HashMap<>();
-            object("coverage", ROOT, Set.of("typeNodes", "functionTypeRoots"), name -> root.put(name, switch (name) {
+            object("coverage", ROOT, OPTIONAL, name -> root.put(name, switch (name) {
                 case "definitionVersion" -> integer();
                 case "addressModel" -> text(true);
                 case "profile" -> profile();
@@ -114,14 +136,23 @@ public record CoverageReportClaims(CoverageReportJson.Profile profile, ExportCov
                 case "storageEvidenceDetails" -> storageDetails();
                 case "typeNodes" -> list(this::typeNode);
                 case "functionTypeRoots" -> typeRoots();
+                case "omittedDetail" -> text(true);
                 default -> throw new AssertionError();
             }));
             int definition = get(root, "definitionVersion");
-            require(definition == 1 || definition == 2, "unsupported metric definition");
+            require(definition >= 1 && definition <= 3, "unsupported metric definition");
             require((definition == 2) == root.containsKey("typeNodes") &&
                 (definition == 2) == root.containsKey("functionTypeRoots"), "type evidence differs from definition version");
             require(root.get("addressModel").equals("ELF_LINK_TIME"), "unsupported address model");
             Summary summary = get(root, "summary");
+            require((definition == 3) == root.containsKey("omittedDetail"), "omitted detail differs from definition version");
+            if (definition == 3) {
+                require(java.util.Collections.disjoint(root.keySet(), ROWS), "totals-only coverage carries rows");
+                require(summary.source().functions() == summary.functions() && summary.unknownSignatures() <= summary.functions() &&
+                    (summary.globalsKnown() || summary.globals() == 0), "coverage totals disagree");
+                return new CoverageReportClaims(get(root, "profile"), summary, null, null, get(root, "omittedDetail"));
+            }
+            require(root.keySet().containsAll(ROWS), "missing field in coverage");
             List<FunctionFields> functions = get(root, "functions");
             List<OwnedVariable> variables = get(root, "variables");
             List<GlobalVariable> globals = get(root, "recoveredGlobals");

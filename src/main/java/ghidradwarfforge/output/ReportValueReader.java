@@ -102,7 +102,7 @@ abstract class ReportValueReader {
         int count = 0;
         while (json.hasNext()) {
             if (count == limits.arrayItems()) {
-                throw invalid("array exceeds safety limit " + limits.arrayItems());
+                throw oversized("array exceeds safety limit " + limits.arrayItems());
             }
             count++;
             reader.read();
@@ -146,18 +146,18 @@ abstract class ReportValueReader {
     protected void value(JsonToken expected) throws IOException {
         ReportJsonReader.checkCancelled(cancelled);
         if (budget.values == limits.totalValues()) {
-            throw invalid("value count exceeds safety limit " + limits.totalValues());
+            throw oversized("value count exceeds safety limit " + limits.totalValues());
         }
         budget.values++;
         if (population == ValuePopulation.COVERAGE) {
             if (budget.coverage == limits.coverageValues()) {
-                throw invalid("coverage value count exceeds safety limit " + limits.coverageValues());
+                throw oversized("coverage value count exceeds safety limit " + limits.coverageValues());
             }
             budget.coverage++;
         }
         else {
             if (budget.legacy == limits.values()) {
-                throw invalid("legacy value count exceeds safety limit " + limits.values());
+                throw oversized("legacy value count exceeds safety limit " + limits.values());
             }
             budget.legacy++;
         }
@@ -168,6 +168,10 @@ abstract class ReportValueReader {
 
     protected static IOException invalid(String detail) {
         return new IOException("invalid export report: " + detail);
+    }
+
+    private static IOException oversized(String detail) {
+        return new ReportJsonReader.LimitException("invalid export report: " + detail);
     }
 
     @FunctionalInterface

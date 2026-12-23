@@ -1,4 +1,4 @@
-// Reject an actual oversized captured type identifier before publishing artifacts.
+// Export debug files whose complete coverage report would be too large.
 // @category DWARF.Tests
 
 import ghidra.app.script.GhidraScript;
@@ -60,15 +60,12 @@ public class CoverageReportLimitControl extends GhidraScript {
         println("coverage-limit-type-units=" + oversized.getPathName().length());
         for (boolean companion : List.of(false, true)) {
             Path directory = Files.createDirectory(root.resolve(companion ? "companion" : "pair"));
-            Path output = directory.resolve("forge.dbg");
-            List<String> options = new ArrayList<>(List.of("--export",
-                "--input=" + input, "--output=" + output));
-            if (companion) options.add("--gdb-loader");
-            runScript("GhidraDwarfForge.java", options.toArray(String[]::new));
+            Path oversizedDirectory = Files.createDirectory(root.resolve(directory.getFileName() + "-oversized"));
+            String[] options = options(input, directory, companion);
+            runScript("GhidraDwarfForge.java", options);
             var previous = snapshot(directory);
             TaskMonitor originalMonitor = monitor;
-            var probe = new ObserveReport(originalMonitor, directory);
-            boolean rejected = false;
+            var probe = new ObserveReport(originalMonitor, oversizedDirectory);
             List<Variable> added = new ArrayList<>();
             try {
                 local.setDataType(oversized, SourceType.USER_DEFINED);
@@ -86,29 +83,32 @@ public class CoverageReportLimitControl extends GhidraScript {
                     }
                 }
                 monitor = probe;
-                runScript("GhidraDwarfForge.java", options.toArray(String[]::new));
-            }
-            catch (IOException expected) {
-                String message = byteLimit ? "coverage exceeds UTF-8 byte budget 67108864"
-                    : "coverage string exceeds UTF-16 unit budget";
-                if (!expected.getMessage().equals(message)) throw expected;
-                rejected = true;
+                // The report describes the debug files. Its size must not discard them.
+                runScript("GhidraDwarfForge.java", options(input, oversizedDirectory, companion));
             }
             finally {
                 monitor = originalMonitor;
                 for (Variable variable : added) selected.removeVariable(variable);
                 local.setDataType(originalType, SourceType.USER_DEFINED);
             }
-            if (!rejected || probe.stagedFiles < 2 || !previous.equals(snapshot(directory))) {
-                throw new AssertionError("real report limit did not preserve the existing generation");
+            var oversizedFiles = snapshot(oversizedDirectory);
+            if (probe.stagedFiles < 2 || !oversizedFiles.keySet().equals(previous.keySet()) || !previous.equals(snapshot(directory))) {
+                throw new AssertionError("real report limit stopped the export: " + oversizedFiles.keySet());
             }
             println("coverage-real-limit=PASS mode=" + (companion ? "companion" : "pair") +
                 " staged=" + probe.stagedFiles);
-            runScript("GhidraDwarfForge.java", options.toArray(String[]::new));
+            runScript("GhidraDwarfForge.java", options);
             if (!previous.equals(snapshot(directory))) throw new AssertionError("report-limit retry is not deterministic");
         }
         if (!inputHash.equals(FileDigests.read(input).sha256())) throw new AssertionError("original changed");
         println("coverage-real-limit-controls=PASS controls=2");
+    }
+
+    private static String[] options(Path input, Path directory, boolean companion) {
+        List<String> options = new ArrayList<>(List.of("--export", "--input=" + input,
+            "--output=" + directory.resolve("forge.dbg")));
+        if (companion) options.add("--gdb-loader");
+        return options.toArray(String[]::new);
     }
 
     private static Map<String, String> snapshot(Path directory) throws IOException {

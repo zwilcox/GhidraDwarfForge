@@ -54,14 +54,19 @@ public final class CoveragePresentation {
     }
 
     public static String summary(CoverageReportClaims claims, String status) {
-        var coverage = claims.coverage();
-        var source = coverage.sourceUnion();
+        return summary(claims, status, claims.omittedDetail());
+    }
+
+    /** A captured view can show functions that its saved report leaves out. omittedDetail describes the saved report. */
+    public static String summary(CoverageReportClaims claims, String status, String omittedDetail) {
+        var coverage = claims.summary();
+        var source = coverage.source();
         String anchors = source.unavailableInstructionFunctions() == 0 && source.unavailableTokenFunctions() == 0
             ? ratio(source.anchoredInstructions(), source.decodedInstructions()) : "Unknown (incomplete evidence)";
         String visible = source.unavailableInstructionFunctions() == 0
             ? ratio(source.lineVisibleInstructions(), source.decodedInstructions()) : "Unknown (incomplete evidence)";
         var variables = coverage.variables();
-        long unknown = coverage.unknownSignatureFunctions();
+        long unknown = coverage.unknownSignatures();
         String missing = unknown + " unavailable function " + (unknown == 1 ? "inventory" : "inventories");
         String located = unknown == 0 ? ratio(variables.variablesWithLocation(), variables.recoveredVariables())
             : "Unknown (" + missing + "; observed declarations: " + variables.variablesWithLocation() + "/" +
@@ -70,14 +75,15 @@ public final class CoveragePresentation {
             : "Unknown (" + missing + "; observed known-scope subset: " + scopes(variables) + ")";
         return "Status: " + status + "; independent validation: NOT_RUN\n" +
             "Static address coverage; not execution coverage or a probability of correctness.\n" +
-            "Functions: " + coverage.functions().size() + "; profile: " + displayName(claims.profile().languageId()) +
+            "Functions: " + coverage.functions() + "; profile: " + displayName(claims.profile().languageId()) +
             " / " + displayName(claims.profile().compilerSpecId()) + "\n" +
             "Decoded instruction token anchors: " + anchors + "; line visibility: " + visible + "\n" +
             "Variables with a valid location: " + located + "\n" +
             "Known-scope variable address bytes: " + scoped + "\n" +
-            "Canonical function types: " + (coverage.unknownSignatureFunctions() == 0 ? types(coverage.functionTypeUnion()) :
-                "Unknown (" + coverage.unknownSignatureFunctions() + " unavailable signatures)") + "\n" +
-            "Select a function for provenance and omission reasons. Save report retains all evidence.";
+            "Canonical function types: " + (unknown == 0 ? types(coverage.types()) :
+                "Unknown (" + unknown + " unavailable signatures)") + "\n" +
+            (claims.coverage() == null ? "" : "Select a function for provenance and omission reasons. ") +
+            (omittedDetail == null ? "Save report retains all evidence." : omittedDetail);
     }
 
     /** Bound display work only; the saved report retains every field and range. */
