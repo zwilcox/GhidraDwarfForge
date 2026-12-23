@@ -35,6 +35,7 @@ public final class ElfImageReaderSmoke {
                     Path input = directory.resolve((elf64 ? "elf64-" : "elf32-") + order);
                     checkBasic(input, elf64, order);
                     checkMalformed(input, elf64, order);
+                    checkDamagedObject(input, elf64, order);
                     checkProgramCounts(input, elf64, order);
                     checkHighOffsets(input, elf64, order);
                     checkPartialNotes(input, elf64, order);
@@ -183,6 +184,24 @@ public final class ElfImageReaderSmoke {
         expectFailure(() -> ElfImage.read(input), "ELF header range");
     }
 
+    /** Only loadable program headers can stand in for a damaged section table. */
+    private static void checkDamagedObject(Path input, boolean elf64, ByteOrder order) throws Exception {
+        Fixture fixture = create(input, elf64, order, 0, 3, true, 0, 0, 0, NAMES.length);
+        fixture.half(16, 1); // ET_REL
+        fixture.address(elf64 ? 32 : 28, 0);
+        require(ElfImage.readForExport(input).sections().size() == 3, "valid object file rejected");
+        byte[] object = Files.readAllBytes(input);
+        expectBadHeader(input, fixture, object, elf64 ? 62 : 50, 2, 0xfeff, "name table index");
+        expectBadHeader(input, fixture, object, fixture.sectionOffset(1) + (elf64 ? 24 : 16), elf64 ? 8 : 4,
+            object.length + 1L, "section 1 range");
+
+        // A segment that maps no memory cannot replace the table either.
+        fixture = create(input, elf64, order, 1, 3, true, 0, 0, 0, NAMES.length);
+        fixture.address(fixture.programs + (elf64 ? 32 : 16), 0);
+        fixture.address(fixture.programs + (elf64 ? 40 : 20), 0);
+        expectBadHeader(input, fixture, Files.readAllBytes(input), elf64 ? 62 : 50, 2, 0xfeff, "name table index");
+    }
+
     private static void checkUpperHalfAddresses(Path input, ByteOrder order) throws Exception {
         Fixture fixture = create(input, true, order, 2, 3, true, 0, 0, 0, NAMES.length);
         long kernel = 0xffffffff81000000L;
@@ -327,7 +346,12 @@ public final class ElfImageReaderSmoke {
             .word(sectionTable + 4, 1);
         expectFailure(() -> MatchedElfPrefix.compare(input, damagedSidecar), "invalid candidate ELF metadata");
         expectFailure(() -> MatchedElfAllocations.compare(input, damagedSidecar), "invalid candidate ELF metadata");
-        for (Path path : List.of(input, twin, sidecar, twinSidecar, damagedSidecar)) {
+        // Only an original may be read without its section table, even when a candidate has loadable segments.
+        Path damagedCopy = directory.resolve(name + ".copy.elf");
+        Files.copy(input, damagedCopy);
+        expectFailure(() -> MatchedElfPrefix.compare(input, damagedCopy), "invalid candidate ELF metadata");
+        expectFailure(() -> MatchedElfAllocations.compare(input, damagedCopy), "invalid candidate ELF metadata");
+        for (Path path : List.of(input, twin, sidecar, twinSidecar, damagedSidecar, damagedCopy)) {
             Files.delete(path);
         }
     }

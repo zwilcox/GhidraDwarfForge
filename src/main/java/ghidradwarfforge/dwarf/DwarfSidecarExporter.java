@@ -125,6 +125,8 @@ public final class DwarfSidecarExporter {
         Path destination = FileSystemPaths.resolveLeaf(output, "DWARF sidecar path");
 
         ElfImage elf = observed == null ? ElfImage.readForExport(source) : ElfImage.readObservedForExport(observed);
+        elf.sectionTableFault().ifPresent(reason -> diagnostic.accept("Original ELF section table was not used (" + reason +
+            "); exported from the program headers as a sectionless image"));
         DwarfTarget target = DwarfTarget.fromElf(elf);
         var description = target.description(elf);
         if (expectedTarget != null && !description.equals(expectedTarget)) {

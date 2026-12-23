@@ -100,7 +100,7 @@ public final class ElfImage {
             requireRange(0, encodedHeaderSize, "ELF header");
 
             SectionTable table;
-            String fault = null;
+            IllegalArgumentException fault = null;
             try {
                 table = readSectionTable(input, encodedHeaderSize);
             }
@@ -110,15 +110,17 @@ public final class ElfImage {
                 // the original as a sectionless input instead of refusing it.
                 // Forge's own outputs must still have a valid section table.
                 if (!original) throw rejected;
-                fault = rejected.getMessage();
+                fault = rejected;
                 table = new SectionTable(List.of(), 0, null);
             }
             sections = table.sections();
             sectionNameIndex = table.nameIndex();
-            sectionTableFault = fault;
+            sectionTableFault = fault == null ? null : fault.getMessage();
             // An extended program count lives in section zero, so it is
             // unreadable once the section table has been set aside.
             segments = List.copyOf(readSegments(input, table.sectionZero(), encodedHeaderSize));
+            // An object file has no program headers to use instead.
+            if (fault != null && segments.stream().noneMatch(Segment::mapsMemory)) throw fault;
             requireUnchanged(input);
         }
     }
@@ -184,8 +186,9 @@ public final class ElfImage {
     }
 
     /**
-     * Reads a user's original image. If its section table alone is invalid, the
-     * image is read as sectionless and {@link #sectionTableFault()} gives the reason.
+     * Reads a user's original image. If its section table alone is invalid, an image
+     * with a loadable segment is read as sectionless and {@link #sectionTableFault()}
+     * gives the reason.
      */
     static ElfImage readOriginal(Path path) throws IOException {
         return new ElfImage(path, false, true, null);
