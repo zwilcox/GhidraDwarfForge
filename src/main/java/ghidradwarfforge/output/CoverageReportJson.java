@@ -23,6 +23,7 @@ import ghidradwarfforge.model.FunctionRange;
  * Metric definitions one and two for report schema two. Counts are exact
  * canonical decimal strings, addresses are canonical hexadecimal strings, and
  * YES/NO flags keep the existing strict lexical report grammar unchanged.
+ * Definition three keeps the totals of definition two and leaves out the rows behind them.
  * Production prepares and strictly reads the full report before artifact publication.
  */
 public final class CoverageReportJson {
@@ -62,10 +63,7 @@ public final class CoverageReportJson {
     }
 
     private static String write(CoverageReportClaims claims, BooleanSupplier cancelled, long byteLimit) throws IOException {
-        var coverage = claims.coverage();
-        var profile = claims.profile();
-        Objects.requireNonNull(coverage);
-        Objects.requireNonNull(profile);
+        Objects.requireNonNull(claims);
         check(cancelled);
         var output = new BoundedWriter(byteLimit, cancelled);
         try (var json = new JsonWriter(output)) {
@@ -91,24 +89,12 @@ public final class CoverageReportJson {
         text("languageId", profile.languageId());
         text("compilerSpecId", profile.compilerSpecId());
         json.endObject();
-        json.name("summary").beginObject();
-        number("functions", (long) coverage.functions().size());
-        number("unknownSignatureFunctions", coverage.unknownSignatureFunctions());
-        flag("recoveredGlobalsKnown", coverage.recoveredGlobalsKnown());
-        number("recoveredGlobals", (long) coverage.recoveredGlobals().size());
-        json.name("source");
-        sourceUnion(coverage.sourceUnion());
-        json.name("variables");
-        variables(coverage.variables());
-        json.name("variablesByKind").beginObject();
-        for (Kind kind : Kind.values()) {
-            json.name(kind.name());
-            variables(coverage.variablesByKind().get(kind));
+        summary(claims.summary());
+        if (coverage == null) {
+            text("omittedDetail", claims.omittedDetail());
+            json.endObject();
+            return;
         }
-        json.endObject();
-        json.name("functionTypes");
-        types(coverage.functionTypeUnion());
-        json.endObject();
         json.name("functions").beginArray();
         for (var function : coverage.functions()) {
             check(cancelled);
@@ -176,6 +162,27 @@ public final class CoverageReportJson {
         }
         json.endArray();
         if (claims.typeEvidence() != null) typeEvidence(claims.typeEvidence());
+        json.endObject();
+    }
+
+    private void summary(CoverageReportClaims.Summary summary) throws IOException {
+        json.name("summary").beginObject();
+        number("functions", summary.functions());
+        number("unknownSignatureFunctions", summary.unknownSignatures());
+        flag("recoveredGlobalsKnown", summary.globalsKnown());
+        number("recoveredGlobals", summary.globals());
+        json.name("source");
+        sourceUnion(summary.source());
+        json.name("variables");
+        variables(summary.variables());
+        json.name("variablesByKind").beginObject();
+        for (Kind kind : Kind.values()) {
+            json.name(kind.name());
+            variables(summary.byKind().get(kind));
+        }
+        json.endObject();
+        json.name("functionTypes");
+        types(summary.types());
         json.endObject();
     }
 
@@ -277,7 +284,7 @@ public final class CoverageReportJson {
             Integer index = storageDetails.get(detail);
             if (index == null) {
                 if (storageDetails.size() == ReportJsonReader.DEFAULT_LIMITS.arrayItems()) {
-                    throw new IOException("storage evidence dictionary exceeds array budget");
+                    throw new ReportJsonReader.LimitException("storage evidence dictionary exceeds array budget");
                 }
                 index = storageDetails.size();
                 storageDetails.put(detail, index);
@@ -392,7 +399,7 @@ public final class CoverageReportJson {
 
     private static void checkText(String value) throws IOException {
         if (value != null && value.length() > ReportJsonReader.DEFAULT_LIMITS.stringUnits()) {
-            throw new IOException("coverage string exceeds UTF-16 unit budget");
+            throw new ReportJsonReader.LimitException("coverage string exceeds UTF-16 unit budget");
         }
     }
 
@@ -434,7 +441,9 @@ public final class CoverageReportJson {
                     additional = 4;
                 }
                 else additional = value <= 0x7f ? 1 : value <= 0x7ff ? 2 : 3;
-                if (additional > limit - bytes) throw new IOException("coverage exceeds UTF-8 byte budget " + limit);
+                if (additional > limit - bytes) {
+                    throw new ReportJsonReader.LimitException("coverage exceeds UTF-8 byte budget " + limit);
+                }
                 bytes += additional;
                 output.append(value);
             }

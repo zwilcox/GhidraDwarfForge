@@ -27,6 +27,7 @@ import ghidradwarfforge.types.TypeGraph.OpaqueType;
 public final class ExportReport {
     public static final int SCHEMA_VERSION = 3;
     public static final int COVERAGE_SCHEMA_VERSION = 4;
+    private static final int SHORT_LIST = 4096;
 
     public enum Status {
         SUCCESS, PARTIAL, CANCELLED, FATAL
@@ -249,8 +250,12 @@ public final class ExportReport {
     /** Keep the launcher's terminal report readable even when the exception message is unsuitable for JSON. */
     public String toTerminalJson() throws IOException {
         if (failure == null) throw new IllegalStateException("terminal report needs an export failure");
+        return withReadableFailure(ReportJsonReader.DEFAULT_LIMITS).toJsonWithCoverage(null, () -> false);
+    }
+
+    private ExportReport withReadableFailure(ReportJsonReader.Limits limits) {
         String message = failure.message();
-        int limit = ReportJsonReader.DEFAULT_LIMITS.stringUnits();
+        int limit = limits.stringUnits();
         boolean truncated = message.length() > limit;
         int end = truncated ? limit - 1 : message.length();
         if (truncated && Character.isHighSurrogate(message.charAt(end - 1)) && Character.isLowSurrogate(message.charAt(end))) {
@@ -265,7 +270,7 @@ public final class ExportReport {
             else safe.append(Character.isSurrogate(unit) ? '\ufffd' : unit);
         }
         if (truncated) safe.append('\u2026');
-        return terminal(status, new Failure(failure.type(), safe.toString())).toJsonWithCoverage(null, () -> false);
+        return terminal(status, new Failure(failure.type(), safe.toString()));
     }
 
     /** Preserve completed artifact claims when cleanup or presentation reports a warning. */
@@ -307,6 +312,57 @@ public final class ExportReport {
 
     String toJsonWithCoverage(CoverageReportClaims coverage, BooleanSupplier cancelled,
             ReportJsonReader.Limits limits) throws IOException {
+        return toJsonWithCoverage(coverage, Integer.MAX_VALUE, cancelled, limits);
+    }
+
+    /** Report text that passed its reader. A null omittedDetail means the report is complete. */
+    public record Prepared(String json, String omittedDetail) { }
+
+    /**
+     * Write the complete report, or a shorter one if the complete report is over a reader limit.
+     * The debug files are good in both cases, so the size of their description must not discard them.
+     * A failed export has no coverage. Its report keeps the readable part of the failure message.
+     */
+    public Prepared prepare(CoverageReportClaims coverage, BooleanSupplier cancelled) throws IOException {
+        return prepare(coverage, cancelled, ReportJsonReader.DEFAULT_LIMITS);
+    }
+
+    Prepared prepare(CoverageReportClaims coverage, BooleanSupplier cancelled, ReportJsonReader.Limits limits)
+            throws IOException {
+        if (failure != null) {
+            ExportReport readable = withReadableFailure(limits);
+            return new Prepared(readable.toJsonWithCoverage(coverage, cancelled, limits), readable.failure.equals(failure) ? null :
+                "The JSON report has only the readable part of the failure message.");
+        }
+        String reason;
+        try {
+            return new Prepared(toJsonWithCoverage(coverage, cancelled, limits), null);
+        }
+        catch (ReportJsonReader.LimitException tooLarge) {
+            reason = tooLarge.getMessage();
+        }
+        // With very many functions, the lists of omissions and messages can pass a limit on their own.
+        for (int entries : new int[] {Integer.MAX_VALUE, SHORT_LIST}) {
+            try {
+                return totalsOnly(coverage, entries, reason, cancelled, limits);
+            }
+            catch (ReportJsonReader.LimitException tooLarge) {
+                // Shorten the lists next.
+            }
+        }
+        return totalsOnly(coverage, 0, reason, cancelled, limits);
+    }
+
+    private Prepared totalsOnly(CoverageReportClaims coverage, int entries, String reason, BooleanSupplier cancelled,
+            ReportJsonReader.Limits limits) throws IOException {
+        String omitted = "The JSON report has coverage totals only. Coverage for each function would make it too large to read (" +
+            reason + ")." + (entries == Integer.MAX_VALUE ? "" :
+                " Its lists stop at " + entries + " entries, and its counts are complete.");
+        return new Prepared(toJsonWithCoverage(coverage.totalsOnly(omitted), entries, cancelled, limits), omitted);
+    }
+
+    private String toJsonWithCoverage(CoverageReportClaims coverage, int entries, BooleanSupplier cancelled,
+            ReportJsonReader.Limits limits) throws IOException {
         ReportJsonReader.checkCancelled(cancelled);
         boolean terminal = status == Status.FATAL || status == Status.CANCELLED;
         if (terminal != (coverage == null)) {
@@ -314,7 +370,7 @@ public final class ExportReport {
         }
         var output = new CoverageReportJson.BoundedWriter(limits.bytes(), cancelled);
         try (var json = new JsonWriter(output)) {
-            writeJson(json, COVERAGE_SCHEMA_VERSION, coverage, cancelled);
+            writeJson(json, COVERAGE_SCHEMA_VERSION, coverage, entries, cancelled);
         }
         String text = output.result();
         ReportJsonReader.checkCancelled(cancelled);
@@ -330,7 +386,7 @@ public final class ExportReport {
         return text;
     }
 
-    private void writeJson(JsonWriter json, int version, CoverageReportClaims coverage,
+    private void writeJson(JsonWriter json, int version, CoverageReportClaims coverage, int entries,
             BooleanSupplier cancelled) throws IOException {
         json.setSerializeNulls(true);
         json.beginObject();
@@ -383,18 +439,18 @@ public final class ExportReport {
         json.name("sections");
         strings(json, sections, cancelled);
         json.name("failedFunctions");
-        objects(json, failedFunctions, cancelled, function -> {
+        objects(json, first(failedFunctions, entries), cancelled, function -> {
             json.name("name").value(function.name());
             json.name("address").value(hex(function.address()));
             json.name("diagnostic").value(function.diagnostic());
         });
         json.name("skippedFunctions");
-        objects(json, skippedFunctions, cancelled, function -> {
+        objects(json, first(skippedFunctions, entries), cancelled, function -> {
             json.name("name").value(function.name());
             json.name("reason").value(function.reason());
         });
         json.name("omittedLocations");
-        objects(json, omittedLocations, cancelled, location -> {
+        objects(json, first(omittedLocations, entries), cancelled, location -> {
             json.name("function").value(location.function());
             json.name("variable").value(location.variable());
             json.name("kind").value(location.kind());
@@ -404,13 +460,13 @@ public final class ExportReport {
             json.name("diagnostic").value(location.diagnostic());
         });
         json.name("unsupportedConstructs");
-        objects(json, unsupportedConstructs, cancelled, construct -> {
+        objects(json, first(unsupportedConstructs, entries), cancelled, construct -> {
             json.name("kind").value(construct.kind());
             json.name("name").value(construct.name());
             json.name("diagnostic").value(construct.diagnostic());
         });
         json.name("diagnostics");
-        strings(json, diagnostics, cancelled);
+        strings(json, first(diagnostics, entries), cancelled);
         json.name("validation").beginObject().name("status").value(validationStatus.name()).endObject();
         json.name("producer").value(producer);
         json.name("failure");
@@ -422,6 +478,10 @@ public final class ExportReport {
             else CoverageReportJson.writeTo(json, coverage, cancelled);
         }
         json.endObject();
+    }
+
+    private static <T> List<T> first(List<T> values, int entries) {
+        return values.subList(0, Math.min(values.size(), entries));
     }
 
     private static void strings(JsonWriter json, List<String> values, BooleanSupplier cancelled) throws IOException {
@@ -454,7 +514,7 @@ public final class ExportReport {
         var encoder = StandardCharsets.UTF_8.newEncoder().onMalformedInput(CodingErrorAction.REPLACE)
             .replaceWith("\ufffd".getBytes(StandardCharsets.UTF_8));
         try (var json = new JsonWriter(new OutputStreamWriter(output, encoder))) {
-            writeJson(json, SCHEMA_VERSION, null, () -> false);
+            writeJson(json, SCHEMA_VERSION, null, Integer.MAX_VALUE, () -> false);
         }
         catch (IOException failure) {
             throw new UncheckedIOException(failure);

@@ -30,7 +30,8 @@ import java.util.function.BooleanSupplier;
  * between independently supplied legacy function, type, or variable counts.
  * Each coverage-bearing schema validates its required coverage payload, even in
  * lightweight reads. Only readWithCoverage retains that payload in its result;
- * basic reports omit coverage. Coverage is informational.
+ * basic reports omit coverage. Coverage is informational. When it has totals only, the
+ * report was too large to keep in full, and an inventory may stop before its count.
  *
  * Reader resource limits, not writer/JSON format constraints: 64 MiB input
  * (plus at most one byte to detect overflow), 65536 UTF-16 units per string,
@@ -130,6 +131,11 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
         }
     }
 
+    private long inventoryTotal() {
+        return (long) counts.functionsFailed() + counts.functionsSkipped() + counts.omittedLocationRanges() +
+            counts.unsupportedConstructs() + counts.diagnostics();
+    }
+
     /** A structurally valid terminal report contains no completed artifact claims. */
     public static final class TerminalReportException extends IOException {
         private static final long serialVersionUID = 1L;
@@ -191,6 +197,9 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
         ExportReportClaims claims = parse(report, cancelled, opener, limits, retained).claims();
         // Nothing escapes until the complete strict parse AND owned stream close.
         ReportJsonReader.checkCancelled(cancelled);
+        if (retained.entries != claims.inventoryTotal()) {
+            throw new IOException("report inventories stop before their counts");
+        }
         Detailed detailed = new Detailed(claims, retained.inventories());
         ReportJsonReader.checkCancelled(cancelled);
         return detailed;
@@ -358,20 +367,28 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
             if (hasCoverage(schema) && coverage == null) {
                 throw invalid("completed report requires coverage claims");
             }
-            if (coverage != null && coverage.coverage().functions().size() != counts.functionsExported()) {
+            if (coverage != null && coverage.summary().functions() != counts.functionsExported()) {
                 throw invalid("coverage function population differs from exported count");
             }
-            if (counts.functionsFailed() != failed || counts.functionsSkipped() != skipped ||
-                    counts.omittedLocationRanges() != omitted || counts.unsupportedConstructs() != unsupported ||
-                    counts.diagnostics() != diagnostics) {
+            boolean shortened = coverage != null && coverage.coverage() == null;
+            if (disagree(counts.functionsFailed(), failed, shortened) || disagree(counts.functionsSkipped(), skipped, shortened) ||
+                    disagree(counts.omittedLocationRanges(), omitted, shortened) ||
+                    disagree(counts.unsupportedConstructs(), unsupported, shortened) ||
+                    disagree(counts.diagnostics(), diagnostics, shortened)) {
                 throw invalid("reported counts disagree with report inventories");
             }
-            boolean partial = failed != 0 || skipped != 0 || omitted != 0 || unsupported != 0 || diagnostics != 0;
+            boolean partial = counts.functionsFailed() != 0 || counts.functionsSkipped() != 0 ||
+                counts.omittedLocationRanges() != 0 || counts.unsupportedConstructs() != 0 || counts.diagnostics() != 0;
             if (partial != (status == ExportReport.Status.PARTIAL)) {
                 throw invalid("SUCCESS/PARTIAL status disagrees with report inventories");
             }
             return new WithCoverage(new ExportReportClaims(schema, status, target, artifacts, counts,
                 ExportReport.ValidationStatus.NOT_RUN, producer), coverage);
+        }
+
+        /** Only a shortened report may list fewer entries than it counts. */
+        private static boolean disagree(int counted, int listed, boolean shortened) {
+            return shortened ? listed > counted : listed != counted;
         }
 
         private ExportReport.TargetInfo target() throws IOException {

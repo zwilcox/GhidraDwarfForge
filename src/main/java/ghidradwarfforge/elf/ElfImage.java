@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
+import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.output.FileDigests;
 
 /**
@@ -100,7 +101,7 @@ public final class ElfImage {
             requireRange(0, encodedHeaderSize, "ELF header");
 
             SectionTable table;
-            String fault = null;
+            IllegalArgumentException fault = null;
             try {
                 table = readSectionTable(input, encodedHeaderSize);
             }
@@ -110,15 +111,17 @@ public final class ElfImage {
                 // the original as a sectionless input instead of refusing it.
                 // Forge's own outputs must still have a valid section table.
                 if (!original) throw rejected;
-                fault = rejected.getMessage();
+                fault = rejected;
                 table = new SectionTable(List.of(), 0, null);
             }
             sections = table.sections();
             sectionNameIndex = table.nameIndex();
-            sectionTableFault = fault;
+            sectionTableFault = fault == null ? null : fault.getMessage();
             // An extended program count lives in section zero, so it is
             // unreadable once the section table has been set aside.
             segments = List.copyOf(readSegments(input, table.sectionZero(), encodedHeaderSize));
+            // An object file has no program headers to use instead.
+            if (fault != null && segments.stream().noneMatch(Segment::mapsMemory)) throw fault;
             requireUnchanged(input);
         }
     }
@@ -184,8 +187,9 @@ public final class ElfImage {
     }
 
     /**
-     * Reads a user's original image. If its section table alone is invalid, the
-     * image is read as sectionless and {@link #sectionTableFault()} gives the reason.
+     * Reads a user's original image. If its section table alone is invalid, an image
+     * with a loadable segment is read as sectionless and {@link #sectionTableFault()}
+     * gives the reason.
      */
     static ElfImage readOriginal(Path path) throws IOException {
         return new ElfImage(path, false, true, null);
@@ -350,11 +354,6 @@ public final class ElfImage {
             section.address = table.getLong(offset + 16);
             section.offset = unsignedLong(table, offset + 24);
             section.size = unsignedLong(table, offset + 32);
-            // Every reader of an original must set aside the same tables: the
-            // export, its sidecar writer and the GDB companion's comparisons.
-            if (original && (section.flags & 2) != 0) {
-                requireAddressExtent(section.address, section.size, "sh_addr", index);
-            }
             section.link = unsignedInt(table, offset + 40);
             section.info = unsignedInt(table, offset + 44);
             section.alignment = unsignedLong(table, offset + 48);
@@ -369,6 +368,11 @@ public final class ElfImage {
             section.info = unsignedInt(table, offset + 28);
             section.alignment = unsignedInt(table, offset + 32);
             section.entrySize = unsignedInt(table, offset + 36);
+        }
+        // Every reader of an original must set aside the same tables: the
+        // export, its sidecar writer and the GDB companion's comparisons.
+        if (original && (section.flags & 2) != 0) {
+            requireAddressExtent(elf64, section.address, section.size, "sh_addr", index);
         }
         return section;
     }
@@ -414,7 +418,7 @@ public final class ElfImage {
                 segment.fileSize = unsignedLong(table, offset + 32);
                 segment.memorySize = unsignedLong(table, offset + 40);
                 if (exportAddresses && segment.type == PT_LOAD) {
-                    requireAddressExtent(segment.virtualAddress, segment.memorySize, "p_vaddr", index);
+                    requireAddressExtent(elf64, segment.virtualAddress, segment.memorySize, "p_vaddr", index);
                 }
                 segment.alignment = unsignedLong(table, offset + 48);
             }
@@ -547,10 +551,11 @@ public final class ElfImage {
         return Integer.toUnsignedLong(data.getInt(offset));
     }
 
-    static void requireAddressExtent(long start, long size, String field, int index) {
-        // An extent may include UINT64_MAX. Only bytes beyond it wrap.
-        if (size > 0 && Long.compareUnsigned(start + (size - 1), start) < 0) {
-            throw new IllegalArgumentException("ELF64 virtual address range wraps at " + field + "[" + index + "]");
+    static void requireAddressExtent(boolean elf64, long start, long size, String field, int index) {
+        // An extent may include the last address. Only bytes beyond it wrap.
+        if (size > 0 && !UnsignedAddress.fitsObject(start, size, elf64 ? 8 : 4)) {
+            throw new IllegalArgumentException((elf64 ? "ELF64" : "ELF32") + " virtual address range wraps at " +
+                field + "[" + index + "]");
         }
     }
 

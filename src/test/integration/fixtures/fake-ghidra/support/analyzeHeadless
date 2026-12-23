@@ -2,6 +2,9 @@
 set -u
 
 printf '%s\n' "$@" >"$FAKE_ARGUMENT_LOG"
+if [[ -n "${FAKE_ENVIRONMENT_LOG:-}" ]]; then
+    printf 'keeps-log=%s umask=%s\n' "${FORGE_EXPORT_KEEPS_LOG:-}" "${FORGE_EXPORT_UMASK:-}" >"$FAKE_ENVIRONMENT_LOG"
+fi
 if [[ -n "${FAKE_PROJECT_MODE_LOG:-}" ]]; then
     stat -c '%a' -- "$1" >"$FAKE_PROJECT_MODE_LOG" || exit 1
 fi

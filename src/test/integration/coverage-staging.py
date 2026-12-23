@@ -20,8 +20,8 @@ def main():
     parser.add_argument('ghidra', type=Path)
     parser.add_argument('lexical_case', type=Path)
     limits = parser.add_mutually_exclusive_group()
-    limits.add_argument('--real-limit', action='store_true', help='exercise the actual string limit using a derived Ghidra type')
-    limits.add_argument('--byte-limit', action='store_true', help='exceed the actual 64 MiB report budget using saved Ghidra locals')
+    limits.add_argument('--real-limit', action='store_true', help='export past the actual string limit using a derived Ghidra type')
+    limits.add_argument('--byte-limit', action='store_true', help='export past the actual 64 MiB report budget using saved Ghidra locals')
     args = parser.parse_args()
     real_limit = args.real_limit or args.byte_limit
     ghidra, case = args.ghidra.resolve(strict=True), args.lexical_case.resolve(strict=True)
@@ -75,12 +75,18 @@ def main():
     reports = [claims.DECODER.raw_decode(line.split('GhidraDwarfForge report: ', 1)[1])[0]
         for line in log.splitlines() if 'GhidraDwarfForge report: ' in line]
     statuses = Counter(report['status'] for report in reports)
+    modes = ['pair', 'companion']
     if real_limit:
-        assert len(reports) == 6 and statuses['FATAL'] == 2 and statuses['CANCELLED'] == 0
-        expected_error = ('coverage exceeds UTF-8 byte budget 67108864' if args.byte_limit else
-            'coverage string exceeds UTF-16 unit budget')
-        assert all(report['failure']['message'] == expected_error
-            for report in reports if report['status'] == 'FATAL')
+        assert len(reports) == 6 and statuses['FATAL'] == statuses['CANCELLED'] == 0
+        reason = ('(coverage exceeds UTF-8 byte budget 67108864).' if args.byte_limit else
+            '(coverage string exceeds UTF-16 unit budget).')
+        modes += [mode + '-oversized' for mode in modes]
+        for report in reports:
+            oversized = Path(report['artifacts']['outputPath']).parent.name.endswith('-oversized')
+            assert report['coverage']['definitionVersion'] == (3 if oversized else 2)
+            if oversized:
+                detail = report['coverage']['omittedDetail']
+                assert detail.endswith(reason) and log.count('GhidraDwarfForge: ' + detail) == 2
     else:
         assert len(reports) == 24 and statuses['FATAL'] == statuses['CANCELLED'] == 10
     for index, report in enumerate(reports):
@@ -95,7 +101,7 @@ def main():
                 assert not path.name.endswith('.staged')
         (work / f'report-{index:02}.json').write_text(json.dumps(report, separators=(',', ':')) + '\n')
     shutil.copyfile(case / 'compiler-gdb.log', work / 'compiler-gdb.log')
-    for mode in ('pair', 'companion'):
+    for mode in modes:
         output = work / 'outputs' / mode / 'forge.dbg'
         run(mode + '-elf', ['readelf', '-hSWn', output])
         for view in ('info', 'abbrev', 'aranges', 'decodedline', 'Ranges', 'loc'):
@@ -105,6 +111,9 @@ def main():
         assert 'No errors.' in (work / (mode + '-llvm.log')).read_text()
         run(mode + '-strict', ['python3', harness / 'check-dwarfdump.py', output,
             work / (mode + '-dwarfdump.log'), '--original', case / 'stripped'])
+        if mode.endswith('-oversized'):
+            # These exports have deliberately changed locals, which the GDB check does not expect.
+            continue
         role = work.name + '-' + mode
         run(mode + '-gdb', ['bash', harness / 'lexical-shadow-gdb.sh', case, target, role, output])
         assert 'lexical-shadow-gdb=' + role + ' PASS' in (work / (mode + '-gdb.log')).read_text()

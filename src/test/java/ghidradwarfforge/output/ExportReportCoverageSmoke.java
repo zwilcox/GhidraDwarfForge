@@ -169,7 +169,242 @@ public final class ExportReportCoverageSmoke {
             rejectAll(terminal.toString(), LIMITS);
         }
         bindingControls(payload);
+        totalsOnly(coverageClaims);
+        terminalReports(coverageClaims);
         System.out.println("export-report-coverage=PASS rejected=" + rejected + " sampled-cancellations=256");
+    }
+
+    /** A report over a reader limit gets shorter. It must not stop the export that it describes. */
+    private static void totalsOnly(CoverageReportClaims claims) throws Exception {
+        for (boolean partial : List.of(false, true)) {
+            var report = ExportReportClaimsFixtures.completed(partial, 1);
+            String complete = report.toJsonWithCoverage(claims, () -> false);
+            require(report.prepare(claims, () -> false).equals(new ExportReport.Prepared(complete, null)), "small report was shortened");
+            var document = JsonParser.parseString(complete).getAsJsonObject();
+            int bytes = complete.getBytes(StandardCharsets.UTF_8).length;
+            int all = values(document);
+            int coverage = values(document.get("coverage"));
+            // Every limit that a large program can reach shortens the report.
+            for (var limits : List.of(limits(bytes - 1, all, 8), limits(bytes, all - 1, 8),
+                    new ReportJsonReader.Limits(bytes, 65536, 8, all, 250000, coverage - 1, all))) {
+                var prepared = prepare(report, claims, limits);
+                var written = JsonParser.parseString(prepared.json()).getAsJsonObject();
+                var totals = written.getAsJsonObject("coverage");
+                require(totals.keySet().equals(java.util.Set.of("definitionVersion", "addressModel", "profile", "summary", "omittedDetail")) &&
+                    totals.get("definitionVersion").getAsInt() == 3 &&
+                    totals.get("summary").equals(document.getAsJsonObject("coverage").get("summary")), "short report changed the totals");
+                require(totals.get("omittedDetail").getAsString().equals(prepared.omittedDetail()) &&
+                    prepared.omittedDetail().matches(".*(budget|limit) [0-9]+\\)\\."), "short report hides its reason");
+                for (String field : document.keySet()) {
+                    if (!field.equals("coverage")) require(written.get(field).equals(document.get(field)), "short report changed " + field);
+                }
+                for (int mode = 0; mode < 3; mode++) {
+                    var read = read(prepared.json(), mode, limits, () -> false);
+                    require(read.claims().counts().equals(report.counts()) && read.claims().status() == report.status(), "short report lost its counts");
+                    if (mode == 2) {
+                        require(read.coverage().equals(claims.totalsOnly(prepared.omittedDetail())), "short report lost its totals");
+                    }
+                }
+            }
+        }
+        // With many functions, the lists can be too large even without their coverage.
+        var lists = manyMessages(5000);
+        int totals = values(JsonParser.parseString(CoverageReportJson.write(claims.totalsOnly("reason"), () -> false)));
+        for (var expected : java.util.Map.of(5000, 5000, 4999, 4096, 4095, 0).entrySet()) {
+            int entries = expected.getValue();
+            var limits = new ReportJsonReader.Limits(LIMITS.bytes(), 65536, 8, 1_000_000, expected.getKey(), totals, 6_000_000);
+            var prepared = prepare(lists, claims, limits);
+            var written = JsonParser.parseString(prepared.json()).getAsJsonObject();
+            require(written.getAsJsonArray("diagnostics").size() == entries &&
+                written.getAsJsonObject("counts").get("diagnostics").getAsInt() == 5000, "expected " + entries + " messages");
+            require(prepared.omittedDetail().contains("lists stop at " + entries + " entries") == (entries != 5000), "report hides its shorter lists");
+            require(read(prepared.json(), 0, limits, () -> false).claims().counts().diagnostics() == 5000, "reader lost the complete count");
+        }
+        // Only its size may shorten a report. A wrong or cancelled one still fails.
+        try { ExportReportClaimsFixtures.completed(true).prepare(claims, () -> false); throw new AssertionError("shortened a report about other functions"); }
+        catch (IOException expected) { require(expected.getMessage().contains("function population"), "wrong failure: " + expected); }
+        try { lists.prepare(claims, () -> true); throw new AssertionError("ignored cancellation"); }
+        catch (CancellationException expected) { }
+        rejectWrongTotals(claims);
+    }
+
+    private static ExportReport.Prepared prepare(ExportReport report, CoverageReportClaims claims, ReportJsonReader.Limits limits) {
+        try { return report.prepare(claims, () -> false, limits); }
+        catch (IOException stopped) { throw new AssertionError("report size stopped the export", stopped); }
+    }
+
+    private static ExportReport manyMessages(int count) {
+        var report = ExportReportClaimsFixtures.completed(false, 1);
+        for (int index = 0; index < count; index++) report = report.withPublicationWarning("message " + index);
+        return report;
+    }
+
+    private static void rejectWrongTotals(CoverageReportClaims claims) throws Exception {
+        var report = ExportReportClaimsFixtures.completed(true, 1);
+        int bytes = report.toJsonWithCoverage(claims, () -> false).getBytes(StandardCharsets.UTF_8).length;
+        String text = prepare(report, claims, new ReportJsonReader.Limits(bytes - 1, 65536, 8, 1_000_000, 250000)).json();
+        read(text, 0, LIMITS, () -> false);
+        var changes = new java.util.LinkedHashMap<String, java.util.function.Consumer<JsonObject>>();
+        changes.put("no reason", value -> value.getAsJsonObject("coverage").remove("omittedDetail"));
+        changes.put("blank reason", value -> value.getAsJsonObject("coverage").addProperty("omittedDetail", " "));
+        changes.put("rows", value -> value.getAsJsonObject("coverage").add("functions", new JsonArray()));
+        changes.put("complete version", value -> value.getAsJsonObject("coverage").addProperty("definitionVersion", 2));
+        changes.put("function total", value -> value.getAsJsonObject("coverage").getAsJsonObject("summary").addProperty("functions", "2"));
+        changes.put("source total", value -> value.getAsJsonObject("coverage").getAsJsonObject("summary").getAsJsonObject("source").addProperty("functions", "2"));
+        changes.put("signature total", value -> value.getAsJsonObject("coverage").getAsJsonObject("summary").addProperty("unknownSignatureFunctions", "2"));
+        changes.put("unknown globals", value -> {
+            value.getAsJsonObject("coverage").getAsJsonObject("summary").addProperty("recoveredGlobalsKnown", "NO");
+            value.getAsJsonObject("coverage").getAsJsonObject("summary").addProperty("recoveredGlobals", "1");
+        });
+        changes.put("longer list", value -> value.getAsJsonArray("diagnostics").add("uncounted"));
+        changes.put("status", value -> value.addProperty("status", "SUCCESS"));
+        for (var change : changes.entrySet()) {
+            var changed = JsonParser.parseString(text).getAsJsonObject();
+            change.getValue().accept(changed);
+            rejectTotals(changed, change.getKey());
+        }
+        variableTotals(text);
+        relatedTotals(text);
+        // A list may be shorter than its count here. The detailed reader needs every entry.
+        var shorter = JsonParser.parseString(text).getAsJsonObject();
+        shorter.getAsJsonArray("diagnostics").remove(0);
+        read(shorter.toString(), 0, LIMITS, () -> false);
+        read(text, 1, LIMITS, () -> false);
+        try { read(shorter.toString(), 1, LIMITS, () -> false); throw new AssertionError("detailed reader returned part of a list"); }
+        catch (IOException expected) { require(expected.getMessage().contains("stop before their counts"), "wrong failure: " + expected); }
+        var complete = JsonParser.parseString(report.toJsonWithCoverage(claims, () -> false)).getAsJsonObject();
+        complete.getAsJsonArray("diagnostics").remove(0);
+        rejectAll(complete.toString(), LIMITS);
+    }
+
+    /** The three kinds of variables must add up to the total, also when their address bytes pass 63 bits. */
+    private static void variableTotals(String text) {
+        var none = variables(0, 0, 0, 0, 0L, 0L);
+        var parameters = variables(3, 2, 1, 3, 9L, 4L);
+        var locals = variables(5, 4, 3, 2, 20L, 8L);
+        var statics = variables(2, 2, 2, 1, 1L, 1L);
+        acceptTotals(withVariables(text, variables(10, 8, 6, 6, 30L, 13L), parameters, locals, statics));
+        for (var wrong : List.of(none, variables(11, 8, 6, 6, 30L, 13L), variables(10, 7, 6, 6, 30L, 13L), variables(10, 8, 5, 6, 30L, 13L),
+                variables(10, 8, 6, 5, 30L, 13L), variables(10, 8, 6, 6, 31L, 13L), variables(10, 8, 6, 6, 30L, 12L),
+                variables(10, 8, 6, 6, null, null))) {
+            rejectTotals(withVariables(text, wrong, parameters, locals, statics), "variable total " + wrong);
+        }
+        rejectTotals(withVariables(text, variables(1, 1, 1, 1, 4L, 4L), none, none, none), "variable without a kind");
+
+        var most = variables(1, 1, 1, 1, Long.MAX_VALUE - 1, 0L);
+        var one = variables(1, 1, 1, 1, 1L, 1L);
+        var full = variables(2, 2, 2, 2, Long.MAX_VALUE, 1L);
+        var over = variables(2, 2, 2, 2, null, null);
+        acceptTotals(withVariables(text, full, most, one, none));
+        rejectTotals(withVariables(text, over, most, one, none), "overflow of a sum that fits");
+        var tooMany = variables(1, 1, 1, 1, Long.MAX_VALUE, 1L);
+        acceptTotals(withVariables(text, over, tooMany, one, none));
+        rejectTotals(withVariables(text, full, tooMany, one, none), "sum past 63 bits");
+        var unknown = variables(1, 1, 1, 1, null, null);
+        for (var kinds : List.of(List.of(unknown, one, none), List.of(one, unknown, none), List.of(one, none, unknown))) {
+            acceptTotals(withVariables(text, over, kinds.get(0), kinds.get(1), kinds.get(2)));
+            rejectTotals(withVariables(text, variables(2, 2, 2, 2, 1L, 1L), kinds.get(0), kinds.get(1), kinds.get(2)), "sum of an unknown extent");
+        }
+        var huge = variables(Long.MAX_VALUE, 0, 0, Long.MAX_VALUE, 0L, 0L);
+        rejectTotals(withVariables(text, huge, huge, variables(1, 0, 0, 1, 0L, 0L), none), "count past 63 bits");
+    }
+
+    /** Totals from different parts of the summary describe the same functions. */
+    private static void relatedTotals(String text) {
+        var none = variables(0, 0, 0, 0, 0L, 0L);
+        var hidden = variables(1, 1, 0, 0, 0L, 0L);
+        acceptTotals(withVariables(text, hidden, none, hidden, none));
+        rejectTotals(withVariables(text, hidden, hidden, none, none), "parameter without a scope");
+
+        var source = JsonParser.parseString(text).getAsJsonObject();
+        var counts = summary(source).getAsJsonObject("source");
+        counts.addProperty("unavailableTokenFunctions", "1");
+        rejectTotals(source, "anchor without tokens");
+        counts.addProperty("anchoredInstructions", "0");
+        acceptTotals(source);
+        counts.addProperty("unavailableInstructionFunctions", "1");
+        rejectTotals(source, "instruction without a listing");
+        counts.addProperty("decodedInstructions", "0");
+        counts.addProperty("lineVisibleInstructions", "0");
+        acceptTotals(source);
+
+        var types = JsonParser.parseString(text).getAsJsonObject();
+        summary(types).addProperty("unknownSignatureFunctions", "1");
+        rejectTotals(types, "type without a signature");
+        for (String name : summary(types).getAsJsonObject("functionTypes").keySet()) summary(types).getAsJsonObject("functionTypes").addProperty(name, "0");
+        acceptTotals(types);
+        var recoveredOnly = variables(1, 0, 0, 0, 0L, 0L);
+        rejectTotals(withVariables(types.toString(), recoveredOnly, none, recoveredOnly, none), "variable without a signature");
+        summary(types).addProperty("unknownSignatureFunctions", "0");
+        rejectTotals(types, "signature without a return type");
+        for (String name : List.of("recoveredRoots", "recoveredNodes", "notEmittedNodes")) summary(types).getAsJsonObject("functionTypes").addProperty(name, "1");
+        acceptTotals(withVariables(types.toString(), recoveredOnly, none, recoveredOnly, none));
+        rejectTotals(withVariables(types.toString(), hidden, none, hidden, none), "emitted variable without an emitted signature");
+    }
+
+    private static JsonObject summary(JsonObject report) { return report.getAsJsonObject("coverage").getAsJsonObject("summary"); }
+
+    /** Null bytes mean that their sum is too large to report. */
+    private static JsonObject variables(long recovered, long emitted, long located, long known, Long bytes, Long covered) {
+        var totals = new JsonObject();
+        totals.addProperty("recoveredVariables", Long.toString(recovered));
+        totals.addProperty("emittedVariables", Long.toString(emitted));
+        totals.addProperty("variablesWithLocation", Long.toString(located));
+        totals.addProperty("knownScopeVariables", Long.toString(known));
+        totals.addProperty("unknownScopeVariables", Long.toString(recovered - known));
+        totals.addProperty("knownScopeBytes", bytes == null ? null : bytes.toString());
+        totals.addProperty("coveredScopeBytes", covered == null ? null : covered.toString());
+        totals.addProperty("extentUnavailableReason", bytes == null ? "OVERFLOW" : "");
+        return totals;
+    }
+
+    private static JsonObject withVariables(String text, JsonObject total, JsonObject parameters, JsonObject locals, JsonObject statics) {
+        var report = JsonParser.parseString(text).getAsJsonObject();
+        summary(report).add("variables", total);
+        var kinds = summary(report).getAsJsonObject("variablesByKind");
+        kinds.add("PARAMETER", parameters);
+        kinds.add("LOCAL", locals);
+        kinds.add("FUNCTION_STATIC", statics);
+        return report;
+    }
+
+    private static void acceptTotals(JsonObject report) {
+        for (int mode = 0; mode < 3; mode++) {
+            try { read(report.toString(), mode, LIMITS, () -> false); }
+            catch (IOException refused) { throw new AssertionError("refused consistent totals " + summary(report), refused); }
+        }
+    }
+
+    private static void rejectTotals(JsonObject report, String description) {
+        for (int mode = 0; mode < 3; mode++) {
+            try { read(report.toString(), mode, LIMITS, () -> false); throw new AssertionError("accepted totals with a wrong " + description); }
+            catch (IOException expected) { rejected++; }
+        }
+    }
+
+    /** A failed export has no coverage to leave out. Its message must still reach the caller. */
+    private static void terminalReports(CoverageReportClaims claims) throws Exception {
+        int limit = LIMITS.stringUnits();
+        for (var status : List.of(ExportReport.Status.CANCELLED, ExportReport.Status.FATAL)) {
+            for (String message : List.of("x".repeat(limit), "x".repeat(limit + 1), "unpaired \ud800")) {
+                var report = ExportReport.terminal(status, new IllegalStateException(message));
+                boolean complete = message.length() == limit;
+                ExportReport.Prepared prepared;
+                try { prepared = report.prepare(null, () -> false); }
+                catch (IOException | RuntimeException lost) { throw new AssertionError("lost a failure message of " + message.length() + " characters", lost); }
+                require(prepared.json().equals(report.toTerminalJson()), "prepared terminal report differs from the launcher's");
+                require((prepared.omittedDetail() == null) == complete, "report hides whether its failure message is complete");
+                require(!complete || prepared.json().equals(report.toJsonWithCoverage(null, () -> false)), "complete failure message changed");
+                for (int mode = 0; mode < 3; mode++) {
+                    try { read(prepared.json(), mode, LIMITS, () -> false); throw new AssertionError("terminal returned claims"); }
+                    catch (ExportReportClaims.TerminalReportException expected) { require(expected.status() == status, "terminal status changed"); }
+                }
+                try { report.prepare(null, () -> true); throw new AssertionError("ignored cancellation"); }
+                catch (CancellationException expected) { }
+            }
+            try { ExportReportClaimsFixtures.terminal(status).prepare(claims, () -> false); throw new AssertionError("terminal report kept coverage"); }
+            catch (IllegalArgumentException expected) { rejected++; }
+        }
     }
 
     private static void bindingControls(String payload) throws Exception {

@@ -75,6 +75,7 @@ FIRMWARE = "ghidradwarfforge/firmware/FirmwareExportImage.java"
 # An oracle named "junit:<class>" runs that JUnit class through the console launcher.
 JUNIT = "junit:"
 PUBLICATION_HOST_TEST = JUNIT + "ghidradwarfforge.output.PublicationHostDiagnosticsTest"
+PUBLICATION_ACCESS_TEST = JUNIT + "ghidradwarfforge.output.PosixPublicationAccessTest"
 EXPORT_HOST_TEST = JUNIT + "ghidradwarfforge.GhidraExportHostTest"
 PUBLICATION_HOST_MUTANTS = [
     ("export-skips-publication-host-preflight", "ghidradwarfforge/GhidraExportCommand.java", EXPORT_HOST_TEST,
@@ -87,6 +88,8 @@ PUBLICATION_HOST_MUTANTS = [
     ("windows-exchange-drops-native-cause", "ghidradwarfforge/output/PublicationExchange.java", PUBLICATION_HOST_TEST,
      'throw new IOException("Windows transactional rename is unavailable", unavailable);',
      'throw new IOException("Windows transactional rename is unavailable");'),
+    ("new-files-keep-the-launcher-umask", "ghidradwarfforge/output/PosixPublicationAccess.java", PUBLICATION_ACCESS_TEST,
+     "Files.setPosixFilePermissions(probe, permissions);", "Files.getPosixFilePermissions(probe);"),
 ]
 FIRMWARE_TEST = JUNIT + "ghidradwarfforge.firmware.FirmwareImageLifecycleTest"
 INHERITANCE = "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java"
@@ -1284,7 +1287,11 @@ ELF_READER_MUTANTS = [
     ("elf-reader-refuses-damaged-original-table", ELF_READER, ELF_READER_TEST,
      'if (!original) throw rejected;', 'if (true) throw rejected;'),
     ("elf-reader-hides-section-table-fault", ELF_READER, ELF_READER_TEST,
-     'fault = rejected.getMessage();', ''),
+     'fault = rejected;', ''),
+    ("elf-reader-accepts-damaged-object", ELF_READER, ELF_READER_TEST,
+     'if (fault != null && segments.stream().noneMatch(Segment::mapsMemory)) throw fault;', ''),
+    ("elf-reader-keeps-elf32-section-past-limit", ELF_READER, ELF_READER_TEST,
+     'fitsObject(start, size, elf64 ? 8 : 4)', 'fitsObject(start, size, 8)'),
     ("elf-reader-original-keeps-wrapping-section-table", ELF_READER, ELF_READER_TEST,
      'if (original && (section.flags & 2) != 0) {', 'if (exportAddresses && (section.flags & 2) != 0) {'),
     ("prefix-reads-candidate-as-original", "ghidradwarfforge/elf/MatchedElfPrefix.java", ELF_READER_TEST,
@@ -1618,6 +1625,7 @@ FRAME_RANGE_MUTANTS = [
 ]
 REPORT_TEXT = "ghidradwarfforge/output/ExportReport.java"
 REPORT_TEXT_TEST = "ghidradwarfforge.output.ExportReportSmoke"
+REPORT_SIZE_TEST = "ghidradwarfforge.output.ExportReportCoverageSmoke"
 REPORT_TEXT_MUTANTS = [
     ("report-emits-raw-control-character", REPORT_TEXT, REPORT_TEXT_TEST,
      'return output.toString(StandardCharsets.UTF_8);',
@@ -2386,6 +2394,37 @@ REPORT_CLAIMS_MUTANTS = [
      'result.put(get(edge, "key"), (int) count);'),
 ]
 
+REPORT_SIZE_MUTANTS = [
+    ("report-size-stops-export", REPORT_TEXT, REPORT_SIZE_TEST,
+     "reason = tooLarge.getMessage();", "reason = tooLarge.getMessage(); if (reason != null) throw tooLarge;"),
+    ("report-size-hides-shorter-lists", REPORT_TEXT, REPORT_SIZE_TEST,
+     'entries == Integer.MAX_VALUE ? ""', 'entries >= 0 ? ""'),
+    ("report-size-accepts-uncounted-entry", "ghidradwarfforge/output/ExportReportClaims.java", REPORT_SIZE_TEST,
+     "shortened ? listed > counted : listed != counted", "!shortened && listed != counted"),
+    ("report-size-accepts-missing-entry", "ghidradwarfforge/output/ExportReportClaims.java", REPORT_SIZE_TEST,
+     "shortened ? listed > counted : listed != counted", "listed > counted"),
+    ("report-size-accepts-totals-with-rows", REPORT_CLAIMS, REPORT_SIZE_TEST,
+     'require(java.util.Collections.disjoint(root.keySet(), ROWS), "totals-only coverage carries rows");', ""),
+    ("report-size-accepts-wrong-variable-total", REPORT_CLAIMS, REPORT_SIZE_TEST,
+     'require(variables.equals(sum(summary.byKind().values())), "aggregate variable totals");', ""),
+    ("report-size-adds-bytes-past-63-bits", REPORT_CLAIMS, REPORT_SIZE_TEST,
+     "group.knownScopeBytes() > Long.MAX_VALUE - knownBytes", "false"),
+    ("report-size-accepts-instruction-without-listing", REPORT_CLAIMS, REPORT_SIZE_TEST,
+     "source.unavailableInstructionFunctions() < functions || source.decodedInstructions() == 0", "true"),
+    ("report-size-accepts-anchor-without-tokens", REPORT_CLAIMS, REPORT_SIZE_TEST,
+     "source.unavailableTokenFunctions() < functions || source.anchoredInstructions() == 0", "true"),
+    ("report-size-accepts-parameter-without-scope", REPORT_CLAIMS, REPORT_SIZE_TEST,
+     'require(summary.byKind().get(Kind.PARAMETER).unknownScopeVariables() == 0, "formal scope is unknown");', ""),
+    ("report-size-accepts-variable-without-signature", REPORT_CLAIMS, REPORT_SIZE_TEST,
+     "variables.recoveredVariables() == 0 && types.equals", "types.equals"),
+    ("report-size-accepts-emitted-variable-without-signature", REPORT_CLAIMS, REPORT_SIZE_TEST,
+     'require(variables.emittedVariables() == 0 || types.emittedRoots() > 0, "emitted variable without emitted signature");', ""),
+    ("report-size-loses-failure-message", REPORT_TEXT, REPORT_SIZE_TEST,
+     "if (failure != null) {", "if (false) {"),
+    ("report-size-hides-shorter-failure-message", REPORT_TEXT, REPORT_SIZE_TEST,
+     "readable.failure.equals(failure) ? null :", "readable.failure != null ? null :"),
+]
+
 SOURCE_FILES_MUTANTS = [
     ("source-bundle-accepts-wrong-dwarf-file-order", SOURCE_FILES, SOURCE_FILES_TEST,
      "if (!sourceNames().equals(dwarfFiles))", "if (false)"),
@@ -2750,6 +2789,10 @@ PE_REPORT_MUTANTS = [
      'Long.parseLong(number) <= 0xffff_ffffL', 'true'),
     ("pe-report-ignores-artifact-digest", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
      'key.endsWith("Sha256")', 'false'),
+    ("pe-report-admits-lines-without-functions", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     "lineRecords == 0 || functionsExported != 0", "true"),
+    ("pe-report-lists-locations-without-a-log", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     "if (keepsLog) writeAdditionalLocations(output);", "if (true) writeAdditionalLocations(output);"),
     ("pe-report-ignores-format", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
      'text(true).equals("PE_PDB")', '!text(true).isEmpty()'),
 ]
@@ -3211,6 +3254,8 @@ ARM_ABI_METADATA_MUTANTS = [
 ]
 
 SOURCE_DISPOSITION_MUTANTS = [
+    ('declaration-line-follows-entry-token', "ghidradwarfforge/dwarf/DwarfDeclarationIndex.java",
+     "ghidradwarfforge.dwarf.FunctionEntrySmoke", 'if (function.declarationLine() != 0) {', 'if (false) {'),
     ('source-allows-no-disposition', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
      '(omissionDiagnostic == null ? 0 : 1) != 1', '(omissionDiagnostic == null ? 0 : 1) > 1'),
     ('source-maps-failed-decompilation', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
@@ -3896,7 +3941,7 @@ def main():
         ARM_HFA_MUTANTS + ARM_COMPOSITE_MUTANTS + UNWIND_CAPTURE_MUTANTS +
         STORAGE_REFINEMENT_MUTANTS + REPORT_LEXICAL_MUTANTS + PROJECT_MUTANTS +
         UNWIND_REPORT_MUTANTS + MMIO_MUTANTS + CXX_SELECTION_MUTANTS + SOURCE_FILES_MUTANTS +
-        REPORT_CLAIMS_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS +
+        REPORT_CLAIMS_MUTANTS + REPORT_SIZE_MUTANTS + LOCAL_MAPPING_MUTANTS + MIPS_ALLOCATION_MUTANTS +
         STACK_FLOW_MUTANTS + VTABLE_BINDING_MUTANTS + STATIC_RECOVERY_MUTANTS +
         BOUNDED_SWITCH_MUTANTS + ARM_MODE_INVENTORY_MUTANTS + CURATED_TYPE_MUTANTS +
         CALL_MEMORY_MUTANTS + CALL_PARAMETERS_MUTANTS + CXX_PROFILE_MUTANTS + CALL_VALUE_MUTANTS +
@@ -3952,11 +3997,11 @@ def main():
 
 
                 REPORT_INVENTORY_TEST, PE_REPORT_TEST, RELEASE_VERSION_TEST, PE_PLAN_TEST, PE_VARIABLE_TEST, PE_FRAME_TEST, PE_CONVENTION_TEST,
-                PUBLICATION_HOST_TEST, EXPORT_HOST_TEST,
+                PUBLICATION_HOST_TEST, PUBLICATION_ACCESS_TEST, EXPORT_HOST_TEST,
                 FIRMWARE_INPUT_TEST,
                 STACK_TRANSFER_TEST, ARM_ABI_METADATA_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, CORTEX_M_CODE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, TARGET_DESCRIPTOR_TEST, TYPE_IDENTITY_TEST, STORAGE_REFINEMENT_TEST, REPORT_LEXICAL_TEST, PROTECT_TEST, UNWIND_REPORT_TEST, MMIO_TEST, CXX_SELECTION_TEST,
                 SOURCE_FILES_TEST, SOURCE_BUNDLE_TEST,
-                REPORT_CLAIMS_TEST, TYPE_CLAIMS_TEST, MIPS_ALLOCATION_TEST, STACK_FLOW_TEST, VTABLE_BINDINGS_TEST, STATIC_RECOVERY_TEST, STATIC_BINDING_TEST, LEXICAL_RECORD_TEST, BOUNDED_SWITCH_TEST, ARM_MODE_INVENTORY_TEST, CURATED_TYPES_TEST, CALL_MEMORY_TEST, CALL_PARAMETERS_TEST, CXX_PROFILE_TEST, CALL_VALUE_TEST, WINDOWS_X64_TEST, I386_ALLOCATION_TEST, AARCH64_ALLOCATION_TEST, MERGED_LIFETIME_TEST, STACK_CARRIER_TEST, STACK_LOCAL_TEST, INDIRECT_METADATA_TEST, REGISTER_PROFILE_TEST, DYNAMIC_STORAGE_TEST, CALL_EVIDENCE_TEST, ALLOCATION_OVERRIDE_TEST, CLOSED_FLOW_TEST, COMPOSITE_FLOW_TEST, MIXED_PREFIX_TEST, REPORT_TEXT_TEST, STACK_SPILL_TEST, TRUNCATED_DEPTH_TEST, LOCAL_OWNERSHIP_TEST, LOCAL_PREFIX_TEST) else []
+                REPORT_CLAIMS_TEST, REPORT_SIZE_TEST, TYPE_CLAIMS_TEST, MIPS_ALLOCATION_TEST, STACK_FLOW_TEST, VTABLE_BINDINGS_TEST, STATIC_RECOVERY_TEST, STATIC_BINDING_TEST, LEXICAL_RECORD_TEST, BOUNDED_SWITCH_TEST, ARM_MODE_INVENTORY_TEST, CURATED_TYPES_TEST, CALL_MEMORY_TEST, CALL_PARAMETERS_TEST, CXX_PROFILE_TEST, CALL_VALUE_TEST, WINDOWS_X64_TEST, I386_ALLOCATION_TEST, AARCH64_ALLOCATION_TEST, MERGED_LIFETIME_TEST, STACK_CARRIER_TEST, STACK_LOCAL_TEST, INDIRECT_METADATA_TEST, REGISTER_PROFILE_TEST, DYNAMIC_STORAGE_TEST, CALL_EVIDENCE_TEST, ALLOCATION_OVERRIDE_TEST, CLOSED_FLOW_TEST, COMPOSITE_FLOW_TEST, MIXED_PREFIX_TEST, REPORT_TEXT_TEST, STACK_SPILL_TEST, TRUNCATED_DEPTH_TEST, LOCAL_OWNERSHIP_TEST, LOCAL_PREFIX_TEST) else []
             if test == FRAME_REREAD_TEST:
                 codec = REPO / "build/resources/test/test-runtime/frame-codec.jar"
                 if not codec.is_file():

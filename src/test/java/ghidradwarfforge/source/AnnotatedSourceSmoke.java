@@ -76,7 +76,8 @@ public final class AnnotatedSourceSmoke {
             var after = source.functions().get(index);
             if (!before.equals(new SyntheticSourceFile.FunctionLines(after.name(), after.address(),
                     inverse.get(after.startLine()), inverse.get(after.endLine()), after.decompiled(),
-                    after.failureDiagnostic(), after.omissionDiagnostic()))) {
+                    after.failureDiagnostic(), after.omissionDiagnostic(),
+                    after.declarationLine() == 0 ? 0 : inverse.get(after.declarationLine())))) {
                 throw new AssertionError("function source boundaries/disposition changed");
             }
         }

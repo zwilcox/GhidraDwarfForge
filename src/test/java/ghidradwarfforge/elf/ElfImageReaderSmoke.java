@@ -35,6 +35,7 @@ public final class ElfImageReaderSmoke {
                     Path input = directory.resolve((elf64 ? "elf64-" : "elf32-") + order);
                     checkBasic(input, elf64, order);
                     checkMalformed(input, elf64, order);
+                    checkDamagedObject(input, elf64, order);
                     checkProgramCounts(input, elf64, order);
                     checkHighOffsets(input, elf64, order);
                     checkPartialNotes(input, elf64, order);
@@ -42,6 +43,7 @@ public final class ElfImageReaderSmoke {
             }
             for (ByteOrder order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
                 checkUpperHalfAddresses(directory.resolve("high-address.elf"), order);
+                checkElf32AddressLimit(directory.resolve("limit-address.elf"), order);
             }
             for (boolean elf64 : new boolean[] { false, true }) {
                 checkDamagedOriginalSidecar(directory, elf64);
@@ -183,6 +185,24 @@ public final class ElfImageReaderSmoke {
         expectFailure(() -> ElfImage.read(input), "ELF header range");
     }
 
+    /** Only loadable program headers can stand in for a damaged section table. */
+    private static void checkDamagedObject(Path input, boolean elf64, ByteOrder order) throws Exception {
+        Fixture fixture = create(input, elf64, order, 0, 3, true, 0, 0, 0, NAMES.length);
+        fixture.half(16, 1); // ET_REL
+        fixture.address(elf64 ? 32 : 28, 0);
+        require(ElfImage.readForExport(input).sections().size() == 3, "valid object file rejected");
+        byte[] object = Files.readAllBytes(input);
+        expectBadHeader(input, fixture, object, elf64 ? 62 : 50, 2, 0xfeff, "name table index");
+        expectBadHeader(input, fixture, object, fixture.sectionOffset(1) + (elf64 ? 24 : 16), elf64 ? 8 : 4,
+            object.length + 1L, "section 1 range");
+
+        // A segment that maps no memory cannot replace the table either.
+        fixture = create(input, elf64, order, 1, 3, true, 0, 0, 0, NAMES.length);
+        fixture.address(fixture.programs + (elf64 ? 32 : 16), 0);
+        fixture.address(fixture.programs + (elf64 ? 40 : 20), 0);
+        expectBadHeader(input, fixture, Files.readAllBytes(input), elf64 ? 62 : 50, 2, 0xfeff, "name table index");
+    }
+
     private static void checkUpperHalfAddresses(Path input, ByteOrder order) throws Exception {
         Fixture fixture = create(input, true, order, 2, 3, true, 0, 0, 0, NAMES.length);
         long kernel = 0xffffffff81000000L;
@@ -230,6 +250,40 @@ public final class ElfImageReaderSmoke {
             "path writer and export packaged the original differently");
         Files.delete(sidecar);
         Files.delete(pathSidecar);
+    }
+
+    /** The last ELF32 address is usable. A section that runs past it must not reach the sidecar. */
+    private static void checkElf32AddressLimit(Path input, ByteOrder order) throws Exception {
+        Fixture fixture = create(input, false, order, 2, 3, true, 0, 0, 0, NAMES.length);
+        long section = fixture.sectionOffset(1);
+        fixture.word(section + 8, 6); // SHF_ALLOC | SHF_EXECINSTR
+        fixture.word(section + 12, 0xffff_ffffL);
+        fixture.word(section + 20, 1);
+        for (ElfImage image : List.of(ElfImage.readOriginal(input), ElfImage.readForExport(input))) {
+            require(image.sectionTableFault().isEmpty() && image.sections().get(1).address == 0xffff_ffffL,
+                "one byte at the last ELF32 address was rejected");
+        }
+        fixture.word(section + 20, 0);
+        fixture.word(section + 4, 8); // SHT_NOBITS
+        require(ElfImage.readForExport(input).sectionTableFault().isEmpty(), "empty section at the last address was rejected");
+        fixture.word(section + 4, 1);
+        fixture.word(section + 20, 2);
+        require(ElfImage.read(input).sections().size() == 3, "non-export reader validated a section address");
+        ElfImage exported = original(() -> ElfImage.readForExport(input));
+        require(exported.sections().isEmpty() && exported.sectionTableFault().orElse("")
+            .contains("ELF32 virtual address range wraps at sh_addr[1]"), "ELF32 section past the address limit was used");
+        require(original(() -> ElfImage.readOriginal(input)).sectionTableFault().equals(exported.sectionTableFault()),
+            "original readers made different section-table decisions");
+        Path sidecar = input.resolveSibling(input.getFileName() + ".dbg");
+        new MatchedElfSidecarWriter().write(exported, sidecar, Map.of(".debug_info", PAYLOAD), List.of(), () -> false);
+        var addresses = ElfImage.read(sidecar).sections().stream().filter(ElfImage.Section::isAllocated)
+            .map(written -> written.address).toList();
+        require(addresses.contains(0x401000L) && !addresses.contains(0xffff_ffffL),
+            "sidecar does not describe the original's loadable memory: " + addresses);
+        // Unallocated sections have no address, so nothing about them can wrap.
+        fixture.word(section + 8, 0);
+        require(ElfImage.readForExport(input).sectionTableFault().isEmpty(), "unallocated section address was checked");
+        Files.delete(sidecar);
     }
 
     private static void checkProgramCounts(Path input, boolean elf64, ByteOrder order)
@@ -327,7 +381,12 @@ public final class ElfImageReaderSmoke {
             .word(sectionTable + 4, 1);
         expectFailure(() -> MatchedElfPrefix.compare(input, damagedSidecar), "invalid candidate ELF metadata");
         expectFailure(() -> MatchedElfAllocations.compare(input, damagedSidecar), "invalid candidate ELF metadata");
-        for (Path path : List.of(input, twin, sidecar, twinSidecar, damagedSidecar)) {
+        // Only an original may be read without its section table, even when a candidate has loadable segments.
+        Path damagedCopy = directory.resolve(name + ".copy.elf");
+        Files.copy(input, damagedCopy);
+        expectFailure(() -> MatchedElfPrefix.compare(input, damagedCopy), "invalid candidate ELF metadata");
+        expectFailure(() -> MatchedElfAllocations.compare(input, damagedCopy), "invalid candidate ELF metadata");
+        for (Path path : List.of(input, twin, sidecar, twinSidecar, damagedSidecar, damagedCopy)) {
             Files.delete(path);
         }
     }

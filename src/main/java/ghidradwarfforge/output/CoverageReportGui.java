@@ -30,9 +30,16 @@ public final class CoverageReportGui {
 
     public static void show(Window owner, CoverageReportClaims claims, String status,
             String report, Path suggestedPath) {
+        show(owner, claims, status, new ExportReport.Prepared(report, null), suggestedPath);
+    }
+
+    /** The prepared report also says whether the saved JSON leaves anything out. */
+    public static void show(Window owner, CoverageReportClaims claims, String status,
+            ExportReport.Prepared prepared, Path suggestedPath) {
         if (!SwingUtilities.isEventDispatchThread()) {
             throw new IllegalStateException("coverage view must be opened on the event thread");
         }
+        String report = prepared.json();
         var dialog = new JDialog(owner, TITLE, java.awt.Dialog.ModalityType.MODELESS);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         var closed = new AtomicBoolean();
@@ -40,7 +47,7 @@ public final class CoverageReportGui {
             @Override public void windowClosing(WindowEvent event) { closed.set(true); }
             @Override public void windowClosed(WindowEvent event) { closed.set(true); }
         });
-        var summary = area(CoveragePresentation.summary(claims, status), "coverage-summary");
+        var summary = area(CoveragePresentation.summary(claims, status, prepared.omittedDetail()), "coverage-summary");
         var details = area("Select a function to inspect its evidence.", "coverage-details");
         var functions = claims.coverage().functions();
         var table = new JTable(new AbstractTableModel() {
@@ -71,7 +78,8 @@ public final class CoverageReportGui {
         content.add(summaryScroll, BorderLayout.NORTH);
         content.add(rows, BorderLayout.CENTER);
         var controls = new JPanel(new BorderLayout(8, 8));
-        var saveStatus = area("Save the complete JSON report to a new filename.", "coverage-save-status");
+        String complete = prepared.omittedDetail() == null ? "complete " : "";
+        var saveStatus = area("Save the " + complete + "JSON report to a new filename.", "coverage-save-status");
         controls.add(saveStatus, BorderLayout.CENTER);
         var buttons = new JPanel();
         var save = new JButton("Save report...");
@@ -87,7 +95,7 @@ public final class CoverageReportGui {
             finally { chooser.dispose(); }
             if (selected == null || closed.get()) return;
             save.setEnabled(false);
-            saveStatus.setText("Saving complete report...");
+            saveStatus.setText("Saving " + complete + "report...");
             new SwingWorker<Path, Void>() {
                 @Override protected Path doInBackground() throws Exception {
                     return ReportFileSave.writeNew(selected.toPath(), report, closed::get);

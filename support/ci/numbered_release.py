@@ -1,6 +1,7 @@
 """Reconcile validated main merges with numbered GitHub Releases, oldest first."""
 import argparse
 import io
+from itertools import chain, count
 import json
 import os
 from pathlib import Path
@@ -133,9 +134,15 @@ def queue(github, history, releases):
         if record["tag"] != tag or record["sha"] != last:
             raise ValueError(f"published {tag} and its tested commit disagree")
         start = commits.index(last) + 1
+    # Raising MAJOR does not renumber a partial draft of the earlier series. Finish that first.
+    newest = finished[-1][0] if finished else (0, 0)
+    earlier = sorted(number(tag) for tag, release in releases.items()
+                     if release["draft"] and newest < number(tag) < (MAJOR, 0))
+    tags = chain((f"v{major}.{minor}" for major, minor in earlier), (f"{SERIES}{n}" for n in count(len(published))))
+    tag = next(tags)
     # A partial draft has already reserved this position. A re-run of an older,
     # previously failed merge cannot take its number.
-    reserved = releases.get(f"{SERIES}{len(published)}")
+    reserved = releases.get(tag)
     if reserved:
         reserved_sha = release_source(reserved)["sha"]
         start = commits.index(reserved_sha, start)
@@ -144,10 +151,15 @@ def queue(github, history, releases):
         if not github.is_merge(sha, parents):
             continue
         run = github.ci(sha)
-        if not run or run["status"] != "completed":
-            break
-        tag = f"{SERIES}{len(published) + len(result)}"
         draft = releases.get(tag)
+        if not run:
+            if draft and draft["target_commitish"] == sha:
+                raise ValueError(f"the main CI run for the unfinished {tag} is missing")
+            # Without a push run there is no validated archive to release. Later merges contain this one.
+            print(f"No release for {sha}: it has no main CI run", flush=True)
+            continue
+        if run["status"] != "completed":
+            break
         if run["conclusion"] != "success":
             if draft and draft["target_commitish"] == sha:
                 raise ValueError(f"CI for the unfinished {tag} is no longer successful")
@@ -160,6 +172,7 @@ def queue(github, history, releases):
             source = github.artifact(run["id"])
             item = dict(sha=sha, tag=tag, run=run["id"], artifact=source["id"], digest=source["digest"])
         result.append(item)
+        tag = next(tags)
     return result
 
 

@@ -128,6 +128,10 @@ class Service(releases.GitHub):
 
 
 class NumberedRelease(unittest.TestCase):
+    def setUp(self):
+        # These cases number the v1 series, whichever series main is on.
+        self.enterContext(patch.multiple(releases, MAJOR=1, SERIES="v1."))
+
     def test_publish_command_uses_download_artifact_layout(self):
         # A retry may still download an already published tag alongside the planned one.
         for planned, downloaded in ((1, 1), (2, 2), (1, 2)):
@@ -252,6 +256,65 @@ class NumberedRelease(unittest.TestCase):
             self.assertEqual([(c["tag"], c["sha"]) for c in gh.pending()], [("v2.0", third)])
         gh.records["v3.0"] = dict(gh.records["v1.1"], tag_name="v3.0")
         with self.assertRaisesRegex(ValueError, "v3.0 is newer than the v1 series"):
+            gh.pending()
+
+    def test_new_major_first_finishes_an_interrupted_release(self):
+        for published in (0, 1):
+            with self.subTest(published=published), tempfile.TemporaryDirectory() as temp:
+                gh = Service()
+                commits = [gh.add(index, "completed", "success") for index in range(1, published + 2)]
+                for item in gh.pending():
+                    directory = Path(temp) / item["tag"]
+                    directory.mkdir()
+                    releases.prepare(gh, item, directory)
+                    if item["tag"] == f"v1.{published}":
+                        gh.interrupt = "SHA256SUMS"
+                        with self.assertRaisesRegex(ConnectionError, "interrupted upload"):
+                            releases.publish(gh, item, directory)
+                    else:
+                        releases.publish(gh, item, directory)
+                commits.append(gh.add(published + 2, "completed", "success"))
+                with patch.multiple(releases, MAJOR=2, SERIES="v2."):
+                    candidates = gh.pending()
+                    self.assertEqual([(c["tag"], c["sha"]) for c in candidates],
+                                     [(f"v1.{published}", commits[-2]), ("v2.0", commits[-1])])
+                    for item in candidates:
+                        directory = Path(temp) / item["tag"]
+                        if not directory.is_dir():
+                            directory.mkdir()
+                            releases.prepare(gh, item, directory)
+                        releases.publish(gh, item, directory)
+                    self.assertEqual(gh.pending(), [])
+                self.assertFalse([tag for tag, record in gh.records.items() if record["draft"]])
+                self.assertEqual([gh.tags[tag]["sha"] for tag in gh.records], commits)
+
+    def test_merge_without_a_ci_run_does_not_hold_back_later_merges(self):
+        gh = Service()
+        first = gh.add(1, "completed", "success")
+        missing = gh.add(2, "completed", "success")
+        late = gh.runs.pop(missing)
+        self.assertEqual([c["sha"] for c in gh.pending()], [first])
+        third = gh.add(3, "in_progress")
+        self.assertEqual([c["sha"] for c in gh.pending()], [first])
+        gh.add(3, "completed", "success")
+        candidates = gh.pending()
+        self.assertEqual([(c["tag"], c["sha"]) for c in candidates], [("v1.0", first), ("v1.1", third)])
+        # A run that appears after its number was used does not take another one.
+        for item in candidates:
+            gh.records[item["tag"]] = dict(tag_name=item["tag"], draft=False, target_commitish=item["sha"],
+                                           body=releases.source_marker(item))
+            gh.tags[item["tag"]] = {"sha": item["sha"], "type": "commit"}
+        gh.runs[missing] = late
+        self.assertEqual(gh.pending(), [])
+
+    def test_unfinished_release_without_its_ci_run_is_reported(self):
+        gh = Service()
+        sha = gh.add(1, "completed", "success")
+        gh.add(2, "completed", "success")
+        item = gh.pending()[0]
+        gh.create_draft(item["tag"], item["sha"], releases.source_marker(item))
+        del gh.runs[sha]
+        with self.assertRaisesRegex(ValueError, "CI run for the unfinished v1.0 is missing"):
             gh.pending()
 
     def test_plan_starts_at_activation_merge_and_ignores_topic_commits(self):

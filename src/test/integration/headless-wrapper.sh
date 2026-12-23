@@ -21,13 +21,14 @@ python3 "$repository_dir/src/test/integration/headless-wrapper-fixture.py" \
 input="$work/fixture.elf"
 output="$work/fixture.elf.dbg"
 argument_log="$work/arguments.txt"
+environment_log="$work/environment.txt"
 printf '\177ELFinput sentinel\n' >"$input"
 
 run_status() {
     local expected=$1 report_status=$2 launcher_status=$3
     shift 3
     set +e
-    FAKE_ARGUMENT_LOG="$argument_log" FAKE_REPORT_STATUS="$report_status" \
+    FAKE_ARGUMENT_LOG="$argument_log" FAKE_ENVIRONMENT_LOG="$environment_log" FAKE_REPORT_STATUS="$report_status" \
         FAKE_HEADLESS_EXIT="$launcher_status" "$wrapper" \
         --ghidra-dir="$fake_ghidra" \
         "$@" >"$work/output.txt" 2>"$work/error.txt"
@@ -69,6 +70,10 @@ run_status 0 SUCCESS 0 --import="$pe" --log="$work/pe.log"
 awk '$0 == "-loader" { getline; if ($0 == "PeLoader") found = 1 }
     END { exit !found }' "$argument_log"
 test -s "$work/pe.log"
+# Only a log that the user keeps lists every PE location that the report counts.
+grep -Fxq "keeps-log=1 umask=$(umask)" "$environment_log"
+run_status 0 SUCCESS 0 --import="$pe"
+grep -Fxq "keeps-log=0 umask=$(umask)" "$environment_log"
 for name in symbols-λ.pdb symbols-λ.pdb.c; do
     run_status 64 SUCCESS 0 --import="$pe" --log="$fake_ghidra/$name"
     test ! -e "$fake_ghidra/$name"

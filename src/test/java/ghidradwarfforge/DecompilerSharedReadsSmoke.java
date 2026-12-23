@@ -1,10 +1,14 @@
 package ghidradwarfforge;
 
 import java.io.File;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.function.UnaryOperator;
 
 import ghidra.GhidraApplicationLayout;
 import ghidra.framework.Application;
@@ -13,13 +17,17 @@ import ghidra.program.database.ProgramDB;
 import ghidra.program.database.data.ProgramBasedDataTypeManagerDB;
 import ghidra.program.model.data.DWordDataType;
 import ghidra.program.model.data.MutabilitySettingsDefinition;
+import ghidra.program.model.data.ProgramBasedDataTypeManager;
 import ghidra.program.model.lang.LanguageID;
 import ghidra.program.model.listing.Data;
+import ghidra.program.model.listing.Program;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
 
 /**
- * Concurrent data-setting reads, as decompiler workers make them, after a parallel pool opens.
+ * A parallel pool must read a data setting before its workers do. Concurrent reads, as decompiler
+ * workers make them, must then succeed. Those can also succeed by chance without the first read,
+ * most often on one processor, so the first read has its own check.
  * It is separate from ParallelDecompilationSmoke so that its mutation rows run only this check
  * within the mutation harness's per-run time limit.
  */
@@ -54,6 +62,7 @@ public final class DecompilerSharedReadsSmoke {
         manager.invalidateCache();
         require(Long.valueOf(MutabilitySettingsDefinition.VOLATILE).equals(
             manager.getLongSettingsValue(data, MutabilitySettingsDefinition.MUTABILITY)), "single setting read failed");
+        firstRead(program);
         var failures = ConcurrentHashMap.<Throwable>newKeySet();
         int rounds = 30;
         for (int round = 0; round < rounds; round++) {
@@ -62,12 +71,12 @@ public final class DecompilerSharedReadsSmoke {
             // Opening a parallel pool prepares the shared reads before its workers start.
             new GhidraDecompilerPool(2, program, TaskMonitor.DUMMY, GhidraParameterAllocation.UNCHANGED,
                 ignored -> { }, (owner, current, timeout, task) -> null).close();
-            var start = new CountDownLatch(1);
+            var start = new CyclicBarrier(8);
             var readers = new ArrayList<Thread>();
             for (int i = 0; i < 8; i++) {
                 readers.add(Thread.ofPlatform().start(() -> {
                     try {
-                        require(start.await(10, TimeUnit.SECONDS), "readers failed to rendezvous");
+                        start.await(10, TimeUnit.SECONDS);
                         Long value = manager.getLongSettingsValue(data, MutabilitySettingsDefinition.MUTABILITY);
                         if (value == null || value != MutabilitySettingsDefinition.VOLATILE) {
                             failures.add(new AssertionError("read mutability " + value));
@@ -78,11 +87,40 @@ public final class DecompilerSharedReadsSmoke {
                     }
                 }));
             }
-            start.countDown();
             for (var reader : readers) reader.join();
         }
         require(failures.isEmpty(), "concurrent setting reads failed after preparation: " + failures);
         return rounds;
+    }
+
+    private static void firstRead(ProgramDB program) throws Exception {
+        for (int width : List.of(1, 2)) {
+            var readers = new ArrayList<Thread>();
+            var manager = observed(ProgramBasedDataTypeManager.class, program.getDataTypeManager(),
+                "getLongSettingsValue", value -> {
+                    require(value != null, "the first setting read found nothing");
+                    readers.add(Thread.currentThread());
+                    return value;
+                });
+            new GhidraDecompilerPool(width, observed(Program.class, program, "getDataTypeManager", ignored -> manager),
+                TaskMonitor.DUMMY, GhidraParameterAllocation.UNCHANGED, ignored -> { },
+                (owner, current, timeout, task) -> null).close();
+            require(readers.equals(width == 1 ? List.of() : List.of(Thread.currentThread())),
+                "a pool of " + width + " did not prepare the shared reads itself: " + readers);
+        }
+    }
+
+    /** Pass the result of one method through an observer. */
+    private static <T> T observed(Class<T> type, T target, String method, UnaryOperator<Object> observer) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, called, arguments) -> {
+            try {
+                Object value = called.invoke(target, arguments);
+                return called.getName().equals(method) ? observer.apply(value) : value;
+            }
+            catch (InvocationTargetException failure) {
+                throw failure.getCause();
+            }
+        }));
     }
 
     private static void require(boolean value, String message) {

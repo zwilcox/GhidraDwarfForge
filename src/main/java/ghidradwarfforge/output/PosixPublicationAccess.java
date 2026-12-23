@@ -57,22 +57,33 @@ record PosixPublicationAccess(Set<PosixFilePermission> mode, UserPrincipal owner
     }
 
     static PosixPublicationAccess creationDefaults(Path privateDirectory) throws IOException {
+        return creationDefaults(privateDirectory, System.getenv("FORGE_EXPORT_UMASK"));
+    }
+
+    static PosixPublicationAccess creationDefaults(Path privateDirectory, String callerMask) throws IOException {
         Path probe = privateDirectory.resolve("creation-mode");
         char[] mode = "rw-rw-rw-".toCharArray();
-        String callerMask = System.getenv("FORGE_EXPORT_UMASK");
+        boolean masked = false;
         if (callerMask != null) {
             if (!callerMask.matches("0?[0-7]{3}")) throw new IOException("Invalid headless export umask");
             // Linux applies the inherited default ACL in place of the umask. Preserve the
             // access an ordinary data file created by the caller in this directory would get.
-            if (readAcl(privateDirectory, "system.posix_acl_default") == null) {
+            masked = readAcl(privateDirectory, "system.posix_acl_default") == null;
+            if (masked) {
                 int mask = Integer.parseInt(callerMask, 8);
                 for (int i = 0; i < mode.length; i++) {
                     if ((mask & (0400 >> i)) != 0) mode[i] = '-';
                 }
             }
         }
-        Files.createFile(probe, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(new String(mode))));
+        var permissions = PosixFilePermissions.fromString(new String(mode));
+        Files.createFile(probe, PosixFilePermissions.asFileAttribute(permissions));
         try {
+            if (masked) {
+                // Ghidra's launcher has replaced the caller's umask with its own, which also applied to the probe.
+                try { Files.setPosixFilePermissions(probe, permissions); }
+                catch (IOException fixed) { /* This filesystem decides the access of its files itself. */ }
+            }
             return read(probe);
         }
         finally {

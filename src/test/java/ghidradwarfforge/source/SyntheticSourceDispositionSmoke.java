@@ -48,6 +48,8 @@ public final class SyntheticSourceDispositionSmoke {
                 else rejects(() -> new FunctionLines("fixture", 0x1000, 8, 8, decompiled, failed, omitted));
             }
         }
+        for (int line : List.of(-1, 7, 10)) rejects(() -> new FunctionLines("fixture", 0, 8, 9, true, null, null, line));
+        rejects(() -> new FunctionLines("fixture", 0, 8, 9, false, "failed", null, 8));
         for (String blank : List.of("", " ", "\t\n")) {
             rejects(() -> FunctionText.omitted("fixture", 0, blank));
             rejects(() -> new FunctionLines("fixture", 0, 8, 8, false, null, blank));
@@ -155,6 +157,8 @@ public final class SyntheticSourceDispositionSmoke {
         require(source.mappedLines().equals(expected == 0 ? List.of() :
             List.of(new SourceLine(start + expected - 1, List.of(0x1000L)))),
             "declaration of " + name + " expected on relative line " + expected + " in " + c);
+        require(source.functions().getFirst().declarationLine() == (expected == 0 ? 0 : start + expected - 1),
+            "declaration line of " + name + " was not kept for " + c);
     }
 
     private static void unavailableRows() {

@@ -39,6 +39,12 @@ public final class CoveragePresentationSmoke {
         require(summary.length() < 3000 && summary.contains("full value in saved report"), "bounded summary");
         require(summary.contains("Unknown (incomplete evidence)") && summary.contains("OVERFLOW") &&
             summary.contains("not execution coverage") && summary.contains("NOT_RUN"), "honest unavailable populations");
+        require(summary.endsWith("\nSelect a function for provenance and omission reasons. Save report retains all evidence.") &&
+            CoveragePresentation.summary(claims, "PARTIAL", "Totals only.").equals(
+                summary.replace("Save report retains all evidence.", "Totals only.")), "view must describe the saved report");
+        require(CoveragePresentation.summary(claims.totalsOnly("Totals only."), "PARTIAL").equals(summary.replace(
+            "Select a function for provenance and omission reasons. Save report retains all evidence.", "Totals only.")),
+            "totals-only report offers functions that it leaves out");
         var function = claims.coverage().functions().get(0);
         require(CoveragePresentation.cell(function, 3).equals("Unknown"), "table withholds unknown denominator");
         String details = CoveragePresentation.details(function);

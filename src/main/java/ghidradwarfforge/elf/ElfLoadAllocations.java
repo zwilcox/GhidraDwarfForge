@@ -123,7 +123,7 @@ final class ElfLoadAllocations {
 
     private static void requireLoadExtent(ElfImage image, ElfImage.Segment segment, int index) {
         if (image.is64Bit()) {
-            ElfImage.requireAddressExtent(segment.virtualAddress, segment.memorySize, "p_vaddr", index);
+            ElfImage.requireAddressExtent(true, segment.virtualAddress, segment.memorySize, "p_vaddr", index);
         }
         else if (segment.virtualAddress + segment.memorySize > 0x1_0000_0000L) {
             throw new IllegalArgumentException("PT_LOAD virtual range exceeds ELF32 address space at " + index);

@@ -95,14 +95,15 @@ def main():
     lost = source['anchoredStarts'][0]
     gained = min(set(source['lineVisibleStarts']) - set(source['anchoredStarts']), key=lambda a: int(a, 16))
     source['anchoredStarts'] = sorted((set(source['anchoredStarts']) - {lost}) | {gained}, key=lambda a: int(a, 16))
-    function['name'] += ' renamed'
+    function['name'] += ' renamed λ 🛠'
     union = {point for f in changed['coverage']['functions'] for point in (f['source']['anchoredStarts'] or [])}
     changed['coverage']['summary']['source']['anchoredInstructions'] = str(len(union))
     changed_path = work / 'changed.json'
     changed_path.write_text(json.dumps(changed), encoding='utf-8')
     comparison = run('changed', changed_path, option(before_option, selected))
     require(f"ANCHOR_LOST\t{function['entry']}\t{lost}" in comparison, 'equal-count anchor loss hidden')
-    require(f"ANCHOR_GAINED\t{function['entry']}\t{gained}" in comparison and 'FUNCTION_RENAMED' in comparison, 'anchor gain/rename missing')
+    require(f"ANCHOR_GAINED\t{function['entry']}\t{gained}" in comparison and 'FUNCTION_RENAMED' in comparison and
+            ' renamed λ 🛠' in comparison, 'anchor gain/rename missing')
     if shell := shutil.which('pwsh'):
         # Reverse the same pair in the process directory. Reading either path
         # there would report no changes or invert the expected comparison.
@@ -121,6 +122,27 @@ def main():
         require(result.returncode == 0 and not result.stderr and result.stdout == comparison,
             'Set-Location did not select both relative reports: ' + result.stderr[:1000])
         cases.append({'name': 'relative-reports', 'status': result.returncode, 'command': command})
+        # The output belongs to the session that runs the script, not to its console.
+        command = command[:-1] + ["$reader = @{ GhidraDirectory = $env:FORGE_TEST_GHIDRA; JavaExecutable = $env:FORGE_TEST_JAVA;"
+            " ReportFile = 'current.json'; BeforeFile = 'previous.json' }\n"
+            "Set-Location -LiteralPath 'selected [reports]'\n"
+            "$before = [Console]::OutputEncoding.WebName\n"
+            "$lines = & $env:FORGE_TEST_READER @reader\n"
+            "$status = $LASTEXITCODE\n"
+            "$lost = & $env:FORGE_TEST_READER @reader | Select-String -SimpleMatch -CaseSensitive 'ANCHOR_LOST'\n"
+            "& $env:FORGE_TEST_READER @reader > redirected.txt\n"
+            "$first = & $env:FORGE_TEST_READER @reader | Select-Object -First 1\n"
+            "[IO.File]::WriteAllLines((Join-Path $PWD captured.txt), [string[]] @($lines | Where-Object { $_ }))\n"
+            "@{ status = $status; lost = @($lost).Count; first = $first; encoding = $before -eq [Console]::OutputEncoding.WebName } |"
+            " ConvertTo-Json -Compress\nexit 0"]
+        result = subprocess.run(command, cwd=work, env=environment, capture_output=True, encoding='utf-8', timeout=180)
+        lines = comparison.splitlines()
+        require(result.returncode == 0 and not result.stderr, 'could not capture the report: ' + result.stderr[:1000])
+        for name in ('captured.txt', 'redirected.txt'):
+            require((destination / name).read_text(encoding='utf-8').splitlines() == lines, name + ' does not hold the report output')
+        require(json.loads(result.stdout) == {'status': 0, 'first': lines[0], 'encoding': True,
+            'lost': sum('ANCHOR_LOST' in line for line in lines)}, 'report output left its session: ' + result.stdout[:1000])
+        cases.append({'name': 'captured-report', 'status': result.returncode, 'command': command})
     changed['artifacts']['inputSha256'] = '0' * 64
     changed_path.write_text(json.dumps(changed), encoding='utf-8')
     require('INCOMPARABLE' in run('different-input', changed_path, option(before_option, selected), 2), 'input mismatch accepted')

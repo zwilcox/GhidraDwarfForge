@@ -90,6 +90,10 @@ record DwarfDeclarationIndex(Map<FunctionKey, FunctionLines> sources,
         for (var function : source.functions()) {
             DwarfUnitProducer.checkCancelled(cancelled);
             if (!function.decompiled()) continue;
+            if (function.declarationLine() != 0) {
+                declarations.put(function, function.declarationLine());
+                continue;
+            }
             Integer line = entryLines.get(function.address()).ceiling(function.startLine());
             declarations.put(function, line != null && line <= function.endLine() ? line : function.startLine());
         }

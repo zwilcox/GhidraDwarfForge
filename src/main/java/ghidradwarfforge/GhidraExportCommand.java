@@ -97,7 +97,7 @@ public final class GhidraExportCommand {
         if (committedPdbReport != null) {
             for (String warning : publicationWarnings) script.printerr("GhidraDwarfForge: " + warning);
             script.println("GhidraDwarfForge report: " + committedPdbReport.json());
-            committedPdbReport.writeAdditionalLocations(script::println);
+            committedPdbReport.writeAdditionalLocations("1".equals(System.getenv("FORGE_EXPORT_KEEPS_LOG")), script::println);
         }
     }
 
@@ -110,7 +110,7 @@ public final class GhidraExportCommand {
                 report = report.withPublicationWarning(warning);
             }
             try {
-                result = new PreparedReport(report.toJsonWithCoverage(result.coverage(), () -> false),
+                result = new PreparedReport(report.prepare(result.coverage(), () -> false),
                     result.outputHash(), result.sourceHash(), result.coverage(), report, result.output());
             }
             catch (IOException | RuntimeException unavailable) {
@@ -119,18 +119,20 @@ public final class GhidraExportCommand {
             }
         }
         final PreparedReport prepared = result;
+        String omittedDetail = prepared.text().omittedDetail();
         if (script.isRunningHeadless()) {
-            script.println("GhidraDwarfForge report: " + prepared.json());
+            if (omittedDetail != null) script.println("GhidraDwarfForge: " + omittedDetail);
+            script.println("GhidraDwarfForge report: " + prepared.text().json());
         }
         else {
             script.println("GhidraDwarfForge report: schema 4; " +
-                ghidradwarfforge.output.CoveragePresentation.summary(prepared.coverage(), prepared.status()));
+                ghidradwarfforge.output.CoveragePresentation.summary(prepared.coverage(), prepared.status(), omittedDetail));
             // Publication is already complete. A presentation failure must not
             // change the export outcome or masquerade as an artifact failure.
             javax.swing.SwingUtilities.invokeLater(() -> {
                 try {
                     ghidradwarfforge.output.CoverageReportGui.show(state.getTool().getToolFrame(),
-                        prepared.coverage(), prepared.status(), prepared.json(),
+                        prepared.coverage(), prepared.status(), prepared.text(),
                         prepared.output().resolveSibling(prepared.output().getFileName() + ".report.json"));
                 }
                 catch (RuntimeException failure) {
@@ -276,9 +278,6 @@ public final class GhidraExportCommand {
             if (targetProfile != null) {
                 diagnostic.accept(GhidraCortexM3Profile.DESCRIPTION);
             }
-            originalElf.sectionTableFault().ifPresent(reason -> diagnostic.accept(
-                "Original ELF section table was not used (" + reason +
-                "); exported from the program headers as a sectionless image"));
             var recovered = !synthesizeUnwind ? null : ExportPhase.measure("unwind-recovery", () -> {
                 var condition = unwindOptions.condition(originalElf, rebaseDelta, monitor::isCancelled, diagnostic);
                 var result = condition.conditional() ?
@@ -441,10 +440,9 @@ public final class GhidraExportCommand {
                         ghidradwarfforge.output.CoverageTypeEvidence.capture(typeModel, result.emission(), coverage,
                             monitor::isCancelled));
                     var claims = new CoverageReportClaims(profile, coverage, typeEvidence);
-                    String json = ExportPhase.measure("coverage-report-preflight", () ->
-                        report.toJsonWithCoverage(claims,
-                            monitor::isCancelled));
-                    var preparedReport = new PreparedReport(json, outputHash, sourceHash, claims, report,
+                    var text = ExportPhase.measure("coverage-report-preflight", () ->
+                        report.prepare(claims, monitor::isCancelled));
+                    var preparedReport = new PreparedReport(text, outputHash, sourceHash, claims, report,
                         output);
                     String companionHash = null;
                     int index = 2;
@@ -686,7 +684,7 @@ public final class GhidraExportCommand {
     private record PreparedGeneration(PreparedReport report, ExportResult result,
             String companionHash) { }
 
-    private record PreparedReport(String json, String outputHash, String sourceHash,
+    private record PreparedReport(ExportReport.Prepared text, String outputHash, String sourceHash,
             CoverageReportClaims coverage, ExportReport report, Path output) {
         String status() { return report.status().name(); }
     }

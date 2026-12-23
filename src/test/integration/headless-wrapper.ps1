@@ -7,9 +7,11 @@ $fakeSupport = Join-Path $fakeGhidra 'support'
 $launcherName = if ($IsWindows) { 'analyzeHeadless.bat' } else { 'analyzeHeadless' }
 $launcher = Join-Path $fakeSupport $launcherName
 $argumentLog = Join-Path $work 'arguments.txt'
+$environmentLog = Join-Path $work 'environment.txt'
 $locationRunner = Join-Path $work 'invoke-from-location.ps1'
 $powershell = (Get-Process -Id $PID).Path
 $oldArguments = $env:FAKE_ARGUMENT_LOG
+$oldEnvironment = $env:FAKE_ENVIRONMENT_LOG
 $oldStatus = $env:FAKE_REPORT_STATUS
 $oldExit = $env:FAKE_HEADLESS_EXIT
 $oldProjectModeLog = $env:FAKE_PROJECT_MODE_LOG
@@ -87,13 +89,17 @@ $parameters = @{}
 for ($index = 0; $index -lt $options.Count; $index += 2) {
     $parameters[$options[$index].TrimStart('-')] = $options[$index + 1]
 }
+$env:FORGE_EXPORT_KEEPS_LOG = 'session'
 & $Wrapper @parameters
-exit $LASTEXITCODE
+$status = $LASTEXITCODE
+if ($env:FORGE_EXPORT_KEEPS_LOG -cne 'session') { throw 'wrapper changed the environment of its session' }
+exit $status
 '@)
     if ($IsWindows) {
         [IO.File]::WriteAllText($launcher, @'
 @echo off
 > "%FAKE_ARGUMENT_LOG%" echo launched %*
+> "%FAKE_ENVIRONMENT_LOG%" echo keeps-log=%FORGE_EXPORT_KEEPS_LOG% umask=%FORGE_EXPORT_UMASK%
 type "%~dp0..\reports\%FAKE_REPORT_STATUS%.log"
 exit /b %FAKE_HEADLESS_EXIT%
 '@)
@@ -107,6 +113,7 @@ exit /b %FAKE_HEADLESS_EXIT%
     & python (Join-Path $PSScriptRoot 'headless-wrapper-fixture.py') $env:GHIDRA_INSTALL_DIR $reader $fakeGhidra
     Assert-Condition ($LASTEXITCODE -eq 0) 'could not prepare report reader fixtures'
     $env:FAKE_ARGUMENT_LOG = $argumentLog
+    $env:FAKE_ENVIRONMENT_LOG = $environmentLog
     $env:FAKE_REPORT_STATUS = 'SUCCESS'
     $env:FAKE_HEADLESS_EXIT = '0'
     $inputElf = Join-Path $work 'fixture input.elf'
@@ -245,6 +252,11 @@ exit /b %FAKE_HEADLESS_EXIT%
     $null = Invoke-Wrapper 0 @('-Import', $pe, '-Log', $peLog)
     Assert-Condition ((Get-Content -LiteralPath $argumentLog -Raw) -match '(?:^|\s)"?-loader"?\s+"?PeLoader"?(?:\s|$)') 'PE loader selection failed'
     Assert-Condition ((Get-Item -LiteralPath $peLog).Length -gt 0) 'missing PE transcript'
+    # Only a log that the user keeps lists every PE location that the report counts.
+    $mask = if ($IsLinux) { & sh -c umask } else { '' }
+    Assert-Condition ((Get-Content -LiteralPath $environmentLog -Raw).Trim() -ceq "keeps-log=1 umask=$mask") 'wrong environment with a kept log'
+    $null = Invoke-Wrapper 0 @('-Import', $pe)
+    Assert-Condition ((Get-Content -LiteralPath $environmentLog -Raw).Trim() -ceq "keeps-log=0 umask=$mask") 'wrong environment without a log'
     foreach ($name in @('symbols-λ.pdb', 'symbols-λ.pdb.c')) {
         $protected = Join-Path $fakeGhidra $name
         $null = Invoke-Wrapper 64 @('-Import', $pe, '-Log', $protected)
@@ -528,6 +540,7 @@ exit /b %FAKE_HEADLESS_EXIT%
 }
 finally {
     $env:FAKE_ARGUMENT_LOG = $oldArguments
+    $env:FAKE_ENVIRONMENT_LOG = $oldEnvironment
     $env:FAKE_REPORT_STATUS = $oldStatus
     $env:FAKE_HEADLESS_EXIT = $oldExit
     $env:FAKE_PROJECT_MODE_LOG = $oldProjectModeLog

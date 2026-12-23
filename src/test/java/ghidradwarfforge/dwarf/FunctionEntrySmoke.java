@@ -26,6 +26,7 @@ public final class FunctionEntrySmoke {
     public static void main(String[] arguments) throws Exception {
         modelBoundaries();
         declarationIndex();
+        splitDeclarations();
         signatureIndex();
         upperHalfEntryRanges();
         List<FunctionSymbol> functions = functions(0x1000);
@@ -102,6 +103,32 @@ public final class FunctionEntrySmoke {
                 require(declarations.get(function) == reference, "indexed declaration lost earliest owned entry row or fallback");
             }
             require(polls.get() == rows.size() + 2 * count, "declaration planning exceeded one row pass");
+        }
+    }
+
+    /** A signature on several lines keeps its own line, even if the first statement has the entry address. */
+    private static void splitDeclarations() {
+        for (var test : java.util.Map.of("int helper\n(int n) {\n    n = 0;\n    return n;\n}", 1,
+                "/* note */\nint\nhelper\n(int n) {\n    n = 0;\n}", 3,
+                "int helper(int n) {\n    n = 0;\n}", 1).entrySet()) {
+            String text = test.getKey();
+            int statement = 1 + (int) text.substring(0, text.indexOf("n = 0")).chars().filter(c -> c == '\n').count();
+            var source = SyntheticSourceFile.build("fixture", "language", List.of(
+                new SyntheticSourceFile.FunctionText("first", 0x800, "void first(void) {\n    return;\n}", null,
+                    List.of(new SyntheticSourceFile.RelativeLine(2, List.of(0x800L)))),
+                new SyntheticSourceFile.FunctionText("helper", 0x1000, text, null,
+                    List.of(new SyntheticSourceFile.RelativeLine(statement, List.of(0x1000L))))));
+            var helper = source.functions().getLast();
+            int line = DwarfDeclarationIndex.declarationLines(source, () -> false).get(helper);
+            require(line == helper.startLine() + test.getValue() - 1, "wrong declaration line " + line + " for " + text);
+
+            // A comment added to the first function moves the second one down.
+            var annotated = ghidradwarfforge.source.AnnotatedSourceFile.compose(source, List.of(
+                new ghidradwarfforge.source.AnnotatedSourceFile.Insertion("note", "note", "text", 9, 0x800L)),
+                1 << 20, () -> false).source();
+            int moved = DwarfDeclarationIndex.declarationLines(annotated, () -> false).get(annotated.functions().getLast());
+            require(moved > line && new String(annotated.utf8(), java.nio.charset.StandardCharsets.UTF_8)
+                .split("\n")[moved - 1].contains("helper"), "comment separated a declaration from its line");
         }
     }
 

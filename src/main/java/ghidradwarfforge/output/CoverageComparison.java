@@ -23,12 +23,8 @@ public final class CoverageComparison {
             Consumer<Change> output, BooleanSupplier cancelled) {
         check(cancelled);
         List<String> reasons = new ArrayList<>();
-        if (before.coverage() == null) {
-            reasons.add("Coverage unavailable in the earlier report (schema " + before.claims().schemaVersion() + ")");
-        }
-        if (after.coverage() == null) {
-            reasons.add("Coverage unavailable in the current report (schema " + after.claims().schemaVersion() + ")");
-        }
+        requireFunctions(before, "earlier", reasons);
+        requireFunctions(after, "current", reasons);
         if (!before.claims().artifacts().inputSha256().equalsIgnoreCase(after.claims().artifacts().inputSha256())) {
             reasons.add("Reported original SHA-256 differs");
         }
@@ -65,6 +61,15 @@ public final class CoverageComparison {
                 ? "Individual type evidence unavailable in at least one metric-definition-one report: individual resolved-to-opaque transitions may be hidden."
                 : "Type correspondence uses reported canonical keys, not historical identity: renamed/rekeyed definitions appear as additions/removals.",
             "Unknown variable populations are not treated as empty. Range coverage losses/gains use common evidenced scope; raw location/scope changes are separate. This is not an exhaustive semantic equivalence check."));
+    }
+
+    private static void requireFunctions(ExportReportClaims.WithCoverage report, String which, List<String> reasons) {
+        if (report.coverage() == null) {
+            reasons.add("Coverage unavailable in the " + which + " report (schema " + report.claims().schemaVersion() + ")");
+        }
+        else if (report.coverage().coverage() == null) {
+            reasons.add("The " + which + " report has coverage totals only");
+        }
     }
 
     private static Map<Long, Function> index(List<Function> functions, BooleanSupplier cancelled) {
