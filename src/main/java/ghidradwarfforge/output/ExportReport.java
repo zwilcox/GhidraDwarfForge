@@ -15,6 +15,7 @@ import java.util.function.BooleanSupplier;
 
 import com.google.gson.stream.JsonWriter;
 
+import ghidradwarfforge.GhidraFunctionSymbols.SkipReason;
 import ghidradwarfforge.GhidraFunctionSymbols.SkippedFunction;
 import ghidradwarfforge.locations.VariableStorageModel.UnavailableStorage;
 import ghidradwarfforge.elf.DwarfTarget;
@@ -27,8 +28,10 @@ import ghidradwarfforge.types.TypeGraph.OpaqueType;
 public final class ExportReport {
     public static final int SCHEMA_VERSION = 3;
     public static final int COVERAGE_SCHEMA_VERSION = 4;
+    static final String OMITTED_SOURCE = "OMITTED_SOURCE";
     private static final int SHORT_LIST = 4096;
 
+    /** PARTIAL is a completed export in which a function failed or was left out, or that needs cleanup. */
     public enum Status {
         SUCCESS, PARTIAL, CANCELLED, FATAL
     }
@@ -196,7 +199,7 @@ public final class ExportReport {
                 .filter(OpaqueType.class::isInstance).map(OpaqueType.class::cast)
                 .map(type -> new UnsupportedConstruct("OPAQUE_TYPE", type.name(), type.diagnostic())),
             source.functions().stream().filter(function -> function.omissionDiagnostic() != null)
-                .map(function -> new UnsupportedConstruct("OMITTED_SOURCE", function.name(),
+                .map(function -> new UnsupportedConstruct(OMITTED_SOURCE, function.name(),
                     function.omissionDiagnostic())))
             .sorted(Comparator.comparing(UnsupportedConstruct::kind)
                 .thenComparing(UnsupportedConstruct::name)
@@ -218,9 +221,7 @@ public final class ExportReport {
             typeModel.globals().size(), functionStatics.exported().size(),
             typeModel.types().nodes().size(), defensibleLocations,
             omitted.size(), source.mappedLines().size(), unsupported.size(), diagnostics.size());
-        Status reportStatus = failures.isEmpty() && skippedFunctions.isEmpty() &&
-            omitted.isEmpty() && unsupported.isEmpty() && diagnostics.isEmpty()
-                ? Status.SUCCESS : Status.PARTIAL;
+        Status reportStatus = incomplete(failures, skippedFunctions, unsupported) ? Status.PARTIAL : Status.SUCCESS;
         return new ExportReport(reportStatus,
             new TargetInfo(target.name(), target.addressBytes() * 8,
                 target.littleEndian() ? "LITTLE_ENDIAN" : "BIG_ENDIAN"),
@@ -229,6 +230,13 @@ public final class ExportReport {
             sectionNames.stream().distinct().sorted().toList(), failures, skippedFunctions,
             omitted, unsupported, diagnostics, ValidationStatus.NOT_RUN,
             requireText(producer, "DWARF producer"), null);
+    }
+
+    /** Whether a function failed or was left out. Everything else in the report is only counted. */
+    static boolean incomplete(List<FunctionFailure> failures, List<SkippedFunctionInfo> skipped,
+            List<UnsupportedConstruct> unsupported) {
+        return !failures.isEmpty() || skipped.stream().anyMatch(function -> !SkipReason.routine(function.reason())) ||
+            unsupported.stream().anyMatch(construct -> construct.kind().equals(OMITTED_SOURCE));
     }
 
     public static ExportReport terminal(Status status, Throwable throwable) {

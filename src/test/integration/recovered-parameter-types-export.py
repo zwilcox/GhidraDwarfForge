@@ -94,7 +94,7 @@ def main():
     reports = [json.JSONDecoder().raw_decode(line.split('GhidraDwarfForge report: ', 1)[1])[0]
         for line in (case / 'fixed.log').read_text().splitlines() if 'GhidraDwarfForge report: {' in line]
     report, = reports
-    assert report['status'] == 'PARTIAL' and not report['failedFunctions']
+    assert report['status'] == 'SUCCESS' and not report['failedFunctions']
     write('report.json', report)
     by_name = {row['name']: row for row in metadata['functions']}
     for name, dtype, size in [('inferred_scalar', 'int', 4), ('inferred_pointer', 'int *', 8), ('inferred_floating', 'double', 8)]:

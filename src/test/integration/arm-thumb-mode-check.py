@@ -217,7 +217,7 @@ def main():
     reports = [transcript(directory / ("export-" + role + ".log"), "GhidraDwarfForge report: ")
                for role in ("first", "repeat")]
     assert reports[0] == reports[1]
-    assert reports[0]["status"] == "PARTIAL" and reports[0]["validation"]["status"] == "NOT_RUN"
+    assert reports[0]["status"] == "SUCCESS" and reports[0]["validation"]["status"] == "NOT_RUN"
     assert reports[0]["target"] == {"architecture": "arm", "addressBits": 32, "byteOrder": "LITTLE_ENDIAN"}
     assert reports[0]["producer"] == "GhidraDwarfForge Java DWARF 5" and reports[0]["failure"] is None
     for role, leaf in (("input", "thumb.stripped"), ("output", "thumb.dbg"), ("source", "thumb.dbg.c")):

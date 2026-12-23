@@ -169,7 +169,7 @@ def main():
         report, = [json.JSONDecoder().raw_decode(line.split('GhidraDwarfForge report: ', 1)[1])[0]
             for line in text.splitlines() if 'GhidraDwarfForge report: {' in line]
         write(phase + '-report.json', report)
-        assert report['status'] == 'PARTIAL' and report['failure'] is None
+        assert report['status'] == 'SUCCESS' and report['failure'] is None
         assert not report['failedFunctions'] and not report['skippedFunctions']
         assert report['counts']['functionsExported'] == report['counts']['functionsDecompiled'] == 4
         assert report['target'] == {'architecture': prefix, 'addressBits': 32,

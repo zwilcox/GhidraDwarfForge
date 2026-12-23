@@ -198,7 +198,7 @@ public final class ExportReportSmoke {
                 source.functions().size(), List.of(".debug_info"), source, model, List.of(), List.of(value));
             String text = report.toJson();
             var json = decoded(text);
-            if (!text.equals(report.toJson()) || !json.get("status").getAsString().equals("PARTIAL") ||
+            if (!text.equals(report.toJson()) || !json.get("status").getAsString().equals("SUCCESS") ||
                     json.has("injected") || json.getAsJsonArray("diagnostics").size() != 1 ||
                     !json.getAsJsonArray("diagnostics").get(0).getAsString().equals(value)) {
                 throw new AssertionError("report changed or reinterpreted diagnostic text");

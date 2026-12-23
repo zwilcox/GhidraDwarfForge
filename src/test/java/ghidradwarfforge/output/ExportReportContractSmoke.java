@@ -1,6 +1,7 @@
 package ghidradwarfforge.output;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -37,6 +38,7 @@ final class ExportReportContractSmoke {
                 new DwarfTarget("mips", 4, false, "MIPS"))) {
             for (int mask = 0; mask < 32; mask++) status(target, mask);
         }
+        leftOutFunctions();
         modelBoundaries();
         System.out.println("export-report-contracts=PASS status-cases=64 checks=" + checks);
     }
@@ -71,9 +73,10 @@ final class ExportReportContractSmoke {
         var report = completed(target, source, model, 1, sections, skippedFunctions, diagnostics);
         String text = report.toJson();
         var document = JsonParser.parseString(text).getAsJsonObject();
-        var expectedStatus = mask == 0 ? ExportReport.Status.SUCCESS : ExportReport.Status.PARTIAL;
+        // Imports, unknown locations, opaque types and diagnostics occur in good exports. They are only counted.
+        var expectedStatus = failed ? ExportReport.Status.PARTIAL : ExportReport.Status.SUCCESS;
         require(report.status() == expectedStatus && document.get("status").getAsString().equals(expectedStatus.name()),
-            "independent partial-status cause was lost: " + mask);
+            "status does not say whether a function failed: " + mask);
         var expected = Map.ofEntries(Map.entry("functionsExported", 1), Map.entry("functionsDecompiled", failed ? 0 : 1),
             Map.entry("functionsFailed", failed ? 1 : 0), Map.entry("functionsSkipped", skipped ? 1 : 0),
             Map.entry("functionSignatures", 1), Map.entry("parameters", 0), Map.entry("localVariables", unavailable ? 1 : 0),
@@ -106,6 +109,56 @@ final class ExportReportContractSmoke {
             int count, List<String> sections, List<SkippedFunction> skipped, List<String> diagnostics) {
         return ExportReport.completed(target, "reported version", UNOPENED, HASH, UNOPENED, HASH,
             UNOPENED, HASH, count, sections, source, model, skipped, diagnostics);
+    }
+
+    /** A function that has code but was left out counts like a failed one. */
+    private static void leftOutFunctions() throws Exception {
+        var routine = List.of(SkipReason.EXTERNAL_IMPORT, SkipReason.THUNK, SkipReason.BODYLESS);
+        var body = new SyntheticSourceFile.FunctionText("work", 0x1000, "int work(void) {\n return 0;\n}\n", null,
+            List.of(new SyntheticSourceFile.RelativeLine(2, List.of(0x1004L))));
+        for (var reason : SkipReason.values()) {
+            String text = leftOut(body, List.of(new SkippedFunction("other", reason)), !routine.contains(reason));
+            // A later release may add a reason. Do not take it for a routine one.
+            readStatuses(text.replace(reason.name(), "REASON_OF_A_LATER_RELEASE"), true);
+        }
+        leftOut(SyntheticSourceFile.FunctionText.omitted("work", 0x1000, "no source for this body"), List.of(), true);
+        leftOut(body, List.of(), false);
+    }
+
+    private static String leftOut(SyntheticSourceFile.FunctionText function, List<SkippedFunction> skipped,
+            boolean partial) throws Exception {
+        var signature = new ProgramTypeModel.FunctionSignature("work", 0x1000, INTEGER, List.of(), List.of(),
+            false, false, "default", "USER_DEFINED");
+        var model = new ProgramTypeModel(new TypeGraph(List.of(new TypeGraph.BaseType(INTEGER.key(), "int", 4,
+            TypeGraph.BaseEncoding.SIGNED))), List.of(signature), List.of(), new VariableStorageModel(List.of()));
+        var report = completed(new DwarfTarget("x86_64", 8, true, "x86"),
+            SyntheticSourceFile.build("fixture", "report-only", List.of(function)), model, 1, List.of(), skipped, List.of());
+        require(report.status() == (partial ? ExportReport.Status.PARTIAL : ExportReport.Status.SUCCESS),
+            "wrong status for " + skipped + " and " + function);
+        String text = report.toJson();
+        readStatuses(text, partial);
+        return text;
+    }
+
+    /** SUCCESS must not hide a missing function. Earlier releases wrote PARTIAL whenever a list had an entry. */
+    private static void readStatuses(String text, boolean partial) throws Exception {
+        var document = JsonParser.parseString(text).getAsJsonObject();
+        boolean empty = document.getAsJsonArray("skippedFunctions").isEmpty() &&
+            document.getAsJsonArray("unsupportedConstructs").isEmpty();
+        for (var status : List.of(ExportReport.Status.SUCCESS, ExportReport.Status.PARTIAL)) {
+            document.addProperty("status", status.name());
+            byte[] bytes = document.toString().getBytes(StandardCharsets.UTF_8);
+            boolean accepted;
+            try {
+                accepted = ExportReportClaims.read(UNOPENED, () -> false, ignored -> new ByteArrayInputStream(bytes),
+                    ReportJsonReader.DEFAULT_LIMITS).status() == status;
+            }
+            catch (IOException refused) {
+                accepted = false;
+            }
+            require(accepted == (status == ExportReport.Status.PARTIAL ? !empty : !partial),
+                "reader decided wrongly on " + document);
+        }
     }
 
     private static void modelBoundaries() throws Exception {

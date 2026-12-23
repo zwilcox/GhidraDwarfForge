@@ -142,7 +142,7 @@ public final class ExternalFunctionInventorySmoke {
             require(types(program, after, target).equals(afterTypes), "declaration order is unstable");
             var report = report(program, target, after, beforeTypes, diagnostics);
             var json = JsonParser.parseString(report.toJson()).getAsJsonObject();
-            require(report.status() == ExportReport.Status.PARTIAL &&
+            require(report.status() == ExportReport.Status.SUCCESS &&
                 json.getAsJsonObject("counts").get("functionsSkipped").getAsInt() == 5 &&
                 json.getAsJsonObject("counts").get("functionsExported").getAsInt() == 1 &&
                 json.getAsJsonObject("counts").get("functionSignatures").getAsInt() == 1 &&

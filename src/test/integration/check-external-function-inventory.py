@@ -34,7 +34,7 @@ def check(path):
     actual = [row["name"] for row in skipped if row["reason"] == "EXTERNAL_IMPORT"]
     assert actual == expected, ("external inventory mismatch", expected, actual)
     assert report["counts"]["functionsSkipped"] == len(skipped)
-    assert report["status"] == "PARTIAL" and report["validation"]["status"] == "NOT_RUN"
+    assert report["status"] == "SUCCESS" and report["validation"]["status"] == "NOT_RUN"
     diagnostics = collections.Counter(report["diagnostics"])
     for name in expected:
         message = (f"Skipped external/import function {name}; "

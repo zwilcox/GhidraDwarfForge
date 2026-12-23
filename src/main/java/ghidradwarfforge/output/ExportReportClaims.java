@@ -14,6 +14,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
+import ghidradwarfforge.GhidraFunctionSymbols.SkipReason;
+
 /**
  * Immutable claims from one current-shape completed export report. These are
  * reported strings/counts, not verified files, ELF identity, validation results,
@@ -28,6 +30,8 @@ import java.util.function.BooleanSupplier;
  * The lightweight read methods validate and discard inventories. Their five explicit cardinalities
  * and SUCCESS/PARTIAL status rule are checked without inferring relationships
  * between independently supplied legacy function, type, or variable counts.
+ * Earlier releases also reported PARTIAL when an export had only counted a routine
+ * omission, so that status is accepted whenever any inventory has an entry.
  * Each coverage-bearing schema validates its required coverage payload, even in
  * lightweight reads. Only readWithCoverage retains that payload in its result;
  * basic reports omit coverage. Coverage is informational. When it has totals only, the
@@ -81,12 +85,14 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
                     counts.diagnostics() != diagnostics.size()) {
                 throw new IllegalArgumentException("detailed inventories disagree with reported counts");
             }
-            boolean partial = !failedFunctions.isEmpty() || !skippedFunctions.isEmpty() ||
-                !omittedLocations.isEmpty() || !unsupportedConstructs.isEmpty() || !diagnostics.isEmpty();
-            if (partial != (claims.status() == ExportReport.Status.PARTIAL)) {
+            if (!claims.statusAgrees(ExportReport.incomplete(failedFunctions, skippedFunctions, unsupportedConstructs))) {
                 throw new IllegalArgumentException("detailed inventories disagree with reported status");
             }
         }
+    }
+
+    private boolean statusAgrees(boolean incomplete) {
+        return status == ExportReport.Status.PARTIAL ? inventoryTotal() != 0 : !incomplete;
     }
 
     /** Claims and inventories from the same complete parse, not a validation receipt. */
@@ -281,6 +287,7 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
         private boolean failure;
         private int sections;
         private int failed;
+        private boolean leftOut;
         private int skipped;
         private int omitted;
         private int unsupported;
@@ -377,13 +384,12 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
                     disagree(counts.diagnostics(), diagnostics, shortened)) {
                 throw invalid("reported counts disagree with report inventories");
             }
-            boolean partial = counts.functionsFailed() != 0 || counts.functionsSkipped() != 0 ||
-                counts.omittedLocationRanges() != 0 || counts.unsupportedConstructs() != 0 || counts.diagnostics() != 0;
-            if (partial != (status == ExportReport.Status.PARTIAL)) {
+            var claims = new ExportReportClaims(schema, status, target, artifacts, counts,
+                ExportReport.ValidationStatus.NOT_RUN, producer);
+            if (!claims.statusAgrees(counts.functionsFailed() != 0 || leftOut)) {
                 throw invalid("SUCCESS/PARTIAL status disagrees with report inventories");
             }
-            return new WithCoverage(new ExportReportClaims(schema, status, target, artifacts, counts,
-                ExportReport.ValidationStatus.NOT_RUN, producer), coverage);
+            return new WithCoverage(claims, coverage);
         }
 
         /** Only a shortened report may list fewer entries than it counts. */
@@ -453,6 +459,7 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
             String[] fields = retained == null ? null : new String[2];
             object("skipped function", Set.of("name", "reason"), name -> {
                 String value = text(true);
+                leftOut |= name.equals("reason") && !SkipReason.routine(value);
                 if (fields != null) { fields[name.equals("name") ? 0 : 1] = value; }
             });
             if (retained != null) {
@@ -465,6 +472,7 @@ public record ExportReportClaims(int schemaVersion, ExportReport.Status status,
             String[] fields = retained == null ? null : new String[3];
             object("unsupported construct", Set.of("kind", "name", "diagnostic"), name -> {
                 String value = text(true);
+                leftOut |= name.equals("kind") && value.equals(ExportReport.OMITTED_SOURCE);
                 if (fields != null) {
                     fields[switch (name) { case "kind" -> 0; case "name" -> 1; default -> 2; }] = value;
                 }
