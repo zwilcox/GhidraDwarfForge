@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "ab6a6146b96efe09e368790e7a2c9e512e7883be",
-    "runId": 50873474257,
+    "commit": "f358a804284f62f4d92dd2dd1ee871c5957ebeab",
+    "runId": 51242235133,
     "metric": "LINE",
-    "covered": 29425,
-    "missed": 3242,
+    "covered": 29554,
+    "missed": 3240,
     "percent": "90.1",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "92643c5b1412b71f732b3a3eeccb893de4e5c8818bca3a5e7fd86364eef01dbd",
+    "xmlSha256": "465e4ee35d3d4f8f19120bb889be691e4d14133e5b550c9f93539e4e46cafffa",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -57,6 +57,7 @@
         "cxxProfileSmoke",
         "debugCompressionSmoke",
         "declarationBindingEvidenceSmoke",
+        "decompilerSharedReadsSmoke",
         "defaultTypeIdentitySmoke",
         "definedRegisterLocalSmoke",
         "delayedReturnPrefixSmoke",
@@ -232,9 +233,9 @@
         },
         {
             "source": "ghidradwarfforge/DirectLeafCalls.java",
-            "covered": 135,
-            "missed": 0,
-            "percent": "100.0"
+            "covered": 251,
+            "missed": 1,
+            "percent": "99.6"
         },
         {
             "source": "ghidradwarfforge/ExporterPreflight.java",
@@ -340,9 +341,9 @@
         },
         {
             "source": "ghidradwarfforge/GhidraDecompilerPool.java",
-            "covered": 130,
+            "covered": 135,
             "missed": 24,
-            "percent": "84.4"
+            "percent": "84.9"
         },
         {
             "source": "ghidradwarfforge/GhidraEncoderTree.java",
@@ -382,9 +383,9 @@
         },
         {
             "source": "ghidradwarfforge/GhidraFunctionAliases.java",
-            "covered": 102,
-            "missed": 8,
-            "percent": "92.7"
+            "covered": 112,
+            "missed": 4,
+            "percent": "96.6"
         },
         {
             "source": "ghidradwarfforge/GhidraFunctionRelations.java",
@@ -455,7 +456,7 @@
         {
             "source": "ghidradwarfforge/GhidraPeSymbols.java",
             "covered": 0,
-            "missed": 61,
+            "missed": 62,
             "percent": "0.0"
         },
         {
@@ -1726,7 +1727,7 @@
         },
         {
             "source": "ghidradwarfforge/pe/PdbOwnership.java",
-            "covered": 81,
+            "covered": 79,
             "missed": 0,
             "percent": "100.0"
         },
