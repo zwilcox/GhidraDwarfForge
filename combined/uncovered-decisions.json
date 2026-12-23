@@ -1,7 +1,7 @@
 {
     "schema": 1,
     "productionJarSha256": "81df929b2c2347b79a5caa0283049fd8655be91b4ce5afe567e2ae0d0080086b",
-    "xmlSha256": "bee3df9d2005b6e7ef600fb738f4369e61d54ac6d8acca14b90ec87b02edcac1",
+    "xmlSha256": "e8f359c2c7172edca2fb5e9798ff0d5defee3b7607b23d6940b465f7c4c6f805",
     "meaning": "Unexecuted lines or decision outcomes in this measurement. This alone does not establish missing tests or missing assertions. JaCoCo excludes exception-handler edges.",
     "groups": {
         "binaryAndLocationCorrectness": {
