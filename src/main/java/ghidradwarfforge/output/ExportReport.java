@@ -250,8 +250,12 @@ public final class ExportReport {
     /** Keep the launcher's terminal report readable even when the exception message is unsuitable for JSON. */
     public String toTerminalJson() throws IOException {
         if (failure == null) throw new IllegalStateException("terminal report needs an export failure");
+        return withReadableFailure(ReportJsonReader.DEFAULT_LIMITS).toJsonWithCoverage(null, () -> false);
+    }
+
+    private ExportReport withReadableFailure(ReportJsonReader.Limits limits) {
         String message = failure.message();
-        int limit = ReportJsonReader.DEFAULT_LIMITS.stringUnits();
+        int limit = limits.stringUnits();
         boolean truncated = message.length() > limit;
         int end = truncated ? limit - 1 : message.length();
         if (truncated && Character.isHighSurrogate(message.charAt(end - 1)) && Character.isLowSurrogate(message.charAt(end))) {
@@ -266,7 +270,7 @@ public final class ExportReport {
             else safe.append(Character.isSurrogate(unit) ? '\ufffd' : unit);
         }
         if (truncated) safe.append('\u2026');
-        return terminal(status, new Failure(failure.type(), safe.toString())).toJsonWithCoverage(null, () -> false);
+        return terminal(status, new Failure(failure.type(), safe.toString()));
     }
 
     /** Preserve completed artifact claims when cleanup or presentation reports a warning. */
@@ -317,6 +321,7 @@ public final class ExportReport {
     /**
      * Write the complete report, or a shorter one if the complete report is over a reader limit.
      * The debug files are good in both cases, so the size of their description must not discard them.
+     * A failed export has no coverage. Its report keeps the readable part of the failure message.
      */
     public Prepared prepare(CoverageReportClaims coverage, BooleanSupplier cancelled) throws IOException {
         return prepare(coverage, cancelled, ReportJsonReader.DEFAULT_LIMITS);
@@ -324,6 +329,11 @@ public final class ExportReport {
 
     Prepared prepare(CoverageReportClaims coverage, BooleanSupplier cancelled, ReportJsonReader.Limits limits)
             throws IOException {
+        if (failure != null) {
+            ExportReport readable = withReadableFailure(limits);
+            return new Prepared(readable.toJsonWithCoverage(coverage, cancelled, limits), readable.failure.equals(failure) ? null :
+                "The JSON report has only the readable part of the failure message.");
+        }
         String reason;
         try {
             return new Prepared(toJsonWithCoverage(coverage, cancelled, limits), null);

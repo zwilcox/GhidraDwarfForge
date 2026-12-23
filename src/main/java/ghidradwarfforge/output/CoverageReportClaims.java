@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -148,8 +149,7 @@ public record CoverageReportClaims(CoverageReportJson.Profile profile, Summary s
             require((definition == 3) == root.containsKey("omittedDetail"), "omitted detail differs from definition version");
             if (definition == 3) {
                 require(java.util.Collections.disjoint(root.keySet(), ROWS), "totals-only coverage carries rows");
-                require(summary.source().functions() == summary.functions() && summary.unknownSignatures() <= summary.functions() &&
-                    (summary.globalsKnown() || summary.globals() == 0), "coverage totals disagree");
+                validateTotals(summary);
                 return new CoverageReportClaims(get(root, "profile"), summary, null, null, get(root, "omittedDetail"));
             }
             require(root.keySet().containsAll(ROWS), "missing field in coverage");
@@ -642,6 +642,50 @@ public record CoverageReportClaims(CoverageReportJson.Profile profile, Summary s
                 if (cursor == whole.size() || whole.get(cursor) != value) return false;
             }
             return true;
+        }
+
+        /** Without rows, the totals can only be compared with each other. The rules for rows imply each check. */
+        private static void validateTotals(Summary summary) throws IOException {
+            var source = summary.source();
+            var types = summary.types();
+            var variables = summary.variables();
+            long functions = summary.functions();
+            require(source.functions() == functions && summary.unknownSignatures() <= functions &&
+                (summary.globalsKnown() || summary.globals() == 0), "coverage totals disagree");
+            require((source.unavailableInstructionFunctions() < functions || source.decodedInstructions() == 0) &&
+                (source.unavailableTokenFunctions() < functions || source.anchoredInstructions() == 0), "source union counts");
+            require(variables.equals(sum(summary.byKind().values())), "aggregate variable totals");
+            require(summary.byKind().get(Kind.PARAMETER).unknownScopeVariables() == 0, "formal scope is unknown");
+            require(summary.unknownSignatures() < functions ? types.recoveredRoots() > 0 :
+                variables.recoveredVariables() == 0 && types.equals(new TypeCoverage(0, 0, 0, 0, 0, 0, 0, 0, 0)),
+                "totals differ from the recovered signatures");
+            require(variables.emittedVariables() == 0 || types.emittedRoots() > 0, "emitted variable without emitted signature");
+        }
+
+        /** What VariableCoverageTotals.measure returns for the declarations of all groups together. */
+        private static VariableCoverageTotals sum(Collection<VariableCoverageTotals> groups) {
+            long recovered = 0;
+            long emitted = 0;
+            long located = 0;
+            long known = 0;
+            Long knownBytes = 0L;
+            Long coveredBytes = 0L;
+            for (var group : groups) {
+                recovered = Math.addExact(recovered, group.recoveredVariables());
+                emitted += group.emittedVariables();
+                located += group.variablesWithLocation();
+                known += group.knownScopeVariables();
+                if (knownBytes == null || group.knownScopeBytes() == null || group.knownScopeBytes() > Long.MAX_VALUE - knownBytes) {
+                    knownBytes = null;
+                    coveredBytes = null;
+                }
+                else {
+                    knownBytes += group.knownScopeBytes();
+                    coveredBytes += group.coveredScopeBytes();
+                }
+            }
+            return new VariableCoverageTotals(recovered, emitted, located, known, recovered - known, knownBytes, coveredBytes,
+                knownBytes == null ? "OVERFLOW" : "");
         }
 
         /** Reject impossible unions without pretending counts prove canonical graph identities. */
