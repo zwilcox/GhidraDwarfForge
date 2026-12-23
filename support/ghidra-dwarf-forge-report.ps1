@@ -40,18 +40,21 @@ if ($TerminalStatus) { $info.ArgumentList.Add('--terminal-status') }
 $child = [Diagnostics.Process]::new()
 $child.StartInfo = $info
 $started = $false
+$consoleEncoding = [Console]::OutputEncoding
 try {
+    # A caller outside PowerShell reads the pipeline in this encoding. Keep the reader's UTF-8.
+    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
     if (-not $child.Start()) { throw 'Could not start report reader' }
     $started = $true
     # Drain both pipes concurrently without retaining an entire large comparison.
-    $stdout = $child.StandardOutput.BaseStream.CopyToAsync([Console]::OpenStandardOutput())
     $stderr = $child.StandardError.BaseStream.CopyToAsync([Console]::OpenStandardError())
+    while ($null -ne ($line = $child.StandardOutput.ReadLine())) { Write-Output $line }
     $child.WaitForExit()
-    [void]$stdout.GetAwaiter().GetResult()
     [void]$stderr.GetAwaiter().GetResult()
     exit $child.ExitCode
 }
 finally {
     if ($started -and -not $child.HasExited) { $child.Kill($true); $child.WaitForExit() }
     $child.Dispose()
+    [Console]::OutputEncoding = $consoleEncoding
 }
