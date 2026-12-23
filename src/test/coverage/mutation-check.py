@@ -1287,6 +1287,8 @@ ELF_READER_MUTANTS = [
      'fault = rejected;', ''),
     ("elf-reader-accepts-damaged-object", ELF_READER, ELF_READER_TEST,
      'if (fault != null && segments.stream().noneMatch(Segment::mapsMemory)) throw fault;', ''),
+    ("elf-reader-keeps-elf32-section-past-limit", ELF_READER, ELF_READER_TEST,
+     'fitsObject(start, size, elf64 ? 8 : 4)', 'fitsObject(start, size, 8)'),
     ("elf-reader-original-keeps-wrapping-section-table", ELF_READER, ELF_READER_TEST,
      'if (original && (section.flags & 2) != 0) {', 'if (exportAddresses && (section.flags & 2) != 0) {'),
     ("prefix-reads-candidate-as-original", "ghidradwarfforge/elf/MatchedElfPrefix.java", ELF_READER_TEST,

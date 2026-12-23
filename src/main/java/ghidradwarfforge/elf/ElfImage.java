@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
+import ghidradwarfforge.UnsignedAddress;
 import ghidradwarfforge.output.FileDigests;
 
 /**
@@ -353,11 +354,6 @@ public final class ElfImage {
             section.address = table.getLong(offset + 16);
             section.offset = unsignedLong(table, offset + 24);
             section.size = unsignedLong(table, offset + 32);
-            // Every reader of an original must set aside the same tables: the
-            // export, its sidecar writer and the GDB companion's comparisons.
-            if (original && (section.flags & 2) != 0) {
-                requireAddressExtent(section.address, section.size, "sh_addr", index);
-            }
             section.link = unsignedInt(table, offset + 40);
             section.info = unsignedInt(table, offset + 44);
             section.alignment = unsignedLong(table, offset + 48);
@@ -372,6 +368,11 @@ public final class ElfImage {
             section.info = unsignedInt(table, offset + 28);
             section.alignment = unsignedInt(table, offset + 32);
             section.entrySize = unsignedInt(table, offset + 36);
+        }
+        // Every reader of an original must set aside the same tables: the
+        // export, its sidecar writer and the GDB companion's comparisons.
+        if (original && (section.flags & 2) != 0) {
+            requireAddressExtent(elf64, section.address, section.size, "sh_addr", index);
         }
         return section;
     }
@@ -417,7 +418,7 @@ public final class ElfImage {
                 segment.fileSize = unsignedLong(table, offset + 32);
                 segment.memorySize = unsignedLong(table, offset + 40);
                 if (exportAddresses && segment.type == PT_LOAD) {
-                    requireAddressExtent(segment.virtualAddress, segment.memorySize, "p_vaddr", index);
+                    requireAddressExtent(elf64, segment.virtualAddress, segment.memorySize, "p_vaddr", index);
                 }
                 segment.alignment = unsignedLong(table, offset + 48);
             }
@@ -550,10 +551,11 @@ public final class ElfImage {
         return Integer.toUnsignedLong(data.getInt(offset));
     }
 
-    static void requireAddressExtent(long start, long size, String field, int index) {
-        // An extent may include UINT64_MAX. Only bytes beyond it wrap.
-        if (size > 0 && Long.compareUnsigned(start + (size - 1), start) < 0) {
-            throw new IllegalArgumentException("ELF64 virtual address range wraps at " + field + "[" + index + "]");
+    static void requireAddressExtent(boolean elf64, long start, long size, String field, int index) {
+        // An extent may include the last address. Only bytes beyond it wrap.
+        if (size > 0 && !UnsignedAddress.fitsObject(start, size, elf64 ? 8 : 4)) {
+            throw new IllegalArgumentException((elf64 ? "ELF64" : "ELF32") + " virtual address range wraps at " +
+                field + "[" + index + "]");
         }
     }
 
