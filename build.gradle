@@ -184,6 +184,8 @@ def smokePrograms = [
         "Checks reported variable binding/range differences and identity ambiguity"],
     ["parallelDecompilationSmoke", "ParallelDecompilationSmoke",
         "Checks ordered source, isolated failures and cancellation across concurrent Ghidra decompilers", "parallel-decompilation"],
+    ["decompilerSharedReadsSmoke", "DecompilerSharedReadsSmoke",
+        "Checks that opening a parallel decompiler pool prepares concurrent data-setting reads", "decompiler-shared-reads"],
     ["curatedThunkSmoke", "CuratedThunkSmoke",
         "Checks curated thunk identity and deliberate source omission across five targets", "curated-thunk"],
     ["customCallStorageSmoke", "CustomCallStorageSmoke",
