@@ -16,18 +16,21 @@ final class WindowsPublicationExchangeSmoke {
     static void exercise(Path root) throws Exception {
         // Only path conversion is real here. Use a drive path even when the Windows test temp is a UNC share.
         if (java.io.File.separatorChar == '\\') root = Path.of("C:\\Forge test");
-        verify(root, null, 0, false);
-        verify(root, Pointer.createConstant(-1L), 0, false);
-        for (int failedMove = 1; failedMove <= 3; failedMove++) verify(root, HANDLE, failedMove, false);
-        verify(root, HANDLE, 0, true);
-        verify(root, HANDLE, 0, false);
+        // 6805: the remote share does not support transactions. 1 and 50: the volume does not support the request.
+        for (int error : List.of(1, 5, 32, 33, 50, 6805)) {
+            verify(root, null, 0, false, error);
+            verify(root, Pointer.createConstant(-1L), 0, false, error);
+            for (int failedMove = 1; failedMove <= 3; failedMove++) verify(root, HANDLE, failedMove, false, error);
+            verify(root, HANDLE, 0, true, error);
+            verify(root, HANDLE, 0, false, error);
+        }
     }
 
-    private static void verify(Path root, Pointer opened, int failedMove, boolean failCommit) throws Exception {
+    private static void verify(Path root, Pointer opened, int failedMove, boolean failCommit, int error) throws Exception {
         Path stage = root.resolve("symbols.stage").toAbsolutePath();
         Path target = root.resolve("image.dbg").toAbsolutePath();
         Path holding = stage.resolveSibling("symbols.stage.exchange");
-        var nativeCalls = new Calls(opened, failedMove, failCommit);
+        var nativeCalls = new Calls(opened, failedMove, failCommit, error);
         var exchange = new PublicationExchange.WindowsExchange(nativeCalls, nativeCalls);
         boolean created = HANDLE.equals(opened);
         boolean shouldCommit = created && failedMove == 0;
@@ -41,10 +44,16 @@ final class WindowsPublicationExchangeSmoke {
             Path destination = switch (failedMove) { case 1 -> holding; case 2 -> target; default -> stage; };
             require(!shouldCommit || failCommit, "unexpected failure on successful transaction");
             require(failure.getFile().equals(source.toString()) && failure.getOtherFile().equals(destination.toString()) &&
-                failure.getReason().contains(operation) && failure.getReason().contains("Win32 error 32"),
+                failure.getReason().contains(operation) && failure.getReason().contains("Win32 error " + error + ")"),
                 "wrong failed operation or pathname: " + failure);
-            require(failure.getReason().endsWith(PublicationExchange.WindowsExchange.VOLUME_HINT),
-                "exchange failure omitted the NTFS guidance: " + failure);
+            // Moving to another volume does not help if a program holds the file or access is denied.
+            String advice = switch (error) {
+                case 5 -> "Windows denied access.";
+                case 32, 33 -> "Another program is using the file.";
+                default -> PublicationExchange.WindowsExchange.VOLUME_HINT;
+            };
+            require(failure.getReason().contains(advice) && failure.getReason().contains("NTFS") == (error != 5 && error != 32 && error != 33),
+                "exchange failure gave the wrong advice: " + failure);
         }
         String prefix = "\\\\?\\";
         var expected = List.of(new Move(prefix + target, prefix + holding), new Move(prefix + stage, prefix + target),
@@ -61,12 +70,14 @@ final class WindowsPublicationExchangeSmoke {
         final Pointer opened;
         final int failedMove;
         final boolean failCommit;
+        final int error;
         int opens, commits, closes;
 
-        Calls(Pointer opened, int failedMove, boolean failCommit) {
+        Calls(Pointer opened, int failedMove, boolean failCommit, int error) {
             this.opened = opened;
             this.failedMove = failedMove;
             this.failCommit = failCommit;
+            this.error = error;
         }
 
         @Override
@@ -75,7 +86,7 @@ final class WindowsPublicationExchangeSmoke {
             require(security == null && id == null && options == 0 && isolation == 0 && flags == 0 &&
                 timeout == 0 && description == null, "unexpected CreateTransaction arguments");
             opens++;
-            Native.setLastError(32);
+            Native.setLastError(error);
             return opened;
         }
 
@@ -85,7 +96,7 @@ final class WindowsPublicationExchangeSmoke {
             require(HANDLE.equals(transaction) && closes == 0 && commits == 0 && callback == null &&
                 data == null && flags == 0, "move escaped the open transaction");
             moves.add(new Move(from.toString(), to.toString()));
-            Native.setLastError(32);
+            Native.setLastError(error);
             return moves.size() == failedMove ? 0 : 1;
         }
 
@@ -93,7 +104,7 @@ final class WindowsPublicationExchangeSmoke {
         public int CommitTransaction(Pointer transaction) {
             require(HANDLE.equals(transaction) && closes == 0 && moves.size() == 3, "premature commit");
             commits++;
-            Native.setLastError(32);
+            Native.setLastError(error);
             return failCommit ? 0 : 1;
         }
 

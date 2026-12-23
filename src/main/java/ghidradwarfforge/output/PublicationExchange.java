@@ -103,7 +103,17 @@ interface PublicationExchange {
         private static FileSystemException failure(String operation, Path source, Path target) {
             int code = Native.getLastError();
             return new FileSystemException(source.toString(), target.toString(),
-                operation + " failed during atomic output exchange (Win32 error " + code + "). " + VOLUME_HINT);
+                operation + " failed during atomic output exchange (Win32 error " + code + "). " + hint(code));
+        }
+
+        // Windows has no single error for a volume without transactions, so other codes keep the volume hint.
+        private static String hint(int code) {
+            return switch (code) {
+                case 5 -> "Windows denied access. Check the permissions of the file and its folder, " +
+                    "and close any program that uses the file.";
+                case 32, 33 -> "Another program is using the file. Close it there, or choose unused output names.";
+                default -> VOLUME_HINT;
+            };
         }
     }
 }

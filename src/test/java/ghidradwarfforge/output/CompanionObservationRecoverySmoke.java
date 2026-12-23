@@ -59,6 +59,9 @@ public final class CompanionObservationRecoverySmoke {
             catch (FileSystemException expected) {
                 check(target.toString().equals(expected.getFile()), "exchange error omitted the locked path");
                 check(expected.getReason().contains("Win32 error"), "exchange error omitted the native diagnostic");
+                check(expected.getReason().contains("program") && !expected.getReason().contains("NTFS"),
+                    "exchange error does not say that a program uses the file: " + expected.getReason());
+                System.out.println("windows-locked-publication-reason=" + expected.getReason());
             }
         }
         beforeStage.unchanged(staged);
