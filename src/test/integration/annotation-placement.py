@@ -23,7 +23,9 @@ def inspect(case, saved):
     inverse = {number: number - sum(extra < number for extra in inserted)
         for number in range(1, len(rows) + 1) if number not in inserted}
     for old, new in zip(baseline['functions'], composed['functions'], strict=True):
-        assert dict(new, startLine=inverse[new['startLine']], endLine=inverse[new['endLine']]) == old
+        # A declaration line is zero if the text does not show it clearly.
+        assert dict(new, startLine=inverse[new['startLine']], endLine=inverse[new['endLine']],
+            declarationLine=new['declarationLine'] and inverse[new['declarationLine']]) == old
     for old, new in zip(baseline['mappedLines'], composed['mappedLines'], strict=True):
         assert dict(new, line=inverse[new['line']]) == old
     for old, new in zip(baseline['functionTokens'], composed['functionTokens'], strict=True):

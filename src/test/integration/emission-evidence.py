@@ -403,7 +403,9 @@ def inspect_annotations(case):
     inverse = {number: number - sum(extra < number for extra in inserted)
         for number in range(1, len(lines) + 1) if number not in inserted}
     for old, new in zip(baseline['functions'], composed['functions'], strict=True):
-        restored = dict(new, startLine=inverse[new['startLine']], endLine=inverse[new['endLine']])
+        # A declaration line is zero if the text does not show it clearly.
+        restored = dict(new, startLine=inverse[new['startLine']], endLine=inverse[new['endLine']],
+            declarationLine=new['declarationLine'] and inverse[new['declarationLine']])
         assert restored == old
     for old, new in zip(baseline['mappedLines'], composed['mappedLines'], strict=True):
         assert dict(new, line=inverse[new['line']]) == old
