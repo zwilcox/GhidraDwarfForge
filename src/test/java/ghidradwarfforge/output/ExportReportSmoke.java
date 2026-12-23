@@ -35,6 +35,7 @@ public final class ExportReportSmoke {
     private static final String A_HASH = "a".repeat(64);
     private static final String B_HASH = "b".repeat(64);
     private static final String C_HASH = "c".repeat(64);
+    private static final String CLEANUP_WARNING = "A staging directory needs cleanup";
 
     private ExportReportSmoke() {
     }
@@ -162,6 +163,13 @@ public final class ExportReportSmoke {
         requireContains(pathReport, "\"inputPath\":\"" +
             unresolved.toAbsolutePath().toString().replace("\\", "\\\\") + "\"");
         publicationWarnings(clean, first, fatal);
+        // A successful report can already have a diagnostic with the text of the warning.
+        ExportReport sameText = report(cleanModel, cleanSource, List.of(), List.of(CLEANUP_WARNING));
+        if (sameText.status() != ExportReport.Status.SUCCESS ||
+                !sameText.withPublicationWarning(CLEANUP_WARNING).toJson()
+                    .equals(clean.withPublicationWarning(CLEANUP_WARNING).toJson())) {
+            throw new AssertionError("cleanup warning was lost because its text was already in the report");
+        }
         textRoundTrips(cleanModel, cleanSource);
         malformedDiagnosticText();
         terminalReportReader();
@@ -228,7 +236,7 @@ public final class ExportReportSmoke {
     }
 
     private static void publicationWarnings(ExportReport clean, ExportReport partial, ExportReport fatal) {
-        String warning = "A staging directory needs cleanup";
+        String warning = CLEANUP_WARNING;
         for (ExportReport completed : List.of(clean, partial)) {
             String before = completed.toJson();
             var expected = decoded(before);
