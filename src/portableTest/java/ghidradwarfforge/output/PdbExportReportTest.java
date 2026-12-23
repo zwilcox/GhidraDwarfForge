@@ -156,6 +156,28 @@ class PdbExportReportTest {
     }
 
     @Test
+    void rejectsLineRecordsWithoutAnExportedFunction() throws IOException {
+        var report = writeSourceReport("lines.pdb", List.of(new FunctionText("entry", 0x1000, "int entry() {\n  return 1;\n}", null,
+            List.of(new RelativeLine(2, List.of(0x1001L))))), ExportModel.Language.CXX, List.of());
+        var fields = JsonParser.parseString(report.checkedJson(() -> false)).getAsJsonObject();
+        var coverage = fields.getAsJsonObject("sourceCoverage");
+        assertEquals(1, coverage.get("lineRecords").getAsInt());
+        Path path = temp.resolve("lines.json");
+        for (boolean functionsLast : List.of(false, true)) {
+            if (functionsLast) fields.remove("functionsExported");
+            for (int functions : List.of(1, 0)) {
+                fields.addProperty("functionsExported", functions);
+                Files.writeString(path, fields.toString());
+                assertEquals(functions == 0 ? 1 : 0, terminalStatus(path), functions + " functions, last=" + functionsLast);
+            }
+        }
+        coverage.addProperty("lineRecords", 0);
+        coverage.addProperty("state", "NONE");
+        Files.writeString(path, fields.toString());
+        assertEquals(0, terminalStatus(path));
+    }
+
+    @Test
     void recordsMixedSourceDispositionsAndTheLanguageUsedToWriteTheModule() throws IOException {
         var report = writeSourceReport("mixed.pdb", List.of(
             new FunctionText("entry", 0x1000, "int entry() {\n  return 1;\n}", null,
@@ -411,6 +433,22 @@ class PdbExportReportTest {
         second.addProperty("reason", "UNMAPPED_REGISTER");
         Files.writeString(path, json.toString());
         assertEquals(1, terminalStatus(path));
+    }
+
+    @Test
+    void listsLocationsBeyondTheReportOnlyInAKeptLog() throws Exception {
+        var omission = new PdbLocationInventory.Omission("function", "0x10", "", "variable", "local", "0x10", "0x14",
+            "UNMAPPED_REGISTER", "No CodeView mapping", "saved analyst register");
+        var inventory = new PdbLocationInventory(0, 0, 5000, java.util.Collections.nCopies(5000, omission));
+        var prepared = report(List.of(), inventory).prepare(() -> false);
+        var lines = new java.util.ArrayList<String>();
+        prepared.writeAdditionalLocations(false, lines::add);
+        assertEquals(1, lines.size());
+        assertTrue(lines.getFirst().contains(" 904 more ") && lines.getFirst().contains("--log"), lines.getFirst());
+        lines.clear();
+        prepared.writeAdditionalLocations(true, lines::add);
+        assertEquals(904, lines.size());
+        report().prepare(() -> false).writeAdditionalLocations(false, line -> fail(line));
     }
 
     @Test

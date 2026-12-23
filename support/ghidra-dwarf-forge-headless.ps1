@@ -309,6 +309,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $extension 'lib/GhidraDwarfForge.jar
 
 $temporaryRoot = $null
 $requestedLog = $null
+$keepsLog = -not [string]::IsNullOrWhiteSpace($Log)
+$sessionKeepsLog = $env:FORGE_EXPORT_KEEPS_LOG
+$sessionMask = $env:FORGE_EXPORT_UMASK
 if (-not [string]::IsNullOrWhiteSpace($Log)) {
     try {
         $logParent = Split-Path -Parent (Get-AbsoluteFilesystemPath $Log)
@@ -445,6 +448,10 @@ try {
     if ($null -ne $requestedLog -or [string]::IsNullOrWhiteSpace($Log)) {
         $Log = Join-Path $temporaryRoot 'transcript.log'
     }
+    # A log that the user keeps also lists the PE locations that a large report only counts.
+    $env:FORGE_EXPORT_KEEPS_LOG = if ($keepsLog) { '1' } else { '0' }
+    # Ghidra's Unix launcher sets its own umask before starting the export JVM.
+    if ($IsLinux) { $env:FORGE_EXPORT_UMASK = & sh -c umask }
     & $headless @headlessArguments 2>&1 | Tee-Object -LiteralPath $Log
     $headlessStatus = $LASTEXITCODE
     if ($null -ne $requestedLog) {
@@ -487,6 +494,8 @@ catch {
     exit 12
 }
 finally {
+    $env:FORGE_EXPORT_KEEPS_LOG = $sessionKeepsLog
+    $env:FORGE_EXPORT_UMASK = $sessionMask
     if ($null -ne $temporaryRoot -and (Test-Path -LiteralPath $temporaryRoot)) {
         Remove-Item -LiteralPath $temporaryRoot -Recurse -Force
     }

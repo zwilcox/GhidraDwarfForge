@@ -112,6 +112,16 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             additionalLocationOmissions = List.copyOf(additionalLocationOmissions);
         }
 
+        /** A kept log lists every location that the report only counts. Otherwise show their number. */
+        public void writeAdditionalLocations(boolean keepsLog, Consumer<String> output) {
+            if (keepsLog) writeAdditionalLocations(output);
+            else if (!additionalLocationOmissions.isEmpty()) {
+                output.accept("GhidraDwarfForge: " + additionalLocationOmissions.size() +
+                    " more omitted PE locations are counted in the report but not listed. " +
+                    "To list them, run the headless launcher with --log (-Log in PowerShell).");
+            }
+        }
+
         public void writeAdditionalLocations(Consumer<String> output) {
             for (var row : additionalLocationOmissions) {
                 output.accept("GhidraDwarfForge PE location omission: " + JSON.toJson(row));
@@ -239,6 +249,8 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
         private String architecture;
         private String status;
         private boolean partialSource;
+        private int functionsExported;
+        private int lineRecords;
 
         Parser(JsonReader json, BooleanSupplier cancelled, ReportJsonReader.Limits limits) {
             super(json, cancelled, limits);
@@ -273,7 +285,8 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                         String number = json.nextString();
                         require(number.matches("0|[1-9][0-9]{0,9}") && Long.parseLong(number) <= 0xffff_ffffL, field);
                     }
-                    case "functionsExported", "globalsExported", "publicNamesExported" -> require(integer() >= 0, field);
+                    case "functionsExported" -> functionsExported = integer();
+                    case "globalsExported", "publicNamesExported" -> require(integer() >= 0, field);
                     case "sourceCoverage" -> partialSource = sourceCoverage();
                     case "moduleLanguage" -> moduleLanguage();
                     case "locations" -> locations();
@@ -316,6 +329,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             require(sourceSchema == fields.contains("sourceCoverage") && sourceSchema == fields.contains("moduleLanguage"),
                 "source and module language evidence");
             require(status.equals(sourceSchema && partialSource ? "PARTIAL" : "SUCCESS"), "status disagrees with source coverage");
+            require(lineRecords == 0 || functionsExported != 0, "line records without an exported function");
             require(schemaVersion >= 6 ? fields.containsAll(counts) :
                 java.util.Collections.disjoint(fields, counts), "symbol inventory");
             require(schemaVersion >= 6 || !(fields.contains("omissions") || fields.contains("omissionSummary")), "symbol omissions");
@@ -323,7 +337,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
         }
 
         private boolean sourceCoverage() throws IOException {
-            class Counts { int failed, omitted, skipped, lines, totalDetails, additional; String state; }
+            class Counts { int failed, omitted, skipped, totalDetails, additional; String state; }
             var counts = new Counts();
             var kinds = new TreeMap<String, Integer>();
             object("PE source coverage", Set.of("decompiled", "failed", "omitted", "skipped", "lineRecords",
@@ -332,7 +346,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                     case "failed" -> counts.failed = integer();
                     case "omitted" -> counts.omitted = integer();
                     case "skipped" -> counts.skipped = integer();
-                    case "lineRecords" -> counts.lines = integer();
+                    case "lineRecords" -> lineRecords = integer();
                     case "additionalDetails" -> counts.additional = integer();
                     case "state" -> counts.state = text(true);
                     case "details" -> counts.totalDetails = array(() -> object("PE source diagnostic",
@@ -349,7 +363,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                 }
             });
             boolean hasFailures = counts.failed != 0 || counts.omitted != 0;
-            require(counts.state.equals(PdbSourceCoverage.state(counts.lines, hasFailures || counts.skipped != 0).name()),
+            require(counts.state.equals(PdbSourceCoverage.state(lineRecords, hasFailures || counts.skipped != 0).name()),
                 "source coverage state disagrees with counts");
             require(counts.totalDetails <= PdbSourceCoverage.MAX_DETAILS &&
                     kinds.getOrDefault("FAILED", 0) <= counts.failed && kinds.getOrDefault("OMITTED", 0) <= counts.omitted &&

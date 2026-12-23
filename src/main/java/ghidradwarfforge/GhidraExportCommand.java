@@ -97,7 +97,7 @@ public final class GhidraExportCommand {
         if (committedPdbReport != null) {
             for (String warning : publicationWarnings) script.printerr("GhidraDwarfForge: " + warning);
             script.println("GhidraDwarfForge report: " + committedPdbReport.json());
-            committedPdbReport.writeAdditionalLocations(script::println);
+            committedPdbReport.writeAdditionalLocations("1".equals(System.getenv("FORGE_EXPORT_KEEPS_LOG")), script::println);
         }
     }
 

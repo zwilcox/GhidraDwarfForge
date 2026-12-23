@@ -458,7 +458,8 @@ if [[ -n "$requested_log" ]]; then
 fi
 
 # Ghidra's Unix launcher sets its own umask before starting the export JVM.
-FORGE_EXPORT_UMASK=$(umask) "$headless" "${headless_arguments[@]}" 2>&1 | tee -- "$log_path"
+# A log that the user keeps also lists the PE locations that a large report only counts.
+FORGE_EXPORT_UMASK=$(umask) FORGE_EXPORT_KEEPS_LOG=$((!temporary_log)) "$headless" "${headless_arguments[@]}" 2>&1 | tee -- "$log_path"
 pipeline_status=("${PIPESTATUS[@]}")
 set -e
 headless_status=${pipeline_status[0]}

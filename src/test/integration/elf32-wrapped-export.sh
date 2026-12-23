@@ -86,6 +86,10 @@ import_example() {
 default_mode=$(stat -c %a creation-mode)
 test "$(stat -c %a import.dbg)" = "$default_mode"
 test "$(stat -c %a import.dbg.c)" = "$default_mode"
+# Ghidra's launcher would leave out the access that this usual umask gives to other users.
+(umask 022; import_example shared.dbg) > shared.log 2>&1
+test "$(stat -c %a shared.dbg)" = 644
+test "$(stat -c %a shared.dbg.c)" = 644
 (umask 077; import_example private.dbg) > private.log 2>&1
 test "$(stat -c %a private.dbg)" = 600
 test "$(stat -c %a private.dbg.c)" = 600

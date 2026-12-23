@@ -75,6 +75,7 @@ FIRMWARE = "ghidradwarfforge/firmware/FirmwareExportImage.java"
 # An oracle named "junit:<class>" runs that JUnit class through the console launcher.
 JUNIT = "junit:"
 PUBLICATION_HOST_TEST = JUNIT + "ghidradwarfforge.output.PublicationHostDiagnosticsTest"
+PUBLICATION_ACCESS_TEST = JUNIT + "ghidradwarfforge.output.PosixPublicationAccessTest"
 EXPORT_HOST_TEST = JUNIT + "ghidradwarfforge.GhidraExportHostTest"
 PUBLICATION_HOST_MUTANTS = [
     ("export-skips-publication-host-preflight", "ghidradwarfforge/GhidraExportCommand.java", EXPORT_HOST_TEST,
@@ -87,6 +88,8 @@ PUBLICATION_HOST_MUTANTS = [
     ("windows-exchange-drops-native-cause", "ghidradwarfforge/output/PublicationExchange.java", PUBLICATION_HOST_TEST,
      'throw new IOException("Windows transactional rename is unavailable", unavailable);',
      'throw new IOException("Windows transactional rename is unavailable");'),
+    ("new-files-keep-the-launcher-umask", "ghidradwarfforge/output/PosixPublicationAccess.java", PUBLICATION_ACCESS_TEST,
+     "Files.setPosixFilePermissions(probe, permissions);", "Files.getPosixFilePermissions(probe);"),
 ]
 FIRMWARE_TEST = JUNIT + "ghidradwarfforge.firmware.FirmwareImageLifecycleTest"
 INHERITANCE = "ghidradwarfforge/dwarf/DwarfInheritanceExpression.java"
@@ -2768,6 +2771,10 @@ PE_REPORT_MUTANTS = [
      'Long.parseLong(number) <= 0xffff_ffffL', 'true'),
     ("pe-report-ignores-artifact-digest", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
      'key.endsWith("Sha256")', 'false'),
+    ("pe-report-admits-lines-without-functions", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     "lineRecords == 0 || functionsExported != 0", "true"),
+    ("pe-report-lists-locations-without-a-log", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
+     "if (keepsLog) writeAdditionalLocations(output);", "if (true) writeAdditionalLocations(output);"),
     ("pe-report-ignores-format", "ghidradwarfforge/output/PdbExportReport.java", PE_REPORT_TEST,
      'text(true).equals("PE_PDB")', '!text(true).isEmpty()'),
 ]
@@ -3972,7 +3979,7 @@ def main():
 
 
                 REPORT_INVENTORY_TEST, PE_REPORT_TEST, RELEASE_VERSION_TEST, PE_PLAN_TEST, PE_VARIABLE_TEST, PE_FRAME_TEST, PE_CONVENTION_TEST,
-                PUBLICATION_HOST_TEST, EXPORT_HOST_TEST,
+                PUBLICATION_HOST_TEST, PUBLICATION_ACCESS_TEST, EXPORT_HOST_TEST,
                 FIRMWARE_INPUT_TEST,
                 STACK_TRANSFER_TEST, ARM_ABI_METADATA_TEST, INHERITANCE_BUDGET_TEST, INHERITANCE_PHYSICAL_TEST, OMISSION_AUTHORITY_TEST, INTRA_RAW_TEST, CUSTOM_SCALAR_TEST, FIRMWARE_CAPTURE_TEST, CORTEX_M_CODE_TEST, ARM_HFA_TEST, ARM_COMPOSITE_TEST, UNWIND_CAPTURE_TEST, ARM_SECTION_EVIDENCE_TEST, ARM_SAVED_MODES_TEST, LOCAL_MAPPING_TEST, TARGET_DESCRIPTOR_TEST, TYPE_IDENTITY_TEST, STORAGE_REFINEMENT_TEST, REPORT_LEXICAL_TEST, PROTECT_TEST, UNWIND_REPORT_TEST, MMIO_TEST, CXX_SELECTION_TEST,
                 SOURCE_FILES_TEST, SOURCE_BUNDLE_TEST,
