@@ -85,8 +85,9 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
         }
     }
 
+    /** The declaration line holds the function's name. It is zero if the text does not show it clearly. */
     public record FunctionLines(String name, long address, int startLine, int endLine,
-            boolean decompiled, String failureDiagnostic, String omissionDiagnostic) {
+            boolean decompiled, String failureDiagnostic, String omissionDiagnostic, int declarationLine) {
         public FunctionLines {
             if (decompiled ? failureDiagnostic != null || omissionDiagnostic != null :
                     (failureDiagnostic == null) == (omissionDiagnostic == null)) {
@@ -95,6 +96,14 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
             if (omissionDiagnostic != null && omissionDiagnostic.isBlank()) {
                 throw new IllegalArgumentException("source omission diagnostic must not be blank");
             }
+            if (declarationLine != 0 && (!decompiled || declarationLine < startLine || declarationLine > endLine)) {
+                throw new IllegalArgumentException("declaration line is outside the function's source");
+            }
+        }
+
+        public FunctionLines(String name, long address, int startLine, int endLine,
+                boolean decompiled, String failureDiagnostic, String omissionDiagnostic) {
+            this(name, address, startLine, endLine, decompiled, failureDiagnostic, omissionDiagnostic, 0);
         }
 
         public FunctionLines(String name, long address, int startLine, int endLine,
@@ -156,8 +165,10 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
             source.append(text);
             int textLines = countNewlines(text);
             line += textLines;
+            var declaration = decompiled ? declaration(text, function.name()) : null;
+            int declarationLine = declaration == null ? 0 : startLine + declaration.line() - 1;
             boundaries.add(new FunctionLines(function.name(), function.address(), startLine,
-                line - 1, decompiled, function.failureDiagnostic(), function.omissionDiagnostic()));
+                line - 1, decompiled, function.failureDiagnostic(), function.omissionDiagnostic(), declarationLine));
             if (decompiled) {
                 for (RelativeLine mapping : function.mappedLines()) {
                     if (mapping.line() <= textLines) {
@@ -167,13 +178,11 @@ public record SyntheticSourceFile(byte[] utf8, List<FunctionLines> functions,
                         tokenLines.add(token);
                     }
                 }
-                var declaration = declaration(text, function.name());
                 // The line machine selects the earliest row for each address.
                 // A newly recognized split name must not hide an existing token at entry.
                 if (declaration != null && (!declaration.split() || tokenLines.stream()
                         .noneMatch(token -> token.addresses().contains(function.address())))) {
-                    sourceLines.add(new SourceLine(startLine + declaration.line() - 1,
-                        List.of(function.address())));
+                    sourceLines.add(new SourceLine(declarationLine, List.of(function.address())));
                 }
             }
             tokens.add(new FunctionTokens(function.name(), function.address(), tokenLines));

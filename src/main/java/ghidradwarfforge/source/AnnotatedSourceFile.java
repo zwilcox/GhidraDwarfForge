@@ -164,7 +164,8 @@ public final class AnnotatedSourceFile {
         for (var function : input.functions()) {
             functions.add(new SyntheticSourceFile.FunctionLines(function.name(), function.address(),
                 remap.applyAsInt(function.startLine()), remap.applyAsInt(function.endLine()),
-                function.decompiled(), function.failureDiagnostic(), function.omissionDiagnostic()));
+                function.decompiled(), function.failureDiagnostic(), function.omissionDiagnostic(),
+                function.declarationLine() == 0 ? 0 : remap.applyAsInt(function.declarationLine())));
         }
         var mapped = remap(input.mappedLines(), remap);
         var tokens = new ArrayList<SyntheticSourceFile.FunctionTokens>();

@@ -3229,6 +3229,8 @@ ARM_ABI_METADATA_MUTANTS = [
 ]
 
 SOURCE_DISPOSITION_MUTANTS = [
+    ('declaration-line-follows-entry-token', "ghidradwarfforge/dwarf/DwarfDeclarationIndex.java",
+     "ghidradwarfforge.dwarf.FunctionEntrySmoke", 'if (function.declarationLine() != 0) {', 'if (false) {'),
     ('source-allows-no-disposition', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
      '(omissionDiagnostic == null ? 0 : 1) != 1', '(omissionDiagnostic == null ? 0 : 1) > 1'),
     ('source-maps-failed-decompilation', SOURCE_DISPOSITION, SOURCE_DISPOSITION_TEST,
