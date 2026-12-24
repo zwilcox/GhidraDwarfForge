@@ -2,14 +2,14 @@
     "schema": 1,
     "scope": "Production Java line coverage from extension-build JavaExec tests",
     "repository": "zwilcox/GhidraDwarfForge",
-    "commit": "ebc27cf7af4a970c80ac728228565f87da2ee3c0",
-    "runId": 51366125192,
+    "commit": "5f972f4a3c63ff81d8bfe53334390f354a36657e",
+    "runId": 51468010994,
     "metric": "LINE",
-    "covered": 29554,
-    "missed": 3240,
-    "percent": "90.1",
+    "covered": 29685,
+    "missed": 3235,
+    "percent": "90.2",
     "jacocoVersion": "0.8.16",
-    "xmlSha256": "f8cad05c532e41151bac5bebe236e0e7ffa339e97e10eb689da2c3ef92bd2927",
+    "xmlSha256": "c668771b9af3adedf958d24032be6c1940906feff929af9ae2e885097a68dd15",
     "tasks": [
         "aarch64AbiSelectionSmoke",
         "aarch64ParameterAllocationSmoke",
@@ -791,9 +791,9 @@
         },
         {
             "source": "ghidradwarfforge/dwarf/DwarfDeclarationIndex.java",
-            "covered": 56,
-            "missed": 1,
-            "percent": "98.2"
+            "covered": 60,
+            "missed": 0,
+            "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/dwarf/DwarfFunctionDies.java",
@@ -839,9 +839,9 @@
         },
         {
             "source": "ghidradwarfforge/dwarf/DwarfSidecarExporter.java",
-            "covered": 142,
+            "covered": 143,
             "missed": 51,
-            "percent": "73.6"
+            "percent": "73.7"
         },
         {
             "source": "ghidradwarfforge/dwarf/DwarfSymbolInventory.java",
@@ -863,9 +863,9 @@
         },
         {
             "source": "ghidradwarfforge/dwarf/DwarfVariableLocations.java",
-            "covered": 21,
-            "missed": 8,
-            "percent": "72.4"
+            "covered": 22,
+            "missed": 7,
+            "percent": "75.9"
         },
         {
             "source": "ghidradwarfforge/dwarf/ExportResult.java",
@@ -995,7 +995,7 @@
         },
         {
             "source": "ghidradwarfforge/elf/ElfImage.java",
-            "covered": 301,
+            "covered": 302,
             "missed": 14,
             "percent": "95.6"
         },
@@ -1331,9 +1331,9 @@
         },
         {
             "source": "ghidradwarfforge/output/CoverageComparison.java",
-            "covered": 119,
-            "missed": 2,
-            "percent": "98.3"
+            "covered": 123,
+            "missed": 1,
+            "percent": "99.2"
         },
         {
             "source": "ghidradwarfforge/output/CoverageComparisonPresentation.java",
@@ -1343,33 +1343,33 @@
         },
         {
             "source": "ghidradwarfforge/output/CoveragePresentation.java",
-            "covered": 84,
+            "covered": 87,
             "missed": 7,
-            "percent": "92.3"
+            "percent": "92.6"
         },
         {
             "source": "ghidradwarfforge/output/CoverageReportClaims.java",
-            "covered": 464,
-            "missed": 2,
-            "percent": "99.6"
+            "covered": 513,
+            "missed": 3,
+            "percent": "99.4"
         },
         {
             "source": "ghidradwarfforge/output/CoverageReportGui.java",
             "covered": 0,
-            "missed": 148,
+            "missed": 152,
             "percent": "0.0"
         },
         {
             "source": "ghidradwarfforge/output/CoverageReportJson.java",
-            "covered": 321,
+            "covered": 325,
             "missed": 7,
             "percent": "97.9"
         },
         {
             "source": "ghidradwarfforge/output/CoverageReportTool.java",
-            "covered": 97,
+            "covered": 100,
             "missed": 4,
-            "percent": "96.0"
+            "percent": "96.2"
         },
         {
             "source": "ghidradwarfforge/output/CoverageTypeEvidence.java",
@@ -1397,13 +1397,13 @@
         },
         {
             "source": "ghidradwarfforge/output/ExportReport.java",
-            "covered": 298,
-            "missed": 3,
-            "percent": "99.0"
+            "covered": 319,
+            "missed": 2,
+            "percent": "99.4"
         },
         {
             "source": "ghidradwarfforge/output/ExportReportClaims.java",
-            "covered": 243,
+            "covered": 251,
             "missed": 3,
             "percent": "98.8"
         },
@@ -1457,9 +1457,9 @@
         },
         {
             "source": "ghidradwarfforge/output/PdbExportReport.java",
-            "covered": 279,
+            "covered": 285,
             "missed": 1,
-            "percent": "99.6"
+            "percent": "99.7"
         },
         {
             "source": "ghidradwarfforge/output/PdbSourceCoverage.java",
@@ -1469,15 +1469,15 @@
         },
         {
             "source": "ghidradwarfforge/output/PosixPublicationAccess.java",
-            "covered": 56,
-            "missed": 9,
-            "percent": "86.2"
+            "covered": 67,
+            "missed": 4,
+            "percent": "94.4"
         },
         {
             "source": "ghidradwarfforge/output/PublicationExchange.java",
-            "covered": 34,
+            "covered": 39,
             "missed": 2,
-            "percent": "94.4"
+            "percent": "95.1"
         },
         {
             "source": "ghidradwarfforge/output/PublicationJournal.java",
@@ -1511,13 +1511,13 @@
         },
         {
             "source": "ghidradwarfforge/output/ReportJsonReader.java",
-            "covered": 137,
+            "covered": 140,
             "missed": 4,
             "percent": "97.2"
         },
         {
             "source": "ghidradwarfforge/output/ReportValueReader.java",
-            "covered": 87,
+            "covered": 88,
             "missed": 1,
             "percent": "98.9"
         },
@@ -1805,7 +1805,7 @@
         },
         {
             "source": "ghidradwarfforge/source/AnnotatedSourceFile.java",
-            "covered": 140,
+            "covered": 141,
             "missed": 0,
             "percent": "100.0"
         },
@@ -1823,9 +1823,9 @@
         },
         {
             "source": "ghidradwarfforge/source/FunctionStaticPolicy.java",
-            "covered": 18,
-            "missed": 1,
-            "percent": "94.7"
+            "covered": 19,
+            "missed": 0,
+            "percent": "100.0"
         },
         {
             "source": "ghidradwarfforge/source/InstructionLine.java",
@@ -1847,9 +1847,9 @@
         },
         {
             "source": "ghidradwarfforge/source/SyntheticSourceFile.java",
-            "covered": 189,
+            "covered": 193,
             "missed": 4,
-            "percent": "97.9"
+            "percent": "98.0"
         },
         {
             "source": "ghidradwarfforge/targets/Aarch64ParameterAllocation.java",
