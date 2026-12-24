@@ -1,7 +1,7 @@
 {
     "schema": 1,
-    "productionJarSha256": "73750e39cbfae300f3e1252fbaad579a95bc2a1cf0b3b3680c4a0e108364955b",
-    "xmlSha256": "92e75af03a98bc28e6c7322b2073df79bdaead902db149a5871e8dc6a3d65372",
+    "productionJarSha256": "21822e3fe2293533e776708540b1dec63793e25601dea6e730875d72e6f49b20",
+    "xmlSha256": "14daa5d458aab14d697a3ff6ca2eed0b925ad079399964da1f51b74e283c00ec",
     "meaning": "Unexecuted lines or decision outcomes in this measurement. This alone does not establish missing tests or missing assertions. JaCoCo excludes exception-handler edges.",
     "groups": {
         "binaryAndLocationCorrectness": {
@@ -1701,37 +1701,37 @@
             ],
             "ghidradwarfforge/GhidraFunctionSymbols.java": [
                 {
-                    "line": 131,
+                    "line": 142,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 132,
+                    "line": 143,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 133,
+                    "line": 144,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 194,
+                    "line": 205,
                     "lineCovered": true,
                     "coveredBranches": 6,
                     "missedBranches": 2
                 },
                 {
-                    "line": 195,
+                    "line": 206,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 198,
+                    "line": 209,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
@@ -14539,31 +14539,31 @@
             ],
             "ghidradwarfforge/output/ExportReport.java": [
                 {
-                    "line": 252,
+                    "line": 260,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 261,
+                    "line": 269,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
-                    "line": 383,
+                    "line": 390,
                     "lineCovered": true,
                     "coveredBranches": 2,
                     "missedBranches": 2
                 },
                 {
-                    "line": 519,
+                    "line": 526,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 520,
+                    "line": 527,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
@@ -14571,37 +14571,37 @@
             ],
             "ghidradwarfforge/output/ExportReportClaims.java": [
                 {
-                    "line": 298,
+                    "line": 305,
                     "lineCovered": true,
                     "coveredBranches": 17,
                     "missedBranches": 1
                 },
                 {
-                    "line": 339,
+                    "line": 346,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 352,
+                    "line": 359,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 353,
+                    "line": 360,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 398,
+                    "line": 404,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 402,
+                    "line": 408,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
@@ -14859,37 +14859,31 @@
             ],
             "ghidradwarfforge/output/PdbExportReport.java": [
                 {
-                    "line": 99,
-                    "lineCovered": true,
-                    "coveredBranches": 5,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 206,
+                    "line": 91,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 265,
+                    "line": 208,
                     "lineCovered": true,
-                    "coveredBranches": 21,
+                    "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
                     "line": 268,
                     "lineCovered": true,
+                    "coveredBranches": 21,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 271,
+                    "lineCovered": true,
                     "coveredBranches": 2,
                     "missedBranches": 2
                 },
                 {
-                    "line": 279,
-                    "lineCovered": true,
-                    "coveredBranches": 3,
-                    "missedBranches": 1
-                },
-                {
-                    "line": 286,
+                    "line": 282,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
@@ -14897,59 +14891,65 @@
                 {
                     "line": 289,
                     "lineCovered": true,
-                    "coveredBranches": 1,
+                    "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 302,
+                    "line": 292,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 311,
+                    "line": 305,
+                    "lineCovered": true,
+                    "coveredBranches": 1,
+                    "missedBranches": 1
+                },
+                {
+                    "line": 314,
                     "lineCovered": false,
                     "coveredBranches": 0,
                     "missedBranches": 0
                 },
                 {
-                    "line": 335,
+                    "line": 340,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
-                    "line": 336,
+                    "line": 341,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 365,
+                    "line": 370,
                     "lineCovered": true,
                     "coveredBranches": 3,
                     "missedBranches": 1
                 },
                 {
-                    "line": 368,
+                    "line": 374,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 390,
+                    "line": 396,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
                 },
                 {
-                    "line": 400,
+                    "line": 406,
                     "lineCovered": true,
                     "coveredBranches": 1,
                     "missedBranches": 1
                 },
                 {
-                    "line": 406,
+                    "line": 412,
                     "lineCovered": true,
                     "coveredBranches": 5,
                     "missedBranches": 1
