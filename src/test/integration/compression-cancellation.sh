@@ -24,7 +24,7 @@ printf 'previous source\n' > "$output.c"
 grep -Fq 'production-compression-cancellation=PASS polls=5' "$work/export.log"
 grep -Fq 'production-compression-retry=PASS' "$work/export.log"
 test "$(grep -c 'GhidraDwarfForge report: {.*"status":"CANCELLED"' "$work/export.log")" = 1
-test "$(grep -c 'GhidraDwarfForge report: {.*"status":"PARTIAL"' "$work/export.log")" = 1
+test "$(grep -c 'GhidraDwarfForge report: {.*"status":"SUCCESS"' "$work/export.log")" = 1
 sha256sum -c "$work/input.sha256" > "$work/preservation.txt"
 readelf --debug-dump=info --debug-dump=abbrev --debug-dump=decodedline \
     --debug-dump=Ranges --debug-dump=loc --debug-dump=aranges "$output" \

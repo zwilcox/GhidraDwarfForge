@@ -134,7 +134,7 @@ def main():
     reports = [json.JSONDecoder().raw_decode(line.split('GhidraDwarfForge report: ', 1)[1])[0]
         for line in (case / 'fixed.log').read_text().splitlines() if 'GhidraDwarfForge report: {' in line]
     report, = reports
-    assert report['status'] == 'PARTIAL' and not report['failedFunctions'] and report['failure'] is None
+    assert report['status'] == 'SUCCESS' and not report['failedFunctions'] and report['failure'] is None
     omitted, = [r for r in report['omittedLocations'] if r['function'] == 'carry_across_call' and r['variable'] == 'value']
     assert omitted['reason'] == 'REGISTER_MODIFIED'
     assert int(omitted['startAddress'], 16) == labels['carry_across_call']['unavailable']

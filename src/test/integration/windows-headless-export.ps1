@@ -90,7 +90,7 @@ finally {
 $logText = Get-Content -Raw $log
 foreach ($pattern in @(
         'GhidraDwarfForge symbol export PASS',
-        'GhidraDwarfForge report: {"schemaVersion":4,"status":"PARTIAL"',
+        'GhidraDwarfForge report: {"schemaVersion":4,"status":"SUCCESS"',
         '"validation":{"status":"NOT_RUN"}',
         '"producer":"GhidraDwarfForge Java DWARF 5"',
         'REPORT: Import succeeded',

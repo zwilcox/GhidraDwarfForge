@@ -423,20 +423,27 @@ public final class ExportReportDetailsSmoke {
                 if ((mask & (1 << i)) == 0) document.add(ARRAYS[i], new JsonArray());
             }
             updateCounts(document);
-            document.addProperty("status", mask == 0 ? "SUCCESS" : "PARTIAL");
+            // Only a failed function rules out SUCCESS here. Earlier releases wrote PARTIAL for any entry.
+            document.addProperty("status", (mask & 1) == 0 ? "SUCCESS" : "PARTIAL");
             Detailed valid = parse(document.toString());
             inventory(document, valid.inventories());
             require(valid.claims().equals(light(document.toString())), "retention changed claims");
             require(valid.claims().validationStatus() == ExportReport.ValidationStatus.NOT_RUN,
                 "inventory presence upgraded validation");
             var claims = valid.claims();
-            var opposite = new ExportReportClaims(claims.schemaVersion(), mask == 0 ?
+            var opposite = new ExportReportClaims(claims.schemaVersion(), (mask & 1) == 0 ?
                 ExportReport.Status.PARTIAL : ExportReport.Status.SUCCESS, claims.target(),
                 claims.artifacts(), claims.counts(), claims.validationStatus(), claims.producer());
-            expect(IllegalArgumentException.class, () -> new Detailed(opposite, valid.inventories()));
-            JsonObject wrongStatus = document.deepCopy();
-            wrongStatus.addProperty("status", opposite.status().name());
-            expect(IOException.class, () -> parse(wrongStatus.toString()));
+            JsonObject oppositeStatus = document.deepCopy();
+            oppositeStatus.addProperty("status", opposite.status().name());
+            if (mask == 0 || (mask & 1) != 0) {
+                expect(IllegalArgumentException.class, () -> new Detailed(opposite, valid.inventories()));
+                expect(IOException.class, () -> parse(oppositeStatus.toString()));
+            }
+            else {
+                require(parse(oppositeStatus.toString()).equals(new Detailed(opposite, valid.inventories())),
+                    "report from an earlier release was rejected");
+            }
 
             // Change each count independently, with every combination of other
             // inventories present. Earlier mismatches cannot mask a later one.

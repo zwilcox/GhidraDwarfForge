@@ -1,6 +1,7 @@
 package ghidradwarfforge;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
@@ -30,7 +31,17 @@ public final class GhidraFunctionSymbols {
         ENTRY_OUTSIDE_BODY,
         UNSUPPORTED_RANGE,
         UNMAPPED_MEMORY,
-        NON_EXECUTABLE_MEMORY
+        NON_EXECUTABLE_MEMORY;
+
+        /** Imports, thunks and functions without a body have no code of their own to export. */
+        public boolean routine() {
+            return this == EXTERNAL_IMPORT || this == THUNK || this == BODYLESS;
+        }
+
+        /** The same rule for a reason read from a report. An unknown reason is not routine. */
+        public static boolean routine(String name) {
+            return Arrays.stream(values()).anyMatch(reason -> reason.routine() && reason.name().equals(name));
+        }
     }
 
     public record SkippedFunction(String name, SkipReason reason) {

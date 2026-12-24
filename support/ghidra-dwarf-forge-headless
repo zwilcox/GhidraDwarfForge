@@ -83,7 +83,10 @@ the selected core cannot execute, such as Thumb-2 on cortex-m0 or VFP
 instructions on cortex-m4.
 
 Exit codes:
-  0   Export completed (SUCCESS or PARTIAL; inspect the JSON report)
+  0   Export completed. The JSON report says PARTIAL if a function failed or
+      was left out, or if cleanup after an ELF export failed. Otherwise it
+      says SUCCESS. Imports, thunks and unknown locations or types are only
+      counted.
   10  Export reported FATAL
   11  Export reported CANCELLED
   12  Ghidra failed or its report could not be read (requires Python 3)

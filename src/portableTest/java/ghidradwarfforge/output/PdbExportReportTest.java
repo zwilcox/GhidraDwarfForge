@@ -156,6 +156,33 @@ class PdbExportReportTest {
     }
 
     @Test
+    void reportsPartialOnlyWhenAFunctionFailedOrWasLeftOut() throws IOException {
+        var texts = List.of(new FunctionText("entry", 0x1000, "int entry() {\n  return 1;\n}", null,
+            List.of(new RelativeLine(2, List.of(0x1001L)))));
+        var routine = List.of(SkipReason.EXTERNAL_IMPORT, SkipReason.THUNK, SkipReason.BODYLESS);
+        Path path = temp.resolve("status.json");
+        for (var reason : SkipReason.values()) {
+            var report = writeSourceReport(reason + ".pdb", texts, ExportModel.Language.CXX,
+                List.of(new SkippedFunction("other", reason)));
+            assertEquals(routine.contains(reason) ? "SUCCESS" : "PARTIAL", report.status(), reason.name());
+            String json = assertDoesNotThrow(() -> report.checkedJson(() -> false), reason.name());
+            var fields = JsonParser.parseString(json).getAsJsonObject();
+            // Earlier releases wrote SUCCESS for every skipped function.
+            for (String status : List.of("SUCCESS", "PARTIAL", "FINISHED")) {
+                fields.addProperty("status", status);
+                Files.writeString(path, fields.toString());
+                assertEquals(status.equals("FINISHED") ? 1 : 0, terminalStatus(path), reason + " " + status);
+            }
+        }
+        var complete = writeSourceReport("complete.pdb", texts, ExportModel.Language.CXX, List.of());
+        assertEquals("SUCCESS", complete.status());
+        var fields = JsonParser.parseString(complete.checkedJson(() -> false)).getAsJsonObject();
+        fields.addProperty("status", "PARTIAL");
+        Files.writeString(path, fields.toString());
+        assertEquals(1, terminalStatus(path));
+    }
+
+    @Test
     void rejectsLineRecordsWithoutAnExportedFunction() throws IOException {
         var report = writeSourceReport("lines.pdb", List.of(new FunctionText("entry", 0x1000, "int entry() {\n  return 1;\n}", null,
             List.of(new RelativeLine(2, List.of(0x1001L))))), ExportModel.Language.CXX, List.of());

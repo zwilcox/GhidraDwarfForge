@@ -30,6 +30,8 @@ CARDINALITIES = {
     "omittedLocationRanges": "omittedLocations", "unsupportedConstructs": "unsupportedConstructs",
     "diagnostics": "diagnostics",
 }
+# These functions have no code of their own in the program, so leaving them out loses nothing.
+ROUTINE_SKIPS = {"EXTERNAL_IMPORT", "THUNK", "BODYLESS"}
 
 
 def terminal_report(base, status):
@@ -81,6 +83,14 @@ DECODER = json.JSONDecoder(object_pairs_hook=unique_object, parse_int=integer,
                            parse_float=forbidden_number, parse_constant=forbidden_number)
 
 
+def incomplete(report):
+    """Whether a function failed or was left out. Everything else in a report is only counted."""
+    return (report["counts"]["functionsFailed"] != 0 or
+            any(row["reason"] not in ROUTINE_SKIPS for row in report["skippedFunctions"]) or
+            any(row["kind"] == "OMITTED_SOURCE" for row in report["unsupportedConstructs"]) or
+            any(text.startswith("Export committed. ") for text in report["diagnostics"]))
+
+
 def claims(report):
     require(report["schemaVersion"] in (1, 2, 3, 4) and report["status"] in ("SUCCESS", "PARTIAL"),
             "not a completed current report")
@@ -93,8 +103,10 @@ def claims(report):
         listed = len(report[inventory])
         require(listed <= report["counts"][count] if shortened else listed == report["counts"][count],
                 "report cardinality mismatch")
-    partial = any(report["counts"][count] for count in CARDINALITIES)
-    require(report["status"] == ("PARTIAL" if partial else "SUCCESS"), "report status mismatch")
+    # A shortened list can hide the function that made the export partial.
+    hidden = shortened and report["status"] == "PARTIAL" and any(
+        report["counts"][count] > len(report[inventory]) for count, inventory in CARDINALITIES.items())
+    require(report["status"] == ("PARTIAL" if hidden or incomplete(report) else "SUCCESS"), "report status mismatch")
     if report["schemaVersion"] in (1, 3):
         require("coverage" not in report, "legacy report unexpectedly carries coverage")
     else:

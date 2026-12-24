@@ -111,7 +111,7 @@ def main():
         buckets, first, bloom, shift = struct.unpack_from('<4I', hashed)
         assert buckets > 0 and bloom > 0 and not any(struct.unpack_from('<' + 'I' * buckets, hashed, 16 + 4 * bloom))
         assert not generated and not any(row['name'] == '.symtab' for row in output['sections'])
-        assert reports[0]['status'] == 'PARTIAL'
+        assert reports[0]['status'] == 'SUCCESS'
         assert any('complete PT_DYNAMIC symbol count unavailable; empty GNU hash is not a count' in item
             for item in reports[0]['diagnostics'])
     else:

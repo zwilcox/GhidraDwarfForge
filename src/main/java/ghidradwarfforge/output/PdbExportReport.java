@@ -80,7 +80,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
 
     public static PdbExportReport completed(PdbBackend.Result result, PeWriterContext context,
             ExportReport.Artifacts artifacts) {
-        return completed(result, context, artifacts, null, null);
+        return completed(result, context, artifacts, null, false, null);
     }
 
     public static PdbExportReport completed(PdbBackend.Result result, PeWriterContext context,
@@ -88,17 +88,19 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             BooleanSupplier cancelled) {
         var coverage = PdbSourceCoverage.from(source, skipped, result.lineRecords(), cancelled);
         var basis = result.languageBasis();
-        return completed(result, context, artifacts, coverage, new ModuleLanguage(basis.language(), basis));
+        boolean incomplete = coverage.failed() != 0 || coverage.omitted() != 0 ||
+            skipped.stream().anyMatch(function -> !function.reason().routine());
+        return completed(result, context, artifacts, coverage, incomplete, new ModuleLanguage(basis.language(), basis));
     }
 
     private static PdbExportReport completed(PdbBackend.Result result, PeWriterContext context,
-            ExportReport.Artifacts artifacts, PdbSourceCoverage coverage, ModuleLanguage language) {
+            ExportReport.Artifacts artifacts, PdbSourceCoverage coverage, boolean incomplete, ModuleLanguage language) {
         var identity = context.identity();
         boolean experimental = PeTarget.isExperimentalStatic(context.machine());
         int schema = coverage != null ? SOURCE_SCHEMA : experimental ? EXPERIMENTAL_SCHEMA : LOCATION_SCHEMA;
-        String status = coverage != null && (coverage.failed() != 0 || coverage.omitted() != 0) ? "PARTIAL" : "SUCCESS";
-        return new PdbExportReport(schema, result.format().name(), status, result.producer(), result.target().name(),
-            result.target().addressBytes() * Byte.SIZE, context.machine(), result.identitySource(),
+        return new PdbExportReport(schema, result.format().name(), incomplete ? "PARTIAL" : "SUCCESS",
+            result.producer(), result.target().name(), result.target().addressBytes() * Byte.SIZE,
+            context.machine(), result.identitySource(),
             HexFormat.of().formatHex(identity.guidWireBytes()), identity.age(), identity.signature(),
             result.functionCount(), result.inventory().globals(), result.publicNamesExported(), result.inventory().omissions(),
             "NOT_RUN", artifacts, result.locations(), experimental ? STATIC_ONLY : null, coverage, language);
@@ -249,6 +251,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
         private String architecture;
         private String status;
         private boolean partialSource;
+        private boolean skippedFunctions;
         private int functionsExported;
         private int lineRecords;
 
@@ -328,7 +331,9 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
             boolean sourceSchema = schemaVersion >= SOURCE_SCHEMA;
             require(sourceSchema == fields.contains("sourceCoverage") && sourceSchema == fields.contains("moduleLanguage"),
                 "source and module language evidence");
-            require(status.equals(sourceSchema && partialSource ? "PARTIAL" : "SUCCESS"), "status disagrees with source coverage");
+            // Earlier releases reported SUCCESS when a function with code was skipped.
+            require(status.equals("PARTIAL") ? partialSource || skippedFunctions : status.equals("SUCCESS") && !partialSource,
+                "status disagrees with source coverage");
             require(lineRecords == 0 || functionsExported != 0, "line records without an exported function");
             require(schemaVersion >= 6 ? fields.containsAll(counts) :
                 java.util.Collections.disjoint(fields, counts), "symbol inventory");
@@ -363,6 +368,7 @@ public record PdbExportReport(int schemaVersion, String format, String status, S
                 }
             });
             boolean hasFailures = counts.failed != 0 || counts.omitted != 0;
+            skippedFunctions = counts.skipped != 0;
             require(counts.state.equals(PdbSourceCoverage.state(lineRecords, hasFailures || counts.skipped != 0).name()),
                 "source coverage state disagrees with counts");
             require(counts.totalDetails <= PdbSourceCoverage.MAX_DETAILS &&

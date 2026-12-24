@@ -120,7 +120,7 @@ def main():
                for phase in ("curate", "inspect")]
     assert reports[0] == reports[1]
     report = reports[0]
-    assert report["status"] == "PARTIAL" and report["validation"] == {"status": "NOT_RUN"}
+    assert report["status"] == "SUCCESS" and report["validation"] == {"status": "NOT_RUN"}
     assert report["target"] == {"architecture": "arm", "addressBits": 32, "byteOrder": "BIG_ENDIAN" if big else "LITTLE_ENDIAN"}
     assert report["producer"] == "GhidraDwarfForge Java DWARF 5" and report["failure"] is None
     for role, leaf in (("input", "pcs.stripped"), ("output", "pcs.dbg"), ("source", "pcs.dbg.c")):
